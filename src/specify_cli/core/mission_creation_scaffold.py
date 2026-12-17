@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import shutil
 from dataclasses import dataclass
+from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -149,6 +150,7 @@ def _scaffold_mission_dir(
     create_time_target: CommitTarget,
     definition: MissionDefinition,
     owned: OwnedCreateRoot | None = None,
+    provenance: Mapping[str, str] | None = None,
     topology: MissionTopology,
     commit_to_target: bool,
     protection: _ProtectionProbe | None = None,
@@ -260,7 +262,7 @@ def _scaffold_mission_dir(
 
     # The Mission records the definition it was created from (FR-003); the spec
     # scaffold is the template that definition names for ``spec.md``, if any.
-    freeze_definition(definition, feature_dir)
+    freeze_definition(definition, feature_dir, provenance or {})
     spec_file = feature_dir / "spec.md"
     spec_template = definition.spec_template()
     if not spec_file.exists() and spec_template is not None:

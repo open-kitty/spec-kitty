@@ -265,21 +265,32 @@ from specify_cli.core.mission_creation_commit import logger as logger
 # ---------------------------------------------------------------------------
 
 
-def _require_supplied_definition(governance_root: Path, mission_type: str) -> MissionDefinition:
-    """The definition a Mission of ``mission_type`` is created from, or a named refusal.
+def _require_supplied_definition(governance_root: Path, mission_type: str) -> tuple[MissionDefinition, dict[str, str]]:
+    """The definition a Mission of ``mission_type`` is created from and its provenance, or a named refusal.
 
-    A Mission is created only from the definition the project supplies explicitly
-    (``.kittify/mission-types/<id>/``, FR-003); a governed project obtains it from its
-    provider and nothing local stands in for it. Refused before anything is written.
+    A governed project obtains the definition from its provider (#8334) and nothing
+    local stands in for it; an ungoverned project creates a Mission only from the
+    definition it supplies explicitly (``.kittify/mission-types/<id>/``, FR-003).
+    Refused before anything is written.
     """
     from runtime.next.mission_definition import (  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
         SUPPLIED_DEFINITIONS_DIR,
         MissionDefinitionNotFoundError,
+        load_mission_definition,
         supplied_definition,
     )
-    from specify_cli.core.governance_provider import require_provider_input  # noqa: PLC0415 -- lazy: only a governed create consults the provider
+    from specify_cli.core.governance_provider import provided_definition  # noqa: PLC0415 -- lazy: only a governed create consults the provider
 
-    require_provider_input(governance_root, what=f"the {mission_type} Mission Type definition", operation="agent mission create")
+    recorded = provided_definition(governance_root, mission_type, operation="agent mission create")
+    if recorded is not None:
+        provenance = {
+            "source": "charter",
+            "activation": recorded.activation,
+            "revision": recorded.revision,
+            "governance_fingerprint": recorded.governance_fingerprint,
+            "pack": recorded.pack_id,
+        }
+        return load_mission_definition(recorded.directory), provenance
     definition = supplied_definition(governance_root, mission_type)
     if definition is None:
         raise MissionDefinitionNotFoundError(
@@ -288,7 +299,7 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> Mi
             "Supply it with `spec-kitty mission-type add <path>` (a mission-type directory or archive); "
             "no Mission Type is defined by default. Nothing was written."
         )
-    return definition
+    return definition, {"source": "project", "location": (SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}
 
 
 def create_mission_core(
@@ -690,7 +701,7 @@ def _create_mission_core_impl(
     # FR-016 (#5009 1f42f76ea, re-expressed on the decomposed pipeline): the
     # validated write checkout owns the project's configuration.
     governance_root = roots.owned.checkout if roots.owned is not None else resolved_root
-    definition = _require_supplied_definition(governance_root, mission or "software-dev")
+    definition, provenance = _require_supplied_definition(governance_root, mission or "software-dev")
 
     # Mint the ULID first so we can derive mid8 for the directory name.
     # resolve_mid8 derives the mid8 from the declared mission_id (authoritative,
@@ -710,6 +721,7 @@ def _create_mission_core_impl(
         planning_branch=planning_branch,
         create_time_target=create_time_target,
         definition=definition,
+        provenance=provenance,
         owned=roots.owned,
         topology=topology,
         commit_to_target=commit_to_target,
