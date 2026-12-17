@@ -37,7 +37,6 @@ import atexit
 import contextlib
 import enum
 import json
-import shutil
 import tempfile
 import threading
 from collections.abc import Callable, Iterator, Mapping
@@ -46,6 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TypeVar
 
+from kernel.tree_removal import remove_tool_owned_tree
 from specify_cli.core.errors import StructuredError
 
 if TYPE_CHECKING:
@@ -293,7 +293,8 @@ def _ask(state: Established, *, mission_type: str | None, action: str | None) ->
     """The consultation itself, through the Charter client."""
     from specify_cli.core import charter_provider
 
-    return charter_provider.consult(state, mission_type=mission_type, action=action)
+    guidance: Guidance = charter_provider.consult(state, mission_type=mission_type, action=action)
+    return guidance
 
 
 def _read_profile(state: Established, profile_id: str) -> ProfileRead:
@@ -351,7 +352,7 @@ def provided_definition(project_root: Path, mission_type: str, *, operation: str
         code, detail = UnavailableCode.POINTER_UNREADABLE.value, state.fault or ""
     else:
         workdir = Path(tempfile.mkdtemp(prefix="spec-kitty-definition-"))
-        atexit.register(shutil.rmtree, workdir, True)
+        atexit.register(remove_tool_owned_tree, workdir, tool_root=workdir, reason="scratch copy of a provider-supplied Mission Type definition", best_effort=True)
         result = charter_provider.obtain_definition(state, mission_type, workdir)
         if isinstance(result, charter_provider.RecordedDefinition):
             return result
