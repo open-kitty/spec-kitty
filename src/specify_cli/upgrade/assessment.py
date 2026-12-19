@@ -2,6 +2,9 @@
 
 Inventory and write authority remain with the registered owners. This module
 coordinates their existing APIs; it does not render assets or simulate writes.
+The mission-type activation provisioning it once prepared beside them left Core
+with the governance package (Mission core-consumes-only-01MA3P9W, WP04): no
+owner prepares projected inputs for skill or command rendering any more.
 """
 
 from __future__ import annotations
@@ -9,10 +12,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from hashlib import sha256  # noqa: TID251 - exact YAML file integrity, not charter semantic hashing.
 from pathlib import Path
-
-from charter.activation.compiler import _PreparedMissionTypeActivations, prepare_mission_type_activations
 
 from specify_cli.core.agent_config import load_agent_config
 from specify_cli.core.config import configured_slash_agents
@@ -24,11 +24,9 @@ from specify_cli.tool_surface.operations import (
     ApplyConsent,
     AssessmentInputs,
     Diagnostic,
-    FileState,
     OperationRoot,
     OwnerAssessment,
     OwnerApplyResult,
-    OwnershipProof,
     PhysicalEffect,
     coalesce_effects,
 )
@@ -43,10 +41,9 @@ from specify_cli.tool_surface.service import build_providers, build_registry
 
 @dataclass(frozen=True)
 class PreparedUpgradeRepairs:
-    """One resolved project's original compiler and whole-owner preparations."""
+    """One resolved project's whole-owner preparations."""
 
     root: OperationRoot
-    provisioning: _PreparedMissionTypeActivations
     installation: SkillInstallationAssessment
     commands: tuple[OwnerAssessment, ...]
     composition: SkillCommandComposition | None
@@ -71,45 +68,8 @@ class PreparedUpgradeRepairs:
             effects = self.composition.effects
         else:
             effects = tuple(effect for owner in (self.installation.global_assets, self.installation.project_skills, *self.commands) for effect in owner.effects)
-        return coalesce_effects(effects + self.provisioning_effects + tuple(effect for owner in self.remaining for effect in owner.effects))
-
-    @property
-    def provisioning_effects(self) -> tuple[PhysicalEffect, ...]:
-        """Adapt charter-owned bytes without reconstructing its YAML policy."""
-        write = self.provisioning.write
-        if not write.changed:
-            return ()
-        proof = (OwnershipProof("managed_path", "charter.activation.compiler:mission_type_activations"),)
-        effects = tuple(
-            PhysicalEffect(
-                "provisioning",
-                "provisioning",
-                self.root,
-                parent.relative_to(self.root.path).as_posix(),
-                "create",
-                FileState("absent"),
-                FileState("directory", mode=0o755),
-                "Activation target parent",
-                proof,
-                ("project",),
-            )
-            for parent in write.absent_parents
-        )
-        before = FileState("absent") if write.before_bytes is None else FileState("file", sha256=sha256(write.before_bytes).hexdigest(), mode=write.mode)
-        return effects + (
-            PhysicalEffect(
-                "provisioning",
-                "provisioning",
-                self.root,
-                write.target.relative_to(self.root.path).as_posix(),
-                "create" if write.before_bytes is None else "update",
-                before,
-                FileState("file", sha256=write.desired_sha256, mode=write.mode),
-                self.provisioning.reason,
-                proof,
-                ("project",),
-            ),
-        )
+        combined: tuple[PhysicalEffect, ...] = coalesce_effects(effects + tuple(effect for owner in self.remaining for effect in owner.effects))
+        return combined
 
 
 def prepare_upgrade_repairs(project_path: Path, *, consent: ApplyConsent) -> PreparedUpgradeRepairs:
@@ -118,11 +78,10 @@ def prepare_upgrade_repairs(project_path: Path, *, consent: ApplyConsent) -> Pre
     agents = tuple(load_agent_config(root.path).available)
     slash_command_agents = configured_slash_agents(agents)
     command_skill_agents = tuple(agent for agent in agents if agent in SUPPORTED_AGENTS)
-    provisioning = prepare_mission_type_activations(root.path)
     providers = build_providers()
     builder = SurfacePlanBuilder(build_registry((*agents, PLUGIN_BUNDLE_TOOL_KEY)), providers)
     installation = assess_skill_installation(
-        AssessmentInputs(root, projected=provisioning, consent=consent),
+        AssessmentInputs(root, consent=consent),
         resolve_project_skill_catalog(root.path),
         agents,
         commands=True,
@@ -131,7 +90,7 @@ def prepare_upgrade_repairs(project_path: Path, *, consent: ApplyConsent) -> Pre
     managed = builder.assess(agents, AssessmentInputs(root, projected=installation, consent=consent), kinds=(ToolSurfaceKind.CHARTER_SKILL,))
     commands = builder.assess(
         command_skill_agents,
-        AssessmentInputs(root, projected=provisioning, consent=consent),
+        AssessmentInputs(root, consent=consent),
         kinds=(ToolSurfaceKind.COMMAND_SKILL,),
     ).assessments
     # Slash-command preparation is already in the paired coordinated global
@@ -160,7 +119,7 @@ def prepare_upgrade_repairs(project_path: Path, *, consent: ApplyConsent) -> Pre
         composition = ManagedSkillsProvider().compose_installation(installation, concrete[0])
     elif len(concrete) > 1:
         diagnostics += (Diagnostic("command_owner_conflict", "command_skills", "error", "Expected one whole-root command preparation"),)
-    prepared = PreparedUpgradeRepairs(root, provisioning, installation, commands, composition, remaining, diagnostics, consent)
+    prepared = PreparedUpgradeRepairs(root, installation, commands, composition, remaining, diagnostics, consent)
     # Detect physical conflicts before any finalizer write, not during rendering.
     _ = prepared.effects
     return prepared
@@ -168,7 +127,7 @@ def prepare_upgrade_repairs(project_path: Path, *, consent: ApplyConsent) -> Pre
 
 @contextmanager
 def preflight_upgrade_repairs(prepared: PreparedUpgradeRepairs) -> Iterator[tuple[Diagnostic, ...]]:
-    """Hold the concrete paired guard through provisioning and surface apply.
+    """Hold the concrete paired guard through the surface apply.
 
     Yields the diagnostics that block the run (errors only: warnings never block).
     """

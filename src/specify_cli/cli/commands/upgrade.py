@@ -531,137 +531,6 @@ def _surface_repair_payload(
     }
 
 
-def _provision_missing_mission_type_activations(project_path: Path, *, dry_run: bool) -> list[str]:
-    """Backfill a missing ``mission_type_activations`` key on upgrade.
-
-    Fold for PR #3246 (mission ``resolution-activation-foundation-01KZ9FKG``,
-    WP04): removing the config-absent implicit "all four built-ins" backfill
-    made mission creation fail closed (``ActiveCharterConfigError``) whenever
-    the project's activation authority lacks ``mission_type_activations``.
-    Fresh ``spec-kitty init`` got a provisioner
-    (:func:`specify_cli.provisioning.default_charter.provision_default_mission_type_activations`)
-    but ``upgrade`` had no equivalent — the only seeder was the version-pinned
-    ``3.2.0rc35_activate_builtin_mission_types`` migration, and
-    ``MigrationRegistry.get_applicable``'s ``from_v < target <= to_v`` window
-    never selects it for a project first initialised on rc36-rc38 (already
-    past rc35) upgrading to a later target. Such projects are stranded: every
-    ``mission create`` fails, even though the create-gate's own error message
-    tells the operator to run ``spec-kitty upgrade``.
-
-    WP01 (#3282): the fix above wrote into ``.kittify/config.yaml``
-    unconditionally, but a pointer-based/migrated project (``config.yaml``
-    carries a ``charter:`` pointer) reads activations from the pointed-at
-    ``charter.yaml`` (``PackContext.from_config`` — INV-2). The write side
-    was pointer-blind, so the key it wrote was never read by anything. This
-    now seeds through :func:`charter.activation.compiler.provision_mission_type_activations`
-    — the SAME pointer-aware writer ``spec-kitty charter generate``/``activate``
-    use, which resolves the write target via
-    :func:`charter.activation.pack_manager.resolve_activation_write_target` (``charter.yaml``
-    for a migrated project, ``config.yaml`` for a legacy one — the identical
-    authority the read side already consults). This is an intentional
-    divergence from fresh ``init``, not a regression: ``init`` still seeds
-    through the pointer-blind ``provision_default_mission_type_activations``
-    (a freshly-initialised project has no pointer yet, so there is nothing to
-    resolve), while ``upgrade`` may be healing an already-migrated project and
-    must target whichever authority that project actually reads.
-
-    Both provisioners share the same seed-read, the built-in pack's
-    ``default`` preset (:func:`charter.activation.compiler.default_preset_mission_types`),
-    so they can never seed a divergent activation set — only the write target
-    differs, additive-only (never overwrites an authored list, including an
-    authored empty ``[]``), idempotent (a second call is a no-op), and
-    fail-closed when that preset is missing (``DEFAULT_PRESET_MISSING``) or the
-    resolved ``charter:`` pointer is dangling/unreadable.
-
-    Must run on every real ``upgrade`` invocation, mirroring the surface
-    repair's "even when no migrations are pending" wiring (FR-001/FR-002;
-    both run from the shared finalizer tail) — this exact gap is why the rc36-rc38 stranding
-    survived the version-pinned migration path. Never writes during
-    ``--dry-run``.
-
-    Returns:
-        A list of human-readable error messages (empty on success/no-op).
-    """
-    if dry_run:
-        return []
-
-    from charter.activation.compiler import DefaultPresetMissingError, provision_mission_type_activations
-    from charter.activation.pack_context import ActiveCharterConfigError
-
-    try:
-        provision_mission_type_activations(project_path)
-    except ActiveCharterConfigError as exc:
-        return [exc.body]
-    except DefaultPresetMissingError as exc:
-        return [_preparation_error_text(exc)]
-    return []
-
-
-def _mission_type_activation_provisioning_pending(project_path: Path) -> bool:
-    """Return True when a real upgrade would seed ``mission_type_activations``.
-
-    Mirrors :func:`charter.activation.compiler.provision_mission_type_activations`'s
-    additive no-op rule (FR-009 preview parity, C-WP01): the seed writes only
-    when the key is *entirely absent* from the resolved write target. A
-    ``--dry-run`` skips the real seed, so this predicate is how the preview
-    stays honest about it.
-
-    WP01 (#3282): keys on KEY-PRESENCE in the resolved write target itself —
-    the same ``(path, data, save)`` triple
-    :func:`charter.activation.pack_manager.resolve_activation_write_target` hands the
-    real writer (``charter.yaml`` for a pointer/migrated project,
-    ``config.yaml`` for a legacy one) — NOT on
-    ``PackContext.from_config(...).activated_mission_types`` non-emptiness.
-    That distinction matters: an authored empty ``mission_type_activations: []``
-    resolves to an EMPTY ``activated_mission_types`` frozenset, which would
-    make a non-emptiness check falsely report ``pending=True`` even though a
-    real upgrade correctly leaves the deliberate empty list untouched —
-    breaking authored-empty preview parity for pointer projects.
-
-    A dangling/unreadable ``charter:`` pointer makes the resolver fail-loud
-    with ``ActiveCharterConfigError`` (INV-5) — the correct contract for the
-    REAL write (there is nowhere safe to seed). This PREVIEW predicate keeps
-    a defined, non-crashing contract instead: it reports ``True`` (pending)
-    rather than letting the exception propagate through the dry-run surface,
-    or silently returning ``False`` and hiding the broken pointer from the
-    operator.
-
-    Args:
-        project_path: Root of the project directory (``.kittify``'s parent).
-
-    Returns:
-        True if the seed would create the key on a real run, else False.
-    """
-    from charter.activation.pack_context import ActiveCharterConfigError
-    from specify_cli.upgrade.migrations.base import legacy_upgrade_scope
-
-    try:
-        from charter.activation.pack_manager import resolve_activation_write_target
-
-        # A preview of a run that has not moved anything yet: read the legacy
-        # surface the migrations will act on (the upgrade-only scope, FR-017).
-        with legacy_upgrade_scope(project_path):
-            _target_path, data, _save = resolve_activation_write_target(project_path)
-    except ActiveCharterConfigError:
-        return True
-    except Exception:  # noqa: BLE001 — unreadable/malformed config: do not claim a pending seed
-        return False
-    return "mission_type_activations" not in data
-
-
-def _print_dry_run_provisioning_notice(project_path: Path, *, dry_run: bool, json_output: bool) -> None:
-    """Print a human-readable preview line for the provisioning seed.
-
-    FR-009: a ``--dry-run`` skips the real ``mission_type_activations`` seed, so
-    the human preview must still say it would happen. No-ops outside dry-run and
-    for the ``--json`` surface (which reports ``pending_provisioning`` instead).
-    """
-    if not dry_run or json_output:
-        return
-    if _mission_type_activation_provisioning_pending(project_path):
-        console.print("[dim]Would provision missing mission_type_activations (seeded on a real upgrade).[/dim]")
-
-
 def _check_project_not_too_new(
     project_path: Path,
     *,
@@ -872,8 +741,6 @@ def _show_migration_plan_and_confirm(
     if not json_output:
         _print_migration_plan(forecast, migrations_needed, project_path=project_path, no_worktrees=no_worktrees)
         console.print()
-
-        _print_dry_run_provisioning_notice(project_path, dry_run=dry_run, json_output=json_output)
 
         if verbose:
             # Show detection results
@@ -1547,8 +1414,6 @@ def _render_text_report(
     manual_review_paths: list[str],
     auto_commit_paths: list[str],
     left_uncommitted: bool,
-    project_path: Path,
-    dry_run: bool,
     surface_repair_summary: DriftPolicySummary | None = None,
     command_skills_renamed: bool = False,
 ) -> None:
@@ -1566,21 +1431,12 @@ def _render_text_report(
 
         for regenerated_line in render_regenerated_surface_lines(surface_repair_summary.regenerated):
             console.print(regenerated_line, markup=False, highlight=False)
-    # Dry-run parity: the finalizer provisions mission_type_activations on BOTH paths, so an
-    # up-to-date project still missing the key is seeded on a real run; a dry run must preview
-    # that too (no-op for --json and outside dry-run). A no-op keeps it after the closing line;
-    # any other kind prints it first so its closing line stays last.
-    notice_before_tail = not outcome.had_migrations and outcome.kind is not UpgradeOutcomeKind.NO_OP
-    if notice_before_tail:
-        _print_dry_run_provisioning_notice(project_path, dry_run=dry_run, json_output=False)
     _render_outcome_tail(
         outcome,
         manual_review_paths=manual_review_paths,
         auto_commit_paths=auto_commit_paths,
         left_uncommitted=left_uncommitted,
     )
-    if not outcome.had_migrations and not notice_before_tail:
-        _print_dry_run_provisioning_notice(project_path, dry_run=dry_run, json_output=False)
 
 
 class _FinalizerRenderContext:
@@ -1605,51 +1461,15 @@ class _FinalizerRenderContext:
         self.command_skills_renamed = False
 
 
-def _finalizer_step_provision(project_path: Path, *, dry_run: bool, prepared: PreparedUpgradeRepairs | None = None) -> list[str]:
-    """Injected ``provision_activations`` step (C4 order position 1).
-
-    *prepared* is the provisioning write the finalizer prepared AFTER the
-    migrations ran and outside the legacy activation scope (WP08 T049, m6/M3):
-    once ``4.0.0rc8_activation_ledger`` moved the keys, its target is the
-    ledger, and a keyless pre-ledger project resolves as fresh, so the write
-    never lands on (or holds a stale compare-and-swap of) the legacy surface.
-    """
-    if prepared is None:
-        return _provision_missing_mission_type_activations(project_path, dry_run=dry_run)
-    try:
-        prepared.provisioning.apply()
-    except (OSError, ValueError) as exc:
-        return [str(exc)]
-    return []
-
-
-def _preparation_error_text(exc: Exception) -> str:
-    """The operator-facing text of a repair-preparation failure.
-
-    A charter-pack config error carries only its code in ``str(exc)``; the explanation
-    (what is wrong and how to fix it) is its ``body``. A missing built-in ``default``
-    preset renders as ``Error (DEFAULT_PRESET_MISSING): <body>``, the text ``init`` and
-    ``charter generate`` print for it.
-    """
-    from charter.activation.compiler import DefaultPresetMissingError
-    from charter.activation.pack_context import ActiveCharterConfigError
-
-    if isinstance(exc, DefaultPresetMissingError):
-        return f"Error ({exc.code}): {exc.body}"
-    return exc.body or str(exc) if isinstance(exc, ActiveCharterConfigError) else str(exc)
-
-
 def _prepare_finalizer_repairs(project_path: Path, ctx: _FinalizerRenderContext) -> tuple[str, ...]:
-    from charter.activation.compiler import DefaultPresetMissingError
-    from charter.activation.pack_context import ActiveCharterConfigError
     from specify_cli.upgrade.assessment import prepare_upgrade_repairs
     from specify_cli.tool_surface.operations import ApplyConsent
     from specify_cli.core.agent_config import AgentConfigError
 
     try:
         ctx.prepared_repairs = prepare_upgrade_repairs(project_path, consent=ApplyConsent(automatic=True))
-    except (OSError, ValueError, AgentConfigError, ActiveCharterConfigError, DefaultPresetMissingError) as exc:
-        return (_preparation_error_text(exc),)
+    except (OSError, ValueError, AgentConfigError) as exc:
+        return (str(exc),)
     return ()
 
 
@@ -1671,24 +1491,19 @@ def _clause(text: str) -> str:
 
 def _supporting_repair_preview(project_path: Path) -> tuple[str, bool]:
     """Describe canonical retained effects without entering any write boundary."""
-    from charter.activation.compiler import DefaultPresetMissingError
-    from charter.activation.pack_context import ActiveCharterConfigError
     from specify_cli.core.agent_config import AgentConfigError
     from specify_cli.tool_surface.operations import ApplyConsent
     from specify_cli.upgrade.assessment import prepare_upgrade_repairs
 
-    from specify_cli.upgrade.migrations.base import legacy_upgrade_scope
-
     hint = "Use --plan-json for full repair details."
     try:
-        with legacy_upgrade_scope(project_path):
-            prepared = prepare_upgrade_repairs(project_path, consent=ApplyConsent())
+        prepared = prepare_upgrade_repairs(project_path, consent=ApplyConsent())
         if not prepared.complete:
             detail = "; ".join(d.message for d in prepared.diagnostics if d.severity == "error")
             return f"Supporting repair preview incomplete: {_clause(detail[:350]) or 'Required owner assessment incomplete'}. {hint}", True
         effects = prepared.effects
-    except (OSError, ValueError, AgentConfigError, ActiveCharterConfigError, DefaultPresetMissingError) as exc:
-        return f"Supporting repair preview incomplete: {_clause(_preparation_error_text(exc)[:350])}. {hint}", True
+    except (OSError, ValueError, AgentConfigError) as exc:
+        return f"Supporting repair preview incomplete: {_clause(str(exc)[:350])}. {hint}", True
     preserved = sum(d.state == "consent_required" for owner in prepared.owners for d in owner.dispositions)
     if not effects and not preserved:
         return "", False
@@ -2015,7 +1830,7 @@ def _no_commit_reason(
         return None
     if not baseline_available:
         return autocommit.BASELINE_UNAVAILABLE_WARNING
-    if outcome.activation_errors or outcome.repair_preparation_errors:
+    if outcome.repair_preparation_errors:
         return autocommit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING
     if _main_checkout_run_failed(outcome):
         return autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING if churn_present else None
@@ -2497,14 +2312,11 @@ def _run_full_plan_json(
         payload["diagnostics"] = [{"code": diagnostic, "owner": None, "severity": "error", "message": target_error}]
         _print_full_plan(payload, worktree_diagnostics)
         raise typer.Exit(2)
-    from specify_cli.upgrade.migrations.base import legacy_upgrade_scope
-
     try:
-        with legacy_upgrade_scope(project_path):
-            prepared = prepare_upgrade_repairs(project_path, consent=ApplyConsent())
+        prepared = prepare_upgrade_repairs(project_path, consent=ApplyConsent())
     except Exception as exc:  # noqa: BLE001 - assessment failure is contract data
         payload.update(decision="incomplete", process_exit_code=1)
-        payload["diagnostics"] = [{"code": "assessment_failed", "owner": None, "severity": "error", "message": _preparation_error_text(exc)}]
+        payload["diagnostics"] = [{"code": "assessment_failed", "owner": None, "severity": "error", "message": str(exc)}]
         _print_full_plan(payload, worktree_diagnostics)
         raise typer.Exit(1) from None
 
@@ -2966,16 +2778,13 @@ def upgrade(
         render_ctx = _FinalizerRenderContext()
         preparation_errors: tuple[str, ...] = ()
         if not dry_run and outcome.result.success:
-            # After the migrations and outside the legacy activation scope (the
-            # runner closed it): the provisioning target is re-resolved here, so
-            # it names the ledger the ledger migration just wrote (T049).
+            # After the migrations, so the repair is prepared against the tree they left.
             preparation_errors = _prepare_finalizer_repairs(project_path, render_ctx)
 
         from specify_cli.upgrade.finalize import finalize_upgrade
 
         outcome = finalize_upgrade(
             outcome,
-            provision_activations=functools.partial(_finalizer_step_provision, project_path, dry_run=dry_run, prepared=render_ctx.prepared_repairs),
             run_surface_repair=functools.partial(
                 _finalizer_step_surface_repair,
                 outcome,
@@ -3052,8 +2861,6 @@ def upgrade(
             manual_review_paths=manual_review_paths,
             auto_commit_paths=auto_commit_paths,
             left_uncommitted=left_uncommitted,
-            project_path=project_path,
-            dry_run=dry_run,
             surface_repair_summary=surface_repair_summary,
             command_skills_renamed=render_ctx.command_skills_renamed,
         )
@@ -3190,13 +2997,6 @@ def _run_planner_json(
     Here we overwrite that field with the *real* applied set (the same
     ``MigrationRegistry.get_applicable`` selection the real run uses) so the
     preview never under-reports the migrations a real run would apply.
-
-    The ``mission_type_activations`` provisioning seed (the second FR-009
-    divergence) is surfaced on the human ``--dry-run`` preview
-    (:func:`_print_dry_run_provisioning_notice`) rather than here: the
-    ``compat-planner.json`` contract is externally frozen
-    (``additionalProperties: false``) and owns no provisioning field, so the
-    machine surface stays contract-clean.
 
     Args:
         dry_run: Preview without writes; incomplete repair assessment fails closed.

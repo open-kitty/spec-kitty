@@ -315,14 +315,13 @@ def get_package_asset_root() -> Path:
 
     Mission core-consumes-only-01MA3P9W deleted the built-in pack this door
     resolved (FR-001/FR-002). WP02 retired its execution-path callers (the
-    runtime migrate now reports that it has no package target). It stays as a
-    named refusal for the callers handed on, and is deleted with the last of them:
-
-    - ``specify_cli.runtime.agent_commands`` (command delivery): WP03, which
-      owns where command templates come from once the pack is gone;
-    - the two rc8 migrations ``m_4_0_0rc8_retire_stale_mission_template_forks``
-      and ``m_4_0_0rc8_repair_historical_sweep_overrides``: WP04, which retires
-      or consolidates the shipped migrations (never edited in place).
+    runtime migrate now reports that it has no package target), WP03 the command
+    delivery and WP04 the two rc8 migrations that read the pack
+    (``4.0.0rc8_retire_stale_mission_template_forks`` and
+    ``4.0.0rc8_repair_historical_sweep_overrides``, retired, never edited). No
+    production caller remains besides the ``specify_cli.runtime.home`` re-export;
+    the door, that re-export and the tests that still expect it to resolve are
+    deleted together in the cut's qualification.
 
     Raises:
         PackageAssetRootRetiredError: always.

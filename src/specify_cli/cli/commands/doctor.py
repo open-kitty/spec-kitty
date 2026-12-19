@@ -172,7 +172,7 @@ from ._decisions_doctor import run_decisions_reconciliation  # noqa: E402
 # function when the module exposes one, mirroring the migration
 # auto-discovery pattern (``upgrade/migrations/__init__.py:
 # auto_discover_migrations``). A sibling that opts in via ``register(app)``
-# (e.g. ``_provenance_doctor.py``, the first user) needs zero changes to this
+# (e.g. ``_env_file_doctor.py``) needs zero changes to this
 # file to add its subcommand; a legacy sibling that only exposes bare
 # ``run_*`` functions (no ``register``) is imported harmlessly and ignored.
 def _auto_discover_doctor_siblings() -> None:
