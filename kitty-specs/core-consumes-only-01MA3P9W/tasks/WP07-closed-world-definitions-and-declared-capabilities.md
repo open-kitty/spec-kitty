@@ -123,6 +123,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Missing definition is not "not code-producing" (Operator ruling, round 5).** When deriving `code_producing` (FR-014, FR-016), a Mission with no recorded definition refuses `MISSION_DEFINITION_NOT_FOUND` (as WP02's review readiness does); FR-016's interim gate stays fail-open only for the gate's own failure to run.
 
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
 ## Definition of Done
 
 - [ ] FR-013, FR-014, FR-016 tests pass with controls.

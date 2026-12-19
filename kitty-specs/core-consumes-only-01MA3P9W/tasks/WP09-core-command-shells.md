@@ -113,6 +113,9 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **From WP03 review:** restore the startup "agent commands" refresh (`ensure_global_agent_commands` in `runtime/agent_commands.py`) with Core's shells (out-of-map edit of that file and its test `tests/specify_cli/runtime/test_startup_no_silent_agent_install.py`, rationale: the refresh installs the shells this WP owns); `test_startup_refreshes_only_installed_configured_agents` turns green here. Dotted command-skill copies of commands Core no longer renders are retired only with a recorded-hash ownership proof; otherwise kept with a warning.
 
+- **Show-me surfaces:** `tests/specify_cli/assets/test_spk_show_me_skill.py::test_primary_surfaces_recommend_the_skill` reads `packs/built-in/missions/mission-steps/*/prompt.md` (gone since WP01); retarget it to Core's shells or retire it with them (out-of-map edit of WP03's test file; rationale: its subject is the shells this WP adds).
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
 ## Definition of Done
 
 - [ ] SC-005 tests pass.

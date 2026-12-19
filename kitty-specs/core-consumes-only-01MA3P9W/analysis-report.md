@@ -4,12 +4,12 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: core-consumes-only-01MA3P9W
 mission_id: 01MA3P9WBX76V126GXP3PZ0XTM
-generated_at: '2026-12-19T14:28:09.167928+00:00'
+generated_at: '2026-12-19T16:03:14.019629+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/spec.md
-    sha256: 784fbc6648e632de6f13e74f6ffd170e61da5c28702632f425135b62ddc20d50
+    sha256: ba49586b229c6dc8d3f91ab2b309c340bebb4165fb75c6ff0ed7b01bac9b6ccc
   plan.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/plan.md
     sha256: 468d5be0735d51cc18e46a16a768f8040e900599ec68f366ddf2b9c1a6cd91e7
@@ -21,99 +21,124 @@ input_artifacts:
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: ready
 issue_counts:
-  low: 0
   medium: 0
-  high: 0
+  low: 0
   critical: 0
+  high: 0
   info: 0
 findings: []
 ---
 
-## Specification Analysis Report (v13, recorded gate)
+## Specification Analysis Report (v15, recorded gate)
 
-Analysis v12 (incremental over the planning commits after v11; verdict ready: 0 critical, 0 high, 4 medium, 5 low), plus the coordinator's follow-up commit resolving all nine findings (each edit applied with a check that its target text existed; finalize-tasks passed).
+Analysis v14 (incremental over planning commits after v13, with a WP04 readiness review; verdict ready: 0 critical, 0 high, 3 medium, 5 low), plus the coordinator's follow-up commit resolving all eight findings; finalize-tasks passed.
 
-| v12 ID | Severity then | Resolution |
+| v14 ID | Severity then | Resolution |
 |---|---|---|
-| I1 | medium | FR-018 counts no skills; it refers to the retired skills declared in `declared_diffs.json` |
-| C1 | medium | The claim's unverified profile is marked on the Op record (`--invocation-id`, already carrying `profile_verified`); `ResolvedBinding` (events-folded) is not extended; WP08 bullet has a test |
-| K1 | medium | WP04 no longer offers editing a shipped migration; such migrations are listed in the FR-019 amendment |
-| I3 | medium | Round-10 text and WP03 target `spec-kitty-runtime-review`'s prose; the re-scan covers prose mentions of deleted modules |
-| I2 | low | WP11 counts nothing; it names the rounds |
-| O1 | low | WP09 names `ensure_global_agent_commands` and gives an out-of-map rationale for that file and its test |
-| O2 | low | WP03 records `contextive-map.yaml` as an out-of-map edit (phase 1 codebase-wide) |
-| A1 | low | WP05 ties the newly-collecting-files rule to T023's DoD and reports the charter_runtime fixtures in census units |
-| L1 | low | WP03 lists the SPDD skill's index entries for removal |
+| W1 | medium | WP04's upgrade check asserts on the skills surface (`historical_skill_renders.json`, verifier), names the old `spk-doctrine-show-me` key and the rc6 cutover's settled state, and says what to do if the verifier only retires whole skills; DoD line added |
+| W2 | medium | WP04 classifies supersession pairs and the runs-first block explicitly and keeps #6688 coherent; the ADR amendment covers both |
+| W3 | medium | WP04 DoD gains lines for doctor provenance, the global-home decision, helper-changed migrations, the rc9 check and FR-007's negative control; tests-to-run adds `tests/specify_cli/cli/commands/`, `skills/`, `runtime/` |
+| W4 | low | "Repair before census" updated: `base.py` imports; deleted kernel modules are not restored; census by importing every module |
+| W5 | low | `migrate backfill-mission-type`: repair if its guarantee survives, else bring to the coordinator for an Operator ruling |
+| W6 | low | FR-019 covers retirements above and below the floor; WP04 says so |
+| O1 | low | WP04 states the out-of-map rationale for recording a ruled removal in WP05's data files |
+| O2 | low | WP09 states the out-of-map rationale for the show-me test |
 
 ## Next Actions
 
-WP03 review cycle 2 rework may proceed.
+WP04 may be claimed.
 
-## Appendix: analysis v12 body
+## Appendix: analysis v14 body
 
 
-## Specification Analysis Report (v12, incremental over v11)
+## Specification Analysis Report (v14, incremental over v13)
 
-**Scope.** This pass covers the planning commits after v11's record-analysis commit `0432000f`, with status, review-cycle and issue-matrix bookkeeping left out:
-- `f6fcdab5`: an occurrence-map exception for `.kittify/traceability/contextive-map.yaml`.
-- `98065ce7`: notes added to the WP03, WP04, WP05, WP08, WP09 and WP11 files, and lanes recomputed.
-- `084eecde`: the round-10 ruling and the coordinator's WP03-review decisions in spec "Decisions recorded".
+**Scope.** This pass covers the planning commits after v13's record-analysis commit `a80a4532`. Status, review-cycle and issue-matrix bookkeeping are left out (`19951f59`, WP03 review-cycle-3 approved, is bookkeeping).
+- `45e7563c`: notes added to WP04 through WP11; `lanes.json` changed only in `computed_at`.
+- `b8722df0`: the round-11 ruling and the clock context in spec "Decisions recorded".
 
-I checked only what these commits could break. Operator rulings are not counted as findings. Every claim about code was checked first-hand in the lane-a worktree (`.worktrees/core-consumes-only-01MA3P9W-lane-a`).
+WP04 was read in full against FR-006, FR-007, FR-019, SC-003, C-006, US3, the round-8 `doctor provenance` ruling and the WP03-review helper note. Operator rulings are not counted as findings. Every claim about code was checked first-hand in `.worktrees/core-consumes-only-01MA3P9W-lane-a` (HEAD `1b2e4c33`, WP01 to WP03 approved), using that worktree's `.venv`.
 
 | ID | Category | Severity | Location(s) | Summary | Recommendation |
 |----|----------|----------|-------------|---------|----------------|
-| I1 | Inconsistency | MEDIUM | spec.md:254 (FR-018 verification) | The text reads "less the eight retired skills declared in `declared_diffs.json`". WP03's round-10 note adds `spk-charter-spdd-reasons` to that file, so a control written from the spec would count nine. This is the third time the count has gone stale (v10 I1). | Make the text count-free: "less the retired skills declared in `declared_diffs.json` (round 3: seven; round 9: `spk-charter-glossary`; round 10: `spk-charter-spdd-reasons`)". |
-| C1 | Coverage | MEDIUM | tasks/WP08:176; spec.md:364; lane-a `src/specify_cli/cli/commands/agent/workflow.py::_resolve_dispatch_binding`, `src/specify_cli/status/resolved_binding.py`, `src/specify_cli/status/models.py:617`, `spec_kitty_events/diary.py` `WPInnerStateDelta.from_dict` (`_SCALAR_FIELDS`) | See (a) to (d) below the table. | Name the carrier in WP08. Take one route: put the claim on the Op record (`--invocation-id`, which already carries `profile_verified`), or depend on a spec-kitty-events release that adds the slot, or use a sentinel inside an existing slot. Also add the status files to `owned_files` (or state the out-of-map rationale), and add a test and a DoD line. |
-| K1 | Charter alignment | MEDIUM | tasks/WP04:133; spec.md:276 (C-006); CLAUDE.md, Migration Ledger Model | "Declare the helper in its `content_hash_sources`" can only be done by editing `m_4_0_0rc8_command_skill_hyphen_names.py`. Its ClassVar is `()` at line 174. C-006 forbids editing a shipped migration. Doing it also changes the recorded `content_hash`, so the audit would flag the edit itself as drift. | Remove that option. Keep "list every such migration in the FR-019 amendment with the behaviour change". If the ledger should see helper drift, record that as a proposal for the ADR, applying to future migrations only. |
-| I3 | Inconsistency | MEDIUM | spec.md:363 (round 10); tasks/WP03:123; lane-a `assets/skills/spec-kitty-runtime-review/SKILL.md:32,63` | Neither line is an import of `charter.offering.spdd_reasons.activation`. Both say the review criteria come "from charter.offering". The instruction to remove "import lines" has no literal target, and the new re-scan "for imports of any deleted module" would miss prose like this. | Reword the WP03 note: "correct lines 32 and 63, which name the deleted `charter.offering` as the source of review criteria". Widen the re-scan to any mention of a deleted module path, not only imports. The spec's ruling text may stay as the Operator's wording. |
-| I2 | Inconsistency | LOW | tasks/WP11:108, 121, 123 | The stated-loss count is spread over three lines, and line 108 still says "seven". The v10 I2 remediation did not make it count-free. | Reword line 108: "the retired skills (seven by round 3, `spk-charter-glossary` by round 9, `spk-charter-spdd-reasons` by round 10)". |
-| O1 | Ownership | LOW | tasks/WP09:114; WP09 `owned_files` | The startup refresh is `ensure_global_agent_commands()` in `src/specify_cli/runtime/agent_commands.py`. Its test is `tests/specify_cli/runtime/test_startup_no_silent_agent_install.py`. Both sit under WP02's and WP03's `src/specify_cli/**` / `tests/**` globs, not under WP09's. WP09 already gives an out-of-map rationale for `declared_diffs.json` (line 105), but this bullet gives none. Both WPs are in lane-a, so lanes are unaffected. | Add both paths to WP09's `owned_files` (then rerun finalize-tasks), or add an out-of-map rationale. Name the owner as `runtime/agent_commands.py`, not `ensure_runtime`. |
-| O2 | Ownership | LOW | occurrence_map.yaml:67; WP03 and WP05 `owned_files` | No WP owns `.kittify/traceability/contextive-map.yaml`. WP05 owns `scripts/**` and `src/specify_cli/.contextive/**`. WP03 edited the file in review (cycle 2 confirms the Contextive check exits 0). The exception's placement and `manual_review` action are correct: it precedes nothing that would shadow it, and `.kittify/charter/**` does not match it. | Record the out-of-map edit in WP03's history or a note, or add the path to WP03's `owned_files`. |
-| A1 | Ambiguity | LOW | tasks/WP05:124, 139 | The new note says "~170 tests whose fixtures import" `specify_cli.charter_runtime`. T020's bullet says "about 166 test files" for importers of the deletion set. These are different units and probably different sets, since `charter_runtime` was removed by WP02, not WP01. The blind-spot rule ("compare over every test file, including newly collecting files") belongs to T023 but is not in T023 or in the DoD line at 144. | Use the same unit in both places, and say whether `charter_runtime` importers are added to the 166 or already counted in it. Add "compared over every test file, newly collecting files included" to the T023 DoD line. |
-| L1 | Coverage | LOW | tasks/WP03:123; lane-a `assets/skills/README.md:71,111`, `spk-meta-skill-map/SKILL.md:26`, `references/spk-skill-map.md:46` | The earlier retirements left no index mentions (no `spk-charter-glossary`, `-governance` or `-profile-load` remain in assets). The round-10 note lists assets, `RETIRED_CANONICAL_SKILL_NAMES` and `declared_diffs.json`, but not the README table row, the skill-map entry, or the "SPDD" word in both `spk-charter-*` family descriptions. | Add "and its README and skill-map index entries" to the note. |
+| W1 | Ambiguity | MEDIUM | tasks/WP04:135; lane-a `upgrade/migrations/_charter_pack_cutover_skills.py:58,125-135`; `skills/historical_renders.py`; `skills/data/historical_skill_renders.json:768,771`; `skills/verifier.py:37` | See W1 detail below. | Reword the note. Classify the rc6 helper in the census as part of the rc6 migration's verdict. Verify the rc9 retirement on the skills surface: an rc9 fixture with installed `spk-practice-show-me/assets/{MERMAID,PLANTUML}_DIAGRAMMING.md` and a retired skill, asserting what `upgrade` does with each. If the drop is not handled, say so and route it to the owner of the skills surface. Add a DoD line. |
+| W2 | Coverage | MEDIUM | tasks/WP04 T016, T018; lane-a `upgrade/supersession.py:33`; `order_manifest.txt:24`; ADR 2026-10-17-1 Amendments 2026-10-22, 2026-10-25, 2026-10-30 (#6688) | See W2 detail below. | T016: remove any `SUPERSEDED_MIGRATIONS` pair that the census retires, and any retired runs-first entry. T018: cover the supersession table, the lead block and the #6688 settlement rule in the amendment. Add a gate case: a retired id left in `SUPERSEDED_MIGRATIONS` fails. |
+| W3 | Coverage | MEDIUM | tasks/WP04:127, 138-143 | See W3 detail below. | Add a DoD line per binding bullet. Add the out-of-matrix directories to tests-to-run, with "run locally, record counts". |
+| W4 | Inconsistency | LOW | tasks/WP04:124; lane-a `upgrade/migrations/base.py:3-8` | `base.py` now imports only stdlib. `kernel.activation_ledger_store`, `kernel.charter_pack_paths` and `kernel.pack_tiers` are deleted, so "repair" means local constants or retirement, not fixing those modules. Measured now: 14 modules in `upgrade/migrations` fail to import. 6 more files reach the deletion set: `assessment.py`, `cli/commands/upgrade.py`, `migrate_cmd.py`, `migrate/charter_encoding.py`, and 3 files in `migration/`. | Say the base.py repair is done. Keep "repair helpers before classifying". Replace the "15" with "measured by the census". |
+| W5 | Coverage | LOW | lane-a `migrate_cmd.py:1026`; `migration/backfill_mission_type.py:40`; `tests/architectural/data/removed_commands.json` | `migrate backfill-mission-type` imports `charter.activation.mission_type_profile_repository`. It is not in `removed_commands.json`, unlike `migrate activation-ledger`, `charter-encoding` and `rewrite-opposed-by`. Removing it needs an entry in the post-T001 list, which requires a ruling. | State its fate in WP04: repair it (for example, keyed on the recorded definition) or bring the removal to the Operator. |
+| W6 | Inconsistency | LOW | spec.md:255 (FR-019); tasks/WP04 T018; lane-a `m_unify_charter_activation.py:188` | FR-019 and T018 cover retiring shipped migrations "above the upgrade floor". `unify_charter_activation_promote_answers` targets 3.2.6rc1 and fails to import, so the census retires a migration below the floor. It is still shipped because of its supersession pair. | Word the T018 amendment's scope as "any shipped migration whose code is retired", or add a sentence for kept below-floor modules. The FR-019 text itself may stay. |
+| O1 | Ownership | LOW | tasks/WP04:131; WP05 `owned_files` (`tests/architectural/**`) | If `doctor provenance` goes, WP04 edits `tests/architectural/data/removed_commands_post_t001.json` and `removed_tests.json`. Both belong to WP05, a later WP in the same lane. Phase 1 is codebase-wide, so only a rationale is missing. | Add a one-line out-of-map rationale to the bullet. |
+| O2 | Ownership | LOW | tasks/WP09, "Show-me surfaces" bullet; WP09 `owned_files` | `tests/specify_cli/assets/test_spk_show_me_skill.py` (`test_primary_surfaces_recommend_the_skill`, which still reads `packs/built-in/...` at lines 240-243) is not in WP09's `owned_files`. WP09 is a phase-2 WP. Its other out-of-map note gives a rationale; this one does not. | Add a rationale, or add the path to `owned_files` and rerun finalize-tasks. |
 
-**C1 detail.** The new WP08 bullet asks that a `--profile` supplied on a claim be recorded with `profile_verified: false`.
-- (a) **Where the binding lives.** The claim binding is a `ResolvedBinding`, written through `to_delta` as a `WPInnerStateDelta` annotation.
-- (b) **The shared fold drops a new key.** The shared fold (`spec_kitty_events.diary.WPInnerStateDelta.from_dict`) reads only a fixed set of scalar slots, and none is `profile_verified`. A Core-only key would never reach the reduced snapshot. Adding a slot is a spec-kitty-events change, which Core can use only after it is released (Shared Package Boundary).
-- (c) **Ownership.** `status/resolved_binding.py` and `status/models.py` are not in WP08's `owned_files`; WP02's and WP03's `src/specify_cli/**` globs cover them. WP08 does own `workflow.py`.
-- (d) **No verification.** No test and no DoD line covers the bullet. FR-015's verification covers `dispatch` only.
+**W1 detail.**
+- (a) **The helper does not reach these copies.** `_charter_pack_cutover_skills.py` does hold sha256 values equal to the dropped guides' bytes (checked: `ec87bcad…` and `2abe26ed…`). Those values are keyed under `spk-doctrine-show-me` in `REMOVED_SKILL_NAMES`, not under `spk-practice-show-me`.
+- (b) **The helper does not run on rc9.** It is called only by `m_4_0_0rc6_charter_pack_cutover`, which an rc9 project has already settled in its ledger. That migration also fails to import (`kernel.charter_pack_paths`), so it is itself a retirement candidate.
+- (c) **The real mechanism is elsewhere.** The "last digests are recorded" for the `spk-practice-show-me/assets/*_DIAGRAMMING.md` paths are in `skills/data/historical_skill_renders.json`, read by the skill install and retirement surface (`historical_renders.py`, verifier `retired`).
+- (d) **That mechanism may not cover a per-file drop.** The verifier's `retired` drain covers skills the catalog no longer ships. Here two files were dropped from a skill that still ships.
+- (e) **Effect.** The note's own fallback ("or state what it does") keeps it satisfiable, but it does not say which surface to assert on, and no DoD line covers it.
+
+**W2 detail.**
+- **Supersession pair.** `SUPERSEDED_MIGRATIONS` maps `unify_charter_activation_promote_answers` to `4.0.0rc8_promote_interview_selections`. Both modules fail to import, because each imports `charter`.
+- **Lead block.** `charter_pack_cutover` is a `# runs-first` entry of the lead block.
+- **What the gates check.** The order-manifest gate already fails for a manifest entry with no registered migration, so FR-019's negative case is met as stated. Nothing in T016 deals with the stale supersession entry, the #6688 rule that a successor's settlement follows its predecessor, or the shrunken lead block. T018's "the manifest rule" does not cover them either.
+
+**W3 detail.**
+- **Bullets without a DoD line:**
+  - `doctor provenance` removed or repointed (round 8);
+  - the `runtime/migrate.py` global-home decision, or the question raised to the coordinator;
+  - the helper-behaviour list in the ADR amendment (only "lists the census" is a DoD line);
+  - the rc9 cutover and retired-skill check (W1);
+  - FR-007's detection step ("disabling `retired_records` handling").
+- **Directories missing from tests-to-run:**
+  - `tests/specify_cli/cli/commands/` (out-of-matrix; holds `test_doctor_cli_surface_golden.py` and the `migrate` command tests);
+  - `tests/specify_cli/skills/` (for W1);
+  - `tests/specify_cli/runtime/` (for `runtime/migrate.py`);
+  - the provenance doctor's own tests.
 
 **Checks that passed:**
-- **WP08 and FR-015.** FR-015 is in WP08's `requirement_refs`. The bullet matches R-7 ("a stated `--profile` is recorded as stated and marked unverified"). The coordinator decision at spec.md:364 says the same. The consistency holds; only the carrier and the verification are open (C1).
-- **WP09 and FR-011.** Restoring the startup refresh with Core's shells is within FR-011, which covers every harness's commands and command skills as Core's own shells. The rule for dotted copies is the same in three places: WP09:114, spec.md:364 and WP11:123.
-- **WP04 note and FR-006/FR-019.** Repairing helpers is allowed by FR-006 ("shared helpers whose effect is still needed are repaired in the cut"). Listing the resulting behaviour changes in the FR-019 amendment does not conflict with FR-019 or C-006. Only the `content_hash_sources` alternative does (K1).
-- **WP05 note and T020/T023.** Routing the `charter_runtime` fixtures to T020's catch-all census matches spec.md:364. The cycle-2 review's attribution names the same files (`tests/next/*`, `tests/runtime/test_analyze_step`, `test_next_invocation_lifecycle_seam`).
-- **WP11 losses.** Round 10 lists the ninth skill and the possible leftover dotted copies. Both match the spec decisions.
-- **lanes.json.** Only `computed_at` changed. lane-a holds WP01 to WP10 and lane-b holds WP11, as before. Each lane's `write_scope` equals the union of its WPs' `owned_files` exactly: nothing extra, nothing missing.
-- **Other counts.** WP01:162/178 ("seven") describes WP01's own completed scope, and `research/post-spec-squad.md:231` is a dated disposition record. Neither is a stale count.
+- **Round 11 consistency.** The spec ruling (spec.md:365), WP03's implementation (`857ab9fc`: both guides deleted, retired in `removed_tests.json` and `declared_diffs.json`, digests appended), WP04:135, WP05's dead-path note, WP09's show-me bullet and WP11's stated loss agree.
+- **Clock.** `kernel.clock.now_utc` exists in lane-a (`clock.py:215`), and `now_epoch` is still present there. "Use `now_utc().timestamp()` in new code" is satisfiable mid-Mission and matches the spec's "main at closeout rebase".
+- **WP05 note targets.** All checked first-hand:
+  - `test_no_dead_doctrine_paths.py:243-253` names the show-me guide paths under `src/charter/offering/...`;
+  - `assets/templates/README.md`, `agent-file-template.md` and `checklist-template.md` each still name `src/charter/offering`;
+  - `assets/skills/README.md:143` and `adversarial-squad/SKILL.md:17` name `packs/built-in/...`.
+- **WP04 against the spec.**
+  - FR-006: T015/T016 apply its scope rule, and the helper-repair exception is in the text.
+  - C-006: no shipped migration is edited (WP04:133, :135, and the reviewer guidance).
+  - SC-003 and US3: covered by the T019 fixtures (3.2.7 with missing records, rc8, rc9; registry import; `migrate ledger`; `UPGRADE_FLOOR_REFUSED`).
+  - FR-007: its control is census-derived.
+  - FR-019: its negative case is already enforced by the manifest gate's resolve-to-registered rule.
+  - Round 8: the `doctor provenance` bullet matches the ruling. Its backing migrations (`m_3_2_7_heal_provenance_paths`, `m_4_0_0rc5_heal_template_set_provenance`) both fail to import today, and `_provenance_doctor.py` imports them lazily.
+  - WP03-review note: the example is accurate. `m_4_0_0rc8_command_skill_hyphen_names` imports `skills.command_installer` and sets no `content_hash_sources`.
+- **Ownership.** WP04's globs cover `upgrade/**`, `migrate_cmd.py`, `migrate/**`, `migration/**`, `cli/commands/upgrade.py` and the ADR. These overlap WP10 (`upgrade.py`, `order_manifest.txt`, `tests/specify_cli/upgrade/`). That is fine: both are in lane-a and WP10 follows. `_provenance_doctor.py` and `runtime/migrate.py` are owned by no later WP.
+- **lanes.json.** Only `computed_at` changed. lane-a still holds WP01 to WP10 and lane-b holds WP11.
 
-**Coverage Summary Table (requirements touched by these commits):**
+**Coverage Summary Table (requirements touched by WP04 and by these commits):**
 
 | Requirement Key | Has Task? | Task IDs | Notes |
 |-----------------|-----------|----------|-------|
-| FR-015 | Yes | WP08 (T047 and the claim-binding bullet) | Carrier and verification for the claim binding are open (C1) |
-| FR-018 | Yes | WP01, WP03 | Verification count is stale (I1) |
-| FR-011 | Yes | WP09 | Startup refresh added; ownership (O1) |
-| FR-019 / C-006 | Yes | WP04 | Note offers an option that edits a shipped migration (K1) |
-| FR-006 | Yes | WP04, WP05 | Helper repair allowed; census covers `charter_runtime` fixtures |
+| FR-006 | Yes | WP04 T015/T016; WP10 (consolidated) | Census coupling to supersession and lead block (W2); stale pre-census note (W4) |
+| FR-007 | Yes | WP04 T017/T019 | Detection step has no DoD line (W3) |
+| FR-019 | Yes | WP04 T018 | Below-floor scope (W6); supersession and lead-block rules (W2) |
+| SC-003 | Yes | WP04 T019 | Checkable |
+| C-006 | Yes | WP04 (notes, reviewer guidance) | Consistent |
+| FR-011 / round 11 | Yes | WP03 (done), WP09, WP11 | rc9 retirement check misdirected (W1) |
 
-**Charter Alignment Issues:** K1 (C-006, DIRECTIVE_044: shipped migrations are not edited).
+**Charter Alignment Issues:** none new. C-006 and DIRECTIVE_044 hold in WP04's text.
 
 **Unmapped Tasks:** none introduced.
 
 **Metrics:**
-- Total Requirements: unchanged since v11 (no requirement added or removed).
-- Total Tasks: unchanged since v11 (no subtask added; only notes).
-- Coverage: unchanged since v11 (every requirement touched here has at least one task).
-- Ambiguity Count: 1 (A1).
+- Total Requirements: unchanged since v13.
+- Total Tasks: unchanged (notes only).
+- Coverage: unchanged (every touched requirement has a task).
+- Ambiguity Count: 1 (W1).
 - Duplication Count: 0.
 - Critical Issues Count: 0.
 
 ## Next Actions
 
-- **Verdict: ready.** There are no high or critical findings, so the next implement claim may proceed.
-- **Before WP03's rework lands:** fix I3 and L1, because WP03 is the WP currently in flight that acts on them.
-- **Before WP04 starts:** fix K1.
-- **Before WP08 starts:** fix C1. Its carrier choice may need a spec-kitty-events release, which is outside this repository; bring it to the coordinator.
-- **Any time:** I1 and I2 are wording edits to spec.md and WP11. O1, O2 and A1 are ownership and wording tidy-ups. Rerun finalize-tasks if `owned_files` change.
+- **Verdict: ready.** There are no high or critical findings, so the WP04 claim may proceed.
+- **Before WP04 starts, preferably:** fix W1, W2 and W3. They are wording and DoD edits to the WP04 file, and W2 also needs a line in T018.
+- **WP04 may proceed while open, with an Operator question if removal is chosen:** W5.
+- **Any time:** W4 and W6 are wording edits. O1 and O2 each need a rationale line; rerun finalize-tasks if `owned_files` change.

@@ -175,6 +175,8 @@ Restore both options on the record-only `dispatch`: governed, one provider consu
 
 - **Claim-binding profile (WP03 review):** a supplied `--profile` on a work-package claim is marked unverified on the Op record the claim links (`--invocation-id`, which already carries `profile_verified: false` per FR-015). Do not add a field to `ResolvedBinding`: it is folded by `spec_kitty_events.diary`, which drops unknown keys, and extending it needs an events release. Test: a claim with an unverified profile shows `profile_verified: false` on its Op record; a claim with no profile records none.
 
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
 ## Definition of Done
 
 - [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.

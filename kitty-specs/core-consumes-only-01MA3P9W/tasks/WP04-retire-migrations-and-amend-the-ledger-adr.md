@@ -121,7 +121,7 @@ Retire by removal; keep history in the ledger.
 
 Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind; where they differ from the subtasks above, they win.
 
-- **Repair before census (T015).** `upgrade/migrations/base.py` imports `kernel.activation_ledger_store` at module top; repair it and every shared helper (`_retired_activation`, `charter_pack_paths`, `pack_tiers` users; 15 upgrade files reach the deletion set) **before** classifying, or the census retires everything.
+- **Repair before census (T015, updated after WP02/WP03).** `base.py` already imports. `kernel.activation_ledger_store`, `kernel.charter_pack_paths` and `kernel.pack_tiers` are deleted and are not restored: helpers that used them are repaired only where their effect is still needed, otherwise the migrations that depend on them are retired. Run the census by importing every module under `upgrade/migrations/` and the other upgrade/migrate files with the lane `.venv` (analysis v14 measured 14 failing migration modules plus 6 other files); classify each.
 - **FR-019 negative case:** the order-manifest gate fails when a retired id is left in the manifest.
 - **FR-007 control** is a ledger holding the census's retired ids (not "the 7").
 - **Tests to run:** `tests/architectural/test_migration_order_manifest.py`, `tests/specify_cli/upgrade/`, `tests/upgrade/`, `tests/migrate/`.
@@ -132,8 +132,22 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Shipped migrations whose behaviour changes through an edited helper (WP03 review).** E.g. `4_0_0rc8_command_skill_hyphen_names` now keeps unrecorded dotted copies via the helper it imports, while its own `content_hash` is unchanged, so the drift audit cannot show it. List every such migration in the ledger ADR amendment (FR-019) with the behaviour change. Do not edit the shipped migration (e.g. to add `content_hash_sources`): C-006/DIRECTIVE_044 forbid it, and the hash change would itself show as drift.
 
+- **Dropped show-me guides and retired skills on upgrade (WP03 round 11).** `_charter_pack_cutover_skills.py` holds the guides' digests under the old name `spk-doctrine-show-me` and serves only `m_4_0_0rc6_charter_pack_cutover` (settled in an rc9 ledger; classify it in the census; never edit a shipped migration). The digests that matter are in `skills/data/historical_skill_renders.json` (`historical_renders.py`). On an rc9 fixture, run `upgrade` and assert on the skills surface: installed copies of the two dropped guide files and of the retired skills are retired when their bytes match a recorded render, and kept with a warning otherwise. The verifier may only retire whole skills; if it cannot retire two files dropped from a skill that still ships, say so and fix it or bring it to the coordinator.
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
+- **Supersession and runs-first (T016/T018).** Classify `SUPERSEDED_MIGRATIONS` pairs where both ends fail to import (e.g. `unify_charter_activation_promote_answers` → `4.0.0rc8_promote_interview_selections`) and the `# runs-first` lead block entries (`charter_pack_cutover`) explicitly; keep the successor-settles-after-predecessor rule (#6688) coherent when both are retired; the ADR amendment covers both.
+- **Retirement below the floor (FR-019).** The census may also retire migrations targeting versions below the floor (e.g. `unify_charter_activation_promote_answers`, 3.2.6rc1); the ledger records them retired like the rest, and the ADR amendment says so.
+- **`migrate backfill-mission-type`** imports the deleted package. If its guarantee survives without governance, repair it to read recorded definitions; if its only backend is deleted, do not remove it yourself: bring it to the coordinator for an Operator ruling.
+- **Out-of-map edits:** if `doctor provenance` is removed, edit `tests/architectural/data/removed_commands_post_t001.json` and `removed_tests.json` (WP05's files) with the rationale "recording a ruled removal".
+- **Tests to run (additions):** `tests/specify_cli/cli/commands/` (out-of-matrix; includes the doctor golden and migrate tests), `tests/specify_cli/skills/`, `tests/specify_cli/runtime/`. Test hygiene: never bare `--noconftest`; use `-p tests.conftest` with a temporary HOME/XDG.
+
 ## Definition of Done
 
+- [ ] `doctor provenance` outcome recorded (kept and repointed, or removed in the post-T001 list with the ruling).
+- [ ] `runtime/migrate.py` global-home comparison decided with evidence (kept or retired), or brought to the coordinator.
+- [ ] The FR-019 amendment lists migrations whose behaviour changed through an edited helper, the supersession and runs-first entries, and below-floor retirements.
+- [ ] rc9 fixture: dropped guide files and retired skills handled on `upgrade` as asserted above.
+- [ ] FR-007: `migrate ledger` lists retired ids as retired; control: disabling the `retired_records` handling turns the test red.
 - [ ] Registry imports with the package absent; order-manifest gate passes.
 - [ ] T019 fixtures pass, including byte-identical incumbent governance paths.
 - [ ] ADR amendment lists the census.

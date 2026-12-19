@@ -122,6 +122,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Round 10 / WP03 review losses:** `spk-charter-spdd-reasons` (ninth skill); possible leftover dotted command-skill copies in consumer projects when ownership cannot be proven.
 
+- **Round 11 stated loss:** `spk-practice-show-me` no longer bundles the diagramming guides; it points to the Open Packs toolguides.
+
 ## Definition of Done
 
 - [ ] Fragments, guidance and how-to present and consistent with the tree.
