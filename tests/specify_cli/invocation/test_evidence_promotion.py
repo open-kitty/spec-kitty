@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import shutil
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -44,18 +46,11 @@ def _make_executor_with_started_record(
 ) -> tuple[ProfileInvocationExecutor, str]:
     """Create an executor and start an invocation; return (executor, invocation_id)."""
     project = _setup_project(tmp_path)
-    with patch(
-        "specify_cli.invocation.executor.build_charter_context",
-        return_value=_COMPACT_CTX,
-    ):
+    with nullcontext():
         executor = ProfileInvocationExecutor(project)
-        profiles = list(executor._registry.list_all())
-        if not profiles:
-            pytest.skip("No fixture profiles available")
-        profile = profiles[0]
         payload = executor.invoke(
             request_text="test evidence request",
-            profile_hint=profile.profile_id,
+            profile_hint="implementer-fixture",
             actor="claude",
             mode_of_work=mode_of_work,
         )

@@ -19,7 +19,3 @@ recovering from a runtime decision.
    `--decision-id` when multiple decisions are pending.
 6. For `blocked`, fix guard failures before retrying.
 7. For `terminal`, route to `spk-gate-accept`.
-
-## Legacy Alias
-
-For detailed runtime semantics, use `spec-kitty-runtime-next` when available.

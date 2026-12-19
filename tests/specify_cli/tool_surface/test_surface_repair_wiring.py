@@ -206,68 +206,6 @@ def test_second_upgrade_is_idempotent(tmp_path: Path) -> None:
     assert after == before, "second upgrade must not change any file bytes"
 
 
-@pytest.mark.parametrize("agents", ["codex", "codex,vibe", "vibe,codex"])
-def test_init_command_bytes_agree_with_final_config(tmp_path: Path, agents: str) -> None:
-    """#3920: first init renders final activation, once per physical skill."""
-    import hashlib
-    import json
-    import os
-    import sys
-    from collections import Counter
-
-    from charter.offering.spdd_reasons.activation import is_spdd_reasons_active
-    from specify_cli import __version__
-    from specify_cli.skills import command_installer, command_renderer
-    from tests.upgrade.preview_support import write_observer
-    from tests.upgrade.preview_support.process import run_process
-
-    project = tmp_path / "project"
-    project.mkdir()
-    assert not is_spdd_reasons_active(project), "absent config remains inactive"
-    log = tmp_path / "writes.jsonl"
-    result = run_process(
-        [sys.executable, str(write_observer.__file__), str(log), "record", "cli", "init", "--ai", agents, "--non-interactive"],
-        project,
-        dict(os.environ, SPECIFY_REPO_ROOT=str(project)),
-    )
-    result.require_success()
-    assert is_spdd_reasons_active(project), "fresh final config enables built-ins"
-    manifest = json.loads((project / ".kittify/command-skills-manifest.json").read_text())
-    entries = manifest["entries"]
-    assert len(entries) == len(command_installer.CANONICAL_COMMANDS)
-    assert len({entry["path"] for entry in entries}) == len(entries)
-    for entry in entries:
-        assert entry["agents"] == sorted(agents.split(","))
-        actual = (project / entry["path"]).read_bytes()
-        assert entry["content_hash"] == hashlib.sha256(actual).hexdigest()  # noqa: TID251 -- independent file-integrity checksum
-        command = Path(entry["path"]).parent.name.removeprefix("spec-kitty-")
-        if command in command_installer.PROMPT_BACKED_COMMANDS:
-            rendered = (
-                command_renderer.render(
-                    command_installer._resolve_template(project, command),
-                    agents.split(",")[0],
-                    __version__,
-                    repo_root=project,
-                )
-                .to_skill_md()
-                .encode()
-            )
-            assert actual == rendered, f"init/final-config render disagreement: {command}"
-    assert b"### REASONS Guidance" in (project / ".agents/skills/spec-kitty-plan/SKILL.md").read_bytes(), (
-        "independent content pin must not accept two inactive renders"
-    )
-
-    rows = [json.loads(line) for line in log.read_text().splitlines()]
-    assert rows[0] == {"installed_before_cli": True}
-    replacements = Counter(row["args"][1] for row in rows[1:] if row["event"] == "os.rename")
-    writes = Counter(row["args"][0] for row in rows[1:] if row["event"] == "open")
-    for entry in entries:
-        target = str(project / entry["path"])
-        assert replacements[target] == 1, f"duplicate physical replacement: {target}"
-        assert writes[target + ".tmp"] == 1, f"duplicate physical write: {target}"
-        assert writes[target] == 0, f"unexpected direct write: {target}"
-
-
 def test_init_preserves_unknown_command_bytes_and_no_proof(tmp_path: Path) -> None:
     """#3920: delaying installation cannot authorize an unknown canonical name.
 
@@ -295,7 +233,6 @@ def test_init_preserves_unknown_command_bytes_and_no_proof(tmp_path: Path) -> No
 @pytest.mark.parametrize("pointed", [False, True])
 def test_init_preserves_authored_disabled_config(tmp_path: Path, pointed: bool) -> None:
     """#3920: authored config is still the idempotency boundary, not re-init."""
-    from charter.offering.spdd_reasons.activation import is_spdd_reasons_active
     from tests.upgrade.preview_support.snapshot import snapshot
 
     kittify = tmp_path / ".kittify"
@@ -308,7 +245,6 @@ def test_init_preserves_authored_disabled_config(tmp_path: Path, pointed: bool) 
     else:
         config += disabled
     (kittify / "config.yaml").write_text(config)
-    assert not is_spdd_reasons_active(tmp_path)
     before = snapshot({"project": tmp_path})
     result = run_spec_kitty("init", "--ai", "codex,vibe", "--non-interactive", cwd=tmp_path)
     # #4425: report the unconfigured selection, without re-initializing or
@@ -316,7 +252,6 @@ def test_init_preserves_authored_disabled_config(tmp_path: Path, pointed: bool) 
     assert result.returncode == 1, result.stderr
     assert "spec-kitty agent config add codex vibe" in " ".join(result.stdout.split())
     assert snapshot({"project": tmp_path}) == before
-    assert not is_spdd_reasons_active(tmp_path)
 
 
 @pytest.mark.parametrize("agents", ["codex", "codex,vibe"])
@@ -328,7 +263,6 @@ def test_init_retry_recovers_real_config_save_interruption(tmp_path: Path, agent
     import sys
     from collections import Counter
 
-    from charter.offering.spdd_reasons.activation import is_spdd_reasons_active
     from specify_cli.skills import command_installer
     from tests.upgrade.preview_support import write_observer
     from tests.upgrade.preview_support.process import child_environment, run_process
@@ -381,16 +315,13 @@ main()
     manifest = project / ".kittify/command-skills-manifest.json"
     assert manifest.is_file(), "retry left the interrupted command delivery absent"
     entries = json.loads(manifest.read_text())["entries"]
-    assert len(entries) == len(command_installer.CANONICAL_COMMANDS)
-    assert all((project / f".agents/skills/spec-kitty-{command}/SKILL.md").is_file() for command in command_installer.CANONICAL_COMMANDS)
+    assert len(entries) == len(command_installer.RENDERED_COMMANDS)
+    assert all((project / f".agents/skills/spec-kitty-{command}/SKILL.md").is_file() for command in command_installer.RENDERED_COMMANDS)
     owners = ["codex"] if authored_after_fault else sorted(agents.split(","))
     for entry in entries:
         assert entry["agents"] == owners
         assert entry["content_hash"] == hashlib.sha256((project / entry["path"]).read_bytes()).hexdigest()  # noqa: TID251 -- independent checksum
     assert_unchanged(before, snapshot({"config": config, "ledger": ledger}))
-    assert is_spdd_reasons_active(project) is not authored_after_fault
-    plan = (project / ".agents/skills/spec-kitty-plan/SKILL.md").read_bytes()
-    assert (b"### REASONS Guidance" in plan) is not authored_after_fault
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     replacements = Counter(row["args"][1] for row in rows[1:] if row["event"] == "os.rename")
     writes = Counter(row["args"][0] for row in rows[1:] if row["event"] == "open")
@@ -472,9 +403,9 @@ def test_init_pending_command_recovery_boundaries(tmp_path: Path, monkeypatch: p
         ignore.unlink()
         ignore.symlink_to(custom)
     elif case == "unknown-skill":
-        custom = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+        custom = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
         custom.parent.mkdir(parents=True)
-        custom.write_bytes(b"unknown plan")
+        custom.write_bytes(b"unknown status")
         custom.chmod(0o400)
     elif case == "unsaved-selection":
         (tmp_path / ".kittify/config.yaml").write_text("project: {}\n")
@@ -494,7 +425,7 @@ def test_init_pending_command_recovery_boundaries(tmp_path: Path, monkeypatch: p
         assert not record.exists()
         paths = {entry.path for entry in manifest_store.load(tmp_path).entries}
         assert custom.relative_to(tmp_path).as_posix() not in paths
-        assert len(paths) == len(command_installer.CANONICAL_COMMANDS) - 1
+        assert len(paths) == len(command_installer.RENDERED_COMMANDS) - 1
     else:
         commands_before = snapshot({"commands": tmp_path / ".agents"})
         assert init._resume_command_delivery(tmp_path)

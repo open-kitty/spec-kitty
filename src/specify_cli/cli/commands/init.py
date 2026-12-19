@@ -179,10 +179,10 @@ def _repair_requested_command_skills(project: Path, agents: list[str]) -> bool:
     if not command_agents:
         return False
 
-    from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+    from specify_cli.skills.command_installer import RENDERED_COMMANDS
     from specify_cli.skills.vibe_config import ensure_project_skill_path, skill_path_configured
 
-    missing_skills = any(not (project / command_skill_rel_path(command)).is_file() for command in CANONICAL_COMMANDS)
+    missing_skills = any(not (project / command_skill_rel_path(command)).is_file() for command in RENDERED_COMMANDS)
     # #4433: the vibe pointer is part of vibe's command surface, so an
     # explicitly requested vibe gets it restored too — surgically, without
     # re-running the installer over present (possibly user-edited) skills.
@@ -290,7 +290,7 @@ def _already_initialized_message(stated_empty: bool, requested_agents: list[str]
 
 def _check_initialized_command_skills(project: Path, requested: str | None) -> list[str]:
     """Diagnose clone-local delivery gaps without rewriting initialized projects."""
-    from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+    from specify_cli.skills.command_installer import RENDERED_COMMANDS
     from specify_cli.skills.paths import skill_path_observations
     from specify_cli.skills.vibe_config import skill_path_configured
 
@@ -299,7 +299,7 @@ def _check_initialized_command_skills(project: Path, requested: str | None) -> l
     if not _COMMAND_SKILL_AGENTS.intersection(selected):
         return selected
     missing = []
-    for command in CANONICAL_COMMANDS:
+    for command in RENDERED_COMMANDS:
         path = project / command_skill_rel_path(command)
         observations = skill_path_observations(project, path)
         if observations[-1].state.kind != "file" or path.stat().st_size == 0:

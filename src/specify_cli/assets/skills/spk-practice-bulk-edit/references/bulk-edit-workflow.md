@@ -336,7 +336,7 @@ Consult that file when:
 
 ## Related skills
 
-- `spec-kitty-runtime-next` — the loop that runs implement/review; this skill
+- `spk-run-next` — the loop that runs implement/review; this skill
   produces the prerequisites it checks.
 - `spec-kitty-runtime-review` — the review workflow that invokes the diff
   compliance check this skill's artifact governs.

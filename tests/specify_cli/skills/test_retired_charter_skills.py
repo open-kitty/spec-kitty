@@ -32,12 +32,12 @@ FOLDED_NAMES = frozenset(
 )
 NEW_NAMES = frozenset(
     {
+        # spk-charter-governance, spk-charter-profile-load and
+        # spk-practice-semantic-compression were not moved into Core's assets
+        # (core-consumes-only WP01); they are retired names now.
         "spk-charter-glossary",
-        "spk-charter-governance",
-        "spk-charter-profile-load",
         "spk-charter-spdd-reasons",
         "spk-practice-bulk-edit",
-        "spk-practice-semantic-compression",
         "spk-practice-show-me",
     }
 )

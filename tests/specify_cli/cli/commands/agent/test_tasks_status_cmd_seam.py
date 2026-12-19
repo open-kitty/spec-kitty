@@ -389,31 +389,14 @@ def test_patched_sentinel_view_and_identity_drive_emit_json(tmp_path: Path) -> N
     assert payload["auto_commit"] is True
 
 
-def test_patched_hic_marker_intercepts_board_cell(tmp_path: Path) -> None:
-    """``tasks._get_hic_marker`` (tasks.py-resident, ×8 family call sites)
-    bites through ``_st_board_cell``'s ``_tasks.<attr>`` route."""
-    wp = {"id": "WP01", "title": "Latency audit", "agent_profile": "human-in-charge"}
-    with patch(f"{_TASKS}._get_hic_marker", return_value="👤 ") as marker_mock:
-        cell = tasks_status_cmd._st_board_cell(wp, Lane.PLANNED, tmp_path, None)
-    marker_mock.assert_called_once_with("human-in-charge", tmp_path, sentinels=None)
-    assert cell.startswith("👤 WP01")
-
-
 def test_patched_stale_label_intercepts_render_active(tmp_path: Path) -> None:
-    """``tasks._render_stale_status`` and ``tasks._get_hic_marker`` bite
-    through ``_st_render_active``'s in-progress section, emitting via the
-    injected Render port."""
-    st = _make_state()
-    st.main_repo_root = tmp_path
+    """``tasks._render_stale_status`` bites through ``_st_render_active``'s
+    in-progress section, emitting via the injected Render port."""
     wp = {"id": "WP01", "title": "Latency audit", "agent": "claude", "agent_profile": ""}
     view = _view(lanes={**_empty_lanes(), Lane.IN_PROGRESS: [wp]})
     ports = MagicMock()
-    with (
-        patch(f"{_TASKS}._get_hic_marker", return_value="") as marker_mock,
-        patch(f"{_TASKS}._render_stale_status", return_value="stale: 42m") as label_mock,
-    ):
-        tasks_status_cmd._st_render_active(ports, st, view, {}, None)
-    marker_mock.assert_called_once()
+    with patch(f"{_TASKS}._render_stale_status", return_value="stale: 42m") as label_mock:
+        tasks_status_cmd._st_render_active(ports, view, {})
     label_mock.assert_called_once_with(None)
     rendered = [call.args[0] for call in ports.render.human.call_args_list if isinstance(call.args[0], str)]
     assert any("stale: 42m" in line for line in rendered)

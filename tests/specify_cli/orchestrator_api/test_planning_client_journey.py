@@ -220,7 +220,7 @@ def test_next_uses_the_canonical_api_mission_guard(tmp_path: Path, mission: str,
 def test_public_client_finalizes_without_manual_artifact_bridge(tmp_path: Path, topology: str) -> None:
     root = _project(tmp_path)
     discovery = _call(root, "design-context", "--mission-type", "software-dev", "--stage", "specify")["data"]
-    assert discovery["templates"]["spec"]["content"]
+    assert discovery["templates"]["input.spec.main"]["content"]
     created = _call(root, "specify", "--mission", "public-client", "--mission-type", "software-dev", "--topology", topology, "--policy", POLICY)["data"]
     mission = created["mission_slug"]
     _interview(root, mission, "specify")

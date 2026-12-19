@@ -1120,7 +1120,7 @@ def _canonical_render(project_root: Path, command: str) -> bytes | None:
     """Today's single canonical rendering of *command* for the configured agents, else ``None``."""
     from specify_cli.core.agent_config import get_configured_agents
 
-    if command not in CANONICAL_COMMANDS:
+    if command not in RENDERED_COMMANDS:
         return None
     try:
         agents = tuple(agent for agent in get_configured_agents(project_root) if agent in SUPPORTED_AGENTS)
@@ -1487,8 +1487,8 @@ def _verify_legacy_folders(repo_root: Path, manifest_paths: set[str], report: Ve
 
 
 def _verify_canonical_folders(repo_root: Path, manifest_paths: set[str], report: VerifyReport) -> None:
-    """Report unowned content in canonical command folders as collisions or orphans."""
-    for command in CANONICAL_COMMANDS:
+    """Report unowned content in rendered command folders as collisions or orphans."""
+    for command in RENDERED_COMMANDS:
         rel = command_skill_rel_path(command)
         folder = (repo_root / rel).parent
         if not folder.is_dir():

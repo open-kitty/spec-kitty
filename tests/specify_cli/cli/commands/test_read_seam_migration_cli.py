@@ -11,7 +11,6 @@ import pytest
 from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.cli.commands import mission_type, next_cmd, verify
 from specify_cli.cli.commands import retrospect
-from specify_cli.cli.commands.charter import _widen
 from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -69,7 +68,6 @@ def test_primary_metadata_handle_resolution_preserves_canonical_slug(tmp_path: P
 
     assert mission_type._resolve_mission_slug(tmp_path, MID8) == mission_dir.name
     assert next_cmd._resolve_mission_slug(MID8, tmp_path) == mission_dir.name
-    assert _widen._get_mission_id(tmp_path, MID8) == MISSION_ID
     assert verify._existing_feature_dir(tmp_path, MID8) == mission_dir
 
 

@@ -107,7 +107,6 @@ jobs:
       dossier: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dossier }}
       agent: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.agent }}
       kernel: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.kernel }}
-      glossary: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.glossary }}
       execution_context: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.execution_context }}
       core_misc: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.core_misc }}
       # Test-inventory groups (mission sonar-per-pr-coverage-reuse-01M2FR32,
@@ -422,7 +421,6 @@ jobs:
             cli:
               - 'src/specify_cli/cli/**'
               - 'src/specify_cli/agent_tasks_ports.py'
-              - 'src/specify_cli/charter_activate.py'
               - 'src/specify_cli/charter_packs/**'
               - 'src/specify_cli/context/**'
               - 'src/specify_cli/git/**'
@@ -549,7 +547,6 @@ jobs:
               - '**/specify_cli/cli/commands/tracker.py'
               - '**/specify_cli/cli/commands/accept.py'
               - '**/specify_cli/cli/commands/research.py'
-              - '**/specify_cli/cli/commands/glossary.py'
               - '**/specify_cli/cli/commands/verify.py'
             cli_cmd_implement:
               - '**/specify_cli/cli/commands/implement.py'
@@ -621,11 +618,6 @@ jobs:
               - 'src/specify_cli/skills/**'
               - 'src/specify_cli/task_utils/**'
               - 'src/specify_cli/tracker/**'
-            glossary:
-              - 'src/glossary/**'
-              # Not a src file: the pins name the torn-tail repair goldens (the pinned conformance-fixtures of spec-kitty-events,
-              # #6915) that tests/glossary re-checks Python against, so a pin bump re-runs them.
-              - 'pins/**'
             execution_context:
               - 'src/mission_runtime/**'
               - 'src/specify_cli/status/**'
@@ -674,7 +666,6 @@ jobs:
               - 'src/specify_cli/analysis_report.py'
               - 'src/specify_cli/asset_preservation/**'
               - 'src/specify_cli/bootstrap/**'
-              - 'src/specify_cli/calibration/**'
               - 'src/specify_cli/compat/**'
               - 'src/specify_cli/config/**'
               - 'src/specify_cli/context/**'
@@ -1032,7 +1023,6 @@ jobs:
           SRC_GROUP_FILES_dossier: ${{ steps.filter.outputs.dossier_files }}
           SRC_GROUP_FILES_agent: ${{ steps.filter.outputs.agent_files }}
           SRC_GROUP_FILES_kernel: ${{ steps.filter.outputs.kernel_files }}
-          SRC_GROUP_FILES_glossary: ${{ steps.filter.outputs.glossary_files }}
           SRC_GROUP_FILES_execution_context: ${{ steps.filter.outputs.execution_context_files }}
           SRC_GROUP_FILES_core_misc: ${{ steps.filter.outputs.core_misc_files }}
           SRC_GROUP_FILES_unit: ${{ steps.filter.outputs.unit_files }}
@@ -1586,7 +1576,6 @@ jobs:
       needs.changes.outputs.dossier == 'true' ||
       needs.changes.outputs.agent == 'true' ||
       needs.changes.outputs.kernel == 'true' ||
-      needs.changes.outputs.glossary == 'true' ||
       needs.changes.outputs.execution_context == 'true' ||
       needs.changes.outputs.core_misc == 'true' ||
       needs.changes.outputs.unit == 'true' ||

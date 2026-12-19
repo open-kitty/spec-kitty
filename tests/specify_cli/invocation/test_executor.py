@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from contextlib import nullcontext
+from unittest.mock import patch
 
 import pytest
 
-from charter.offering.model_task_routing.evaluator import RoutingCandidate, RoutingRecommendation
-from specify_cli.invocation.errors import InvocationWriteError, ProfileNotFoundError
+from specify_cli.invocation.errors import InvocationWriteError
 from specify_cli.invocation.executor import InvocationPayload, ProfileInvocationExecutor
 from specify_cli.invocation.writer import EVENTS_DIR
 from tests.specify_cli.invocation._op_git import checkout_issue_branch, run_git, track_op_record_on_current_branch
@@ -23,23 +22,13 @@ from tests.specify_cli.invocation._op_git import checkout_issue_branch, run_git,
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-FIXTURES_DIR = Path(__file__).parent / "fixtures" / "profiles"
-
-_COMPACT_CTX = MagicMock()
-_COMPACT_CTX.mode = "compact"
-_COMPACT_CTX.text = "compact governance context"
-
-_MISSING_CTX = MagicMock()
-_MISSING_CTX.mode = "missing"
-_MISSING_CTX.text = ""
+# Profiles are not resolved (FR-015, R-7 (a)): any stated id is recorded as stated.
+_STATED_PROFILE = "implementer-fixture"
 
 
 def _setup_fixture_profiles(tmp_path: Path) -> None:
-    """Copy fixture profiles into simulated project structure."""
-    profiles_dir = tmp_path / ".kittify" / "profiles"
-    profiles_dir.mkdir(parents=True)
-    for yaml_file in FIXTURES_DIR.glob("*.agent.yaml"):
-        shutil.copy(yaml_file, profiles_dir / yaml_file.name)
+    """Historical call sites set up a local profile catalogue; nothing reads one now."""
+    del tmp_path
 
 
 # ---------------------------------------------------------------------------
@@ -47,186 +36,52 @@ def _setup_fixture_profiles(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-class TestInvokeWithProfileHint:
-    def test_invoke_with_profile_hint_returns_payload(self, tmp_path: Path) -> None:
-        _setup_fixture_profiles(tmp_path)
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ) as mock_ctx:
-            executor = ProfileInvocationExecutor(tmp_path)
-            payload = executor.invoke("implement the feature", profile_hint="implementer-fixture")
+class TestInvokeRecordsOnly:
+    def test_stated_profile_is_recorded_unverified(self, tmp_path: Path) -> None:
+        payload = ProfileInvocationExecutor(tmp_path).invoke("implement the feature", profile_hint=_STATED_PROFILE)
 
         assert isinstance(payload, InvocationPayload)
-        assert payload.profile_id == "implementer-fixture"
-        assert payload.profile_friendly_name == "Implementer (fixture)"
-        assert payload.action is not None
-        # mark_loaded=False is critical — verify it was passed
-        mock_ctx.assert_called_once()
-        _, kwargs = mock_ctx.call_args
-        assert kwargs.get("mark_loaded") is False
-
-    def test_invoke_creates_jsonl_file(self, tmp_path: Path) -> None:
-        _setup_fixture_profiles(tmp_path)
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
-            executor = ProfileInvocationExecutor(tmp_path)
-            payload = executor.invoke("implement feature", profile_hint="implementer-fixture")
-
-        events_dir = tmp_path / EVENTS_DIR
-        # Filter out ops-index.jsonl — it is the O(n) index aide, not an invocation file.
-        invocation_files = [
-            f for f in events_dir.glob("*.jsonl")
-            if f.name != "ops-index.jsonl"
-        ]
-        assert len(invocation_files) == 1
-        assert invocation_files[0].name == f"{payload.invocation_id}.jsonl"
-
-    def test_invoke_writes_started_event_to_jsonl(self, tmp_path: Path) -> None:
-        _setup_fixture_profiles(tmp_path)
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
-            executor = ProfileInvocationExecutor(tmp_path)
-            payload = executor.invoke("test", profile_hint="implementer-fixture")
-
-        events_dir = tmp_path / EVENTS_DIR
-        jsonl_file = events_dir / f"{payload.invocation_id}.jsonl"
-        lines = [line for line in jsonl_file.read_text().splitlines() if line.strip()]
+        assert payload.profile_id == _STATED_PROFILE
+        assert payload.profile_verified is False
+        lines = (tmp_path / EVENTS_DIR / f"{payload.invocation_id}.jsonl").read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1
-        data = json.loads(lines[0])
-        assert data["event"] == "started"
-        assert data["profile_id"] == "implementer-fixture"
+        record = json.loads(lines[0])
+        assert record["event"] == "started"
+        assert record["profile_id"] == _STATED_PROFILE
+        assert record["profile_verified"] is False
+        assert record["governance_context_available"] is False
+        assert "governance_context_hash" not in record
 
-    def test_invoke_writes_no_model_identifier_to_the_started_event(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """#7013: the committed record names no AI model, whatever the router picks."""
-        _setup_fixture_profiles(tmp_path)
-        model_id = "claude-opus-4-6"
-        recommendation = RoutingRecommendation(
-            task_type="implementation",
-            objective="quality_first",
-            override_mode="advisory",
-            candidates=(
-                RoutingCandidate(
-                    model_id=model_id,
-                    source="catalog",
-                    score=0.99,
-                ),
-            ),
+    def test_unknown_profile_is_recorded_not_refused(self, tmp_path: Path) -> None:
+        """No profile source is consulted, so no id is 'unknown': it is recorded as stated."""
+        payload = ProfileInvocationExecutor(tmp_path).invoke("x", profile_hint="no-such-profile-anywhere")
+        assert payload.profile_id == "no-such-profile-anywhere"
+
+    def test_no_profile_stated_records_none(self, tmp_path: Path) -> None:
+        payload = ProfileInvocationExecutor(tmp_path).invoke("some request")
+        record = json.loads((tmp_path / EVENTS_DIR / f"{payload.invocation_id}.jsonl").read_text(encoding="utf-8"))
+        assert payload.profile_id is None and payload.profile_verified is None
+        assert "profile_id" not in record and "profile_verified" not in record
+
+    def test_one_invocation_file_per_op(self, tmp_path: Path) -> None:
+        payload = ProfileInvocationExecutor(tmp_path).invoke("implement feature", profile_hint=_STATED_PROFILE)
+        invocation_files = [f for f in (tmp_path / EVENTS_DIR).glob("*.jsonl") if f.name != "ops-index.jsonl"]
+        assert [f.name for f in invocation_files] == [f"{payload.invocation_id}.jsonl"]
+
+    def test_the_record_names_no_model(self, tmp_path: Path) -> None:
+        """#7013: the committed record names no AI model."""
+        payload = ProfileInvocationExecutor(tmp_path).invoke(
+            "implement WP01", profile_hint=_STATED_PROFILE, mission_id="01KTK5JBD69FQ8XVRFV1J630MJ", wp_id="WP01"
         )
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ), patch(
-            "specify_cli.invocation.executor._compute_recommendation",
-            return_value=recommendation,
-        ):
-            payload = ProfileInvocationExecutor(tmp_path).invoke(
-                "implement WP01",
-                profile_hint="implementer-fixture",
-                action_hint="implement",
-                mission_id="01KTK5JBD69FQ8XVRFV1J630MJ",
-                wp_id="WP01",
-            )
-
-        # Positive control: the router really did recommend that model, so the
-        # absence assertions below are about the record, not about a fixture that
-        # never carried the value.
-        assert payload.recommendation is not None
-        assert payload.recommendation.catalog_candidate is not None
-        assert payload.recommendation.catalog_candidate.model_id == model_id
-
-        raw_line = (
-            tmp_path / EVENTS_DIR / f"{payload.invocation_id}.jsonl"
-        ).read_text(encoding="utf-8").splitlines()[0]
-        record = json.loads(raw_line)
+        record = json.loads((tmp_path / EVENTS_DIR / f"{payload.invocation_id}.jsonl").read_text(encoding="utf-8").splitlines()[0])
         assert "model_id" not in record
-        assert model_id not in raw_line
-
-
-class TestInvokeNoRouterNoHintRaises:
-    def test_invoke_without_router_or_hint_raises_runtime_error(self, tmp_path: Path) -> None:
-        _setup_fixture_profiles(tmp_path)
-        executor = ProfileInvocationExecutor(tmp_path, router=None)
-        with pytest.raises(RuntimeError, match="No profile_hint and no router"):
-            executor.invoke("some request")
-
-
-class TestInvokeMissingProfileHintRaises:
-    def test_invoke_with_unknown_profile_hint_raises_profile_not_found_error(
-        self, tmp_path: Path
-    ) -> None:
-        executor = ProfileInvocationExecutor(tmp_path)
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
-            with pytest.raises(ProfileNotFoundError):
-                executor.invoke("test", profile_hint="no-such-profile")
-
-
-class TestInvokeDegradedCharter:
-    def test_invoke_missing_charter_sets_context_unavailable(self, tmp_path: Path) -> None:
-        """When charter is missing, governance_context_available=False, JSONL still written."""
-        _setup_fixture_profiles(tmp_path)
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_MISSING_CTX,
-        ):
-            executor = ProfileInvocationExecutor(tmp_path)
-            payload = executor.invoke("test", profile_hint="implementer-fixture")
-
-        assert payload.governance_context_available is False
-        # JSONL must still be written even when charter is missing
-        events_dir = tmp_path / EVENTS_DIR
-        # Filter out ops-index.jsonl — it is the O(n) index aide, not an invocation file.
-        invocation_files = [
-            f for f in events_dir.glob("*.jsonl")
-            if f.name != "ops-index.jsonl"
-        ]
-        assert len(invocation_files) == 1
-
-
-class TestInvokeMarkLoadedFalse:
-    def test_context_state_json_not_modified_after_invoke(self, tmp_path: Path) -> None:
-        """context-state.json must NOT be modified after invoke — mark_loaded=False is critical."""
-        _setup_fixture_profiles(tmp_path)
-        # Ensure context-state.json directory exists
-        state_dir = tmp_path / ".kittify" / "charter"
-        state_dir.mkdir(parents=True)
-        state_file = state_dir / "context-state.json"
-        state_file.write_text('{"specify": {"first_load": true}}', encoding="utf-8")
-
-        initial_content = state_file.read_text(encoding="utf-8")
-
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ) as mock_ctx:
-            executor = ProfileInvocationExecutor(tmp_path)
-            executor.invoke("test", profile_hint="implementer-fixture")
-
-        # mark_loaded=False must have been passed to prevent state mutation
-        _, kwargs = mock_ctx.call_args
-        assert kwargs.get("mark_loaded") is False
-
-        # State file must remain unmodified
-        assert state_file.read_text(encoding="utf-8") == initial_content
+        assert record["mission_id"] == "01KTK5JBD69FQ8XVRFV1J630MJ" and record["wp_id"] == "WP01"
 
 
 class TestInvokeWriteFailureRaises:
     def test_invoke_propagates_invocation_write_error(self, tmp_path: Path) -> None:
         _setup_fixture_profiles(tmp_path)
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ), patch(
+        with nullcontext(), patch(
             "specify_cli.invocation.executor.InvocationWriter.write_started",
             side_effect=InvocationWriteError("disk full"),
         ):
@@ -288,10 +143,7 @@ class TestAutoCommitOnCompleteInvocation:
         checkout_issue_branch(tmp_path)
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             payload = executor.invoke("implement feature", profile_hint="implementer-fixture")
             executor.complete_invocation(payload.invocation_id, outcome="done", closed_by="agent")
@@ -315,10 +167,7 @@ class TestAutoCommitOnCompleteInvocation:
         checkout_issue_branch(tmp_path)
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             payload = executor.invoke("test", profile_hint="implementer-fixture")
             executor.complete_invocation(payload.invocation_id, outcome="done", closed_by="agent")
@@ -342,10 +191,7 @@ class TestAutoCommitOnCompleteInvocation:
         checkout_issue_branch(tmp_path)
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             payload = executor.invoke("implement mission", profile_hint="implementer-fixture")
 
@@ -387,10 +233,7 @@ class TestAutoCommitOnCompleteInvocation:
         # branch switch between open and close, which the post-write
         # refusal below still has to survive.
         with (
-            patch(
-                "specify_cli.invocation.executor.build_charter_context",
-                return_value=_COMPACT_CTX,
-            ),
+            nullcontext(),
             patch.object(ProfileInvocationExecutor, "op_write_refusal", return_value=None),
         ):
             executor = ProfileInvocationExecutor(tmp_path)
@@ -428,10 +271,7 @@ class TestAutoCommitOnCompleteInvocation:
             capture_output=True,
         )
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             payload = executor.invoke("implement mission", profile_hint="implementer-fixture")
             executor.complete_invocation(payload.invocation_id, outcome="done", closed_by="agent")
@@ -464,10 +304,7 @@ class TestAutoCommitOnCompleteInvocation:
         )
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             orphan = executor.invoke("orphan op", profile_hint="implementer-fixture")
             completed = executor.invoke("completed op", profile_hint="implementer-fixture")
@@ -489,10 +326,7 @@ class TestAutoCommitOnCompleteInvocation:
         _init_git_repo(tmp_path)
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             executor.invoke("test", profile_hint="implementer-fixture")
             # Do NOT call complete_invocation — leave it as an orphan.
@@ -510,10 +344,7 @@ class TestAutoCommitOnCompleteInvocation:
         """T-007a: mission_id/wp_id are absent from the started record for standalone invocations."""
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             payload = executor.invoke("test", profile_hint="implementer-fixture")
 
@@ -527,10 +358,7 @@ class TestAutoCommitOnCompleteInvocation:
         """T-007b: mission_id/wp_id appear in the started record when supplied by caller."""
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             payload = executor.invoke(
                 "test",
@@ -555,10 +383,7 @@ class TestAutoCommitOnCompleteInvocation:
         checkout_issue_branch(tmp_path)
         _setup_fixture_profiles(tmp_path)
 
-        with patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ):
+        with nullcontext():
             executor = ProfileInvocationExecutor(tmp_path)
             payload = executor.invoke("test request", profile_hint="implementer-fixture")
 
@@ -583,10 +408,7 @@ def _git_out(repo: Path, *args: str) -> str:
 
 
 def _open_op(executor: ProfileInvocationExecutor) -> str:
-    with patch(
-        "specify_cli.invocation.executor.build_charter_context",
-        return_value=_COMPACT_CTX,
-    ):
+    with nullcontext():
         return executor.invoke("implement feature", profile_hint="implementer-fixture").invocation_id
 
 

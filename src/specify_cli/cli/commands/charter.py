@@ -33,6 +33,12 @@ __all__ = ["app", "context"]
 
 app = typer.Typer(name="charter", help="Governance guidance from the project's governance provider", no_args_is_help=True)
 
+
+@app.callback()
+def _charter_group() -> None:
+    """Governance guidance from the project's governance provider."""
+
+
 _NOT_ESTABLISHED_MESSAGE = (
     "No governance provider is established for this project (no .kittify/charter/charter-service.json). spec-kitty holds no local governance to show in its place."
 )

@@ -4,23 +4,16 @@ Two independent concerns:
 
 1. **Architecture guard** (``test_no_sibling_module_accesses_engine_planner_privates``)
    — asserts no module under ``src/runtime/next/`` other than
-   ``runtime_bridge_engine.py`` accesses the 6 grep-complete
+   ``runtime_bridge_engine.py`` accesses the 5 grep-complete
    ``_internal_runtime.engine`` / ``.planner`` privates this WP concentrates:
    ``_read_snapshot``, ``_load_frozen_template``, ``_append_event``,
-   ``_write_snapshot`` (from ``.engine``), ``plan_next`` and
-   ``_resolve_workflow_for_mission`` (from ``.planner``) — see
-   ``data-model.md`` §Engine-adapter surface for the authoritative site
-   list. Deliberately scoped to exactly those 6 names, NOT every private
+   ``_write_snapshot`` (from ``.engine``) and ``plan_next`` (from
+   ``.planner``) — see ``data-model.md`` §Engine-adapter surface for the
+   authoritative site list (the planner's workflow resolver was removed with
+   no caller, core-consumes-only WP03). Deliberately scoped to exactly those
+   names, NOT every private
    symbol in ``.engine``/``.planner`` wholesale:
 
-   * ``planner.compose_template_with_workflow`` has no leading underscore —
-     it is a *public* planner API (out of this WP's FR-013 boundary; still
-     imported directly by ``runtime_bridge.py`` pending a later composition
-     WP).
-   * ``prompt_builder.py`` now routes ``_resolve_workflow_for_mission``
-     through ``runtime_bridge_engine.resolve_workflow_for_mission`` instead
-     of importing the planner private directly — the retro follow-up that
-     completed the concentration this WP started.
 
    A non-vacuousness check (``test_adapter_defines_a_wrapper_for_each_concentrated_read_and_planner_private``)
    guards against the "no other module reaches in" assertion passing for the
@@ -69,8 +62,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 _SRC_RUNTIME_NEXT = Path(__file__).resolve().parents[2] / "src" / "runtime" / "next"
 
 # The grep-complete site list this WP concentrates (data-model.md
-# §Engine-adapter surface) — the FR-013 boundary for WP03, plus the
-# ``_resolve_workflow_for_mission`` retro follow-up. See module docstring
+# §Engine-adapter surface) — the FR-013 boundary for WP03. See module docstring
 # for why this is NOT "every private symbol in .engine/.planner".
 _ENGINE_PLANNER_PRIVATE_NAMES = frozenset(
     {
@@ -79,7 +71,6 @@ _ENGINE_PLANNER_PRIVATE_NAMES = frozenset(
         "_append_event",
         "_write_snapshot",
         "plan_next",
-        "_resolve_workflow_for_mission",
     }
 )
 
@@ -123,11 +114,8 @@ def _offending_imports(path: Path) -> list[str]:
     return offenders
 
 
-# ``_resolve_workflow_for_mission`` is re-exposed under a public name
-# (``resolve_workflow_for_mission``, no leading underscore) since it is the
-# adapter's externally-called entry point for ``prompt_builder.py`` rather
-# than an internal delegate; the other 5 keep their original private names.
-_ADAPTER_WRAPPER_NAME = {"_resolve_workflow_for_mission": "resolve_workflow_for_mission"}
+# Every concentrated name keeps its original private name in the adapter.
+_ADAPTER_WRAPPER_NAME: dict[str, str] = {}
 
 
 # PR-BOUNDARY-001 (design-phase-orchestrator-api-01M1HE6M pre-merge review):
@@ -458,7 +446,7 @@ _ENGINE_OWNED_CONSTRUCTIONS = frozenset(
 #: a writer, a new planner) is a new door and must be added here deliberately.
 _ALLOWED_ENGINE_ACCESS: dict[str, frozenset[str]] = {
     "_engine": frozenset({"_read_snapshot", "_load_frozen_template", "plan_advance", "commit_advance", "StaleAdvancePlan"}),
-    "_planner": frozenset({"plan_next", "_resolve_workflow_for_mission"}),
+    "_planner": frozenset({"plan_next"}),
 }
 #: Type-only imports the adapter may take from the engine submodule.
 _TYPE_ONLY_ENGINE_IMPORTS = frozenset({"AdvancePlan", "ResultType"})

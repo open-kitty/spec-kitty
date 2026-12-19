@@ -120,7 +120,7 @@ def test_get_skill_not_found(tmp_path: Path) -> None:
 
 
 def test_from_local_repo(tmp_path: Path) -> None:
-    skills_root = tmp_path / "src" / "charter" / "offering" / "skills"
+    skills_root = tmp_path / "src" / "specify_cli" / "assets" / "skills"
     skills_root.mkdir(parents=True)
     _make_skill(skills_root, "local-skill")
 
@@ -160,7 +160,7 @@ def test_skills_module_importable() -> None:
 
 
 def test_doctrine_skills_exist_in_repo() -> None:
-    """Verify canonical skills exist in the doctrine layer of this repo."""
+    """Verify canonical skills exist in Core's shipped assets in this repo."""
     from specify_cli.skills.registry import SkillRegistry
     import subprocess
 
@@ -175,5 +175,5 @@ def test_doctrine_skills_exist_in_repo() -> None:
     skills = registry.discover_skills()
     skill_names = {s.name for s in skills}
     assert "spec-kitty-setup-doctor" in skill_names
-    assert "spec-kitty-runtime-next" in skill_names
+    assert "spk-run-next" in skill_names
     assert len(skills) >= 2

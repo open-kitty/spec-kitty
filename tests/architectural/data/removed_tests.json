@@ -6100,6 +6100,2267 @@
       "subject": "specify_cli.calibration (DRG calibration walker)",
       "reason": "calibration walked the deleted DRG resolver over built-in pack graphs; the package is removed with it (FR-001)",
       "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/__init__.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/snapshots/activation_json/activate_cascade.json",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/snapshots/activation_json/activate_direct.json",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/snapshots/activation_json/deactivate_cascade.json",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/snapshots/status_activation/ledger.json",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/snapshots/status_activation/ledger_text.txt",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_clears_exclusion.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_declared_id_identity.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_include_deactivated.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_only_6408.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_output_6457.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_preserve.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_preset.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_recompile_4785.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_required_key_stems_6435.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activate_stem_writes_stem.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activation_json_6525.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activation_layout.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_activation_text_golden.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_cascade_identity_6433.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_cascade_shared_import_surface.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_activate_commands_cascade_flags.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_activate_commands_cascade_output.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_activate_commands_core.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_consistency_check.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_deactivate_commands.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_list_commands.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_pack_apply_removed.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_pack_asset.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_pack_builtin.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_pack_list_path.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_pack_tooling.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_reported_paths_posix.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_sync_removed.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_charter_write_root_4785.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_compiled_charter_single_cycle.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_context_cli_timing.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_context_include_multi_selector_3261.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_deactivate_cli_timing.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_deactivate_records_exclusion.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_deactivate_refuses_unmigrated.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_interview_languages.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_list_required_omitted.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_multi_org_pack_chain_5779.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_org_cascade_chain.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_preset_cli_timing.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_recompile_preserves_mission_4908.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_regenerate_graph_pack_root.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_resynthesize_and_hotpath.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_retired_pack_field_surface.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_activation_block_6526.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_broken_charter_6557.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_collectors_legacy_md_shape.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_json_safe.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_no_op.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_org_layer_completeness.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_org_layer_path_escapes.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_status_sk16_config_guard.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_synthesis_report_6404.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_synthesize_charter_soundness.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_synthesize_cli_reconcile.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_synthesize_dry_run_evidence_6443.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_synthesize_freshgate_4785.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_synthesize_reported_paths.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_synthesize_styleguide_edge_6442.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/charter/test_whole_kind_unresolved_handling_5257.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_charter_activate_warning.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_charter_list_required_in_force_6417.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_charter_mission_type_commands.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_charter_org_registration.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_doctrine_commands.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_doctrine_org_commands.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/commands/test_charter_json_error_contract.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/commands/test_charter_io.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/commands/test_charter_bundle_validate.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_status_cli.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_ambiguous_directives.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_interview_promotion.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_org_directive_identity.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_resynthesis_preflight.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter_project_cascade.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter_project_ingestion.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter_widen_integration.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctrine_new.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctrine_regenerate_graph.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctrine_validate.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (activate/deactivate/interview/generate/synthesize/status/pack/org/mission-type/bundle/lint/...); the group keeps only the provider-backed context (FR-012, WP08)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_charter_context_coded_error_6454.py",
+      "kind": "retired",
+      "subject": "charter context local rendering",
+      "reason": "pinned charter context's local governance rendering (coded synthesis errors); context now answers only from the provider or CHARTER_PROVIDER_NOT_ESTABLISHED (FR-012; WP08 adds its provider tests)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/test_doctor_charter_packs_selections_snapshot.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs (removed_commands.json)",
+      "reason": "covered the doctor charter-packs check, pinned as removed with its collectors (_charter_pack_collect, _profile_health_render)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_charter_packs_org_layer.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs (removed_commands.json)",
+      "reason": "covered the doctor charter-packs check, pinned as removed with its collectors (_charter_pack_collect, _profile_health_render)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_router.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_registry.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_registry_builtin_activation_parity.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_registry_collision_precedence.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_registry_org_visibility.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_registry_project_doctrine_routing.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_org_profiles.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_empty_charter_fallback.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_is_charter_empty_bundle_predicate.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_docs_domain_routing.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_writing_comms_routing.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/invocation/test_dispatch_recommendation.py",
+      "kind": "retired",
+      "subject": "dispatch routing and the profile registry (invocation router/registry/empty_charter/org_profiles)",
+      "reason": "pinned profile resolution or request routing for dispatch, which Core no longer does: a stated --profile is recorded unverified (FR-015, R-7 (a); tests/invocation/test_record_only_dispatch.py)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_profiles.py",
+      "kind": "retired",
+      "subject": "profiles command group (removed_commands.json)",
+      "reason": "covered spec-kitty profiles, pinned as removed with the profile repository",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_profiles_activation.py",
+      "kind": "retired",
+      "subject": "profiles command group (removed_commands.json)",
+      "reason": "covered spec-kitty profiles, pinned as removed with the profile repository",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_pack_skill_activation_coherence.py",
+      "kind": "retired",
+      "subject": "pack-skill projection and drift (skills/pack_skill_*)",
+      "reason": "pack skills were rendered from activated packs; projection, rendering and drift detection are removed (T011, FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_pack_skill_drift.py",
+      "kind": "retired",
+      "subject": "pack-skill projection and drift (skills/pack_skill_*)",
+      "reason": "pack skills were rendered from activated packs; projection, rendering and drift detection are removed (T011, FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_pack_skill_read_only.py",
+      "kind": "retired",
+      "subject": "pack-skill projection and drift (skills/pack_skill_*)",
+      "reason": "pack skills were rendered from activated packs; projection, rendering and drift detection are removed (T011, FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_pack_skill_renderer.py",
+      "kind": "retired",
+      "subject": "pack-skill projection and drift (skills/pack_skill_*)",
+      "reason": "pack skills were rendered from activated packs; projection, rendering and drift detection are removed (T011, FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/profiles/__init__.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/profiles/test_amazon_q_renderer.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/profiles/test_augment_renderer.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/profiles/test_capability_matrix.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/profiles/test_manifest.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/profiles/test_projection.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/profiles/test_renderers.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_agent_profiles.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_agent_profiles_origin_strict.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011, declared loss project/.claude/agents, project/.codex/agents)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/review/test_gate_bindings.py",
+      "kind": "retired",
+      "subject": "activation x binding gate join (review/gate_bindings, pre-cut)",
+      "reason": "tested the deleted DRG activation join; the interim constant binding is covered by tests/review/test_interim_gate_binding_fr016.py (FR-016)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_descriptor_admission",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_original_pair_refuses_before_writes",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_poststate_refuses_both_before_skill_writes",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_package_three_families_retains_bytes",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_empty_selection_and_context_cleanup",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_requires_automatic_consent_before_provisioning",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_shared_update_preserves_unknown_and_unselected",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_managed_provisioning_rejects_skill_authority_overlap",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_absent_authority_paired_owners_require_canonical_creation",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_shared_parent_composition_cold_real_owners (pointer/empty provisioning cases)",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_managed_skills.py",
+      "test": "test_shared_parent_composition_refuses_before_writes (premature/pointer cases)",
+      "kind": "retired",
+      "subject": "mission-type activation provisioning in the paired skill/command owners",
+      "reason": "mission-type provisioning (charter.activation.compiler) ended with the governance package; the command owner admits no projected input. The shared-parent composition guarantees stay tested without it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_canonical_read_surface_1735.py",
+      "kind": "retired",
+      "subject": "agent retrospect synthesize empty-record sufficiency (removed_commands.json)",
+      "reason": "covered _mission_artifacts_sufficient_for_empty_record, which served only the removed agent retrospect synthesize (deleted with it in WP02)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_env_deprecation.py",
+      "test": "test_config_enabled_false_wins_over_env_true",
+      "kind": "retired",
+      "subject": "retrospective opt-out from config.yaml / charter frontmatter",
+      "reason": "Core no longer reads retrospective.enabled from .kittify/config.yaml or the charter (Operator round-7 ruling; stated loss); the env var still overrides nothing",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_env_deprecation.py",
+      "test": "test_charter_enabled_false_wins_over_env_true",
+      "kind": "retired",
+      "subject": "retrospective opt-out from config.yaml / charter frontmatter",
+      "reason": "Core no longer reads retrospective.enabled from .kittify/config.yaml or the charter (Operator round-7 ruling; stated loss); the env var still overrides nothing",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_env_deprecation.py",
+      "test": "test_config_wins_source_map_does_not_record_env",
+      "kind": "retired",
+      "subject": "retrospective opt-out from config.yaml / charter frontmatter",
+      "reason": "Core no longer reads retrospective.enabled from .kittify/config.yaml or the charter (Operator round-7 ruling; stated loss); the env var still overrides nothing",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_tasks_move_task_pre_review_gate_observability.py",
+      "test": "test_org_pack_env_unset_during_resolution_warns_and_proceeds",
+      "kind": "retired",
+      "subject": "DRG/org-pack faults in gate binding resolution",
+      "reason": "the binding is no longer resolved from the DRG or org packs (interim constant, research R-06); the fail-open guarantee is kept by test_unreadable_recorded_definition_during_resolution_warns_and_proceeds",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_tasks_move_task_pre_review_gate_observability.py",
+      "test": "test_graph_load_error_during_resolution_warns_and_proceeds",
+      "kind": "retired",
+      "subject": "DRG/org-pack faults in gate binding resolution",
+      "reason": "the binding is no longer resolved from the DRG or org packs (interim constant, research R-06); the fail-open guarantee is kept by test_unreadable_recorded_definition_during_resolution_warns_and_proceeds",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_lint.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (lint, pack asset, status); the group keeps only the provider-backed context",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctrine_asset.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (lint, pack asset, status); the group keeps only the provider-backed context",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter_status_provenance.py",
+      "kind": "retired",
+      "subject": "charter CLI subcommands other than context (removed_commands.json)",
+      "reason": "covered a charter subcommand pinned as removed (lint, pack asset, status); the group keeps only the provider-backed context",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_pack_collect.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs (removed_commands.json)",
+      "reason": "covered the charter-pack health collectors behind doctor charter-packs, pinned as removed",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_operating_procedures.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs (removed_commands.json)",
+      "reason": "covered the charter-pack health collectors behind doctor charter-packs, pinned as removed",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_pack_skill_projection.py",
+      "kind": "retired",
+      "subject": "pack-skill projection and drift (skills/pack_skill_*)",
+      "reason": "pack skills were rendered from activated packs; projection and the deny-netted catalog path are removed (T011, FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_skills_catalog_installer_deny.py",
+      "kind": "retired",
+      "subject": "pack-skill projection and drift (skills/pack_skill_*)",
+      "reason": "pack skills were rendered from activated packs; projection and the deny-netted catalog path are removed (T011, FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_agent_profiles_prune.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_projection_collision_precedence.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_projection_org_visibility.py",
+      "kind": "retired",
+      "subject": "agent profile projection (tool_surface/profiles, agent_profiles provider)",
+      "reason": "agent profiles are projected only through the deleted profile repository; no profile is projected without a provider (T011)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_latent_windows_mode_sites.py",
+      "test": "test_sibling_created_directory_is_host_equivalent",
+      "kind": "retired",
+      "subject": "agent profile projection writer (tool_surface/providers/agent_profiles)",
+      "reason": "the agent-profile writer went with profile projection (WP01); its host-mode cases go with it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_latent_windows_mode_sites.py",
+      "test": "test_profile_write_accepts_a_sibling_created_directory_on_windows",
+      "kind": "retired",
+      "subject": "agent profile projection writer (tool_surface/providers/agent_profiles)",
+      "reason": "the agent-profile writer went with profile projection (WP01); its host-mode cases go with it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_latent_windows_mode_sites.py",
+      "test": "test_profile_write_posix_twin_refuses_a_different_mode",
+      "kind": "retired",
+      "subject": "agent profile projection writer (tool_surface/providers/agent_profiles)",
+      "reason": "the agent-profile writer went with profile projection (WP01); its host-mode cases go with it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_cli_git_paths.py",
+      "test": "test_charter_bundle_tracking_with_quoted_path",
+      "kind": "retired",
+      "subject": "charter bundle (removed_commands.json: charter bundle)",
+      "reason": "charter_bundle.py was deleted with the charter bundle command",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_cli_git_paths.py",
+      "test": "test_charter_bundle_tracking_degrades_to_untracked_outside_a_repository",
+      "kind": "retired",
+      "subject": "charter bundle (removed_commands.json: charter bundle)",
+      "reason": "charter_bundle.py was deleted with the charter bundle command",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_read_seam_migration_cli.py",
+      "test": "the _widen._get_mission_id assertion only",
+      "kind": "retired",
+      "subject": "charter interview widen helpers (charter/_widen.py)",
+      "reason": "the charter interview widen path was deleted with charter interview; its read-seam assertion goes with it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_cli_boundary_mission_types.py",
+      "test": "test_inactive_discovery_success_schema",
+      "kind": "retired",
+      "subject": "charter mission-type list (removed_commands.json)",
+      "reason": "the charter mission-type group is a pinned removal; its route cases and its inactive-discovery schema test go with it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_cli_boundary_mission_types.py",
+      "test": "charter mission-type route cases of the parametrized tests",
+      "kind": "retired",
+      "subject": "charter mission-type list (removed_commands.json)",
+      "reason": "the charter mission-type group is a pinned removal; its route cases and its inactive-discovery schema test go with it",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_experimental_mission_type_notice.py",
+      "test": "test_list_prints_notice_when_an_experimental_type_is_listed",
+      "kind": "retired",
+      "subject": "mission type list/show through the charter mission-type surfaces",
+      "reason": "they read the deleted charter mission-type roster (charter mission-type list, layered roster, profiles); the notice at create and next stays tested",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_experimental_mission_type_notice.py",
+      "test": "test_mission_list_alias_prints_the_same_notice",
+      "kind": "retired",
+      "subject": "mission type list/show through the charter mission-type surfaces",
+      "reason": "they read the deleted charter mission-type roster (charter mission-type list, layered roster, profiles); the notice at create and next stays tested",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_experimental_mission_type_notice.py",
+      "test": "test_list_prints_no_notice_without_experimental_types",
+      "kind": "retired",
+      "subject": "mission type list/show through the charter mission-type surfaces",
+      "reason": "they read the deleted charter mission-type roster (charter mission-type list, layered roster, profiles); the notice at create and next stays tested",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_experimental_mission_type_notice.py",
+      "test": "test_list_json_output_is_unchanged_and_carries_no_notice",
+      "kind": "retired",
+      "subject": "mission type list/show through the charter mission-type surfaces",
+      "reason": "they read the deleted charter mission-type roster (charter mission-type list, layered roster, profiles); the notice at create and next stays tested",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_experimental_mission_type_notice.py",
+      "test": "test_info_notice_follows_the_experimental_list",
+      "kind": "retired",
+      "subject": "mission type list/show through the charter mission-type surfaces",
+      "reason": "they read the deleted charter mission-type roster (charter mission-type list, layered roster, profiles); the notice at create and next stays tested",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_experimental_mission_type_notice.py",
+      "test": "test_show_prints_notice_for_experimental_type",
+      "kind": "retired",
+      "subject": "mission type list/show through the charter mission-type surfaces",
+      "reason": "they read the deleted charter mission-type roster (charter mission-type list, layered roster, profiles); the notice at create and next stays tested",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_skills.py",
+      "test": "test_required_pack_skill_never_installed_is_reported_missing_then_projected_by_fix",
+      "kind": "retired",
+      "subject": "pack-skill findings and projection in doctor skills",
+      "reason": "pack-skill projection and drift detection are removed (T011); doctor skills no longer reports pack_skills. The tool-folder findings stay tested on a plain fixture",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_skills.py",
+      "test": "test_fix_projects_missing_pack_skills_but_never_repairs_drift",
+      "kind": "retired",
+      "subject": "pack-skill findings and projection in doctor skills",
+      "reason": "pack-skill projection and drift detection are removed (T011); doctor skills no longer reports pack_skills. The tool-folder findings stay tested on a plain fixture",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_skills.py",
+      "test": "test_repair_pack_skills_reports_projection_oserror",
+      "kind": "retired",
+      "subject": "pack-skill findings and projection in doctor skills",
+      "reason": "pack-skill projection and drift detection are removed (T011); doctor skills no longer reports pack_skills. The tool-folder findings stay tested on a plain fixture",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_skills.py",
+      "test": "test_repair_pack_skills_reports_a_catalog_error_instead_of_crashing",
+      "kind": "retired",
+      "subject": "pack-skill findings and projection in doctor skills",
+      "reason": "pack-skill projection and drift detection are removed (T011); doctor skills no longer reports pack_skills. The tool-folder findings stay tested on a plain fixture",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_skills.py",
+      "test": "test_repair_pack_skills_skips_projection_without_missing_findings",
+      "kind": "retired",
+      "subject": "pack-skill findings and projection in doctor skills",
+      "reason": "pack-skill projection and drift detection are removed (T011); doctor skills no longer reports pack_skills. The tool-folder findings stay tested on a plain fixture",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands_routing.py",
+      "test": "test_partial_global_command_sync_does_not_write_current_lock",
+      "kind": "retired",
+      "subject": "prompt-driven command template source (SPEC_KITTY_TEMPLATE_ROOT, pack mission-steps)",
+      "reason": "global slash commands render only the CLI-driven shims; there is no template tree whose incompleteness could refuse the sync",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_invoke_with_profile_hint_returns_payload",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_invoke_creates_jsonl_file",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_invoke_writes_started_event_to_jsonl",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_invoke_writes_no_model_identifier_to_the_started_event",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_invoke_without_router_or_hint_raises_runtime_error",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_invoke_with_unknown_profile_hint_raises_profile_not_found_error",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_invoke_missing_charter_sets_context_unavailable",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor.py",
+      "test": "test_context_state_json_not_modified_after_invoke",
+      "kind": "retired",
+      "subject": "executor profile resolution, routing and governance loading",
+      "reason": "the executor resolves no profile, routes nothing and loads no governance (FR-015, R-7 (a)); replaced by TestInvokeRecordsOnly and tests/invocation/test_record_only_dispatch.py",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_with_profile_opens_task_execution_op",
+      "kind": "retired",
+      "subject": "dispatch record-only contract",
+      "reason": "Repaired in place under a new name: dispatch records the stated profile unverified and loads no governance (FR-015); the old assertions named governance text or auto-routing that no longer exists.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_rich_output_includes_governance_and_close_contract",
+      "kind": "retired",
+      "subject": "dispatch record-only contract",
+      "reason": "Repaired in place under a new name: dispatch records the stated profile unverified and loads no governance (FR-015); the old assertions named governance text or auto-routing that no longer exists.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_auto_routes_and_writes_single_started_record",
+      "kind": "retired",
+      "subject": "dispatch record-only contract",
+      "reason": "Repaired in place under a new name: dispatch records the stated profile unverified and loads no governance (FR-015); the old assertions named governance text or auto-routing that no longer exists.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_no_charter_still_opens_record",
+      "kind": "retired",
+      "subject": "dispatch record-only contract",
+      "reason": "Repaired in place under a new name: dispatch records the stated profile unverified and loads no governance (FR-015); the old assertions named governance text or auto-routing that no longer exists.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_missing_profile_exits_1_with_routing_error",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_brief_json_replaces_text_with_reference",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_brief_console_prints_digest_and_fetch_command",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_brief_composes_with_dry_run",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_without_brief_still_embeds_full_text",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_brief_leaves_ambiguous_dry_run_payload_untouched",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_brief_leaves_unavailable_governance_alone",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_brief_keeps_the_text_under_the_empty_charter_fallback",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_brief_fetch_command_uses_payload_action_not_request_verb",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_empty_charter_auto_routes_to_generic_agent",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_empty_charter_rich_output_shows_warning_panel",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_explicit_profile_bypasses_empty_charter_fallback",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_empty_charter_still_routes_despite_empty_mission_type_activation",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_writes_nothing_to_kitty_ops",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_suppresses_glossary_event_write",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_payload_shape",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_profile_hint_returns_exact_confidence",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_under_empty_charter_fallback",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_ambiguous_returns_dry_run_payload_not_exit_1",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_no_match_still_raises",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_unknown_profile_still_raises",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_real_alternatives_nonempty_on_two_candidate_tiebreak",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_real_alternatives_render_in_rich_console_output",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_without_json_renders_rich_output_not_raw_json",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_with_json_still_emits_json_envelope",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_ambiguous_without_json_renders_rich_output",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_non_git_project_exits_1_with_git_init_advice",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_non_git_project_json_envelope_is_parseable",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dispatch_dry_run_non_git_project_exits_1_with_git_init_advice",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_brief_fetch_command_reproduces_the_embedded_text_byte_for_byte",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_no_match_without_json_renders_a_human_refusal",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_dry_run_no_match_without_json_renders_the_same_human_refusal",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_unknown_profile_without_json_renders_a_human_refusal",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_no_match_json_envelope_keeps_five_keys_and_candidates",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_ambiguous_without_json_names_every_tied_id_with_a_remedy",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_issue_request_routes_through_the_dispatch_command",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_ci_request_never_suggests_the_minutes_profile",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_ci_request_routes_to_an_implementer",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_dispatch.py",
+      "test": "test_ci_vocabulary_decides_verb_ties_and_generic_routes",
+      "kind": "retired",
+      "subject": "dispatch routing, --brief, --dry-run, empty-charter fallback, glossary observation",
+      "reason": "Core routes nothing and loads no governance for an Op (FR-015, C-003): profile routing, the empty-charter generic-agent fallback, --dry-run, --brief governance references, glossary observations and the non-git charter-resolution exit have no behaviour left to verify.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/cli/test_op_owned_checkout.py",
+      "test": "test_dispatch_refuses_the_repository_root_as_owned_checkout[dry-run]",
+      "kind": "retired",
+      "subject": "dispatch --dry-run",
+      "reason": "dispatch has no --dry-run: it routes nothing and loads no governance, so there is nothing to preview (FR-015); the open-path case is kept.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_invocation_e2e.py",
+      "test": "test_invoke_with_action_hint_and_profile_hint_records_hint",
+      "kind": "retired",
+      "subject": "dispatch action derivation and routing",
+      "reason": "The executor records action 'dispatch' and derives nothing from a profile role or router (FR-015, C-003): action_hint, role-default verbs and the router branch no longer exist.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_invocation_e2e.py",
+      "test": "test_invoke_profile_hint_only_falls_back_to_derived_action",
+      "kind": "retired",
+      "subject": "dispatch action derivation and routing",
+      "reason": "The executor records action 'dispatch' and derives nothing from a profile role or router (FR-015, C-003): action_hint, role-default verbs and the router branch no longer exist.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_invocation_e2e.py",
+      "test": "test_invoke_empty_action_hint_falls_back",
+      "kind": "retired",
+      "subject": "dispatch action derivation and routing",
+      "reason": "The executor records action 'dispatch' and derives nothing from a profile role or router (FR-015, C-003): action_hint, role-default verbs and the router branch no longer exist.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_invocation_e2e.py",
+      "test": "test_invoke_router_branch_unchanged_with_action_hint",
+      "kind": "retired",
+      "subject": "dispatch action derivation and routing",
+      "reason": "The executor records action 'dispatch' and derives nothing from a profile role or router (FR-015, C-003): action_hint, role-default verbs and the router branch no longer exist.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_op_custody.py",
+      "test": "test_chokepoint_emits_events_under_its_events_root",
+      "kind": "retired",
+      "subject": "glossary chokepoint",
+      "reason": "src/glossary is removed from Core (operator round-7 ruling, 2026-12-19).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_installer.py",
+      "test": "test_wp04_source_changes_refuse_before_writes",
+      "kind": "retired",
+      "subject": "prompt-backed command templates",
+      "reason": "Core renders no mission-step command skills until WP09 (ADR-0007 I-2): the installer has no template source whose change or absence could be detected.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_installer.py",
+      "test": "test_wp04_unreadable_inputs_are_incomplete[missing_template]",
+      "kind": "retired",
+      "subject": "prompt-backed command templates",
+      "reason": "Core renders no mission-step command skills until WP09 (ADR-0007 I-2): the installer has no template source whose change or absence could be detected.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_canonical_skill_snapshot",
+      "kind": "retired",
+      "subject": "built-in pack mission-step templates",
+      "reason": "The built-in pack pin was removed (WP01) and mission-step command skills are not rendered until WP09 (ADR-0007 I-2): no shipped template exists to snapshot or resolve.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_only_canonical_snapshot_is_committed",
+      "kind": "retired",
+      "subject": "built-in pack mission-step templates",
+      "reason": "The built-in pack pin was removed (WP01) and mission-step command skills are not rendered until WP09 (ADR-0007 I-2): no shipped template exists to snapshot or resolve.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_nfr004_doctrine_path_exists",
+      "kind": "retired",
+      "subject": "built-in pack mission-step templates",
+      "reason": "The built-in pack pin was removed (WP01) and mission-step command skills are not rendered until WP09 (ADR-0007 I-2): no shipped template exists to snapshot or resolve.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_nfr004_specify_step_renders_from_doctrine",
+      "kind": "retired",
+      "subject": "built-in pack mission-step templates",
+      "reason": "The built-in pack pin was removed (WP01) and mission-step command skills are not rendered until WP09 (ADR-0007 I-2): no shipped template exists to snapshot or resolve.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_nfr004_all_canonical_steps_render",
+      "kind": "retired",
+      "subject": "built-in pack mission-step templates",
+      "reason": "The built-in pack pin was removed (WP01) and mission-step command skills are not rendered until WP09 (ADR-0007 I-2): no shipped template exists to snapshot or resolve.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_nfr004_command_installer_resolves_relocated_missions_path",
+      "kind": "retired",
+      "subject": "built-in pack mission-step templates",
+      "reason": "The built-in pack pin was removed (WP01) and mission-step command skills are not rendered until WP09 (ADR-0007 I-2): no shipped template exists to snapshot or resolve.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_mission_provisioning_render_equivalence",
+      "kind": "retired",
+      "subject": "mission-type provisioning in command skills",
+      "reason": "Command-skill rendering reads no charter pointer and no mission-type activation (FR-001, C-003): validate_mission_provisioning and the charter-pointer rendering input are removed.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_command_renderer.py",
+      "test": "test_wp04_rendering_inputs_preserve_pointer_identity",
+      "kind": "retired",
+      "subject": "mission-type provisioning in command skills",
+      "reason": "Command-skill rendering reads no charter pointer and no mission-type activation (FR-001, C-003): validate_mission_provisioning and the charter-pointer rendering input are removed.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_installer.py",
+      "test": "test_skill_provisioning_admission_rejects_noncanonical_descriptor",
+      "kind": "retired",
+      "subject": "mission-type provisioning in skill installation",
+      "reason": "Skill installation carries no projected mission-type activation (FR-001, C-003): Core does not provision governance, so there is no descriptor to admit or retain.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_installer.py",
+      "test": "test_skill_provisioning_retained_descriptor_cannot_be_removed",
+      "kind": "retired",
+      "subject": "mission-type provisioning in skill installation",
+      "reason": "Skill installation carries no projected mission-type activation (FR-001, C-003): Core does not provision governance, so there is no descriptor to admit or retain.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_rendering_inputs_source.py",
+      "test": "test_a_non_list_ledger_value_does_not_raise_in_rendering_identity",
+      "kind": "retired",
+      "subject": "activation ledger as a rendering input",
+      "reason": "Rewritten: rendering identity names only the agent configuration; the activation ledger is no rendering input (FR-001).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_rendering_inputs_source.py",
+      "test": "test_a_fresh_project_renders_against_the_ledger_path",
+      "kind": "retired",
+      "subject": "activation ledger as a rendering input",
+      "reason": "Rewritten: rendering identity names only the agent configuration; the activation ledger is no rendering input (FR-001).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/skills/test_crlf_skill_render_4998.py",
+      "test": "test_synced_command_templates_are_lf",
+      "kind": "retired",
+      "subject": "built-in pack command templates",
+      "reason": "The built-in pack is no longer pinned or fetched by Core (WP01): there is no synced command-template tree whose line endings could be checked.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_absent_authority_requires_canonical_apply",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_assessment_has_no_write_attempts",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_cannot_remove_retained_dependency",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_drift_refuses_without_writes",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_hardlinked_authority_admission",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_preflight_is_original_state_only",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_real_composition",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_rejects_forged_preparation",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_command_skills.py",
+      "test": "test_provisioning_projection_retained_payload_tampering",
+      "kind": "retired",
+      "subject": "mission-type provisioning projected through the command-skill surface",
+      "reason": "Core projects no mission-type activation through tool surfaces (FR-001, C-003): the provisioning descriptor, its admission and drift checks are removed with charter activation.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/integration/test_migration_compat.py",
+      "test": "test_doctor_emits_agent_profile_kind",
+      "kind": "retired",
+      "subject": "agent-profile tool surface",
+      "reason": "Core projects no agent profiles without a provider (FR-018): the agent_profiles surface provider is removed.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_registry.py",
+      "test": "test_discovery_providers_tuple_has_seven_entries",
+      "kind": "retired",
+      "subject": "agent-profile tool surface",
+      "reason": "Renamed for six providers: the agent_profiles provider is removed (FR-018).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_plugin_build_codex.py",
+      "test": "test_codex_build_preserves_source_directory_modes",
+      "kind": "retired",
+      "subject": "codex bundle companions (hooks, MCP) from the governance package",
+      "reason": "The Codex bundle carried hooks and an MCP companion sourced from the deleted governance package; Core no longer projects them (C-003).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_plugin_build_codex.py",
+      "test": "test_codex_prepared_directory_modes_and_guards",
+      "kind": "retired",
+      "subject": "codex bundle companions (hooks, MCP) from the governance package",
+      "reason": "The Codex bundle carried hooks and an MCP companion sourced from the deleted governance package; Core no longer projects them (C-003).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_plugin_build_codex.py",
+      "test": "test_codex_readonly_directory_finalization",
+      "kind": "retired",
+      "subject": "codex bundle companions (hooks, MCP) from the governance package",
+      "reason": "The Codex bundle carried hooks and an MCP companion sourced from the deleted governance package; Core no longer projects them (C-003).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_plugin_build_codex.py",
+      "test": "test_codex_hook_copy_preserves_unknown_descendant",
+      "kind": "retired",
+      "subject": "codex bundle companions (hooks, MCP) from the governance package",
+      "reason": "The Codex bundle carried hooks and an MCP companion sourced from the deleted governance package; Core no longer projects them (C-003).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_plugin_build_codex.py",
+      "test": "TestMcpCompanion::test_mcp_json_projected_when_source_present",
+      "kind": "retired",
+      "subject": "codex bundle companions (hooks, MCP) from the governance package",
+      "reason": "The Codex bundle carried hooks and an MCP companion sourced from the deleted governance package; Core no longer projects them (C-003).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_plugin_build_claude.py",
+      "test": "TestAgentsCopy::test_agents_dir_populated",
+      "kind": "retired",
+      "subject": "agent profiles in the Claude plugin bundle",
+      "reason": "Core bundles no agent profiles without a provider (FR-018); replaced by test_no_agent_profiles_are_bundled.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_plugin_build_claude.py",
+      "test": "TestAgentsCopy::test_agent_files_have_frontmatter",
+      "kind": "retired",
+      "subject": "agent profiles in the Claude plugin bundle",
+      "reason": "Core bundles no agent profiles without a provider (FR-018); replaced by test_no_agent_profiles_are_bundled.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_surface_repair_wiring.py",
+      "test": "test_init_command_bytes_agree_with_final_config",
+      "kind": "retired",
+      "subject": "SPDD activation in the first init render (#3920)",
+      "reason": "Command skills carry no SPDD REASONS guidance and init renders no mission-step command (FR-001, ADR-0007 I-2): there is no activation-dependent render whose bytes could disagree.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestEnvObservation::test_charter_enabled_false_env_retro_set_charter_wins",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestEnvObservation::test_charter_timing_set_env_mode_no_observation",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestEnvObservation::test_config_field_set_env_no_observation_for_that_field",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_charter_retrospective_not_dict_raises_invalid_type",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_config_retrospective_list_raises_invalid_type",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_config_retrospective_not_dict_raises_invalid_type",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_invalid_enum_apply_proposals",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_invalid_enum_failure_policy",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_invalid_enum_timing_raises_policy_resolution_error",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_invalid_yaml_charter_raises_policy_resolution_error",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_invalid_yaml_config_error_has_detail",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_invalid_yaml_config_raises_policy_resolution_error",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_non_utf8_charter_md_raises_policy_resolution_error",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_non_utf8_config_yaml_raises_policy_resolution_error",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_policy_resolution_error_fields",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_unclosed_charter_frontmatter",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_unknown_key_lenient_mode_known_fields_still_apply",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_unknown_key_strict_mode_raises_policy_resolution_error",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPrecedenceDelegation::test_charter_explicit_field_preserved_under_config_precedence",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPrecedenceDelegation::test_config_fills_all_defaults_when_charter_sets_only_precedence",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPrecedenceDelegation::test_config_wins_for_unset_charter_field_under_config_precedence",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPrecedenceDelegation::test_no_precedence_key_config_only_fills_gaps",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPrecedenceDelegation::test_precedence_field_threaded_onto_policy",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPrecedenceDelegation::test_source_map_reflects_winning_source_per_field_under_delegation",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestResolver::test_charter_only_overrides_enabled",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestResolver::test_charter_only_overrides_timing",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestResolver::test_charter_sets_generator_field",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestResolver::test_charter_wins_over_config_default_precedence",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestResolver::test_config_fills_charter_gap",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestResolver::test_config_only_overrides_failure_policy",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestResolver::test_config_only_overrides_permissions",
+      "kind": "retired",
+      "subject": "retrospective policy overrides from charter and config",
+      "reason": "Core applies its default retrospective policy and reads no governance file for it until a provider answers (Mission core-consumes-only R-11, WP02); the charter/config override, precedence-delegation and malformed-governance-input cases have no behaviour left.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands_scope.py",
+      "test": "test_upgrade_check_reinsertion_leaves_marker_less_text_alone",
+      "kind": "retired",
+      "subject": "agent upgrade-check block in prompt templates",
+      "reason": "Global slash commands render only the CLI-driven shims; the prompt-template upgrade-check reinsertion is removed with prompt rendering (ADR-0007 I-2).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands.py",
+      "test": "TestGetCommandTemplatesDir::test_returns_correct_doctrine_path",
+      "kind": "retired",
+      "subject": "prompt-template source for global slash commands",
+      "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands.py",
+      "test": "TestGetCommandTemplatesDir::test_return_type_is_path_not_none",
+      "kind": "retired",
+      "subject": "prompt-template source for global slash commands",
+      "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands.py",
+      "test": "TestGetCommandTemplatesDir::test_resolver_with_sys_modules_monkeypatch",
+      "kind": "retired",
+      "subject": "prompt-template source for global slash commands",
+      "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands.py",
+      "test": "TestSyncAgentCommandsIntegration::test_all_prompt_driven_commands_written",
+      "kind": "retired",
+      "subject": "prompt-template source for global slash commands",
+      "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands.py",
+      "test": "TestSyncAgentCommandsIntegration::test_missing_required_prompt_refuses_before_writes",
+      "kind": "retired",
+      "subject": "prompt-template source for global slash commands",
+      "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_agent_commands.py",
+      "test": "TestFreshnessPrecheck::test_template_content_change_forces_rerender",
+      "kind": "retired",
+      "subject": "prompt-template source for global slash commands",
+      "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_tasks_status_cmd_seam.py",
+      "test": "test_patched_hic_marker_intercepts_board_cell",
+      "kind": "retired",
+      "subject": "HiC marker on the status board",
+      "reason": "The human-in-charge marker is dropped as a stated loss (operator ruling 2026-12-18, round 5); _get_hic_marker is removed.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/runtime/test_meta_fail_closed_pending_batch_a.py",
+      "test": "test_planner_resolve_workflow_raises_typed",
+      "kind": "retired",
+      "subject": "dead workflow resolver in the planner",
+      "reason": "The planner's workflow resolver had no caller after WP02 and was removed with the shipped-workflow registry (squad remediation: WP02 dead code).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/runtime/test_doctor_command_file_health.py",
+      "test": "test_short_prompt_emits_warning",
+      "kind": "retired",
+      "subject": "prompt-driven command length check",
+      "reason": "Doctor checks only the command files Core renders (the CLI-driven shims); prompt-driven mission-step commands are not rendered until WP09 (ADR-0007 I-2).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/test_charter_activate_cli.py",
+      "kind": "retired",
+      "subject": "charter activate in-flight warning (charter activate CLI)",
+      "reason": "The charter activate command and its in-flight warning module are removed with the charter CLI group (WP03 T013: charter keeps only context); Core activates no governance (FR-001, C-003).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/commands/test_charter_rendering.py",
+      "kind": "retired",
+      "subject": "charter status and charter context rendering of local governance",
+      "reason": "The charter group keeps only context, which answers the governance provider's state or CHARTER_PROVIDER_NOT_ESTABLISHED and renders no local governance (WP03 T013; WP08 completes it); charter status is removed. The context JSON contract is covered by tests/cli/test_json_output_seam_e2e.py.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/cli/commands/test_charter_orchestration.py",
+      "kind": "retired",
+      "subject": "charter interview and charter status commands",
+      "reason": "The charter group keeps only context (WP03 T013); interview and status are removed with local governance (FR-001).",
+      "work_package": "WP03"
     }
   ]
 }

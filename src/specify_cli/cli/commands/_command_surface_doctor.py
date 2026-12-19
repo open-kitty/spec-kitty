@@ -447,7 +447,7 @@ def _command_skill_payload(
         "configured_agents": configured_agents,
         "manifest_agents": manifest_agents,
         "entries": len(manifest.entries),
-        "canonical_commands": len(command_installer.CANONICAL_COMMANDS),
+        "canonical_commands": len(command_installer.RENDERED_COMMANDS),
         "drift": sorted(report.drift),
         "gaps": sorted(report.gaps),
         "outdated": sorted(report.outdated),

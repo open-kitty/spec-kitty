@@ -77,7 +77,7 @@ Families:
 Generated slash-command files keep their command names
 (`spec-kitty.<command>`); generated command skills are named
 `spec-kitty-<command>` (for example `spec-kitty-plan`). The older
-`spec-kitty-<topic>` guide skills (for example `spec-kitty-runtime-next`) remain
+`spec-kitty-<topic>` guide skills (for example `spec-kitty-runtime-review`) remain
 legacy aliases or detailed workflow guides while the public user-facing
 hierarchy moves to `spk-*`; none of them uses a command name.
 
@@ -106,15 +106,11 @@ hierarchy moves to `spk-*`; none of them uses a command name.
 | `spk-gate-mission-review` | Post-merge mission review |
 | `spk-gate-retrospective` | Post-merge retrospective |
 | `spk-admin-setup-doctor` | Install and repair |
-| `spk-admin-agent-config` | Agent setup |
 | `spk-admin-upgrade` | Upgrade and migrations |
 | `spk-admin-git-workflow` | Git and worktree workflows |
-| `spk-charter-governance` | Charter lifecycle + `ActiveCharterService` programmatic access |
 | `spk-charter-glossary` | Terminology curation and semantic integrity |
 | `spk-charter-spdd-reasons` | REASONS Canvas |
-| `spk-charter-profile-load` | Load an agent profile on demand for interactive sessions outside the mission loop |
 | `spk-practice-show-me` | Compact visuals, diagrams, and TUI status rendering |
-| `spk-practice-semantic-compression` | Semantic compression |
 | `spk-practice-bulk-edit` | Detect bulk-edit intent and drive occurrence-map guardrail (DIRECTIVE_035) |
 | `spk-integrate-orchestrator-api` | External orchestrator API |
 | `spk-meta-skill-map` | Discovery and naming convention |
@@ -124,8 +120,6 @@ hierarchy moves to `spk-*`; none of them uses a command name.
 
 | Skill | Purpose |
 |---|---|
-| `spec-kitty-runtime-next` | Drive the `next --agent` control loop with doctrine-aware context loading |
-| `spec-kitty-mission-system` | Mission types, step contracts, procedures, action indices, template resolution |
 | `spec-kitty-runtime-review` | Review workflow surface: claim, review, approve/reject |
 | `spec-kitty-mission-review` | Post-merge mission review: FR trace, drift analysis, risk/security audit, final verdict |
 | `spec-kitty-implement-review` | Implement-review orchestration loop across WPs |

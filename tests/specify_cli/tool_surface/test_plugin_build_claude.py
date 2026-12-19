@@ -21,7 +21,7 @@ from unittest.mock import patch
 import pytest
 from ruamel.yaml import YAML
 
-from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+from specify_cli.skills.command_installer import RENDERED_COMMANDS
 from specify_cli.tool_surface.bundles._builder import (
     MIN_SKILL_COUNT,
     BuildError,
@@ -85,14 +85,15 @@ class TestPluginJson:
         payload = json.loads(
             (bundle_dir / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
         )
-        required_keys = {"name", "displayName", "version", "description", "author", "skills", "agents"}
+        required_keys = {"name", "displayName", "version", "description", "author", "skills"}
         missing = required_keys - payload.keys()
         assert not missing, f"plugin.json missing keys: {missing}"
         assert payload["name"] == "spec-kitty"
         assert payload["skills"] == sorted(
-            f"./skills/spec-kitty-{command}" for command in CANONICAL_COMMANDS
+            f"./skills/spec-kitty-{command}" for command in RENDERED_COMMANDS
         )
-        assert all(str(path).startswith("./agents/") for path in payload["agents"])
+        # Core bundles no agent profiles without a provider (FR-018).
+        assert "agents" not in payload
 
     def test_plugin_json_no_hooks_key_when_hooks_empty(self, tmp_path: Path) -> None:
         """hooks/ key must be absent when hooks/hooks.json is the empty placeholder."""
@@ -121,10 +122,10 @@ class TestSkillsCopy:
 
     def test_all_canonical_commands_present(self, tmp_path: Path) -> None:
         bundle_dir = _run_build(tmp_path)
-        for command in CANONICAL_COMMANDS:
+        for command in RENDERED_COMMANDS:
             skill_file = bundle_dir / "skills" / f"spec-kitty-{command}" / "SKILL.md"
             assert skill_file.is_file(), (
-                f"Missing SKILL.md for canonical command: {command}"
+                f"Missing SKILL.md for rendered command: {command}"
             )
 
     def test_skill_files_have_frontmatter(self, tmp_path: Path) -> None:
@@ -139,7 +140,7 @@ class TestSkillsCopy:
     def test_command_skills_keep_native_user_invocable(self, tmp_path: Path) -> None:
         """The Claude bundle applies the native projection: ``user-invocable`` stays top-level (A-M4)."""
         bundle_dir = _run_build(tmp_path)
-        for command in CANONICAL_COMMANDS:
+        for command in RENDERED_COMMANDS:
             skill_md = bundle_dir / "skills" / f"spec-kitty-{command}" / "SKILL.md"
             frontmatter = YAML(typ="safe").load(skill_md.read_text(encoding="utf-8").split("---\n", 2)[1])
             assert list(frontmatter) == ["name", "description", "user-invocable"], skill_md
@@ -152,20 +153,10 @@ class TestSkillsCopy:
 
 
 class TestAgentsCopy:
-    def test_agents_dir_populated(self, tmp_path: Path) -> None:
+    def test_no_agent_profiles_are_bundled(self, tmp_path: Path) -> None:
         bundle_dir = _run_build(tmp_path)
-        agents_dir = bundle_dir / "agents"
-        assert agents_dir.is_dir(), "agents/ directory must be created"
-        agent_files = list(agents_dir.glob("*.md"))
-        assert len(agent_files) >= 1, "agents/ must contain at least one rendered profile"
-
-    def test_agent_files_have_frontmatter(self, tmp_path: Path) -> None:
-        bundle_dir = _run_build(tmp_path)
-        for agent_md in sorted((bundle_dir / "agents").glob("*.md")):
-            content = agent_md.read_text(encoding="utf-8")
-            assert content.startswith("---"), (
-                f"{agent_md.name} does not start with YAML frontmatter"
-            )
+        assert (bundle_dir / ".claude-plugin" / "plugin.json").is_file()  # positive control: the bundle was built
+        assert not list((bundle_dir / "agents").glob("*.md")) if (bundle_dir / "agents").exists() else True
 
     def test_hooks_placeholder_created(self, tmp_path: Path) -> None:
         bundle_dir = _run_build(tmp_path)

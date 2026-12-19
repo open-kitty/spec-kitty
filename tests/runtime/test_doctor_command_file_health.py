@@ -280,18 +280,3 @@ def test_globalized_project_with_empty_local_dir_is_healthy(tmp_path: Path, monk
     issues = check_command_file_health(project)
     assert issues == []
     assert not list(local_dir.glob("spec-kitty.*"))
-
-
-def test_short_prompt_emits_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A prompt-driven file under 50 non-empty lines raises a length warning."""
-    _patch_global_command_dir(monkeypatch, tmp_path)
-    project = _bootstrap_project(tmp_path)
-    short_prompt = f"---\ndescription: Tiny prompt\n---\n{_current_marker()}\nJust a few lines.\n"
-
-    def factory(command: str, is_prompt: bool) -> str:
-        return short_prompt if is_prompt else _new_layout_shim()
-
-    _write_full_consumer_file_set(tmp_path, factory=factory)
-    issues = check_command_file_health(project)
-    length_issues = [i for i in issues if "prompt-driven" in i["issue"]]
-    assert length_issues, "expected length warning for tiny prompt"

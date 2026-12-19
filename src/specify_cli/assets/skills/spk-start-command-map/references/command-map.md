@@ -11,7 +11,6 @@
 | Accept completed mission | `/spec-kitty.accept` | `spk-gate-accept` |
 | Consolidate mission work | `/spec-kitty.consolidate` | `spk-gate-consolidate` |
 | Inspect current state | `spec-kitty agent tasks status` or `spec-kitty agent status ...` | `spk-run-next` |
-| Charter/governance work | `/spec-kitty.charter` | `spk-charter-governance` |
 
 Generated slash-command files and generated Agent Skills are separate command
 surfaces. Slash-command files use `/spec-kitty.<command>`; command skills are

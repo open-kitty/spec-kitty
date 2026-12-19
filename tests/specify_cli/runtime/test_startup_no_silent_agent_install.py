@@ -49,7 +49,6 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture()
 def sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Small deterministic sources for the three startup owners."""
-    from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
 
     missions = tmp_path / "package" / "missions"
     (missions / "software-dev" / "templates").mkdir(parents=True)
@@ -59,12 +58,6 @@ def sources(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "package" / "scripts" / "validate.py").write_text("# validate")
     (tmp_path / "package" / "AGENTS.md").write_text("# Agents")
     monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(missions))
-
-    templates = tmp_path / "command-templates"
-    for command in PROMPT_DRIVEN_COMMANDS:
-        (templates / command).mkdir(parents=True)
-        (templates / command / "prompt.md").write_text(f"---\ndescription: {command}\n---\n# {command}\n", encoding="utf-8")
-    monkeypatch.setattr(agent_commands, "_get_command_templates_dir", lambda: templates)
 
     skill_dir = tmp_path / "doctrine_skills" / _SKILL
     skill_dir.mkdir(parents=True)

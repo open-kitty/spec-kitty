@@ -805,11 +805,6 @@ _PACKAGE_CLOSURE_ALLOWLIST: frozenset[str] = frozenset(
         # completeness gates iterate (tests/specify_cli/drg_writers/,
         # tests/architectural/test_lifted_drg_writers_registry_completeness.py).
         "specify_cli.drg_writers",
-        # TODO(triage): no src/ importer outside the package. Its tests are a
-        # live FR-032 gate, so the 2026-09-30 dead-code review recommends moving
-        # it into tests/ rather than deleting it; that move is an owner decision
-        # (review README section 5) and was left out of the deletion sweep.
-        "specify_cli.calibration",
     }
 )
 

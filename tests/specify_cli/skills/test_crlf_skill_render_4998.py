@@ -18,12 +18,8 @@ Contracts pinned here:
 * Doctrine skills installed from CRLF sources are byte-identical to
   LF-source installs, with exactly one frontmatter block.
 * Command skills rendered from CRLF command templates are byte-identical to
-  LF-template renders. The fixture is ``software-dev/accept/prompt.md`` --
-  deliberately marker-FREE (no ``<!-- spdd:reasons-block:start -->``): a
-  marker-carrying template already runs its raw text through
-  ``apply_spdd_blocks_for_project``/``process_spdd_blocks``, which normalises
-  CRLF to LF on its own, so the comparison would pass even without the
-  ``render()`` normalisation. A guard assertion pins the fixture choice.
+  LF-template renders. Core ships no command template (mission-step commands
+  are not rendered until WP09), so the test writes its own LF template.
 * An install corrupted by the pre-fix behaviour, whose files still match the
   manifest-recorded (corrupted) hash, is restored by every repair path:
   ``spec-kitty upgrade`` (via ``upgrade.assessment.prepare_upgrade_repairs``
@@ -64,7 +60,7 @@ from specify_cli import app as root_app
 from specify_cli.cli.commands.doctor import app as doctor_app
 from specify_cli.core.config import SKILL_CLASS_SHARED
 from specify_cli.core.paths import locate_project_root
-from specify_cli.skills import manifest_store
+from specify_cli.skills import command_installer, manifest_store
 from specify_cli.skills.command_renderer import render
 from specify_cli.skills.installer import install_all_skills
 from specify_cli.skills.manifest import (
@@ -85,13 +81,13 @@ _REPO_ROOT = Path(__file__).resolve()
 while not (_REPO_ROOT / "pyproject.toml").exists():
     _REPO_ROOT = _REPO_ROOT.parent
 
-_DOCTRINE_SKILLS_ROOT = _REPO_ROOT / "src" / "charter" / "offering" / "skills"
-_MISSION_STEPS_ROOT = _REPO_ROOT / "packs" / "built-in" / "missions" / "mission-steps" / "software-dev"
+_DOCTRINE_SKILLS_ROOT = _REPO_ROOT / "src" / "specify_cli" / "assets" / "skills"
 
-#: Command-template fixture: deliberately marker-free (see module docstring)
-#: so the comparison exercises ``render()``'s normalisation, not SPDD's own.
-_COMMAND_TEMPLATE = _MISSION_STEPS_ROOT / "accept" / "prompt.md"
-_SPDD_REASONS_MARKER = "<!-- spdd:reasons-block:start -->"
+#: An LF command template the render test writes for itself.
+_COMMAND_TEMPLATE_TEXT = (
+    "---\ndescription: Accept a mission\n---\n## User Input\n\n```text\n$ARGUMENTS\n```\n\n"
+    "You **MUST** consider the user input before proceeding (if not empty).\n\n## Purpose\n\nAccept it.\n"
+)
 
 #: A frontmatter delimiter line, CRLF- or LF-terminated.
 _RE_LEADING_FRONTMATTER_BLOCK = re.compile(rb"^---\r?\n.*?\r?\n---\r?\n?", re.DOTALL)
@@ -330,31 +326,20 @@ def test_crlf_doctrine_skill_install_via_real_cli(tmp_path: Path, monkeypatch: p
 
 
 def test_crlf_command_template_render_matches_lf_source(tmp_path: Path) -> None:
-    assert _COMMAND_TEMPLATE.is_file(), f"fixture command template missing: {_COMMAND_TEMPLATE}"
-    lf_text = _COMMAND_TEMPLATE.read_text(encoding="utf-8")
-    assert "\r" not in lf_text, "fixture template must be a genuine LF source for this comparison to be meaningful"
-    # Guard: a marker-carrying template already gets CRLF normalised by
-    # apply_spdd_blocks_for_project/process_spdd_blocks before render()'s own
-    # normalisation runs, which would make this comparison pass even without
-    # it and prove nothing. Pin the fixture choice so a
-    # later edit that adds SPDD markers to this template cannot silently
-    # make the test vacuous again.
-    assert _SPDD_REASONS_MARKER not in lf_text, (
-        f"{_COMMAND_TEMPLATE.name} gained SPDD reasons-block markers -- switch the command-template "
-        "fixture to a different marker-free software-dev step, or the CRLF/LF comparison "
-        "below is vacuous (SPDD's own normalisation would mask render()'s)"
-    )
-
+    lf_template = tmp_path / "lf" / "accept" / "prompt.md"
+    lf_template.parent.mkdir(parents=True)
+    lf_template.write_text(_COMMAND_TEMPLATE_TEXT, encoding="utf-8")
+    lf_text = _COMMAND_TEMPLATE_TEXT
     # The skill name/command is derived from the parent directory name for a
     # ``prompt.md`` file (``command_renderer.render``'s "New doctrine layout"
     # branch), so the CRLF fixture must keep the SAME parent dir name
     # (``accept``) as the real template for the two renders to be
     # comparable on anything but line endings.
-    crlf_path = tmp_path / _COMMAND_TEMPLATE.parent.name / _COMMAND_TEMPLATE.name
+    crlf_path = tmp_path / "crlf" / "accept" / "prompt.md"
     crlf_path.parent.mkdir(parents=True, exist_ok=True)
     crlf_path.write_bytes(lf_text.replace("\n", "\r\n").encode("utf-8"))
 
-    lf_rendered = render(_COMMAND_TEMPLATE, "codex", "test-version", repo_root=None)
+    lf_rendered = render(lf_template, "codex", "test-version", repo_root=None)
     crlf_rendered = render(crlf_path, "codex", "test-version", repo_root=None)
 
     assert "\r" not in crlf_rendered.body, "CRLF survived into the rendered body"
@@ -689,7 +674,7 @@ def test_doctrine_skill_repair_converges_via_install_all_skills(tmp_path: Path) 
 
 
 def _seed_self_consistent_command_skill_drift(tmp_path: Path) -> tuple[Path, Path, str]:
-    """Install a CRLF-corrupted ``spec-kitty-accept`` command skill whose
+    """Install a CRLF-corrupted ``spec-kitty-status`` command skill whose
     manifest records the corrupted hash (a self-consistent drift).
 
     Returns ``(project, installed SKILL.md path, correct SKILL.md text)``.
@@ -697,15 +682,17 @@ def _seed_self_consistent_command_skill_drift(tmp_path: Path) -> tuple[Path, Pat
     project = _make_project(tmp_path, agents=["codex"])
     _assert_scoped_to_tmp_path(project, tmp_path, Path.home())
 
-    rendered = render(_COMMAND_TEMPLATE, "codex", "test-version", repo_root=None)
-    correct_skill_md = rendered.to_skill_md()
+    installed_path = ".agents/skills/spec-kitty-status/SKILL.md"
+    dest = project / installed_path
+    command_installer.install(project, "codex")
+    correct_skill_md = dest.read_text(encoding="utf-8")
     corrupted = correct_skill_md.replace("\n", "\r\n").encode("utf-8")
     assert b"\r" in corrupted
-
-    installed_path = ".agents/skills/spec-kitty-accept/SKILL.md"
-    dest = project / installed_path
-    dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(corrupted)
+    # As before the cut, only this one command skill is installed and recorded.
+    for other in command_installer.RENDERED_COMMANDS:
+        if other != "status":
+            (project / f".agents/skills/spec-kitty-{other}/SKILL.md").unlink()
 
     manifest = manifest_store.SkillsManifest(
         entries=[
@@ -843,7 +830,7 @@ def test_drifted_user_edit_stays_consent_required(tmp_path: Path, monkeypatch: p
 
 
 def test_gitattributes_pins_doctrine_skill_tree_to_lf() -> None:
-    doctrine_sample = "src/charter/offering/skills/spec-kitty/SKILL.md"
+    doctrine_sample = "src/specify_cli/assets/skills/spk-run-next/SKILL.md"
     assert (_REPO_ROOT / doctrine_sample).is_file(), doctrine_sample
 
     result = subprocess.run(
@@ -854,19 +841,3 @@ def test_gitattributes_pins_doctrine_skill_tree_to_lf() -> None:
         check=True,
     )
     assert result.stdout.strip() == f"{doctrine_sample}: eol: lf", result.stdout
-
-
-def test_synced_command_templates_are_lf() -> None:
-    """``packs/built-in/`` is fetched, not tracked (#6451), so ``.gitattributes`` cannot pin it.
-
-    The LF guarantee moved to the fetch: ``fetch_commit_subtree`` checks out the
-    commit's raw bytes whatever the user's ``core.autocrlf``
-    (``tests/kernel/git/test_remote_fetch_commit_subtree.py``) and the raw-byte
-    ``snapshot_sha256`` refuses any rewritten tree. This pins the outcome on the
-    synced tree itself.
-    """
-    command_root = _REPO_ROOT / "packs/built-in/missions/mission-steps"
-    prompts = sorted(command_root.rglob("prompt.md"))
-    assert prompts, f"no synced command templates under {command_root}; run `make sync-packs`"
-    crlf = [str(p.relative_to(_REPO_ROOT)) for p in prompts if b"\r\n" in p.read_bytes()]
-    assert crlf == [], crlf

@@ -296,7 +296,6 @@ modules:
   roots:
   - src/specify_cli/cli/**
   - src/specify_cli/agent_tasks_ports.py
-  - src/specify_cli/charter_activate.py
   - src/specify_cli/charter_packs/**
   - src/specify_cli/context/**
   - src/specify_cli/git/**
@@ -314,7 +313,6 @@ modules:
   cov_targets:
   - specify_cli.cli
   - specify_cli.agent_tasks_ports
-  - specify_cli.charter_activate
   - specify_cli.charter_packs
   - specify_cli.context
   - specify_cli.git
@@ -659,7 +657,6 @@ modules:
   - src/specify_cli/analysis_report.py
   - src/specify_cli/asset_preservation/**
   - src/specify_cli/bootstrap/**
-  - src/specify_cli/calibration/**
   - src/specify_cli/compat/**
   - src/specify_cli/config/**
   - src/specify_cli/context/**
@@ -694,7 +691,6 @@ modules:
   - specify_cli.analysis_report
   - specify_cli.asset_preservation
   - specify_cli.bootstrap
-  - specify_cli.calibration
   - specify_cli.compat
   - specify_cli.config
   - specify_cli.context
@@ -748,7 +744,7 @@ modules:
   # previously out-of-matrix trees into this aggregate row's per-PR execution so
   # the src packages they exercise leave the in-matrix-dark baseline. This row's
   # cov_target `specify_cli` legitimately covers every specify_cli.* subpackage
-  # below (calibration -> specify_cli.calibration, live_work ->
+  # below (live_work ->
   # specify_cli.live_work.adapters, config/tasks_authoring/bootstrap ->
   # specify_cli.<pkg>). live_work is ENROLLED here rather than minting a dedicated
   # row (a new row needs a scrub-group + ci-router filter guarded by
@@ -756,7 +752,6 @@ modules:
   # achieves FR-005's per-PR-execution intent. Each dir's matching
   # out_of_matrix_test_dirs entry is removed in the same change (no double-claim).
   # shard_count re-measured in T009 (capture_shard_timings.py --module core_misc).
-  - tests/calibration
   - tests/specify_cli/config
   - tests/specify_cli/tasks_authoring
   - tests/specify_cli/bootstrap

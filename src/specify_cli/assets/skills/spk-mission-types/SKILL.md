@@ -13,8 +13,8 @@ types differ.
 1. Identify the requested work: software change, standalone planning,
    documentation, research, or custom/team workflow.
 2. Compare available mission types before creating new process.
-3. Use the legacy `spec-kitty-mission-system` skill for detailed step-contract,
-   procedure, action-index, and template-resolution mechanics.
+3. A Mission Type is defined by the project or its governance provider, not
+   by Spec Kitty; read the definition the Mission recorded for its steps.
 
 ## Boundary
 

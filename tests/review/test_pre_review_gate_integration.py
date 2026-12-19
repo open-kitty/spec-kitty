@@ -70,7 +70,6 @@ from typing import Any
 import pytest
 import typer
 
-from charter.offering.missions.step_contracts import GateBinding
 from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.agent_tasks_ports import (
     CommitArtifactResult,
@@ -85,6 +84,7 @@ from specify_cli.missions._read_path_resolver import coord_feature_dir
 from specify_cli.review import pre_review_gate
 from specify_cli.review.baseline import BaselineFailure, BaselineTestResult
 from specify_cli.review.gate_bindings import (
+    GateBinding,
     GateCoverage,
     resolve_gate_bindings_for_transition,
 )
@@ -97,7 +97,6 @@ from specify_cli.status.models import Lane, StatusEvent, TransitionRequest
 from specify_cli.status.reducer import materialize
 from specify_cli.status.store import read_events
 from specify_cli.workspace.context import ResolvedWorkspace
-from tests._factories import provision_test_charter
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_mission_meta
 from tests.mocked_env import setup_mocked_env
@@ -272,18 +271,10 @@ def _build_wp_file(
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True, exist_ok=True)
     (tmp_path / ".kittify").mkdir(exist_ok=True)
+    # The Mission records the software-dev definition, whose work-package steps
+    # make it code-producing: the interim pre-review binding applies (FR-016).
     write_mission_meta(feature_dir, mission_type="software-dev")
-    # Post `resolution-activation-foundation`: the pre-review gate resolves its
-    # owning `mission_step_contract:software-dev/review` via charter activation.
-    # A bare project has no activations, so the gate degrades to `no_coverage`
-    # (never blocks). Seed the default activations via the production provisioner
-    # so the gate has real coverage to enforce.
-    provision_test_charter(tmp_path)
-    binding = resolve_gate_bindings_for_transition(
-        tmp_path,
-        "software-dev",
-        "in_progress->for_review",
-    )
+    binding = resolve_gate_bindings_for_transition(feature_dir, "in_progress->for_review")
     assert binding.coverage is GateCoverage.ACTIVE, binding.reason
     assert [item.handler for item in binding.active] == ["spec-kitty-pre-review"]
     wp_file = tasks_dir / f"{wp_id}-test.md"
@@ -512,7 +503,7 @@ def test_coord_identity_runs_selected_gate_against_real_failure(tmp_path: Path, 
     _seed_baseline(primary, wp.stem, failed=0)
     config_path = repo / ".kittify" / "config.yaml"
     command = f"{shlex.quote(sys.executable)} -m pytest tests/git -q --junitxml={{output_file}}"
-    # provision_test_charter seeds the activation ledger, so config.yaml may not exist yet.
+    # config.yaml may not exist yet.
     existing = config_path.read_text() if config_path.exists() else ""
     config_path.write_text(
         existing + f"\nreview:\n  test_command: {json.dumps(command)}\n  test_output_format: junit_xml\n",

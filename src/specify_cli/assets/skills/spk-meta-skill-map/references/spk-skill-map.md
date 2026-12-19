@@ -38,21 +38,17 @@ detailed workflows or aliases while new public operating skills use `spk-*`.
 ## Admin
 
 - `spk-admin-setup-doctor`: install and repair.
-- `spk-admin-agent-config`: agent setup.
 - `spk-admin-upgrade`: upgrade and migrations.
 - `spk-admin-git-workflow`: git and worktree workflows.
 
 ## Charter
 
-- `spk-charter-governance`: charter workflows.
 - `spk-charter-glossary`: terminology.
 - `spk-charter-spdd-reasons`: REASONS Canvas.
-- `spk-charter-profile-load`: agent profiles.
 
 ## Practice
 
 - `spk-practice-show-me`: compact visuals, diagram selection, and TUI status rendering.
-- `spk-practice-semantic-compression`: behavior-preserving code reduction.
 - `spk-practice-bulk-edit`: bulk edit classification.
 
 ## Integration
@@ -66,10 +62,8 @@ detailed workflows or aliases while new public operating skills use `spk-*`.
 
 ## Legacy Compatibility
 
-- `spec-kitty-runtime-next` -> prefer `spk-run-next`
 - `spec-kitty-runtime-review` -> prefer `spk-run-review-wp`
 - `spec-kitty-implement-review` -> prefer `spk-run-implement-review`
-- `spec-kitty-mission-system` -> prefer `spk-mission-types`
 - `spec-kitty-setup-doctor` -> prefer `spk-admin-setup-doctor`
 - `spec-kitty-git-workflow` -> prefer `spk-admin-git-workflow`
 - `spec-kitty-orchestrator-api-operator` -> prefer `spk-integrate-orchestrator-api`

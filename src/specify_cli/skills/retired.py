@@ -36,4 +36,13 @@ RETIRED_CANONICAL_SKILL_NAMES = frozenset({
     "spk-doctrine-semantic-compression",
     "spk-doctrine-show-me",
     "spk-doctrine-spdd-reasons",
+    # Not moved into Core's assets when the governance package was deleted
+    # (core-consumes-only WP01): retire the copies earlier installs left.
+    "spec-kitty",
+    "spec-kitty-mission-system",
+    "spec-kitty-runtime-next",
+    "spk-admin-agent-config",
+    "spk-charter-governance",
+    "spk-charter-profile-load",
+    "spk-practice-semantic-compression",
 }) | RETIRED_STANDALONE_SKILL_NAMES

@@ -37,7 +37,7 @@ _WORKFLOWS = Path(".agent") / "workflows"
 
 @pytest.fixture()
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, Path, Path]]:
-    """Isolated HOME / SPEC_KITTY_HOME, a fake template tree, CWD outside any project."""
+    """Isolated HOME / SPEC_KITTY_HOME, CWD outside any project."""
     home = tmp_path / "home"
     kittify_home = tmp_path / "kittify"
     home.mkdir()
@@ -45,13 +45,6 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path,
     monkeypatch.setenv("SPEC_KITTY_HOME", str(kittify_home))
     for name in ("OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME", "LLXPRT_CONFIG_HOME", "SPECIFY_REPO_ROOT"):
         monkeypatch.delenv(name, raising=False)
-    templates = tmp_path / "templates"
-    from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
-
-    for command in PROMPT_DRIVEN_COMMANDS:
-        (templates / command).mkdir(parents=True)
-        (templates / command / "prompt.md").write_text(f"---\ndescription: {command}\n---\n# {command}\nRun __AGENT__ with $ARGUMENTS\n", encoding="utf-8")
-    monkeypatch.setattr(ac, "_get_command_templates_dir", lambda: templates)
     outside = tmp_path / "outside"
     outside.mkdir()
     with contextlib.chdir(outside):
@@ -117,7 +110,7 @@ def test_project_configured_for_claude_refreshes_only_installed_claude(env: tupl
     assert list(home.iterdir()) == [], "no configured agent was installed before: nothing is written"
 
     ac.ensure_global_agent_commands(agent_keys=["claude"])  # the explicit install
-    removed = home / ".claude" / "commands" / "spec-kitty.specify.md"
+    removed = home / ".claude" / "commands" / "spec-kitty.status.md"
     removed.unlink()
     with contextlib.chdir(project):
         ac.ensure_global_agent_commands()
@@ -262,18 +255,13 @@ def test_unopted_scoped_assess_always_builds(env: tuple[Path, Path, Path], monke
 
 def test_frozen_render_matches_the_old_writer_bytes(env: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
     _home, _kittify_home, tmp_path = env
-    templates = tmp_path / "templates"
     monkeypatch.setitem(core_config.AGENT_COMMAND_CONFIG, "antigravity", dict(ac._RETIRED_ANTIGRAVITY_ROW))
-    old = dict(ac._render_agent_commands("antigravity", templates, "sh"))
+    old = dict(ac._render_agent_commands("antigravity"))
     monkeypatch.delitem(core_config.AGENT_COMMAND_CONFIG, "antigravity")
     for name, content in old.items():
         command = name.removeprefix("spec-kitty.").removesuffix(".md")
-        assert ac._retired_antigravity_command_bytes(command, templates, "sh") == content, name
-    assert ac._retired_antigravity_command_bytes("not-a-command", templates, "sh") is None
-
-
-def test_upgrade_check_reinsertion_leaves_marker_less_text_alone() -> None:
-    assert ac._with_agent_upgrade_check("no marker here\n") == "no marker here\n"
+        assert ac._retired_antigravity_command_bytes(command) == content, name
+    assert ac._retired_antigravity_command_bytes("not-a-command") is None
 
 
 def test_inventory_owned_workflow_files_are_removed_user_files_kept(env: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -281,7 +269,7 @@ def test_inventory_owned_workflow_files_are_removed_user_files_kept(env: tuple[P
     workflows = _write_old_antigravity_workflows(monkeypatch)
     (workflows / "my-flow.md").write_text("mine\n", encoding="utf-8")
     (workflows / "spec-kitty.custom.md").write_text("my own spec-kitty-named flow\n", encoding="utf-8")
-    edited = workflows / "spec-kitty.plan.md"
+    edited = workflows / "spec-kitty.status.md"
     edited.chmod(0o644)
     edited.write_text(edited.read_text(encoding="utf-8") + "\nmy edit\n", encoding="utf-8")
     _force_rebuild(kittify_home)
@@ -289,7 +277,7 @@ def test_inventory_owned_workflow_files_are_removed_user_files_kept(env: tuple[P
     ac.ensure_global_agent_commands(agent_keys=["claude"])
 
     assert workflows.is_dir(), "the folder itself is never removed"
-    assert sorted(p.name for p in workflows.iterdir()) == ["my-flow.md", "spec-kitty.custom.md", "spec-kitty.plan.md"]
+    assert sorted(p.name for p in workflows.iterdir()) == ["my-flow.md", "spec-kitty.custom.md", "spec-kitty.status.md"]
 
 
 def test_startup_removes_old_writer_files_and_keeps_user_file(env: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -310,11 +298,11 @@ def test_pre_inventory_file_removed_only_on_current_marker_and_bytes(env: tuple[
     workflows = _write_old_antigravity_workflows(monkeypatch)
     _drop_inventory_entries(kittify_home, ".agent/workflows/")
     # current marker, edited body: kept
-    edited = workflows / "spec-kitty.plan.md"
+    edited = workflows / "spec-kitty.status.md"
     edited.chmod(0o644)
     edited.write_text(edited.read_text(encoding="utf-8") + "edited\n", encoding="utf-8")
     # canonical body under a DIFFERENT version marker: kept (R-M5, never the predecessor branch)
-    other_version = workflows / "spec-kitty.specify.md"
+    other_version = workflows / "spec-kitty.accept.md"
     other_version.chmod(0o644)
     current_marker = f"<!-- spec-kitty-command-version: {_get_cli_version()} -->"
     other_version.write_text(other_version.read_text(encoding="utf-8").replace(current_marker, "<!-- spec-kitty-command-version: 0.0.1 -->"), encoding="utf-8")
@@ -327,7 +315,7 @@ def test_pre_inventory_file_removed_only_on_current_marker_and_bytes(env: tuple[
 
     ac.ensure_global_agent_commands(agent_keys=["claude"])
 
-    assert sorted(p.name for p in workflows.iterdir()) == ["spec-kitty.plan.md", "spec-kitty.retired-cmd.md", "spec-kitty.review.md", "spec-kitty.specify.md"]
+    assert sorted(p.name for p in workflows.iterdir()) == ["spec-kitty.accept.md", "spec-kitty.retired-cmd.md", "spec-kitty.review.md", "spec-kitty.status.md"]
 
 
 def test_symlinked_workflows_folder_is_refused(env: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
@@ -373,7 +361,7 @@ def test_warm_run_never_lists_the_workflows_folder(env: tuple[Path, Path, Path],
 def test_cleanup_preserves_are_not_reported_as_unmigrated(env: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
     _home, kittify_home, _tmp_path = env
     workflows = _write_old_antigravity_workflows(monkeypatch)
-    edited = workflows / "spec-kitty.plan.md"
+    edited = workflows / "spec-kitty.status.md"
     edited.chmod(0o644)
     edited.write_text("edited\n", encoding="utf-8")
     _force_rebuild(kittify_home)

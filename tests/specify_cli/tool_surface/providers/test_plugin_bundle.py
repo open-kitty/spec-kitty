@@ -322,9 +322,10 @@ def test_retired_command_is_not_copied_from_pre_repair_source(tmp_path: Path, mo
     assert command_installer.apply_commands(initial, consent).outcome == "applied"
     plans = SurfacePlanBuilder(build_registry(("codex",)), build_providers()).build(("codex",), tmp_path, kinds=(ToolSurfaceKind.COMMAND_SKILL,))
     original = ClaudeCodeBundleProjector().entries(plans, tmp_path)
-    stale = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+    stale = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
     assert any(stale in entry.sources for entry in original)
-    monkeypatch.setattr(command_installer, "CANONICAL_COMMANDS", tuple(name for name in command_installer.CANONICAL_COMMANDS if name != "plan"))
+    monkeypatch.setattr(command_installer, "CANONICAL_COMMANDS", tuple(name for name in command_installer.CANONICAL_COMMANDS if name != "status"))
+    monkeypatch.setattr(command_installer, "RENDERED_COMMANDS", tuple(name for name in command_installer.RENDERED_COMMANDS if name != "status"))
     retirement = command_installer.prepare_commands(inputs, ("codex",), prune=True)
     assert retirement.complete, retirement.diagnostics
     assert any(effect.destination == stale and effect.after.kind == "absent" for effect in retirement.effects)
@@ -332,7 +333,7 @@ def test_retired_command_is_not_copied_from_pre_repair_source(tmp_path: Path, mo
     entries = supplied_entries(original, (retirement,))
     files = files_for_entries(entries, tmp_path / "dist", root, [])
     assert files
-    assert all("skills/spec-kitty-plan/" not in member.path for member in files)
+    assert all("skills/spec-kitty-status/" not in member.path for member in files)
     assert stale.is_file()
     assert_unchanged(before, snapshot({"project": tmp_path}))
 
@@ -357,7 +358,7 @@ def test_shared_codex_vibe_inventory_has_one_effect_with_both_owners(tmp_path: P
     files = files_for_entries(entries, tmp_path / "dist", root, observations)
     assessment = prepare_staging(AssessmentInputs(root, consent=consent), files, (), tuple(observations))
     assert assessment.complete and assessment.effects
-    member = [e for e in assessment.effects if e.path == "dist/skills/spec-kitty-plan/SKILL.md"]
+    member = [e for e in assessment.effects if e.path == "dist/skills/spec-kitty-status/SKILL.md"]
     assert len(member) == 1 and set(member[0].logical_owners) == {"codex", "vibe"}
 
 
@@ -465,12 +466,16 @@ def test_prepared_missing_command_is_used_without_second_render(
     from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
     from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
 
-    from tests.specify_cli.tool_surface.bundles._support import skills_only_plans
+    from specify_cli.tool_surface.enums import ToolSurfaceKind
+    from specify_cli.tool_surface.model import SurfacePlan
+    from tests.specify_cli.tool_surface.bundles._support import _instance, _write
 
-    plans = skills_only_plans(tmp_path)
+    # A command skill Core renders (status), so the prepared batch can supply it.
+    skill = _write(tmp_path / ".agents/skills/spec-kitty-status/SKILL.md", "# status skill\n")
+    plans = [SurfacePlan(tool_key="all", instances=(_instance(ToolSurfaceKind.COMMAND_SKILL, skill, "codex"),), computed_at="t")]
     provider = PluginBundleProvider()
     monkeypatch.setattr(provider, "_plans_for_projection", lambda root: plans)
-    source = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+    source = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
     source.unlink()
     root = OperationRoot("project", "project", tmp_path)
     supplier = command_installer.prepare_commands(AssessmentInputs(root), ("codex",))
@@ -488,7 +493,7 @@ def test_prepared_missing_command_is_used_without_second_render(
     result = provider.apply(assessment, inputs.consent)
     assert result.outcome == "applied", result
     assert not source.exists(), "Bundle acquired upstream write ownership"
-    staged = tmp_path / "dist/spec-kitty-plugins/claude_code_plugin/skills/spec-kitty-plan/SKILL.md"
+    staged = tmp_path / "dist/spec-kitty-plugins/claude_code_plugin/skills/spec-kitty-status/SKILL.md"
     assert staged.read_bytes().startswith(b"---")
 
 

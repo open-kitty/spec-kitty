@@ -253,7 +253,6 @@
       "roots": [
         "src/specify_cli/cli/**",
         "src/specify_cli/agent_tasks_ports.py",
-        "src/specify_cli/charter_activate.py",
         "src/specify_cli/charter_packs/**",
         "src/specify_cli/context/**",
         "src/specify_cli/git/**",
@@ -272,7 +271,6 @@
       "cov_targets": [
         "specify_cli.cli",
         "specify_cli.agent_tasks_ports",
-        "specify_cli.charter_activate",
         "specify_cli.charter_packs",
         "specify_cli.context",
         "specify_cli.git",
@@ -392,17 +390,6 @@
       "census_evidence": "known-live"
     },
     {
-      "group": "glossary",
-      "roots": [
-        "src/glossary/**",
-        "pins/**"
-      ],
-      "cov_targets": [
-        "glossary"
-      ],
-      "census_evidence": "known-live"
-    },
-    {
       "group": "execution_context",
       "roots": [
         "src/mission_runtime/**",
@@ -489,7 +476,6 @@
         "src/specify_cli/analysis_report.py",
         "src/specify_cli/asset_preservation/**",
         "src/specify_cli/bootstrap/**",
-        "src/specify_cli/calibration/**",
         "src/specify_cli/compat/**",
         "src/specify_cli/config/**",
         "src/specify_cli/context/**",
@@ -520,13 +506,11 @@
       ],
       "cov_targets": [
         "specify_cli",
-        "glossary",
         "mission_runtime",
         "specify_cli.agent_tasks_ports",
         "specify_cli.analysis_report",
         "specify_cli.asset_preservation",
         "specify_cli.bootstrap",
-        "specify_cli.calibration",
         "specify_cli.compat",
         "specify_cli.config",
         "specify_cli.context",
