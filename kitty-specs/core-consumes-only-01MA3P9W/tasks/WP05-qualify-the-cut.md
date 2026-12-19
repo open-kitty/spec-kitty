@@ -132,7 +132,9 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Post-T001 removals.** The tree check is `tree == base − (removed_commands.json ∪ removed_commands_post_t001.json) + added_commands.json`; the post-T001 file holds Operator-ruled removals made after the pin (the glossary group, WP03), each with its ruling.
 
-- **Round 8 (Operator):** allowlist `spec-kitty workflow` in the dead-command/census check with the ruling (kept pending the Mission Type revision). `kernel.hasher` lost its only src caller: if nothing in `src/` uses it after WP04, move it to `tests/_support/` (it is a test helper now) rather than allowlisting a dead kernel module; otherwise keep it.
+- **Round 8 (Operator):** keep `spec-kitty workflow` in the tree (it is in `cli_tree_base.json` and in neither removed list, so the tree rule already passes); if `test_no_dead_modules` or the T020 census flags its backend, allowlist it there with the ruling (kept pending the Mission Type revision). `kernel.hasher` lost its only src caller: if nothing in `src/` uses it after WP04, move it to `tests/_support/` (it is a test helper now) rather than allowlisting a dead kernel module; otherwise keep it.
+
+- **Historical skill renders (WP03 review):** `scripts/skills/build_historical_skill_digests.py`'s `SOURCE_ROOTS` lacks `src/specify_cli/assets/skills` since WP01's move, so `--check` cannot see drift in the moved skills; fix its roots (and its refusal in a shallow clone if it blocks CI), and decide with evidence whether the store should record committed or released renders; bring that choice to the coordinator if it changes what consumers' upgrades accept.
 
 ## Definition of Done
 

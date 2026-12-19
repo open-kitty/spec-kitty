@@ -31,6 +31,7 @@ Pinned before deletion in `tests/architectural/data/removed_commands.json` (WP01
 - `doctor charter-packs` and the profile-health checks;
 - `agent retrospect synthesize`;
 - `regen` (Operator round 8; post-pin list);
+- `doctor provenance`, only if WP04's census retires its backing migrations (Operator round 8; post-pin list);
 - `glossary` and its subcommands (Operator round 7; recorded in `removed_commands_post_t001.json`);
 - `profiles` and `agent profile list` / `get` (`agent profile show` is re-added, reading from the provider, FR-020); `doctor mission-type`; `migrate activation-ledger`, `charter-encoding`, `rewrite-opposed-by`;
 - any other command whose only backend is deleted, named in the pinned file.
