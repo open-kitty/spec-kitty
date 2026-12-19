@@ -1538,11 +1538,18 @@ def _unapplied_repair_messages(results: Sequence[Any]) -> tuple[str, ...]:
 
 
 def _preserved_for_consent(prepared: PreparedUpgradeRepairs) -> dict[Path, str]:
-    """Managed files left alone because the operator edited them, each with the reason it was kept."""
+    """Managed files left alone because the operator edited them, each with the reason it was kept.
+
+    An edited copy of a file Core no longer ships is not drift: there is no new version to
+    take, so it is kept and reported as a warning (:func:`_command_skill_warnings`), and the
+    run still succeeds (Operator round 12, 2026-12-19).
+    """
+    from specify_cli.skills.installer import RETIRED_EDITED_COPY_REASON
+
     preserved: dict[Path, str] = {}
     for owner in prepared.owners:
         for disposition in owner.dispositions:
-            if disposition.state == "consent_required" and disposition.path is not None:
+            if disposition.state == "consent_required" and disposition.path is not None and disposition.reason != RETIRED_EDITED_COPY_REASON:
                 preserved.setdefault(owner.root.path / disposition.path, disposition.reason)
     return preserved
 
@@ -1568,13 +1575,21 @@ def _regenerated_paths(prepared: PreparedUpgradeRepairs) -> set[Path]:
 
 
 def _command_skill_warnings(prepared: PreparedUpgradeRepairs) -> list[str]:
-    """Collision / kept-legacy warnings of the command-skill repair, one per path (FR-019/FR-020)."""
+    """Warnings of the skill repairs, one per path.
+
+    Command skills: collision / kept-legacy (FR-019/FR-020). Managed skills: an edited copy
+    of a file Core no longer ships, kept as the user's own (Operator round 12, 2026-12-19).
+    """
+    from specify_cli.skills.installer import RETIRED_EDITED_COPY_REASON, retired_edited_copy_warning
     from specify_cli.tool_surface.providers.command_skills import warning_message
 
     warnings: list[str] = []
     for owner in prepared.owners:
         for disposition in owner.dispositions:
-            message = warning_message(disposition)
+            if disposition.reason == RETIRED_EDITED_COPY_REASON and disposition.path is not None:
+                message: str | None = retired_edited_copy_warning(disposition.path)
+            else:
+                message = warning_message(disposition)
             if message is not None and message not in warnings:
                 warnings.append(message)
     return warnings

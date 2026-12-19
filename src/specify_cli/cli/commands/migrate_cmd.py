@@ -2,7 +2,10 @@
 
 Subcommands:
 
-- ``spec-kitty migrate`` — Migrate project .kittify/ to centralized model.
+- ``spec-kitty migrate`` (no subcommand) — show this group's help. On Windows it
+  first moves legacy runtime state roots to ``%LOCALAPPDATA%\\spec-kitty``. It no
+  longer moves project files into ``.kittify/overrides/``: Core keeps no user-global
+  mission assets, so that move had no target (Operator round 12, 2026-12-19).
 - ``spec-kitty migrate backfill-identity`` — Write ULID ``mission_id`` into
   any ``meta.json`` that lacks one.  Idempotent and non-destructive.
 - ``spec-kitty migrate backfill-merge-commit`` — Record a GitHub PR's real
@@ -27,7 +30,6 @@ Subcommands:
 
 Usage examples::
 
-    spec-kitty migrate --dry-run
     spec-kitty migrate backfill-identity --dry-run --json
     spec-kitty migrate backfill-identity --mission 083-foo-bar
     spec-kitty migrate backfill-provenance --dry-run --json
@@ -57,11 +59,10 @@ from kernel.paths import is_windows
 from specify_cli.core.paths import locate_project_root
 from specify_cli.paths import render_runtime_path
 from specify_cli.paths.windows_migrate import MigrationOutcome
-from specify_cli.runtime.migrate import ConflictReason, MigrationReport, execute_migration
 
 app = typer.Typer(
     name="migrate",
-    help=("Migration commands: update .kittify/ layout and backfill identity fields in legacy missions."),
+    help="Migration commands: backfill and repair state in legacy projects and Missions, and read the migration ledger.",
     no_args_is_help=False,
     invoke_without_command=True,
 )
@@ -279,48 +280,6 @@ def _forward_or_refuse_group_flags(ctx: typer.Context) -> None:
         ctx.default_map = {**default_map, sub_name: sub_defaults}
 
 
-#: Operator wording per conflict reason (#5450); keyed by the stable enum.
-_CONFLICT_REASON_TEXT: dict[ConflictReason, str] = {
-    ConflictReason.DESTINATION_EXISTS: "override already exists",
-    ConflictReason.DESTINATION_PARENT_BLOCKED: "a non-folder blocks the overrides path",
-    ConflictReason.SOURCE_IS_SYMLINK: "legacy file is a symbolic link",
-}
-
-_MIGRATION_COMPLETE_CLEAN = "\n[green]Migration complete.[/green] Zero legacy warnings expected. Run `spec-kitty config --show-origin` to verify resolution tiers."
-
-
-def _render_conflict_summary(report: MigrationReport, *, dry_run: bool) -> None:
-    """Print the always-visible count of legacy files that were NOT moved (#5450)."""
-    if not report.conflicts:
-        return
-    count = len(report.conflicts)
-    if dry_run:
-        console.print(f"  [yellow]{count} files would NOT be moved to overrides/ -- would be kept in place (review the legacy copies)[/yellow]")
-    else:
-        console.print(f"  [yellow]{count} files NOT moved to overrides/ -- kept in place (review the legacy copies)[/yellow]")
-
-
-def _render_conflict_details(report: MigrationReport) -> None:
-    """Print one verbose line per conflict, naming the reason (#5450)."""
-    for conflict in report.conflicts:
-        reason = _CONFLICT_REASON_TEXT[conflict.reason]
-        console.print(f"    [yellow]not moved ({reason}): {conflict.source} -> {conflict.destination}[/yellow]")
-
-
-def _render_completion(report: MigrationReport) -> None:
-    """Print the closing message of a real run, honest about conflicts (#5450)."""
-    if not report.conflicts:
-        console.print(_MIGRATION_COMPLETE_CLEAN)
-        return
-    console.print(
-        f"\n[yellow]Migration complete with {len(report.conflicts)} file(s) not moved.[/yellow] "
-        "The legacy copies were left in place because an override already exists, a non-folder blocks "
-        "the overrides path, or the file is a symbolic link; run `spec-kitty migrate --dry-run --verbose` "
-        "to list them, then delete the ones you no longer need. "
-        "Run `spec-kitty config --show-origin` to verify resolution tiers."
-    )
-
-
 def _parsed_subcommand_params(ctx: typer.Context) -> dict[str, Any] | None:
     """The invoked subcommand's parameters as Click will parse them, or ``None`` when it will not run.
 
@@ -360,9 +319,6 @@ def _refuse_below_upgrade_floor(ctx: typer.Context, *, dry_run: bool) -> None:
     """The upgrade floor for ``migrate`` (#8132): the root gate never runs for this group."""
     from specify_cli.migration.gate import check_upgrade_floor_for_migrate  # noqa: PLC0415
 
-    if ctx.invoked_subcommand is None:
-        check_upgrade_floor_for_migrate(None, dry_run=dry_run, project_root=None)
-        return
     params = _parsed_subcommand_params(ctx)
     if params is None:
         return
@@ -375,7 +331,7 @@ def _refuse_below_upgrade_floor(ctx: typer.Context, *, dry_run: bool) -> None:
 
 
 @app.callback(invoke_without_command=True)
-def migrate(  # noqa: C901
+def migrate(
     ctx: typer.Context,
     dry_run: bool = typer.Option(
         False,
@@ -394,31 +350,24 @@ def migrate(  # noqa: C901
         help=f"Skip confirmation prompt. {_GROUP_FLAG_FORWARDING_HELP}",
     ),
 ) -> None:
-    """Migrate project .kittify/ to centralized model.
+    """Migration commands for legacy projects and Missions.
 
-    First ensures the global runtime is up to date, then classifies
-    per-project files as identical (removed), customized (moved to
-    overrides/), or project-specific (kept). Use --dry-run to preview
-    changes before applying.
-
-    Running this command multiple times is safe (idempotent). After the
-    first successful run, subsequent invocations are a near-instant no-op.
-
-    Examples:
-        spec-kitty migrate --dry-run    # Preview
-        spec-kitty migrate --force      # Apply without confirmation
+    Without a subcommand this shows the help below and exits 0. On Windows it
+    first moves legacy runtime state roots to the canonical location
+    (``--dry-run`` previews that move). It moves no project file: the former
+    move of shared ``.kittify/`` files into ``.kittify/overrides/`` is removed
+    (Operator round 12, 2026-12-19).
     """
     # If a subcommand was invoked, forward-or-refuse group flags for it
-    # (#4964), then don't run the migrate callback body.
+    # (#4964), then don't run the callback body.
     if ctx.invoked_subcommand is not None:
         _forward_or_refuse_group_flags(ctx)
         _refuse_below_upgrade_floor(ctx, dry_run=dry_run)
         return
+    del verbose, force  # meaningful only when forwarded to a subcommand
 
-    # Windows-only: run legacy state migration BEFORE any tracker/sync/daemon reads.
-    # This ensures post-upgrade invocations pick up state from the correct root.
-    # --dry-run is plumbed through: in preview mode the function computes outcomes
-    # without performing any filesystem moves (FR-006, contracts/cli-migrate.md).
+    # Windows-only: legacy runtime state roots move to the canonical location.
+    # --dry-run computes outcomes without moving anything (FR-006, contracts/cli-migrate.md).
     if is_windows():
         from specify_cli.paths.windows_migrate import migrate_windows_state  # noqa: PLC0415
 
@@ -429,69 +378,8 @@ def migrate(  # noqa: C901
             raise typer.Exit(69) from exc
         _render_windows_migration_summary(console, outcomes, dry_run=dry_run)
 
-    project_dir = locate_project_root()
-    if project_dir is None:
-        console.print("[red]Could not locate project root. No .kittify/ directory found in any parent directory.[/red]")
-        raise typer.Exit(1)
-
-    if not (project_dir / ".kittify").exists():
-        console.print("[red]No .kittify/ directory found in current project.[/red]")
-        raise typer.Exit(1)
-    _refuse_below_upgrade_floor(ctx, dry_run=dry_run)
-
-    if not dry_run and not force:
-        confirmed = typer.confirm("Migrate .kittify/ to centralized model?")
-        if not confirmed:
-            raise typer.Abort()
-
-    # Step 2: Per-project migration.
-    console.print("[bold]Per-project .kittify/ cleanup...[/bold]")
-    report = execute_migration(project_dir, dry_run=dry_run, verbose=verbose)
-
-    # Display results
-    if dry_run:
-        console.print("[bold]Dry run -- no changes made[/bold]")
-
-    action_removed = "would remove" if dry_run else "removed"
-    action_moved = "would move" if dry_run else "moved"
-    # #4961: a file that differs from its shipped counterpart is PRESERVED in
-    # place (customisation or outdated default alike), never removed. The label
-    # must not claim "superseded (outdated defaults) -- removed" for content the
-    # migration keeps (NFR-002 honest messaging).
-    action_preserved = "would preserve" if dry_run else "preserved"
-
-    if report.notice:
-        console.print(f"  [yellow]{report.notice}[/yellow]")
-    console.print(f"  {len(report.removed)} files identical to global -- {action_removed}")
-    if report.superseded:
-        console.print(f"  {len(report.superseded)} files differ from package defaults (customised or outdated) -- {action_preserved} in place")
-    console.print(f"  {len(report.moved)} files customized -- {action_moved} to overrides/")
-    console.print(f"  {len(report.kept)} files project-specific -- kept")
-    _render_conflict_summary(report, dry_run=dry_run)
-
-    if report.unknown:
-        console.print(f"  [yellow]{len(report.unknown)} files unknown -- kept with warning[/yellow]")
-
-    if verbose:
-        for path in report.removed:
-            console.print(f"    [dim]removed: {path}[/dim]")
-        for path in report.superseded:
-            console.print(f"    [dim]preserved (differs from package default): {path}[/dim]")
-        for src, dst in report.moved:
-            console.print(f"    [blue]moved: {src} -> {dst}[/blue]")
-        _render_conflict_details(report)
-        for path in report.kept:
-            console.print(f"    [green]kept: {path}[/green]")
-        for path in report.unknown:
-            console.print(f"    [yellow]unknown: {path}[/yellow]")
-
-    if not dry_run:
-        _render_completion(report)
-
-    # Credential path decision: auth credentials stay in the runtime auth/ subdir.
-    # This is a security boundary decision -- credentials have a different
-    # lifecycle and permission model from runtime assets.  Documented here
-    # per WP08 acceptance criteria.
+    typer.echo(ctx.get_help())
+    raise typer.Exit(0)
 
 
 @app.command(name="backfill-identity")

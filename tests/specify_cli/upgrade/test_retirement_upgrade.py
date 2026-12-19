@@ -15,7 +15,8 @@ generated and team-authored files under the incumbent governance paths. On each:
 
 On the rc9 fixture the skills surface is checked too: the two diagramming guides dropped
 from ``spk-practice-show-me`` and the retired skills are removed when their bytes are a
-recorded render, and kept and reported when the user edited them.
+recorded render, and kept and reported as a warning (exit 0, not drift) when the user
+edited them (Operator round 12, 2026-12-19).
 """
 
 from __future__ import annotations
@@ -217,7 +218,7 @@ def test_rc9_skills_dropped_guides_and_retired_skills_are_retired(tmp_path: Path
         assert not _skill_files(project, skill), skill
 
 
-def test_rc9_edited_guide_and_retired_skill_are_kept_and_reported(tmp_path: Path) -> None:
+def test_rc9_edited_guide_and_retired_skill_are_kept_with_a_warning(tmp_path: Path) -> None:
     project, env = _project(tmp_path, "4.0.0rc9")
     edited_guide = project / _SKILL_ROOT / _SHOW_ME / _DROPPED_GUIDES[0]
     edited_skill = project / _SKILL_ROOT / _RETIRED_SKILLS_IN_RC9[0] / "SKILL.md"
@@ -230,7 +231,16 @@ def test_rc9_edited_guide_and_retired_skill_are_kept_and_reported(tmp_path: Path
     result = run_upgrade(project, env)
 
     output = result.stdout + result.stderr
+    assert result.returncode == 0, output  # Operator round 12: an edited leftover is a warning, not a failure
+    warning_lines = [line for line in output.splitlines() if "was kept" in line]
     for path, content in edited.items():
         assert path.read_bytes() == content, f"{path} was not kept"
-        assert path.relative_to(project).as_posix() in output, f"{path} was not reported"
+        relative = path.relative_to(project).as_posix()
+        assert any(relative in line for line in warning_lines), f"{relative} was not reported as kept:\n{output}"
+        assert f"Not updated, your local edit was kept: {relative}" not in output, "reported as drift awaiting consent"
     assert not (project / _SKILL_ROOT / _SHOW_ME / _DROPPED_GUIDES[1]).exists(), "the unedited guide is still retired"
+
+    again = run_upgrade(project, env)  # a re-run keeps the edited copies and still succeeds
+    assert again.returncode == 0, again.stdout + again.stderr
+    for path, content in edited.items():
+        assert path.read_bytes() == content, f"{path} was not kept on the second run"

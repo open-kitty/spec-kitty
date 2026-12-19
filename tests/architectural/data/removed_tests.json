@@ -8859,6 +8859,27 @@
       "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_promote_interview_selections, charter.activation",
       "reason": "pinned activation promotion through the retired promotion migration and the deleted charter commands (WP04 census)",
       "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/test_migrate_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.migrate",
+      "reason": "pinned classify_asset/execute_migration, the global-home comparison and the move into .kittify/overrides/. Operator round 12, 2026-12-19: the centralisation move of bare `spec-kitty migrate` is removed (Core keeps no user-global mission assets, so the move has no target); its backend specify_cli.runtime.migrate is deleted",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/runtime/test_migrate_without_package_target.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.migrate",
+      "reason": "pinned execute_migration's no-package-target notice and global-home removal. Operator round 12, 2026-12-19: the centralisation move of bare `spec-kitty migrate` is removed (Core keeps no user-global mission assets, so the move has no target); its backend specify_cli.runtime.migrate is deleted",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/cli/test_migrate_project_conflicts.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.migrate",
+      "reason": "pinned the operator wording of the move's conflicts (#5450). Operator round 12, 2026-12-19: the centralisation move of bare `spec-kitty migrate` is removed (Core keeps no user-global mission assets, so the move has no target); its backend specify_cli.runtime.migrate is deleted",
+      "work_package": "WP04"
     }
   ]
 }

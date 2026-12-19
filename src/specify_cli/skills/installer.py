@@ -749,7 +749,7 @@ def _prepare_project_skills(
         )
         canonical = wanted is not None and before.kind == "file" and before.sha256 == after.sha256
         shipped = wanted is not None and _is_shipped_render(before, owners or tuple(new_owners))
-        if _preserve_project_path(plan, path, before, managed, canonical or shipped, unchanged_owned):
+        if _preserve_project_path(plan, path, before, managed, canonical or shipped, unchanged_owned, retiring=wanted is None):
             continue
         effect_owners = owners or tuple(new_owners)
         # New consumers share the effect, but cannot fabricate prior manifest proof.
@@ -834,6 +834,18 @@ def _is_shipped_render(before: FileState, entries: tuple[ManagedFileEntry, ...])
     return any(bool(is_historical_render(entry.skill_name, entry.source_file, before.sha256)) for entry in entries)
 
 
+#: Reason of the ``consent_required`` disposition of an edited copy of a file the catalog
+#: no longer ships (a retired skill, or a guide a shipped skill dropped). ``upgrade`` reads it
+#: as a warning, not drift (Operator round 12, 2026-12-19); ``doctor skills --fix`` keeps the
+#: consent policy (exact-path consent archives the copy, otherwise it is kept and reported).
+RETIRED_EDITED_COPY_REASON = "Edited copy of a skill file Spec Kitty no longer ships; kept (exact-path consent archives it)"
+
+
+def retired_edited_copy_warning(path: str) -> str:
+    """The one wording ``upgrade`` uses for an edited copy of a retired skill file that was kept."""
+    return f"Skill file {path} is no longer shipped by Spec Kitty but has your edits, so it was kept — remove it when you no longer need your edits"
+
+
 def _preserve_project_path(
     plan: _ProjectSkillPreparation,
     path: str,
@@ -841,13 +853,16 @@ def _preserve_project_path(
     managed: bool,
     canonical: bool,
     unchanged_owned: bool,
+    *,
+    retiring: bool = False,
 ) -> bool:
     if before.kind == "directory" or (before.kind != "absent" and not managed and not canonical):
         plan.disposition(path, "preserve", "Unknown content is not owned by the skill manager")
     elif before.kind == "symlink" and not unchanged_owned:
         plan.disposition(path, "preserve", "Unverified link target is not managed")
     elif before.kind != "absent" and not unchanged_owned and not canonical and path not in plan.inputs.consent.overwrite_paths:
-        plan.disposition(path, "consent_required", "Modified managed content requires exact-path overwrite consent")
+        reason = RETIRED_EDITED_COPY_REASON if retiring else "Modified managed content requires exact-path overwrite consent"
+        plan.disposition(path, "consent_required", reason)
     else:
         return False
     return True

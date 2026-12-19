@@ -105,12 +105,6 @@ pytestmark = pytest.mark.architectural
 # ``test_research_py_removal_literals_are_never_allowlisted`` for the
 # explicit fail-closed guard this asymmetry requires.
 #
-# runtime/migrate.py (mission asset-preservation-migrate-fetch, #4961) routes
-# its per-project asset removal through ``guard_destructive_removal`` (the
-# guard performs the delete on a proven byte-identical counterpart, preserving
-# any differing/unprovable file), so it JOINS ``_ROUTED_MODULES`` — its one raw
-# literal is an empty-only ``Path.rmdir`` (allowlisted below).
-#
 # charter_packs/sources/git_source.py (#4960/#4989) preserves hand-authored packs
 # via a temp-clone + move-aside pattern and a dirty/ahead-guarded reset — NOT
 # the removal guard — so it is scanned for raw literals but deliberately NEVER
@@ -122,7 +116,6 @@ pytestmark = pytest.mark.architectural
 _INIT_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "init.py"
 _AGENT_CONFIG_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "agent" / "config.py"
 _RESEARCH_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "research.py"
-_MIGRATE_PY = SPECIFY_CLI_ROOT / "runtime" / "migrate.py"
 _GIT_SOURCE_PY = SPECIFY_CLI_ROOT / "charter_packs" / "sources" / "git_source.py"
 _MIGRATIONS_DIR = SPECIFY_CLI_ROOT / "upgrade" / "migrations"
 
@@ -136,7 +129,6 @@ def _module_set() -> list[Path]:
         _INIT_PY,
         _AGENT_CONFIG_PY,
         _RESEARCH_PY,
-        _MIGRATE_PY,
         _GIT_SOURCE_PY,
         *iter_py_files(_MIGRATIONS_DIR),
     ]
@@ -271,20 +263,6 @@ def _census_keys(sources: Mapping[str, str]) -> dict[CensusKey, int]:
 # prose that cites an old line ("Re-pinned from :1596") is history, not a key.
 # ---------------------------------------------------------------------------
 _ALLOWLIST: dict[CensusKey, str] = {
-    # --- runtime/migrate.py (1): empty-only rmdir after routed removal -----
-    CensusKey(
-        rel="src/specify_cli/runtime/migrate.py",
-        qualname="_cleanup_empty_dirs",
-        token_line="dirpath . rmdir ( )",
-        op="Path.rmdir",
-        op_ordinal=0,
-    ): (
-        "empty-only rmdir (raises OSError on non-empty): _cleanup_empty_dirs prunes a "
-        "now-empty SHARED_ASSET_DIRS directory ONLY inside an `if not any(dirpath.iterdir())` "
-        "emptiness check, after execute_migration's routed guard_destructive_removal already "
-        "removed the proven byte-identical files and preserved every differing one (#4961) — "
-        "cannot lose content."
-    ),
     # --- charter_packs/sources/git_source.py (4): ephemeral temp-clone teardown -
     # --- cli/commands/agent/config.py (1): empty-only rmdir after guard ----
     CensusKey(
@@ -368,7 +346,6 @@ _ROUTED_MODULES: frozenset[str] = frozenset(
     {
         "cli/commands/init.py",
         "cli/commands/agent/config.py",
-        "runtime/migrate.py",
         "upgrade/migrations/m_4_0_0rc5_retire_bundled_dashboard.py",
         # #3732: the charter-pack cutover moves .kittify/doctrine/** file by file and
         # removes each source (and the emptied root) through guard_destructive_removal.
@@ -774,9 +751,10 @@ def _site_linenos(rel: str, op: str | None = None) -> list[int]:
 
 
 def test_mutation_drift_files_cover_the_allowlist() -> None:
-    """Companion floor: the drift test runs over at least the 6 allowlisted files
-    (21 before the migrations below the 3.2.7 upgrade floor were removed)."""
-    assert len(_DRIFT_FILES) >= 6, _DRIFT_FILES
+    """Companion floor: the drift test runs over at least the 5 allowlisted files
+    (21 before the migrations below the 3.2.7 upgrade floor were removed; 6 before
+    runtime/migrate.py was removed with the bare ``migrate`` move, Operator round 12)."""
+    assert len(_DRIFT_FILES) >= 5, _DRIFT_FILES
 
 
 @pytest.mark.parametrize("rel", _DRIFT_FILES)

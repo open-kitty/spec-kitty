@@ -12,20 +12,15 @@ from typing import Any
 
 _CLI_VERSION_MODULE = "specify_cli.runtime.cli_version"
 _HOME_MODULE = "specify_cli.runtime.home"
-_MIGRATE_MODULE = "specify_cli.runtime.migrate"
 _RESOLVER_MODULE = "specify_cli.runtime.resolver"
 _SHOW_ORIGIN_MODULE = "specify_cli.runtime.show_origin"
 
 _EXPORT_MODULES = {
-    "AssetDisposition": _MIGRATE_MODULE,
-    "MigrationReport": _MIGRATE_MODULE,
     "OriginEntry": _SHOW_ORIGIN_MODULE,
     "ResolutionResult": _RESOLVER_MODULE,
     "ResolutionTier": _RESOLVER_MODULE,
     "check_version_pin": _CLI_VERSION_MODULE,
-    "classify_asset": _MIGRATE_MODULE,
     "collect_origins": _SHOW_ORIGIN_MODULE,
-    "execute_migration": _MIGRATE_MODULE,
     "get_kittify_home": _HOME_MODULE,
     "resolve_command": _RESOLVER_MODULE,
     "resolve_mission": _RESOLVER_MODULE,
@@ -44,15 +39,11 @@ def __getattr__(name: str) -> Any:
     return value
 
 __all__ = [
-    "AssetDisposition",
-    "MigrationReport",
     "OriginEntry",
     "ResolutionResult",
     "ResolutionTier",
     "check_version_pin",
-    "classify_asset",
     "collect_origins",
-    "execute_migration",
     "get_kittify_home",
     "resolve_command",
     "resolve_mission",

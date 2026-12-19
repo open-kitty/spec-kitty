@@ -712,18 +712,11 @@ entries:
   name: detect_unfilled_plan
   category: category_b_grandfathered_legacy
 - module: specify_cli.runtime
-  name: AssetDisposition
-  category: category_b_grandfathered_legacy
-- module: specify_cli.runtime
   name: OriginEntry
   category: category_b_grandfathered_legacy
 - module: specify_cli.runtime
   name: ResolutionResult
   category: category_b_grandfathered_legacy
-- module: specify_cli.runtime
-  name: classify_asset
-  category: category_b_grandfathered_legacy
-  rationale: Still a re-export with no src/ caller (tests import it directly from runtime.migrate).
 - module: specify_cli.runtime.resolver
   name: ResolutionResult
   category: category_b_grandfathered_legacy
