@@ -71,7 +71,6 @@ _DOCTOR_REPORT_SUBCOMMANDS: frozenset[str] = frozenset(
         "identity",
         "invocation-pairing",
         "ops",
-        "provenance",
         "review-cycle-reconcile",
         "run-index",
         "skills",

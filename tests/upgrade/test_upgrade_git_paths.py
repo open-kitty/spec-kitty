@@ -9,16 +9,12 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import pytest
 
 from specify_cli.migration.mission_state import MissionStateRepairError, _assert_git_safe
 from specify_cli.upgrade import autocommit
-from specify_cli.upgrade.migrations.m_4_0_0rc5_heal_template_set_provenance import (
-    _checkout_tracks_mission,
-    _source_path_snapshot,
-)
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -97,38 +93,6 @@ def test_prepare_upgrade_commit_files_names_quoted_paths(tmp_path: Path) -> None
     _write(repo, ".kittify/café state.json")
 
     assert autocommit.prepare_upgrade_commit_files(repo, baseline) == [Path(".kittify/café state.json")]
-
-
-# ---------------------------------------------------------------------------
-# migrations: tracked probes
-# ---------------------------------------------------------------------------
-
-
-def _checkout_with_mission_source(root: Path, relative: PurePosixPath) -> tuple[Path, PurePosixPath]:
-    repo = _init(root / "checkout")
-    _write(repo, "pyproject.toml", '[project]\nname = "spec-kitty-cli"\n\n[project.urls]\nRepository = "https://github.com/spec-kitty/spec-kitty"\n')
-    _write(repo, str(relative), "mission: x\n")
-    _git(repo, "remote", "add", "origin", "https://github.com/spec-kitty/spec-kitty.git")
-    return repo.resolve(), relative
-
-
-def test_heal_template_set_provenance_recognises_a_tracked_spaced_source(tmp_path: Path) -> None:
-    relative = PurePosixPath("packs/built-in/missions/my mission/mission.yaml")
-    repo, relative = _checkout_with_mission_source(tmp_path, relative)
-    _commit(repo)
-    snapshot = _source_path_snapshot(repo, relative)
-    assert snapshot is not None
-
-    assert _checkout_tracks_mission(repo, relative, snapshot) is True
-
-
-def test_heal_template_set_provenance_rejects_an_untracked_source(tmp_path: Path) -> None:
-    relative = PurePosixPath("packs/built-in/missions/my mission/mission.yaml")
-    repo, relative = _checkout_with_mission_source(tmp_path, relative)
-    snapshot = _source_path_snapshot(repo, relative)
-    assert snapshot is not None
-
-    assert _checkout_tracks_mission(repo, relative, snapshot) is False
 
 
 # ---------------------------------------------------------------------------

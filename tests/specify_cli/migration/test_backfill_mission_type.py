@@ -5,12 +5,12 @@ squad #3 anti-laziness additions (B1/FR-005 error-isolation, M1/R-1 dossier
 rehash gating, M2 non-canonical byte-identity fixture, m1 unactivated-built-in
 regression).
 
-The write-vs-skip decision is keyed on
-``MissionTypeProfileRepository.for_project(repo_root).get(key) is not None``
-(the M3 §B tolerance authority, activation-independent) — NOT on charter
-activation. Real built-in mission types (``software-dev``, ``research``)
-resolve on a bare temp repo with no ``.kittify/`` provisioning at all, which
-is exactly the point of the profile-resolution predicate (spec AC-5/R-4).
+The write-vs-skip decision is keyed on a recorded definition: the Mission's
+own ``mission-type/`` copy or the project's ``.kittify/mission-types/<id>/``
+(Mission core-consumes-only-01MA3P9W, WP04; the former predicate, a governance
+profile resolved through the deleted package, left Core with it). Each test
+project supplies ``software-dev`` and ``research`` the way an operator would
+(the autouse fixture), so a typo still resolves nothing.
 """
 
 from __future__ import annotations
@@ -20,16 +20,23 @@ from pathlib import Path
 
 import pytest
 
-from charter.activation.mission_type_profile_repository import MissionTypeProfileRepository
 from specify_cli.mission import MissionNotFoundError
 from specify_cli.migration.backfill_mission_type import (
     LEGACY_MISSION_KEY,
     MISSION_TYPE_KEY,
+    RecordedDefinitions,
     backfill_mission_mission_type,
     backfill_mission_type_repo,
 )
+from tests._support.mission_definition import record_mission_type, supply_mission_types
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
+
+@pytest.fixture(autouse=True)
+def _supplied_definitions(tmp_path: Path) -> None:
+    """The test project supplies the two Mission Types its legacy missions name."""
+    supply_mission_types(tmp_path, ("software-dev", "research"))
 
 
 # ---------------------------------------------------------------------------
@@ -130,7 +137,7 @@ def test_written_mission_gains_key_fields_preserved(tmp_path: Path) -> None:
 
     result = backfill_mission_mission_type(
         feature_dir,
-        repo=_profile_repo(tmp_path),
+        definitions=RecordedDefinitions(tmp_path),
     )
 
     assert result.action == "wrote"
@@ -261,28 +268,31 @@ def test_mixed_repo_partition(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# R-4 — write decision matches the profile repository, NOT activation
+# R-4 — the write decision follows a recorded definition, nothing else
 # ---------------------------------------------------------------------------
 
 
-def test_write_decision_matches_profile_repository(tmp_path: Path) -> None:
-    """An unactivated-but-resolving built-in type is still written (AC-5/R-4).
-
-    ``research`` ships a governance profile but is NOT in this bare temp
-    repo's (nonexistent) ``mission_type_activations`` roster — there is no
-    ``.kittify/`` at all. The profile-resolution predicate must write it
-    anyway; the rejected ``registered ∧ roster`` predicate would refuse.
-    """
-    feature_dir = _write_meta(tmp_path, "020-theta", {"mission": "research"})
-    assert not (tmp_path / ".kittify").exists(), "must be a bare, unprovisioned repo"
+def test_a_type_no_definition_backs_is_never_written(tmp_path: Path) -> None:
+    """``plan`` is a real Mission Type elsewhere, but this project records no definition of it."""
+    feature_dir = _write_meta(tmp_path, "020-theta", {"mission": "plan"})
+    assert not (tmp_path / ".kittify" / "mission-types" / "plan").exists()
 
     results = backfill_mission_type_repo(tmp_path)
 
-    assert len(results) == 1
-    assert results[0].action == "wrote"
-    assert results[0].mission_type == "research"
-    meta = _read_meta(feature_dir)
-    assert meta["mission_type"] == "research"
+    assert [r.action for r in results] == ["needs_manual_resolution"]
+    assert "plan" in (results[0].reason or "")
+    assert MISSION_TYPE_KEY not in _read_meta(feature_dir)
+
+
+def test_the_missions_own_recorded_definition_backs_its_type(tmp_path: Path) -> None:
+    """The same type is written when the Mission itself carries its frozen definition."""
+    feature_dir = _write_meta(tmp_path, "021-iota", {"mission": "plan"})
+    record_mission_type(feature_dir, "plan")
+
+    results = backfill_mission_type_repo(tmp_path)
+
+    assert [(r.action, r.mission_type) for r in results] == [("wrote", "plan")]
+    assert _read_meta(feature_dir)["mission_type"] == "plan"
 
 
 # ---------------------------------------------------------------------------
@@ -313,10 +323,6 @@ def test_corrupt_meta_classifies_error_walk_continues(tmp_path: Path) -> None:
 
     assert by_slug["032-after"].action == "wrote"
     assert by_slug["032-after"].mission_type == "research"
-
-
-def _profile_repo(repo_root: Path) -> MissionTypeProfileRepository:
-    return MissionTypeProfileRepository.for_project(repo_root)
 
 
 # ---------------------------------------------------------------------------

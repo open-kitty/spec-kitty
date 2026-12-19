@@ -23,7 +23,7 @@ pytestmark = [pytest.mark.unit]
 
 STAMP = "4.0.0rc8_stamp_globalize_commands"
 STAMP_PREDECESSOR = "3.1.2_globalize_commands"
-FOREIGN_PREDECESSOR = "unify_charter_activation_promote_answers"
+FOREIGN_PREDECESSOR = "4.0.0rc9_report_newly_visible_agent_files"  # superseded by another migration than the double
 
 
 @pytest.fixture(autouse=True)

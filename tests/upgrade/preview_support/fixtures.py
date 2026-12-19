@@ -119,7 +119,7 @@ def prepare_case(sandbox: Path, checkout: Path, *, global_state: str = "G5") -> 
         # only ever written for selected agents since DL6 (init/upgrade/sync), a
         # scoped build that writes no ``agent-skills.lock`` stamp at all, so the
         # skills family has no version marker to stale.
-        for name in ("version.lock", "agent-commands-freshness.lock"):
+        for name in ("agent-commands-freshness.lock",):
             markers = sorted(home.rglob(name))
             assert markers, f"No genuine global marker: {name}"
             for marker in markers:
@@ -144,14 +144,16 @@ def copy_case(case: PreviewCase, sandbox: Path) -> PreviewCase:
 
 
 def degrade_p6(case: PreviewCase) -> tuple[str, ...]:
-    """Remove genuine installed family members and supporting manifests only."""
+    """Remove genuine installed family members and supporting manifests only.
+
+    (``.claude/agents`` and ``.kittify/agent_profiles_manifest.json`` left with the
+    agent-profile projection, Mission core-consumes-only-01MA3P9W.)
+    """
     removed = []
     for relative in (
         ".agents/skills",
-        ".claude/agents",
         ".kittify/command-skills-manifest.json",
         ".kittify/skills-manifest.json",
-        ".kittify/agent_profiles_manifest.json",
     ):
         path = case.project / relative
         if path.exists():
@@ -160,6 +162,6 @@ def degrade_p6(case: PreviewCase) -> tuple[str, ...]:
                 shutil.rmtree(path)
             else:
                 path.unlink()
-    assert ".agents/skills" in removed and ".claude/agents" in removed
+    assert ".agents/skills" in removed
     assert ".kittify/command-skills-manifest.json" in removed
     return tuple(removed)

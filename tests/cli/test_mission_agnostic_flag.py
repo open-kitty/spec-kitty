@@ -338,20 +338,16 @@ def test_walker_leaves_custom_command_classes_alone() -> None:
 
 # --- #5294: ``migrate`` commands without a Mission concept REJECT ``--mission`` ---
 #
-# #6347 gave the three corpus-walking commands a real ``--mission``; only the two
-# that genuinely have no Mission concept (pack-scoped ``rewrite-opposed-by`` and
-# repo-repair ``repin-hooks``) stay in the reject set.
+# #6347 gave the corpus-walking commands a real ``--mission``; ``repin-hooks``
+# (repo repair, no Mission concept) stays in the reject set. ``rewrite-opposed-by``
+# and ``charter-encoding`` were removed with the governance package.
 
-_REJECT_SET: tuple[tuple[str, ...], ...] = (
-    ("migrate", "rewrite-opposed-by"),
-    ("migrate", "repin-hooks"),
-)
+_REJECT_SET: tuple[tuple[str, ...], ...] = (("migrate", "repin-hooks"),)
 _REJECT_IDS = [" ".join(path) for path in _REJECT_SET]
 
 #: #6347: the corpus-walking commands that now declare a real ``--mission``.
 _MISSION_SCOPED_SET: tuple[tuple[str, ...], ...] = (
     ("migrate", "backfill-provenance"),
-    ("migrate", "charter-encoding"),
     ("migrate", "rebaseline-dossier-hashes"),
 )
 _MISSION_SCOPED_IDS = [" ".join(path) for path in _MISSION_SCOPED_SET]

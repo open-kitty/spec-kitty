@@ -52,7 +52,7 @@ _PREVIEW_NOTICE = "Supporting repair preview incomplete: stub owner assessment."
 _GOLDEN_DRY_RUN_PREVIEW = "Would repair 1 supporting surface paths (including 0 manifests). Use --plan-json for full repair details."
 _WORKTREE_FAILURE = "Worktree lane-x: stamp failed"
 _MIGRATION_ERROR = "migration boom"
-_ACTIVATION_ERROR = "forced activation failure"
+_PREPARATION_ERROR = "forced repair-preparation failure"
 _GOLDEN_WIDTH = 80
 _GOLDEN_HEIGHT = 24
 
@@ -146,7 +146,10 @@ def _stub_applied_migration(
     migration = MagicMock(migration_id=_MIGRATION_ID, description="fake migration", target_version=_MIGRATED_VERSION)
     monkeypatch.setattr("specify_cli.upgrade.registry.MigrationRegistry.get_applicable", lambda *_a, **_kw: [migration])
 
-    def _upgrade(_self: object, target_version: str, **kwargs: Any) -> UpgradeResult:
+    def _upgrade(self: Any, target_version: str, **kwargs: Any) -> UpgradeResult:
+        if success and not kwargs.get("dry_run"):
+            # What an applied migration leaves behind, so the churn commit has a file to commit.
+            (Path(self.project_path) / ".kittify" / "fake-migration-output.txt").write_text("applied\n", encoding="utf-8")
         return UpgradeResult(
             success=success,
             from_version=_PROJECT_VERSION,
@@ -175,7 +178,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 _GOLDEN_NO_OP_WITH_WARNING = (
     "Current version: 4.0.0a1\nTarget version:  4.0.0a1\n\n"
     "Installed clone-local merge-driver settings\n"
-    "Project is already up to date!\nWarning: one warning\n→ Auto-committed upgrade changes (2 files)\n"
+    "Project is already up to date!\nWarning: one warning\n→ Auto-committed upgrade changes (1 files)\n"
 )
 
 _GOLDEN_APPLIED = (
@@ -211,7 +214,6 @@ _GOLDEN_APPLIED_DRY_RUN = (
     "│ 4.0.0a4_fake_migration │ fake migration │ 4.0.0a4 │ would apply │\n"
     "└────────────────────────┴────────────────┴─────────┴─────────────┘\n"
     "\n"
-    "Would provision missing mission_type_activations (seeded on a real upgrade).\n"
     "Would repair 1 supporting surface paths (including 0 manifests). Use --plan-json\n"
     "for full repair details.\n"
     "\n"
@@ -334,11 +336,11 @@ def _stub_unapplied(monkeypatch: pytest.MonkeyPatch, _path: str) -> None:
     monkeypatch.setattr(assessment, "apply_upgrade_repairs", _apply)
 
 
-def _stub_activation_error(monkeypatch: pytest.MonkeyPatch, _path: str) -> None:
-    def _fail(_self: object) -> bool:
-        raise ValueError(_ACTIVATION_ERROR)
+def _stub_preparation_error(monkeypatch: pytest.MonkeyPatch, _path: str) -> None:
+    def _fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise ValueError(_PREPARATION_ERROR)
 
-    monkeypatch.setattr("charter.activation.compiler._PreparedMissionTypeActivations.apply", _fail)
+    monkeypatch.setattr(assessment, "prepare_upgrade_repairs", _fail)
 
 
 def _stub_worktree_failure(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
@@ -374,7 +376,7 @@ _STUBS: dict[str, Callable[[pytest.MonkeyPatch, str], None]] = {
     "drift": _stub_drift,
     _NO_WRITES: _stub_no_writes,
     "unapplied": _stub_unapplied,
-    "activation_error": _stub_activation_error,
+    "preparation_error": _stub_preparation_error,
     "worktree_failure": _stub_worktree_failure,
     "commit_recovery_failure": _stub_commit_recovery_failure,
     "commit_recovery_failure_nothing_landed": _stub_commit_recovery_failure_nothing_landed,
@@ -402,8 +404,6 @@ class _Row:
         return 0 if self.kind in {"applied", "no_op"} else 1
 
 
-_DANGLING_CHARTER_CONFIG = "charter: does/not/exist.yaml\n"
-
 _ROWS = (
     _Row("clean-no-op", (), "no_op", (), paths=(_NO_MIGRATIONS,)),
     _Row("clean-applied", (), "applied", (), paths=(_MIGRATIONS,)),
@@ -417,15 +417,7 @@ _ROWS = (
         ("surface_repair_failed", "surface_drift"),
         errors_contain=(f"Tool-surface repair for {_OWNER} was not applied", _PRESERVED_LINE, _PRESERVED_GUIDANCE),
     ),
-    _Row("activation-error", ("activation_error",), "failed", ("activation_error",), errors_contain=(_ACTIVATION_ERROR,)),
-    _Row(
-        "dangling-charter-pointer",
-        (),
-        "failed",
-        ("repair_preparation_failed",),
-        config_yaml=_DANGLING_CHARTER_CONFIG,
-        errors_contain=("'charter:' pointer names", "which does not exist"),
-    ),
+    _Row("repair-preparation-error", ("preparation_error",), "failed", ("repair_preparation_failed",), errors_contain=(_PREPARATION_ERROR,)),
     _Row("worktree-failure", ("worktree_failure",), "failed", ("worktree_failure",), errors_contain=(_WORKTREE_FAILURE,)),
     _Row(
         "commit-recovery-failure",
@@ -575,11 +567,11 @@ def test_completed_dry_run_prints_its_closing_line_and_exits_zero(path: str, clo
     [
         (_Row("incomplete-preview", ("incomplete_preview",), "failed", ("preview_incomplete",)), _PREVIEW_NOTICE),
         (
-            _Row("dangling-charter-pointer", (), "failed", ("preview_incomplete",), config_yaml=_DANGLING_CHARTER_CONFIG),
-            "Supporting repair preview incomplete: .kittify/config.yaml 'charter:' pointer names",
+            _Row("preparation-error", ("preparation_error",), "failed", ("preview_incomplete",)),
+            f"Supporting repair preview incomplete: {_PREPARATION_ERROR}",
         ),
     ],
-    ids=["stubbed-preview", "dangling-charter-pointer"],
+    ids=["stubbed-preview", "preparation-error"],
 )
 def test_incomplete_dry_run_preview_is_a_failure_and_its_notice_prints_once(
     row: _Row, notice: str, path: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, quiet: None
@@ -618,12 +610,12 @@ def test_non_success_tail_prints_sections_then_the_closing_line_last() -> None:
     outcome = UpgradeOutcome(
         result=UpgradeResult(success=True, from_version=_PROJECT_VERSION, to_version=_MIGRATED_VERSION, warnings=["a warning"]),
         had_migrations=True,
-        activation_errors=[_ACTIVATION_ERROR],
+        repair_preparation_errors=[_PREPARATION_ERROR],
     )
 
     output = _render_tail(outcome, manual_review_paths=["notes/review.md"])
 
-    assert output == f"Warnings:\n  ! a warning\nErrors:\n  ✗ {_ACTIVATION_ERROR}\nManual review required:\n  ! notes/review.md\n\n{_CLOSING_FAILED}\n"
+    assert output == f"Warnings:\n  ! a warning\nErrors:\n  ✗ {_PREPARATION_ERROR}\nManual review required:\n  ! notes/review.md\n\n{_CLOSING_FAILED}\n"
 
 
 def test_square_brackets_in_a_message_are_printed_literally() -> None:

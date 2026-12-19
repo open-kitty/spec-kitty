@@ -25,7 +25,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -41,10 +40,10 @@ from specify_cli.cli.commands import init as init_module
 from specify_cli.cli.commands.init import register_init_command
 from specify_cli.cli.commands.upgrade import upgrade
 from specify_cli.template.manager import TemplateCopyResult
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_BUILT_IN = Path(__file__).resolve().parents[3] / "packs" / "built-in"
 _PREVIOUS = "4.0.0rc8"
 _MISSION_BRANCH = "kitty/mission-demo-01KZZZZZ"
 _LANE_BRANCH = f"{_MISSION_BRANCH}-lane-a"
@@ -63,9 +62,6 @@ def _fake_copy_package(project_path: Path) -> TemplateCopyResult:
 @pytest.fixture()
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A committed project as the previous release left it, on ``main``."""
-    packs_root = tmp_path / "packs-root"
-    shutil.copytree(_BUILT_IN, packs_root / "built-in")
-    monkeypatch.setenv("SPEC_KITTY_PACKS_ROOT", str(packs_root))
     monkeypatch.setattr(init_module, "get_local_repo_root", lambda override_path=None: None)
     monkeypatch.setattr(init_module, "copy_specify_base_from_package", _fake_copy_package)
     app = Typer()
@@ -84,6 +80,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     _git(root, "config", "user.email", "t@example.com")
     _git(root, "config", "user.name", "T")
     _rewind_to_previous_release(root)
+    supply_mission_types(root)  # Core defines no Mission Type: the project supplies it (FR-003)
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "project as 4.0.0rc8 left it")
     return root

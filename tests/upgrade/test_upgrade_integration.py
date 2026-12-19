@@ -373,23 +373,20 @@ def test_project_yes_full_success_exits_zero_with_printed_outcome(tmp_path: Path
 # ---------------------------------------------------------------------------
 
 
-def _fail_retained_activation_apply(_self: object) -> bool:
-    raise ValueError("forced activation failure")
+def _fail_repair_preparation(*_args: object, **_kwargs: object) -> object:
+    raise ValueError("forced repair-preparation failure")
 
 
 def test_failed_run_exit_code_equals_outcome_exit_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A FAILED run's exit code comes from ``UpgradeOutcome.exit_code`` — not
     a stray ``typer.Exit`` surviving in the tail (post-tasks squad concern;
     the pre-refactor code raised independently at several sites). Forces the
-    failure through the activation-provisioning channel (D-11), the exact
-    signal the pre-refactor code used to mutate ``result``/`errors` for."""
+    failure through the repair-preparation channel (the activation-provisioning
+    channel, D-11, left with the governance package)."""
     project = tmp_path / "proj"
     _init_project(project)
 
-    monkeypatch.setattr(
-        "charter.activation.compiler._PreparedMissionTypeActivations.apply",
-        _fail_retained_activation_apply,
-    )
+    monkeypatch.setattr("specify_cli.upgrade.assessment.prepare_upgrade_repairs", _fail_repair_preparation)
 
     result = _run_upgrade(
         ["--target", "4.0.0a1", "--yes", "--no-worktrees", "--json"],
@@ -399,7 +396,7 @@ def test_failed_run_exit_code_equals_outcome_exit_code(tmp_path: Path, monkeypat
     assert result.exit_code == 1
     payload = _last_json_line(result.output)
     assert payload["success"] is False
-    assert "forced activation failure" in payload["errors"]
+    assert "forced repair-preparation failure" in payload["errors"]
 
 
 def test_failed_run_exit_code_equals_outcome_exit_code_human_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -408,17 +405,14 @@ def test_failed_run_exit_code_equals_outcome_exit_code_human_mode(tmp_path: Path
     project = tmp_path / "proj"
     _init_project(project)
 
-    monkeypatch.setattr(
-        "charter.activation.compiler._PreparedMissionTypeActivations.apply",
-        _fail_retained_activation_apply,
-    )
+    monkeypatch.setattr("specify_cli.upgrade.assessment.prepare_upgrade_repairs", _fail_repair_preparation)
 
     result = _run_upgrade(["--target", "4.0.0a1", "--yes", "--no-worktrees"], cwd=project)
 
     assert result.exit_code == 1
     # The error is rendered AND the run closes on the failure verdict, with no
     # stray typer.Exit short-circuiting the tail before the renderer runs.
-    assert "forced activation failure" in result.output
+    assert "forced repair-preparation failure" in result.output
     assert result.output.rstrip().splitlines()[-1] == "Upgrade failed."
     assert "already up to date" not in result.output.lower()
 

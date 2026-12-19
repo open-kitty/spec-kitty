@@ -1,4 +1,7 @@
-"""WP07 (#5965 / #5966): tool-owned tree deletions in the migration runner, init, merge and utils.
+"""WP07 (#5965 / #5966): tool-owned tree deletions in the migration runner, init and utils.
+
+(The runtime merge site went with ``specify_cli.runtime.merge``, deleted in Mission
+core-consumes-only-01MA3P9W, WP02: Core bundles no package assets to merge.)
 
 Per site group: the normal path still deletes, and a planted ``.git`` makes
 ``remove_tool_owned_tree`` refuse, so the tree is kept and the refusal is reported.
@@ -14,7 +17,6 @@ from kernel.tree_removal import ToolOwnedPathUnproven
 from specify_cli.cli.commands.init import _discard_failed_project_scaffold
 from specify_cli.core.utils import safe_remove
 from specify_cli.migration import runner
-from specify_cli.runtime.merge import merge_package_assets
 
 pytestmark = pytest.mark.fast
 
@@ -90,19 +92,6 @@ def test_init_scaffold_discard_noop_for_here(tmp_path: Path) -> None:
     project = _tree(tmp_path / "proj", False)
     _discard_failed_project_scaffold(project, here=True)
     assert project.exists()
-
-
-def test_runtime_merge_replaces_managed_dir_and_refuses_checkout(tmp_path: Path) -> None:
-    source, dest = tmp_path / "src", tmp_path / "dest"
-    (source / "missions" / "software-dev").mkdir(parents=True)
-    (source / "missions" / "software-dev" / "new.md").write_text("new")
-    old = _tree(dest / "missions" / "software-dev", False)
-    merge_package_assets(source, dest)
-    assert not (old / "a.md").exists() and (old / "new.md").read_text() == "new"
-    (old / ".git").mkdir()
-    with pytest.raises(ToolOwnedPathUnproven):
-        merge_package_assets(source, dest)
-    assert (old / ".git").exists()
 
 
 def test_safe_remove_defaults_tool_root_and_refuses_checkout(tmp_path: Path) -> None:

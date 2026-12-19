@@ -44,16 +44,15 @@ _DRIFT_CLOSING = "Upgrade finished, but 2 managed file(s) with local edits were 
 # Message each failure input contributes; the order here is the contract's order for ``errors()``.
 _MIGRATION_ERROR = "migration boom"
 _COMMIT_ERROR = "auto-commit recovery boom"
-_ACTIVATION_ERROR = "activation boom"
 _PREPARATION_ERROR = "Owner effect conflict at /proj/.claude"
 _WORKTREE_FAILURE = "lane-a: schema stamp failed"
 _REPAIR_MESSAGE = "Tool-surface repair for agent_profiles was not applied (failed); re-run 'spec-kitty upgrade'."
 _PREVIEW_NOTICE = "Supporting repair preview incomplete: owner assessment incomplete."
 
 # The contract's order of ``errors()``: migration-run errors (which include a commit-recovery
-# failure appended after them), activation errors, worktree failures, repair messages, drift.
-_ERROR_ORDER = ("migration_failed", "commit_recovery", "activation", "worktree", "repair_preparation", "repair_failed", "preview_incomplete", "drift")
-_FAILURE_INPUTS = ("migration_failed", "activation", "worktree", "commit_recovery", "repair_preparation", "repair_failed", "preview_incomplete", "drift")
+# failure appended after them), worktree failures, repair messages, drift.
+_ERROR_ORDER = ("migration_failed", "commit_recovery", "worktree", "repair_preparation", "repair_failed", "preview_incomplete", "drift")
+_FAILURE_INPUTS = ("migration_failed", "worktree", "commit_recovery", "repair_preparation", "repair_failed", "preview_incomplete", "drift")
 
 # Closing lines by (kind, dry_run), spelled out here rather than imported.
 _CLOSING_LINES = {
@@ -74,7 +73,6 @@ _STATUS_BY_KIND = {
 }
 _REASON_BY_INPUT = {
     "migration_failed": UpgradeFailureReason.MIGRATION_FAILED,
-    "activation": UpgradeFailureReason.ACTIVATION_ERROR,
     "worktree": UpgradeFailureReason.WORKTREE_FAILURE,
     "commit_recovery": UpgradeFailureReason.COMMIT_RECOVERY_FAILED,
     "repair_preparation": UpgradeFailureReason.REPAIR_PREPARATION_FAILED,
@@ -84,7 +82,6 @@ _REASON_BY_INPUT = {
 }
 _MESSAGES_BY_INPUT = {
     "migration_failed": [_MIGRATION_ERROR],
-    "activation": [_ACTIVATION_ERROR],
     "worktree": [_WORKTREE_FAILURE],
     "commit_recovery": [_COMMIT_ERROR],
     "repair_preparation": [_PREPARATION_ERROR],
@@ -96,12 +93,12 @@ _MESSAGES_BY_INPUT = {
 
 def _reachable(held: frozenset[str], *, dry_run: bool) -> bool:
     """Whether the finalizer can produce this combination (it skips steps after an earlier failure)."""
-    if held & {"repair_failed", "preview_incomplete", "drift"} and held & {"migration_failed", "activation", "repair_preparation"}:
-        return False  # the surface-repair step never runs after a failed migration, a preparation failure or an activation error
-    if "repair_preparation" in held and (dry_run or held & {"migration_failed", "activation"}):
-        return False  # repairs are prepared only on a real run after a successful migration, and a preparation failure skips activation
-    if "commit_recovery" in held and (dry_run or held & {"activation", "repair_preparation"}):
-        return False  # the commit step does not run on a dry run, after an activation error or a preparation failure
+    if held & {"repair_failed", "preview_incomplete", "drift"} and held & {"migration_failed", "repair_preparation"}:
+        return False  # the surface-repair step never runs after a failed migration or a preparation failure
+    if "repair_preparation" in held and (dry_run or "migration_failed" in held):
+        return False  # repairs are prepared only on a real run after a successful migration
+    if "commit_recovery" in held and (dry_run or "repair_preparation" in held):
+        return False  # the commit step does not run on a dry run or after a preparation failure
     if "preview_incomplete" in held and not dry_run:
         return False  # only a dry run previews
     return not (held & {"repair_failed", "drift"} and dry_run)  # a dry run never applies a repair
@@ -125,8 +122,6 @@ def _build(held: frozenset[str], *, had_migrations: bool, dry_run: bool) -> Upgr
     if "commit_recovery" in held:
         outcome.commit_recovery_failed = True
         result.errors.append(_COMMIT_ERROR)
-    if "activation" in held:
-        outcome.activation_errors = [_ACTIVATION_ERROR]
     if "worktree" in held:
         outcome.worktree_failures = [_WORKTREE_FAILURE]
     if "repair_preparation" in held:

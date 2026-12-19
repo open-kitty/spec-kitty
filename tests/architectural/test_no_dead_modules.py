@@ -119,7 +119,6 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
     {
         "specify_cli.upgrade.migrations.m_0_13_1_exclude_worktrees",
         "specify_cli.upgrade.migrations.m_3_1_1_event_log_merge_driver",
-        "specify_cli.upgrade.migrations.m_unify_charter_activation",  # auto-discovered; its last static importer (charter interview) was removed by #4400
         # #5530: removes the retired dashboard command files and runtime state;
         # auto-discovered, never statically imported.
         "specify_cli.upgrade.migrations.m_4_0_0rc5_retire_bundled_dashboard",
@@ -200,7 +199,6 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         # above. Auto-discovered via pkgutil.iter_modules +
         # @MigrationRegistry.register; never statically imported by runtime
         # code -- same sibling shape as the rtk entry.
-        "specify_cli.upgrade.migrations.m_4_0_0rc5_retire_single_owner_doctrine_ids",
         # auto-discovered (write-side-seam-matrix-tracer-01KYP3MH WP05/FR-008);
         # repoints the #2804 gate-artifact merge driver from issue-matrix.md
         # to issue-matrix.json
@@ -253,14 +251,11 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         # pkgutil.iter_modules + @MigrationRegistry.register (runs_first), never
         # statically imported; verified by registry lookup in
         # tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_paths.py.
-        "specify_cli.upgrade.migrations.m_4_0_0rc6_charter_pack_cutover",
         # 4.0.0rc7 .spec-kitty/ common-dir exclude backfill migration (#5434):
         # auto-discovered via pkgutil.iter_modules + @MigrationRegistry.register;
         # never statically imported by runtime code. Same sibling shape as the
         # migrations above.
         "specify_cli.upgrade.migrations.m_4_0_0rc7_exclude_spec_kitty",
-        "specify_cli.upgrade.migrations.m_4_0_0rc7_pack_level_backfill",  # #6048: auto-discovered backfill (pack_level: project), never statically imported
-        "specify_cli.upgrade.migrations.m_4_0_0rc7_track_charter_pack_yaml",  # #6076: auto-discovered gitignore allow-rule backfill, never statically imported
         # ADR 2026-10-17-1 §6 (migration-ledger): the one-way ledger adoption
         # backfill. Same auto-discovered shape -- pkgutil.iter_modules +
         # @MigrationRegistry.register, ordered first in the manifest, never
@@ -268,14 +263,11 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         # tests/upgrade/test_backfill_ledger.py and test_backfill_migration.py.
         "specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at",
         "specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_migration_ledger",
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_project_intent_directive_rename",  # #6443: auto-discovered slug rename, never statically imported
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_promote_interview_selections",  # #6629: auto-discovered interview promotion, never statically imported
         # persistent-deactivation-ledger WP08: the activation-ledger move. Same
         # auto-discovered shape (@MigrationRegistry.register, never statically
         # imported; `migrate activation-ledger` reaches its planner through
         # charter.activation.api); verified by
         # tests/upgrade/migrations/test_m_4_0_0rc8_activation_ledger.py.
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_activation_ledger",
         "specify_cli.upgrade.migrations.m_4_0_0rc8_command_skill_hyphen_names",  # #6475: auto-discovered command-skill rename, never statically imported
         "specify_cli.upgrade.migrations.m_4_0_0rc8_retire_antigravity_workflows",  # #6470: auto-discovered workflows archive, never statically imported
         # #7878: auto-discovered successor of the #7729 agent-folder notice, never statically imported (it
@@ -284,9 +276,7 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         "specify_cli.upgrade.migrations.m_4_0_0rc9_report_exposed_agent_files",
         # R-3: auto-discovered .migration-backup/ gitignore backfill, never statically imported.
         "specify_cli.upgrade.migrations.m_4_0_0rc9_migration_backup_gitignore_backfill",
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_retire_stale_mission_template_forks",  # #5280: auto-discovered stale template repair, never statically imported
         "specify_cli.upgrade.migrations.m_4_0_0rc8_stamp_globalize_commands",  # #6954: auto-discovered successor, never statically imported by runtime code
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_repair_historical_sweep_overrides",  # #6548: auto-discovered override repair
         # coord-artifact-single-home-01M3V4BE WP11 (FR-009b/#5023): same
         # auto-discovered shape as the m_3_2_6_*/m_3_2_7_* merge-driver
         # migrations above -- never statically imported, registered via
@@ -556,7 +546,6 @@ _CATEGORY_9_AUTO_DISCOVERED_DOCTOR_SIBLINGS: frozenset[str] = frozenset(
         "specify_cli.cli.commands._channel_doctor",
         "specify_cli.cli.commands._env_file_doctor",
         "specify_cli.cli.commands._event_logs_doctor",
-        "specify_cli.cli.commands._provenance_doctor",
         "specify_cli.cli.commands._run_index_doctor",
     }
 )

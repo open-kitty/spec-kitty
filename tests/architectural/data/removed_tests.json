@@ -8635,6 +8635,230 @@
       "subject": "spk-practice-show-me bundled MERMAID_DIAGRAMMING.md / PLANTUML_DIAGRAMMING.md copies",
       "reason": "Operator round 11 (2026-12-19): the bundled diagramming guide copies are dropped from the skill, which now points to the Mermaid and PlantUML diagramming toolguides in Open Packs; the byte-parity test's only subject is gone (its canonical side, packs/built-in/toolguides, is no longer in Core's tree).",
       "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_keys.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc6_charter_pack_cutover",
+      "reason": "pinned the charter-pack cutover's key moves; the cutover migration is retired with the governance package (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_paths.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc6_charter_pack_cutover",
+      "reason": "pinned the cutover's path layout through migration.legacy_charter_layout; both retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_resets.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations._charter_pack_cutover_resets",
+      "reason": "pinned the cutover's activation resets; helper retired with the cutover (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_skills.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations._charter_pack_cutover_skills",
+      "reason": "pinned the cutover's skill-copy removal; helper retired with the cutover; retired skills are now verified through skills.historical_renders (tests/specify_cli/upgrade/test_retirement_upgrade.py)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_snapshots.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations._charter_pack_cutover_snapshots",
+      "reason": "pinned frozen default snapshots the cutover and the promotion read; retired with them (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_summary.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations._charter_pack_cutover_report",
+      "reason": "pinned the cutover report; retired with the cutover (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_heal_provenance.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_3_2_7_heal_provenance_paths",
+      "reason": "pinned the heal of charter.yaml / agent-profile manifest source paths; retired (governance-only effect, WP04 census) with doctor provenance",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_heal_template_set_provenance.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc5_heal_template_set_provenance",
+      "reason": "pinned the charter.yaml template-set heal; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_m_4_0_0rc5_retire_single_owner_doctrine_ids.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc5_retire_single_owner_doctrine_ids",
+      "reason": "pinned the activation-list rewrite; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_m_4_0_0rc8_project_intent_directive_rename.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_project_intent_directive_rename",
+      "reason": "pinned the directive rename in activation surfaces; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/migrations/test_retired_activation.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations._retired_activation",
+      "reason": "pinned the generic activation-retirement engine; retired with its only migration (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_init_reseed_keeps_rc8_pending.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_activation_ledger",
+      "reason": "pinned that an init re-run leaves the activation-ledger migration pending; that migration is retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_migrate_activation_ledger_cmd.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.migrate_cmd (migrate activation-ledger)",
+      "reason": "covered the removed `migrate activation-ledger` command (removed_commands.json)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_upgrade_keyless_project_gets_ledger.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.upgrade (mission-type activation provisioning)",
+      "reason": "pinned that upgrade seeds the activation ledger; the provisioning step wrote an incumbent governance path and is removed (WP04)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_upgrade_provisions_mission_type_activations.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.upgrade (mission-type activation provisioning)",
+      "reason": "pinned the mission_type_activations seed on upgrade; removed with the governance package (WP04)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/migrations/test_m_4_0_0rc8_activation_ledger.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_activation_ledger",
+      "reason": "pinned the activation-key move into the activation ledger; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/migrations/test_m_4_0_0rc8_promote_interview_selections.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_promote_interview_selections",
+      "reason": "pinned the interview-selection promotion; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/migrations/test_m_4_0_0rc8_repair_historical_sweep_overrides.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_repair_historical_sweep_overrides",
+      "reason": "pinned an override repair that compared against the retired built-in pack; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/migrations/test_m_4_0_0rc8_retire_stale_mission_template_forks.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_retire_stale_mission_template_forks",
+      "reason": "pinned a fork repair that read the retired built-in pack; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/test_charter_pack_gitignore.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations._charter_pack_gitignore",
+      "reason": "pinned the charter-pack .gitignore allow rule; retired with its migrations (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/test_legacy_activation_scope.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.base (legacy activation scope)",
+      "reason": "pinned the upgrade-only legacy activation scope, deleted with the activation ledger store (WP01/WP04)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/test_pack_level_backfill.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc7_pack_level_backfill",
+      "reason": "pinned the project-pack pack.yaml backfill; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/test_track_charter_pack_yaml.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc7_track_charter_pack_yaml",
+      "reason": "pinned the charter-pack pack.yaml tracking rule; retired (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/test_upgrade_keeps_absent_activation_6629.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_promote_interview_selections",
+      "reason": "pinned #6629 activation behaviour through the promotion and charter synthesize, both deleted (WP01/WP04)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/upgrade/test_rc5_full_manifest_activation_ledger.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_activation_ledger",
+      "reason": "pinned that an rc5 project ends on the activation ledger; retired (WP04); the 3.2.7/rc8/rc9 upgrade journeys are in tests/specify_cli/upgrade/test_retirement_upgrade.py",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/migrate/test_charter_encoding_migration.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.migrate.charter_encoding",
+      "reason": "covered the removed `migrate charter-encoding` command (removed_commands.json)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/migration/test_legacy_charter_gate.py",
+      "kind": "retired",
+      "subject": "specify_cli.migration.legacy_charter_gate, specify_cli.migration.legacy_charter_layout",
+      "reason": "pinned the CLI-root LEGACY_CHARTER_STATE gate (module deleted in WP02) and the layout detector it read (retired in WP04); incumbent governance paths are only reported by upgrade now (FR-008)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/migration/test_legacy_charter_layout.py",
+      "kind": "retired",
+      "subject": "specify_cli.migration.legacy_charter_layout",
+      "reason": "pinned the legacy charter-layout detector, which served only the retired cutover migration and gate (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/migration/test_rewrite_opposed_by.py",
+      "kind": "retired",
+      "subject": "specify_cli.migration.rewrite_opposed_by",
+      "reason": "covered the backend of the removed `migrate rewrite-opposed-by` command (removed_commands.json)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_provenance_doctor.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands._provenance_doctor",
+      "reason": "covered `doctor provenance`, removed with its retired heal migrations (Operator round 8; removed_commands_post_t001.json)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_upgrade_migration.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc6_charter_pack_cutover",
+      "reason": "drove the charter-pack cutover migration through `upgrade`; the migration is retired with the governance package (WP04 census)",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_promotion.py",
+      "kind": "retired",
+      "subject": "specify_cli.upgrade.migrations.m_4_0_0rc8_promote_interview_selections, charter.activation",
+      "reason": "pinned activation promotion through the retired promotion migration and the deleted charter commands (WP04 census)",
+      "work_package": "WP04"
     }
   ]
 }

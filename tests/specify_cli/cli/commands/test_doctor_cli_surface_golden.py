@@ -71,7 +71,8 @@ _apply_short_help_options(app)
 # ``run-index`` (PR #5487, ``ac4e8b84a8``), and ``event-logs`` (#6610): 25 total, then 24 after
 # ``shim-registry`` was retired (operator decision 2026-12-11), then 22 after
 # ``mission-type`` (core-consumes-only WP01) and ``charter-packs`` (WP03) left with
-# the deleted governance package.
+# the deleted governance package, then 21 after ``provenance`` left with its retired
+# heal migrations (WP04, Operator round 8).
 
 FROZEN_SUBCOMMANDS: frozenset[str] = frozenset(
     {
@@ -90,7 +91,6 @@ FROZEN_SUBCOMMANDS: frozenset[str] = frozenset(
         "coordination",
         "cutover",
         "review-cycle-reconcile",
-        "provenance",
         "channel",
         "env-file",
         "bytecode",
@@ -139,7 +139,6 @@ EXPECTED_OPTIONS: dict[str, dict[str, str]] = {
     },
     "cutover": {"--json": "flag"},
     "review-cycle-reconcile": {"--mission": "value", "--json": "flag"},
-    "provenance": {"--json": "flag"},
     "channel": {"--json": "flag"},
     "env-file": {"--json": "flag"},
     "bytecode": {"--json": "flag"},
@@ -444,20 +443,6 @@ EXPECTED_HELP: dict[str, list[str]] = {
         "spec-kitty doctor review-cycle-reconcile --json",
         "Options",
         "--mission <str> Scope to a single mission (mission_id / mid8 / slug)",
-        "--json Machine-readable JSON output",
-        "--help -h Show this message and exit.",
-    ],
-    "provenance": [
-        "Usage: doctor provenance [OPTIONS]",
-        "Flag committed absolute built-in-pack leaks and ambiguous template sources (C-PRV-5).",
-        "Scans .kittify/charter/charter.yaml's catalog and",
-        ".kittify/agent_profiles_manifest.json for source_path values that",
-        "should be portable pack tokens. Read-only -- never mutates state;",
-        "ambiguous former-checkout paths are reported without a heal hint.",
-        "Examples:",
-        "spec-kitty doctor provenance",
-        "spec-kitty doctor provenance --json",
-        "Options",
         "--json Machine-readable JSON output",
         "--help -h Show this message and exit.",
     ],

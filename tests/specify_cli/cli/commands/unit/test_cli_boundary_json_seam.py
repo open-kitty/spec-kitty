@@ -75,7 +75,6 @@ _DOCTORS = [
     ("skills", "doctor", 2, ()),
     ("command-files", "_command_surface_doctor", 1, ()),
     ("tool-surfaces", "_command_surface_doctor", 2, ()),
-    ("provenance", "_provenance_doctor", 1, ()),
     ("env-file", "_env_file_doctor", 1, ()),
     ("coordination", "_coordination_doctor", 1, ()),
     ("mission-state", "doctor", 1, ("--audit",)),

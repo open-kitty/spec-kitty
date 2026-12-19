@@ -35,6 +35,7 @@ import pytest
 import yaml
 
 from tests._meta_write_support import record_fixture_acceptance
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -92,6 +93,7 @@ def project(tmp_path: Path) -> Path:
     _git(root, "init", "-q", "-b", "main")
     _git(root, "config", "user.email", "t@example.com")
     _git(root, "config", "user.name", "T")
+    supply_mission_types(root)  # Core defines no Mission Type: the project supplies it (FR-003)
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "project")
     return root
