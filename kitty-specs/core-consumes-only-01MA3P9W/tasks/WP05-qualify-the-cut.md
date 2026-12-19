@@ -141,6 +141,14 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Stale dead paths:** `tests/architectural/test_no_dead_doctrine_paths.py` (~l.243–253, show-me guide paths under `src/charter/offering/...`) is rewritten or retired with the gate rewrite. Non-skill templates moved by WP01 still name `src/charter/offering/...` (`assets/templates/README.md`, `agent-file-template.md`, `checklist-template.md`, `occurrence-map-template.yaml`, the bounded-context canvas, the occurrence-map schema) and two skill texts name `packs/built-in/...` (`assets/skills/README.md` Related note, `adversarial-squad/SKILL.md`): correct them to `src/specify_cli/assets/...` or name the Open Packs artefact.
 - **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
 
+## Planning refresh (2026-12-19, handover)
+
+- **WP04 review findings (cycle 1, handed here):** `tests/architectural/test_mutation_ownership_routing.py` has stale `_ROUTED_MODULES` paths; `tests/architectural/test_skill_catalog_seam.py` expects the deleted `_charter_pack_cutover_skills.py`; `tests/runtime/test_frozen_migration_template_sources.py` imports `KNOWN_FORK_SHA256` from the retired forks migration (its disposition follows the Operator's ruling on the override tier, question (b) in spec Decisions; if still unruled when reached, escalate rather than decide). LOW: the ledger ADR amendment's census table says "fails to import" for 4 modules that imported at the base; the actual reason is that they read the retired pack. Correct it.
+- `tests/architectural/test_no_dead_doctrine_paths.py` (~l.243–253) still lists show-me guide paths under `src/charter/offering/...`: rewrite or retire it with the gate rewrite (round 11).
+- `_charter_pack_cutover_skills.py`'s old guide hashes (a shipped migration helper's hashes of installed files): classify them in the census; never edit a shipped migration.
+- `removed_commands_post_t001.json` now has a top-level `removed_behaviours` key (round 12); the tree check subtracts only `commands`.
+- Fixtures importing the deleted `specify_cli.charter_runtime` are this WP's catch-all census (WP03 coordinator decision).
+
 ## Definition of Done
 
 - [ ] T022 (a)–(c) pass, and (a)/(b) and (c)'s control fail on the base revision.

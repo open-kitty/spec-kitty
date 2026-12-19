@@ -1,4 +1,6 @@
-# Pending planning notes (apply before the next analysis refresh)
+# Pending planning notes (folded 2026-12-19)
+
+> **Folded 2026-12-19 (after the handover):** every item below is now in `spec.md` (Decisions, pointer wording, revision history) or in the "Planning refresh" section of WP05, WP08, WP09, WP10 and WP11. WP04 was approved with a lane-head stamp; #6688 and #8365 are recorded as not-applicable. This file is kept as the record.
 - WP09: restore the startup "agent commands" owner / ensure_runtime refresh with Core's own shells; `test_startup_refreshes_only_installed_configured_agents` stays red until then (WP03 cycle-1 decision 1).
 - WP10 T039 / WP09: dotted command-skill copies of commands Core no longer renders are kept with a warning unless the manifest/recorded hash proves Core generated them (charter: User Customization Preservation); no retirement by name. WP11 notes possible leftovers (WP03 decision 2).
 - WP08: the claim binding records a supplied --profile unverified; mark it `profile_verified: false` like dispatch (FR-015/R-7) (WP03 decision 3).

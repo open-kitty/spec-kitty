@@ -177,6 +177,13 @@ Restore both options on the record-only `dispatch`: governed, one provider consu
 
 - **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
 
+## Planning refresh (2026-12-19, handover)
+
+- **Ask before claiming (G).** Under the Architect's G, whether `agent profile show` (T045) and `dispatch --dry-run`/`--brief` (T047) stay is with the Operator (spec Decisions, open question (a)). Do not implement them until answered.
+- **Claim binding:** a supplied `--profile` on a claim is recorded unverified: mark `profile_verified: false` on the Op record it links (`--invocation-id`), as dispatch does (FR-015, R-7). The events-owned `ResolvedBinding` is not extended.
+- **Pointer wording:** Core reaches Charter through the First Contact pointer (which names the activation) plus `SPEC_KITTY_CHARTER_URL` / `SPEC_KITTY_CHARTER_TOKEN_FILE` and the `charter` extra (#8334's journey). Never write "the endpoint the pointer names".
+- **A2:** the contract-double seam is this Mission's acceptance; the release gate is governed execution against an actual released Charter (#8334). Add no Charter installation, launch or lifecycle work.
+
 ## Definition of Done
 
 - [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
