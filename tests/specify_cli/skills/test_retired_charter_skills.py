@@ -34,8 +34,8 @@ NEW_NAMES = frozenset(
     {
         # spk-charter-governance, spk-charter-profile-load and
         # spk-practice-semantic-compression were not moved into Core's assets
-        # (core-consumes-only WP01); they are retired names now.
-        "spk-charter-glossary",
+        # (core-consumes-only WP01), and spk-charter-glossary was retired by
+        # Operator round 9; they are retired names now.
         "spk-charter-spdd-reasons",
         "spk-practice-bulk-edit",
         "spk-practice-show-me",

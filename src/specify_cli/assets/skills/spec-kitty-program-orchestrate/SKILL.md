@@ -215,7 +215,7 @@ races on external side effects).
 ### 2i. Phase 8 — Retrospective
 
 The canonical post-merge sequence is: **mission review → author or verify retrospective
-(`retrospect create`) → surface findings (`summary` aggregates; `synthesize` reviews proposals)**.
+(`retrospect create`) → surface findings (`summary` aggregates; proposals go to the operator)**.
 
 Under default 3.2.0 policy, the `retrospective.yaml` is authored during merge. Verify it:
 
@@ -233,9 +233,10 @@ Then surface findings:
 
 ```bash
 spec-kitty retrospect summary                              # cross-mission aggregation (read-only)
-spec-kitty agent retrospect synthesize --mission <slug>  # inspect proposals (dry-run by default)
-spec-kitty agent retrospect synthesize --mission <slug> --apply  # apply proposals (mutates)
 ```
+
+Applying the record's proposals is governance work: hand them to the operator or the
+project's governance provider. Spec Kitty does not apply them.
 
 If `retrospective.yaml` is missing and `retrospect create` fails, escalate — check
 `status.events.jsonl` for `RetrospectiveCaptureFailed` events and their `remediation_hint`.

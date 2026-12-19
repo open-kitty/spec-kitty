@@ -45,4 +45,7 @@ RETIRED_CANONICAL_SKILL_NAMES = frozenset({
     "spk-charter-governance",
     "spk-charter-profile-load",
     "spk-practice-semantic-compression",
+    # Taught the `spec-kitty glossary` group, which left Core (Operator round 7);
+    # retired by Operator round 9, 2026-12-19.
+    "spk-charter-glossary",
 }) | RETIRED_STANDALONE_SKILL_NAMES

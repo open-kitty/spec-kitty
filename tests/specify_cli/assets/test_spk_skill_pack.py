@@ -7,20 +7,16 @@ import pytest
 from typer.main import get_command
 
 from specify_cli import app
-from specify_cli.skills.registry import SkillRegistry
 from tests import _click_universe as typer_click
 
 pytestmark = [pytest.mark.doctrine, pytest.mark.fast]
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SKILLS_ROOT = REPO_ROOT / "src" / "specify_cli" / "assets" / "skills"
+#: The shipped spk-* skills. Retired names (skills/retired.py) are not shipped.
 SPK_SKILLS = {
-    "spk-admin-agent-config",
     "spk-admin-git-workflow",
     "spk-admin-setup-doctor",
     "spk-admin-upgrade",
-    "spk-charter-glossary",
-    "spk-charter-governance",
-    "spk-charter-profile-load",
     "spk-charter-spdd-reasons",
     "spk-gate-accept",
     "spk-gate-consolidate",
@@ -36,7 +32,6 @@ SPK_SKILLS = {
     "spk-mission-tasks",
     "spk-mission-types",
     "spk-practice-bulk-edit",
-    "spk-practice-semantic-compression",
     "spk-practice-show-me",
     "spk-run-blocked-recovery",
     "spk-run-implement-review",
@@ -53,10 +48,8 @@ LEGACY_ALIAS_SKILLS = {
     "spec-kitty-git-workflow",
     "spec-kitty-implement-review",
     "spec-kitty-mission-review",
-    "spec-kitty-mission-system",
     "spec-kitty-orchestrator-api-operator",
     "spec-kitty-program-orchestrate",
-    "spec-kitty-runtime-next",
     "spec-kitty-runtime-review",
     "spec-kitty-setup-doctor",
 }
@@ -172,27 +165,3 @@ def test_legacy_alias_skills_remain_installed() -> None:
     assert actual >= LEGACY_ALIAS_SKILLS
 
 
-def test_profile_load_skill_owns_and_installs_detailed_mechanics() -> None:
-    registry = SkillRegistry.from_local_repo(REPO_ROOT)
-    skill = registry.get_skill("spk-charter-profile-load")
-
-    assert skill is not None
-    reference = (
-        SKILLS_ROOT
-        / "spk-charter-profile-load"
-        / "references"
-        / "profile-load-mechanics.md"
-    )
-    assert skill.references == [reference]
-
-    skill_text = skill.skill_md.read_text(encoding="utf-8")
-    reference_text = reference.read_text(encoding="utf-8")
-
-    # The folded skill keeps the retired alias's trigger phrases (FR-008, #3732).
-    for trigger in ("act as the architect", "load the reviewer profile", "adopt a profile"):
-        assert trigger in skill_text, trigger
-    assert "alias" not in skill_text.lower(), "no compatibility alias remains (C-001)"
-    assert "spec-kitty agent profile show <profile-id>" in reference_text
-    assert "spec-kitty charter context --action <action> --json" in reference_text
-    assert "read-only harness that cannot invoke the CLI" in reference_text
-    assert "specializes_from" in reference_text

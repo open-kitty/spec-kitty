@@ -915,12 +915,12 @@ spec-kitty retrospect create --mission <mission-slug>
 
 ```bash
 spec-kitty retrospect summary                              # cross-mission aggregation (read-only)
-spec-kitty agent retrospect synthesize --mission <slug>  # inspect proposals (dry-run by default)
-spec-kitty agent retrospect synthesize --mission <slug> --apply  # apply proposals (mutates)
 ```
 
-`summary` aggregates; it does NOT author. `synthesize` previews and applies proposals from an
-existing record; it does NOT author. Use `retrospect create` to author.
+Applying the record's proposals is governance work: hand them to the operator or the
+project's governance provider. Spec Kitty does not apply them.
+
+`summary` aggregates; it does NOT author. Use `retrospect create` to author.
 
 ---
 

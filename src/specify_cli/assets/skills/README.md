@@ -33,8 +33,8 @@ load a tactic, reading an action index to scope context). Skills should
 Teams can also ship **pack skills**: thin, parameterised entry points declared
 in an org pack (`<pack>/skills/`) or the project tier
 (`.kittify/charter-packs/skills/`) as the `skill` doctrine kind. They are not part
-of this shipped catalog. They are charter-activated
-(`spec-kitty charter activate skill <id>`), rendered as
+of this shipped catalog. They are put in force by the project's governance
+provider, not by Spec Kitty, rendered as
 `<skill_namespace>-<id>` (the `spk-`, `spec-kitty-` and `spec-kitty.` prefixes
 stay reserved for the skills here), and projected to project skill roots only.
 A pack skill `requires` the procedure that carries the substance, so it obeys
@@ -108,7 +108,6 @@ hierarchy moves to `spk-*`; none of them uses a command name.
 | `spk-admin-setup-doctor` | Install and repair |
 | `spk-admin-upgrade` | Upgrade and migrations |
 | `spk-admin-git-workflow` | Git and worktree workflows |
-| `spk-charter-glossary` | Terminology curation and semantic integrity |
 | `spk-charter-spdd-reasons` | REASONS Canvas |
 | `spk-practice-show-me` | Compact visuals, diagrams, and TUI status rendering |
 | `spk-practice-bulk-edit` | Detect bulk-edit intent and drive occurrence-map guardrail (DIRECTIVE_035) |

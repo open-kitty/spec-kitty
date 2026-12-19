@@ -1054,6 +1054,37 @@
         "opencode:home/.agents/skills/spk-practice-semantic-compression/SKILL.md",
         "opencode:project/.agents/skills/spk-practice-semantic-compression/SKILL.md"
       ]
+    },
+    {
+      "kind": "retired",
+      "selector": "skill spk-charter-glossary",
+      "reason": "names a removed command (the spec-kitty glossary group left Core, Operator round 7); retired by Operator round 9, 2026-12-19; re-authoring belongs to Open Packs",
+      "files": [
+        "claude:home/.claude/skills/spk-charter-glossary/SKILL.md",
+        "claude:home/.claude/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "claude:home/.claude/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "claude:home/.claude/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "claude:project/.claude/skills/spk-charter-glossary/SKILL.md",
+        "claude:project/.claude/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "claude:project/.claude/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "claude:project/.claude/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "codex:home/.agents/skills/spk-charter-glossary/SKILL.md",
+        "codex:home/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "codex:home/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "codex:home/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "codex:project/.agents/skills/spk-charter-glossary/SKILL.md",
+        "codex:project/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "codex:project/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "codex:project/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/SKILL.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/SKILL.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md"
+      ]
     }
   ]
 }

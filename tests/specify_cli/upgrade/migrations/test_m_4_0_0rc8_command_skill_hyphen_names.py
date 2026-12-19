@@ -16,6 +16,10 @@ then the three folders were copied and the manifest trimmed to their three entri
 release's rendering; ``test_fixture_bytes_are_the_prior_release_rendering`` pins that today's
 ``legacy_rendering`` still reproduces them (the A-M1 ownership proof).
 
+Core renders only the commands it still owns (``RENDERED_COMMANDS``, core-consumes-only WP03).
+A dotted skill of a command it no longer renders is retired only on its recorded hash: with no
+record there is no render to prove it Spec Kitty's, so it is kept with a warning (fail-safe).
+
 Each case strips this migration's row from both ledger partitions, so the run under test is the
 migration's own and not a seeded settle.
 """
@@ -38,7 +42,7 @@ from specify_cli import app as root_app
 from specify_cli.cli.commands import upgrade as upgrade_cmd
 from specify_cli.cli.commands.upgrade import command_skill_rename_notice
 from specify_cli.skills import command_installer, manifest_store
-from specify_cli.skills.command_installer import CANONICAL_COMMANDS, collision_warning, legacy_kept_warning
+from specify_cli.skills.command_installer import RENDERED_COMMANDS, collision_warning, legacy_kept_warning
 from specify_cli.skills.command_skill_names import command_skill_rel_path, legacy_command_skill_rel_path
 from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
 from specify_cli.upgrade.ledger import CLONE_LOCAL_LEDGER_RELPATH, TRACKED_LEDGER_RELPATH
@@ -108,7 +112,7 @@ def _manifest_paths(project: Path) -> set[str]:
 
 
 def _canonical_rels() -> set[str]:
-    return {command_skill_rel_path(command) for command in CANONICAL_COMMANDS}
+    return {command_skill_rel_path(command) for command in RENDERED_COMMANDS}
 
 
 def _tree(project: Path) -> dict[str, bytes]:
@@ -128,6 +132,8 @@ def test_fixture_bytes_are_the_prior_release_rendering(tmp_path: Path) -> None:
         prior = (_FIXTURES / f"spec-kitty.{command}" / "SKILL.md").read_bytes()
         assert prior.startswith(f"---\nname: spec-kitty.{command}\n".encode())
         assert recorded[legacy_command_skill_rel_path(command)] == manifest_store.fingerprint(prior)
+        if command not in RENDERED_COMMANDS:
+            continue  # no render left to compare; its recorded hash is the proof
         today = command_installer._render_command_skill(root, command, "codex", command_installer._get_version())
         assert command_installer.legacy_rendering(today, command) == prior
 
@@ -199,7 +205,7 @@ def test_owned_unmodified_dotted_skills_are_removed_and_hyphen_installed(project
 def test_stale_recorded_hash_with_prior_release_bytes_is_still_owned(project: Path) -> None:
     """A-M1: bytes equal to the render under the legacy name are ours even when the hash moved."""
     manifest = manifest_store.load(project)
-    rel = legacy_command_skill_rel_path("plan")
+    rel = legacy_command_skill_rel_path("status")
     entry = manifest.find(rel)
     assert entry is not None
     manifest.upsert(replace(entry, content_hash="0" * 64))
@@ -224,7 +230,7 @@ def test_edited_dotted_skill_is_kept_with_a_warning_and_dropped_from_the_manifes
     assert result.warnings == [legacy_kept_warning(rel)]
     assert "has your edits, so it was kept; it is no longer managed" in result.warnings[0]
     assert result.preserved_paths == [rel]
-    assert (project / command_skill_rel_path("plan")).is_file()
+    assert (project / command_skill_rel_path("status")).is_file()
 
 
 def test_unrecorded_dotted_folder_is_untouched_with_a_warning(project: Path) -> None:
@@ -244,10 +250,10 @@ def test_unrecorded_dotted_folder_is_untouched_with_a_warning(project: Path) -> 
 
 def test_unrecorded_exact_legacy_render_is_retired(project: Path) -> None:
     """Operator ruling 2026-10-21: an unrecorded dotted skill with exactly the legacy bytes is ours."""
-    rel = legacy_command_skill_rel_path("review")
-    today = command_installer._render_command_skill(project, "review", "codex", command_installer._get_version())
+    rel = legacy_command_skill_rel_path("consolidate")
+    today = command_installer._render_command_skill(project, "consolidate", "codex", command_installer._get_version())
     (project / rel).parent.mkdir(parents=True)
-    (project / rel).write_bytes(command_installer.legacy_rendering(today, "review"))
+    (project / rel).write_bytes(command_installer.legacy_rendering(today, "consolidate"))
 
     result = CommandSkillHyphenNamesMigration().apply(project)
 
@@ -272,7 +278,7 @@ def test_leftover_dotted_folder_with_other_files_is_named(project: Path) -> None
 
 
 def test_user_folder_at_a_canonical_path_is_a_collision_and_the_rest_installs(project: Path) -> None:
-    rel = command_skill_rel_path("plan")
+    rel = command_skill_rel_path("status")
     (project / rel).parent.mkdir(parents=True)
     (project / rel).write_bytes(b"my own plan skill\n")
 
@@ -294,12 +300,13 @@ def test_missing_manifest_retires_exact_renders_and_keeps_the_rest(project: Path
     result = CommandSkillHyphenNamesMigration().apply(project)
 
     assert result.success
-    for command in ("specify", "status"):
-        assert not (project / legacy_command_skill_rel_path(command)).parent.exists()
+    assert not (project / legacy_command_skill_rel_path("status")).parent.exists()
     assert (project / edited).read_bytes() == _EDITED
-    assert result.warnings == [unrecorded_legacy_warning(edited)]
-    assert "spec-kitty doctor skills" in result.warnings[0]
-    assert result.preserved_paths == [edited]
+    # ``specify`` is no longer rendered, so nothing proves its unrecorded copy ours: kept.
+    kept = sorted([edited, legacy_command_skill_rel_path("specify")])
+    assert sorted(result.warnings) == sorted(unrecorded_legacy_warning(rel) for rel in kept)
+    assert all("spec-kitty doctor skills" in warning for warning in result.warnings)
+    assert sorted(result.preserved_paths) == kept
     assert _manifest_paths(project) == _canonical_rels()
 
 
@@ -451,13 +458,13 @@ def test_lane_worktree_copy_is_migrated(project: Path) -> None:
 
     assert result.success
     assert not (lane / legacy_command_skill_rel_path("plan")).exists()
-    assert (lane / command_skill_rel_path("plan")).is_file()
+    assert (lane / command_skill_rel_path("status")).is_file()
     assert (project / legacy_command_skill_rel_path("plan")).is_file()  # the main checkout is its own run
 
 
 def test_installer_refusal_is_success_with_a_warning_naming_doctor(project: Path) -> None:
     """Review cycle 1, item 3: a refusal (a directory at SKILL.md) warns; the surface repair retries."""
-    (project / command_skill_rel_path("plan")).mkdir(parents=True)
+    (project / command_skill_rel_path("status")).mkdir(parents=True)
     before = _tree(project)
 
     result = CommandSkillHyphenNamesMigration().apply(project)
@@ -524,15 +531,17 @@ def test_second_clone_pulling_a_migrated_manifest_ends_without_duplicates(tmp_pa
     result = CommandSkillHyphenNamesMigration().apply(clone_b)
 
     assert result.success
-    for command in ("specify", "status"):
-        assert not (clone_b / legacy_command_skill_rel_path(command)).parent.exists()
-        assert f"Removed legacy dotted command skill {legacy_command_skill_rel_path(command)}" in result.changes_made
+    status = legacy_command_skill_rel_path("status")
+    assert not (clone_b / status).parent.exists()
+    assert f"Removed legacy dotted command skill {status}" in result.changes_made
     assert (clone_b / edited).read_bytes() == _EDITED
-    assert result.warnings == [unrecorded_legacy_warning(edited)]
-    assert result.preserved_paths == [edited]
+    # ``specify`` is no longer rendered and B's copy is unrecorded: nothing proves it ours, so it stays.
+    kept = sorted([edited, legacy_command_skill_rel_path("specify")])
+    assert sorted(result.warnings) == sorted(unrecorded_legacy_warning(rel) for rel in kept)
+    assert sorted(result.preserved_paths) == kept
     assert _manifest_paths(clone_b) == _canonical_rels()
     dotted = {p.name for p in (clone_b / ".agents/skills").iterdir() if p.name.startswith("spec-kitty.")}
-    assert dotted == {"spec-kitty.plan"}
+    assert dotted == {"spec-kitty.plan", "spec-kitty.specify"}  # neither has a hyphen duplicate
 
 
 # ---------------------------------------------------------------------------
@@ -631,7 +640,7 @@ def test_upgrade_migrates_a_prior_release_clone(tmp_path: Path, monkeypatch: pyt
     leftovers_committed = commit_init_leftovers(root, "init")
     assert not leftovers_committed, "`spec-kitty init` left files uncommitted; since #7612 it makes the root commit itself"
     # Downgrade this clone to the prior release's command-skill layout.
-    for command in CANONICAL_COMMANDS:
+    for command in RENDERED_COMMANDS:
         shutil.rmtree(root / command_skill_rel_path(command).rsplit("/", 1)[0])
     _seed_prior_release(root)
     (root / legacy_command_skill_rel_path("plan")).write_bytes(_EDITED)

@@ -10,8 +10,7 @@ description: >-
   Does NOT handle: per-WP review during implementation (use
   spec-kitty-runtime-review), implement-review loop orchestration
   (use spec-kitty-implement-review), setup or repair (use
-  spec-kitty-setup-doctor), or glossary maintenance
-  (use spk-charter-glossary).
+  spec-kitty-setup-doctor), or glossary maintenance.
 ---
 
 # spec-kitty-mission-review
@@ -42,8 +41,8 @@ This is not the pre-merge acceptance gate. Run `spec-kitty accept --mission
 After this mission review, remind the operator to follow the canonical post-merge sequence
 while the work is still fresh: **author or verify the retrospective** (`retrospect create`
 if the record is absent, or verify the existing `.kittify/missions/<mission_id>/retrospective.yaml`);
-**surface findings** (`spec-kitty retrospect summary` for cross-mission aggregation;
-`spec-kitty agent retrospect synthesize --mission <slug>` to inspect proposals, dry-run by default).
+**surface findings** (`spec-kitty retrospect summary` for cross-mission aggregation; the
+record's proposals go to the operator or the project's governance provider).
 
 ---
 
@@ -835,7 +834,7 @@ follow-up mission.]
 ## Retrospective Reminder
 
 The canonical post-merge sequence is: **mission review → author or verify retrospective
-(`retrospect create`) → surface findings (`summary` aggregates; `synthesize` reviews proposals)**.
+(`retrospect create`) → surface findings (`summary` aggregates; proposals go to the operator)**.
 
 Under default 3.2.0 policy, the `retrospective.yaml` record is authored automatically during
 merge. Verify it exists:
@@ -853,8 +852,8 @@ spec-kitty retrospect create --mission <slug>
 Then surface findings:
 
 - `spec-kitty retrospect summary` — cross-mission aggregation (read-only; does NOT author)
-- `spec-kitty agent retrospect synthesize --mission <slug>` — inspect proposals (dry-run by default)
-- `spec-kitty agent retrospect synthesize --mission <slug> --apply` — apply proposals (mutates)
+- The record's proposals go to the operator or the project's governance provider; Spec Kitty
+  does not apply them.
 
 If the record is absent and `retrospect create` fails, escalate — the terminus facilitator
 either did not run or was skipped without a recorded reason. Check `status.events.jsonl` for
@@ -912,7 +911,6 @@ either did not run or was skipped without a recorded reason. Check `status.event
 10. **Always include the retrospective reminder.** The report must end with a
     `## Retrospective Reminder` section that tells the operator the
     `retrospective.yaml` was authored at the runtime terminus, and that
-    `spec-kitty retrospect summary` plus
-    `spec-kitty agent retrospect synthesize --mission <slug>` review the
-    captured record and apply staged proposals (dry-run by default). If the
+    `spec-kitty retrospect summary` reviews the captured record, and that its
+    proposals go to the operator or the project's governance provider. If the
     record is missing, escalate rather than proceed.

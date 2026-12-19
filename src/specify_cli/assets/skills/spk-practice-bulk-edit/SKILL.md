@@ -44,4 +44,4 @@ classification workflow before any code changes.
   multi-path moves, and how to clear gate blocks.
 - `docs/api/bulk-edit-gate.md` -- The `occurrence_map.yaml` schema and action
   vocabulary.
-- `spk-charter-glossary` -- The canonical terms a migration moves to.
+- The project's glossary -- The canonical terms a migration moves to.

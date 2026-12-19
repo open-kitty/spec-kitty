@@ -9,18 +9,20 @@ Fixture bytes: the "prior-release" workflow file is rendered by today's
 ``render_command_template`` for ``antigravity`` with an explicit old version. That is the
 renderer the pre-#6470 project writer called with this agent key (``.agent/workflows`` +
 ``md`` + ``$ARGUMENTS``); the shape that matters for the proof (the exact marker line within
-the first 20 lines) has not changed since the marker was introduced.
+the first 20 lines) has not changed since the marker was introduced. The prompt template it
+renders is a small stand-in written here: Core no longer carries the shipped mission-step
+templates (core-consumes-only WP03), and the migration's proof never reads the body.
 """
 
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
 
 from specify_cli.core.agent_config import AgentConfigError
-from specify_cli.runtime.agent_commands import _get_command_templates_dir
 from specify_cli.skills import command_installer
 from specify_cli.skills.command_installer import CANONICAL_COMMANDS, InstallerError
 from specify_cli.skills.command_skill_names import command_skill_rel_path
@@ -45,16 +47,28 @@ _OLD_VERSION = "3.0.3"
 _MARKER = f"<!-- spec-kitty-command-version: {_OLD_VERSION} -->"
 
 
-def _rendered(command: str = "plan") -> bytes:
-    template = _get_command_templates_dir() / command / "prompt.md"
-    text = render_command_template(
-        template_path=template,
-        script_type="sh",
-        agent_key="antigravity",
-        arg_format="$ARGUMENTS",
-        extension="md",
-        version=_OLD_VERSION,
-    )
+_STAND_IN_TEMPLATE = """---
+description: Create an implementation plan
+---
+
+# Plan
+
+$ARGUMENTS
+"""
+
+
+def _rendered() -> bytes:
+    with tempfile.TemporaryDirectory() as scratch:
+        template = Path(scratch) / "prompt.md"
+        template.write_text(_STAND_IN_TEMPLATE, encoding="utf-8")
+        text = render_command_template(
+            template_path=template,
+            script_type="sh",
+            agent_key="antigravity",
+            arg_format="$ARGUMENTS",
+            extension="md",
+            version=_OLD_VERSION,
+        )
     return text.encode("utf-8")
 
 
@@ -443,9 +457,10 @@ def test_configured_antigravity_gets_the_command_skills(project: Path) -> None:
     result = RetireAntigravityWorkflowsMigration().apply(project)
 
     assert result.success, result.errors
-    for command in CANONICAL_COMMANDS:
+    # The installer renders the commands Core still owns (core-consumes-only WP03).
+    for command in command_installer.RENDERED_COMMANDS:
         assert (project / command_skill_rel_path(command)).is_file()
-    assert f"Installed command skill {command_skill_rel_path('plan')}" in result.changes_made
+        assert f"Installed command skill {command_skill_rel_path(command)}" in result.changes_made
     assert not (project / WORKFLOWS_REL / "spec-kitty.plan.md").exists()
 
 

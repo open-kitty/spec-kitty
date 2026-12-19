@@ -340,6 +340,6 @@ Consult that file when:
   produces the prerequisites it checks.
 - `spec-kitty-runtime-review` — the review workflow that invokes the diff
   compliance check this skill's artifact governs.
-- `spk-charter-glossary` — closely related for terminology normalization;
+- The project's glossary — closely related for terminology normalization;
   the glossary tells you what the canonical terms are, this skill governs how
   you migrate *to* them.

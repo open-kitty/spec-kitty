@@ -440,7 +440,7 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
     )
     body = prepend_agent_upgrade_check(body)
     frontmatter = render_frontmatter(command_skill_fields(command_skill_name(command), description)) + "\n"
-    skill_md = frontmatter + (body if body.startswith("\n") else "\n" + body)
+    skill_md: str = frontmatter + (body if body.startswith("\n") else "\n" + body)
     return skill_md.encode("utf-8")
 
 

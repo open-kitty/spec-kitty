@@ -61,7 +61,6 @@ _DOCTOR_REPORT_SUBCOMMANDS: frozenset[str] = frozenset(
     {
         "bytecode",
         "channel",
-        "charter-packs",
         "command-files",
         "contracts",
         "coordination",
@@ -71,7 +70,6 @@ _DOCTOR_REPORT_SUBCOMMANDS: frozenset[str] = frozenset(
         "event-logs",
         "identity",
         "invocation-pairing",
-        "mission-type",
         "ops",
         "provenance",
         "review-cycle-reconcile",

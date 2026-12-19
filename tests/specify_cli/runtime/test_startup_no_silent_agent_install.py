@@ -122,7 +122,7 @@ def test_startup_refreshes_only_installed_configured_agents(home: Path, sources:
     agent_commands.ensure_global_agent_commands(agent_keys=["claude"])
     claude_skill = get_primary_global_skill_root("claude") / _SKILL / "SKILL.md"  # type: ignore[operator]
     qwen_skill = get_primary_global_skill_root("qwen") / _SKILL / "SKILL.md"  # type: ignore[operator]
-    command = agent_commands.get_global_command_dir("claude") / "spec-kitty.specify.md"
+    command = agent_commands.get_global_command_dir("claude") / "spec-kitty.status.md"
     claude_skill.unlink()
     qwen_skill.unlink()
     command.unlink()

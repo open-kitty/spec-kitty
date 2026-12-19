@@ -69,7 +69,9 @@ _apply_short_help_options(app)
 # ``env-file`` (WP06) on top of main's ``mission-type`` (mission-type-guard-registry
 # WP02), ``bytecode`` (#4130), and ``decisions`` (#4757, ``ed6d34e75``), and
 # ``run-index`` (PR #5487, ``ac4e8b84a8``), and ``event-logs`` (#6610): 25 total, then 24 after
-# ``shim-registry`` was retired (operator decision 2026-12-11).
+# ``shim-registry`` was retired (operator decision 2026-12-11), then 22 after
+# ``mission-type`` (core-consumes-only WP01) and ``charter-packs`` (WP03) left with
+# the deleted governance package.
 
 FROZEN_SUBCOMMANDS: frozenset[str] = frozenset(
     {
@@ -80,13 +82,11 @@ FROZEN_SUBCOMMANDS: frozenset[str] = frozenset(
         "workspaces",
         "identity",
         "topology",
-        "mission-type",
         "sparse-checkout",
         "contracts",
         "invocation-pairing",
         "ops",
         "mission-state",
-        "charter-packs",
         "coordination",
         "cutover",
         "review-cycle-reconcile",
@@ -115,7 +115,6 @@ EXPECTED_OPTIONS: dict[str, dict[str, str]] = {
     "workspaces": {"--fix": "flag", "--prune": "flag", "--remote": "value", "--json": "flag"},
     "identity": {"--json": "flag", "--mission": "value", "--fail-on": "value"},
     "topology": {"--json": "flag", "--mission": "value"},
-    "mission-type": {"--json": "flag", "--mission": "value", "--fail-on": "value"},
     "sparse-checkout": {"--fix": "flag"},
     "contracts": {"--json": "flag"},
     "invocation-pairing": {"--json": "flag"},
@@ -131,7 +130,6 @@ EXPECTED_OPTIONS: dict[str, dict[str, str]] = {
         "--manifest-path": "value",
         "--allow-dirty": "flag",
     },
-    "charter-packs": {"--json": "flag"},
     "coordination": {
         "--fix": "flag",
         "--json": "flag",
@@ -285,30 +283,6 @@ EXPECTED_HELP: dict[str, list[str]] = {
         "--mission <str> Scope report to a single mission slug",
         "--help -h Show this message and exit.",
     ],
-    "mission-type": [
-        "Usage: doctor mission-type [OPTIONS]",
-        "Report mission-type resolution health across kitty-specs/.",
-        "Classifies every mission into one of six states (FR-008):",
-        "\\b",
-        "- resolved: mission_type present, activated, and loadable",
-        "- activated-unresolvable: activated but has no loadable profile on disk",
-        "- unknown: mission_type present but not activated/registered anywhere",
-        "- typeless: no mission_type key (or a blank/null/non-string value)",
-        "- legacy-key-only: only the retired `mission` key is present",
-        "- error: meta.json unreadable or malformed",
-        "Examples:",
-        "spec-kitty doctor mission-type",
-        "spec-kitty doctor mission-type --json",
-        "spec-kitty doctor mission-type --mission 083-foo",
-        "spec-kitty doctor mission-type --fail-on unknown,activated-unresolvable",
-        "Options",
-        "--json Emit structured JSON output (suitable for CI)",
-        "--mission <str> Scope report to a single mission slug",
-        "--fail-on <str> Exit non-zero if any mission is in the given state(s). "
-        "Comma-separated list of: resolved, activated-unresolvable, unknown, "
-        "typeless, legacy-key-only, error.",
-        "--help -h Show this message and exit.",
-    ],
     "sparse-checkout": [
         "Usage: doctor sparse-checkout [OPTIONS]",
         "Detect and optionally remediate legacy sparse-checkout state.",
@@ -384,36 +358,6 @@ EXPECTED_HELP: dict[str, list[str]] = {
         "--include-fixtures Audit the bundled mission-state survey fixtures",
         "--manifest-path <path> Path for --fix migration manifest",
         "--allow-dirty Allow --fix when relevant git paths are already dirty",
-        "--help -h Show this message and exit.",
-    ],
-    "charter-packs": [
-        "Usage: doctor charter-packs [OPTIONS]",
-        "Check org charter pack snapshot status and list installed pack artifacts.",
-        "Exit code reflects health (WP01, operator directive: loud over hidden): the",
-        "command exits **1 when the report is unhealthy** and 0 only when healthy",
-        "(``report.healthy`` drives the code on every output path). A clear RC=1 with",
-        "a surfaced error is preferred over an RC=0 that hides a defect. It",
-        "enumerates each configured org pack (from ``.kittify/config.yaml``), prints",
-        "its on-disk version (``git describe`` for git-managed packs, otherwise the",
-        "``pack-manifest.yaml`` ``pack_version``), per-artifact YAML counts, and",
-        "``org-charter.yaml`` policy status when present.",
-        "Override governance (FR-010 / FR-012): when org packs are configured, any",
-        "``org:``-provenance override of a built-in DRG node that is NOT sanctioned",
-        "by ``.kittify/charter-packs/replaceable-builtins.yaml`` or by the overriding",
-        "pack's own pack-root ``replaceable-builtins.yaml`` is reported as an",
-        "``unsanctioned_overrides`` finding and flips the report unhealthy (RC=1).",
-        "A pack sanction applies only to overrides that same pack contributes, and",
-        "the consumer file can withdraw it with ``revoked_pack_sanctions``. Sanctioned",
-        "overrides and their source are listed as ``sanctioned_overrides``.",
-        "Project-tier (``.kittify/charter-packs/``) overrides of built-ins are",
-        "intentionally **ungoverned** — the project layer is the trusted operator tier",
-        "and is not gated by the consumer-facing allowlist; only org-tier overrides",
-        "are adjudicated.",
-        "Examples:",
-        "spec-kitty doctor charter-packs",
-        "spec-kitty doctor charter-packs --json",
-        "Options",
-        "--json Machine-readable JSON output",
         "--help -h Show this message and exit.",
     ],
     "coordination": [

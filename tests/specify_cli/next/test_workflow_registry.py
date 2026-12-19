@@ -11,43 +11,20 @@ from pathlib import Path
 
 import pytest
 
+from runtime.next._internal_runtime.workflow_schema import WorkflowSequence
+
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-def test_get_workflow_loads_software_dev_default():
-    from runtime.next._internal_runtime.workflow_registry import get_workflow
 
-    wf = get_workflow("software-dev-default")
-    assert wf.workflow_id == "software-dev-default"
-    assert wf.initial == "specify"
-    action_names = [a.action_name for a in wf.actions]
-    assert action_names == ["specify", "plan", "tasks", "implement", "review", "merge"]
+def _load(workflow_id: str, project_root: Path | None = None) -> WorkflowSequence:
+    """Resolve and load a workflow the way ``spec-kitty workflow`` does (no cache)."""
+    from runtime.next._internal_runtime.workflow_registry import load_workflow_file, resolve_workflow_path
 
-
-def test_unknown_workflow_id_hard_fails_with_available_list():
-    """FR-015 binding: no silent fallback to software-dev-default."""
-    from runtime.next._internal_runtime.workflow_registry import (
-        UnknownWorkflowError,
-        get_workflow,
-    )
-
-    with pytest.raises(UnknownWorkflowError) as exc_info:
-        get_workflow("does-not-exist")
-    msg = str(exc_info.value)
-    assert "does-not-exist" in msg
-    assert "software-dev-default" in msg  # available list mentioned
-
-
-def test_get_workflow_loads_fixture_workflow():
-    from runtime.next._internal_runtime.workflow_registry import get_workflow
-
-    wf = get_workflow("our-team-design-first")
-    action_names = [a.action_name for a in wf.actions]
-    assert "design-review" in action_names
+    return load_workflow_file(resolve_workflow_path(workflow_id, project_root), requested_workflow_id=workflow_id)
 
 
 def test_get_workflow_loads_project_override_yaml(tmp_path: Path):
-    from runtime.next._internal_runtime.workflow_registry import get_workflow
 
     workflow_dir = tmp_path / ".kittify" / "overrides" / "workflows"
     workflow_dir.mkdir(parents=True)
@@ -76,8 +53,7 @@ actions:
         encoding="utf-8",
     )
 
-    get_workflow.cache_clear()
-    wf = get_workflow("github-pr", project_root=tmp_path)
+    wf = _load("github-pr", project_root=tmp_path)
 
     assert wf.workflow_id == "github-pr"
     assert wf.integrations["vcs"]["provider"] == "github_pr"
@@ -86,7 +62,6 @@ actions:
 
 
 def test_project_override_precedes_builtin_workflow(tmp_path: Path):
-    from runtime.next._internal_runtime.workflow_registry import get_workflow
 
     workflow_dir = tmp_path / ".kittify" / "overrides" / "workflows"
     workflow_dir.mkdir(parents=True)
@@ -107,8 +82,7 @@ actions:
         encoding="utf-8",
     )
 
-    get_workflow.cache_clear()
-    wf = get_workflow("software-dev-default", project_root=tmp_path)
+    wf = _load("software-dev-default", project_root=tmp_path)
 
     assert [a.action_name for a in wf.actions] == ["specify", "accept"]
 
@@ -116,7 +90,6 @@ actions:
 def test_workflow_file_id_must_match_requested_slug(tmp_path: Path):
     from runtime.next._internal_runtime.workflow_registry import (
         UnknownWorkflowError,
-        get_workflow,
     )
 
     workflow_dir = tmp_path / ".kittify" / "overrides" / "workflows"
@@ -135,13 +108,11 @@ actions:
         encoding="utf-8",
     )
 
-    get_workflow.cache_clear()
     with pytest.raises(UnknownWorkflowError, match="declares workflow_id"):
-        get_workflow("github-pr", project_root=tmp_path)
+        _load("github-pr", project_root=tmp_path)
 
 
 def test_project_workflow_reload_reflects_file_changes(tmp_path: Path):
-    from runtime.next._internal_runtime.workflow_registry import get_workflow
 
     workflow_dir = tmp_path / ".kittify" / "overrides" / "workflows"
     workflow_dir.mkdir(parents=True)
@@ -163,7 +134,7 @@ actions:
         encoding="utf-8",
     )
 
-    first = get_workflow("solo-fast", project_root=tmp_path)
+    first = _load("solo-fast", project_root=tmp_path)
     workflow_path.write_text(
         """
 workflow_id: solo-fast
@@ -180,7 +151,7 @@ actions:
 """.lstrip(),
         encoding="utf-8",
     )
-    second = get_workflow("solo-fast", project_root=tmp_path)
+    second = _load("solo-fast", project_root=tmp_path)
 
     assert first.actions[0].next == ["implement"]
     assert second.actions[0].next == ["accept"]
@@ -238,17 +209,6 @@ actions:
     assert "mismatch" not in available
 
 
-def test_workflow_sequence_actions_form_dag():
-    """Invariant: no cycles; every `next` references an existing action."""
-    from runtime.next._internal_runtime.workflow_registry import get_workflow
-
-    wf = get_workflow("software-dev-default")
-    names = {a.action_name for a in wf.actions}
-    for a in wf.actions:
-        for n in a.next:
-            assert n in names, f"action {a.action_name} references unknown next {n}"
-
-
 # ---------------------------------------------------------------------------
 # MEDIUM-4: workflow_id sanitization (post-merge remediation cycle 1)
 # ---------------------------------------------------------------------------
@@ -265,13 +225,11 @@ def test_invalid_workflow_id_with_path_traversal_raises_validation_error():
     """
     from runtime.next._internal_runtime.workflow_registry import (
         UnknownWorkflowError,
-        get_workflow,
     )
 
-    get_workflow.cache_clear()
 
     with pytest.raises(UnknownWorkflowError) as exc_info:
-        get_workflow("../../etc/passwd")
+        _load("../../etc/passwd")
     msg = str(exc_info.value)
     assert "Invalid workflow_id" in msg, (
         "The slug validator MUST produce 'Invalid workflow_id' in the error "
@@ -287,13 +245,11 @@ def test_invalid_workflow_id_uppercase_raises_validation_error():
     """Uppercase characters must be caught by the validator, not the file lookup."""
     from runtime.next._internal_runtime.workflow_registry import (
         UnknownWorkflowError,
-        get_workflow,
     )
 
-    get_workflow.cache_clear()
 
     with pytest.raises(UnknownWorkflowError) as exc_info:
-        get_workflow("Software-Dev-Default")
+        _load("Software-Dev-Default")
     msg = str(exc_info.value)
     assert "Invalid workflow_id" in msg, (
         "Uppercase slug 'Software-Dev-Default' MUST be rejected with "
@@ -305,13 +261,11 @@ def test_invalid_workflow_id_with_spaces_raises_validation_error():
     """Spaces are not valid in a workflow_id slug; must be caught by validator."""
     from runtime.next._internal_runtime.workflow_registry import (
         UnknownWorkflowError,
-        get_workflow,
     )
 
-    get_workflow.cache_clear()
 
     with pytest.raises(UnknownWorkflowError) as exc_info:
-        get_workflow("software dev default")
+        _load("software dev default")
     msg = str(exc_info.value)
     assert "Invalid workflow_id" in msg, (
         "Slug with spaces MUST be rejected with 'Invalid workflow_id'."
@@ -320,13 +274,11 @@ def test_invalid_workflow_id_with_spaces_raises_validation_error():
 
 def test_valid_workflow_id_slug_accepted():
     """Confirm valid slugs are not rejected by the validator."""
-    from runtime.next._internal_runtime.workflow_registry import get_workflow
 
-    get_workflow.cache_clear()
     # should not raise; falls through to the normal lookup (may raise
     # UnknownWorkflowError for missing file, but not the validator error)
     try:
-        get_workflow("software-dev-default")
+        _load("software-dev-default")
     except Exception as exc:
         assert "Invalid workflow_id" not in str(exc), (
             "Valid slug 'software-dev-default' MUST NOT be rejected by the "

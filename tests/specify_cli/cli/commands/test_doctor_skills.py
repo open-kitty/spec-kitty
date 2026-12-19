@@ -339,14 +339,15 @@ def test_doctor_skills_json_error_schema_stable(tmp_path: Path, monkeypatch: pyt
 
     assert result.exit_code == 0
     # FROZEN ENVELOPE — exact byte-identical match (do not loosen).
-    # ``canonical_commands`` is the one derived value: the literal census of
-    # that set lives in tests/specify_cli/skills/test_command_installer.py, and
-    # a second literal here went stale when a command was removed.
+    # ``canonical_commands`` is the one derived value: the count of command
+    # skills Core renders (``RENDERED_COMMANDS``; the 14-name census lives in
+    # tests/specify_cli/skills/test_command_installer.py). The ``pack_skills`` key
+    # left with pack skills (core-consumes-only WP03, a stated loss).
     assert _payload(result.output) == {
         "configured_agents": [],
         "manifest_agents": [],
         "entries": 0,
-        "canonical_commands": len(command_installer.CANONICAL_COMMANDS),
+        "canonical_commands": len(command_installer.RENDERED_COMMANDS),
         "drift": [],
         "gaps": [],
         "orphans": [],

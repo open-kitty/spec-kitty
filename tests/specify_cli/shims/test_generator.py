@@ -292,7 +292,7 @@ class TestGenerateAllShims:
 
         claude_file = tmp_path / ".claude" / "commands" / "spec-kitty.implement.md"
         codex_file = (
-            tmp_path / ".agents" / "skills" / "spec-kitty-implement" / "SKILL.md"
+            tmp_path / ".agents" / "skills" / "spec-kitty-status" / "SKILL.md"
         )
 
         assert "$ARGUMENTS" in claude_file.read_text()

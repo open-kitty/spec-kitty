@@ -8368,6 +8368,238 @@
       "subject": "spec-kitty regen",
       "reason": "Operator round 8, 2026-12-19: regen is removed; it regenerated fixtures from built-in pack templates Core no longer has.",
       "work_package": "WP03"
+    },
+    {
+      "file": "tests/next/test_workflow_sequence_runtime.py",
+      "kind": "retired",
+      "subject": "workflow_id-selected step sequence (dead resolver)",
+      "reason": "The planner's workflow resolver had no product caller after WP02 (only these tests imported it) and was removed with the shipped-workflow registry (squad remediation; Operator rounds 5 and 8); a Mission's step sequence comes from its recorded definition.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_shim_reexports.py",
+      "test": "test_contracted_symbol_resolves_from_doctor[_collect_profile_health]",
+      "kind": "retired",
+      "subject": "doctor charter-pack and profile-health re-exports",
+      "reason": "doctor charter-packs and its profile-health and org-layer helpers left Core with the governance package (WP03 T013); there is no symbol left to re-export.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_shim_reexports.py",
+      "test": "test_contracted_symbol_resolves_from_doctor[_collect_org_layer_data]",
+      "kind": "retired",
+      "subject": "doctor charter-pack and profile-health re-exports",
+      "reason": "doctor charter-packs and its profile-health and org-layer helpers left Core with the governance package (WP03 T013); there is no symbol left to re-export.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_shim_reexports.py",
+      "test": "test_contracted_symbol_resolves_from_doctor[_build_pack_entries]",
+      "kind": "retired",
+      "subject": "doctor charter-pack and profile-health re-exports",
+      "reason": "doctor charter-packs and its profile-health and org-layer helpers left Core with the governance package (WP03 T013); there is no symbol left to re-export.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_shim_reexports.py",
+      "test": "test_contracted_symbol_resolves_from_doctor[_count_pack_artifacts]",
+      "kind": "retired",
+      "subject": "doctor charter-pack and profile-health re-exports",
+      "reason": "doctor charter-packs and its profile-health and org-layer helpers left Core with the governance package (WP03 T013); there is no symbol left to re-export.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_shim_reexports.py",
+      "test": "test_contracted_symbol_resolves_from_doctor[_resolve_pack_version]",
+      "kind": "retired",
+      "subject": "doctor charter-pack and profile-health re-exports",
+      "reason": "doctor charter-packs and its profile-health and org-layer helpers left Core with the governance package (WP03 T013); there is no symbol left to re-export.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_doctor_shim_reexports.py",
+      "test": "test_contracted_symbol_resolves_from_doctor[_render_org_layer_section]",
+      "kind": "retired",
+      "subject": "doctor charter-pack and profile-health re-exports",
+      "reason": "doctor charter-packs and its profile-health and org-layer helpers left Core with the governance package (WP03 T013); there is no symbol left to re-export.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_skill_pack.py",
+      "test": "test_profile_load_skill_owns_and_installs_detailed_mechanics",
+      "kind": "retired",
+      "subject": "spk-charter-profile-load skill",
+      "reason": "The skill was not moved into Core's assets (WP01) and is a retired name; agent profile loading has no Core surface (FR-018).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/next/test_workflow_registry.py",
+      "test": "test_get_workflow_loads_software_dev_default",
+      "kind": "retired",
+      "subject": "shipped workflow registry",
+      "reason": "Core ships no workflows: the shipped search roots of the workflow registry had no caller after WP02 and were removed (squad remediation; Operator round 8 keeps spec-kitty workflow for project overrides, which these repaired tests still cover).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/next/test_workflow_registry.py",
+      "test": "test_unknown_workflow_id_hard_fails_with_available_list",
+      "kind": "retired",
+      "subject": "shipped workflow registry",
+      "reason": "Core ships no workflows: the shipped search roots of the workflow registry had no caller after WP02 and were removed (squad remediation; Operator round 8 keeps spec-kitty workflow for project overrides, which these repaired tests still cover).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/next/test_workflow_registry.py",
+      "test": "test_get_workflow_loads_fixture_workflow",
+      "kind": "retired",
+      "subject": "shipped workflow registry",
+      "reason": "Core ships no workflows: the shipped search roots of the workflow registry had no caller after WP02 and were removed (squad remediation; Operator round 8 keeps spec-kitty workflow for project overrides, which these repaired tests still cover).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/next/test_workflow_registry.py",
+      "test": "test_workflow_sequence_actions_form_dag",
+      "kind": "retired",
+      "subject": "shipped workflow registry",
+      "reason": "Core ships no workflows: the shipped search roots of the workflow registry had no caller after WP02 and were removed (squad remediation; Operator round 8 keeps spec-kitty workflow for project overrides, which these repaired tests still cover).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/status/test_resolved_binding_linkage.py",
+      "test": "test_resolve_dispatch_binding_rejects_unresolved_profile_and_model",
+      "kind": "retired",
+      "subject": "local profile resolution of a claim's --profile",
+      "reason": "No profile is resolved locally without a governance provider (R-7, FR-018): the profile registry is deleted, so a supplied --profile can no longer be refused as unknown; the model refusal is kept, renamed test_resolve_dispatch_binding_rejects_an_unprovable_model.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/status/test_resolved_binding_linkage.py",
+      "test": "TestResolveDispatchBindingLocalProfile::test_unresolved_profile_error_names_the_frontmatter_fallback",
+      "kind": "retired",
+      "subject": "local profile resolution of a claim's --profile",
+      "reason": "No profile is resolved locally without a governance provider (R-7, FR-018): the profile registry is deleted, so a supplied --profile can no longer be refused as unknown; the model refusal is kept, renamed test_resolve_dispatch_binding_rejects_an_unprovable_model.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/status/test_resolved_binding_linkage.py",
+      "test": "TestResolveDispatchBindingLocalProfile::test_project_local_charter_profile_resolves",
+      "kind": "retired",
+      "subject": "local profile resolution of a claim's --profile",
+      "reason": "No profile is resolved locally without a governance provider (R-7, FR-018): a project-local charter profile id has no version to resolve.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/test_terminal_control_sanitization.py",
+      "test": "test_glossary_validation_errors_are_sanitized",
+      "kind": "retired",
+      "subject": "glossary command output sanitization",
+      "reason": "The spec-kitty glossary group left Core (Operator round 7, removed_commands_post_t001.json).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/ci/test_reducer_lock_census.py",
+      "test": "test_census_is_non_vacuous (glossary path and module dropped from the floor)",
+      "kind": "retired",
+      "subject": "glossary reducer-lock owner",
+      "reason": "src/glossary left Core (Operator round 7); the census floor keeps the remaining boundary files and modules.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_charter_packs.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs",
+      "reason": "tests the doctor charter-packs report, which left Core with the deleted governance package (pinned removed command)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_charter_packs_collisions.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs",
+      "reason": "tests the doctor charter-packs report, which left Core with the deleted governance package (pinned removed command)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_retired_layouts.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs",
+      "reason": "tests the doctor charter-packs report, which left Core with the deleted governance package (pinned removed command)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter_authoring.py",
+      "kind": "retired",
+      "subject": "charter authoring (new, validate, org)",
+      "reason": "tests charter new/validate/org, pinned removed commands; pack authoring belongs to Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_cli_boundary_json_seam.py",
+      "test": "test_doctors_delegate_root_failure_to_one_guard[mission-type]",
+      "kind": "retired",
+      "subject": "doctor subcommand rows",
+      "reason": "doctor mission-type and charter-packs left Core with the deleted governance package (pinned removed commands); their parameter rows were dropped",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_cli_boundary_json_seam.py",
+      "test": "test_doctors_delegate_root_failure_to_one_guard[charter-packs]",
+      "kind": "retired",
+      "subject": "doctor subcommand rows",
+      "reason": "doctor mission-type and charter-packs left Core with the deleted governance package (pinned removed commands); their parameter rows were dropped",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_json_not_in_project.py",
+      "test": "test_json_not_in_project_emits_json_on_stdout[mission-type], test_json_not_in_project_on_locate_raise[mission-type]",
+      "kind": "retired",
+      "subject": "doctor subcommand rows",
+      "reason": "doctor mission-type and charter-packs left Core with the deleted governance package (pinned removed commands); their parameter rows were dropped",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_json_not_in_project.py",
+      "test": "test_json_not_in_project_emits_json_on_stdout[charter-packs], test_json_not_in_project_on_locate_raise[charter-packs]",
+      "kind": "retired",
+      "subject": "doctor subcommand rows",
+      "reason": "doctor mission-type and charter-packs left Core with the deleted governance package (pinned removed commands); their parameter rows were dropped",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_json_not_in_project.py",
+      "test": "test_non_json_not_in_project_still_prints_prose[mission-type]",
+      "kind": "retired",
+      "subject": "doctor subcommand rows",
+      "reason": "doctor mission-type and charter-packs left Core with the deleted governance package (pinned removed commands); their parameter rows were dropped",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_json_not_in_project.py",
+      "test": "test_non_json_not_in_project_still_prints_prose[charter-packs]",
+      "kind": "retired",
+      "subject": "doctor subcommand rows",
+      "reason": "doctor mission-type and charter-packs left Core with the deleted governance package (pinned removed commands); their parameter rows were dropped",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_charter_packs_selections.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs",
+      "reason": "tests the doctor charter-packs report, which left Core with the deleted governance package (pinned removed command)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter_resynthesize.py",
+      "kind": "retired",
+      "subject": "charter interview, status, resynthesize",
+      "reason": "tests charter interview/status/resynthesize, pinned removed commands; Core's charter group keeps only the provider-backed context command (FR-012)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_interview_org_prefill.py",
+      "kind": "retired",
+      "subject": "charter interview, status, resynthesize",
+      "reason": "tests charter interview/status/resynthesize, pinned removed commands; Core's charter group keeps only the provider-backed context command (FR-012)",
+      "work_package": "WP03"
     }
   ]
 }

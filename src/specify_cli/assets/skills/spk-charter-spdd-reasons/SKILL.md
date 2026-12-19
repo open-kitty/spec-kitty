@@ -38,8 +38,8 @@ next to the spec, plan, and tasks, stored at
   refining.
 - Do not silently enforce SPDD on a project that did not opt in through its
   charter; escalate to the charter workflow.
-- The charter wins over the canvas; escalate glossary conflicts to
-  `spk-charter-glossary`.
+- The charter wins over the canvas; escalate glossary conflicts to the owner
+  of the project's glossary.
 
 ## References
 

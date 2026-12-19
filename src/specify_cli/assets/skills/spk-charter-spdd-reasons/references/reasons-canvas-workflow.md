@@ -147,7 +147,7 @@ canvas claim that contradicts the charter as `canvas_update_needed`.
 
 When canvas authoring or review surfaces a term that is missing,
 ambiguous, or in conflict with the project glossary, do NOT redefine the
-term inline. Escalate to the glossary skill (`spk-charter-glossary`)
+term inline. Escalate it to the owner of the project's glossary
 so the canonical entry is updated once and propagated everywhere.
 
 ---

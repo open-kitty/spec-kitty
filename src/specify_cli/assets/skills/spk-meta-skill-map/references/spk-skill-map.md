@@ -43,7 +43,6 @@ detailed workflows or aliases while new public operating skills use `spk-*`.
 
 ## Charter
 
-- `spk-charter-glossary`: terminology.
 - `spk-charter-spdd-reasons`: REASONS Canvas.
 
 ## Practice

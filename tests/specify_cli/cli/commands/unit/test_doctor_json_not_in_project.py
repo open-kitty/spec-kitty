@@ -50,17 +50,15 @@ runner = CliRunner()
 #  extra CLI args needed to reach the resolve path — e.g. mission-state's
 #  mode flag)
 _NONE_PATH_COMMANDS: list[tuple[str, object, int, tuple[str, ...]]] = [
-    # The seven enumerated in the issue.
+    # The seven enumerated in the issue, less ``mission-type`` (removed with the governance package).
     ("state-roots", doctor_mod, 1, ()),
     ("workspaces", doctor_mod, 1, ()),
     ("identity", doctor_mod, 1, ()),
     ("topology", doctor_mod, 1, ()),
-    ("mission-type", doctor_mod, 1, ()),
     ("contracts", doctor_mod, 2, ()),
     # Same defect class in doctor.py — closed together.
     ("invocation-pairing", doctor_mod, 1, ()),
     ("ops", doctor_mod, 1, ()),
-    ("charter-packs", doctor_mod, 1, ()),
     ("cutover", doctor_mod, 1, ()),
     ("review-cycle-reconcile", doctor_mod, 1, ()),
     # Same defect class in sibling modules — each owns its own locate seam.
