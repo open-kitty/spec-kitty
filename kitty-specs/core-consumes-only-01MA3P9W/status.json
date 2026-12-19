@@ -118,7 +118,8 @@
         "Review cycle 2 rework at a97afa02: unknown-workflow negative case repaired (non-vacuity checked by a temporary fallback); unit/test_charter.py and test_doctor_charter_packs_integrity.py retired, plus two more doctor charter-packs files (override_diagnostics, charter_pack_hard_fail_surfacing) found red on both trees; round 10: spk-charter-spdd-reasons retired, runtime-review and README/start-here/show-me/bulk-edit text no longer names deleted modules (6 digests appended). Touched-area comparison vs 45b00bd3: 0 new reds in files that collected there; 14 reds + 1 collection error in files that only collect now (WP02 mission_type output shape 13, removed mission_type attribute 1, WP04 kernel.activation_ledger_store 1). make test-fast unchanged (25 failed, 161 errors, all red on WP02 head). Open: the byte-pinned show-me MERMAID/PLANTUML guides still name src/charter/offering paths (upstream Open Packs toolguides). Notes: wp03_history.md, wp03_evidence.md.",
         "Round 11: drop bundled diagram guides",
         "Round 11 (857ab9fc): bundled MERMAID/PLANTUML guide copies dropped from spk-practice-show-me; skill points to the Open Packs diagramming toolguides; parity test retired (removed_tests.json); declared_diffs + historical digests updated. skills/ + assets/: 642 passed, 6 failed + 3 errors all pre-existing at a97afa02",
-        "Coordinator follow-up: retired-skill test expectations, diagram README links"
+        "Coordinator follow-up: retired-skill test expectations, diagram README links",
+        "Follow-up committed: test_retired_charter_skills now checks the round 9/10 retired successor names (absent from registry and global root, in the retired set); diagram READMEs name the Open Packs toolguides. skills/ + assets/: 645 passed, 4 failed + 3 errors, all failing before at a97afa02"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
