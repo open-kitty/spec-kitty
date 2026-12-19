@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MA2NNJ7GGRY7ZMHVB6ZPBV49",
+  "completed_at": "2026-12-17T19:04:52.339873+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "/tmp/claude-0/s/385954855464/scratchpad/custodian-lab-way-of-working-proposal.md"
+}
