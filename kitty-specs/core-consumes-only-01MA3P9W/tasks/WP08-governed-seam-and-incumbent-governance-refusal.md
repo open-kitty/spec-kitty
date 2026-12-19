@@ -173,6 +173,8 @@ Sources: `analysis-report.md`, `research/post-spec-squad.md` §6–§7. These bi
 
 Restore both options on the record-only `dispatch`: governed, one provider consultation (the same seam as T043; NFR-002 one per operation) supplies the routing preview (`--dry-run`, which records nothing) or the short brief (`--brief`); ungoverned, each says "no provider established" with `CHARTER_PROVIDER_NOT_ESTABLISHED`; unavailable, the `CHARTER_*` code (refuse, on_unavailable ruling). Core holds no routing or briefing logic. Append both options to `added_commands.json` (`{path, option, wp}`; out-of-map edit of WP06's file, rationale: the tree rule needs the added options). Tests go in `tests/invocation/test_dispatch_provider_options.py`. Tests with the contract double: answers, absent, unavailable; `--dry-run` writes no Op record.
 
+- **Claim-binding profile (WP03 review):** a supplied `--profile` on a work-package claim is marked unverified on the Op record the claim links (`--invocation-id`, which already carries `profile_verified: false` per FR-015). Do not add a field to `ResolvedBinding`: it is folded by `spec_kitty_events.diary`, which drops unknown keys, and extending it needs an events release. Test: a claim with an unverified profile shows `profile_verified: false` on its Op record; a claim with no profile records none.
+
 ## Definition of Done
 
 - [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
