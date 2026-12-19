@@ -1,7 +1,7 @@
 ---
 title: 'ADR: distribution moves from PyPI to GitHub Releases and a Pages simple index'
 description: 'Spec Kitty is published as GitHub Releases and installed through a PEP 503 simple index derived from them and served on the docs Pages site; nothing new is published to PyPI.'
-status: Proposed
+status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-12-15'
@@ -10,7 +10,7 @@ updated: '2026-12-19T00:00:00Z'
 
 # Distribution moves from PyPI to GitHub Releases and a Pages simple index
 
-**Status:** Proposed. The operator accepts it by merging this change.
+**Status:** Accepted. Accepted by the operator on 2026-12-19.
 
 **Date:** 2026-12-15
 
