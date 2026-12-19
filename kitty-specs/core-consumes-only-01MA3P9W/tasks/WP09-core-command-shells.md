@@ -111,7 +111,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Interim command files (WP03 review):** verify what `upgrade` does to prompt-backed command files consumers already have (kept or pruned) once WP04 unblocks `upgrade`, and make WP09's shells replace them cleanly; test with an rc9 fixture.
 
-- **From WP03 review:** restore the startup "agent commands" refresh (`ensure_runtime` owner) with Core's shells; `test_startup_refreshes_only_installed_configured_agents` turns green here. Dotted command-skill copies of commands Core no longer renders are retired only with a recorded-hash ownership proof; otherwise kept with a warning.
+- **From WP03 review:** restore the startup "agent commands" refresh (`ensure_global_agent_commands` in `runtime/agent_commands.py`) with Core's shells (out-of-map edit of that file and its test `tests/specify_cli/runtime/test_startup_no_silent_agent_install.py`, rationale: the refresh installs the shells this WP owns); `test_startup_refreshes_only_installed_configured_agents` turns green here. Dotted command-skill copies of commands Core no longer renders are retired only with a recorded-hash ownership proof; otherwise kept with a warning.
 
 ## Definition of Done
 

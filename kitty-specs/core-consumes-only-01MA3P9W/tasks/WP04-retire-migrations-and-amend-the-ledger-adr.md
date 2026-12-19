@@ -130,7 +130,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **`doctor provenance` (Operator ruling, round 8):** follows this census. If its backing heal migrations are retired, remove the command (and its tests, retired) and record it in `removed_commands_post_t001.json` with the ruling; if any survive, keep it and point it at them.
 
-- **Shipped migrations whose behaviour changes through an edited helper (WP03 review).** E.g. `4_0_0rc8_command_skill_hyphen_names` now keeps unrecorded dotted copies via the helper it imports, while its own `content_hash` is unchanged, so the drift audit cannot show it. List every such migration in the ledger ADR amendment (FR-019) with the behaviour change, or declare the helper in its `content_hash_sources` if that is how the ledger is meant to see it; choose with evidence and say which.
+- **Shipped migrations whose behaviour changes through an edited helper (WP03 review).** E.g. `4_0_0rc8_command_skill_hyphen_names` now keeps unrecorded dotted copies via the helper it imports, while its own `content_hash` is unchanged, so the drift audit cannot show it. List every such migration in the ledger ADR amendment (FR-019) with the behaviour change. Do not edit the shipped migration (e.g. to add `content_hash_sources`): C-006/DIRECTIVE_044 forbid it, and the hash change would itself show as drift.
 
 ## Definition of Done
 

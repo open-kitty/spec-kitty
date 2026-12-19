@@ -120,7 +120,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Round 9 (Operator):** retire `spk-charter-glossary` (assets removed, added to `RETIRED_CANONICAL_SKILL_NAMES`, `declared_diffs.json` entry). Scan every shipped skill under `src/specify_cli/assets/skills/` for commands in `removed_commands.json` ∪ `removed_commands_post_t001.json` (e.g. `agent retrospect synthesize`) and correct the text.
 
-- **Round 10 (Operator):** retire `spk-charter-spdd-reasons` (ninth skill: assets removed, `RETIRED_CANONICAL_SKILL_NAMES`, `declared_diffs.json`); remove the `charter.offering.spdd_reasons.activation` import lines from `spec-kitty-runtime-review`. Re-scan shipped skills for imports of any deleted module (not only removed commands).
+- **Round 10 (Operator):** retire `spk-charter-spdd-reasons` (ninth skill: assets removed, `RETIRED_CANONICAL_SKILL_NAMES`, `declared_diffs.json`); remove `spec-kitty-runtime-review`'s prose that review criteria come from `charter.offering` (SKILL.md around l.32 and l.63). Remove the SPDD skill's index entries (`assets/skills/README.md`, its family line, `spk-meta-skill-map/SKILL.md`, `references/spk-skill-map.md`). Re-scan shipped skills for any mention, in prose or import, of a deleted module (`charter.`, `charter.offering`, `glossary`) as well as removed commands. `.kittify/traceability/contextive-map.yaml` was an out-of-map edit for the glossary retirement (phase 1 is codebase-wide).
 
 ## Definition of Done
 
