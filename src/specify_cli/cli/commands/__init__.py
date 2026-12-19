@@ -387,7 +387,7 @@ def _register_spec_commit(app: typer.Typer) -> None:
 def _register_service(app: typer.Typer) -> None:
     from . import service as service_module
 
-    app.add_typer(service_module.app, name="service", help="Fetch, vendor, inspect and stop the pinned service binaries")
+    app.add_typer(service_module.app, name="service", help="Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspect and stop")
 
 
 def _register_session_start(app: typer.Typer) -> None:
