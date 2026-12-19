@@ -138,6 +138,9 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Qualification blind spot (WP03 review).** T023's comparison covers every test file, including files that only collect now because earlier WPs made the app build; a red in a newly collecting file is not excused by the base failing to collect it (add this to T023's DoD line). The T020 census also covers the tests whose fixtures import `specify_cli.charter_runtime` (removed by WP02); report them in the same units as the rest of the census.
 
+- **Stale dead paths:** `tests/architectural/test_no_dead_doctrine_paths.py` (~l.243–253, show-me guide paths under `src/charter/offering/...`) is rewritten or retired with the gate rewrite. Non-skill templates moved by WP01 still name `src/charter/offering/...` (`assets/templates/README.md`, `agent-file-template.md`, `checklist-template.md`, `occurrence-map-template.yaml`, the bounded-context canvas, the occurrence-map schema) and two skill texts name `packs/built-in/...` (`assets/skills/README.md` Related note, `adversarial-squad/SKILL.md`): correct them to `src/specify_cli/assets/...` or name the Open Packs artefact.
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
 ## Definition of Done
 
 - [ ] T022 (a)–(c) pass, and (a)/(b) and (c)'s control fail on the base revision.

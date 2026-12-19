@@ -139,6 +139,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Tests to run:** `tests/specify_cli/upgrade/test_in_flight.py`, `test_incumbent_notice.py`, `test_consolidated_migration.py`, `tests/specify_cli/upgrade/`, `tests/architectural/test_migration_order_manifest.py`, and the test files of every module touched.
 - **NFR-003:** `UPGRADE_IN_FLIGHT_MISSIONS`, `SALVAGE_STEP_NOT_IN_DEFINITION`, `MISSION_ALREADY_RECORDED` live in the upgrade module and show in `--json`.
 
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
 ## Definition of Done
 
 - [ ] FR-009, FR-010, FR-006 (consolidated) tests pass with controls.

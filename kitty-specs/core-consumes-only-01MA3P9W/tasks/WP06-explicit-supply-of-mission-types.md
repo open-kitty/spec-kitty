@@ -113,6 +113,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **No provisioning:** nothing here bundles, fetches or registers a pack; supply copies only the definition the operator names (Operator's installer ruling: provisioning is Charter's).
 - **Tests to run:** `tests/integration/test_explicit_supply_journey.py`, `tests/specify_cli/cli/commands/test_mission_type_supply.py`, `tests/next/`, and the test files of every module touched.
 
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
 ## Definition of Done
 
 - [ ] FR-004/FR-005 tests and the SC-002 journey pass with their controls.

@@ -132,6 +132,9 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Shipped migrations whose behaviour changes through an edited helper (WP03 review).** E.g. `4_0_0rc8_command_skill_hyphen_names` now keeps unrecorded dotted copies via the helper it imports, while its own `content_hash` is unchanged, so the drift audit cannot show it. List every such migration in the ledger ADR amendment (FR-019) with the behaviour change. Do not edit the shipped migration (e.g. to add `content_hash_sources`): C-006/DIRECTIVE_044 forbid it, and the hash change would itself show as drift.
 
+- **Cutover skill hashes (WP03 round 11):** `_charter_pack_cutover_skills.py` keeps the hashes of the dropped show-me guides; classify it in the census (it serves shipped migrations; never edit a shipped migration). Verify on an rc9 fixture that `upgrade` retires installed copies of the dropped guides (their last digests are recorded) and of retired skills, or state what it does.
+- **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
+
 ## Definition of Done
 
 - [ ] Registry imports with the package absent; order-manifest gate passes.
