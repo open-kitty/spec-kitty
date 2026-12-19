@@ -41,5 +41,5 @@ publication corpora.
    relative paths in your diagram source.
 2. All example templates use `{{placeholder}}` double-brace convention for
    fill-in values.
-3. For full PlantUML usage guidance, see the
-   [PlantUML Diagramming Toolguide](../../../../../packs/built-in/toolguides/PLANTUML_DIAGRAMMING.md).
+3. For full PlantUML usage guidance, see the PlantUML diagramming toolguide
+   in Open Packs.

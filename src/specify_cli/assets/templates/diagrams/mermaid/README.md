@@ -39,5 +39,5 @@ Mermaid syntax.
    copy-paste `%%{init}%%` blocks.
 2. All example templates use `{{placeholder}}` double-brace convention for
    fill-in values.
-3. For full Mermaid usage guidance, see the
-   [Mermaid Diagramming Toolguide](../../../../../packs/built-in/toolguides/MERMAID_DIAGRAMMING.md).
+3. For full Mermaid usage guidance, see the Mermaid diagramming toolguide
+   in Open Packs.

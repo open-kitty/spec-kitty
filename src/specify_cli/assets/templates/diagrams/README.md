@@ -83,10 +83,8 @@ needing the stickies/causal DSL. See
 
 ## Toolguides
 
-For full tool usage guidance, see:
-
-- [PlantUML Diagramming Toolguide](../../../../packs/built-in/toolguides/PLANTUML_DIAGRAMMING.md)
-- [Mermaid Diagramming Toolguide](../../../../packs/built-in/toolguides/MERMAID_DIAGRAMMING.md)
+For full tool usage guidance, see the Mermaid and PlantUML diagramming
+toolguides in Open Packs.
 
 ## Notes
 
