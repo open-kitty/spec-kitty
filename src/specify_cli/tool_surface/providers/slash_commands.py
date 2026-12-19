@@ -197,14 +197,11 @@ class SlashCommandsProvider:
             _compute_output_filename,
             get_global_command_dir,
         )
-        from specify_cli.shims.registry import (
-            CLI_DRIVEN_COMMANDS,
-            PROMPT_DRIVEN_COMMANDS,
-        )
+        from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
 
         cmd_dir = get_global_command_dir(tool_key)
         instances: list[SurfaceInstance] = []
-        for command in sorted(PROMPT_DRIVEN_COMMANDS | CLI_DRIVEN_COMMANDS):
+        for command in sorted(RENDERED_SLASH_COMMANDS):
             path = cmd_dir / _compute_output_filename(command, tool_key)
             instances.append(
                 SurfaceInstance(

@@ -5757,6 +5757,349 @@
       "subject": "seeding packs/built-in/missions into .kittify/missions at init",
       "reason": "Core seeds no Mission Type (FR-003): copy_specify_base_from_local no longer copies missions; the test keeps the guarantee that operator missions survive (now untouched in place) and that operator memory is backed up",
       "work_package": "WP02"
+    },
+    {
+      "file": "tests/glossary/__init__.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/bench_chokepoint.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_activation_ledger_terms.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_canonical_promotion.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_chokepoint.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_drg_builder.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_entity_pages.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_events_locked_append.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_events_queue.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_gate_terms.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_import_paths.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_observation.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_scope.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_seed_schema.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_seed_validation.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/glossary/test_torn_tail_repair_goldens.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/__init__.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/conftest.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_attachment.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_checkpoint.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_checkpoint_resume.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_conflict.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_event_emission.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_exceptions.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_extraction.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_generation_gate.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_integration_workflows.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_middleware.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_models.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_pipeline.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_pipeline_integration.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_resolution.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_scope.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_store.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_strictness.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/glossary/test_strictness_parity.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_glossary.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_glossary_validate.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_glossary_show.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_cli_boundary_glossary.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/invocation/test_executor_glossary.py",
+      "kind": "retired",
+      "subject": "glossary pipeline (src/glossary)",
+      "reason": "the glossary pipeline left Core (Operator round-7 ruling); its capability is routed to Charter/Open Packs",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/architectural/test_glossary_authority_parity.py",
+      "kind": "retired",
+      "subject": "glossary architectural gates",
+      "reason": "gates on the glossary seed/pack authorities, retired with their subject: the glossary pipeline left Core (Operator round-7 ruling)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/architectural/test_glossary_pack_boundary.py",
+      "kind": "retired",
+      "subject": "glossary architectural gates",
+      "reason": "gates on the glossary seed/pack authorities, retired with their subject: the glossary pipeline left Core (Operator round-7 ruling)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/architectural/test_glossary_pack_parity.py",
+      "kind": "retired",
+      "subject": "glossary architectural gates",
+      "reason": "gates on the glossary seed/pack authorities, retired with their subject: the glossary pipeline left Core (Operator round-7 ruling)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/kernel/test_glossary_runner.py",
+      "kind": "retired",
+      "subject": "kernel.glossary_runner",
+      "reason": "the glossary pipeline and its kernel runner/types left Core (Operator round-7 ruling)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/kernel/test_glossary_types.py",
+      "kind": "retired",
+      "subject": "kernel.glossary_types",
+      "reason": "the glossary pipeline and its kernel runner/types left Core (Operator round-7 ruling)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/calibration/__init__.py",
+      "kind": "retired",
+      "subject": "specify_cli.calibration (DRG calibration walker)",
+      "reason": "calibration walked the deleted DRG resolver over built-in pack graphs; the package is removed with it (FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/calibration/test_inequality.py",
+      "kind": "retired",
+      "subject": "specify_cli.calibration (DRG calibration walker)",
+      "reason": "calibration walked the deleted DRG resolver over built-in pack graphs; the package is removed with it (FR-001)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/calibration/test_walker.py",
+      "kind": "retired",
+      "subject": "specify_cli.calibration (DRG calibration walker)",
+      "reason": "calibration walked the deleted DRG resolver over built-in pack graphs; the package is removed with it (FR-001)",
+      "work_package": "WP03"
     }
   ]
 }

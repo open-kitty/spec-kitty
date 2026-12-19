@@ -27,7 +27,7 @@ from typing import Literal
 
 from specify_cli.retrospective.deprecation import (
     _DOCS_URL,
-    REPLACEMENT_KEYS,
+    GOVERNED_DECISIONS,
     warn_env_var_deprecated,
 )
 
@@ -193,12 +193,12 @@ def resolve_policy(
     retro_env = effective_env.get("SPEC_KITTY_RETROSPECTIVE", "").strip()
     if retro_env:
         source_map["enabled"] = "<env:SPEC_KITTY_RETROSPECTIVE>"
-        warn_env_var_deprecated("SPEC_KITTY_RETROSPECTIVE", REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"], _DOCS_URL)
+        warn_env_var_deprecated("SPEC_KITTY_RETROSPECTIVE", GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"], _DOCS_URL)
 
     mode_env = effective_env.get("SPEC_KITTY_MODE", "").strip()
     if mode_env:
         source_map["timing"] = "<env:SPEC_KITTY_MODE>"
         source_map["failure_policy"] = "<env:SPEC_KITTY_MODE>"
-        warn_env_var_deprecated("SPEC_KITTY_MODE", REPLACEMENT_KEYS["SPEC_KITTY_MODE"], _DOCS_URL)
+        warn_env_var_deprecated("SPEC_KITTY_MODE", GOVERNED_DECISIONS["SPEC_KITTY_MODE"], _DOCS_URL)
 
     return policy, source_map

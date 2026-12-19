@@ -163,7 +163,6 @@ def render_command_template(
     metadata, rendered_body, raw_frontmatter = render_template_text(
         template_text,
         variables=build_variables,
-        template_path=template_path,
     )
     description = str(metadata.get("description", "")).strip()
 

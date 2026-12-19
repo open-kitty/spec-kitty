@@ -227,12 +227,6 @@ def _register_events(app: typer.Typer) -> None:
     app.add_typer(events_module.app, name="events", help="Event log tailing commands")
 
 
-def _register_glossary(app: typer.Typer) -> None:
-    from . import glossary as glossary_module
-
-    app.add_typer(glossary_module.app, name="glossary", help="Glossary management commands")
-
-
 def _register_implement(app: typer.Typer) -> None:
     from . import implement as implement_module
 
@@ -438,12 +432,6 @@ def _register_workflow(app: typer.Typer) -> None:
     app.add_typer(workflow_module.app, name="workflow", help="Manage mission workflow definitions")
 
 
-def _register_profiles(app: typer.Typer) -> None:
-    from . import profiles_cmd as profiles_cmd_module
-
-    app.add_typer(profiles_cmd_module.app, name="profiles")
-
-
 def _register_dispatch(app: typer.Typer) -> None:
     from . import dispatch as dispatch_module
 
@@ -489,7 +477,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_doctor,
     _register_docs,
     _register_events,
-    _register_glossary,
     _register_implement,
     _register_intake,
     _register_issue_matrix,
@@ -521,7 +508,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_validate_tasks,
     _register_verify,
     _register_workflow,
-    _register_profiles,
     _register_dispatch,
     _register_profile_invocation,
     _register_invocations,
@@ -539,7 +525,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "doctor": _register_doctor,
     "docs": _register_docs,
     "events": _register_events,
-    "glossary": _register_glossary,
     "implement": _register_implement,
     "intake": _register_intake,
     "issue-matrix": _register_issue_matrix,
@@ -579,7 +564,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "validate-tasks": _register_validate_tasks,
     "verify-setup": _register_verify,
     "workflow": _register_workflow,
-    "profiles": _register_profiles,
     "dispatch": _register_dispatch,
     "profile-invocation": _register_profile_invocation,
     "invocations": _register_invocations,

@@ -1,7 +1,11 @@
-"""Read-only resolved design inputs and canonical interview decisions.
+"""Read-only design inputs and canonical interview decisions.
 
-Content provenance is independent of runtime phase state. These helpers serve
-both authoring guards and the external transport, without a transport import.
+The inputs come from the Mission's recorded definition (or, before a Mission
+exists, from the definition the project supplies for the named Mission Type),
+and governance only from the project's governance provider: nothing is resolved
+locally (ADR-0007 I-1). Content provenance is independent of runtime phase
+state. These helpers serve both authoring guards and the external transport,
+without a transport import.
 """
 
 from __future__ import annotations
@@ -10,16 +14,18 @@ import json
 from pathlib import Path
 from typing import Any
 
-from charter.activation.action_governance_bundle import resolve_action_governance_bundle
-from charter.activation.context_renderers.artifact_bodies import _jsonable_artifact_value
-from charter.activation.mission_type_profiles import existing_mission_types, resolve_mission_type_context
-from charter.activation.progressive_disclosure import build_disclosure_payload
-from kernel.paths import CHARTER_YAML
 from kernel.content_digest import sha256_digest
 from mission_runtime import MissionArtifactKind, placement_seam
+from runtime.next.mission_definition import (
+    SUPPLIED_DEFINITIONS_DIR,
+    MissionDefinition,
+    MissionDefinitionError,
+    frozen_definition,
+    supplied_definition,
+)
+from specify_cli.core.governance_provider import NotEstablished, consult, render
 from specify_cli.decisions import service, store
 from specify_cli.decisions.models import DecisionStatus, OriginFlow
-from specify_cli.runtime.resolver import resolve_configured_template
 
 __all__ = [
     "DesignContextError",
@@ -78,42 +84,53 @@ def _mission_home(repo_root: Path, mission_slug: str, kind: MissionArtifactKind)
     return placement_seam(repo_root, mission_slug).read_dir(kind)
 
 
-def _governance(repo_root: Path, mission_dir: Path | None, mission_type: str, stage: str) -> dict[str, object]:
-    # Use the same resolved bundle and disclosure renderer as charter context,
-    # without that CLI's refresh/mark-loaded effects during a read-only query.
-    bundle = resolve_action_governance_bundle(repo_root, action=stage, mission_type=mission_type, feature_dir=mission_dir)
-    authority = bundle.service
-    payload = build_disclosure_payload(
-        repos_by_kind={
-            "directive": (authority.directives, bundle.directive_ids),
-            "tactic": (authority.tactics, bundle.tactic_ids),
-            "styleguide": (authority.styleguides, bundle.styleguide_ids),
-            "toolguide": (authority.toolguides, bundle.toolguide_ids),
-            "procedure": (authority.procedures, bundle.procedure_ids),
-        },
-        extra_delivered={"asset": bundle.asset_ids, "glossary_pack": bundle.glossary_pack_ids},
-        merged=bundle.merged,
-        roots=bundle.roots,
-        bridge_urns=bundle.bridge_urns,
-        include_all=True,
-        body_of=_jsonable_artifact_value,
-    )
-    return dict(payload)
+def _governance(repo_root: Path, mission_type: str, stage: str) -> dict[str, object]:
+    """What the governance provider gives for ``stage``; nothing local stands in for it."""
+    guidance = consult(repo_root, mission_type=mission_type, action=stage)
+    if isinstance(guidance, NotEstablished):
+        return {"provider": "not_established", "text": None}
+    return {"provider": type(guidance).__name__, "text": render(guidance)}
 
 
-def _templates(repo_root: Path, bundle: Any) -> dict[str, dict[str, object]]:
-    mapping = bundle.template_set
-    if mapping is None:
-        raise DesignContextError("DESIGN_CONTEXT_FAILED", "Activated mission has no template mapping")
-    if len(mapping) > ENTRY_LIMIT:
+def _templates(definition: MissionDefinition) -> dict[str, dict[str, object]]:
+    """The output templates the definition names, keyed by artifact key."""
+    named = [artifact for step in definition.steps for artifact in step.expected_outputs if artifact.template_path]
+    if len(named) > ENTRY_LIMIT:
         raise DesignContextError("DESIGN_CONTEXT_FAILED", "Template count exceeds the inline entry limit")
     templates: dict[str, dict[str, object]] = {}
-    for kind in sorted(mapping):
-        result = resolve_configured_template(kind, repo_root, bundle)
-        content = _read_template(result.path)
+    for artifact in sorted(named, key=lambda item: item.artifact_key):
+        path = definition.output_template(artifact.path_pattern)
+        if path is None:
+            continue
+        content = _read_template(path)
         digest = sha256_digest(content.encode("utf-8")).removeprefix("sha256:")
-        templates[kind] = {"name": result.path.name, "content": content, "sha256": digest, "digest": digest}
+        templates[artifact.artifact_key] = {"name": path.name, "content": content, "sha256": digest, "digest": digest}
     return templates
+
+
+def _supplied_mission_types(repo_root: Path) -> list[str]:
+    root = repo_root / SUPPLIED_DEFINITIONS_DIR
+    return sorted(entry.name for entry in root.iterdir() if entry.is_dir()) if root.is_dir() else []
+
+
+def _definition(repo_root: Path, mission_dir: Path | None, mission_type: str | None) -> MissionDefinition:
+    """The recorded definition of the Mission, or the supplied one before it exists."""
+    try:
+        if mission_dir is not None:
+            if mission_type is not None:
+                raise DesignContextError("DESIGN_CONTEXT_FAILED", "The mission type is immutable; --mission-type selects only pre-creation context")
+            definition = frozen_definition(mission_dir)
+            missing = "the Mission recorded no mission-type definition"
+        elif mission_type is None:
+            raise DesignContextError("DESIGN_CONTEXT_FAILED", "Choose a supplied mission type before discovery")
+        else:
+            definition = supplied_definition(repo_root, mission_type)
+            missing = f"no definition of Mission Type {mission_type!r} is supplied ({(SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}/)"
+    except MissionDefinitionError as exc:
+        raise DesignContextError(exc.error_code, str(exc)) from exc
+    if definition is None:
+        raise DesignContextError("MISSION_DEFINITION_NOT_FOUND", missing)
+    return definition
 
 
 def _stable(value: Any) -> Any:
@@ -128,25 +145,18 @@ def _stable(value: Any) -> Any:
 def _semantic_context(repo_root: Path, mission_slug: str | None, stage: str, mission_type: str | None) -> dict[str, Any]:
     _stage(stage)
     mission_dir = _mission_home(repo_root, mission_slug, MissionArtifactKind.PRIMARY_METADATA) if mission_slug else None
-    bundle = resolve_mission_type_context(repo_root, mission_type=None if mission_dir else mission_type, feature_dir=mission_dir)
-    if mission_dir is not None and mission_type is not None and mission_type != bundle.mission_type:
-        raise DesignContextError("DESIGN_CONTEXT_FAILED", "The mission type is immutable; --mission-type selects only pre-creation context")
-    selected = bundle.mission_type
-    if selected is None:
-        raise DesignContextError("DESIGN_CONTEXT_FAILED", "Choose an activated mission type before discovery")
-    charter = repo_root / CHARTER_YAML
-    charter_digest = sha256_digest(charter.read_bytes()).removeprefix("sha256:") if charter.exists() else None
+    definition = _definition(repo_root, mission_dir, mission_type)
     questions = [{"question_id": key, "id": key, "question": question} for key, question in _questions(stage)]
     return {
-        "mission_type": selected,
+        "mission_type": definition.id,
         "stage": stage,
-        "mission_types": existing_mission_types(repo_root),
-        "action_sequence": bundle.action_sequence,
-        "templates": _templates(repo_root, bundle),
+        "mission_types": _supplied_mission_types(repo_root),
+        "action_sequence": [step.id for step in definition.steps],
+        "templates": _templates(definition),
         "questions": questions,
-        "governance": _governance(repo_root, mission_dir, selected, stage),
-        "required_artifacts": bundle.expected_artifacts,
-        "charter_sha256": charter_digest,
+        "governance": _governance(repo_root, definition.id, stage),
+        "required_artifacts": sorted(artifact.path_pattern for artifact in definition.expected_outputs),
+        "definition_digest": definition.digest,
     }
 
 

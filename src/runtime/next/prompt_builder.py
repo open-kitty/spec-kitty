@@ -2,13 +2,6 @@
 
 Independent from ``workflow.py``.  Generates prompt text for each action type,
 writes it to a temp file, and returns ``(prompt_text, prompt_file_path)``.
-
-WP11 addition: ``_workflow_for``
------------------------------------------
-Slice F WP11 adds a workflow lookup helper. This satisfies the NFR-001
-byte-stability contract: missions without ``workflow_id`` in
-``meta.json`` always get the ``software-dev-default`` workflow (permanent
-default per NEW-2 resolution).
 """
 
 from __future__ import annotations
@@ -19,7 +12,6 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
-    from runtime.next._internal_runtime.workflow_schema import WorkflowSequence
     from specify_cli.status.wp_metadata import WPMetadata
     from specify_cli.workspace.context import ResolvedWorkspace
 
@@ -37,25 +29,6 @@ from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, resolve_
 
 
 _DEFAULT_MISSION_TYPE = "software-dev"
-
-
-# ---------------------------------------------------------------------------
-# Workflow lookup (Slice F WP11, FR-013 / NFR-001)
-# ---------------------------------------------------------------------------
-
-
-def _workflow_for(mission_dir_str: str) -> WorkflowSequence:
-    """Return the ``WorkflowSequence`` for *mission_dir_str*.
-
-    Routes through ``runtime_bridge_engine.resolve_workflow_for_mission`` (the
-    FR-013 sole home of the ``_internal_runtime`` engine/planner private
-    surface) so the resolver logic is co-located with the DAG-based runtime
-    engine and not duplicated. Project-authored workflow files are mutable,
-    so this helper intentionally performs a fresh load.
-    """
-    from runtime.next.runtime_bridge_engine import resolve_workflow_for_mission
-
-    return resolve_workflow_for_mission(Path(mission_dir_str))
 
 
 def build_prompt(

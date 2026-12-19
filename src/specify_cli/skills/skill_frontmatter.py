@@ -19,9 +19,7 @@ Every writer and verifier of a ``SKILL.md`` goes through this module:
   validator (research R-1) for tests and the CI check.
 
 The emitted YAML is block style only: ``skills-ref`` parses frontmatter with
-strictyaml, which rejects flow style (``{...}`` / ``[...]``). The neutral pack
-skill renderer (``pack_skill_renderer``) is the one other frontmatter producer;
-its canonical keys are projected here per root like any other source.
+strictyaml, which rejects flow style (``{...}`` / ``[...]``).
 """
 
 from __future__ import annotations

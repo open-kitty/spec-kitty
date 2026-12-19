@@ -5,10 +5,11 @@ This module provides one-warn-per-process deprecation notices for
 
 Background
 ----------
-Both env vars are retained as **test/dev overrides only** (FR-015).  They were
-promoted to first-class configuration signals before the durable policy resolver
-(WP01) was in place.  As of spec-kitty 3.2, the canonical way to set retrospective
-policy is via ``.kittify/config.yaml`` or charter frontmatter.
+Both env vars are observed only (FR-015) and override nothing. Core reads no
+retrospective setting of its own any more, from ``.kittify/config.yaml`` or
+elsewhere (Operator round-7 ruling): whether and how a retrospective runs is
+decided by governance or at the operator's discretion. The notice says so; it
+names no configuration key to set instead, because none is read.
 
 Suppression flag
 ----------------
@@ -32,10 +33,10 @@ Tests that exercise the deprecation pathway MUST reset ``_EMITTED`` between test
 cases.  Use the provided ``reset_emitted_for_testing()`` helper in a pytest fixture
 (see ``tests/retrospective/test_env_deprecation.py`` for the canonical pattern).
 
-Replacement-key mapping
------------------------
-- ``SPEC_KITTY_RETROSPECTIVE``  →  ``retrospective.enabled``
-- ``SPEC_KITTY_MODE``           →  ``retrospective.timing + retrospective.failure_policy``
+Governed decisions
+------------------
+- ``SPEC_KITTY_RETROSPECTIVE``  →  whether a retrospective runs
+- ``SPEC_KITTY_MODE``           →  when a retrospective runs and what its failure does
 
 Docs URL
 --------
@@ -59,10 +60,11 @@ _EMITTED: set[str] = set()
 # Public replacement-key mapping
 # ---------------------------------------------------------------------------
 
-#: Maps each deprecated env-var name to the canonical config key it replaces.
-REPLACEMENT_KEYS: dict[str, str] = {
-    "SPEC_KITTY_RETROSPECTIVE": "retrospective.enabled",
-    "SPEC_KITTY_MODE": "retrospective.timing + retrospective.failure_policy",
+#: Maps each deprecated env-var name to the decision it used to make, which
+#: governance or the operator now makes (no Core configuration key replaces it).
+GOVERNED_DECISIONS: dict[str, str] = {
+    "SPEC_KITTY_RETROSPECTIVE": "whether a retrospective runs",
+    "SPEC_KITTY_MODE": "when a retrospective runs and what its failure does",
 }
 
 #: User-facing docs URL (relative path; WP07 ensures this doc exists).
@@ -76,7 +78,7 @@ _DOCS_URL: str = "docs/guides/use-retrospective-learning.md"
 
 def warn_env_var_deprecated(
     var_name: str,
-    replacement_key: str,
+    decision: str,
     docs_url: str,
 ) -> None:
     """Emit a one-per-process deprecation warning for a legacy env var.
@@ -96,26 +98,27 @@ def warn_env_var_deprecated(
     Args:
         var_name: The environment variable name being deprecated
             (e.g. ``"SPEC_KITTY_RETROSPECTIVE"``).
-        replacement_key: The canonical config key that replaces it
-            (e.g. ``"retrospective.enabled"``).
+        decision: The decision the variable used to make
+            (e.g. ``"whether a retrospective runs"``).
         docs_url: Relative path or URL for user-facing migration docs.
     """
     if var_name in _EMITTED:
         return
     _EMITTED.add(var_name)
 
-    msg = (
-        f"{var_name} is a test/dev override only and will be removed. "
-        f"Set durable policy via {replacement_key} in .kittify/config.yaml "
-        f"or charter frontmatter. Docs: {docs_url}"
-    )
+    msg = f"{var_name} has no effect and will be removed. {_decided_by(decision)} Docs: {docs_url}"
     warnings.warn(msg, DeprecationWarning, stacklevel=2)
-    _emit_rich_stderr_notice(var_name, replacement_key, docs_url)
+    _emit_rich_stderr_notice(var_name, decision, docs_url)
+
+
+def _decided_by(decision: str) -> str:
+    """Who decides what the variable used to decide (Operator round-7 ruling)."""
+    return f"Governance or the operator decides {decision}; spec-kitty reads no setting for it."
 
 
 def _emit_rich_stderr_notice(
     var_name: str,
-    replacement_key: str,
+    decision: str,
     docs_url: str,
 ) -> None:
     """Print a yellow DEPRECATED: notice to stderr via Rich.
@@ -127,7 +130,7 @@ def _emit_rich_stderr_notice(
 
     Args:
         var_name: The env var being deprecated.
-        replacement_key: The canonical replacement config key.
+        decision: The decision the variable used to make.
         docs_url: Migration docs URL or relative path.
     """
     if os.environ.get("SPEC_KITTY_NO_DEPRECATION_WARNINGS") == "1":
@@ -138,8 +141,7 @@ def _emit_rich_stderr_notice(
     from specify_cli.cli.console import err_console
 
     err_console.print(
-        f"[yellow]DEPRECATED:[/yellow] {var_name} is a test/dev override only. "
-        f"Set {replacement_key} instead. See {docs_url}"
+        f"[yellow]DEPRECATED:[/yellow] {var_name} has no effect. {_decided_by(decision)} See {docs_url}"
     )
 
 

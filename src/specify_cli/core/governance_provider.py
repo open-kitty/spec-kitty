@@ -36,6 +36,10 @@ from specify_cli.core.errors import StructuredError
 #: The tracked pointer a governed project carries (the path First Contact uses).
 POINTER_PATH = Path(".kittify") / "charter" / "charter-service.json"
 
+#: The stable code for "no governance provider is established" (provider states
+#: family, NFR-003), used where an operation exists only to read the provider.
+NOT_ESTABLISHED_CODE = "CHARTER_PROVIDER_NOT_ESTABLISHED"
+
 OnUnavailable = Literal["refuse", "report"]
 _ON_UNAVAILABLE_VALUES: tuple[OnUnavailable, ...] = ("refuse", "report")
 

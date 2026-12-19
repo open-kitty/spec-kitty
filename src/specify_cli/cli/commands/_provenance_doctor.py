@@ -34,11 +34,6 @@ from ruamel.yaml.error import YAMLError
 
 from specify_cli.core.paths import locate_project_root
 from specify_cli.upgrade.migrations.base import MigrationStateUnreadableError
-from specify_cli.upgrade.migrations.m_3_2_7_heal_provenance_paths import describe_leaks
-from specify_cli.upgrade.migrations.m_4_0_0rc5_heal_template_set_provenance import (
-    describe_template_set_ambiguities,
-    describe_template_set_leaks,
-)
 
 from . import _doctor_shared
 from ._doctor_shared import console
@@ -60,6 +55,15 @@ def _collect_findings(repo_root: Path) -> tuple[list[str], list[str]]:
     leaks" for it would be a false clean. It surfaces as one unresolved
     finding (exit 1) with no heal hint, and nothing is changed.
     """
+    # Imported here, not at module load: ``doctor`` imports every sibling to build
+    # its group, and these heal migrations are under WP04's retirement census, so
+    # their fate must not decide whether the rest of ``doctor`` starts.
+    from specify_cli.upgrade.migrations.m_3_2_7_heal_provenance_paths import describe_leaks  # noqa: PLC0415 -- see comment above
+    from specify_cli.upgrade.migrations.m_4_0_0rc5_heal_template_set_provenance import (  # noqa: PLC0415 -- see comment above
+        describe_template_set_ambiguities,
+        describe_template_set_leaks,
+    )
+
     try:
         leaks = [*describe_leaks(repo_root), *describe_template_set_leaks(repo_root)]
         unresolved = describe_template_set_ambiguities(repo_root)

@@ -21,8 +21,10 @@ from ..operations import ApplyConsent, AssessmentInputs, OperationRoot, OwnerAss
 from .model import PreparedBundle, StagedFile
 from .projection import apply_staging, confined_output, json_bytes, prepare_staging, staging_root, write_staged_file
 
-# Minimum number of canonical command skills required in a complete bundle.
-MIN_SKILL_COUNT = 14
+# Minimum number of command skills required in a complete bundle: every one
+# Core renders (the CLI wrappers; the prompt-backed commands are not rendered
+# until Core's own shells replace the retired pack source, WP09).
+MIN_SKILL_COUNT = 2
 
 # Semver pattern: MAJOR.MINOR.PATCH (patch may include pre-release suffix).
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")
@@ -137,7 +139,7 @@ def command_members(prefix: Path, root: OperationRoot, *, native: bool = False) 
         if command.content is not None
     )
     if len(files) < MIN_SKILL_COUNT:
-        raise BuildError(f"Expected at least {MIN_SKILL_COUNT} skills, found {len(files)}. Check CANONICAL_COMMANDS in command_installer.")
+        raise BuildError(f"Expected at least {MIN_SKILL_COUNT} skills, found {len(files)}. Check RENDERED_COMMANDS in command_installer.")
     return files, supplier
 
 

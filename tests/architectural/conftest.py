@@ -87,7 +87,7 @@ def evaluable():
 
 @pytest.fixture(scope="session")
 def landscape():
-    """2.x C4 landscape: kernel <- charter <- glossary/runtime/mission_runtime <- specify_cli.
+    """2.x C4 landscape: kernel <- charter <- runtime/mission_runtime <- specify_cli.
 
     Each layer includes both the ``src.``-prefixed module path (local source)
     and the bare module name (as seen when the package is installed), so that
@@ -107,8 +107,6 @@ def landscape():
         .containing_modules(["src.kernel", "kernel"])
         .layer("charter")
         .containing_modules(["src.charter", "charter"])
-        .layer("glossary")
-        .containing_modules(["src.glossary", "glossary"])
         .layer("runtime")
         .containing_modules(["src.runtime", "runtime"])
         .layer("mission_runtime")

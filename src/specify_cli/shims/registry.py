@@ -77,6 +77,14 @@ assert frozenset() == PROMPT_DRIVEN_COMMANDS & CLI_DRIVEN_COMMANDS, (
     "PROMPT_DRIVEN_COMMANDS and CLI_DRIVEN_COMMANDS must be disjoint"
 )
 
+#: The slash commands Core renders into agent command directories today: the
+#: CLI-driven shims. The prompt-driven commands' source was the retired built-in
+#: pack's ``mission-steps`` tree, which Core does not carry (ADR-0007 I-2); they
+#: are a declared interim loss until Core's own command shells render them
+#: (Mission core-consumes-only-01MA3P9W, WP09). Every renderer and every health
+#: check of the global command directories reads this one set.
+RENDERED_SLASH_COMMANDS: frozenset[str] = CLI_DRIVEN_COMMANDS
+
 
 def is_prompt_driven(skill_name: str) -> bool:
     """Return True if *skill_name* is handled by a full prompt template.

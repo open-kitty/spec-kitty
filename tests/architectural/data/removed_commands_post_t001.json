@@ -1,0 +1,44 @@
+{
+  "mission": "core-consumes-only-01MA3P9W",
+  "work_package": "WP03",
+  "what": "commands removed after removed_commands.json was pinned (T001), by a later Operator ruling; WP05's tree check reads these as part of 'removed'",
+  "base_sha": "37ebc75699db60089e3cde51c4ca004a28c05609",
+  "commands": [
+    {
+      "path": "glossary",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary conflicts",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary list",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary resolve",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary show",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary validate",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    }
+  ]
+}

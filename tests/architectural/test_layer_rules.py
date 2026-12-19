@@ -3,7 +3,7 @@
 These tests enforce the dependency direction documented in
 docs/architecture/00_landscape/README.md:
 
-    kernel (root) <- charter <- glossary/runtime/mission_runtime <- specify_cli
+    kernel (root) <- charter <- runtime/mission_runtime <- specify_cli
 
 A violation here means a package imports from a package it should not.
 See ADR 2026-03-27-1 for rationale.
@@ -78,9 +78,10 @@ _SRC = Path(__file__).resolve().parents[2] / "src"
 #
 # "doctrine" was dropped (charter-code-topology-01M152G1, S5): src/doctrine
 # relocated to src/charter/offering (S2a), so the collapsed chain is
-# kernel <- charter <- glossary/runtime/mission_runtime <- specify_cli.
+# kernel <- charter <- runtime/mission_runtime <- specify_cli (the glossary
+# layer left with src/glossary, Operator round-7 ruling).
 _DEFINED_LAYERS: frozenset[str] = frozenset(
-    ["kernel", "charter", "glossary", "runtime", "mission_runtime", "specify_cli"]
+    ["kernel", "charter", "runtime", "mission_runtime", "specify_cli"]
 )
 
 # ---------------------------------------------------------------------------
@@ -583,7 +584,7 @@ class TestKernelIsolation:
             .are_named("specify_cli")
         ).assert_applies(evaluable)
 
-    @pytest.mark.parametrize("layer", ["glossary", "runtime", "mission_runtime"])
+    @pytest.mark.parametrize("layer", ["runtime", "mission_runtime"])
     def test_kernel_does_not_import_higher_layers(self, evaluable, landscape, layer):
         """Reject kernel imports of higher layers in pytestarch's static graph.
 
@@ -633,14 +634,9 @@ class TestCharterBoundary:
             .are_named("specify_cli")
         ).assert_applies(evaluable)
 
-    @pytest.mark.parametrize("layer", ["glossary", "runtime", "mission_runtime"])
+    @pytest.mark.parametrize("layer", ["runtime", "mission_runtime"])
     def test_charter_does_not_import_its_dependents(self, evaluable, landscape, layer):
-        """Reject charter imports of its dependents in the static graph.
-
-        The existing glossary_hook imports glossary.attachment dynamically and
-        is outside this assertion. Its boundary and fuller enforcement are
-        tracked in #7171; this check introduces no exception for that hook.
-        """
+        """Reject charter imports of its dependents in the static graph."""
         (
             LayerRule()
             .based_on(landscape)
@@ -649,21 +645,6 @@ class TestCharterBoundary:
             .should_not()
             .access_layers_that()
             .are_named(layer)
-        ).assert_applies(evaluable)
-
-
-class TestGlossaryBoundary:
-    """glossary may import lower layers, but not specify_cli adapters."""
-
-    def test_glossary_does_not_import_specify_cli(self, evaluable, landscape):
-        (
-            LayerRule()
-            .based_on(landscape)
-            .layers_that()
-            .are_named("glossary")
-            .should_not()
-            .access_layers_that()
-            .are_named("specify_cli")
         ).assert_applies(evaluable)
 
 

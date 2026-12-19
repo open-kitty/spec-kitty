@@ -116,11 +116,10 @@ class SkillCommandComposition:
             or commands.consent != project.consent
             or not isinstance(payload, command_installer.PreparedCommands)
             or not isinstance(project.prepared, skill_installer.PreparedProjectSkills)
-            or payload.provisioning is not project.prepared.provisioning
             or not all(a.complete and not any(d.severity == "error" for d in a.diagnostics) for a in (commands, project, installation.global_assets))
         ):
-            raise ValueError("Complete commands and the exact paired provisioning input required")
-        _ = self.effects  # Static conflicts abort before provisioning, including replace().
+            raise ValueError("Complete commands and the exact paired project skills required")
+        _ = self.effects  # Static conflicts abort before any write, including replace().
         if self.staged_bundle is not None:
             bundle = self.staged_bundle
             if bundle.commands is not commands or not any(s is project for s in cast("PreparedBundle", bundle.assessment.prepared).suppliers):
@@ -162,12 +161,6 @@ def _recheck_command_completion(
 ) -> tuple[SkillPathObservation, ...]:
     """Check concrete command output and exact common-parent membership/identity."""
     command_effects = composition.commands.effects
-    payload = composition.commands.prepared
-    assert isinstance(payload, command_installer.PreparedCommands)
-    provisioning = payload.provisioning
-    created_yaml: tuple[Path, ...] = ()
-    if provisioning is not None and provisioning.write.before_bytes is None:
-        created_yaml = provisioning.write.recheck_applied()
     for effect in command_effects:
         state = observe_skill_path(effect.destination).state
         if not state_equivalent(state, effect.after):
@@ -175,11 +168,8 @@ def _recheck_command_completion(
     for before in composition.parents:
         current = observe_skill_path(before.path, members=True)
         expected = created.get(before.path, before)
-        if before.path in created_yaml:
-            expected = current  # Identity/mode already checked by the YAML writer receipt.
         bundle_parent = command_installer._bundle_parent_input(composition.commands, before.path)
         names = set(bundle_parent.children if bundle_parent is not None and bundle_parent.children is not None else before.children or ())
-        names.update(path.name for path in created_yaml if path.parent == before.path)
         for effect in command_effects:
             if effect.destination.parent == before.path:
                 if effect.after.kind == "absent":
@@ -261,7 +251,7 @@ class ManagedSkillsProvider:
             installer if installer is not None else cast(_RepairProto, skill_verifier)
         )
         # An injected factory is a test seam. Production resolves the project's
-        # catalog (built-in plus pack skills) through the one catalog seam.
+        # catalog (the skills Core ships) through the one catalog seam.
         self._registry_factory: Callable[[], SkillRegistry] | None = registry_factory
         self._legacy_collaborators = verifier is not None or installer is not None
         # Surface ids of manifest entries whose skill the (non-empty) catalog no

@@ -537,16 +537,6 @@ modules:
   - specify_cli.tracker
   tier: standard
   shard_count: 1
-- module: glossary
-  roots:
-  - src/glossary/**
-  # the pins name the torn-tail repair goldens (the pinned conformance-fixtures of spec-kitty-events,
-  # #6915) that tests/glossary re-checks Python against, so a pin bump selects this row
-  - pins/**
-  cov_targets:
-  - glossary
-  tier: standard
-  shard_count: 1
 - module: execution_context
   roots:
   - src/mission_runtime/**
@@ -699,7 +689,6 @@ modules:
   - src/specify_cli/workspace/**
   cov_targets:
   - specify_cli
-  - glossary
   - mission_runtime
   - specify_cli.agent_tasks_ports
   - specify_cli.analysis_report
@@ -1483,8 +1472,6 @@ special_tiers:
       - {gate: tests/architectural/test_first_party_hosts_are_owned.py, globs: ['scripts/**', 'packs/built-in/**']}
       - {gate: tests/architectural/test_gate_os_tier.py, globs: ['.python-version']}
       - {gate: tests/architectural/test_gate_selection_authority.py, globs: ['packs/built-in/**']}
-      - {gate: tests/architectural/test_glossary_authority_parity.py, globs: ['.kittify/glossaries/**', 'packs/built-in/glossary_packs/**', 'docs/context/**']}
-      - {gate: tests/architectural/test_glossary_pack_parity.py, globs: ['.kittify/glossaries/**', 'packs/built-in/glossary_packs/**']}
       - {gate: tests/architectural/test_interpreter_shard_coverage.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_issue_matrix_json_migration_completeness.py, globs: ['packs/built-in/glossary_packs/**']}
       - {gate: tests/architectural/test_lift_single_source.py, globs: ['tests/**']}

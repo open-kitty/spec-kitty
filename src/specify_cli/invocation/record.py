@@ -47,14 +47,21 @@ class OpStartedEvent(BaseModel):
 
     event: Literal["started"] = "started"
     invocation_id: str  # ULID (26 chars)
-    profile_id: str = Field(min_length=1)
+    # The profile the caller stated (``dispatch --profile``), recorded as stated.
+    # Absent when none was stated: Core resolves no profile without a provider.
+    profile_id: str | None = Field(default=None, min_length=1)
+    # ``False`` when ``profile_id`` was recorded as stated and not checked against
+    # any profile source. Absent on records written before this field existed.
+    profile_verified: bool | None = None
     action: str = Field(min_length=1)  # canonical action token; non-empty
     request_text: str  # may be empty only in query mode (executor enforces)
     actor: str = Field(min_length=1)  # "claude" | "codex" | "operator" | …
     mode_of_work: Literal["task_execution", "advisory", "mission_step", "query"]  # task_execution | advisory | mission_step | query
-    governance_context_hash: str  # first 16 hex chars of SHA-256
+    # First 16 hex chars of the SHA-256 of the governance text an Op was given.
+    # Absent when no governance text was loaded for the Op.
+    governance_context_hash: str | None = None
     governance_context_available: bool
-    router_confidence: str | None = None  # exact | canonical_verb | domain_keyword
+    router_confidence: str | None = None  # exact | canonical_verb | domain_keyword (historical records)
     started_at: str = Field(min_length=1)  # ISO-8601 UTC
     mission_id: str | None = None
     wp_id: str | None = None

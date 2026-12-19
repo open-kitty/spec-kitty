@@ -24,7 +24,6 @@ from specify_cli.cli.op_write_refusal import exit_op_write_refused
 from specify_cli.git.commit_attribution import CONFIG_KEY, InvalidCoAuthor
 from specify_cli.invocation.errors import (
     AlreadyClosedError,
-    ContextUnavailableError,  # noqa: F401 — re-exported for callers/tests
     InvalidModeForEvidenceError,
 )
 from specify_cli.invocation.executor import OpCommitOutcome

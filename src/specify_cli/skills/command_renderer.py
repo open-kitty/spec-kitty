@@ -283,10 +283,8 @@ def render(
         The current CLI version string, stored on the returned record for
         auditability.
     repo_root:
-        Optional project repository root used to gate the SPDD/REASONS
-        conditional prompt fragment renderer. When ``None``, the renderer
-        treats the project as inactive and strips REASONS blocks entirely
-        (byte-for-byte parity with pre-WP04 output).
+        Accepted for call-site symmetry; rendering reads nothing from the
+        project (no governance-conditional fragments are applied).
 
     Returns
     -------
@@ -325,12 +323,7 @@ def render(
     raw_text = normalize_newlines(raw_text)
     source_hash = hashlib.sha256(raw_text.encode("utf-8")).hexdigest()  # noqa: TID251 - production raw SHA-256 owner
 
-    # Apply the SPDD/REASONS conditional prompt fragment renderer before any
-    # downstream processing so block visibility is consistent across the
-    # slash-command and skills pipelines (FR-013, FR-014, FR-015).
-    from charter.spdd_reasons import apply_spdd_blocks_for_project  # noqa: PLC0415
-
-    raw_text = apply_spdd_blocks_for_project(raw_text, repo_root)
+    del repo_root  # nothing project-specific is rendered (no governance-conditional fragments)
 
     # Strip existing YAML frontmatter (templates carry metadata for the
     # command-file pipeline that is not relevant to skills rendering).
@@ -391,28 +384,11 @@ def render(
 
 
 def rendering_inputs(repo_root: Path) -> tuple[Path, ...]:
-    """Return configuration sources used by command rendering, without writes.
+    """Return the configuration source command rendering depends on, without writes.
 
-    Pointer identity comes from the existing charter resolver. Render still owns
-    activation semantics; observing both files lets apply detect changed inputs.
-    When the activation ledger seam resolves ``LEDGER`` (FR-017), the ledger
-    path is appended last: it is then the rendering authority provisioning
-    writes (``validate_mission_provisioning`` compares against ``[-1]``).
+    Only the agent configuration (``.kittify/config.yaml``): which agents are
+    configured decides the roster. No governance file is an input.
     """
-    from charter.activation.api import resolve_ledger_source
-    from kernel.activation_ledger_store import ActivationSource, activation_ledger_path
-
-    inputs = _legacy_rendering_inputs(repo_root)
-    # Only the source is needed: resolving it never parses the activation values,
-    # so a malformed (non-list) key cannot raise here (L5).
-    source = resolve_ledger_source(repo_root).source
-    return (*inputs, activation_ledger_path(repo_root)) if source is ActivationSource.LEDGER else inputs
-
-
-def _legacy_rendering_inputs(repo_root: Path) -> tuple[Path, ...]:
-    """``config.yaml`` and, when its ``charter:`` pointer names one, the pointed ``charter.yaml``."""
-    from charter.activation.pack_context import resolve_charter_yaml_pointer
-    from ruamel.yaml import YAML
     from specify_cli.core.agent_config import load_agent_config
 
     config = repo_root / ".kittify/config.yaml"
@@ -420,36 +396,4 @@ def _legacy_rendering_inputs(repo_root: Path) -> tuple[Path, ...]:
         load_agent_config(repo_root)
     except (AttributeError, TypeError) as exc:
         raise ValueError("Command rendering agent configuration has an invalid shape") from exc
-    if not config.exists():
-        return (config,)
-    data = YAML(typ="safe").load(config.read_text(encoding="utf-8"))
-    if data is None:
-        data = {}
-    if not isinstance(data, dict):
-        raise ValueError("Command rendering configuration must be a mapping")
-    target = resolve_charter_yaml_pointer(repo_root, data)
-    if target is not None and not target.is_file():
-        raise ValueError(f"Command rendering charter is unreadable: {target}")
-    return (config, target) if target is not None else (config,)
-
-
-def validate_mission_provisioning(repo_root: Path, before: bytes | None, after: bytes, target: Path) -> None:
-    """Prove ordinary command rendering is equivalent across mission provisioning.
-
-    This is not an activation resolver. The compiler alone authorizes the write;
-    only its mission-type field may differ on the canonical rendering authority.
-    All selectors, agent configuration and pointer values remain unchanged.
-    """
-    from charter.activation.charter_yaml_io import yaml_documents_equal
-    from ruamel.yaml import YAML
-
-    if target != rendering_inputs(repo_root)[-1].resolve():
-        raise ValueError("Command provisioning must target the existing rendering authority")
-    documents = tuple(YAML(typ="rt").load(content or b"") for content in (before, after))
-    if any(document is not None and not isinstance(document, dict) for document in documents):
-        raise ValueError("Command provisioning requires mapping rendering inputs")
-    original, desired = (document if document is not None else {} for document in documents)
-    original.pop("mission_type_activations", None)
-    desired.pop("mission_type_activations", None)
-    if not yaml_documents_equal(original, desired):
-        raise ValueError("Provisioning changes command-relevant rendering inputs")
+    return (config,)

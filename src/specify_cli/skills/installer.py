@@ -1137,27 +1137,6 @@ def _install_caller_skills(
     return _parse_manifest(prepared.manifest_content.decode("utf-8"))
 
 
-# ---------------------------------------------------------------------------
-# Pack-skill re-projection (charter activate/deactivate skill)
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class PackSkillProjection:
-    """Outcome of one pack-skill re-projection.
-
-    ``changed`` lists project-relative skill files created, updated or retired;
-    ``preserved`` lists ``(path, reason)`` pairs the installer deliberately left
-    alone (an unowned same-name directory, a locally modified managed file).
-    ``warnings`` lists follow-up problems that did not undo the projection
-    (the ``.gitignore`` agent-files block could not be refreshed, #6474).
-    """
-
-    changed: tuple[str, ...] = ()
-    preserved: tuple[tuple[str, str], ...] = ()
-    warnings: tuple[str, ...] = ()
-
-
 def installable_agent_keys(project_path: Path) -> tuple[str, ...]:
     """Configured agents that accept project skill files."""
     return tuple(
@@ -1167,53 +1146,3 @@ def installable_agent_keys(project_path: Path) -> tuple[str, ...]:
             if agent in AGENT_SKILL_CONFIG and AGENT_SKILL_CONFIG[agent]["class"] != SKILL_CLASS_WRAPPER
         )
     )
-
-
-def _pack_skill_paths(skills: list[CanonicalSkill], agents: tuple[str, ...]) -> set[str]:
-    """Project-relative installed paths of every pack-skill file for *agents*."""
-    paths: set[str] = set()
-    for agent in agents:
-        root = get_primary_project_skill_root(agent)
-        if root is None:
-            continue
-        for skill in skills:
-            paths.update((Path(root) / skill.name / source.relative_to(skill.skill_dir)).as_posix() for source in skill.all_files)
-    return paths
-
-
-def project_pack_skills(project_path: Path, *, registry: SkillRegistry | None = None) -> PackSkillProjection:
-    """Re-project the pack skills in force into the project skill roots.
-
-    Project-only and scoped to pack skills: built-in skill files are never
-    touched (the assessment is restricted to pack-skill paths plus
-    manifest-owned pack entries, which are retired when no longer in force).
-    Raises :class:`OSError` when the batch cannot be prepared or applied.
-    """
-    agents = installable_agent_keys(project_path)
-    if not agents:
-        return PackSkillProjection()  # nothing to project into: do not even stage
-    catalog = registry if registry is not None else resolve_project_skill_catalog(project_path)
-    manifest = load_manifest(project_path, strict=True)
-    owned = {entry.installed_path for entry in manifest.entries if entry.origin == ORIGIN_PACK and entry.agent_key in agents} if manifest else set()
-    selected = _pack_skill_paths([skill for skill in catalog.discover_skills() if skill.origin == ORIGIN_PACK], agents) | owned
-    if not selected:
-        return PackSkillProjection()
-    consent = ApplyConsent(automatic=True)
-    inputs = AssessmentInputs(OperationRoot("project", "project", project_path.absolute()), consent=consent)
-    assessment = assess_project_skills(inputs, catalog, agents, selected_paths=tuple(sorted(selected)))
-    if not assessment.complete:
-        raise OSError("; ".join(item.message for item in assessment.diagnostics) or "pack skill assessment is incomplete")
-    with recheck_project_skills(assessment) as diagnostics:
-        if diagnostics:
-            raise OSError("; ".join(item.message for item in diagnostics))
-        result = apply_project_skills(assessment, consent)
-    if result.outcome not in {"applied", "skipped"}:
-        raise OSError("; ".join(item.message for item in result.diagnostics) or f"pack skill projection {result.outcome}")
-    succeeded = set(result.succeeded)
-    changed = tuple(sorted(effect.path for effect in assessment.effects if effect.id in succeeded and effect.path in selected))
-    preserved = tuple((item.path or "", item.reason) for item in assessment.dispositions if item.state in {"preserve", "consent_required"})
-    # Pack-skill folders are listed one by one in the agent-files block (#6474).
-    from specify_cli.gitignore_manager import refresh_agent_block
-
-    warning = refresh_agent_block(project_path)
-    return PackSkillProjection(changed, preserved, (warning,) if warning else ())

@@ -1603,37 +1603,6 @@ def _validate_op_claim_correlation(
         )
 
 
-def _resolved_profile_version(profile_id: str | None, repo_root: Path) -> str | None:
-    """Read the resolved profile schema version from the canonical registry.
-
-    #4120: resolves through ``ProfileRegistry.resolve_local`` — every local
-    layer, same activation gate — not the dispatch routing catalog
-    (``resolve``), which at the time did not carry the doctrine project layer
-    and therefore rejected every project-local charter-activated profile id
-    with an empty ``Available: []`` (routing now carries the activation-gated
-    project layer too — #4128 — but ``resolve_local`` remains the correct seam:
-    it applies no ``_CHARTER_PACK_ROUTING_LAYERS`` provenance filter). An
-    operator-supplied ``--profile <id>`` names
-    the same ids ``agent profile show`` resolves and ``finalize-tasks``
-    records in WP ``agent_profile`` frontmatter; those must resolve here even
-    with no hosted registry / dispatch Op in play.
-    """
-    if profile_id is None:
-        return None
-    try:
-        from specify_cli.invocation.registry import ProfileRegistry
-
-        return str(
-            ProfileRegistry(repo_root).resolve_local(profile_id).schema_version
-        )
-    except Exception as exc:
-        raise ValueError(
-            f"Could not resolve --profile {profile_id!r}: {exc}. "
-            "Omit --profile to use the work package's own frontmatter "
-            "agent_profile instead."
-        ) from exc
-
-
 def _resolve_dispatch_binding(
     *,
     model: str | None,
@@ -1697,7 +1666,8 @@ def _resolve_dispatch_binding(
         )
     return ResolvedBinding(
         agent_profile=resolved_profile,
-        agent_profile_version=_resolved_profile_version(resolved_profile, repo_root),
+        # No profile is resolved without a provider (R-7), so no version is known.
+        agent_profile_version=None,
         # #7013: no model is derivable from the Op record; explicit absence only.
         model=None,
         provider=None,

@@ -242,7 +242,7 @@ def test_factory_gate_off_value_does_not_shadow_registered_factory(
 
 @pytest.mark.usefixtures("clean_emitter_factory")
 def test_register_runtime_emitter_factory_same_object_twice_is_idempotent() -> None:
-    """Mirrors ``kernel.glossary_runner.register``: re-registering the exact
+    """Re-registering the exact
     same factory object (e.g. a module re-import) is a no-op, not an error."""
 
     def _factory(**_: Any) -> Any:

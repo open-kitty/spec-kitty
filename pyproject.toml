@@ -152,7 +152,7 @@ requires = ["hatchling==1.31.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/kernel", "src/glossary", "src/mission_runtime", "src/runtime", "src/specify_cli"]
+packages = ["src/kernel", "src/mission_runtime", "src/runtime", "src/specify_cli"]
 exclude = [
     "src/specify_cli/**/tests/**",
 ]
@@ -318,18 +318,6 @@ exclude = [
     "scripts/snapshot_events_envelope.py",
     "scripts/sync_all_contributors.py",
     "src/runtime/invocation_context.py",
-    "src/glossary/chokepoint.py",
-    "src/glossary/clarification.py",
-    "src/glossary/conflict.py",
-    "src/glossary/entity_pages.py",
-    "src/glossary/exceptions.py",
-    "src/glossary/extraction.py",
-    "src/glossary/middleware.py",
-    "src/glossary/pipeline.py",
-    "src/glossary/scope.py",
-    "src/glossary/seed_schema.py",
-    "src/glossary/seed_validation.py",
-    "src/glossary/semantic_events.py",
     "src/kernel/__init__.py",
     "src/kernel/_safe_re.py",
     "src/kernel/env_expand.py",
@@ -409,7 +397,6 @@ exclude = [
     "src/specify_cli/cli/commands/config_cmd.py",
     "src/specify_cli/cli/commands/dispatch.py",
     "src/specify_cli/cli/commands/docs.py",
-    "src/specify_cli/cli/commands/glossary.py",
     "src/specify_cli/cli/commands/implement_cores.py",
     "src/specify_cli/cli/commands/intake.py",
     "src/specify_cli/cli/commands/lifecycle.py",
@@ -596,29 +583,12 @@ exclude = [
     "tests/agent/cli/commands/test_charter_cli.py",
     "tests/agent/cli/commands/test_charter_status_cli.py",
     "tests/agent/cli/commands/test_feature_slug_validation.py",
-    "tests/agent/cli/commands/test_glossary.py",
     "tests/agent/cli/commands/test_implement_help.py",
     "tests/agent/cli/commands/test_implement_preflight.py",
     "tests/agent/cli/commands/test_merge_target_resolution.py",
     "tests/agent/cli/commands/test_status_cli.py",
     "tests/agent/cli/commands/test_status_validate.py",
     "tests/agent/cli/commands/test_tasks_helpers.py",
-    "tests/agent/glossary/test_attachment.py",
-    "tests/agent/glossary/test_checkpoint.py",
-    "tests/agent/glossary/test_checkpoint_resume.py",
-    "tests/agent/glossary/test_conflict.py",
-    "tests/agent/glossary/test_event_emission.py",
-    "tests/agent/glossary/test_extraction.py",
-    "tests/agent/glossary/test_generation_gate.py",
-    "tests/agent/glossary/test_integration_workflows.py",
-    "tests/agent/glossary/test_middleware.py",
-    "tests/agent/glossary/test_models.py",
-    "tests/agent/glossary/test_pipeline.py",
-    "tests/agent/glossary/test_pipeline_integration.py",
-    "tests/agent/glossary/test_resolution.py",
-    "tests/agent/glossary/test_scope.py",
-    "tests/agent/glossary/test_store.py",
-    "tests/agent/glossary/test_strictness.py",
     "tests/agent/test_agent_feature.py",
     "tests/agent/test_agent_utils_status.py",
     "tests/agent/test_context_resolve_unit.py",
@@ -665,7 +635,6 @@ exclude = [
     "tests/architectural/test_exemption_registry_ratchet.py",
     "tests/architectural/test_git_matrix_paths_resolve.py",
     "tests/architectural/test_git_topology_one_copy.py",
-    "tests/architectural/test_glossary_pack_parity.py",
     "tests/architectural/test_guard_capability_call_sites.py",
     "tests/architectural/test_integration_boundary.py",
     "tests/architectural/test_issue_matrix_json_migration_completeness.py",
@@ -828,13 +797,6 @@ exclude = [
     "tests/git_ops/test_stale_detection_unit.py",
     "tests/git_ops/test_two_branch_strategy_integration.py",
     "tests/git_ops/test_worktree.py",
-    "tests/glossary/bench_chokepoint.py",
-    "tests/glossary/test_entity_pages.py",
-    "tests/glossary/test_events_queue.py",
-    "tests/glossary/test_gate_terms.py",
-    "tests/glossary/test_scope.py",
-    "tests/glossary/test_seed_schema.py",
-    "tests/glossary/test_seed_validation.py",
     "tests/init/test_charter_runtime_integration.py",
     "tests/init/test_init_in_existing_repo.py",
     "tests/init/test_init_next_steps.py",
@@ -932,7 +894,6 @@ exclude = [
     "tests/kernel/test_env_expand.py",
     "tests/kernel/test_errors.py",
     "tests/kernel/test_git_topology_fast.py",
-    "tests/kernel/test_glossary_runner.py",
     "tests/kernel/test_packs_root_default.py",
     "tests/kernel/test_paths.py",
     "tests/kernel/test_paths_unified_windows_root.py",
@@ -1409,7 +1370,6 @@ exclude = [
     "tests/specify_cli/invocation/test_correlation.py",
     "tests/specify_cli/invocation/test_doctor_ops.py",
     "tests/specify_cli/invocation/test_executor.py",
-    "tests/specify_cli/invocation/test_executor_glossary.py",
     "tests/specify_cli/invocation/test_lifecycle_pairing.py",
     "tests/specify_cli/invocation/test_registry_builtin_activation_parity.py",
     "tests/specify_cli/invocation/test_writer.py",
@@ -1871,7 +1831,6 @@ follow_imports = "normal"
 # Transitional quarantine for legacy modules that are still being migrated to strict typing.
 module = [
     "specify_cli.agent_utils.status",
-    "specify_cli.cli.commands.glossary",
     "specify_cli.cli.commands",
     "specify_cli.cli.commands.agent.config",
     "specify_cli.cli.commands.agent.mission_run",
@@ -1891,8 +1850,6 @@ module = [
     "specify_cli.dossier.models",
     "specify_cli.events.adapter",
     "specify_cli.frontmatter",
-    "glossary.events",
-    "glossary.middleware",
     "specify_cli.manifest",
     "specify_cli.consolidation.mission_number.bake",
     "specify_cli.mission",
@@ -2038,7 +1995,6 @@ also_copy = [
     "src/kernel/",           # Copy kernel package for shared utilities
     "src/charter/",          # Copy charter package (nests the relocated doctrine offering)
     "src/specify_cli/status/",  # Copy status module for status transitions
-    "src/glossary/",          # Copy canonical glossary package
     "src/specify_cli/cli/",   # Copy CLI commands
     "src/specify_cli/agent_utils/",  # Copy agent utilities
     "src/specify_cli/git/",  # Copy git utilities

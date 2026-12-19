@@ -255,13 +255,11 @@ def register_runtime_emitter_factory(factory: RuntimeEmitterFactory) -> None:
     otherwise resolve silently by import order -- whichever registers first
     (or last, under a last-writer-wins policy) wins with no diagnosis of the
     other -- so this fails closed with ``RuntimeError`` instead, forcing the
-    conflict to surface at the point it happens. That policy is the in-repo
-    precedent set by ``kernel.glossary_runner.register``. The *comparison*
-    it runs, however, is keyed on ``__module__`` + ``__qualname__`` (see
-    :func:`_callable_key`) rather than object identity: ``glossary_runner``
-    registers a *class*, whose identity is stable across accesses, but this
-    seam's own documented registration form (``MyProducer.for_mission``, a
-    classmethod) is not -- every attribute access mints a fresh bound-method
+    conflict to surface at the point it happens. The *comparison* it runs is
+    keyed on ``__module__`` + ``__qualname__`` (see :func:`_callable_key`)
+    rather than object identity: this seam's own documented registration
+    form (``MyProducer.for_mission``, a classmethod) has no stable identity
+    -- every attribute access mints a fresh bound-method
     object, so an identity check would treat a benign re-import as a
     conflicting registrant. Re-registering the same logical callable (by
     key) rebinds the slot to the newest object and returns; registering a

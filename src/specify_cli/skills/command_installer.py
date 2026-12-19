@@ -41,7 +41,7 @@ import re
 import stat
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal
 from specify_cli.core.agent_config import AgentConfigError
 
 from specify_cli.tool_surface.operations import (
@@ -85,7 +85,6 @@ from kernel.paths import to_posix
 
 if TYPE_CHECKING:
     from specify_cli.tool_surface.bundles.model import BundleObservation
-    from charter.activation.compiler import _PreparedMissionTypeActivations
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -95,8 +94,11 @@ if TYPE_CHECKING:
 #: so historical ``command_installer.SUPPORTED_AGENTS`` references keep working
 #: while the roster has exactly one definition (#1941).
 
-#: Commands installed as full prompt-backed Agent Skills.  These match the
-#: step directories under ``packs/built-in/missions/mission-steps/software-dev/``.
+#: Commands whose Agent Skill carried a full step prompt. Their source was the
+#: retired built-in pack's ``software-dev`` mission-step prompts, which Core does
+#: not carry (ADR-0007 I-2), so they are not rendered (a declared interim loss
+#: until Core's own shells render them, Mission core-consumes-only-01MA3P9W
+#: WP09). The names stay recognised as Spec Kitty's (ownership, legacy names).
 #: ``checklist`` was retired in 3.2.0a5 (FR-003 / FR-004 / #815).
 PROMPT_BACKED_COMMANDS: tuple[str, ...] = (
     "accept",
@@ -119,8 +121,12 @@ CLI_WRAPPER_COMMANDS: tuple[str, ...] = (
     "status",
 )
 
-#: The full consumer-facing command-skill set.
+#: The full consumer-facing command-skill name set (ownership and legacy-name
+#: recognition read it).
 CANONICAL_COMMANDS: tuple[str, ...] = tuple(sorted((*PROMPT_BACKED_COMMANDS, *CLI_WRAPPER_COMMANDS)))
+
+#: The command skills Core renders and installs today: the CLI wrappers.
+RENDERED_COMMANDS: tuple[str, ...] = tuple(sorted(CLI_WRAPPER_COMMANDS))
 
 assert set(CANONICAL_COMMANDS) == set(CONSUMER_SKILLS), "Command-skill installer must cover every consumer command"
 
@@ -141,34 +147,6 @@ _CLI_WRAPPER_COMMANDS: dict[str, str] = {
     "consolidate": "spec-kitty consolidate",
     "status": "spec-kitty agent tasks status",
 }
-
-
-def _package_templates_dir(mission_type: str = "software-dev") -> Path:
-    """Return the directory containing canonical command step directories inside
-    the installed ``doctrine`` package.
-
-    Mission ``doctrine-consumer-surface-missions-extraction-01KZ6G6H``
-    (FR-005) relocated ``mission-steps/`` from
-    ``src/charter/offering/missions/mission-steps`` to
-    ``packs/built-in/missions/mission-steps`` — the retired
-    ``Path(charter.offering.__file__).parent``-relative construction addressed
-    exactly the old, now-nonexistent location. Resolved through the one
-    promoted missions-root authority
-    (:meth:`~charter.offering.missions.repository.MissionTemplateRepository.default_missions_root`,
-    FR-004) instead, which works identically in editable and wheel installs.
-
-    Parameters
-    ----------
-    mission_type:
-        The mission type sub-directory to resolve (defaults to
-        ``"software-dev"``).
-    """
-    from charter.missions import MissionTemplateRepository  # noqa: PLC0415 — deferred to avoid import-time side effects
-
-    # Typed pin: ``charter.*`` is ``follow_imports = "skip"`` in pyproject, so the
-    # facade re-export is ``Any`` to mypy; the runtime type is ``Path``.
-    missions_root: Path = MissionTemplateRepository.default_missions_root()
-    return missions_root / "mission-steps" / mission_type
 
 
 # ---------------------------------------------------------------------------
@@ -429,31 +407,13 @@ def disposition_warning(state: str, path: str | None, reason: str) -> str | None
     return None
 
 
-def _resolve_template(repo_root: Path, command: str) -> Path:
-    """Return the absolute path to the command prompt template for *command*.
-
-    Templates live inside the installed ``doctrine`` package (not under the
-    user's project root). ``repo_root`` is retained in the signature for
-    call-site symmetry but is intentionally unused — the template location is
-    package state, not project state.
-
-    New doctrine layout:
-    ``doctrine/missions/mission-steps/<mission_type>/<step_id>/prompt.md``
-    """
-    del repo_root  # not used; kept for call-site consistency
-    return _package_templates_dir() / command / "prompt.md"
-
-
 def _render_command_skill(repo_root: Path, command: str, agent_key: str, version: str) -> bytes:
-    """Return serialized SKILL.md bytes for a command skill."""
+    """Return serialized SKILL.md bytes for a command skill Core renders (:data:`RENDERED_COMMANDS`)."""
     if command in PROMPT_BACKED_COMMANDS:
-        template = _resolve_template(repo_root, command)
-        rendered = command_renderer.render(template, agent_key, version, repo_root=repo_root)
-        skill_md: str = rendered.to_skill_md()
-        return skill_md.encode("utf-8")
-
+        raise InstallerError("command_not_rendered", command=command)
     if command not in CLI_WRAPPER_COMMANDS:
         raise InstallerError("unknown_command", command=command)
+    del repo_root, agent_key, version  # a wrapper renders the same for every project, agent and version
 
     description = _CLI_WRAPPER_DESCRIPTIONS[command]
     cli_command = _CLI_WRAPPER_COMMANDS[command]
@@ -671,8 +631,6 @@ class PreparedCommands:
     catalog: tuple[str, ...]
     version: str
     execution_artifacts: tuple[CommandExecutionArtifact, ...]
-    template_paths: tuple[tuple[str, Path], ...]
-    provisioning: _PreparedMissionTypeActivations | None = None
 
 
 _PARENT_CREATIONS: ContextVar[dict[Path, SkillPathObservation] | None] = ContextVar(
@@ -754,14 +712,16 @@ class _CommandBatch:
     def __init__(self, inputs: AssessmentInputs, agents: tuple[str, ...]) -> None:
         self.inputs = inputs
         self.root = inputs.root.path
-        self.provisioning = _prepare_command_provisioning(self.root, inputs.projected)
+        if inputs.projected is not None:
+            # No owner prepares inputs for command rendering any more (mission-type
+            # provisioning ended with the governance package).
+            raise ValueError("Unsupported command provisioning input")
         self.agents = agents
         self.observations: dict[Path, CommandInput] = {}
         self.effects: dict[str, PhysicalEffect] = {}
         self.commands: list[PreparedCommand] = []
         self.dispositions: list[Disposition] = []
         self.artifacts: list[CommandExecutionArtifact] = []
-        self.template_paths: list[tuple[str, Path]] = []
         # #6155: the DERIVED/IGNORED regenerate/prune gate, read once from the state contract
         # per batch (see _shared_skills_projection_regenerable). `_regenerated` names the paths
         # regenerated on drift for the per-path report (item 1).
@@ -829,8 +789,6 @@ class _CommandBatch:
                 continue
             name = parent.as_posix()
             if self.observe_destination(name).kind == "absent":
-                if self.provisioning is not None and self.root / name in self.provisioning.write.absent_parents:
-                    continue  # The canonical YAML writer owns these directories.
                 self.effect(name, FileState("directory", mode=0o755), owners, OwnershipProof("managed_path", f"parent:{rel}"))
 
     def atomic_artifact(self, rel: str) -> None:
@@ -958,10 +916,6 @@ class _CommandBatch:
         agents = tuple(a for a in (self.agents or entry.agents) if a in SUPPORTED_AGENTS)
         if command is None or not agents:
             return False
-        if command in PROMPT_BACKED_COMMANDS:
-            template = _resolve_template(self.root, command)
-            self.observe(template)
-            self.observe(_resolve_observed_input(template))
         try:
             rendered = _render_command_skill(self.root, command, agents[0], self.version)
         except (OSError, ValueError, InstallerError, command_renderer.SkillRenderError):
@@ -1118,8 +1072,6 @@ class _CommandBatch:
             CANONICAL_COMMANDS,
             self.version,
             tuple(self.artifacts),
-            tuple(self.template_paths),
-            self.provisioning,
         )
         return OwnerAssessment(
             _OWNER,
@@ -1140,67 +1092,6 @@ def _resolve_observed_input(path: Path) -> Path:
     ``RuntimeError`` (not loop-shaped) still escapes unmasked.
     """
     return resolve_rejecting_loops(path)
-
-
-def _prepare_command_provisioning(repo_root: Path, projected: object) -> _PreparedMissionTypeActivations | None:
-    """Admit only the actual compiler's immutable, still-current preparation."""
-    from charter.activation.compiler import _PreparedMissionTypeActivations, prepare_mission_type_activations
-
-    if projected is None:
-        return None
-    if type(projected) is not _PreparedMissionTypeActivations:
-        raise ValueError("Unsupported command provisioning input")
-    prepared = cast("_PreparedMissionTypeActivations", projected)
-    prepared.write.recheck()
-    if prepared != prepare_mission_type_activations(repo_root):
-        raise ValueError("Command provisioning differs from the canonical compiler preparation")
-    write = prepared.write
-    original = next(item for item in write.observations if item.path == write.target)
-    if write.changed and original.identity is not None and original.identity[-1] != 1:
-        raise ValueError("Changed command provisioning requires a single-link rendering authority")
-    command_renderer.validate_mission_provisioning(repo_root, write.before_bytes, write.desired_bytes, write.target)
-    return prepared
-
-
-def _recheck_command_provisioning(payload: PreparedCommands, phase: Literal["preflight", "transition", "apply"]) -> Path | None:
-    """Permit only the known direct writer's exact transition, never rerender."""
-    from charter.activation.charter_yaml_io import observe_yaml_input
-
-    provisioning = payload.provisioning
-    if provisioning is None:
-        return None
-    write = provisioning.write
-    if manifest_store.fingerprint(write.desired_bytes) != write.desired_sha256:
-        raise ValueError("precondition_changed: prepared provisioning bytes")
-    current = observe_yaml_input(write.target)
-    if phase == "preflight" or not write.changed or current.content == write.before_bytes:
-        write.recheck()
-        if phase == "apply" and write.changed:
-            raise ValueError("precondition_changed: mission provisioning has not been applied")
-        return None
-    if write.before_bytes is None:
-        write.recheck_applied()
-        return cast("Path", write.target)
-    original = next(item for item in write.observations if item.path == write.target)
-    old, new = original.identity, current.identity
-    # The existing YAML writer truncates in place. Only target size/mtime/ctime
-    # can change; a replacement inode, link, mode or unrelated input cannot.
-    if (
-        old is None
-        or new is None
-        or old[:3] != new[:3]
-        or old[6] != 1
-        or new[6] != 1
-        or new[3] < old[3]
-        or new[4] < old[4]
-        or new[5] != len(write.desired_bytes)
-        or current.content != write.desired_bytes
-    ):
-        raise ValueError(f"precondition_changed: provisioning target {write.target}")
-    for item in write.observations:
-        if item.path != write.target and observe_yaml_input(item.path) != item:
-            raise ValueError(f"precondition_changed: provisioning input {item.path}")
-    return cast("Path", write.target)
 
 
 def canonical_digest(project_root: Path, command: str) -> str | None:
@@ -1276,12 +1167,7 @@ def prepare_commands(
             resolved = _resolve_observed_input(path)
             if resolved != path:
                 batch.observe(resolved)
-        for command in CANONICAL_COMMANDS if agents else ():
-            if command in PROMPT_BACKED_COMMANDS:
-                template = _resolve_template(inputs.root.path, command)
-                batch.template_paths.append((command, template))
-                batch.observe(template)
-                batch.observe(_resolve_observed_input(template))
+        for command in RENDERED_COMMANDS if agents else ():
             variants = tuple(_render_command_skill(inputs.root.path, command, agent, batch.version) for agent in agents)
             if len(set(variants)) != 1:
                 raise InstallerError("shared_content_conflict", command=command)
@@ -1312,45 +1198,22 @@ def prepare_commands(
 def recheck_commands(assessment: OwnerAssessment, *, phase: Literal["preflight", "transition", "apply"] = "transition") -> tuple[Diagnostic, ...]:
     """Check retained inputs, with explicit original-state and apply phases.
 
-    Preflight requires original compiler observations before any provisioning.
-    Transition accepts original or exact provisioned state for service rechecks.
-    Apply requires provisioning complete when a changed write was prepared.
+    Every retained input must still be in the state it was prepared against.
+    ``phase`` names the caller's point in the apply cycle; outside preflight a
+    retained bundle parent is read in its staged state.
     """
     payload = assessment.prepared
     if not assessment.complete or not isinstance(payload, PreparedCommands):
         return (Diagnostic("incomplete_assessment", _OWNER, "error", "Command preparation is incomplete"),)
     try:
-        if InputObservation("projected", payload.provisioning) not in assessment.inputs_fingerprint:
-            raise ValueError("precondition_changed: retained provisioning input")
-        provisioned_target = _recheck_command_provisioning(payload, phase)
         if payload.catalog != CANONICAL_COMMANDS or payload.version != _get_version():
             raise InstallerError("precondition_changed", detail="Command catalog/version changed")
-        if any(_resolve_template(assessment.root.path, command) != path for command, path in payload.template_paths):
-            raise InstallerError("precondition_changed", detail="Command source selection changed")
         for item in payload.observations:
             if phase != "preflight":
                 item = _bundle_parent_input(assessment, item.path) or item
             current = _state(item.path)
-            if provisioned_target is not None and _resolve_observed_input(item.path) == provisioned_target and item.state.kind in {"file", "absent"}:
-                assert payload.provisioning is not None
-                expected = FileState(
-                    "file",
-                    sha256=payload.provisioning.write.desired_sha256,
-                    mode=current.mode if item.state.kind == "absent" else item.state.mode,
-                    mtime_ns=current.mtime_ns,
-                )
-            else:
-                expected = item.state
+            expected = item.state
             children = item.children
-            if provisioned_target is not None and payload.provisioning is not None and payload.provisioning.write.before_bytes is None:
-                created = (*payload.provisioning.write.absent_parents, provisioned_target)
-                additions = tuple(path.name for path in created if path.parent == item.path)
-                if additions and item.state.kind in {"absent", "directory"}:
-                    # The YAML receipt already verifies these parent identities.
-                    # Creating its direct children may change directory mtime.
-                    expected = FileState("directory", mode=current.mode if item.state.kind == "absent" else item.state.mode, mtime_ns=current.mtime_ns)
-                    if children is not None:
-                        children = tuple(sorted((*children, *additions)))
             if current != expected:
                 raise InstallerError("precondition_changed", path=str(item.path))
             if children is not None and tuple(sorted(p.name for p in item.path.iterdir())) != children:

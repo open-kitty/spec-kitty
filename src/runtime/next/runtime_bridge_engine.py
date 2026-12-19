@@ -5,8 +5,7 @@ other module under ``src/runtime/next/`` may import or attribute-access the
 ``_internal_runtime.engine`` / ``.planner`` submodules -- enforced by the
 architecture guard in ``tests/runtime/test_bridge_engine.py``. The adapter
 wraps the reads and the planning the bridge and its seams need
-(``_read_snapshot``, ``_load_frozen_template``, ``plan_next``,
-``resolve_workflow_for_mission`` for ``prompt_builder.py``, ``plan_advance``)
+(``_read_snapshot``, ``_load_frozen_template``, ``plan_next``, ``plan_advance``)
 and the engine's one commit path (``commit_advance``). It writes no run event
 and no snapshot of its own: the run-event journal and ``state.json`` are
 written only by the engine's commit (#2562).
@@ -43,7 +42,6 @@ if TYPE_CHECKING:
 
     from runtime.next._internal_runtime import MissionRunRef, NextDecision
     from runtime.next._internal_runtime.engine import AdvancePlan, ResultType
-    from runtime.next._internal_runtime.workflow_schema import WorkflowSequence
     from runtime.next._internal_runtime.events import RuntimeEventEmitter
 
 # ---------------------------------------------------------------------------
@@ -119,12 +117,6 @@ def commit_advance(
     ``before_run_completed`` is the engine's abort-only guard on the
     transition into terminal (called before ``MissionRunCompleted``)."""
     return _engine.commit_advance(run_ref, plan, agent_id, emitter, before_run_completed=before_run_completed)
-
-
-def resolve_workflow_for_mission(mission_dir: Path) -> WorkflowSequence:
-    """Wrap ``_internal_runtime.planner._resolve_workflow_for_mission`` (live
-    attribute lookup; FR-013 concentration)."""
-    return _planner._resolve_workflow_for_mission(mission_dir)
 
 
 class TerminalRetrospective:
