@@ -10,6 +10,7 @@ requirement_refs:
 - NFR-003
 - SC-004
 - FR-020
+- FR-015
 planning_base_branch: feat/core-consumes-only
 merge_target_branch: feat/core-consumes-only
 branch_strategy: Planning artifacts for this mission were generated on feat/core-consumes-only. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/core-consumes-only unless the human explicitly redirects the landing branch.
@@ -28,6 +29,7 @@ history:
 agent_profile: python-pedro
 authoritative_surface: src/specify_cli/core/governance_provider.py
 create_intent:
+- tests/invocation/test_dispatch_provider_options.py
 - src/specify_cli/cli/commands/agent/profile.py
 - tests/core/provider_double.py
 - tests/integration/test_governed_seam.py
@@ -49,6 +51,8 @@ owned_files:
 - tests/integration/test_governed_seam.py
 - src/specify_cli/services/policies.py
 - src/specify_cli/cli/commands/agent/profile.py
+- src/specify_cli/cli/commands/dispatch.py
+- tests/invocation/test_dispatch_provider_options.py
 role: implementer
 tags: []
 task_type: implement
@@ -167,7 +171,7 @@ Sources: `analysis-report.md`, `research/post-spec-squad.md` §6–§7. These bi
 
 ### Subtask T047 – `dispatch --dry-run` and `--brief` through the provider (Operator ruling, round 8)
 
-Restore both options on the record-only `dispatch`: governed, one provider consultation (the same seam as T043; NFR-002 one per operation) supplies the routing preview (`--dry-run`, which records nothing) or the short brief (`--brief`); ungoverned, each says "no provider established" with `CHARTER_PROVIDER_NOT_ESTABLISHED`; unavailable, the `CHARTER_*` code (refuse, on_unavailable ruling). Core holds no routing or briefing logic. Append both options to `added_commands.json` (`{path, option, wp}`). Tests with the contract double: answers, absent, unavailable; `--dry-run` writes no Op record.
+Restore both options on the record-only `dispatch`: governed, one provider consultation (the same seam as T043; NFR-002 one per operation) supplies the routing preview (`--dry-run`, which records nothing) or the short brief (`--brief`); ungoverned, each says "no provider established" with `CHARTER_PROVIDER_NOT_ESTABLISHED`; unavailable, the `CHARTER_*` code (refuse, on_unavailable ruling). Core holds no routing or briefing logic. Append both options to `added_commands.json` (`{path, option, wp}`; out-of-map edit of WP06's file, rationale: the tree rule needs the added options). Tests go in `tests/invocation/test_dispatch_provider_options.py`. Tests with the contract double: answers, absent, unavailable; `--dry-run` writes no Op record.
 
 ## Definition of Done
 

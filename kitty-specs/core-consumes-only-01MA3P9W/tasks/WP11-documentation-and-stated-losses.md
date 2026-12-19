@@ -105,7 +105,7 @@ Name the senses of 'charter' explicitly.
 
 Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind; where they differ from the subtasks above, they win.
 
-- **Stated losses:** the seven retired skills (Operator ruling: retire all seven; Open Packs may re-author), the interim period without mission-step commands (closed by WP09), every entry in `removed_commands.json` (except `agent profile show`, re-added by FR-020), and incumbent governance no longer being read: re-author via Open Packs (reusable) or a project-local pack, established by Charter. No refusal is documented: FR-008's refusal was retired.
+- **Stated losses:** the seven retired skills (Operator ruling: retire seven, then an eighth in round 9; Open Packs may re-author), the interim period without mission-step commands (closed by WP09), every entry in `removed_commands.json` (except `agent profile show`, re-added by FR-020), and incumbent governance no longer being read: re-author via Open Packs (reusable) or a project-local pack, established by Charter. No refusal is documented: FR-008's refusal was retired.
 - **Tests to run:** `tests/architectural/test_no_legacy_terminology.py`; check the how-to's commands against the CLI tree.
 - **Requirement refs:** this WP serves the documentation of US2/US6 losses, not C-003; the frontmatter ref stays only as the constraint the docs must not contradict.
 
@@ -117,6 +117,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Round 8 and WP03 stated losses:** `spec-kitty regen`; `doctor skills` JSON no longer has `pack_skills`; design-context JSON: `charter_sha256` → `definition_digest`, `governance` → `{provider, text}`, templates keyed by artifact key; the Claude bundle ships 2 skills and no agents; prompt-backed command skills in existing projects are unmanaged until WP09's shells; the calibration FR-032 gate is retired; `dispatch` records the action as `dispatch` and works outside git (behaviour change, not loss). Also fix `init`'s next-steps text that still offers `$spec-kitty-charter`, and shipped skill text that still describes glossary or SPDD (with WP09).
 
+- **Conditional loss:** `doctor provenance`, if WP04's census removes it (round 8).
 - **Round 9 stated loss:** `spk-charter-glossary` (eighth retired skill).
 
 ## Definition of Done
