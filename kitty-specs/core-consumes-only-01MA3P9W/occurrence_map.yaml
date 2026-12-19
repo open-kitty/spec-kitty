@@ -64,6 +64,9 @@ exceptions:
   # WP01 review (2026-12-18): the deleted package's own data files and the build/CI files the
   # cut removes or edits are in WP01's declared scope; `serialized_keys` is meant for user-project
   # keys and must not block them by extension.
+  - path: ".kittify/traceability/contextive-map.yaml"
+    action: manual_review
+    reason: "This repository's own Contextive dev-tool scope map (read by scripts/generate_contextive_glossaries.py), not user-project state: no Core code reads or writes it; the retired src/glossary scope is removed with the package (Operator round 7, WP03)"
   - path: "src/glossary/**"
     action: manual_review
     reason: "The glossary package is retired from Core whole, data files included (Operator ruling round 7, 2026-12-19; WP03)"
