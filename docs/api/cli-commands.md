@@ -6220,12 +6220,13 @@ _Cross-mission retrospective summary._
 
 ## spec-kitty service
 
-_Fetch, vendor, inspect and stop the pinned service binaries_
+_Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspect and stop_
 
 ```
  Usage: spec-kitty service [OPTIONS] COMMAND [ARGS]...
 
- Fetch, vendor, inspect and stop the pinned service binaries
+ Maintainer and CI tooling for the pinned service binaries: fetch, vendor,
+ inspect and stop
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --help  -h        Show this message and exit.                                │

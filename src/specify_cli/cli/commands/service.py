@@ -1,4 +1,4 @@
-"""``spec-kitty service``: fetch, vendor, inspect and stop the pinned service binaries (#6590).
+"""``spec-kitty service``: maintainer and CI tooling to fetch, vendor, inspect and stop the pinned service binaries (#6590).
 
 The operator surface of ``kitty-specs/pinned-service-binaries-01M64N66/contracts/cli-surface.md``:
 
@@ -47,7 +47,7 @@ from specify_cli.services.vendor import VENDOR_COMMIT_REQUIRED, VENDOR_USAGE, Ve
 from specify_cli.status import EndpointFileError, EndpointRefusalCode, endpoint_file_path, read_endpoint_file, repository_id
 from specify_cli.version_utils import get_version
 
-app = typer.Typer(name="service", help="Fetch, vendor, inspect and stop the pinned service binaries.", no_args_is_help=True)
+app = typer.Typer(name="service", help="Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspect and stop.", no_args_is_help=True)
 
 DEFAULT_SERVICE = "write-service"
 NO_PIN_MESSAGE = "No service is pinned in this spec-kitty version yet."

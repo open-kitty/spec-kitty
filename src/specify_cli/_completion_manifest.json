@@ -1349,7 +1349,7 @@
    "deprecated": false
   },
   "service": {
-   "help": "Fetch, vendor, inspect and stop the pinned service binaries",
+   "help": "Maintainer and CI tooling for the pinned service binaries: fetch, vendor, inspect and stop",
    "hidden": false,
    "deprecated": false,
    "commands": {

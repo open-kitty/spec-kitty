@@ -67,7 +67,11 @@ it.
 
 ## What a user does
 
-Nothing, normally: the first command that needs a service fetches, verifies and starts it.
+Nothing. In 4.0.0 no consumer command needs a service: standalone use runs on local files, and a
+governed project reaches a Charter service the consumer installs and runs themselves. The only pin is
+the read service, which is pinned for CI conformance only. Integration with the Events services is
+successor work ([#8363](https://github.com/open-kitty/spec-kitty/issues/8363)). The commands below
+are for maintainers and CI, and for a later release that pins a service a command starts.
 
 - `spec-kitty service fetch [--service <name> | --all] [--offline]` fetches and verifies ahead of time.
   `--all` covers the services the CLI launches; the read service is pinned for CI conformance only
@@ -81,8 +85,10 @@ Nothing, normally: the first command that needs a service fetches, verifies and 
 - On a machine with no network, run `spec-kitty service fetch` on a connected machine and copy the
   cache, or set `SPEC_KITTY_SERVICE_ASSET_DIR` to a directory that holds the pinned asset files
   (flat, or under `<tag>/`). Its files are digest-checked and copied into the cache, never run in place.
-  The same holds for a binary named by `SPEC_KITTY_WRITE_SERVICE_BINARY` or provided by an installed
-  package: it is copied into the cache and the copy runs, so those sources also need a writable cache.
+  The same holds for a binary named by `SPEC_KITTY_WRITE_SERVICE_BINARY`: it is copied into the cache
+  and the copy runs, so that source also needs a writable cache. No installed package provides a
+  binary (the install-provided slot was retired with the companion wheel, ADR 2026-10-29-1 Amendment
+  2026-12-19).
 
 ## Bump a pin
 

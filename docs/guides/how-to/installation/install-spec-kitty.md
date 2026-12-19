@@ -3,7 +3,7 @@ title: Install Spec Kitty — macOS, Linux, and Windows Installation Guide
 description: Step-by-step guide to install Spec Kitty on macOS, Linux, and Windows. Set up the CLI, initialize your project, and configure AI coding agents.
 doc_status: active
 kind: How-To
-updated: '2026-12-18T00:00:00Z'
+updated: '2026-12-19T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -37,6 +37,8 @@ _Stylized splash — decorative only. Platform install paths and CLI steps are i
 - [Git](https://git-scm.com/downloads)
 - [pipx](https://pipx.pypa.io/stable/installation/) for the recommended CLI install path
 - Optional: [uv](https://docs.astral.sh/uv/) if your team standardizes on uv-managed tools
+
+Spec Kitty on its own needs no running service and no Java runtime: Missions run on the files in your repository. Governing a project with a Charter service is optional and is set up separately; you install and run that service yourself.
 
 ## Installation
 
