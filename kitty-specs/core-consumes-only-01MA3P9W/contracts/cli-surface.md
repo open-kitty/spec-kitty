@@ -21,7 +21,7 @@ The externally visible surface this Mission adds, changes or removes. The codes 
 | `agent mission create`, `next`, `implement`, `review` in a governed project, provider unavailable | Refuse: they require the provider's input. Absent `on_unavailable` and explicit `refuse` have the same semantics; Core adds no policy keys (Operator's `on_unavailable` ruling, wayfinder#83). `status`, `doctor`, `upgrade`, `migrate ledger` and `charter context` (which reports the unavailability) stay usable | `CHARTER_*` unavailable codes (existing) |
 | Definition loading | Refuses any field it does not execute, at top level and step level; lists the fields it carries as written | `MISSION_DEFINITION_UNSUPPORTED_FIELD` (definition family) |
 | `spec-kitty charter context --action <a> [--include <k:id>]` | Returns the provider's answer, its named unavailability, or "no provider established". Never local material | existing provider codes |
-| `dispatch`, `profile-invocation complete` | Work without the governance engine. `--profile` is recorded as stated with `profile_verified: false`, and no guidance is loaded | none new |
+| `dispatch`, `profile-invocation complete` | Work without the governance engine. `--profile` is recorded as stated with `profile_verified: false`, and no guidance is loaded. `dispatch --dry-run` / `--brief` take routing and brief from one provider consultation, or say "no provider established" (FR-015, Operator round 8) | `CHARTER_PROVIDER_NOT_ESTABLISHED`; `CHARTER_*` |
 | Slash commands and command skills, for every configured harness | Core-owned shells. The step body is rendered from the Mission's recorded definition at runtime | none |
 
 ## Removed
@@ -30,6 +30,7 @@ Pinned before deletion in `tests/architectural/data/removed_commands.json` (WP01
 - `charter` subcommands other than `context`: activate, deactivate, interview, generate, synthesize, status, pack and org groups;
 - `doctor charter-packs` and the profile-health checks;
 - `agent retrospect synthesize`;
+- `regen` (Operator round 8; post-pin list);
 - `glossary` and its subcommands (Operator round 7; recorded in `removed_commands_post_t001.json`);
 - `profiles` and `agent profile list` / `get` (`agent profile show` is re-added, reading from the provider, FR-020); `doctor mission-type`; `migrate activation-ledger`, `charter-encoding`, `rewrite-opposed-by`;
 - any other command whose only backend is deleted, named in the pinned file.
