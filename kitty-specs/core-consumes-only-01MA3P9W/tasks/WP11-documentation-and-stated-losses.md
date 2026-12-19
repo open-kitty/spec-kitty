@@ -120,6 +120,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Conditional loss:** `doctor provenance`, if WP04's census removes it (round 8).
 - **Round 9 stated loss:** `spk-charter-glossary` (eighth retired skill).
 
+- **Round 10 / WP03 review losses:** `spk-charter-spdd-reasons` (ninth skill); possible leftover dotted command-skill copies in consumer projects when ownership cannot be proven.
+
 ## Definition of Done
 
 - [ ] Fragments, guidance and how-to present and consistent with the tree.

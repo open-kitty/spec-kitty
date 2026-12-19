@@ -136,6 +136,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Historical skill renders (WP03 review):** `scripts/skills/build_historical_skill_digests.py`'s `SOURCE_ROOTS` lacks `src/specify_cli/assets/skills` since WP01's move, so `--check` cannot see drift in the moved skills; fix its roots (and its refusal in a shallow clone if it blocks CI), and decide with evidence whether the store should record committed or released renders; bring that choice to the coordinator if it changes what consumers' upgrades accept.
 
+- **Qualification blind spot (WP03 review).** Compare against the base over every test file, including files that only collect now because earlier WPs made the app build; a red in a newly collecting file is not excused by the base failing to collect it. The catch-all census (T020) also covers the ~170 tests whose fixtures import the deleted `specify_cli.charter_runtime`.
+
 ## Definition of Done
 
 - [ ] T022 (a)–(c) pass, and (a)/(b) and (c)'s control fail on the base revision.

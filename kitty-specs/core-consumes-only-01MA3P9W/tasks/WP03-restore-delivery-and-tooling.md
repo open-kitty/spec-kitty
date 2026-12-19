@@ -120,6 +120,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Round 9 (Operator):** retire `spk-charter-glossary` (assets removed, added to `RETIRED_CANONICAL_SKILL_NAMES`, `declared_diffs.json` entry). Scan every shipped skill under `src/specify_cli/assets/skills/` for commands in `removed_commands.json` ∪ `removed_commands_post_t001.json` (e.g. `agent retrospect synthesize`) and correct the text.
 
+- **Round 10 (Operator):** retire `spk-charter-spdd-reasons` (ninth skill: assets removed, `RETIRED_CANONICAL_SKILL_NAMES`, `declared_diffs.json`); remove the `charter.offering.spdd_reasons.activation` import lines from `spec-kitty-runtime-review`. Re-scan shipped skills for imports of any deleted module (not only removed commands).
+
 ## Definition of Done
 
 - [ ] Glossary package, command group and runner gone; importers cut; `removed_commands_post_t001.json` lists the glossary commands with the ruling.
