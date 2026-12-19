@@ -37,7 +37,7 @@ _LEGACY_COMMAND_TEMPLATES_DIR = Path(__file__).parent.parent.parent.parent / "sr
 
 
 # Fixed version string used for all snapshot renders so the output is stable.
-# Sourced from the shared pin so this suite and `spec-kitty regen` can never
+# Sourced from the shared pin so this suite and the parity fixtures can never
 # diverge (#3447, FR-005).
 _TEST_VERSION = FIXTURE_SKILL_RENDER_VERSION
 

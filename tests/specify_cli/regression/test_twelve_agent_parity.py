@@ -76,7 +76,7 @@ CANONICAL_COMMANDS: tuple[str, ...] = PROMPT_BACKED_COMMANDS
 
 # Fixed version for rendering (must match what was used when capturing the
 # baseline; see _twelve_agent_baseline/__init__.py). Sourced from the shared
-# pin so this suite and `spec-kitty regen` can never diverge (#3447, FR-005).
+# pin so this suite and the committed fixtures can never diverge (#3447, FR-005).
 _BASELINE_VERSION = FIXTURE_COMMAND_RENDER_VERSION
 
 # Whether to update baselines instead of asserting.
@@ -142,7 +142,7 @@ CANONICAL_BASELINES: tuple[tuple[str, str], ...] = (
 def test_canonical_command_snapshot(agent: str, command: str) -> None:
     """Each render branch's canonical rendered command is byte-stable.
 
-    Regenerate with ``spec-kitty regen`` (or ``PYTEST_UPDATE_SNAPSHOTS=1``) when
+    Regenerate with ``PYTEST_UPDATE_SNAPSHOTS=1`` when
     an intended template change alters it.
     """
     snap = _baseline_path(agent, command)
@@ -153,10 +153,10 @@ def test_canonical_command_snapshot(agent: str, command: str) -> None:
         snap.write_text(produced, encoding="utf-8")
         return
 
-    assert snap.exists(), f"Canonical baseline missing at {snap}.\nRun: spec-kitty regen"
+    assert snap.exists(), f"Canonical baseline missing at {snap}.\nRun with PYTEST_UPDATE_SNAPSHOTS=1"
     assert produced == snap.read_text(encoding="utf-8"), (
         f"Canonical command render ({agent}/{command}) drifted from its committed "
-        "snapshot.\nIf the change is intentional, run: spec-kitty regen"
+        "snapshot.\nIf the change is intentional, run with PYTEST_UPDATE_SNAPSHOTS=1"
     )
 
 

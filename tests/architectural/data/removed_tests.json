@@ -8361,6 +8361,13 @@
       "subject": "charter interview and charter status commands",
       "reason": "The charter group keeps only context (WP03 T013); interview and status are removed with local governance (FR-001).",
       "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_regen.py",
+      "kind": "retired",
+      "subject": "spec-kitty regen",
+      "reason": "Operator round 8, 2026-12-19: regen is removed; it regenerated fixtures from built-in pack templates Core no longer has.",
+      "work_package": "WP03"
     }
   ]
 }

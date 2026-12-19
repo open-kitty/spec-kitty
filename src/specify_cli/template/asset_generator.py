@@ -134,8 +134,8 @@ def render_command_template(
 
     ``version`` pins the ``spec-kitty-command-version`` marker to an explicit
     string instead of the live CLI version (mission #3447, FR-005). It lets the
-    fixture-parity test and ``spec-kitty regen`` render byte-identical committed
-    baselines from the shared pin without monkeypatching ``_get_cli_version``.
+    fixture-parity test render byte-identical committed baselines from the
+    shared pin without monkeypatching ``_get_cli_version``.
     When ``None`` the live CLI version is used, preserving existing behaviour.
     """
     del repo_root  # SPDD block substitution ended (R-11); nothing reads the project here any more

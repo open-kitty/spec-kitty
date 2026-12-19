@@ -375,7 +375,6 @@ def test_router_always_on_lanes_are_unaffected_by_a_skip() -> None:
         "prose-scan",
         "ruff",
         "uv-lock",
-        "regen-check",
         "terminology",
         "docs-lint",
         "agent-skills",

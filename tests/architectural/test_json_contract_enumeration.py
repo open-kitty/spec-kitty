@@ -437,11 +437,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         "outside",
         "profiles_cmd.py:316; empty stdout; unhandled TaskCliError; Follow-up: #4664",
     ),
-    "regen": (
-        ("--check",),
-        "empty-templates",
-        "regen.py:165; valid --check; empty template tree raises domain BadParameter before rendering; Follow-up: #4664",
-    ),
     "retrospect backfill": (
         (),
         "outside",

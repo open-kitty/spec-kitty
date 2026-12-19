@@ -269,15 +269,6 @@ def _register_materialize(app: typer.Typer) -> None:
     app.command(name="materialize")(materialize_module.materialize)
 
 
-def _register_regen(app: typer.Typer) -> None:
-    from . import regen as regen_module
-
-    app.command(
-        name="regen",
-        help="Regenerate the committed generated agent-command + skill fixtures from source (#3447).",
-    )(regen_module.regen)
-
-
 def _register_consolidate(app: typer.Typer) -> None:
     from . import consolidate as consolidate_module
 
@@ -483,7 +474,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_lifecycle,
     _register_lint,
     _register_materialize,
-    _register_regen,
     _register_consolidate,
     _register_commit_guard_hook,
     _register_merge_driver,
@@ -533,7 +523,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "tasks": _register_lifecycle,
     "lint": _register_lint,
     "materialize": _register_materialize,
-    "regen": _register_regen,
     "consolidate": _register_consolidate,
     "commit-guard-hook": _register_commit_guard_hook,
     "merge-driver-event-log": _register_merge_driver,

@@ -10,11 +10,10 @@ fixtures stay stable across CLI version bumps:
   ``tests/specify_cli/skills/__snapshots__/`` use
   :data:`FIXTURE_SKILL_RENDER_VERSION`.
 
-This module is the SINGLE SOURCE OF TRUTH for those two pins. Both the
-fixture-parity tests and the ``spec-kitty regen`` command import them, so the
-regeneration tool and the gate that checks its output can never silently
-diverge (previously the two versions were hard-coded independently in the two
-test modules).
+This module is the SINGLE SOURCE OF TRUTH for those two pins: the
+fixture-parity tests import them, so the committed fixtures and the gate that
+checks them can never silently diverge (previously the two versions were
+hard-coded independently in the two test modules).
 """
 
 from __future__ import annotations

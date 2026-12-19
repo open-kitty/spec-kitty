@@ -78,7 +78,6 @@ def test_static_checks_have_one_owner_and_required_router_waits() -> None:
         "prose-scan",
         "ruff",
         "uv-lock",
-        "regen-check",
         "terminology",
         "docs-lint",
         "agent-skills",
