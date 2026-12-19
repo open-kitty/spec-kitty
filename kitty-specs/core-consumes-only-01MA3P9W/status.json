@@ -111,7 +111,8 @@
       "last_transition_at": "2026-12-19T10:09:25.612628+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP03 done in b4be9ea4 (on 0edd2b63). FR-015: tests/invocation/test_record_only_dispatch.py, 3 passed; it fails on 37ebc756 because the CLI cannot start once charter is blocked. FR-016: tests/review/test_interim_gate_binding_fr016.py, 2 passed (fail then pass on code-producing; research not gated). Help walk: 220 command paths, 0 failures; only migrate (WP04) is absent. Triage: 348 retirement entries over 212 files, recorded in removed_tests.json as WP03. make test-fast: 25 failed, 2819 passed, 161 errors; WP02 head had 32 failed, 2791 passed, 180 errors. None of the remaining reds is new versus WP02 head; they come from WP04 migration discovery or WP05 harness. Open decisions are recorded in the report: doctor provenance, the workflow and regen commands, and kernel.hasher."
+        "WP03 done in b4be9ea4 (on 0edd2b63). FR-015: tests/invocation/test_record_only_dispatch.py, 3 passed; it fails on 37ebc756 because the CLI cannot start once charter is blocked. FR-016: tests/review/test_interim_gate_binding_fr016.py, 2 passed (fail then pass on code-producing; research not gated). Help walk: 220 command paths, 0 failures; only migrate (WP04) is absent. Triage: 348 retirement entries over 212 files, recorded in removed_tests.json as WP03. make test-fast: 25 failed, 2819 passed, 161 errors; WP02 head had 32 failed, 2791 passed, 180 errors. None of the remaining reds is new versus WP02 head; they come from WP04 migration discovery or WP05 harness. Open decisions are recorded in the report: doctor provenance, the workflow and regen commands, and kernel.hasher.",
+        "Round-8 rulings: regen removal (Operator round 8, 2026-12-19) in cdcb124e. Restamping so the review range covers it."
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
