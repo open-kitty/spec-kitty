@@ -4095,6 +4095,7 @@ pages:
     - {slug: "amendment-2026-10-30-accepted-refusal-codes-and-pin-location", text: "Amendment 2026-10-30 (Accepted): refusal codes and pin location", level: 2}
     - {slug: "amendment-2026-10-31-accepted-the-optional-companion-services-wheel", text: "Amendment 2026-10-31 (Accepted): the optional companion services wheel", level: 2}
     - {slug: "amendment-2026-12-18-native-builds-are-optional-the-jar-is-always-there", text: "Amendment 2026-12-18: native builds are optional; the jar is always there", level: 2}
+    - {slug: "amendment-2026-12-19-the-companion-wheel-and-the-install-slot-are-retired", text: "Amendment 2026-12-19: the companion wheel and the install slot are retired", level: 2}
   - path: "docs/adr/4.x/2026-10-31-1-charter-write-budget-for-repository-scale-projects.md"
     title: "ADR: a charter-write budget for repository-scale projects, and why 2 s is not it"
     divio_type: "none"
@@ -4395,6 +4396,7 @@ pages:
     - {slug: "consequences", text: "Consequences", level: 2}
     - {slug: "amendment-2026-12-17-the-index-also-serves-spec-kitty-events", text: "Amendment 2026-12-17: the index also serves spec-kitty-events", level: 2}
     - {slug: "amendment-2026-12-17-b-the-index-also-serves-the-charter-client", text: "Amendment 2026-12-17 (b): the index also serves the Charter client", level: 2}
+    - {slug: "amendment-2026-12-19-a-release-carries-no-companion-wheel", text: "Amendment 2026-12-19: a release carries no companion wheel", level: 2}
   - path: "docs/adr/4.x/2026-12-17-1-the-tracker-integration-is-retired.md"
     title: "ADR: the tracker integration is retired"
     divio_type: "none"
