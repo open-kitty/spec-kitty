@@ -41,6 +41,7 @@ Subtask rows are reference rows; completion is recorded with `spec-kitty agent t
 | T043 | One step-scoped consultation, before the advance | WP08 | |
 | T045 | `agent profile show` through the provider | WP08 | |
 | T046 | `analyze` without a provider; Charter launch residue | WP08 | |
+| T047 | `dispatch --dry-run` and `--brief` through the provider | WP08 | |
 | T033 | Thin `charter context` and the bound | WP08 | |
 | T034 | Author the shells | WP09 | |
 | T035 | Render shells for every harness | WP09 | |
@@ -174,6 +175,7 @@ T033 Thin `charter context` and the bound (WP08)
 T043 One step-scoped consultation, before the advance (WP08)
 T045 `agent profile show` through the provider (WP08)
 T046 `analyze` without a provider; Charter launch residue (WP08)
+T047 `dispatch --dry-run` and `--brief` through the provider (WP08)
 
 ## WP09 – Core command shells and step guidance from the recorded definition
 

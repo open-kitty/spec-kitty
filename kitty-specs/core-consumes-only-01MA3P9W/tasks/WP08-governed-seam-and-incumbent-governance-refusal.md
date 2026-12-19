@@ -19,6 +19,7 @@ subtasks:
 - T043
 - T045
 - T046
+- T047
 phase: Phase 2 - Replacement
 history:
 - at: '2026-12-18T05:46:43Z'
@@ -164,8 +165,13 @@ Sources: `analysis-report.md`, `research/post-spec-squad.md` §6–§7. These bi
 
 - **Complementary routes (Operator qualification, 2026-12-19).** T043 is how Core delivers the governance it consults for a step; it is not the exclusive route. Rendered guidance must not tell the agent that Core's rendering is the only governance it may use, nor discourage consulting Charter directly or using native guidance. The analyze no-provider line states only that *Core* checked no alignment; it does not claim no governance exists elsewhere. Severity and alignment semantics stay in governance material.
 
+### Subtask T047 – `dispatch --dry-run` and `--brief` through the provider (Operator ruling, round 8)
+
+Restore both options on the record-only `dispatch`: governed, one provider consultation (the same seam as T043; NFR-002 one per operation) supplies the routing preview (`--dry-run`, which records nothing) or the short brief (`--brief`); ungoverned, each says "no provider established" with `CHARTER_PROVIDER_NOT_ESTABLISHED`; unavailable, the `CHARTER_*` code (refuse, on_unavailable ruling). Core holds no routing or briefing logic. Append both options to `added_commands.json` (`{path, option, wp}`). Tests with the contract double: answers, absent, unavailable; `--dry-run` writes no Op record.
+
 ## Definition of Done
 
+- [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
 - [ ] FR-012, FR-017, NFR-002 tests pass with controls, through the CLI.
 - [ ] No incumbent-governance detection, seeds or refusal code exist in Core.
 - [ ] T043's base-revision run is recorded with the behavioural failure reason.

@@ -116,6 +116,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Glossary retired from Core (Operator ruling, round 7).** Importers to cut: `dispatch.py`, `invocation/executor.py`, `invocation/writer.py`, `state/retention.py`, `template/renderer.py` (re-grep for `glossary` imports); the glossary rows in `.github/ci-module-registry.yml`; its per-file entries in `pyproject.toml`; and the glossary architectural gates (retire with their subject). Also correct the `SPEC_KITTY_RETROSPECTIVE` deprecation warning (`retrospective/policy.py`, `deprecation.py`), which names `retrospective.enabled` as the replacement for a key Core no longer reads (round-7 ruling): say governance or the operator decides. Remove `src/glossary/**`, the `spec-kitty glossary` command group, `kernel/glossary_runner.py`, `dispatch.py`'s glossary observation, and their tests (retired in `removed_tests.json`). `glossary` commands are removals made after T001: since `removed_commands.json` is frozen, list them in `tests/architectural/data/removed_commands_post_t001.json` (`{path, reason, backend_module, ruling}`), which WP05's tree check reads as part of "removed". Update `pyproject.toml`'s package list and the layer rules (`tests/architectural/conftest.py` landscape) for the removed `glossary` package.
 
+- **Round 8 (Operator):** remove `spec-kitty regen` and its backend (and its tests, retired), recorded in `removed_commands_post_t001.json` with the ruling. Keep `spec-kitty workflow` unchanged. Leave `doctor provenance` to WP04's census.
+
 ## Definition of Done
 
 - [ ] Glossary package, command group and runner gone; importers cut; `removed_commands_post_t001.json` lists the glossary commands with the ruling.

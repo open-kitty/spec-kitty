@@ -132,6 +132,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Post-T001 removals.** The tree check is `tree == base − (removed_commands.json ∪ removed_commands_post_t001.json) + added_commands.json`; the post-T001 file holds Operator-ruled removals made after the pin (the glossary group, WP03), each with its ruling.
 
+- **Round 8 (Operator):** allowlist `spec-kitty workflow` in the dead-command/census check with the ruling (kept pending the Mission Type revision). `kernel.hasher` lost its only src caller: if nothing in `src/` uses it after WP04, move it to `tests/_support/` (it is a test helper now) rather than allowlisting a dead kernel module; otherwise keep it.
+
 ## Definition of Done
 
 - [ ] T022 (a)–(c) pass, and (a)/(b) and (c)'s control fail on the base revision.
