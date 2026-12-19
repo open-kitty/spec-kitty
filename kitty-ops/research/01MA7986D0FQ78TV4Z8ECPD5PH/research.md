@@ -24,7 +24,7 @@ All five were subagents of this session, ran on the same model and had the same 
 
 Everything else is attributed to a delegate. **[C]** marks what a delegate corroborated, **[I]** an inference, **[U]** something unverified.
 
-**Not available.** The Clear Bearings triage text (groups G4–G11 and X4, questions Q6 and Q7) had not arrived when this was written. Its absence is noted where it matters, and D's independent clustering of 165 issues stands in for it.
+**Not available.** The Clear Bearings triage text (groups G4–G11 and X4, questions Q6 and Q7) had not arrived when this was written. Its absence is noted where it matters, and D's independent clustering of 165 issues stands in for it. It arrived later; see the addendum at the end of this record.
 
 ## 0. What this builds on (not repeated)
 
@@ -254,3 +254,31 @@ D's grouping is by **title, labels and epic membership**. Issue bodies were read
 - **E8–E11 are untested designs.**
 - **The squad was not independent of the synthesiser** (see the header).
 - **[U]** The "highest-severity intake fell from 31 to 14 to 2" figure (Sep–Nov) was relayed and not verified.
+
+## Addendum: reconciliation with the Clear Bearings triage (received after synthesis)
+
+The triage session sent its coordination, acceptance and recovery groups after §1–§9 were written. The source is the triage report at Core `a3422883`.
+
+**Numbering.** There is no "X4" in it. The relevant set is groups G5–G11 and questions Q6 and Q7. Q6 and Q7 match this record's reading.
+
+**How the umbrellas line up.** Each umbrella in §7 matches a triage group:
+
+| §7 umbrella | Triage group | Triage survivor |
+|---|---|---|
+| 1, one pipeline | G6 | #7361; forecast parity is #7362 |
+| 2, content identity | G5 and G11 | #7358 and #3965 |
+| 3, declared incorporation | G11, with G5's non-WP cases | none named |
+| 4, per-WP provenance | G5's mixed-lane cases | none named |
+| 5, recovery | G8 | #7359 and #7360 |
+
+**Corrections to §7's duplicate list.** I checked these against the issue titles:
+
+- **Withdrawn: #4802 ≈ #5722.** #4802 is the evidence gate made non-blocking on the API path. It belongs under #7361 but is not a duplicate. The triage reading stands.
+- **Withdrawn: #5784 ≈ #5791.** #5784 is an `--abort` undo of a kill-left landing. #5791 is a fresh run after `--release-branch` that keeps an integrated lane. They are distinct.
+- **Withdrawn: #7120 ≈ #7355.** Both concern unreadable evidence windows, but in distinct situations: work on the topic branch, versus a deleted Mission branch.
+- **Downgraded: #7891 ≈ #7951.** These are the same need (a declared non-WP contribution route), not duplicates.
+- **Agreed:** #8174 ≈ #8175. The triage keeps #7892/#7893 and #7935/#7944 as same-need pairs, and that stands.
+
+**Outside this Op's lens.** The triage adds G7 (one status read door), G9 (placement and root checkout) and G10 (commands commit their own writes). They border this Op and are not assessed here.
+
+**One triage finding beside GC-5.** #8238 (the landing target falls back to the primary branch instead of refusing) sits next to GC-5, and the triage verified it.
