@@ -1104,6 +1104,25 @@
         "opencode:project/.agents/skills/spk-charter-spdd-reasons/SKILL.md",
         "opencode:project/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md"
       ]
+    },
+    {
+      "kind": "retired",
+      "selector": "skill spk-practice-show-me bundled diagramming guides",
+      "reason": "byte copies of Open Packs toolguides naming a moved path; the skill points to the Mermaid and PlantUML diagramming toolguides in Open Packs instead; dropped by Operator round 11, 2026-12-19",
+      "files": [
+        "claude:home/.claude/skills/spk-practice-show-me/assets/MERMAID_DIAGRAMMING.md",
+        "claude:home/.claude/skills/spk-practice-show-me/assets/PLANTUML_DIAGRAMMING.md",
+        "claude:project/.claude/skills/spk-practice-show-me/assets/MERMAID_DIAGRAMMING.md",
+        "claude:project/.claude/skills/spk-practice-show-me/assets/PLANTUML_DIAGRAMMING.md",
+        "codex:home/.agents/skills/spk-practice-show-me/assets/MERMAID_DIAGRAMMING.md",
+        "codex:home/.agents/skills/spk-practice-show-me/assets/PLANTUML_DIAGRAMMING.md",
+        "codex:project/.agents/skills/spk-practice-show-me/assets/MERMAID_DIAGRAMMING.md",
+        "codex:project/.agents/skills/spk-practice-show-me/assets/PLANTUML_DIAGRAMMING.md",
+        "opencode:home/.agents/skills/spk-practice-show-me/assets/MERMAID_DIAGRAMMING.md",
+        "opencode:home/.agents/skills/spk-practice-show-me/assets/PLANTUML_DIAGRAMMING.md",
+        "opencode:project/.agents/skills/spk-practice-show-me/assets/MERMAID_DIAGRAMMING.md",
+        "opencode:project/.agents/skills/spk-practice-show-me/assets/PLANTUML_DIAGRAMMING.md"
+      ]
     }
   ]
 }

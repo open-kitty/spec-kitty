@@ -32,8 +32,9 @@ checkable against code and artifacts.
 Prefer Mermaid inline; use PlantUML when richer layout, C4 support, or its DSL
 earns the rendering cost. Read `references/spec-kitty-diagram-sources.md`, then
 load only the needed toolguide, directive, or tactic through `spec-kitty charter
-context --include ...`. It maps portable commands to the canonical Mermaid and
-PlantUML guides, C4 directive, diagram-review tactic, and bundled theme assets.
+context --include ...`. It maps portable commands to the Mermaid and PlantUML
+diagramming toolguides in Open Packs, the C4 directive, the diagram-review
+tactic, and the bundled theme assets.
 
 In specification, visualize actor flows, concepts, rules, and lifecycle states;
 do not smuggle implementation choices into product requirements. In planning,

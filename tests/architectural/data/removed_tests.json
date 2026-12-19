@@ -8627,6 +8627,14 @@
       "subject": "spec-kitty doctor charter-packs",
       "reason": "Tests the removed command doctor charter-packs (pinned in removed_commands.json): DRG override sanctions and merge hard-fail surfacing of the deleted governance package. The one case that passed did so vacuously (it asserted a string absent from a usage error).",
       "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_show_me_skill.py",
+      "test": "test_bundled_guide_matches_canonical_toolguide",
+      "kind": "retired",
+      "subject": "spk-practice-show-me bundled MERMAID_DIAGRAMMING.md / PLANTUML_DIAGRAMMING.md copies",
+      "reason": "Operator round 11 (2026-12-19): the bundled diagramming guide copies are dropped from the skill, which now points to the Mermaid and PlantUML diagramming toolguides in Open Packs; the byte-parity test's only subject is gone (its canonical side, packs/built-in/toolguides, is no longer in Core's tree).",
+      "work_package": "WP03"
     }
   ]
 }
