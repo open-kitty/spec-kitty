@@ -186,11 +186,11 @@ Restore both options on the record-only `dispatch`: governed, one provider consu
 
 ## Definition of Done
 
-- [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
+- [ ] T047 (held pending (a)): `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
 - [ ] FR-012, FR-017, NFR-002 tests pass with controls, through the CLI.
 - [ ] No incumbent-governance detection, seeds or refusal code exist in Core.
 - [ ] T043's base-revision run is recorded with the behavioural failure reason.
-- [ ] T045: `agent profile show` tests pass with the double (answers, absent, unavailable, sentinel control); both paths in `added_commands.json`.
+- [ ] T045 (held pending (a)): `agent profile show` tests pass with the double (answers, absent, unavailable, sentinel control); both paths in `added_commands.json`.
 - [ ] T046: ungoverned analyze guidance carries the no-alignment line (test); `CHARTER_SERVICE` gone.
 
 ## Risks
