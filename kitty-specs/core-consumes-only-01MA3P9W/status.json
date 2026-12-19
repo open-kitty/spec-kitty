@@ -157,7 +157,8 @@
         "Round 12 follow-up (43e26313): bare 'spec-kitty migrate' shows help, exit 0 (Windows legacy state move kept), runtime/migrate.py deleted, 3 tests retired, removal recorded under removed_behaviours in removed_commands_post_t001.json; edited retired skill/dropped guide kept with a warning on upgrade, exit 0 (rc9 retirement case updated, re-run checked). Owned-dir suite before->after 73F/4508P -> 63F/4439P, no new failures; ruff/format/mypy clean.",
         "Review passed (cycle 1); findings handed to WP05/WP11 per pending-planning-notes",
         "Re-record approval with lane-head stamp; no rework",
-        "Unchanged since the cycle-1 review (lane tip d4fc3a86); resubmitted only to re-record the approval with a lane-head stamp"
+        "Unchanged since the cycle-1 review (lane tip d4fc3a86); resubmitted only to re-record the approval with a lane-head stamp",
+        "Review passed (cycle 1); findings handed to WP05/WP11 per pending-planning-notes"
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
