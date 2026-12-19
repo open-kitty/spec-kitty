@@ -57,14 +57,6 @@ from tests.lanes.test_lane_allocation_integrity_e2e import (
     _run_cli_implement,
     _wp_context,
 )
-from tests.specify_cli.charter_preflight._fixtures import (
-    seed_bundle_files,
-    seed_charter,
-    seed_charter_yaml,
-    seed_graph,
-    seed_manifest,
-    write_metadata,
-)
 from tests.utils import _seed_canonical_wp_state, write_wp
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
@@ -134,13 +126,6 @@ def _build_lanes_mission(
     _git(repo_root, "config", "commit.gpgsign", "false")
     (repo_root / ".kittify").mkdir()
     (repo_root / "README.md").write_text("seed\n", encoding="utf-8")
-
-    charter_path, metadata_path = seed_charter(repo_root)
-    write_metadata(metadata_path, charter_path)
-    seed_bundle_files(repo_root)
-    seed_charter_yaml(repo_root)
-    seed_manifest(repo_root, built_in_only=False)
-    seed_graph(repo_root)
 
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "anchor")

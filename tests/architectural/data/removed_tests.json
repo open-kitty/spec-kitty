@@ -8880,6 +8880,321 @@
       "subject": "specify_cli.runtime.migrate",
       "reason": "pinned the operator wording of the move's conflicts (#5450). Operator round 12, 2026-12-19: the centralisation move of bare `spec-kitty migrate` is removed (Core keeps no user-global mission assets, so the move has no target); its backend specify_cli.runtime.migrate is deleted",
       "work_package": "WP04"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover",
+      "kind": "retired",
+      "subject": "charter.offering.packs",
+      "reason": "the charter-pack cutover (#3732) acceptance suite: its subject (built-in pack tree, pack registration, activation ledger, project pack root) was deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/acceptance/test_unmigrated_cli_still_runs.py",
+      "kind": "retired",
+      "subject": "charter.activation.activation_ledger",
+      "reason": "the unmigrated-project activation-ledger refusals; the activation ledger and charter activate/deactivate were deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/acceptance/test_init_ledger_flow.py",
+      "kind": "retired",
+      "subject": "charter.activation.activation_ledger",
+      "reason": "init writing the activation ledger; init writes no activation.yaml after the cut (FR-001, declared init difference)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/acceptance/test_persistent_deactivation.py",
+      "kind": "retired",
+      "subject": "charter.activation.activation_ledger",
+      "reason": "persistent charter deactivation; deactivate and the activation ledger were deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_resynthesize_cli.py",
+      "kind": "retired",
+      "subject": "charter.activation.synthesizer",
+      "reason": "charter resynthesize CLI; the synthesizer and the command were deleted (FR-001, removed_commands.json)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_synthesize_cli.py",
+      "kind": "retired",
+      "subject": "charter.activation.synthesizer",
+      "reason": "charter synthesize CLI; the synthesizer and the command were deleted (FR-001, removed_commands.json)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/consolidation/test_profile_charter_e2e.py",
+      "kind": "retired",
+      "subject": "charter.activation.compiler",
+      "reason": "profile/charter compile end to end; the charter compiler and profile catalog were deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_charter_compact_includes_section_anchors.py",
+      "kind": "retired",
+      "subject": "charter.activation.compact",
+      "reason": "compact charter view section anchors; charter.activation.compact was deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/test_asset_howto.py",
+      "kind": "retired",
+      "subject": "kernel.charter_pack_paths",
+      "reason": "the documented project-pack asset flow; project charter packs and their path resolver were deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/test_diagram_drift_guard.py",
+      "kind": "retired",
+      "subject": "charter.offering.drg",
+      "reason": "diagram drift against the DRG node kinds; the DRG models were deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/diagram_drift",
+      "kind": "retired",
+      "subject": "charter.offering.drg",
+      "reason": "helpers of the retired DRG diagram drift guard",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/init/test_fresh_clone_no_sync.py",
+      "kind": "retired",
+      "subject": "charter.activation.context",
+      "reason": "the charter readers on a fresh clone; the readers were deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_charter_status_freshness.py",
+      "kind": "retired",
+      "subject": "charter.bundle",
+      "reason": "charter status freshness; charter status and the bundle were deleted (FR-001, removed_commands.json)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/missions/test_mission_type_profile_resolution.py",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "mission-type profile resolution through the charter; deleted (FR-001, FR-003: the recorded definition is the only input)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/prompts/test_prompt_fragment_rendering.py",
+      "kind": "retired",
+      "subject": "charter.offering.spdd_reasons",
+      "reason": "SPDD REASONS template renderer; deleted with the offering (FR-001; spk-charter-spdd-reasons retired in WP03)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/test_doc_status_durable.py",
+      "kind": "retired",
+      "subject": "charter.offering.service",
+      "reason": "the built-in common-docs structural-lint asset and styleguides; the pack tree is no longer in Core (FR-002), the asset lives in Open Packs",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/test_docs_structural_lint.py",
+      "kind": "retired",
+      "subject": "charter.offering.service",
+      "reason": "the built-in common-docs structural-lint asset; the pack tree is no longer in Core (FR-002), the asset lives in Open Packs",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/test_touched_set_gates.py",
+      "kind": "retired",
+      "subject": "charter.offering.service",
+      "reason": "touched-set gates of the built-in structural-lint asset; the pack tree is no longer in Core (FR-002), the asset lives in Open Packs",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_atomic.py",
+      "test": "test_importable_via_charter",
+      "kind": "retired",
+      "subject": "charter.activation.context",
+      "reason": "importability of the deleted charter context through atomic writes",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_lock_paths.py",
+      "test": "test_synthesis_caller_keeps_the_pre_pr_lock_path",
+      "kind": "retired",
+      "subject": "charter.activation.synthesizer",
+      "reason": "the synthesis lock path; the synthesizer was deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/policy/test_policy_git_paths.py",
+      "test": "test_preflight_reports_quoted_dirty_path_exactly",
+      "kind": "retired",
+      "subject": "specify_cli.charter_runtime.preflight",
+      "reason": "charter preflight dirty-artifact detection; the preflight was deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/policy/test_policy_git_paths.py",
+      "test": "test_preflight_clean_scope_is_not_dirty",
+      "kind": "retired",
+      "subject": "specify_cli.charter_runtime.preflight",
+      "reason": "charter preflight dirty-artifact detection; the preflight was deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/policy/test_policy_git_paths.py",
+      "test": "test_preflight_git_failure_is_an_error_reason_not_an_exception",
+      "kind": "retired",
+      "subject": "specify_cli.charter_runtime.preflight",
+      "reason": "charter preflight dirty-artifact detection; the preflight was deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/bootstrap/test_env_file_loader.py",
+      "test": "test_env_file_key_lives_outside_the_doctrine_org_extra_forbid_block",
+      "kind": "retired",
+      "subject": "charter.offering.drg.org_pack_config",
+      "reason": "the env_file key beside the org pack registry; the registry was deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_create_json_remediation.py",
+      "kind": "retired",
+      "subject": "charter.activation.pack_context",
+      "reason": "the ActiveCharterConfigError remediation envelope of mission create; the charter-pack gate and its error were deleted (FR-001)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_decision_integration.py",
+      "kind": "retired",
+      "subject": "charter.activation.interview",
+      "reason": "charter interview decision coherence; the interview was deleted (FR-001, removed_commands.json)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_init_writes_ledger.py",
+      "kind": "retired",
+      "subject": "charter.activation.activation_ledger",
+      "reason": "init writing activation.yaml; init writes no activation ledger after the cut (FR-001, declared init difference)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_resolve_plan_template_uses_context_and_configured_seam",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_resolve_plan_template_rejects_legacy_only_mission_field",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_resolve_plan_template_preserves_missing_meta_legacy_boundary",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_setup_plan_refuses_present_invalid_primary_meta_before_template_or_state_change",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_setup_plan_uses_single_loaded_meta_snapshot_when_file_changes_after_read",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_setup_plan_resolves_template_context_from_primary_planning_surface",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_resolve_plan_template_fails_closed_for_bad_configuration",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_scaffold_and_pristine_compare_share_one_resolution_result",
+      "kind": "retired",
+      "subject": "charter.activation.mission_type_profiles",
+      "reason": "setup-plan resolving its plan template through the mission-type context, the configured-template seam and meta.json; the template now comes only from the recorded definition (FR-003, WP02) and setup-plan no longer reads meta for it",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_setup_plan_phases.py",
+      "test": "test_setup_plan_renders_configured_template_failure_without_traceback",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.resolver",
+      "reason": "rendering of TemplateConfigurationError from the configured-template mapping; the mapping and the error were deleted with the mission-type context (FR-003, WP02)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_command_integration.py",
+      "test": "test_next_honours_an_edited_pack_runtime_template",
+      "kind": "retired",
+      "subject": "charter.offering.packs",
+      "reason": "next planning from an edited pack runtime template under SPEC_KITTY_PACKS_ROOT; the pack tier was deleted and next runs only from the recorded definition (FR-002, FR-003)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_command_integration.py",
+      "test": "test_documentation_mission_should_return_runnable_step_when_mapped",
+      "kind": "retired",
+      "subject": "specify_cli.missions",
+      "reason": "a documentation Mission resolved from Core's built-in mission types; Core defines no Mission Type and the pinned Open Packs revision supplies no documentation definition, so next refuses it (FR-003)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_analyze_step.py",
+      "test": "test_software_dev_runtime_template_orders_analyze_between_tasks_and_implement",
+      "kind": "retired",
+      "subject": "packs/built-in software-dev template content",
+      "reason": "Asserted the shape of packs/built-in/missions/software-dev, which Core no longer ships or fetches (FR-001/FR-002, WP01 deleted make sync-packs). The step order a run uses is the recorded definition (FR-003), covered by the run-order tests in this file; the pack content is spec-kitty-open-packs' concern.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_analyze_step.py",
+      "test": "test_analyze_stays_off_the_action_sequence",
+      "kind": "retired",
+      "subject": "packs/built-in software-dev template content",
+      "reason": "Asserted the shape of packs/built-in/missions/software-dev, which Core no longer ships or fetches (FR-001/FR-002, WP01 deleted make sync-packs). The step order a run uses is the recorded definition (FR-003), covered by the run-order tests in this file; the pack content is spec-kitty-open-packs' concern.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_mode_unit.py",
+      "test": "test_result_json_preflight_failure_returns_error_document",
+      "kind": "retired",
+      "subject": "charter preflight on next",
+      "reason": "Exercised the charter preflight (specify_cli.charter_runtime.preflight) that next ran before WP01-WP02 deleted it; next now consults specify_cli.core.governance_provider (FR-012/FR-017), whose refusal paths WP08 covers.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_mode_unit.py",
+      "test": "test_json_stdout_is_single_json_value_when_preflight_emits_human_text",
+      "kind": "retired",
+      "subject": "charter preflight on next",
+      "reason": "Exercised the charter preflight (specify_cli.charter_runtime.preflight) that next ran before WP01-WP02 deleted it; next now consults specify_cli.core.governance_provider (FR-012/FR-017), whose refusal paths WP08 covers.",
+      "work_package": "WP05"
     }
   ]
 }

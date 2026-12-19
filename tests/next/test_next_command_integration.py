@@ -14,6 +14,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+from tests._support.mission_definition import PINNED_MISSION_TYPES, record_mission_type
 from typer.testing import CliRunner
 
 from runtime.next.decision import DecisionKind
@@ -36,28 +38,6 @@ runner = CliRunner()
 # would otherwise prepend non-JSON text and corrupt ``json.loads``.
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bypass the charter preflight gate for these integration tests.
-
-    The fixtures stage minimal mission state and do not run
-    ``spec-kitty charter sync``, so the preflight gate would return
-    ``Error: charter_source missing`` before reaching the dispatch /
-    exit-code logic these tests exercise. The bypass contract is
-    These tests do not exercise charter freshness, so patch the hook boundary
-    directly instead of relying on production environment bypasses.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_args, **_kwargs: result,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_args, **_kwargs: result,
-    )
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -111,6 +91,9 @@ def _scaffold_project(
         json.dumps({"mission_type": mission_type}),
         encoding="utf-8",
     )
+    if mission_type in PINNED_MISSION_TYPES:
+        # ``agent mission create`` records the definition the Mission runs from (FR-003).
+        record_mission_type(feature_dir, mission_type)
 
     return repo_root
 
@@ -516,24 +499,6 @@ class TestNextCommandKnownBlockedMissions:
             )
         assert decision.action is not None
 
-    def test_documentation_mission_should_return_runnable_step_when_mapped(self, tmp_path: Path) -> None:
-        # WP02 / #844: see plan-mission test above. Same C1/C2 contract.
-        repo_root = _scaffold_project(
-            tmp_path,
-            mission_slug="044-docs-feature",
-            mission_type="documentation",
-        )
-        _write_command_templates(repo_root, ["discover"])
-
-        from runtime.next.decision import decide_next
-
-        decision = decide_next("test-agent", "044-docs-feature", "success", repo_root)
-        assert decision.kind in (DecisionKind.step, DecisionKind.blocked)
-        if decision.kind == DecisionKind.step:
-            assert decision.prompt_file, (
-                "kind='step' must carry a real prompt_file (C1)"
-            )
-        assert decision.action is not None
 
     def test_missing_canonical_status_during_wp_iteration_returns_structured_decision(self, tmp_path: Path) -> None:
         repo_root = _scaffold_project(tmp_path)
@@ -623,36 +588,6 @@ class TestNextCommandCLI:
         data = json.loads(result.stdout)
         assert data["mission_slug"] == "042-test-feature"
 
-    def test_next_honours_an_edited_pack_runtime_template(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """FR-018: ``spec-kitty next`` plans from the pack runtime template.
-
-        A copied pack root (``SPEC_KITTY_PACKS_ROOT``) whose software-dev runtime
-        template gains a new first step is honoured by the CLI entry; the old
-        built-in tier read ``specify_cli/missions`` and ignored it.
-        """
-        import shutil
-
-        import yaml
-
-        pack_copy = tmp_path / "packs-copy"
-        shutil.copytree(Path(__file__).resolve().parents[2] / "packs", pack_copy)
-        template_path = pack_copy / "built-in" / "missions" / "software-dev" / "mission-runtime.yaml"
-        raw = yaml.safe_load(template_path.read_text(encoding="utf-8"))
-        marker_step = {"id": "zz_pack_marker", "title": "Marker", "description": "Edited in the pack copy"}
-        raw["steps"][0]["depends_on"] = ["zz_pack_marker"]
-        raw["steps"].insert(0, marker_step)
-        template_path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
-        monkeypatch.setenv("SPEC_KITTY_PACKS_ROOT", str(pack_copy))
-
-        repo_root = _scaffold_project(tmp_path)
-        _write_command_templates(repo_root, ["zz_pack_marker"])
-        monkeypatch.chdir(repo_root)
-
-        result = runner.invoke(cli_app, ["next", "--mission", "042-test-feature", "--json"])
-
-        assert result.exit_code == 0, result.output
-        preview = json.loads(result.stdout)["preview_step"]
-        assert "zz_pack_marker" in json.dumps(preview)
 
     def test_invalid_result_flag(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Invalid --result value causes exit code 1."""

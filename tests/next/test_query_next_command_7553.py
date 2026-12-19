@@ -33,16 +33,6 @@ _CLI_SLUG = "042-test-feature"
 _BOARD_SLUG = "001-finalized-routing"
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The CLI fixtures do not run ``charter sync``; patch the preflight hook boundary."""
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort", lambda *_a, **_k: result)
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only", lambda *_a, **_k: result)
-
-
 def _advance(agent: str, slug: str) -> str:
     return f"spec-kitty next --agent {agent} --mission {slug} --result success"
 

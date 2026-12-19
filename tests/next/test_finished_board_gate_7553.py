@@ -57,16 +57,6 @@ _RUN_INDEX = Path(".kittify") / "runtime" / "feature-runs.json"
 _RUNS_DIR = Path(".kittify") / "runtime" / "runs"
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The fixture stages no charter; the preflight is not what these cells exercise."""
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    passed = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort", lambda *_a, **_k: passed)
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only", lambda *_a, **_k: passed)
-
-
 # ---------------------------------------------------------------------------
 # Fixture
 # ---------------------------------------------------------------------------

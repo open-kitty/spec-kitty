@@ -84,29 +84,6 @@ _POLICY = json.dumps(
 )
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verbatim pattern from ``test_next_invocation_lifecycle_seam.py``
-    (WP02): the fixture-mission builders below stage minimal mission state
-    without running ``spec-kitty charter sync``, so the real preflight gate
-    would otherwise block every ``next`` CLI call this file's setup/parity
-    helpers make before ever reaching the code under test. Only the direct
-    ``next`` CLI invocations go through this gate -- none of the
-    ``orchestrator_api`` verbs (including ``answer-decision``) call it.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_args, **_kwargs: result,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_args, **_kwargs: result,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Fixture-mission builders. Duplicated from
 # ``tests/specify_cli/next/test_next_invocation_lifecycle_seam.py``'s

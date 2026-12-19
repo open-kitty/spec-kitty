@@ -87,14 +87,6 @@ from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.core.mission_creation import create_mission_core
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from tests._factories import provision_test_charter
-from tests.specify_cli.charter_preflight._fixtures import (
-    seed_bundle_files,
-    seed_charter,
-    seed_charter_yaml,
-    seed_graph,
-    seed_manifest,
-    write_metadata,
-)
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -146,13 +138,6 @@ def _build_single_branch_mission_with_in_progress_wp(
     # partial, hand-rolled `mission_type_activations`-only config.yaml.
     provision_test_charter(repo)
 
-    # Fully-fresh charter so `agent action implement`'s preflight passes.
-    charter_path, metadata_path = seed_charter(repo)
-    write_metadata(metadata_path, charter_path)
-    seed_bundle_files(repo)
-    seed_charter_yaml(repo)
-    seed_manifest(repo, built_in_only=False)
-    seed_graph(repo)
     (repo / "README.md").write_text("seed\n", encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "init")

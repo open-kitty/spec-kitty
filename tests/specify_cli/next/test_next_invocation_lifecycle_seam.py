@@ -237,27 +237,6 @@ def _write_three_step_input_mission(repo_root: Path, mission_type: str) -> None:
         )
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bypass the charter preflight gate (verbatim pattern from
-    ``tests/next/test_next_command_integration.py``): this fixture stages
-    minimal mission state and does not run ``spec-kitty charter sync``, so
-    the real preflight gate would otherwise block every advancing call this
-    test makes before it ever reaches the seam code under test.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_args, **_kwargs: result,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_args, **_kwargs: result,
-    )
-
-
 class TestNextAnswerLifecycleSeamEffects:
     """Drives the real ``spec-kitty next --answer`` CLI path (T004 step 3)."""
 

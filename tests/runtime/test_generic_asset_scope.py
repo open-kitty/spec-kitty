@@ -40,7 +40,6 @@ import specify_cli.runtime.agent_skills as agent_skills
 from specify_cli.skills.registry import SkillRegistry
 
 if TYPE_CHECKING:
-    from charter.activation.compiler import _PreparedMissionTypeActivations
     from specify_cli.skills.installer import SkillInstallationAssessment
     from specify_cli.tool_surface.operations import ApplyConsent, OwnerAssessment
     from specify_cli.tool_surface.providers.managed_skills import ManagedSkillsProvider
@@ -124,7 +123,6 @@ def fake_skill_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Skil
 def _assess_cold_managed_skills_composition(
     project: Path,
 ) -> tuple[
-    _PreparedMissionTypeActivations,
     ApplyConsent,
     SkillInstallationAssessment,
     OwnerAssessment,
@@ -138,7 +136,6 @@ def _assess_cold_managed_skills_composition(
     TWICE independently (an environment-setup/assess-call split that helper
     does not offer, since it also creates the home/project directories).
     """
-    from charter.activation.compiler import prepare_mission_type_activations
     from specify_cli.skills.installer import assess_skill_installation
     from specify_cli.skills.registry import SkillRegistry
     from specify_cli.tool_surface.enums import ToolSurfaceKind
@@ -147,12 +144,11 @@ def _assess_cold_managed_skills_composition(
     from specify_cli.tool_surface.providers.managed_skills import ManagedSkillsProvider
     from specify_cli.tool_surface.service import build_providers, build_registry
 
-    provisioning = prepare_mission_type_activations(project)
     consent = ApplyConsent(automatic=True)
     root = OperationRoot("project", "project", project)
     registry = SkillRegistry.from_package()
     installation = assess_skill_installation(
-        AssessmentInputs(root, projected=provisioning, consent=consent),
+        AssessmentInputs(root, consent=consent),
         registry,
         ("codex",),
         commands=True,
@@ -162,12 +158,12 @@ def _assess_cold_managed_skills_composition(
     builder = SurfacePlanBuilder(build_registry(("codex",)), providers)
     commands = builder.assess(
         ("codex",),
-        AssessmentInputs(root, projected=provisioning, consent=consent),
+        AssessmentInputs(root, consent=consent),
         kinds=(ToolSurfaceKind.COMMAND_SKILL,),
     ).assessments[0]
     assert installation.global_assets.complete and installation.project_skills.complete and commands.complete
     provider = next(p for p in providers if isinstance(p, ManagedSkillsProvider))
-    return provisioning, consent, installation, commands, provider
+    return consent, installation, commands, provider
 
 
 class TestRecheckCommandCompletionConcurrentPeerVerdict:
@@ -230,18 +226,17 @@ class TestRecheckCommandCompletionConcurrentPeerVerdict:
         # equal (same catalog, same target bytes) but object-distinct --
         # exactly like two real concurrent `spec-kitty init`-style
         # invocations racing on one fresh project.
-        _, consent, installation_loser, commands_loser, provider = _assess_cold_managed_skills_composition(project)
+        consent, installation_loser, commands_loser, provider = _assess_cold_managed_skills_composition(project)
         composition_loser = provider.compose_installation(installation_loser, commands_loser)
         assert composition_loser.parents, "fixture must exercise a genuinely shared parent (.agents/.agents/skills)"
 
-        provisioning_winner, _, installation_winner, commands_winner, _ = _assess_cold_managed_skills_composition(project)
+        _, installation_winner, commands_winner, _ = _assess_cold_managed_skills_composition(project)
         composition_winner = provider.compose_installation(installation_winner, commands_winner)
 
         # --- Winner applies for real, materializing the shared parents and
         # the command-skills manifest with ITS OWN installed_at timestamp.
         with provider.preflight_composition(composition_winner, consent) as errors:
             assert not errors, errors
-            assert provisioning_winner.apply() is True
             results = provider.apply_composition(composition_winner, consent)
         assert all(r.outcome in {"applied", "skipped"} for r in results), results
 
@@ -254,12 +249,7 @@ class TestRecheckCommandCompletionConcurrentPeerVerdict:
         with pytest.raises(ValueError) as exc_info:
             _recheck_command_completion(composition_loser, {})
 
-        # The loser's provisioning now creates the activation ledger
-        # (``.kittify/charter/activation.yaml``, absent on a cold project), so
-        # its never-applied YAML write is rechecked first and refuses for want
-        # of a completion receipt; before the ledger it rewrote the existing
-        # ``config.yaml`` and the command-output check refused instead. Either
-        # refusal is the loser failing closed against the peer's landing; the
+        # The loser refuses against the peer's landing (failing closed); the
         # manifest-content gap itself is pinned by the root-cause check below.
         message = str(exc_info.value)
         race_signatures = ("Completed command output changed", "precondition_changed: YAML write has no completion receipt")

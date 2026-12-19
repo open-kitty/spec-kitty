@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from runtime.next.decision import AnalysisVerdict, Decision, DecisionKind
@@ -423,12 +424,11 @@ class TestRunOrderIsFrozen:
         scaffold_software_dev(repo, _WALKED_SLUG, with_spec=True, with_plan=True, with_tasks_md=True, wps={"WP01": "planned"})
         run_ref = get_or_start_run(_WALKED_SLUG, repo, "software-dev")
         frozen = Path(run_ref.run_dir) / "mission_template_frozen.yaml"
-        old_order = frozen.read_text(encoding="utf-8")
-        old_order = old_order.replace(
-            "  - id: analyze\n    title: Analysis\n    depends_on: [tasks]\n    prompt_template: analyze.md\n"
-            "    description: Cross-artifact consistency analysis, recorded as a current analysis report\n\n",
-            "",
-        ).replace("depends_on: [analyze]", "depends_on: [tasks]")
+        template = yaml.safe_load(frozen.read_text(encoding="utf-8"))
+        template["steps"] = [step for step in template["steps"] if step["id"] != "analyze"]
+        for step in template["steps"]:
+            step["depends_on"] = ["tasks" if dep == "analyze" else dep for dep in step.get("depends_on") or []]
+        old_order = yaml.safe_dump(template, sort_keys=False)
         assert "id: analyze" not in old_order, "the fixture must reproduce a pre-WP07 frozen template"
         frozen.write_text(old_order, encoding="utf-8")
         advance_to_step(repo, _WALKED_SLUG, "software-dev", "tasks")
@@ -440,42 +440,11 @@ class TestRunOrderIsFrozen:
         assert _issued_step(repo, _WALKED_SLUG) == "implement"
 
 
-def test_software_dev_runtime_template_orders_analyze_between_tasks_and_implement() -> None:
-    from runtime.next._internal_runtime.schema import load_mission_template_file
-
-    root = Path(__file__).resolve().parents[2] / "packs" / "built-in" / "missions"
-    template = load_mission_template_file(root / "software-dev" / "mission-runtime.yaml")
-
-    ids = [step.id for step in template.steps]
-    assert ids == ["discovery", "specify", "plan", "tasks", "analyze", "implement", "review", "accept"]
-    depends = {step.id: list(step.depends_on or []) for step in template.steps}
-    assert depends["analyze"] == ["tasks"]
-    assert depends["implement"] == ["analyze"]
-
-
-def test_analyze_stays_off_the_action_sequence() -> None:
-    """C6: no action index and no graph edge are added for the new step."""
-    root = Path(__file__).resolve().parents[2] / "packs" / "built-in" / "missions"
-    step_yaml = (root / "mission-steps" / "software-dev" / "analyze" / "step.yaml").read_text(encoding="utf-8")
-
-    assert "in_action_sequence: false" in step_yaml
-    assert not (root / "software-dev" / "actions" / "analyze").exists()
-
-
 # ---------------------------------------------------------------------------
 # The real wiring: spec-kitty next, and the orchestrator-api verb (B4, T060, SC-005)
 # ---------------------------------------------------------------------------
 
 runner = CliRunner()
-
-
-@pytest.fixture
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort", lambda *_a, **_k: result)
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only", lambda *_a, **_k: result)
 
 
 def _cli_project(tmp_path: Path) -> tuple[Path, Path, str]:
@@ -512,7 +481,6 @@ def _next_json(repo: Path, slug: str, *extra: str) -> dict[str, Any]:
     return payload
 
 
-@pytest.mark.usefixtures("_bypass_charter_preflight")
 class TestCliEntry:
     """T060: ``spec-kitty next --json`` after tasks issues analyze; after a recorded report it advances."""
 
