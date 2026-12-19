@@ -360,6 +360,8 @@ A pack author writes a definition with a field the executor does not act on. Exa
   - `spec-kitty regen` is removed (it regenerated fixtures from the retired `packs/built-in` templates); recorded in `removed_commands_post_t001.json` with this ruling. `spec-kitty workflow` is kept for now: its future is decided with the Mission Type revision, and WP05's census allowlists it with this ruling rather than flagging it.
   - `doctor provenance` follows WP04's census: removed with its backing migrations if they are retired (post-pin list, this ruling), kept and repointed if any survive.
 - **Round 9 ruling, 2026-12-19 (Operator):** `spk-charter-glossary` is retired as an eighth skill (it teaches `spec-kitty glossary`, removed in round 7; round-3 rule). Shipped skills that only mention a removed command in passing are corrected, not retired.
+- **Round 10 ruling, 2026-12-19 (Operator):** `spk-charter-spdd-reasons` is retired as a ninth skill: whether SPDD/REASONS applies is governance, decided through the provider, and its authored guidance belongs in Open Packs (gap routed). `spec-kitty-runtime-review` drops its lines importing `charter.offering.spdd_reasons.activation`.
+- **Coordinator decisions from WP03 review (within existing rulings):** the startup refresh of agent commands returns with WP09's shells; dotted copies of commands Core no longer renders are kept with a warning unless a recorded hash proves Core generated them (charter, User Customization Preservation); a supplied `--profile` on a claim binding is recorded with `profile_verified: false` (WP08, as FR-015); fixtures importing the deleted `specify_cli.charter_runtime` are WP05's catch-all census.
 
 ## Revision history
 
