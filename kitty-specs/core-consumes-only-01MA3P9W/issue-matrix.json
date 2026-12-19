@@ -167,6 +167,18 @@
       "title": "PR #8334 (kept untouched, C-002)",
       "verdict": "not-applicable",
       "wp": null
+    },
+    "#8365": {
+      "evidence_ref": "spec-kitty#8365: context only. Merged on main (3eb1a379); new code uses now_utc().timestamp(); the Mission takes it at the closeout rebase; no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Retire kernel.clock.now_epoch",
+      "verdict": "not-applicable",
+      "wp": "WP04"
     }
   },
   "schema_version": 1
