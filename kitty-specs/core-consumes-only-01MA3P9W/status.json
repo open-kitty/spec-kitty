@@ -119,7 +119,8 @@
         "Round 11: drop bundled diagram guides",
         "Round 11 (857ab9fc): bundled MERMAID/PLANTUML guide copies dropped from spk-practice-show-me; skill points to the Open Packs diagramming toolguides; parity test retired (removed_tests.json); declared_diffs + historical digests updated. skills/ + assets/: 642 passed, 6 failed + 3 errors all pre-existing at a97afa02",
         "Coordinator follow-up: retired-skill test expectations, diagram README links",
-        "Follow-up committed: test_retired_charter_skills now checks the round 9/10 retired successor names (absent from registry and global root, in the retired set); diagram READMEs name the Open Packs toolguides. skills/ + assets/: 645 passed, 4 failed + 3 errors, all failing before at a97afa02"
+        "Follow-up committed: test_retired_charter_skills now checks the round 9/10 retired successor names (absent from registry and global root, in the retired set); diagram READMEs name the Open Packs toolguides. skills/ + assets/: 645 passed, 4 failed + 3 errors, all failing before at a97afa02",
+        "Review passed (cycle 3): cycle-2 items verified (unknown-workflow negative case repaired and red under a silent-fallback mutant; 4 retirements correct); rounds 10-11 and deleted-module rescan verified; render digests append-only; targeted isolated comparison vs 45b00bd3: 0 base-pass->lane-red, every red in files that only collect now attributed to WP02/WP04/WP05/WP07"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
