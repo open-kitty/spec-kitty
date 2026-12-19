@@ -4,12 +4,12 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: core-consumes-only-01MA3P9W
 mission_id: 01MA3P9WBX76V126GXP3PZ0XTM
-generated_at: '2026-12-19T16:03:14.019629+00:00'
-analyzer_agent: unknown
+generated_at: '2026-12-19T23:25:09.926724+00:00'
+analyzer_agent: claude::planner-priti
 input_artifacts:
   spec.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/spec.md
-    sha256: ba49586b229c6dc8d3f91ab2b309c340bebb4165fb75c6ff0ed7b01bac9b6ccc
+    sha256: cfda24e2a14314195d31a2ed8912ff2e3e519444a4870071ccde50ea44c5ed1d
   plan.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/plan.md
     sha256: 468d5be0735d51cc18e46a16a768f8040e900599ec68f366ddf2b9c1a6cd91e7
@@ -19,15 +19,87 @@ input_artifacts:
   charter:
     path: .kittify/charter/charter.yaml
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
-verdict: ready
+verdict: unknown
 issue_counts:
-  medium: 0
-  low: 0
-  critical: 0
-  high: 0
-  info: 0
+  medium:
+  low:
+  high:
+  critical:
+  info:
 findings: []
 ---
+
+## Specification Analysis Report (v17, recorded gate)
+
+Analysis v16 (incremental over v15, with a WP05 readiness check verified first-hand on the lane at `d4fc3a86`; verdict ready: 0 critical, 0 high, 2 medium, 9 low, 4 info), plus the coordinator's follow-up commit that resolves or routes every finding.
+
+| v16 ID | Severity then | Resolution |
+|---|---|---|
+| V1 | medium | FR-020 and WP08's T045/T047 DoD lines are marked "held pending (a)"; the G mapping says they are held until the Operator answers |
+| W8 | medium | The frozen-fork test is split as a planning matter: WP05 keeps the frozen-tree half and drops the retired import; the fingerprint half and the frozen templates' reason are parked for WP10 pending (b). Question (b) is re-raised with the Operator |
+| V2 | low | The G mapping states the criterion: each item re-adds a command or option the cut removed |
+| V3 | low | C-001 is qualified: it covers this Mission's acceptance; A2 gates the release |
+| V4 | low | Glossary "Provider" and "Ungoverned project" now use the pointer and activation wording |
+| W5 | low | WP05 bullet reworded: the helper is deleted; remove its pins; the digests stay in the historical renders and golden hashes |
+| W6 | low | WP05 routing bullet widened to the `git_source` section and its guard test |
+| W7 | low | WP05: Gate C re-scoped to `src/specify_cli/assets/` or retired, with a non-vacuous control |
+| W9 | low | WP05: re-run the census at `937a51ab^` to name the modules, then correct the table |
+| W10 | low | WP07 gains a Planning refresh note for (b) |
+| W11 | low | WP05 DoD gains a refresh line; `tests/runtime/` added to its tests run |
+| W12 | info | Spec clock line carries "keep both import changes" in the conftest hunk |
+| W13 | info | Told to the dispatcher for #8363 (A2 refines "Wait for Charter") |
+| W14 | info | WP05 records the census scale |
+| W15 | info | WP05: `release.yml` service-pin verification is left unchanged (A3) |
+
+## Next Actions
+
+WP05 may be claimed. WP08 must not be claimed until the Operator answers (a). WP10's override-tree work waits for (b).
+
+## Appendix: analysis v16 body
+
+## Specification Analysis Report (v16, incremental over v15)
+
+**Verdict: ready for the WP05 claim.** 0 critical, 0 high, 2 medium, 9 low, 4 info. Neither medium finding blocks the claim. V1 concerns WP08. W8 gives WP05 an escalation path that already exists, but asking question (b) now would stop WP05 stalling on it.
+
+**Scope.** This pass covers the one planning commit after v15's record-analysis commit `a3dca0dd6d`: `a8f64c6a05` ("Fold the pending planning notes into the spec and WP prompts"), read in full. Status, inner-state annotation and issue-matrix commits are bookkeeping and are left out. WP04 is approved, so WP05's dependency is met (`agent tasks status`). WP05's prompt was read in full, including the new "Planning refresh" section. Every claim about code was checked first-hand on the lane branch `kitty/mission-core-consumes-only-01MA3P9W-lane-a` at `d4fc3a86`, using `git show` and `git grep` only. Operator and Architect rulings are not counted as findings. Open questions (a) and (b) are left to the Operator.
+
+**What checks out.** Round 12, the two Architect dispositions, and the A1, A3 and B4 mapping are consistent with FR-006/FR-019 (round 12 is recorded in `removed_behaviours`), C-007 (provisioning is not Core's) and the "Wait for Charter" ruling. A2 is marked as refining that ruling. The pointer wording is corrected in spec Key Entities, WP08 and WP11. No "endpoint the pointer names" phrasing remains in the mission artefacts, and `data-model.md` is consistent. Every pending note is routed except those listed under W10 to W12.
+
+**First-hand check of the WP05 claims (lane tip `d4fc3a86`).**
+- `tests/architectural/test_mutation_ownership_routing.py`: **true, and understated.** Four of the nine pinned `_ROUTED_MODULES` paths are gone: `m_4_0_0rc6_charter_pack_cutover`, `_charter_pack_cutover_skills`, `m_4_0_0rc8_retire_stale_mission_template_forks` and `m_4_0_0rc8_repair_historical_sweep_overrides`, all retired by WP04 `937a51ab2b`. So is `_GIT_SOURCE_PY` (`charter_packs/sources/git_source.py`), which sits in `_module_set()` and is parsed directly by `_git_source_removal_targets` (l.119, 132, 478–486). See W6.
+- `tests/architectural/test_skill_catalog_seam.py`: **true.** `_BUILTIN_ONLY_ALLOWED` (l.51–57) names `src/specify_cli/upgrade/migrations/_charter_pack_cutover_skills.py`, and the test asserts set *equality* with the live referencing set, so it fails now that the file is gone.
+- `tests/runtime/test_frozen_migration_template_sources.py`: **true.** l.27–28 import `KNOWN_FORK_SHA256` and `_fingerprint` from `m_4_0_0rc8_retire_stale_mission_template_forks`, which is deleted on the lane (WP04 census: "imports; reads the retired pack" → retired). The frozen trees it guards (19 files under `src/specify_cli/missions/{documentation,research}/templates/`) are still shipped. See W8.
+- `tests/architectural/test_no_dead_doctrine_paths.py` l.243–253: **true, and understated.** l.246–253 pin `src/charter/offering/skills/spk-practice-show-me/assets/{MERMAID,PLANTUML}_DIAGRAMMING.md`. The whole file's subject, `src/charter/offering/`, is gone: `src/` holds only `kernel`, `mission_runtime`, `runtime` and `specify_cli`. l.263–265 and l.421–422 also pin that root, and the file imports `_OFFERING_ROOT` and `_PACKS_ROOT` from `_dead_path_scan`. See W7.
+- `removed_behaviours`: **true.** `tests/architectural/data/removed_commands_post_t001.json` has the top-level keys `mission, work_package, what, base_sha, commands (8), removed_behaviours (1), removed_behaviours_note`. Its one entry is `path: "migrate"`, `option: "(bare invocation: centralisation move)"`, `backend_module: specify_cli.runtime.migrate`, ruling "Operator round 12, 2026-12-19". Subtracting only `commands` in T022(b) is therefore correct.
+- `_charter_pack_cutover_skills.py`: **deleted.** It is absent on the lane tip. It still exists in the coordination checkout, which sits at the older base. WP04 `937a51ab2b` removed it as a helper that served only retired migrations, and the ledger ADR's census table ("Other modules … removed: they served only retired migrations") records that classification. The two notes describe different moments. "Keeps the old guide hashes" was true at v14's lane HEAD `1b2e4c33`, before WP04. "A test expects the deleted file" is the current truth. The guide hashes (`ec87bcad…`, `2abe26ed…`) now survive only in `src/specify_cli/skills/data/historical_skill_renders.json` and `tests/specify_cli/assets/golden/install_hashes.json`. See W5.
+
+| ID | Category | Severity | Location(s) | Summary | Recommendation |
+|----|----------|----------|-------------|---------|----------------|
+| V1 | Inconsistency | MEDIUM | spec.md:256 (FR-020, Open, [build]); spec Decisions l.343, 351, 359 vs l.378–379; tasks.md T045/T047; WP08 l.182 vs DoD l.189, 193 | The spec now puts `agent profile show` (FR-020/T045) and `dispatch --dry-run`/`--brief` (T047) under open question (a), and WP08's refresh says "do not implement until answered". FR-020, the round-5/8 Decisions and WP08's DoD still require both without condition. Whichever way (a) is answered, one side is left wrong. This does not block WP05. | Mark FR-020 and the T047 Decision as "held pending (a)", and make WP08's T045/T047 DoD lines conditional on the answer. If (a) removes them, FR-020 moves to stated losses and `agent profile show` stays in `removed_commands.json`. |
+| V2 | Ambiguity | LOW | spec.md:378 (G mapping); `cli_tree_base.json` l.248, `removed_commands.json` l.24 | The mapping calls exactly two items "additions beyond the cut" but does not say what makes them so. Checked: both re-add surface the cut removed. `agent profile show` is in the base tree and in `removed_commands.json`. `dispatch --dry-run`/`--brief` are "restored". By contrast, `charter context` (FR-012) is kept and rewired. FR-004, FR-009/010 and FR-013 are new behaviour that the mapping implicitly treats as release commitments. | State the criterion in one line: re-adding a removed base command or option through the provider counts as an addition; the rest replaces removed behaviour needed for A2's standalone or governed journeys. Then the Operator's answer to (a) visibly covers G. |
+| V3 | Inconsistency | LOW | spec.md:271 (C-001) vs l.374 (A2) | C-001 reads "Nothing here requires a Charter release". A2 makes Charter integration a 4.0.0 release gate. The two agree only if C-001 is read as covering this Mission's acceptance, and only the mapping says so. | Add the qualifier to C-001: "this Mission's acceptance; the 4.0.0 release is gated per A2 (#8334 journey, #8363 session)". |
+| V4 | Terminology | LOW | spec.md glossary rows "Provider", "Governed project", "Ungoverned project"; l.284 | After the pointer correction, a governed project's pointer "names an activation". "Ungoverned" still means a project that "names no provider", and "Provider" is "the governance service a project names". The glossary now uses two discriminators. | Align them: ungoverned means no tracked First Contact pointer, or a pointer that names no activation. Provider: the service reached through the pointer plus `SPEC_KITTY_CHARTER_URL`. |
+| W5 | Inconsistency | LOW | WP05 Planning refresh bullet 3; pending notes l.10 vs WP05 bullet 1 | The bullet "`_charter_pack_cutover_skills.py`'s old guide hashes: classify them in the census; never edit a shipped migration" is stale. The helper was deleted and classified by WP04 (`937a51ab2b`, ADR census "Other modules"), so there is nothing left to classify. The live residue is the pin in `test_skill_catalog_seam.py` (bullet 1) and in the mutation-routing pin (W6). The guide hashes live on only in `historical_skill_renders.json` and the golden install hashes. Those are the skills surface that v14 W1 dealt with, not the census. | Reword: "The helper was retired by WP04; remove its pins in `test_skill_catalog_seam.py` and `test_mutation_ownership_routing.py`. The dropped guides' digests stay in `historical_skill_renders.json` (do not edit without the store decision in 'Historical skill renders')." |
+| W6 | Coverage | LOW | WP05 Planning refresh bullet 1; lane `tests/architectural/test_mutation_ownership_routing.py` l.104–132, 266, 345–370, 459, 478–486 | The refresh mentions only "stale `_ROUTED_MODULES` paths". Four of the nine pinned paths are gone (listed above), and the scanned set itself parses the deleted `git_source.py`. Its allowlist block (l.266) and the fail-closed guard `test_git_source_removal_literals_only_target_ephemeral_temps` lose their subject. | Widen the bullet to cover the `_module_set()`/`git_source` section (retire it with a reason) and all four stale routed pins. |
+| W7 | Coverage | LOW | WP05 Planning refresh bullet 2 and "Stale dead paths"; lane `tests/architectural/test_no_dead_doctrine_paths.py` (460 lines) | The prompt scopes the fix to l.243–253. Gate C's whole scan root (`src/charter/offering/`) is deleted, so every pinned effect set (l.246–253, 263–265) and the scope pin (l.421–422) are stale. The moved skills and templates now live under `src/specify_cli/assets/`. | State it as: Gate C is either re-scoped to `src/specify_cli/assets/` with new pinned effect sets, or retired with a `removed_tests.json` entry. The show-me lines are one instance. |
+| W8 | Dependency | MEDIUM | WP05 Planning refresh bullet 1 (frozen-fork test); spec l.379 question (b); WP10 refresh "Override tree"; lane `tests/runtime/test_frozen_migration_template_sources.py` l.1–28, 93–94 | The test fails to collect *whatever* (b) decides, because its source migration is already retired. (b) decides only whether the fingerprint list comes back in WP10's consolidated migration. The test has two halves. (1) The frozen tree is unchanged and runtime never serves a frozen file, which does not depend on the migration. (2) The migration recognises every frozen `.md`. Under "if still unruled when reached, escalate rather than decide", WP05's DoD (T023's test-fast and qualification counts) can stall on a question that belongs to WP07 and WP10. The 19 frozen template files have also lost their stated reason ("the corrective migration recognises their copies"). | Ask (b) now, before WP05 reaches T020. Failing that, a planning split (not a ruling): WP05 keeps half (1), and parks half (2) with a `removed_tests.json` entry that points to (b) and WP10. The fate of the frozen trees goes to WP10 alongside the override-tree item. |
+| W9 | Ambiguity | LOW | WP05 Planning refresh bullet 1 ("LOW: … census table says 'fails to import' for 4 modules that imported at the base"); lane `docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md` l.953–978; `tasks/WP04-…/review-cycle-1.md` | Not verifiable first-hand from durable records. The bullet does not name the 4 modules. WP04's review-cycle-1 file records only "Approved". The table's "Why it failed" column already says "imports; reads the retired pack" for the forks and sweep-override rows. The finding text exists only in the handover notes. | Name the 4 modules in the bullet (from the reviewer's report). Otherwise tell the implementer to re-run the import census at WP04's parent commit and correct whichever rows imported. |
+| W10 | Routing | LOW | spec l.379 ("owned by WP07"); WP07 prompt (no Planning refresh, no "override" mention) | Open question (b) recommends WP07 as owner and says "WPs plan for it". WP05, WP10 and WP11 carry refresh notes. WP07, the proposed owner, has none, and the resolver's override tier (lane `src/specify_cli/runtime/resolver.py` l.7–8, 38, 91) is not mentioned in it. | Add a WP07 Planning refresh bullet: plan for retiring the override tier in the resolver pending (b); do not implement until ruled. |
+| W11 | Coverage | LOW | WP05 DoD and "Tests to run" | No DoD line covers the refresh items: the three WP04-handed files, the ADR wording, and the `charter_runtime` fixture census. `tests/runtime/test_frozen_migration_template_sources.py` is not in the tests-to-run list (v14 W3 set this precedent). | Add one DoD line: "each WP04-handed test file repaired, retired with a `removed_tests.json` entry, or escalated under (b); ADR census wording corrected". Add `tests/runtime/` to tests-to-run. |
+| W12 | Routing | INFO | pending notes l.11 ("conftest hunk: keep both import changes") | The closeout-rebase instruction for the conftest conflict is not in the spec or in any WP. The spec's Clock line covers only the timing of the rebase. | Record it wherever the closeout rebase is planned (the coordinator's closeout notes or plan). |
+| W13 | Routing | INFO | pending notes l.20 ("#8363's 4.0.0 closure cites our 'Wait for Charter' gate") | A2 now refines that gate. #8363 is external and not this Mission's to edit. | The coordinator may tell #8363 that the gate is now A2's three demonstrations. |
+| W14 | Coverage | INFO | lane `tests/` | Scale of the catch-all census at the lane tip: 123 test files import a deleted module (`charter`/`glossary`, `specify_cli.charter_runtime` [40], or the deleted kernel modules). Nine more test, data and CI files name retired migrations or helpers: `test_charter_pack_path_authority.py`, `test_deny_list_survives_upgrade.py`, `test_gate_selection_authority.py`, `test_no_dead_modules.py`, `test_retired_charter_vocabulary.py`, `charter_activation_boundary_baseline.yaml`, `.github/ci-shard-timings.json`, plus the expected `removed_tests.json` and `retired_migrations.json`. The three named files are a subset. | None beyond T020's catch-all. Counts are for the implementer's planning. |
+| W15 | Constraint | INFO | WP05 T021 (`release.yml`); A3 | T021 edits `release.yml`, which also verifies the service pins (`pins/read-service.source.yaml`). A3 asks for neither acquisition nor removal here. | Leave the service-pin steps unchanged in T021. |
+
+## Next Actions
+
+- WP05 may be claimed. Before or with the claim, the coordinator should fold W5, W6, W7, W9 and W11 into WP05's Planning refresh. These are wording changes in the prompt; no ruling is needed.
+- Put question (b) to the Operator now (W8): WP05, WP07, WP10 and WP11 all wait on it. Add the WP07 note (W10).
+- Before WP08 is claimed, resolve V1 (conditional FR-020/T047 pending (a)). V2–V4 are one-line spec edits that can go in the same batch.
+- After any of these edits, refresh with an incremental analysis and `record-analysis`, as before.
+
+## Appendix: analysis v15 body
+
 
 ## Specification Analysis Report (v15, recorded gate)
 

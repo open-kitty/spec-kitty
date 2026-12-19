@@ -125,6 +125,10 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
 
+## Planning refresh (2026-12-19, handover)
+
+- **Override tier (open question (b)):** the template resolver reads `.kittify/overrides/missions/<type>/templates/` ahead of the recorded definition. Recommended (not ruled): retire the tier here, so the runtime reads only the recorded definition (ADR-0007 D-1a). Plan for it; do not implement it until the Operator rules.
+
 ## Definition of Done
 
 - [ ] FR-013, FR-014, FR-016 tests pass with controls.

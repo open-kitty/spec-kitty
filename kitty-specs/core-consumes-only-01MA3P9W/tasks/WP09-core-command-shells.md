@@ -116,6 +116,11 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Show-me surfaces:** `tests/specify_cli/assets/test_spk_show_me_skill.py::test_primary_surfaces_recommend_the_skill` reads `packs/built-in/missions/mission-steps/*/prompt.md` (gone since WP01); retarget it to Core's shells or retire it with them (out-of-map edit of WP03's test file; rationale: its subject is the shells this WP adds).
 - **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
 
+## Planning refresh (2026-12-19, handover)
+
+- **Startup refresh:** restore the startup "agent commands" owner / `ensure_runtime` refresh with Core's own shells; `test_startup_refreshes_only_installed_configured_agents` stays red until then (WP03 cycle-1 decision 1).
+- **Dotted command-skill copies** of commands Core no longer renders are kept with a warning unless the manifest or a recorded hash proves Core generated them (charter, User Customization Preservation); no retirement by name (with WP10 T039).
+
 ## Definition of Done
 
 - [ ] SC-005 tests pass.

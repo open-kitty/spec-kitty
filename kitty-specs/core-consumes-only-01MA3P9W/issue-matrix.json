@@ -72,6 +72,18 @@
       "verdict": "verified-already-fixed",
       "wp": "WP01"
     },
+    "#6688": {
+      "evidence_ref": "spec-kitty#6688: context only. WP04 kept the existing successor-settles rule coherent while retiring migrations (WP04 T016/T018 note); no work owed by this Mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Successor-settles-after-predecessor rule for superseded migrations",
+      "verdict": "not-applicable",
+      "wp": "WP04"
+    },
     "#74": {
       "evidence_ref": "open-kitty/wayfinder PR #74: the research proposal this Mission implements; a PR in another repository, cited as source, owes no work here",
       "fr": null,
@@ -155,6 +167,18 @@
       "title": "PR #8334 (kept untouched, C-002)",
       "verdict": "not-applicable",
       "wp": null
+    },
+    "#8365": {
+      "evidence_ref": "spec-kitty#8365: context only. Merged on main (3eb1a379); new code uses now_utc().timestamp(); the Mission takes it at the closeout rebase; no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Retire kernel.clock.now_epoch",
+      "verdict": "not-applicable",
+      "wp": "WP04"
     }
   },
   "schema_version": 1
