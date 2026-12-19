@@ -109,6 +109,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Complementary routes (Operator qualification, 2026-12-19).** Core shells say how to drive Core. They may point to Charter consultation, but must not present Core-rendered step guidance as the only route to governance, nor stop an agent consulting Charter directly or using native guidance (Native Kitty D2: no unnecessary compulsory mediation). Add a check to T036's scan: no shell text claims Core's guidance is exclusive.
 
+- **Interim command files (WP03 review):** verify what `upgrade` does to prompt-backed command files consumers already have (kept or pruned) once WP04 unblocks `upgrade`, and make WP09's shells replace them cleanly; test with an rc9 fixture.
+
 ## Definition of Done
 
 - [ ] SC-005 tests pass.

@@ -134,6 +134,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Round 8 (Operator):** allowlist `spec-kitty workflow` in the dead-command/census check with the ruling (kept pending the Mission Type revision). `kernel.hasher` lost its only src caller: if nothing in `src/` uses it after WP04, move it to `tests/_support/` (it is a test helper now) rather than allowlisting a dead kernel module; otherwise keep it.
 
+- **Historical skill renders (WP03 review):** `scripts/skills/build_historical_skill_digests.py`'s `SOURCE_ROOTS` lacks `src/specify_cli/assets/skills` since WP01's move, so `--check` cannot see drift in the moved skills; fix its roots (and its refusal in a shallow clone if it blocks CI), and decide with evidence whether the store should record committed or released renders; bring that choice to the coordinator if it changes what consumers' upgrades accept.
+
 ## Definition of Done
 
 - [ ] T022 (a)–(c) pass, and (a)/(b) and (c)'s control fail on the base revision.

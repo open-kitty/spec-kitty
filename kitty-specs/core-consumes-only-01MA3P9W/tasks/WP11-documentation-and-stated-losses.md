@@ -117,6 +117,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Round 8 and WP03 stated losses:** `spec-kitty regen`; `doctor skills` JSON no longer has `pack_skills`; design-context JSON: `charter_sha256` → `definition_digest`, `governance` → `{provider, text}`, templates keyed by artifact key; the Claude bundle ships 2 skills and no agents; prompt-backed command skills in existing projects are unmanaged until WP09's shells; the calibration FR-032 gate is retired; `dispatch` records the action as `dispatch` and works outside git (behaviour change, not loss). Also fix `init`'s next-steps text that still offers `$spec-kitty-charter`, and shipped skill text that still describes glossary or SPDD (with WP09).
 
+- **Round 9 stated loss:** `spk-charter-glossary` (eighth retired skill).
+
 ## Definition of Done
 
 - [ ] Fragments, guidance and how-to present and consistent with the tree.

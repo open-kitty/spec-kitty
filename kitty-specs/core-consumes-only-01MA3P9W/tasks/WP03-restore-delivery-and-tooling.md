@@ -118,6 +118,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Round 8 (Operator):** remove `spec-kitty regen` and its backend (and its tests, retired), recorded in `removed_commands_post_t001.json` with the ruling. Keep `spec-kitty workflow` unchanged. Leave `doctor provenance` to WP04's census.
 
+- **Round 9 (Operator):** retire `spk-charter-glossary` (assets removed, added to `RETIRED_CANONICAL_SKILL_NAMES`, `declared_diffs.json` entry). Scan every shipped skill under `src/specify_cli/assets/skills/` for commands in `removed_commands.json` ∪ `removed_commands_post_t001.json` (e.g. `agent retrospect synthesize`) and correct the text.
+
 ## Definition of Done
 
 - [ ] Glossary package, command group and runner gone; importers cut; `removed_commands_post_t001.json` lists the glossary commands with the ruling.

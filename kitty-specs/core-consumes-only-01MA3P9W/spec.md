@@ -359,6 +359,7 @@ A pack author writes a definition with a field the executor does not act on. Exa
   - `dispatch --dry-run` and `--brief` are restored through the provider (WP08 T047): governed, one consultation fills the routing preview or brief; ungoverned, they say "no provider established"; Core holds no routing or briefing logic of its own. `dispatch` itself stays record-only (FR-015).
   - `spec-kitty regen` is removed (it regenerated fixtures from the retired `packs/built-in` templates); recorded in `removed_commands_post_t001.json` with this ruling. `spec-kitty workflow` is kept for now: its future is decided with the Mission Type revision, and WP05's census allowlists it with this ruling rather than flagging it.
   - `doctor provenance` follows WP04's census: removed with its backing migrations if they are retired (post-pin list, this ruling), kept and repointed if any survive.
+- **Round 9 ruling, 2026-12-19 (Operator):** `spk-charter-glossary` is retired as an eighth skill (it teaches `spec-kitty glossary`, removed in round 7; round-3 rule). Shipped skills that only mention a removed command in passing are corrected, not retired.
 
 ## Revision history
 
