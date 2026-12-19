@@ -64,6 +64,12 @@ exceptions:
   # WP01 review (2026-12-18): the deleted package's own data files and the build/CI files the
   # cut removes or edits are in WP01's declared scope; `serialized_keys` is meant for user-project
   # keys and must not block them by extension.
+  - path: "src/glossary/**"
+    action: manual_review
+    reason: "The glossary package is retired from Core whole, data files included (Operator ruling round 7, 2026-12-19; WP03)"
+  - path: "src/specify_cli/skills/data/historical_skill_renders.json"
+    action: manual_review
+    reason: "Append-only store of previously shipped skill renders; adding the hashes of renders that shipped keeps the history this category protects (WP03)"
   - path: "src/charter/**"
     action: manual_review
     reason: "The deleted governance package itself (FR-001); its YAML, schemas and diagrams go with it"

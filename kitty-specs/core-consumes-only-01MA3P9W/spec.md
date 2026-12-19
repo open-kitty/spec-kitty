@@ -355,6 +355,10 @@ A pack author writes a definition with a field the executor does not act on. Exa
   - **Recorded definition contents.** "It should provide all required artefacts, the packs is to contain them, and ensure they are linked properly in the graph. If the charter service isn't supplying them, that is a provisioning bug that needs to be handled in charter." Core records what the definition supplies and links; it does not compensate. The research templates are shipped but not linked in the foundation pack's graph: filed as open-packs#427; the Charter supply check is spec-kitty-charter#810 (filed by the dispatcher on the Operator's approval). Until then `spec-kitty research` scaffolds nothing for templates the definition does not supply, and says so.
   - **Retrospective opt-out dropped.** Whether a retrospective runs is decided by governance or the operator's discretion; Core no longer reads `retrospective.enabled` from `.kittify/config.yaml`. Stated loss (WP11).
   - **Glossary pipeline retired from Core.** Glossary is governance; `src/glossary`, `spec-kitty glossary` and `kernel/glossary_runner.py` leave Core (WP03), with their tests retired; the capability is routed to Charter/Open Packs. Stated loss (WP11).
+- **Round 8 rulings, 2026-12-19 (Operator):**
+  - `dispatch --dry-run` and `--brief` are restored through the provider (WP08 T047): governed, one consultation fills the routing preview or brief; ungoverned, they say "no provider established"; Core holds no routing or briefing logic of its own. `dispatch` itself stays record-only (FR-015).
+  - `spec-kitty regen` is removed (it regenerated fixtures from the retired `packs/built-in` templates); recorded in `removed_commands_post_t001.json` with this ruling. `spec-kitty workflow` is kept for now: its future is decided with the Mission Type revision, and WP05's census allowlists it with this ruling rather than flagging it.
+  - `doctor provenance` follows WP04's census: removed with its backing migrations if they are retired (post-pin list, this ruling), kept and repointed if any survive.
 
 ## Revision history
 
