@@ -12,15 +12,16 @@ contracts, procedures, action indices, mission definitions).
 Two tracks exist and should remain distinct:
 
 1. **Skills** — how an external agent correctly uses Spec Kitty itself:
-   runtime-next control loop, charter/doctrine access, review workflow,
-   setup/repair, glossary context, git workflow, orchestrator API.
+   runtime-next control loop, governance context from the project's provider,
+   review workflow, setup/repair, git workflow, orchestrator API.
 
 2. **Doctrine mission composition** — how a team does product work: which
    steps a mission follows, what procedures each step delegates to, which
    directives and tactics scope each action.
 
-Skills may *consume* doctrine outputs (e.g., calling `ActiveCharterService` to
-load a tactic, reading an action index to scope context). Skills should
+Skills may *consume* governance outputs (e.g., running
+`spec-kitty charter context --action <action>`, which returns the governance
+provider's answer or "no provider established"). Skills should
 **not** become a second source of truth for mission behavior.
 
 > "Skills answer: how do I operate Spec Kitty correctly? Doctrine mission
@@ -47,12 +48,16 @@ Converging the built-in `spk-*` skills onto the pack-skill kind is later work
 
 ## Context Loading Pattern
 
-Skills should teach agents to load doctrine **iteratively**:
+Skills should teach agents to load governance context **iteratively**, from the
+project's governance provider (Spec Kitty resolves none locally):
 
-1. At init: resolve agent profile, load initialization declaration.
-2. At each step boundary: call `build_charter_context(action, depth=1)`.
-3. When stuck or need guidance: pull specific tactic/directive by ID.
-4. Never: load the full charter offering into prompt context upfront.
+1. At init: identify the action you are about to take; load nothing yet.
+2. At each step boundary: run `spec-kitty charter context --action <action>`.
+3. When stuck or need guidance: pull a specific item with
+   `spec-kitty charter context --include <kind>:<id>`.
+4. Never: load all governance material into prompt context upfront.
+5. Each command returns the provider's answer, its named unavailability, or
+   "no provider established"; in the last case the project is ungoverned.
 
 ## Naming Convention
 
@@ -68,7 +73,6 @@ Families:
   loops, single-WP review, verdict capture, blocked recovery.
 - `spk-gate-*`: accept, consolidate, mission review, retrospective.
 - `spk-admin-*`: setup, agent config, upgrade.
-- `spk-charter-*`: charter governance, glossary, SPDD, profile load.
 - `spk-practice-*`: bulk-edit policy, compact visual communication grounded in
   diagram doctrine, behavior-preserving code reduction.
 - `spk-integrate-*`: orchestrator API, CI, external automation.
@@ -108,7 +112,6 @@ hierarchy moves to `spk-*`; none of them uses a command name.
 | `spk-admin-setup-doctor` | Install and repair |
 | `spk-admin-upgrade` | Upgrade and migrations |
 | `spk-admin-git-workflow` | Git and worktree workflows |
-| `spk-charter-spdd-reasons` | REASONS Canvas |
 | `spk-practice-show-me` | Compact visuals, diagrams, and TUI status rendering |
 | `spk-practice-bulk-edit` | Detect bulk-edit intent and drive occurrence-map guardrail (DIRECTIVE_035) |
 | `spk-integrate-orchestrator-api` | External orchestrator API |
@@ -129,7 +132,7 @@ hierarchy moves to `spk-*`; none of them uses a command name.
 
 ## Source Location
 
-These files in `src/charter/offering/skills/` are the **source of truth**. Agent
+These files in `src/specify_cli/assets/skills/` are the **source of truth**. Agent
 copies (`.claude/skills/`, `.agents/skills/`, etc.) are generated during
 `spec-kitty upgrade` and should not be edited directly.
 
@@ -138,4 +141,3 @@ copies (`.claude/skills/`, `.agents/skills/`, etc.) are generated during
 - Issue #327: Doctrine mission compiler proposal
 - PR #305 / #348: Doctrine artifact domain, agent profiles, charter bootstrap
 - `packs/built-in/missions/`: Mission type definitions with action indices
-- `src/charter/offering/agent_profiles/`: Agent profile repository and shipped profiles

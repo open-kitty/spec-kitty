@@ -23,7 +23,6 @@ Families:
   review, and blockers.
 - `spk-gate-*`: accept, consolidate, mission review, and retrospectives.
 - `spk-admin-*`: setup, configuration, upgrades.
-- `spk-charter-*`: charter governance, glossary, SPDD, profiles.
 - `spk-practice-*`: bulk-edit policy, visual communication, semantic
   compression.
 - `spk-integrate-*`: APIs, CI, external automation.
@@ -37,5 +36,5 @@ Use the reference map for the complete inventory:
 ## Rule
 
 Choose the narrowest matching skill. If multiple skills match, start at the
-earliest lifecycle family: start, mission, run, gate, admin, charter,
-practice, integrate, meta.
+earliest lifecycle family: start, mission, run, gate, admin, practice,
+integrate, meta.

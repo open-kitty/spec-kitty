@@ -1085,6 +1085,25 @@
         "opencode:project/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
         "opencode:project/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md"
       ]
+    },
+    {
+      "kind": "retired",
+      "selector": "skill spk-charter-spdd-reasons",
+      "reason": "whether SPDD/REASONS applies is governance, decided through the provider, and its guidance belongs in Open Packs (gap routed); it pointed agents at the deleted governance package; retired by Operator round 10, 2026-12-19",
+      "files": [
+        "claude:home/.claude/skills/spk-charter-spdd-reasons/SKILL.md",
+        "claude:home/.claude/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md",
+        "claude:project/.claude/skills/spk-charter-spdd-reasons/SKILL.md",
+        "claude:project/.claude/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md",
+        "codex:home/.agents/skills/spk-charter-spdd-reasons/SKILL.md",
+        "codex:home/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md",
+        "codex:project/.agents/skills/spk-charter-spdd-reasons/SKILL.md",
+        "codex:project/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md",
+        "opencode:home/.agents/skills/spk-charter-spdd-reasons/SKILL.md",
+        "opencode:home/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md",
+        "opencode:project/.agents/skills/spk-charter-spdd-reasons/SKILL.md",
+        "opencode:project/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md"
+      ]
     }
   ]
 }

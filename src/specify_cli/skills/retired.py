@@ -48,4 +48,7 @@ RETIRED_CANONICAL_SKILL_NAMES = frozenset({
     # Taught the `spec-kitty glossary` group, which left Core (Operator round 7);
     # retired by Operator round 9, 2026-12-19.
     "spk-charter-glossary",
+    # Whether SPDD/REASONS applies is governance, decided through the provider;
+    # its guidance belongs in Open Packs. Retired by Operator round 10, 2026-12-19.
+    "spk-charter-spdd-reasons",
 }) | RETIRED_STANDALONE_SKILL_NAMES

@@ -27,9 +27,10 @@ transition.
 spec-kitty charter context --action review --json
 ```
 
-The returned `text` contains governance context. The review prompt (generated
-in Step 2) includes project-specific acceptance criteria and review guidance
-from charter.offering — do not restate those rules here.
+The returned `text` is the governance provider's answer for the review action,
+or "no provider established" when the project names no provider. The review
+prompt (generated in Step 2) carries the WP's acceptance criteria and review
+guidance — do not restate those rules here.
 
 ---
 
@@ -60,8 +61,8 @@ The review prompt contains:
 - Completion instructions (approve/reject commands)
 
 Follow the review prompt. It is the source of truth for what to check and how
-to check it. The review criteria come from charter.offering and the WP definition, not
-from this skill.
+to check it. The review criteria come from the Mission's recorded definition, the
+governance provider's answer and the WP definition, not from this skill.
 
 If the WP diff includes typed sources, confirm the implementer ran the project's
 configured compiler/typecheck command, matching CI, and that it is green.

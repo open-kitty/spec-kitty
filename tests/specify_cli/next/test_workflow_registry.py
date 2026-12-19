@@ -24,6 +24,33 @@ def _load(workflow_id: str, project_root: Path | None = None) -> WorkflowSequenc
     return load_workflow_file(resolve_workflow_path(workflow_id, project_root), requested_workflow_id=workflow_id)
 
 
+def test_unknown_workflow_id_hard_fails_with_available_list(tmp_path: Path):
+    """FR-015 binding: an unknown id raises, names itself and the available ids; no silent fallback."""
+    from runtime.next._internal_runtime.workflow_registry import UnknownWorkflowError
+
+    workflow_dir = tmp_path / ".kittify" / "overrides" / "workflows"
+    workflow_dir.mkdir(parents=True)
+    (workflow_dir / "team-flow.yaml").write_text(
+        """
+workflow_id: team-flow
+description: The one project workflow.
+version: 1
+initial: specify
+actions:
+  - action_name: specify
+    description: Create a mission specification
+    terminal: true
+""".lstrip(),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(UnknownWorkflowError) as exc_info:
+        _load("does-not-exist", project_root=tmp_path)
+    msg = str(exc_info.value)
+    assert "Unknown workflow_id='does-not-exist'" in msg
+    assert "Available: ['team-flow']" in msg
+
+
 def test_get_workflow_loads_project_override_yaml(tmp_path: Path):
 
     workflow_dir = tmp_path / ".kittify" / "overrides" / "workflows"

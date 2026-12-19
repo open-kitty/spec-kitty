@@ -28,8 +28,9 @@ Spec Kitty has three visible layers:
 1. Commands: `/spec-kitty.*` slash commands and CLI commands that create or
    advance mission artifacts.
 2. Skills: `spk-*` operating guides that teach an agent how to use the product.
-3. Doctrine: charter, glossary, profiles, directives, and tactics loaded on
-   demand by the runtime or by specialist skills.
+3. Governance: profiles, directives, and tactics served on demand by the
+   project's governance provider (`spec-kitty charter context`), when the
+   project names one.
 
 Do not turn this into a full tutorial. Identify entry mode first, then route to
 the smallest useful workflow.

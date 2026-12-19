@@ -17,7 +17,6 @@ SPK_SKILLS = {
     "spk-admin-git-workflow",
     "spk-admin-setup-doctor",
     "spk-admin-upgrade",
-    "spk-charter-spdd-reasons",
     "spk-gate-accept",
     "spk-gate-consolidate",
     "spk-gate-mission-review",

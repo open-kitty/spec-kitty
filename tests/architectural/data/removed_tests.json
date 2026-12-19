@@ -8442,14 +8442,6 @@
     },
     {
       "file": "tests/specify_cli/next/test_workflow_registry.py",
-      "test": "test_unknown_workflow_id_hard_fails_with_available_list",
-      "kind": "retired",
-      "subject": "shipped workflow registry",
-      "reason": "Core ships no workflows: the shipped search roots of the workflow registry had no caller after WP02 and were removed (squad remediation; Operator round 8 keeps spec-kitty workflow for project overrides, which these repaired tests still cover).",
-      "work_package": "WP03"
-    },
-    {
-      "file": "tests/specify_cli/next/test_workflow_registry.py",
       "test": "test_get_workflow_loads_fixture_workflow",
       "kind": "retired",
       "subject": "shipped workflow registry",
@@ -8599,6 +8591,41 @@
       "kind": "retired",
       "subject": "charter interview, status, resynthesize",
       "reason": "tests charter interview/status/resynthesize, pinned removed commands; Core's charter group keeps only the provider-backed context command (FR-012)",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_charter_packs_integrity.py",
+      "kind": "retired",
+      "subject": "spec-kitty doctor charter-packs",
+      "reason": "Tests the removed command doctor charter-packs (pinned in removed_commands.json); its sibling test_doctor_charter_packs*.py files were retired in review cycle 1.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter.py",
+      "kind": "retired",
+      "subject": "spec-kitty charter interview",
+      "reason": "Tests the decision-moment calls of the removed command charter interview (pinned in removed_commands.json) and imports the deleted charter.activation.interview; no case covers a kept command.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spdd_reasons_skill.py",
+      "kind": "retired",
+      "subject": "spk-charter-spdd-reasons skill",
+      "reason": "Tests the spk-charter-spdd-reasons skill, retired by Operator round 10 (2026-12-19): whether SPDD/REASONS applies is governance, decided through the provider; its guidance belongs in Open Packs.",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_doctor_override_diagnostics.py",
+      "kind": "retired",
+      "subject": "spec-kitty doctor charter-packs",
+      "reason": "Tests the removed command doctor charter-packs (pinned in removed_commands.json): DRG override sanctions and merge hard-fail surfacing of the deleted governance package. The one case that passed did so vacuously (it asserted a string absent from a usage error).",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_charter_pack_hard_fail_surfacing.py",
+      "kind": "retired",
+      "subject": "spec-kitty doctor charter-packs",
+      "reason": "Tests the removed command doctor charter-packs (pinned in removed_commands.json): DRG override sanctions and merge hard-fail surfacing of the deleted governance package. The one case that passed did so vacuously (it asserted a string absent from a usage error).",
       "work_package": "WP03"
     }
   ]

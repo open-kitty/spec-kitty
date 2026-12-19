@@ -41,10 +41,6 @@ detailed workflows or aliases while new public operating skills use `spk-*`.
 - `spk-admin-upgrade`: upgrade and migrations.
 - `spk-admin-git-workflow`: git and worktree workflows.
 
-## Charter
-
-- `spk-charter-spdd-reasons`: REASONS Canvas.
-
 ## Practice
 
 - `spk-practice-show-me`: compact visuals, diagram selection, and TUI status rendering.
