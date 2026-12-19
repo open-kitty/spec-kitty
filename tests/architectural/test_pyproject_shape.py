@@ -40,9 +40,10 @@ def _load_uv_lock() -> dict[str, Any]:
     return tomllib.loads(_UV_LOCK.read_text(encoding="utf-8"))
 
 
-# The one sanctioned local source: the optional companion wheel (#6904), resolved from the workspace.
-_ALLOWED_UV_SOURCES: dict[str, dict[str, Any]] = {"spec-kitty-services": {"workspace": True}}
-_ALLOWED_WORKSPACE_MEMBERS = ["packages/spec-kitty-services"]
+# No local source and no workspace member: the companion wheel that was the only sanctioned one is
+# retired (ADR 2026-10-29-1, Amendment 2026-12-19).
+_ALLOWED_UV_SOURCES: dict[str, dict[str, Any]] = {}
+_ALLOWED_WORKSPACE_MEMBERS: list[str] | None = None
 _PYPI = "https://pypi.org/simple"
 _COMPATIBILITY_MANIFEST = _REPO_ROOT / ".kittify" / "release" / "shared-package-compatibility.json"
 _SIMPLE_INDEX_SCRIPT = _REPO_ROOT / "scripts" / "release" / "build_simple_index.py"
