@@ -16,6 +16,9 @@ This guide covers running a mission action under Charter governance using `spec-
 
 For background on governed profile invocation, see [How Charter Works](../../../context/charter-overview.md).
 
+To run Missions on the governance a Charter service establishes, connect the project first: see
+[How to Connect a Project to a Charter Service](connect-to-a-charter-service.md).
+
 ---
 
 ## Before you begin

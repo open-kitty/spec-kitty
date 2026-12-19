@@ -14,6 +14,7 @@ Set up a project charter, synthesize doctrine, manage the glossary, and run gove
 - [How to Initialize a Project and Author Its Charter](init-and-project-charter.md) — What `spec-kitty init` sets up, and how you author your project charter afterward with the charter commands.
 - [How to Synthesize and Maintain Doctrine](synthesize-doctrine.md) — Run charter synthesize and charter resynthesize, validate the bundle, check provenance, and recover from stale state.
 - [How to Create an Org Charter Pack](create-an-org-doctrine-pack.md) — Author, validate, assemble, publish, and consume a spec-kitty org Charter Pack.
+- [How to Connect a Project to a Charter Service](connect-to-a-charter-service.md) — Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached.
 - [How to Run a Governed Mission](run-governed-mission.md) — Run spec-kitty next with Charter context injection, read JSON output, handle composed steps and blocked decisions.
 - [How to Manage the Glossary](manage-glossary.md) — Curate canonical terminology, resolve conflicts, and configure strictness enforcement.
 - [Troubleshooting Charter Failures](troubleshoot-charter.md) — Diagnose and fix stale bundle, missing doctrine, compact-context, retrospective gate, and synthesizer rejection failures.
