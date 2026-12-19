@@ -49,9 +49,15 @@ exceptions:
   - path: "kitty-ops/**"
     action: do_not_change
     reason: "Append-only operational evidence"
+  - path: "docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md"
+    action: manual_review
+    reason: "The ledger ADR gains its FR-019 amendment as a new appended section (plus its frontmatter `updated` date); the reviewer checks that no earlier text changed"
   - path: "docs/adr/**"
     action: do_not_change
     reason: "ADR text is historical record; only the ledger ADR gains an amendment (FR-019), written as a new section"
+  - path: "docs/changelog/unreleased/**"
+    action: manual_review
+    reason: "New changelog fragments for this Mission (WP11); released history stays untouched"
   - path: "docs/changelog/**"
     action: do_not_change
     reason: "Released changelog history; new fragments go to docs/changelog/unreleased/"
