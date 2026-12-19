@@ -101,7 +101,7 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -116,6 +116,7 @@
         "Lane head cdcb124e: regen removed per Operator round 8 (backend, registrar, regen-check CI job and its always-on enumerations; test_regen retired; recorded in removed_commands_post_t001.json). The help walk covers 219 paths with 0 failures. The tree matches base minus the removed commands except the migrate subtree (WP04). The CI router, oracle and wiring tests touched pass, 143 tests. No other change. doctor provenance, workflow and kernel.hasher are left unchanged per the ruling."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP03-restore-delivery-and-tooling/review-cycle-1.md",
         "reference": "review-cycle://core-consumes-only-01MA3P9W/WP03-restore-delivery-and-tooling/review-cycle-1.md",
@@ -123,13 +124,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 24132,
-      "shell_pid_created_at": "1797675228.94",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T011": "done",
-        "T012": "done",
-        "T013": "done",
-        "T014": "done"
+        "T011": "planned",
+        "T012": "planned",
+        "T013": "planned",
+        "T014": "planned"
       }
     },
     "WP04": {
