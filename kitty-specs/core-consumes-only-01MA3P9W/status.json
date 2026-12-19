@@ -1,7 +1,7 @@
 {
-  "event_count": 71,
-  "last_event_id": "01MA89N27WTH3CK4T50GCQ6SRZ",
-  "materialized_at": "2026-12-19T23:19:36.444847+00:00",
+  "event_count": 73,
+  "last_event_id": "01MA8A12916AQN7T0VNGH1NSBV",
+  "materialized_at": "2026-12-19T23:26:08.593144+00:00",
   "mission_number": "",
   "mission_slug": "core-consumes-only-01MA3P9W",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 7
+    "planned": 6
   },
   "work_packages": {
     "WP01": {
@@ -178,11 +178,20 @@
       }
     },
     "WP05": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude::python-pedro",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MA3VPZT6J02T9XSQ03BQVWC9",
-      "last_transition_at": "2026-12-18T05:59:01.702047+00:00"
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "in_progress",
+      "last_event_id": "01MA8A12916AQN7T0VNGH1NSBV",
+      "last_transition_at": "2026-12-19T23:26:08.593144+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 23938,
+      "shell_pid_created_at": "1797722743.48"
     },
     "WP06": {
       "actor": "finalize-tasks",
