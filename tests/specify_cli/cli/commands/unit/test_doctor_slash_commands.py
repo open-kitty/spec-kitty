@@ -129,7 +129,9 @@ class TestAuditFalsePositives:
 
         cmd_dir = tmp_path / "claude"
         cmd_dir.mkdir()
-        filename = _compute_output_filename("specify", "claude")
+        # A command Core renders today (the step-prompt-backed ones are a declared
+        # interim loss until Core's own shells render them, WP09).
+        filename = _compute_output_filename("status", "claude")
         (cmd_dir / filename).write_text(f"{_VERSION_MARKER_PREFIX} 0.0.1 -->\n# body")
 
         monkeypatch.setattr(
@@ -142,9 +144,9 @@ class TestAuditFalsePositives:
         )
 
         _, gaps = _load_slash_command_state(tmp_path)
-        specify_gaps = [g for g in gaps if g.command == "specify"]
-        assert specify_gaps, "Expected a gap for the stale 'specify' command"
-        assert specify_gaps[0].status == "stale"
+        status_gaps = [g for g in gaps if g.command == "status"]
+        assert status_gaps, "Expected a gap for the stale 'status' command"
+        assert status_gaps[0].status == "stale"
 
 
 # ---------------------------------------------------------------------------

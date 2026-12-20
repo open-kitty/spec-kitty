@@ -263,11 +263,23 @@ class TestCliRunsWithReadOnlyHome:
         argv: list[str],
         fake_home: Path,
         fake_assets: None,
-        no_project: Path,
+        tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
+        # Startup writes to the home folder only to refresh what Spec Kitty already
+        # installed for the agents the project configures (DL6); the runtime-asset
+        # bootstrap that wrote on every run is gone (ADR-0007 I-2). So the home holds
+        # an installed claude skill that needs refreshing, in a project naming claude.
+        agent_skills.ensure_global_agent_skills()
+        installed = sorted((fake_home / ".claude" / "skills").rglob("SKILL.md"))
+        assert installed, "fixture: a claude skill is installed while the home is writable"
+        installed[0].unlink()
+        project = tmp_path / "proj"
+        (project / ".kittify").mkdir(parents=True)
+        (project / ".kittify" / "config.yaml").write_text("agents:\n  available:\n    - claude\n", encoding="utf-8")
+        monkeypatch.chdir(project)
         _make_home_read_only(fake_home, monkeypatch)
         monkeypatch.setattr(sys, "argv", ["spec-kitty", *argv])
         caplog.set_level(logging.WARNING)

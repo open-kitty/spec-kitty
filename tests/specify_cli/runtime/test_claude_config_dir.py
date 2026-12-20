@@ -205,7 +205,10 @@ def test_relative_config_root_cli_prints_clean_error(home: Path, monkeypatch: py
 
     monkeypatch.setenv(CLAUDE_CONFIG_DIR_ENV, "cfg")
     work = tmp_path / "work"
-    work.mkdir()
+    # Startup reads an agent's user-global root only for the agents the working
+    # project configures (DL6), so the project names claude.
+    (work / ".kittify").mkdir(parents=True)
+    (work / ".kittify" / "config.yaml").write_text("agents:\n  available:\n    - claude\n", encoding="utf-8")
     result = subprocess.run(
         [sys.executable, "-c", "import sys; from specify_cli import main; sys.argv=['spec-kitty','agent','tasks','status']; main()"],
         cwd=work,
