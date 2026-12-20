@@ -10,6 +10,7 @@ explicit refusal or a required input.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -266,6 +267,7 @@ def test_the_profile_read_reports_each_provider_situation(tmp_path: Path, monkey
     assert gp.read_profile(tmp_path, "pedro") == gp.NotEstablished()
 
     _pointer(tmp_path, _VALID)
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", None)  # the client is not installed, whatever this environment has
     missing = gp.read_profile(tmp_path, "pedro")
     assert isinstance(missing, gp.Unavailable) and missing.code is gp.UnavailableCode.CLIENT_MISSING
 

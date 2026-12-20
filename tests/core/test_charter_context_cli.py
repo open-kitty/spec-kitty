@@ -10,6 +10,7 @@ shown in place of a provider.
 from __future__ import annotations
 
 import json
+import sys
 import subprocess
 from pathlib import Path
 
@@ -56,8 +57,9 @@ def test_without_a_provider_nothing_local_is_shown(project: Path) -> None:
     assert "DIRECTIVE_LOCAL_ONLY" not in output
 
 
-def test_an_established_provider_that_cannot_be_asked_names_its_code(project: Path) -> None:
+def test_an_established_provider_that_cannot_be_asked_names_its_code(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _establish(project)
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", None)  # the client is not installed, whatever this environment has
 
     code, output = _context("--action", "implement")
 

@@ -460,9 +460,13 @@ def _with_profiles(module: types.ModuleType, read: Any) -> types.ModuleType:
 def _profile_read(state: _State) -> Any:
     profile = {"profileId": "python-pedro", "name": "Python Pedro", "role": "implementer"}
     return types.SimpleNamespace(
-        activation_id="proj", revision="sha256:rev", governance_fingerprint="fp1", artifact_id="python-pedro", state=state,
+        activation_id="proj",
+        revision="sha256:rev",
+        governance_fingerprint="fp1",
+        artifact_id="python-pedro",
+        state=state,
         agent_profile=types.SimpleNamespace(to_dict=lambda: dict(profile)),
-    )  # fmt: skip
+    )
 
 
 def test_a_profile_in_force_is_passed_through_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:

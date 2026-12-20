@@ -13087,6 +13087,14 @@
       "reason": "Operator ruling, 21 Dec (\"Main's timeouts, relax NFR-002\"): the lane's 2.5 s wall-clock deadline on provider reads is dropped; reads are bounded by the Charter client's own request timeouts (charter_provider.REQUEST_TIMEOUT, 3.05 s connect / 30 s read, transport retries off). Guarantee now: an unreachable provider becomes a named unavailability once a request times out, never a hang and never 'nothing applies'. Consumers: every consultation and the profile read. Consequence: a slow but reachable Charter is waited for up to the read timeout instead of being reported unavailable after 2.5 s. Main's tests/core/test_charter_provider.py covers the bound (every request carries REQUEST_TIMEOUT with retries off; a transport failure is CHARTER_NO_ANSWER).",
       "test": "test_profile_show_refuses_a_hanging_provider_within_three_seconds",
       "work_package": "WP08"
+    },
+    {
+      "file": "tests/integration/test_governed_seam.py",
+      "kind": "retired",
+      "subject": "a claim linking an Op keeps the Op's stated profile unverified",
+      "reason": "WP08 review cycle 1 (N2): the fixture wrote profile_verified=False and the test asserted False, so it could not fail on anything the claim does. Replaced by test_a_claim_linking_an_op_records_its_profile_and_leaves_the_op_unverified (the claim records the Op's profile and leaves the Op record byte-identical) and test_a_claim_stating_another_profile_than_its_op_is_refused (a mismatched --profile refuses and records nothing).",
+      "test": "test_a_claim_linking_an_op_keeps_its_stated_profile_unverified",
+      "work_package": "WP08"
     }
   ]
 }

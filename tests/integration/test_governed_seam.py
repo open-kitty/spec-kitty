@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -267,7 +268,8 @@ def test_profile_show_names_an_unavailable_or_refusing_provider(stale_local_prof
     repo = stale_local_profile
     establish(repo)
 
-    unreachable = _cli(repo, "agent", "profile", "show", "python-pedro")  # no Charter client in this installation
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", None)  # the client is not installed, whatever this environment has
+    unreachable = _cli(repo, "agent", "profile", "show", "python-pedro")
     assert unreachable.exit_code == 1 and "Error (CHARTER_CLIENT_MISSING)" in unreachable.output
 
     ProviderDouble(answers("")).install(monkeypatch)
@@ -314,17 +316,39 @@ def _claim_events(repo: Path, slug: str) -> str:
     return "\n".join(path.read_text(encoding="utf-8") for path in (repo / "kitty-specs" / slug).rglob("status.events.jsonl"))
 
 
-def test_a_claim_linking_an_op_keeps_its_stated_profile_unverified(ready: tuple[Path, str]) -> None:
+def test_a_claim_linking_an_op_records_its_profile_and_leaves_the_op_unverified(ready: tuple[Path, str]) -> None:
+    """The claim takes the profile from the Op it links and never rewrites that Op's evidence.
+
+    The Op says the profile was stated, not verified; a claim that marked it
+    verified, dropped it or rewrote the record in any way fails the byte check.
+    """
     repo, slug = ready
     op_id = _open_correlated_op(repo, slug, profile="python-pedro")
     _commit(repo, "open Op")
+    op_record = repo / "kitty-ops" / f"{op_id}.jsonl"
+    started_before = op_record.read_text(encoding="utf-8").splitlines()[0]
 
     claim = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude", "--profile", "python-pedro", "--invocation-id", op_id)
 
     assert claim.exit_code == 0, claim.output
-    started = json.loads((repo / "kitty-ops" / f"{op_id}.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert (started["profile_id"], started["profile_verified"]) == ("python-pedro", False)
+    started_after = op_record.read_text(encoding="utf-8").splitlines()[0]
+    assert started_after == started_before
+    assert (json.loads(started_after)["profile_id"], json.loads(started_after)["profile_verified"]) == ("python-pedro", False)
     assert "python-pedro" in _claim_events(repo, slug)
+
+
+def test_a_claim_stating_another_profile_than_its_op_is_refused(ready: tuple[Path, str]) -> None:
+    """A stated --profile never overrides the linked Op's provenance: the claim refuses and records nothing."""
+    repo, slug = ready
+    op_id = _open_correlated_op(repo, slug, profile="python-pedro")
+    _commit(repo, "open Op")
+    events_before = _claim_events(repo, slug)
+
+    claim = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude", "--profile", "someone-else", "--invocation-id", op_id)
+
+    assert claim.exit_code != 0
+    assert "does not match --profile" in claim.output
+    assert _claim_events(repo, slug) == events_before
 
 
 def test_a_claim_with_no_stated_profile_records_none(ready: tuple[Path, str]) -> None:
