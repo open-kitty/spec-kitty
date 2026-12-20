@@ -179,6 +179,18 @@
       "title": "Retire kernel.clock.now_epoch",
       "verdict": "not-applicable",
       "wp": "WP04"
+    },
+    "#95": {
+      "evidence_ref": "Wayfinder #95 (open-kitty/wayfinder), cited as the source of the Architect's 19 Dec disposition; context only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
     }
   },
   "schema_version": 1
