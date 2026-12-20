@@ -37,6 +37,7 @@ _SRC_ROOT = _REPO_ROOT / "src"
 #: (core-consumes-only-01MA3P9W, WP01 moved the assets; FR-002 dropped the packs).
 _ASSETS_ROOT = _SRC_ROOT / "specify_cli" / "assets"
 
+
 @dataclass(frozen=True, order=True)
 class Site:
     """One matched occurrence, addressed repo-relatively."""

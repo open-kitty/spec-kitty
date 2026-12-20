@@ -10363,6 +10363,46 @@
       "subject": "planning#88 guard: parametrized tests feeding a bare tmp_path to _text_files consumers",
       "test": "all",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_lifted_root_command_template_cleanliness.py",
+      "kind": "retired",
+      "reason": "FR-002: the gate read the prompt-driven command templates under packs/built-in/missions/mission-steps/software-dev/, which Core no longer pins, fetches or ships; a Mission prompt comes from its recorded definition, whose cleanliness belongs to the pack author (Open Packs). The shared module _lifted_root_command_template_cleanliness.py goes with it.",
+      "subject": "cleanliness of the packs/built-in software-dev prompt templates (dev slugs, absolute user paths, planning-repository terminology)",
+      "test": "test_no_dev_specific_mission_slugs, test_no_absolute_user_paths, test_no_planning_repository_terminology (8 commands each)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_command_template_cleanliness.py",
+      "kind": "retired",
+      "reason": "FR-002: same subject as its retired always-on lift (the packs/built-in prompt templates). The codebase-wide home-path check stays in the file.",
+      "subject": "existence, slugs, .kittify/missions read instructions, frontmatter description of the packs/built-in prompt templates",
+      "test": "test_template_exists, test_no_057_mission_slug, test_no_kittify_missions_read_instruction, test_has_yaml_frontmatter_with_description, and the three imported lift tests",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_shipped_layer_label.py",
+      "kind": "retired",
+      "reason": "FR-001/FR-003: every surface it scanned is removed (charter status/lint --json, agent profile list --json, charter pack validate in removed_commands.json; charter preflight deleted with charter_runtime). The remaining two tests only exercised the scan helper. No Core surface emits a doctrine-layer label any more.",
+      "subject": "doctrine-layer label (\"shipped\" vs \"built-in\") in charter and profile JSON surfaces",
+      "test": "all",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_legacy_terminology.py",
+      "kind": "retired",
+      "reason": "FR-002: the command-surface gate walked the synced packs/built-in tree on disk because Core shipped it; Core no longer pins, fetches or ships it, so the pack leg and its helper are removed and the src leg stays. Open Packs runs the same vocabulary check on its own tree.",
+      "subject": "on-disk scan of packs/built-in for \"spec-kitty merge\" (_synced_pack_phrase_hits)",
+      "test": "test_synced_pack_scan_flags_the_phrase_on_disk, test_synced_pack_scan_refuses_an_unsynced_tree",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/audit/test_no_legacy_path_literals.py",
+      "kind": "retired",
+      "reason": "The migrate nudge helpers are gone: specify_cli.runtime.resolver lost its user-global tier and nudge (WP02 coordinator ruling; round 12: Core keeps no user-global mission assets) and charter.offering.resolver was deleted (FR-001). The static CLI-literal and home-literal scans stay.",
+      "subject": "_emit_migrate_nudge in specify_cli.runtime.resolver and charter.offering.resolver",
+      "test": "test_runtime_resolver_nudge_renders_real_runtime_path, test_doctrine_resolver_nudge_renders_real_runtime_path, test_resolver_nudge_is_suppressed_for_json_invocations[both modules]",
+      "work_package": "WP05"
     }
   ]
 }

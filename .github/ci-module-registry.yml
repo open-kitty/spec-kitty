@@ -1141,7 +1141,8 @@ out_of_matrix_test_dirs:
     .../cli/commands/agent, .../runtime). Its ~70 direct files (excluding the
     separately-dispositioned pop-(a) subtrees) are overwhelmingly single-topic
     regression/guard/contract/migration checks; a representative subset was extracted to
-    always-on architectural gates: test_lifted_root_command_template_cleanliness.py,
+    always-on architectural gates (test_lifted_root_command_template_cleanliness.py was
+    retired with the packs/built-in prompts it read, core-consumes-only-01MA3P9W FR-002):
     test_lifted_root_gitignore_contract.py, test_lifted_root_meta_fail_closed_census.py,
     test_lifted_root_no_checklist_surface.py,
     test_lifted_root_validate_mission_paths_single_caller.py. The set is TOO LARGE
