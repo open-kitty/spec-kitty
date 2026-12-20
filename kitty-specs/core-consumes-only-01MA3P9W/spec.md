@@ -224,7 +224,7 @@ A pack author writes a definition with a field the executor does not act on. Exa
 
 - **A pointer exists but cannot be read.** This is "provider established, unavailable", never "ungoverned".
 - **A pointer and incumbent governance paths are both present.** The pointer governs; the incumbent files are not consulted. `upgrade`'s notice lists them the same way.
-- **A supplied archive or directory is malformed, or its id does not match.** It is refused with the existing `MISSION_DEFINITION_*` codes, and nothing is copied.
+- **A supplied archive or directory is malformed, or its id does not match.** It is refused with a code in the `MISSION_DEFINITION_*` family (an existing code, or a new member of the family where no existing code names the case, such as an unsafe archive member or an id that does not match its directory), and nothing is copied.
 - **An in-flight Mission is salvaged with a definition whose steps do not include its current step.** That Mission is refused by name; it is not resumed.
 - **A project with incumbent governance paths also has in-flight Missions.** `upgrade` prints the incumbent-paths notice and applies the in-flight stop (FR-009); the notice never stops anything itself.
 
