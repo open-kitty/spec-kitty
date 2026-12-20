@@ -532,7 +532,7 @@ class TestDriftPolicyViaCli:
         assert result.returncode == 0, result.stderr
 
     def test_rule1_missing_created_via_upgrade(self, tmp_path: Path) -> None:
-        """Rule 1: a deleted profile dir is auto-created by ``upgrade`` (no prompt)."""
+        """Rule 1: a deleted managed skill is auto-created by ``upgrade`` (no prompt)."""
         import shutil
 
         from .integration._compat_support import run_spec_kitty
@@ -541,11 +541,11 @@ class TestDriftPolicyViaCli:
         # Prime the up-to-date path so the wiring marker exists.
         run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
 
-        agents = tmp_path / ".claude" / "agents"
-        shutil.rmtree(agents)
+        skill = tmp_path / ".claude" / "skills" / "spk-start-here"
+        shutil.rmtree(skill)
         result = run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
         assert result.returncode == 0, result.stderr
-        assert list(agents.glob("*.md")), "missing profiles must be auto-created"
+        assert (skill / "SKILL.md").is_file(), "a missing managed file must be auto-created"
 
     def test_rule4_drifted_reported_only_under_yes(self, tmp_path: Path) -> None:
         """Rule 4 / NFR-007: ``--yes`` reports drift, never overwrites, exits non-zero."""
@@ -554,8 +554,7 @@ class TestDriftPolicyViaCli:
         self._init(tmp_path)
         run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
 
-        agents = tmp_path / ".claude" / "agents"
-        target = sorted(agents.glob("*.md"))[0]
+        target = tmp_path / ".claude" / "skills" / "spk-start-here" / "SKILL.md"
         custom = "# user edit\n"
         target.write_text(custom, encoding="utf-8")
 
@@ -565,7 +564,7 @@ class TestDriftPolicyViaCli:
             "drifted file must be preserved verbatim under --yes"
         )
         # #4925: a non-zero exit names its reason and never claims success.
-        assert f"Not updated, your local edit was kept: .claude/agents/{target.name}" in result.stdout
+        assert "Not updated, your local edit was kept: .claude/skills/spk-start-here/SKILL.md" in result.stdout
         assert "spec-kitty doctor tool-surfaces" in result.stdout
         assert "already up to date" not in result.stdout.lower()
         assert result.stdout.rstrip().splitlines()[-1] == (
@@ -582,8 +581,7 @@ class TestDriftPolicyViaCli:
         self._init(tmp_path)
         run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
 
-        agents = tmp_path / ".claude" / "agents"
-        target = sorted(agents.glob("*.md"))[0]
+        target = tmp_path / ".claude" / "skills" / "spk-start-here" / "SKILL.md"
         custom = "# user edit\n"
         target.write_text(custom, encoding="utf-8")
 
@@ -596,10 +594,10 @@ class TestDriftPolicyViaCli:
         assert payload["success"] is False
         assert payload["errors"]
         assert payload["errors"][0].startswith(
-            f"Not updated, your local edit was kept: .claude/agents/{target.name}"
+            "Not updated, your local edit was kept: .claude/skills/spk-start-here/SKILL.md"
         )
         drifted = payload["surface_repair"]["drifted_reported"]
-        assert any(Path(path).name == target.name for path in drifted)
+        assert any(Path(path).parent.name == "spk-start-here" for path in drifted)
         assert target.read_text(encoding="utf-8") == custom, (
             "drifted file must be preserved verbatim under --yes --json"
         )

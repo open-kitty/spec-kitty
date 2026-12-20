@@ -35,47 +35,17 @@ def _init_claude_project(root: Path) -> None:
     )
 
 
-def _agent_profile_states(root: Path) -> set[str]:
-    result = run_spec_kitty(
-        "doctor", "tool-surfaces", "--kind", "agent-profile", "--json", cwd=root
-    )
-    payload = result.json()
-    return {surface["state"] for surface in payload["surfaces"]}
-
-
-def test_init_creates_missing_profile_dirs(tmp_path: Path) -> None:
-    """``init`` creates missing native agent profile dirs via the CLI (FR-001)."""
-    assert not (tmp_path / ".claude" / "agents").exists()
-
-    _init_claude_project(tmp_path)
-
-    agents_dir = tmp_path / ".claude" / "agents"
-    assert agents_dir.exists(), ".claude/agents/ must be created by init"
-    profiles = list(agents_dir.glob("*.md"))
-    assert profiles, ".claude/agents/ must contain at least one .md profile"
-    for profile in profiles:
-        assert profile.read_text(encoding="utf-8").startswith("---"), (
-            f"{profile.name} must carry YAML frontmatter"
-        )
-
-    # doctor reports no missing/stale/drifted agent profiles.
-    states = _agent_profile_states(tmp_path)
-    assert states <= {"present", "not_applicable"}, (
-        f"unexpected agent-profile states after init: {states}"
-    )
-
-
-def test_upgrade_recreates_deleted_profile_dirs(tmp_path: Path) -> None:
-    """``upgrade`` re-creates missing profile dirs even on the up-to-date path.
+def test_upgrade_recreates_deleted_managed_skill(tmp_path: Path) -> None:
+    """``upgrade`` re-creates a deleted managed file even on the up-to-date path.
 
     FR-002 regression guard: when no migrations are pending (project already at
-    the current version) the surface-repair service must still run. Deleting
-    ``.claude/agents/`` and re-running ``upgrade --yes`` must heal it.
+    the current version) the surface-repair service must still run. Deleting a
+    managed skill directory and re-running ``upgrade --yes`` must heal it.
+    (The vehicle was ``.claude/agents/`` until the cut removed profile projection.)
     """
     _init_claude_project(tmp_path)
-    agents_dir = tmp_path / ".claude" / "agents"
-    before = {p.name for p in agents_dir.glob("*.md")}
-    assert before, "init must have produced profile files"
+    skill_dir = tmp_path / ".claude" / "skills" / "spk-start-here"
+    before = (skill_dir / "SKILL.md").read_bytes()
 
     # Prime the up-to-date path: the first upgrade applies the wiring marker so
     # the second upgrade exercises the "already up to date" branch.
@@ -84,14 +54,12 @@ def test_upgrade_recreates_deleted_profile_dirs(tmp_path: Path) -> None:
 
     import shutil
 
-    shutil.rmtree(agents_dir)
-    assert not agents_dir.exists()
+    shutil.rmtree(skill_dir)
+    assert not skill_dir.exists()
 
     second = run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
     assert second.returncode == 0, second.stderr
-    assert agents_dir.exists(), "upgrade must re-create deleted .claude/agents/"
-    after = {p.name for p in agents_dir.glob("*.md")}
-    assert after == before, "re-created profile set must match the original"
+    assert (skill_dir / "SKILL.md").read_bytes() == before, "upgrade must re-create the deleted managed skill byte for byte"
 
 
 def test_upgrade_repairs_stale_manifest(tmp_path: Path) -> None:
@@ -128,14 +96,9 @@ def test_upgrade_with_yes_does_not_overwrite_drifted(tmp_path: Path) -> None:
     # Prime the up-to-date path so the wiring marker exists.
     run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
 
-    agents_dir = tmp_path / ".claude" / "agents"
-    custom_content = "# Hand-modified agent\n\nCustom content.\n"
-    drifted_path: Path | None = None
-    for md in sorted(agents_dir.glob("*.md")):
-        md.write_text(custom_content, encoding="utf-8")
-        drifted_path = md
-        break
-    assert drifted_path is not None, "no managed profile files found after init"
+    drifted_path = tmp_path / ".claude" / "skills" / "spk-start-here" / "SKILL.md"
+    custom_content = "# Hand-modified skill\n\nCustom content.\n"
+    drifted_path.write_text(custom_content, encoding="utf-8")
 
     result = run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
     # FR-006: non-interactive upgrade exits non-zero when unresolved drift exists.
@@ -145,7 +108,7 @@ def test_upgrade_with_yes_does_not_overwrite_drifted(tmp_path: Path) -> None:
         "drifted file must not be overwritten by --yes"
     )
     # #4925: the exit code is explained, and the run does not claim success.
-    assert f"Not updated, your local edit was kept: .claude/agents/{drifted_path.name}" in result.stdout
+    assert "Not updated, your local edit was kept: .claude/skills/spk-start-here/SKILL.md" in result.stdout
     assert "already up to date" not in result.stdout.lower()
 
 
@@ -215,14 +178,15 @@ def test_init_preserves_unknown_command_bytes_and_no_proof(tmp_path: Path) -> No
 
     from tests.upgrade.preview_support.snapshot import snapshot
 
-    victim = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+    # spec-kitty-status: a command skill Core still renders (plan is no longer one since the cut).
+    victim = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
     victim.parent.mkdir(parents=True)
-    victim.write_bytes(b"# Authored plan\nNot a shipped command.\n")
+    victim.write_bytes(b"# Authored status\nNot a shipped command.\n")
     victim.chmod(0o400)
     before = snapshot({"custom": victim})
     result = run_spec_kitty("init", "--ai", "codex,vibe", "--non-interactive", cwd=tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "Your own folder blocks command skill .agents/skills/spec-kitty-plan/SKILL.md" in " ".join((result.stdout + result.stderr).split())
+    assert "Your own folder blocks command skill .agents/skills/spec-kitty-status/SKILL.md" in " ".join((result.stdout + result.stderr).split())
     assert snapshot({"custom": victim}) == before
     manifest_path = tmp_path / ".kittify/command-skills-manifest.json"
     if manifest_path.exists():
@@ -294,17 +258,12 @@ main()
     assert "REAL_CONFIG_SAVE_INTERRUPTED" in first.stdout
     assert str(lane / "src/specify_cli/cli/commands/init.py") in first.stdout
     config = project / ".kittify/config.yaml"
-    ledger = project / ".kittify/charter/activation.yaml"
     assert config.is_file()
     if authored_after_fault:
-        # An interruption token must not authorize replacing later authored input. The fresh
-        # init's activation lives in the ledger (FR-019), so the authored activation goes there.
+        # An interruption token must not authorize replacing later authored input. (init writes
+        # no activation ledger since the cut removed charter activation, so config is the input.)
         config.write_text("# Authored after interruption\nagents:\n  available: [codex]\n", encoding="utf-8")
-        ledger.write_text(
-            ledger.read_text(encoding="utf-8") + "activated_paradigms: []\nactivated_tactics: []\nactivated_directives: []\n",
-            encoding="utf-8",
-        )
-    before = snapshot({"config": config, "ledger": ledger})
+    before = snapshot({"config": config})
     log = tmp_path / "retry-writes.jsonl"
     retry = run_process(
         [sys.executable, str(write_observer.__file__), str(log), "record", "cli", "init", "--ai", agents, "--non-interactive"],
@@ -321,7 +280,7 @@ main()
     for entry in entries:
         assert entry["agents"] == owners
         assert entry["content_hash"] == hashlib.sha256((project / entry["path"]).read_bytes()).hexdigest()  # noqa: TID251 -- independent checksum
-    assert_unchanged(before, snapshot({"config": config, "ledger": ledger}))
+    assert_unchanged(before, snapshot({"config": config}))
     rows = [json.loads(line) for line in log.read_text().splitlines()]
     replacements = Counter(row["args"][1] for row in rows[1:] if row["event"] == "os.rename")
     writes = Counter(row["args"][0] for row in rows[1:] if row["event"] == "open")

@@ -12299,6 +12299,30 @@
       "reason": "FR-002 (retired functionality): Core no longer ships the review mission-step prompt (Open Packs content); parity of its copy with Core's checklist render is Open Packs' to keep. The checklist render keeps its own tests in this file.",
       "test": "test_checklist_parity_with_review_prompt",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/test_surface_repair_wiring.py",
+      "kind": "retired",
+      "subject": "init projecting .claude/agents/ profiles",
+      "reason": "FR-001 (retired functionality): Core projects no agent profiles since the cut (tool_surface/profiles and the agent-profile provider were deleted, WP02 2d1fa01501); init's managed-file creation is covered by the skill-surface tests.",
+      "test": "test_init_creates_missing_profile_dirs",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/integration/test_rc44_migration_fixture.py",
+      "kind": "retired",
+      "subject": "doctor tool-surfaces --kind agent-profile",
+      "reason": "FR-001 (retired functionality): Core projects no agent profiles since the cut (tool_surface/profiles and the agent-profile provider were deleted, WP02 2d1fa01501); the rc44 heal test keeps the command-skill manifest repair.",
+      "test": "test_doctor_agent_profile_clean_after_rc44_upgrade",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/agent_utils/test_ignore_entries.py",
+      "kind": "retired",
+      "subject": ".kittify/agent_profiles_manifest.json ignore entries",
+      "reason": "FR-001 (retired functionality): Core projects no agent profiles since the cut (tool_surface/profiles and the agent-profile provider were deleted, WP02 2d1fa01501); nothing writes or reads the profile projection manifest.",
+      "test": "TestAgentIgnoreEntries::test_projected_agent_profiles_are_listed",
+      "work_package": "WP05"
     }
   ]
 }
