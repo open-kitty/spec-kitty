@@ -189,6 +189,8 @@ Restore both options on the record-only `dispatch`: governed, one provider consu
 
 - **Operator ruling (20 December 2026, relayed by the dispatcher): "Align with #8334 now."** Do not ship refuse-when-unavailable on every step. Reconcile WP08's provider behaviour with #8334 as it is on Core main: step-scoped consultation, its qualified strict/permissive behaviour, and the governance context resolved before the consequence of a refusal is decided ("no universal refusal policy contrary to the established distinction between operations requiring provider input and those that do not", 20 Dec §1). Keep main's tested behaviour and its #8334 tests rather than the lane's parallel version, and bring the lane to the `openkitty-charter-client` rc6 that main pins. Done within WP08 (port with `git cherry-pick -x` of #8334's commits, not a rebase onto main), before WP08 is approved.
 
+- **Operator answers (20 December 2026, given directly in the coordinating session) on the #8334 alignment:** (1) the `charter` extra and the `openkitty-charter-client` 0.2.0rc6 pin come in at the closeout rebase, together with main's spec-kitty-events 12 bump ("At closeout rebase"); WP08 is approved on its behaviour, and the one mypy `import-not-found` for `openkitty_charter_client` in `charter_provider.py` is an owned, recorded red that the closeout rebase must clear. (2) "Main's timeouts, relax NFR-002": drop the lane's 2.5 s wall-clock deadline and use main's client timeouts (3.05 s connect, 30 s read); NFR-002 is amended so the 3 s bound covers an unreachable provider only.
+
 ## Definition of Done
 
 - [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.

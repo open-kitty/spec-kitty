@@ -260,7 +260,7 @@ A pack author writes a definition with a field the executor does not act on. Exa
 | ID | Title | Requirement | Category | Priority | Status |
 |----|-------|-------------|----------|----------|--------|
 | NFR-001 | No capability of the deleted package survives | Zero modules define the entry points of the FR-001 census, and the command-tree diff holds; pinned by a check that fails on reintroduction under any name | Architecture | High | Open |
-| NFR-002 | Bounded provider consultation | A governed operation facing an unreachable provider refuses (or, for inspection, reports) within 3 s, with at most one consultation per operation. The 3 s bound is for the atypical unreachable-provider path only; the charter's < 2 s target for typical operations is unchanged | Performance | High | Open |
+| NFR-002 | Bounded provider consultation | A governed operation facing an unreachable provider refuses (or, for inspection, reports) within the Charter client's connect timeout (3.05 s, as on main since #8334), with at most one consultation per operation. A slow but reachable provider is bounded by the client's read timeout (30 s), not by 3 s (Operator, 20 December 2026: "Main's timeouts, relax NFR-002"). The charter's < 2 s target for typical operations is unchanged | Performance | High | Open |
 | NFR-003 | Stable codes in their existing homes | Every new refusal carries a stable code added to its existing owner (the definition error family, the provider states, the upgrade module), shown in human and `--json` output | Operability | Medium | Open |
 | NFR-004 | No new suppression | Zero new `# noqa`, `# type: ignore` or per-file ignores; complexity of every touched function ≤ 15 | Maintainability | Medium | Open |
 
