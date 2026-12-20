@@ -22,13 +22,10 @@ refusal.
 Core holds no copy of the activation and no fallback resolver: when a provider is
 established, nothing local is consulted in its place.
 
-Every read of the provider is bounded: a provider that does not answer within
-:data:`CONSULTATION_DEADLINE_SECONDS` is unavailable (``CHARTER_NO_ANSWER``), so
-a governed operation facing an unreachable provider refuses, or an inspection
-reports, within 3 s (NFR-002). Within one operation
-(:func:`one_consultation_per_operation`) each question is asked once, and the
-answer that decided whether the operation may proceed is the one its prompt
-carries.
+Within one operation (:func:`one_consultation_per_operation`) each question is
+asked once, and the answer that decided whether the operation may proceed is the
+one its prompt carries (NFR-002). Every read is bounded by the Charter client's
+own request timeouts (``charter_provider.REQUEST_TIMEOUT``).
 """
 
 from __future__ import annotations
@@ -38,12 +35,11 @@ import contextlib
 import enum
 import json
 import tempfile
-import threading
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TypeVar
+from typing import TYPE_CHECKING, Literal
 
 from kernel.tree_removal import remove_tool_owned_tree
 from specify_cli.core.errors import StructuredError
@@ -57,10 +53,6 @@ POINTER_PATH = Path(".kittify") / "charter" / "charter-service.json"
 #: The stable code for "no governance provider is established" (provider states
 #: family, NFR-003), used where an operation exists only to read the provider.
 NOT_ESTABLISHED_CODE = "CHARTER_PROVIDER_NOT_ESTABLISHED"
-
-#: How long Core waits for one answer from the provider before treating it as
-#: unavailable; with the rest of the operation this keeps a refusal within 3 s (NFR-002).
-CONSULTATION_DEADLINE_SECONDS = 2.5
 
 OnUnavailable = Literal["refuse", "report"]
 _ON_UNAVAILABLE_VALUES: tuple[OnUnavailable, ...] = ("refuse", "report")
@@ -199,7 +191,6 @@ def provider_state(project_root: Path) -> ProviderState:
 
 _Question = tuple[str | None, str | None]
 _ANSWERS: ContextVar[dict[_Question, Guidance] | None] = ContextVar("governance_answers", default=None)
-_T = TypeVar("_T")
 
 
 @contextlib.contextmanager
@@ -225,8 +216,7 @@ def consult(project_root: Path, *, mission_type: str | None, action: str | None)
     """Ask the established provider what applies to ``action`` of ``mission_type``.
 
     Never raises for an unavailable provider: unavailability is a result, reported
-    with its code, so no caller can mistake it for "nothing applies". A provider
-    that has not answered within :data:`CONSULTATION_DEADLINE_SECONDS` is unavailable.
+    with its code, so no caller can mistake it for "nothing applies".
     """
     state = provider_state(project_root)
     if isinstance(state, NotEstablished):
@@ -237,7 +227,7 @@ def consult(project_root: Path, *, mission_type: str | None, action: str | None)
     question: _Question = (mission_type, action)
     if answers is not None and question in answers:
         return answers[question]
-    guidance: Guidance = _within_deadline(lambda: _ask(state, mission_type=mission_type, action=action), state)
+    guidance = _ask(state, mission_type=mission_type, action=action)
     if answers is not None:
         answers[question] = guidance
     return guidance
@@ -254,39 +244,7 @@ def read_profile(project_root: Path, profile_id: str) -> ProfileRead:
         return state
     if state.pointer is None:
         return Unavailable(state.activation, UnavailableCode.POINTER_UNREADABLE, state.fault or "", state.on_unavailable)
-    read: ProfileRead = _within_deadline(lambda: _read_profile(state, profile_id), state)
-    return read
-
-
-def _within_deadline(call: Callable[[], _T], state: Established) -> _T | Unavailable:
-    """Run one provider read; no answer within the deadline is unavailability, never a wait.
-
-    The read runs on a daemon thread, so a provider that never answers cannot hold
-    the operation, or the process, past the deadline. A defect in the read itself
-    (anything it raises) is Core's, not the provider's, and propagates.
-    """
-    answers: list[_T] = []
-    failures: list[BaseException] = []
-
-    def run() -> None:
-        try:
-            answers.append(call())
-        except BaseException as exc:  # handed to the caller's thread below
-            failures.append(exc)
-
-    worker = threading.Thread(target=run, name="charter-consultation", daemon=True)
-    worker.start()
-    worker.join(CONSULTATION_DEADLINE_SECONDS)
-    if failures:
-        raise failures[0]
-    if answers:
-        return answers[0]
-    return Unavailable(
-        state.activation,
-        UnavailableCode.NO_ANSWER,
-        f"no answer within {CONSULTATION_DEADLINE_SECONDS:g} s",
-        state.on_unavailable,
-    )
+    return _read_profile(state, profile_id)
 
 
 def _ask(state: Established, *, mission_type: str | None, action: str | None) -> Guidance:

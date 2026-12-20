@@ -13055,6 +13055,38 @@
       "reason": "Operator ruling, 21 Dec (\"Align with #8334 now\"): main's #8334 tests cover the same guarantee and are kept instead of the lane's parallel version. Guarantee: next asks the provider about the step it will issue before the run advances, and a refusal (or unavailability under an absent or refuse statement) leaves the run where it was. Consumers: next's governance gate (runtime_bridge._dn_governance_gate, ported from main). Consequence: none; covered by tests/integration/test_governance_provider_journey.py::test_next_asks_about_the_step_it_would_issue_before_advancing_to_it (absent statement) and, for the absent/refuse equivalence, tests/core/test_governance_provider.py::test_an_absent_statement_refuses_exactly_as_refuse.",
       "test": "test_next_refuses_an_unavailable_provider_the_same_whether_the_statement_is_absent_or_refuse",
       "work_package": "WP08"
+    },
+    {
+      "file": "tests/core/test_governance_provider.py",
+      "kind": "retired",
+      "subject": "a hanging provider read reported CHARTER_NO_ANSWER within the 2.5 s deadline",
+      "reason": "Operator ruling, 21 Dec (\"Main's timeouts, relax NFR-002\"): the lane's 2.5 s wall-clock deadline on provider reads is dropped; reads are bounded by the Charter client's own request timeouts (charter_provider.REQUEST_TIMEOUT, 3.05 s connect / 30 s read, transport retries off). Guarantee now: an unreachable provider becomes a named unavailability once a request times out, never a hang and never 'nothing applies'. Consumers: every consultation and the profile read. Consequence: a slow but reachable Charter is waited for up to the read timeout instead of being reported unavailable after 2.5 s. Main's tests/core/test_charter_provider.py covers the bound (every request carries REQUEST_TIMEOUT with retries off; a transport failure is CHARTER_NO_ANSWER).",
+      "test": "test_a_provider_that_does_not_answer_is_unavailable_within_the_deadline",
+      "work_package": "WP08"
+    },
+    {
+      "file": "tests/core/test_governance_provider.py",
+      "kind": "retired",
+      "subject": "a defect in the read re-raised across the deadline thread",
+      "reason": "Operator ruling, 21 Dec (\"Main's timeouts, relax NFR-002\"): the lane's 2.5 s wall-clock deadline on provider reads is dropped; reads are bounded by the Charter client's own request timeouts (charter_provider.REQUEST_TIMEOUT, 3.05 s connect / 30 s read, transport retries off). Guarantee now: an unreachable provider becomes a named unavailability once a request times out, never a hang and never 'nothing applies'. Consumers: every consultation and the profile read. Consequence: a slow but reachable Charter is waited for up to the read timeout instead of being reported unavailable after 2.5 s. Main's tests/core/test_charter_provider.py covers the bound (every request carries REQUEST_TIMEOUT with retries off; a transport failure is CHARTER_NO_ANSWER). The thread is gone with the deadline; that a caller defect propagates is main's test_a_defect_in_the_caller_is_neither_an_answer_nor_unavailability.",
+      "test": "test_a_defect_in_the_read_is_not_mistaken_for_unavailability",
+      "work_package": "WP08"
+    },
+    {
+      "file": "tests/integration/test_governed_seam.py",
+      "kind": "retired",
+      "subject": "charter context reporting a hanging provider within 3 s through the CLI",
+      "reason": "Operator ruling, 21 Dec (\"Main's timeouts, relax NFR-002\"): the lane's 2.5 s wall-clock deadline on provider reads is dropped; reads are bounded by the Charter client's own request timeouts (charter_provider.REQUEST_TIMEOUT, 3.05 s connect / 30 s read, transport retries off). Guarantee now: an unreachable provider becomes a named unavailability once a request times out, never a hang and never 'nothing applies'. Consumers: every consultation and the profile read. Consequence: a slow but reachable Charter is waited for up to the read timeout instead of being reported unavailable after 2.5 s. Main's tests/core/test_charter_provider.py covers the bound (every request carries REQUEST_TIMEOUT with retries off; a transport failure is CHARTER_NO_ANSWER).",
+      "test": "test_charter_context_reports_a_hanging_provider_within_three_seconds",
+      "work_package": "WP08"
+    },
+    {
+      "file": "tests/integration/test_governed_seam.py",
+      "kind": "retired",
+      "subject": "agent profile show refusing a hanging provider within 3 s",
+      "reason": "Operator ruling, 21 Dec (\"Main's timeouts, relax NFR-002\"): the lane's 2.5 s wall-clock deadline on provider reads is dropped; reads are bounded by the Charter client's own request timeouts (charter_provider.REQUEST_TIMEOUT, 3.05 s connect / 30 s read, transport retries off). Guarantee now: an unreachable provider becomes a named unavailability once a request times out, never a hang and never 'nothing applies'. Consumers: every consultation and the profile read. Consequence: a slow but reachable Charter is waited for up to the read timeout instead of being reported unavailable after 2.5 s. Main's tests/core/test_charter_provider.py covers the bound (every request carries REQUEST_TIMEOUT with retries off; a transport failure is CHARTER_NO_ANSWER).",
+      "test": "test_profile_show_refuses_a_hanging_provider_within_three_seconds",
+      "work_package": "WP08"
     }
   ]
 }

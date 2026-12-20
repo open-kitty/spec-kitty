@@ -45,23 +45,24 @@ This journey is qualified with Charter `service-v0.1.0-rc.6`, which serves contr
 contract of the client this Spec Kitty installs, `openkitty-charter-client` 0.2.0rc6. It was qualified on
 linux-x64 with Java 25 (Eclipse Temurin). Other platforms are not yet qualified.
 
-## 1. Install Spec Kitty with the Charter client
+## 1. Install the Charter client beside Spec Kitty
 
-The Charter client is the optional `charter` extra. Install it from the Spec Kitty release index.
+The Charter client, `openkitty-charter-client` 0.2.0rc6, is installed into the same Python environment
+as `spec-kitty-cli`, from the Spec Kitty release index.
 
 With pip:
 
 ```bash
-pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]"
+pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "openkitty-charter-client==0.2.0rc6"
 ```
 
-With uv:
+With uv (when Spec Kitty is installed as a uv tool):
 
 ```bash
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]"
+uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ --with "openkitty-charter-client==0.2.0rc6" spec-kitty-cli
 ```
 
-Without the extra, a connected project refuses the commands that need Charter with `CHARTER_CLIENT_MISSING`.
+Without the client, a connected project refuses the commands that need Charter with `CHARTER_CLIENT_MISSING`.
 
 ## 2. Tell Spec Kitty where the service is
 
@@ -141,7 +142,7 @@ its meaning may change in a later release.
 
 | Code | What happened | What to do |
 |---|---|---|
-| `CHARTER_CLIENT_MISSING` | The `charter` extra is not installed. | Reinstall with `"spec-kitty-cli[charter]"` (step 1). |
+| `CHARTER_CLIENT_MISSING` | The Charter client is not installed in Spec Kitty's environment. | Install `openkitty-charter-client` (step 1). |
 | `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
 | `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, or names an unknown `on_unavailable`. | Fix the file (step 3). |
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |

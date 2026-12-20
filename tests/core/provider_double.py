@@ -3,11 +3,11 @@
 It stands in at the provider seam of ``specify_cli.core.governance_provider``:
 the step-scoped consultation (``_ask``) and the profile read (``_read_profile``),
 the two places Core's Charter client answers. Everything above the seam -- the
-pointer, the deadline, the one-consultation-per-operation rule, refusal and
-rendering -- is production code, so a test through the CLI exercises it.
+pointer, the one-consultation-per-operation rule, refusal and rendering -- is
+production code, so a test through the CLI exercises it.
 
-The double answers, refuses, reports itself unavailable, or hangs until
-released, per question, and counts every question it was asked. It serves only
+The double answers, refuses or reports itself unavailable, per question, and
+counts every question it was asked. It serves only
 reads the Charter contract serves (``get_effective_action_context`` /
 ``get_effective_consultation_context`` for a consultation,
 ``get_effective_agent_profile`` for a profile), mapped as Core maps them.
@@ -16,7 +16,6 @@ reads the Charter contract serves (``get_effective_action_context`` /
 from __future__ import annotations
 
 import json
-import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,29 +61,18 @@ class ProviderDouble:
     profile_responder: Callable[[gp.Established, str], gp.ProfileRead] | None = None
     questions: list[Question] = field(default_factory=list)
     profile_reads: list[str] = field(default_factory=list)
-    hang: bool = False
-    released: threading.Event = field(default_factory=threading.Event)
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> ProviderDouble:
         monkeypatch.setattr(gp, "_ask", self._ask)
         monkeypatch.setattr(gp, "_read_profile", self._read_profile)
         return self
 
-    def release(self) -> None:
-        self.released.set()
-
-    def _wait_if_hanging(self) -> None:
-        if self.hang:
-            self.released.wait(timeout=60)
-
     def _ask(self, state: gp.Established, *, mission_type: str | None, action: str | None) -> gp.Guidance:
         self.questions.append((mission_type, action))
-        self._wait_if_hanging()
         return self.responder(state, (mission_type, action))
 
     def _read_profile(self, state: gp.Established, profile_id: str) -> gp.ProfileRead:
         self.profile_reads.append(profile_id)
-        self._wait_if_hanging()
         if self.profile_responder is not None:
             return self.profile_responder(state, profile_id)
         served = self.profiles.get(profile_id)

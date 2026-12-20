@@ -1,8 +1,8 @@
 """The governed seam through the CLI, against a contract double (FR-012, FR-017, FR-020, NFR-002).
 
 The double stands at the provider seam (``tests/core/provider_double.py``); every
-command runs through the production CLI in-process, so the deadline, the
-one-consultation rule, refusal and rendering are Core's own code.
+command runs through the production CLI in-process, so the one-consultation
+rule, refusal and rendering are Core's own code.
 
 Verified here:
 
@@ -15,7 +15,6 @@ Verified here:
   that answer.
 * An unavailable provider with ``on_unavailable`` absent refuses exactly as with
   ``refuse``; ``status`` and ``doctor`` run on the same fixture (T032).
-* ``charter context`` reports a provider that does not answer within 3 s (T033).
 * ``agent profile show`` passes the provider's profile through, says no provider
   is established, or names the unavailability; a stale local profile is never
   shown (T045).
@@ -27,7 +26,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -36,7 +34,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
-from tests.core.provider_double import ProviderDouble, answers, establish, refuses, unavailable
+from tests.core.provider_double import ProviderDouble, answers, establish, unavailable
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -222,30 +220,6 @@ def test_unavailable_refuses_the_hand_offs_while_inspection_runs(ready: tuple[Pa
 
 
 # ---------------------------------------------------------------------------
-# charter context: the 3 s bound, through the CLI (T033)
-# ---------------------------------------------------------------------------
-
-
-def test_charter_context_reports_a_hanging_provider_within_three_seconds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from tests.runtime._next_mission_scaffold import init_git_repo
-
-    init_git_repo(tmp_path)
-    establish(tmp_path)
-    double = ProviderDouble(answers("never delivered"), hang=True).install(monkeypatch)
-    try:
-        started = time.monotonic()
-        result = _cli(tmp_path, "charter", "context", "--action", "implement", "--json")
-        elapsed = time.monotonic() - started
-    finally:
-        double.release()
-
-    assert elapsed < 3.0
-    assert result.exit_code == 1
-    assert _json(result.output)["code"] == "CHARTER_NO_ANSWER"
-    assert double.questions == [(None, "implement")]
-
-
-# ---------------------------------------------------------------------------
 # agent profile show (T045, FR-020)
 # ---------------------------------------------------------------------------
 
@@ -300,21 +274,6 @@ def test_profile_show_names_an_unavailable_or_refusing_provider(stale_local_prof
     not_in_force = _cli(repo, "agent", "profile", "show", "python-pedro", "--json")
     assert not_in_force.exit_code == 1 and _json(not_in_force.output)["code"] == "CHARTER_ARTIFACT_NOT_FOUND"
     assert _SENTINEL not in unreachable.output + not_in_force.output
-
-
-def test_profile_show_refuses_a_hanging_provider_within_three_seconds(stale_local_profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = stale_local_profile
-    establish(repo)
-    double = ProviderDouble(refuses(), hang=True).install(monkeypatch)
-    try:
-        started = time.monotonic()
-        result = _cli(repo, "agent", "profile", "show", "python-pedro")
-        elapsed = time.monotonic() - started
-    finally:
-        double.release()
-
-    assert elapsed < 3.0
-    assert result.exit_code == 1 and "Error (CHARTER_NO_ANSWER)" in result.output
 
 
 # ---------------------------------------------------------------------------

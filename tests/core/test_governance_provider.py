@@ -239,39 +239,6 @@ def test_an_absent_statement_refuses_exactly_as_refuse(tmp_path: Path, monkeypat
     assert str(caught.value).startswith("implement WP01 refused: this project is governed through Charter activation proj")
 
 
-def test_a_provider_that_does_not_answer_is_unavailable_within_the_deadline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """NFR-002: the bound lives in production code; the double only hangs."""
-    import time
-
-    from tests.core.provider_double import ProviderDouble, answers
-
-    _pointer(tmp_path, _VALID)
-    double = ProviderDouble(answers("never delivered"), hang=True).install(monkeypatch)
-    try:
-        started = time.monotonic()
-        guidance = gp.consult(tmp_path, mission_type="software-dev", action="implement")
-        elapsed = time.monotonic() - started
-    finally:
-        double.release()
-
-    assert isinstance(guidance, gp.Unavailable)
-    assert guidance.code is gp.UnavailableCode.NO_ANSWER
-    assert elapsed < 3.0
-    assert double.questions == [("software-dev", "implement")]
-
-
-def test_a_defect_in_the_read_is_not_mistaken_for_unavailability(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _pointer(tmp_path, _VALID)
-
-    def broken(state: gp.Established, **_: object) -> gp.Guidance:
-        raise RuntimeError("Core defect")
-
-    monkeypatch.setattr(gp, "_ask", broken)
-
-    with pytest.raises(RuntimeError, match="Core defect"):
-        gp.consult(tmp_path, mission_type=None, action="implement")
-
-
 def test_within_one_operation_each_question_is_asked_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """NFR-002: the answer that cleared an operation is the one its prompt carries."""
     from tests.core.provider_double import ProviderDouble, answers
