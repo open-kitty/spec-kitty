@@ -253,7 +253,7 @@
     },
     "WP07": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -263,9 +263,11 @@
       "last_transition_at": "2026-12-20T19:02:33.219633+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP07: closed-world reader (UNSUPPORTED_FIELD); capabilities, step guards (declared-blocking-outputs default) and artifact-only acceptance from declared steps; override tier retired under (b); research requirement kinds interim-keyed until #826; first-run acceptance tests fixed (WP06/WP03-caused). Attributed reds: T022(c) WP08, 2 startup tests WP09."
+        "WP07: closed-world reader (UNSUPPORTED_FIELD); capabilities, step guards (declared-blocking-outputs default) and artifact-only acceptance from declared steps; override tier retired under (b); research requirement kinds interim-keyed until #826; first-run acceptance tests fixed (WP06/WP03-caused). Attributed reds: T022(c) WP08, 2 startup tests WP09.",
+        "Changes requested: HIGH next --result crashes on an unreadable recorded definition; MEDIUM-HIGH declared blocking outputs on implement/review no longer checked for WP Missions"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP07-closed-world-definitions-and-declared-capabilities/review-cycle-1.md",
         "reference": "review-cycle://core-consumes-only-01MA3P9W/WP07-closed-world-definitions-and-declared-capabilities/review-cycle-1.md",
@@ -273,12 +275,12 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 29223,
-      "shell_pid_created_at": "1797792415.43",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T027": "done",
-        "T028": "done",
-        "T029": "done"
+        "T027": "planned",
+        "T028": "planned",
+        "T029": "planned"
       }
     },
     "WP08": {
