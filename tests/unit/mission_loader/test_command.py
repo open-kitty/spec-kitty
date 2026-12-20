@@ -76,3 +76,36 @@ def test_the_recorded_definition_starts_the_run(tmp_path: Path) -> None:
     run_dir = Path(result.envelope["run_dir"])
     frozen = (run_dir / "mission_template_frozen.yaml").read_text(encoding="utf-8")
     assert "draft" in frozen and "review" in frozen
+
+
+def test_an_unreadable_recorded_definition_is_refused_and_starts_no_run(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    mission_dir = _mission(repo, "m1", "acme")
+    record_mission_type(mission_dir, "acme", source=write_definition(tmp_path / "acme", "acme", ("draft",)))
+    (recorded,) = (mission_dir / "mission-type").glob("*.mission-type.yaml")
+    recorded.write_text("id: [unterminated\n", encoding="utf-8")
+
+    result = run_custom_mission("acme", "m1", repo)
+
+    assert (result.exit_code, result.envelope["error_code"]) == (2, "MISSION_DEFINITION_NOT_FOUND")
+    assert "unreadable recorded definition" in result.envelope["message"]
+    assert not (repo / ".kittify" / "runtime").exists(), "a refusal starts no run"
+
+
+def test_a_run_that_cannot_start_is_an_infrastructure_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Exit 1 (infrastructure), not 2 (operator-fixable): the definition itself was fine."""
+    from runtime.next import runtime_bridge
+
+    repo = _repo(tmp_path)
+    mission_dir = _mission(repo, "m1", "acme")
+    record_mission_type(mission_dir, "acme", source=write_definition(tmp_path / "acme", "acme", ("draft",)))
+
+    def _refuse_to_start(**_kwargs: object) -> None:
+        raise OSError("run directory not writable")
+
+    monkeypatch.setattr(runtime_bridge, "get_or_start_run", _refuse_to_start)
+
+    result = run_custom_mission("acme", "m1", repo)
+
+    assert (result.exit_code, result.envelope["error_code"]) == (1, "RUN_START_FAILED")
+    assert "run directory not writable" in result.envelope["message"]
