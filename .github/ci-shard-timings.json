@@ -47884,7 +47884,6 @@
       "tests/integration/test_surface_translation_seam.py": 18.484,
       "tests/integration/review/test_review_range_acceptance_action.py": 76.973,
       "tests/integration/test_owned_next_runtime.py": 6.338,
-      "tests/next/test_provide_decision_answer_characterisation.py": 0.465,
       "tests/integration/sparse_checkout/test_detection.py": 0.648,
       "tests/next/test_prompt_file_invariant.py": 0.133,
       "tests/integration/review/test_verdict_save_topologies.py": 13.411,
@@ -48048,7 +48047,6 @@
       "tests/integration/test_owned_fixtures_selftest.py": 1.259,
       "tests/integration/test_owned_lifecycle_acceptance_next.py": 11.586,
       "tests/next/test_decision_unit.py": 1.316,
-      "tests/next/test_decision_significance_adoption.py": 0.102,
       "tests/integration/test_owned_lifecycle_acceptance_context.py": 1.405,
       "tests/next/test_finalized_task_routing.py": 0.897,
       "tests/integration/test_rejection_cycle.py": 0.676,
@@ -48066,7 +48064,6 @@
       "tests/integration/test_6715_squad_identity_and_evidence.py": 396.239,
       "tests/integration/test_8149_coordination_write_after_consolidation.py": 258.663,
       "tests/integration/test_sc008_topology_resolution.py": 0.449,
-      "tests/next/test_internal_runtime_audit_gating.py": 0.109,
       "tests/integration/test_coord_loop_tasks.py": 0.257,
       "tests/integration/test_default_mission_primary_placement.py": 6.951,
       "tests/integration/test_issue_4765_close_guard.py": 0.333,
@@ -48107,14 +48104,14 @@
       "captured_at": "2026-12-15T05:59:02.323326+00:00",
       "selection": "not performance and not stress and not timing",
       "workers": 4,
-      "files_measured": 232,
+      "files_measured": 228,
       "run_ids": [
         "nightly-49471291808",
         "nightly-49466590868",
         "nightly-49455305716"
       ],
       "unresolved_testcases": 0,
-      "pruned_after_capture": "44 of the 276 measured files were deleted by Mission core-consumes-only-01MA3P9W (FR-001/FR-002) and their keys removed (WP05 T021); files_measured counts the remaining table. The next nightly recapture replaces this table."
+      "pruned_after_capture": "44 of the 276 measured files were deleted by Mission core-consumes-only-01MA3P9W (FR-001/FR-002) and their keys removed (WP05 T021); files_measured counts the remaining table. The next nightly recapture replaces this table. A later WP05 T020 prune (gates retired with removed_tests.json entries) removed 4 more keys without updating files_measured; set by hand to the table's row count, 228, at WP05 Part A (2026-12-20)."
     },
     "integration_next": {
       "producer": "scripts/ci/capture_shard_timings.py",
@@ -48122,14 +48119,14 @@
       "captured_at": "2026-12-15T05:59:09.337316+00:00",
       "selection": "tests/integration tests/next by directory (no marker)",
       "workers": 4,
-      "files_measured": 218,
+      "files_measured": 215,
       "run_ids": [
         "nightly-49471291808",
         "nightly-49466590868",
         "nightly-49455305716"
       ],
       "unresolved_testcases": 0,
-      "pruned_after_capture": "24 of the 242 measured files were deleted by Mission core-consumes-only-01MA3P9W (FR-001/FR-002) and their keys removed (WP05 T021); files_measured counts the remaining table. The next nightly recapture replaces this table."
+      "pruned_after_capture": "24 of the 242 measured files were deleted by Mission core-consumes-only-01MA3P9W (FR-001/FR-002) and their keys removed (WP05 T021); files_measured counts the remaining table. The next nightly recapture replaces this table. WP05 T048 (ruling (c)) deleted 3 more measured files (the decision-input tests); their keys were removed and files_measured set to the table's row count, 215."
     }
   },
   "module_test_node_durations": {

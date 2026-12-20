@@ -88,8 +88,6 @@ def _adapt_get_mission_type(meta: dict[str, Any], tmp_path: Path) -> str | None:
     return _norm(get_mission_type(feature_dir))
 
 
-
-
 def _adapt_mission_identity(meta: dict[str, Any], tmp_path: Path) -> str | None:
     """``specify_cli.mission_metadata.resolve_mission_identity`` — file-based, ``""``-neutral."""
     from specify_cli.mission_metadata import resolve_mission_identity

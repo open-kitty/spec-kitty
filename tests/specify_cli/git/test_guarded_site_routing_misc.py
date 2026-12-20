@@ -323,19 +323,7 @@ def test_seed_scratch_removal_of_missing_path_is_a_noop(tmp_path: Path) -> None:
     coord_seed._remove_tree(tmp_path / "gone", tool_root=tmp_path)
 
 
-
-
 def _pack_remote(tmp_path: Path) -> Path:
     remote = _init_repo(tmp_path / "remote")
     _commit_file(remote, "pack.yaml", "id: demo\n")
     return remote
-
-
-
-
-
-
-
-
-
-

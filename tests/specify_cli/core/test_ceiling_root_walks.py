@@ -163,10 +163,6 @@ def test_mission_metadata_treats_an_unreadable_ancestor_as_an_anchor(ambient_rep
     assert anchor is not None and anchor.kind is AnchorKind.UNKNOWN
 
 
-
-
-
-
 def test_gitignore_manager_does_not_adopt_control_metadata_above_the_ceiling(ambient_repo: tuple[Path, Path]) -> None:
     _outer, work = ambient_repo
 
@@ -227,7 +223,3 @@ def test_ledger_posture_still_finds_a_project_below_the_ceiling(ambient_repo: tu
     (work / ".kittify").mkdir()
 
     assert _walk_up_to_kittify_marker(work) == work
-
-
-
-

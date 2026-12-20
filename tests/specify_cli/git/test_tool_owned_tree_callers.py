@@ -48,30 +48,10 @@ def _init_clone(root: Path) -> Path:
 # --- charter_packs: snapshot ---------------------------------------------
 
 
-
-
-
-
 # --- charter_packs: template_render ---------------------------------------
 
 
-
-
-
-
-
-
-
-
-
-
 # --- skills/catalog --------------------------------------------------------
-
-
-
-
-
-
 
 
 # --- template ----------------------------------------------------------------
@@ -117,8 +97,6 @@ def test_prepare_command_templates_refuses_git_merged_dir(tmp_path: Path) -> Non
 
 
 # --- runtime bridge + charter pack assembler ----------------------------------
-
-
 
 
 @pytest.mark.parametrize(

@@ -137,8 +137,6 @@ def test_mission_dirs_to_process_keeps_tracked_idless_missions(tmp_path: Path, m
     assert len(calls) <= 1
 
 
-
-
 def test_changelog_excludes_residue_folder(tmp_path: Path) -> None:
     """The release-changelog block lists Missions only."""
     seed_mission_and_residue(tmp_path)
