@@ -59,7 +59,14 @@ _QUOTED_RE = re.compile(r'"([\w-]+)"')
 # has left the workflow, or which has become live, reds until it is deleted —
 # the ledger cannot outlive its subject. (#6480 emptied it: the pack content globs
 # #6451 left dead moved to gate_selection.PACK_CONTENT_SCOPES.)
-VESTIGIAL_FILTER_GLOBS: dict[tuple[str, str, str], str] = {}
+VESTIGIAL_FILTER_GLOBS: dict[tuple[str, str, str], str] = {
+    ("ci-router.yml", "arch_scan_scope", "packs/built-in/**"): (
+        "Transient (owner: WP05 T020 of core-consumes-only-01MA3P9W). Core no longer tracks packs/built-in "
+        "(FR-002), but the dead-path gates still read that root through tests/architectural/_dead_path_scan.py, "
+        "so their scan-scope rows declare it. Ends when T020 rewrites those gates to stop reading the pack root; "
+        "the row then turns stale and test_vestigial_glob_rows_stay_earned fails until it is removed."
+    ),
+}
 
 # NFR-007 fault-injection pair: a make target whose NAME shares nothing with
 # the live ``test-fast`` one, so a resolver that matched the literal string

@@ -67,7 +67,9 @@ def router() -> Router:
 
 def test_the_declarations_are_non_vacuous() -> None:
     declared = _declared()
-    assert len(declared) >= 90, f"only {len(declared)} gates declare a scan scope; the #6994 inventory found 95"
+    # The #6994 inventory found 95; core-consumes-only-01MA3P9W deleted 13 declared gates with their
+    # subjects (FR-001/FR-002) and 7 more read only the removed pack tree, leaving 72.
+    assert len(declared) >= 72, f"only {len(declared)} gates declare a scan scope; 72 are declared after the cut"
     assert set(_CLOCK_BANS) <= set(declared)
     for gate, globs in declared.items():
         assert (gs._REPO_ROOT / gate).is_file(), f"declared gate {gate} does not exist"
@@ -126,14 +128,12 @@ def _case_failures(router: Router, gate: str, glob: str, registry_path: Path | N
     if gate in gs.always_on_battery_files(registry_path):
         return [] if "architectural-fast" in router.always_on_jobs else [f"{gate} is on the fast roster, but architectural-fast is not always-on"]
     failures: list[str] = []
-    for trigger in gs.scope_trigger_globs(glob):
-        probe = probe_path(trigger)
-        if _HEAVY not in select_gates([probe], router=router).selected_jobs:
-            failures.append(f"{gate} reads {glob}, but a change to {probe} does not select {_HEAVY}")
-            continue
-        gates = gs.select_battery_gates([probe], router=router, registry_path=registry_path)
-        if gates is not None and gate not in gates:
-            failures.append(f"{gate} reads {glob}, but a change to {probe} runs a scoped battery without it")
+    probe = probe_path(glob)
+    if _HEAVY not in select_gates([probe], router=router).selected_jobs:
+        return [f"{gate} reads {glob}, but a change to {probe} does not select {_HEAVY}"]
+    gates = gs.select_battery_gates([probe], router=router, registry_path=registry_path)
+    if gates is not None and gate not in gates:
+        failures.append(f"{gate} reads {glob}, but a change to {probe} runs a scoped battery without it")
     return failures
 
 
@@ -147,20 +147,6 @@ def property_failures(router: Router, registry_path: Path | None = None) -> list
 def test_a_change_in_a_gates_scan_scope_selects_that_gate(router: Router, gate: str, glob: str) -> None:
     """The property: for every gate, a change to any file in its scan scope selects that gate."""
     assert _case_failures(router, gate, glob) == []
-
-
-@pytest.mark.parametrize(
-    ("glob", "triggers"),
-    [
-        ("docs/**", ("docs/**",)),
-        ("packs/built-in/presets/**", ("packs/built-in.source.yaml",)),
-        ("packs/**", ("packs/**",)),
-        ("**", ("**",)),
-        ("tests/**", ("tests/**",)),
-    ],
-)
-def test_scope_trigger_globs_maps_untracked_pack_trees_to_their_pins(glob: str, triggers: tuple[str, ...]) -> None:
-    assert gs.scope_trigger_globs(glob) == triggers
 
 
 def test_the_router_group_is_the_registry_union(router: Router) -> None:

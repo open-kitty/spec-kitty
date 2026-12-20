@@ -52,7 +52,6 @@ __all__ = [
     "battery_code_helpers",
     "battery_scan_scopes",
     "battery_scope_router_globs",
-    "scope_trigger_globs",
     "select_battery_gates",
     "derive_group_module_fanout",
     "fanout_group_globs",
@@ -518,18 +517,8 @@ def always_on_battery_files(registry_path: Path | None = None) -> frozenset[str]
     return frozenset(roster | {str(path) for path in tier["base"].get("deselect") or ()})
 
 
-def scope_trigger_globs(glob: str) -> tuple[str, ...]:
-    """The diff globs that can change what ``glob`` matches: the glob itself.
-
-    Core tracks every file a scan scope can read: the untracked, pin-fetched pack tree whose
-    globs were triggered by the pin lockfile instead (#6451) left core with the pack
-    (core-consumes-only-01MA3P9W FR-002).
-    """
-    return (glob,)
-
-
 def _gate_triggers(scopes: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
-    return {gate: tuple(dict.fromkeys(trigger for glob in globs for trigger in scope_trigger_globs(glob))) for gate, globs in scopes.items()}
+    return {gate: tuple(dict.fromkeys(globs)) for gate, globs in scopes.items()}
 
 
 def battery_scope_router_globs(registry_path: Path | None = None) -> tuple[str, ...]:
