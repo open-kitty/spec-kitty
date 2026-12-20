@@ -4,12 +4,12 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: core-consumes-only-01MA3P9W
 mission_id: 01MA3P9WBX76V126GXP3PZ0XTM
-generated_at: '2026-12-20T13:21:58.838901+00:00'
+generated_at: '2026-12-20T15:06:15.937839+00:00'
 analyzer_agent: claude
 input_artifacts:
   spec.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/spec.md
-    sha256: bf049d1435b72a60d895ba4587db31c742dcf3be72542d1de1bcb656b875f15a
+    sha256: 1c303f1f4fa9081ed847cfe5feb409c0623110c73ddf891e73166af0915f69c2
   plan.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/plan.md
     sha256: 468d5be0735d51cc18e46a16a768f8040e900599ec68f366ddf2b9c1a6cd91e7
@@ -21,29 +21,25 @@ input_artifacts:
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: unknown
 issue_counts:
-  critical:
+  medium:
   low:
   high:
   info:
-  medium:
+  critical:
 findings: []
 ---
 
-## Specification Analysis Report (v18, incremental over v17)
+## Specification Analysis Report (v19, incremental over v18)
 
-**Verdict: ready for WP05 review.** 0 critical, 0 high, 1 medium, 2 low, 1 info.
+**Verdict: ready for WP06 rework.** 0 critical, 0 high, 0 medium, 1 low, 1 info.
 
-**Scope.** Planning commits since v17's record (`f54399e1d5`): `7270a0cdbe` (20 Dec RC9 integrity inputs and Forward Bearings §4 routed into WP06, WP10, WP11 Planning refresh sections), `fce2d8fe61` (Operator answer on WP10 orphaned generated copies: "Remove proven, keep rest"), and the WP05 evidence and tracer notes. Status and history commits are bookkeeping. Operator and Architect dispositions are not findings.
-
-**What checks out.** The WP06 (archive member types, atomic extract), WP10 (FR-008 caveat, `.kittify/doctrine` fixture, ownership per surface with the Operator's deletion rule, #4893 window) and WP11 (recovery guidance, interview/synthesis stated loss) additions stay inside FR/NFR scope and the G constraint (no functionality beyond the release commitments); none adds a WP. The #811 drop and the #7121 principle (20 Dec dispositions) need no planning change; the closing report confirms #811's files are gone.
+**Scope.** Planning commits since v18's record: `54941e9b43` (override residue routed to WP07, already covered by v18 X1) and `09af44df6c` (spec edge case wording, WP09 attributed reds). Status, review and history commits are bookkeeping.
 
 | ID | Severity | Finding | Resolution |
 |---|---|---|---|
-| X1 | medium | Override residue outside WP07's written scope: `config --show-origin` names `.kittify/overrides/templates`; the workflow registry searches `.kittify/overrides/workflows` | Routed to WP07 Planning refresh under ruling (b), with a stop-and-list rule |
-| X2 | low | Other charter scenario features (governance-in-force, refuses-unsound-governance, share-governance-safely, charter-activation/*) may still drive removed commands; they run outside the per-PR matrix | WP05 review checks them; any still driving removed commands are retired like `charter.feature` |
-| X3 | low | Two WP09-owned startup tests stay red (`test_startup_no_silent_agent_install.py`), as WP09's task file states | No action in WP05; WP09 DoD |
-| X4 | info | Per-PR diff-cover is not a hard requirement (Operator, 20 Dec); measured at CI breadth 94% | Recorded in WP05 evidence; PR states it under Tests run |
+| Y1 | low | Spec edge case said refusals use "existing" `MISSION_DEFINITION_*` codes; WP06 adds two family members (unsafe archive member, id/directory mismatch). The contract already allows new family members ("final names are fixed when implemented") | Spec wording aligned: an existing code, or a new member of the family where none names the case |
+| Y2 | info | Five out-of-matrix init tests that pass at base 09c76ee62f fail because step skills are no longer rendered (WP03 narrowed rendering) | Listed in WP09's attributed reds; FR-011 covers them |
 
 ## Next Actions
 
-WP05 may move to for_review. WP07 carries X1.
+WP06 may be reclaimed for rework.
