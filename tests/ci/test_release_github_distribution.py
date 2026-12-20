@@ -150,6 +150,17 @@ def test_installability_is_verified_through_the_index_after_it_is_redeployed(job
     assert '--extra-index-url "${RELEASE_INDEX_URL}"' in run
 
 
+def test_the_charter_extra_is_verified_through_the_index_by_pip_and_by_uv(jobs: dict[str, Any]) -> None:
+    # A2 (#8363): the governed journey's consumer installs spec-kitty-cli[charter] from the release index.
+    (verifier,) = [n for n, j in jobs.items() if "check_exact_install.py" in _step_runs(j) and "--from-index" in _step_runs(j)]
+    checks = [str(step.get("run", "")) for step in jobs[verifier]["steps"] if "check_exact_install.py" in str(step.get("run", ""))]
+    with_extra = [run for run in checks if "--extra charter" in run and '--extra-index-url "${RELEASE_INDEX_URL}"' in run]
+    assert len([run for run in with_extra if "--installer uv" not in run]) == 1
+    assert len([run for run in with_extra if "--installer uv" in run]) == 1
+    uses = [str(step.get("uses", "")) for step in jobs[verifier]["steps"]]
+    assert any(re.fullmatch(r"astral-sh/setup-uv@[0-9a-f]{40}", use) for use in uses)
+
+
 def test_every_copy_of_the_index_url_equals_the_cli_constant() -> None:
     assert _load("release.yml")["env"]["RELEASE_INDEX_URL"] == RELEASE_INDEX_URL
     docs = [

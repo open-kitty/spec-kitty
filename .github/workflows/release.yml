@@ -570,3 +570,32 @@ jobs:
             --extra-index-url "${RELEASE_INDEX_URL}" \
             --console-script spec-kitty \
             --console-arg=--version
+
+      # The governed journey's consumer route (#8363, A2): the `charter` extra brings Charter's
+      # client from the same index. Checked by both documented installers; the check fails when
+      # the extra is not declared or its requirements are not installed.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+
+      - name: Verify install with the charter extra from the release index (pip --extra-index-url)
+        run: |
+          python3 scripts/release/check_exact_install.py \
+            --package spec-kitty-cli \
+            --version "${RELEASE_TAG#v}" \
+            --from-index \
+            --extra-index-url "${RELEASE_INDEX_URL}" \
+            --extra charter \
+            --console-script spec-kitty \
+            --console-arg=--version
+
+      - name: Verify install with the charter extra from the release index (uv tool install --index)
+        run: |
+          python3 scripts/release/check_exact_install.py \
+            --installer uv \
+            --package spec-kitty-cli \
+            --version "${RELEASE_TAG#v}" \
+            --from-index \
+            --extra-index-url "${RELEASE_INDEX_URL}" \
+            --extra charter \
+            --console-script spec-kitty \
+            --console-arg=--version
