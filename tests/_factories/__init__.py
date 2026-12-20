@@ -28,9 +28,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-# The application imports are deferred into the two functions: this package also
-# holds helpers for the layers below ``specify_cli`` (``activation_ledger``), and
-# importing one of those must not load the CLI and ``mission_runtime``.
+# The application imports are deferred into the two functions, so importing this
+# package does not load the CLI and ``mission_runtime``.
 if TYPE_CHECKING:
     from mission_runtime import MissionTopology
     from specify_cli.core.mission_creation import MissionCreationResult

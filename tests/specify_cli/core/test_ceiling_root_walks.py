@@ -31,7 +31,6 @@ from specify_cli.core.paths import (
     resolve_canonical_root,
 )
 from specify_cli.gitignore_manager import _has_git_control_path
-from specify_cli.migration.legacy_charter_gate import find_checkout_root
 from specify_cli.task_utils.support import find_repo_root
 from tests._support.git_cli import git_out
 
@@ -164,17 +163,8 @@ def test_mission_metadata_treats_an_unreadable_ancestor_as_an_anchor(ambient_rep
     assert anchor is not None and anchor.kind is AnchorKind.UNKNOWN
 
 
-def test_legacy_charter_gate_does_not_adopt_a_checkout_above_the_ceiling(ambient_repo: tuple[Path, Path]) -> None:
-    _outer, work = ambient_repo
-
-    assert find_checkout_root(work) is None
 
 
-def test_legacy_charter_gate_still_finds_a_checkout_below_the_ceiling(ambient_repo: tuple[Path, Path]) -> None:
-    _outer, work = ambient_repo
-    (work / ".git").mkdir()
-
-    assert find_checkout_root(work) == work
 
 
 def test_gitignore_manager_does_not_adopt_control_metadata_above_the_ceiling(ambient_repo: tuple[Path, Path]) -> None:
@@ -239,20 +229,5 @@ def test_ledger_posture_still_finds_a_project_below_the_ceiling(ambient_repo: tu
     assert _walk_up_to_kittify_marker(work) == work
 
 
-def test_org_layer_does_not_adopt_a_project_above_the_ceiling(ambient_repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.charter_runtime.lint.checks import org_layer
-
-    _outer, work = ambient_repo
-    monkeypatch.chdir(work)
-
-    assert org_layer._find_repo_root_from_drg(object()) is None
 
 
-def test_org_layer_still_finds_a_project_below_the_ceiling(ambient_repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.charter_runtime.lint.checks import org_layer
-
-    _outer, work = ambient_repo
-    (work / ".kittify").mkdir()
-    monkeypatch.chdir(work)
-
-    assert org_layer._find_repo_root_from_drg(object()) == work

@@ -11,7 +11,7 @@ from runtime.next._internal_runtime import next_step
 from runtime.next.runtime_bridge import get_or_start_run
 from specify_cli import app
 from specify_cli.acceptance import collect_feature_summary
-from tests.next.test_discovery_step_contract import _scaffold_mission
+from tests.next.test_plan_composition_cli import _scaffold_mission
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 

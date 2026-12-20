@@ -9195,6 +9195,618 @@
       "subject": "charter preflight on next",
       "reason": "Exercised the charter preflight (specify_cli.charter_runtime.preflight) that next ran before WP01-WP02 deleted it; next now consults specify_cli.core.governance_provider (FR-012/FR-017), whose refusal paths WP08 covers.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_operational_context_wiring.py",
+      "test": "test_tech_stack_empty_without_profile",
+      "kind": "retired",
+      "subject": "profile tech-stack resolution from local doctrine",
+      "reason": "The tech stack was read from the agent profile in the deleted local doctrine (charter.offering); WP02 removed _resolve_tech_stack_for_profile with it (FR-001/FR-003, C-004: no local resolution).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_operational_context_wiring.py",
+      "test": "test_tech_stack_resilient_to_missing_doctrine",
+      "kind": "retired",
+      "subject": "profile tech-stack resolution from local doctrine",
+      "reason": "The tech stack was read from the agent profile in the deleted local doctrine (charter.offering); WP02 removed _resolve_tech_stack_for_profile with it (FR-001/FR-003, C-004: no local resolution).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_feature_creation.py",
+      "test": "test_create_uses_configured_non_conventional_spec_override",
+      "kind": "retired",
+      "subject": "mission-type template_set resolution through charter activation",
+      "reason": "The spec template was mapped through the activated mission type's template_set (charter.activation.mission_type_profiles), deleted by WP01/WP02; creation now scaffolds from the recorded definition's spec template (FR-003, C-004: no local template tiers).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_feature_creation.py",
+      "test": "test_create_uses_configured_package_default_spec",
+      "kind": "retired",
+      "subject": "mission-type template_set resolution through charter activation",
+      "reason": "The spec template was mapped through the activated mission type's template_set (charter.activation.mission_type_profiles), deleted by WP01/WP02; creation now scaffolds from the recorded definition's spec template (FR-003, C-004: no local template tiers).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_feature_creation.py",
+      "test": "test_create_fails_before_scaffolding_for_invalid_spec_mapping",
+      "kind": "retired",
+      "subject": "mission-type template_set resolution through charter activation",
+      "reason": "The spec template was mapped through the activated mission type's template_set (charter.activation.mission_type_profiles), deleted by WP01/WP02; creation now scaffolds from the recorded definition's spec template (FR-003, C-004: no local template tiers).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_feature_creation.py",
+      "test": "test_create_fails_before_scaffolding_for_unresolved_mapped_spec",
+      "kind": "retired",
+      "subject": "mission-type template_set resolution through charter activation",
+      "reason": "The spec template was mapped through the activated mission type's template_set (charter.activation.mission_type_profiles), deleted by WP01/WP02; creation now scaffolds from the recorded definition's spec template (FR-003, C-004: no local template tiers).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_feature_creation.py",
+      "test": "test_documentation_mission_resolves_authored_spec_template",
+      "kind": "retired",
+      "subject": "creatability of the shipped documentation Mission Type",
+      "reason": "Asserted that Core's shipped documentation type resolves its authored spec template (#2689). Core ships no Mission Type now (C-004, FR-003); creation runs only from a supplied definition, covered by the creation tests in this file.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/tasks/test_move_task_git_validation_unit.py",
+      "test": "TestFixtureCharterProvisioning",
+      "kind": "retired",
+      "subject": "fixture resolves mission type through charter activation",
+      "reason": "Pinned that the fixture's software-dev type resolved through the deleted charter activation layer (resolve_mission_type_context) instead of its built-in fallback (#7073). That layer and its fallback are gone (WP01/WP02); code_producing now comes from the Mission's recorded definition (FR-003).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/context/test_walkers_use_the_read_side_mission_predicate.py",
+      "test": "test_collect_inflight_missions_skips_residue",
+      "kind": "retired",
+      "subject": "charter activate in-flight Mission walker",
+      "reason": "specify_cli.charter_activate (charter activate's in-flight Mission scan) was deleted with the charter command group (WP03, FR-001); the other walkers stay covered here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/context/test_is_mission_dir.py",
+      "test": "_walker_slug_sets[doctor_mission_type]",
+      "kind": "retired",
+      "subject": "doctor mission-type walker",
+      "reason": "doctor mission-type (_mission_type_audit) was deleted by WP03 (FR-001); the remaining walkers still must agree on one Mission set.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_ceiling_root_walks.py",
+      "test": "test_legacy_charter_gate_does_not_adopt_a_checkout_above_the_ceiling",
+      "kind": "retired",
+      "subject": "ceiling walks of deleted modules",
+      "reason": "The legacy charter gate (specify_cli.migration.legacy_charter_gate, WP02) and the charter lint org-layer check (specify_cli.charter_runtime.lint, WP01) were deleted with the governance package (FR-001); their walks no longer exist. The remaining walks stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_ceiling_root_walks.py",
+      "test": "test_legacy_charter_gate_still_finds_a_checkout_below_the_ceiling",
+      "kind": "retired",
+      "subject": "ceiling walks of deleted modules",
+      "reason": "The legacy charter gate (specify_cli.migration.legacy_charter_gate, WP02) and the charter lint org-layer check (specify_cli.charter_runtime.lint, WP01) were deleted with the governance package (FR-001); their walks no longer exist. The remaining walks stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_ceiling_root_walks.py",
+      "test": "test_org_layer_does_not_adopt_a_project_above_the_ceiling",
+      "kind": "retired",
+      "subject": "ceiling walks of deleted modules",
+      "reason": "The legacy charter gate (specify_cli.migration.legacy_charter_gate, WP02) and the charter lint org-layer check (specify_cli.charter_runtime.lint, WP01) were deleted with the governance package (FR-001); their walks no longer exist. The remaining walks stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_ceiling_root_walks.py",
+      "test": "test_org_layer_still_finds_a_project_below_the_ceiling",
+      "kind": "retired",
+      "subject": "ceiling walks of deleted modules",
+      "reason": "The legacy charter gate (specify_cli.migration.legacy_charter_gate, WP02) and the charter lint org-layer check (specify_cli.charter_runtime.lint, WP01) were deleted with the governance package (FR-001); their walks no longer exist. The remaining walks stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_snapshot_discard_removes_staging",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_snapshot_discard_refuses_git_checkout",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_cleanup_source_removes_temp_tree",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_cleanup_source_keeps_tree_when_not_a_cleanup_source",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_discard_temp_source_removes_clean_clone",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_discard_temp_source_keeps_clone_with_local_work",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_force_swap_backup_removed",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_assemble_pack_force_refuses_git_output_dir",
+      "kind": "retired",
+      "subject": "charter-pack tool-owned tree callers",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_guarded_site_routing_misc.py",
+      "test": "test_git_source_first_install_then_update_resets_through_guard",
+      "kind": "retired",
+      "subject": "charter-pack git source guarded sites",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_guarded_site_routing_misc.py",
+      "test": "test_git_source_update_keeps_uncommitted_pack_edit",
+      "kind": "retired",
+      "subject": "charter-pack git source guarded sites",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_guarded_site_routing_misc.py",
+      "test": "test_git_source_update_reports_guard_refusal_without_resetting",
+      "kind": "retired",
+      "subject": "charter-pack git source guarded sites",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_guarded_site_routing_misc.py",
+      "test": "test_discard_tool_owned_tree_removes_clone_and_plain_scratch",
+      "kind": "retired",
+      "subject": "charter-pack git source guarded sites",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_guarded_site_routing_misc.py",
+      "test": "test_discard_tool_owned_tree_swallows_refusals",
+      "kind": "retired",
+      "subject": "charter-pack git source guarded sites",
+      "reason": "The charter-pack sources, snapshot, template-render pipeline and pack assembler (specify_cli.charter_packs, charter.offering.packs) were deleted with the governance package (WP01, FR-001); their tool-owned-tree callers no longer exist. The remaining callers stay pinned here.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_remove_node_deletes_stale_entry",
+      "kind": "retired",
+      "subject": "skills catalog pack-tree staging",
+      "reason": "WP02 (2d1fa01501) removed the skills catalog's built-in pack-tree staging (_remove_node, _read_only_parent) with the pack it staged (FR-001); the catalog no longer writes a tool-owned tree.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_remove_node_refuses_git_checkout",
+      "kind": "retired",
+      "subject": "skills catalog pack-tree staging",
+      "reason": "WP02 (2d1fa01501) removed the skills catalog's built-in pack-tree staging (_remove_node, _read_only_parent) with the pack it staged (FR-001); the catalog no longer writes a tool-owned tree.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/git/test_tool_owned_tree_callers.py",
+      "test": "test_read_only_parent_registers_tool_owned_cleanup",
+      "kind": "retired",
+      "subject": "skills catalog pack-tree staging",
+      "reason": "WP02 (2d1fa01501) removed the skills catalog's built-in pack-tree staging (_remove_node, _read_only_parent) with the pack it staged (FR-001); the catalog no longer writes a tool-owned tree.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_frozen_migration_template_sources.py",
+      "test": "test_every_frozen_markdown_template_is_a_known_fork_version",
+      "kind": "parked",
+      "subject": "fork fingerprints of the retired 4.0.0rc8 forks migration",
+      "reason": "Planning refresh 2026-12-19: WP05 keeps the frozen-tree and runtime-never-serves half and drops the import of the retired migration (WP04); this fingerprint half and the reason the 19 frozen template files stay are parked for WP10 pending the Operator ruling on question (b). Not decided here.",
+      "work_package": "WP10"
+    },
+    {
+      "file": "tests/_support/test_pack_tree_guard.py",
+      "kind": "retired",
+      "subject": "pack tree pin guard",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type). Core no longer pins or fetches packs (make sync-packs removed).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/_support/pack_tree_guard.py",
+      "kind": "retired",
+      "subject": "pack tree pin guard (support)",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type). Core no longer pins or fetches packs (make sync-packs removed).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/_support/charter_cwd.py",
+      "kind": "retired",
+      "subject": "charter write-command cwd isolation plugin",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/_support/charter_cwd_tripwire.py",
+      "kind": "retired",
+      "subject": "charter write-command cwd tripwire plugin",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/_factories/activation_ledger.py",
+      "kind": "retired",
+      "subject": "activation ledger factory",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/_pinned_pack_fixture.py",
+      "kind": "retired",
+      "subject": "pinned pack tree fixture",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs_pinned_packs.py",
+      "kind": "retired",
+      "subject": "pin-verified pack tree analysis exemption",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type). The exemption (pack_pin_state) was removed from analysis_inputs with it.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_builtin_override_policy.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_builtin_override_policy",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_kind_vocabulary_single_authority.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_charter_kind_vocabulary_single_authority",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_deny_list_survives_upgrade.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_deny_list_survives_upgrade",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_drg_urn_identity_parity.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_drg_urn_identity_parity",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_kind_table_derivation.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_kind_table_derivation",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_language_excluded_dirs_cover_agent_dirs.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_language_excluded_dirs_cover_agent_dirs",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_mission_type_vocabulary_coherence.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_mission_type_vocabulary_coherence",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_authored_applies_edge.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_no_authored_applies_edge",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_config_key_spelled_as_module_path.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_no_config_key_spelled_as_module_path",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_raw_activation_membership.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_no_raw_activation_membership",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_operating_procedures_resolve.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_operating_procedures_resolve",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_override_policy_parity.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_override_policy_parity",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_pack_level_single_authority.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_pack_level_single_authority",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_pack_manifest_no_author_edit.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_pack_manifest_no_author_edit",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_pack_skill_fixtures_seed_the_ledger.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_pack_skill_fixtures_seed_the_ledger",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_pack_tier_token_single_authority.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_pack_tier_token_single_authority",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_reference_enum_ratchet.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_reference_enum_ratchet",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_runtime_charter_activation_boundary.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_runtime_charter_activation_boundary",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_single_language_vocabulary.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_single_language_vocabulary",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_lifted_drg_writers_registry_completeness.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_lifted_drg_writers_registry_completeness",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/_lifted_drg_writers_registry_completeness.py",
+      "kind": "retired",
+      "subject": "architectural gate: _lifted_drg_writers_registry_completeness",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_lifted_reviews.py",
+      "kind": "retired",
+      "subject": "architectural gate: test_lifted_reviews",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/_lifted_reviews.py",
+      "kind": "retired",
+      "subject": "architectural gate: _lifted_reviews",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/reviews/test_review_gate_activation.py",
+      "kind": "retired",
+      "subject": "SPDD/REASONS review-gate template",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type). (charter.offering.spdd_reasons)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_remediation_effectiveness.py",
+      "kind": "retired",
+      "subject": "charter preflight remediation effectiveness",
+      "reason": "Its subject is the charter runtime (preflight, freshness, lint) deleted with the governance package by WP01/WP02 (FR-001).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/consolidation/test_merge_unit.py",
+      "kind": "retired",
+      "subject": "runtime package-asset merge",
+      "reason": "WP02 (0c7d236608) deleted specify_cli.runtime.merge with the runtime-asset bootstrap it served (FR-001: Core ships no governance assets to merge).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/test_module_readme_lint.py",
+      "kind": "retired",
+      "subject": "doctrine module README lint",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type). Its covered set was the src/doctrine modules bound in the deleted diagram-drift table.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/docs/test_runtime_read_resolution.py",
+      "kind": "retired",
+      "subject": "charter authority-path rendering",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_pack_skill_lifecycle.py",
+      "kind": "retired",
+      "subject": "charter-activated pack skill lifecycle",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/missions/test_mission_software_dev_integration.py",
+      "kind": "retired",
+      "subject": "built-in software-dev mission YAML",
+      "reason": "Its subject is a Mission Type or template Core no longer ships (packs/built-in, packaged mission-runtime.yaml); a Mission runs only from its recorded definition (FR-003, C-004).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_mission_template_consistency.py",
+      "kind": "retired",
+      "subject": "packaged mission prompt template consistency",
+      "reason": "Its subject is a Mission Type or template Core no longer ships (packs/built-in, packaged mission-runtime.yaml); a Mission runs only from its recorded definition (FR-003, C-004).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_documentation_template_resolution.py",
+      "kind": "retired",
+      "subject": "documentation mission-runtime.yaml tier resolution",
+      "reason": "Its subject is the runtime-template tier resolution deleted by WP02; a Mission runs only from its recorded definition (FR-003).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_generate_autotrack.py",
+      "kind": "retired",
+      "subject": "charter generate auto-tracking",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_charter_generate_drg_transitive_missing_cli.py",
+      "kind": "retired",
+      "subject": "charter generate DRG transitive refusal",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_init_default_preset_positive_control.py",
+      "kind": "retired",
+      "subject": "init writes the built-in default preset",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type). init provisions no charter or preset.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_init_provisioning.py",
+      "kind": "retired",
+      "subject": "init default-charter provisioning",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type). init provisions no charter or preset.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/review/test_gate_bindings_fragment_edges.py",
+      "kind": "retired",
+      "subject": "review gate-binding org DRG fragment layer",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_active_charter_service_factory.py",
+      "kind": "retired",
+      "subject": "active charter service builder",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_charter_activate_vendored_click.py",
+      "kind": "retired",
+      "subject": "charter activate preset flag check",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_charter_lifecycle_gates.py",
+      "kind": "retired",
+      "subject": "charter activation lifecycle gates",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_charter_list.py",
+      "kind": "retired",
+      "subject": "charter list --all",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_doctor_charter_packs_health.py",
+      "kind": "retired",
+      "subject": "doctor charter-packs health",
+      "reason": "Its subject is a charter CLI command deleted by WP03 (FR-001; only the thin charter context command remains, FR-012). (doctor charter-packs removed by WP03)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_documentation_drg_nodes.py",
+      "kind": "retired",
+      "subject": "documentation DRG nodes",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_research_drg_nodes.py",
+      "kind": "retired",
+      "subject": "research DRG nodes",
+      "reason": "Its subject is the deleted governance package (charter offering/activation, DRG, packs or pack tiers), removed by WP01 (FR-001, C-004: no local resolution, layering or bundled Mission Type).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_provenance_integration.py",
+      "kind": "retired",
+      "subject": "org-layer provenance and charter lint",
+      "reason": "Its subject is the charter runtime (preflight, freshness, lint) deleted with the governance package by WP01/WP02 (FR-001).",
+      "work_package": "WP05"
     }
   ]
 }

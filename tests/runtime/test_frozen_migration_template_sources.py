@@ -10,9 +10,12 @@ their copies by fingerprint. This module pins two things:
 1. the frozen tree never changes and nothing new appears under any
    ``specify_cli/missions/*/templates/`` (precedent:
    ``test_template_source_consolidation.test_software_dev_runtime_template_tree_removed``, #1731);
-2. runtime never serves a frozen file, and the corrective migration
-   ``4.0.0rc8_retire_stale_mission_template_forks`` recognises every frozen
-   ``.md`` it may find in a project.
+2. runtime never serves a frozen file.
+
+The corrective migration was retired by WP04 of Mission
+``core-consumes-only-01MA3P9W``; its fingerprint check (every frozen ``.md`` is a
+known fork version) is parked for that Mission's WP10, pending the Operator's
+ruling on the project template override tier.
 """
 
 from __future__ import annotations
@@ -22,10 +25,9 @@ from pathlib import Path
 import pytest
 
 import specify_cli
+from kernel.content_digest import sha256_digest
 from specify_cli.mission import Mission
 from specify_cli.runtime.resolver import resolve_template
-from specify_cli.upgrade.migrations.m_4_0_0rc8_retire_stale_mission_template_forks import KNOWN_FORK_SHA256
-from specify_cli.upgrade.migrations.m_4_0_0rc8_retire_stale_mission_template_forks import _fingerprint as fork_fingerprint
 
 pytestmark = [pytest.mark.fast]
 
@@ -59,8 +61,8 @@ _FROZEN_MD = sorted(rel for rel in FROZEN_TEMPLATE_SOURCES if rel.endswith(".md"
 
 
 def _fingerprint(path: Path) -> str:
-    # The corrective migration's own fingerprint, so the pins and its proof agree.
-    return fork_fingerprint(path.read_bytes())
+    """SHA-256 hex of the file with CRLF folded to LF (a Windows checkout is not an edit)."""
+    return sha256_digest(path.read_bytes().replace(b"\r\n", b"\n")).removeprefix("sha256:")
 
 
 def _template_files_under_live_tree() -> dict[str, str]:
@@ -83,15 +85,6 @@ def test_frozen_template_sources_are_unchanged_and_nothing_new_appears() -> None
         "#5280: these bytes are the forks the corrective migration recognises and must not change; "
         "edit the template in spec-kitty-open-packs (packs/built-in) instead"
     )
-
-
-def test_every_frozen_markdown_template_is_a_known_fork_version() -> None:
-    """The corrective migration must recognise whatever the shipped migrations copy today."""
-    for rel in _FROZEN_MD:
-        mission_type, _, name = rel.partition("/templates/")
-        key = f"{mission_type}/{name}"
-        assert FROZEN_TEMPLATE_SOURCES[rel] in KNOWN_FORK_SHA256[key], key
-    assert len(KNOWN_FORK_SHA256) == len(_FROZEN_MD)
 
 
 @pytest.mark.parametrize("rel", _FROZEN_MD)
