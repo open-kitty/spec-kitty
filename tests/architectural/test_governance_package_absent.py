@@ -226,7 +226,8 @@ def test_the_removed_command_scan_flags_planted_references_only() -> None:
     planted = {
         "skill.md": "Run `spec-kitty charter synthesize` then spec-kitty glossary list.",
         "shell.md": "spec-kitty agent profile list",
-        "kept.md": "spec-kitty charter context --action implement; spec-kitty agent profile show x; spec-kitty agent profile-invocation complete; spec-kitty doctor",
+        "kept.md": "spec-kitty charter context --action implement; spec-kitty agent profile show x; spec-kitty doctor",
+        "kept2.md": "spec-kitty agent profile-invocation complete",
     }
     assert removed_command_references(planted) == [
         "shell.md: spec-kitty agent profile list",
