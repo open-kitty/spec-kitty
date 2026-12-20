@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from specify_cli.assets import skills_root
 from specify_cli.skills.paths import SkillPathObservation, observe_skill_path, recheck_skill_paths, skill_path_observations
 
 
@@ -78,8 +79,6 @@ class SkillRegistry:
     @classmethod
     def from_package(cls) -> SkillRegistry:
         """Create registry from the skills Core ships (``specify_cli.assets``)."""
-        from specify_cli.assets import skills_root  # noqa: PLC0415 -- lazy: cold path
-
         return cls(skills_root())
 
     def discover_skills(self) -> list[CanonicalSkill]:

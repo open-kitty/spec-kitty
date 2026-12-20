@@ -19,6 +19,7 @@ from specify_cli.coordination.commit_router import commit_for_mission
 from specify_cli.core.atomic import atomic_write
 from specify_cli.core.wps_manifest import WpsManifest, WpsManifestReadError, load_wps_manifest
 from specify_cli.design.errors import DesignError
+from runtime.next.mission_definition import frozen_definition
 from .models import ABSENT, MAX_ACTOR_BYTES, MAX_ARTIFACT_BYTES, MAX_BATCH_BYTES, MAX_REQUEST_BYTES, ArtifactInput, Receipt, ReceiptSet, Submission
 from specify_cli.design.receipts import authoring_lock, content_digest, enable_authoring, read_bounded, read_receipts, save_receipts
 from specify_cli.git.protection_policy import ProtectionPolicy
@@ -106,7 +107,6 @@ def _filename(mission_dir: Path, kind: str, artifact_id: str | None, manifest: W
         return f"contracts/{_safe_filename(artifact_id)}"
     if artifact_id is not None:
         raise DesignError("DESIGN_REQUEST_INVALID", "This artifact kind has no selectable identifier")
-    from runtime.next.mission_definition import frozen_definition  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
 
     # The Mission's recorded definition names its artifacts (FR-003).
     definition = frozen_definition(mission_dir)

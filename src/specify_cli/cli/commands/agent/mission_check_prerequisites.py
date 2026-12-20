@@ -37,6 +37,7 @@ from specify_cli.cli.commands._owned_checkout import (
 )
 from specify_cli.core.checkout_identity import Intent, resolve_checkout_identity
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES
+from runtime.next.mission_definition import frozen_definition
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
     _inject_branch_contract,
@@ -107,7 +108,7 @@ def _is_rewritten_envelope(created: dict[str, Any]) -> bool:
     """A ``MissionCreated`` row the retired envelope migration rewrote stays resumable (#8095)."""
     from specify_cli.status import is_rewritten_lifecycle_envelope
 
-    return is_rewritten_lifecycle_envelope(created)
+    return bool(is_rewritten_lifecycle_envelope(created))
 
 
 def _mission_created_envelope_problems(created: dict[str, Any]) -> list[str]:
@@ -444,7 +445,6 @@ def _requires_substantive_spec(mission_dir: Path) -> bool:
 
     Read as declared; a Mission that recorded no definition requires none.
     """
-    from runtime.next.mission_definition import frozen_definition  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
 
     definition = frozen_definition(mission_dir)
     return definition is not None and definition.requires_substantive_spec

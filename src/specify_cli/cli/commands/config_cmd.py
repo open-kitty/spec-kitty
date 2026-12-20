@@ -69,12 +69,12 @@ def config(
 
 def _mission_home(repo_root: Path, mission: str) -> tuple[Path, str | None]:
     """The planning directory of ``mission`` (where its definition is recorded) and its Mission Type."""
-    from mission_runtime import MissionArtifactKind, placement_seam
+    from mission_runtime import MissionArtifactKind, MissionSelectorAmbiguous, StatusReadPathNotFound, placement_seam
     from specify_cli.mission import get_mission_type
 
     try:
         mission_dir = placement_seam(repo_root, mission).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-    except Exception as exc:  # noqa: BLE001 — any selector or seam failure is reported to the operator, then exits 1
+    except (MissionSelectorAmbiguous, StatusReadPathNotFound, ValueError, RuntimeError, OSError) as exc:
         console.print(f"[red]Error:[/red] cannot resolve Mission {mission!r}: {exc}")
         raise typer.Exit(1) from exc
     if not (mission_dir / "meta.json").is_file():

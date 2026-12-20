@@ -47,6 +47,7 @@ from specify_cli.core.checkout_identity import Intent, resolve_checkout_identity
 from specify_cli.core.constants import MISSION_TYPE_DOCUMENTATION
 from specify_cli.doc_analysis.doc_state import GeneratorConfig
 from specify_cli.mission import get_mission_type
+from runtime.next.mission_definition import frozen_definition
 from specify_cli.core.paths import read_target_branch_from_meta
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
@@ -549,7 +550,6 @@ def _resolve_plan_template(feature_dir: Path) -> Path | None:
     looked up by mission-type name. A definition that names no plan template
     gets no scaffold.
     """
-    from runtime.next.mission_definition import frozen_definition  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
 
     definition = frozen_definition(feature_dir)
     return definition.output_template("plan.md") if definition is not None else None

@@ -51,6 +51,9 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+import typer
+import typer._click as click
+
 __all__ = ["main"]
 
 MISSION = "core-consumes-only-01MA3P9W"
@@ -334,9 +337,10 @@ def _matches(rel: str, pattern: str) -> bool:
 
 
 def _child_cli_tree(tree: Path) -> list[dict[str, Any]]:
-    import specify_cli  # noqa: PLC0415 - imported from the captured tree only
-    import typer  # noqa: PLC0415 - child-process import, after PYTHONPATH names the captured tree
-    import typer._click as click  # noqa: PLC0415 - typer vendors click
+    # Lazy on purpose: this module is also the parent driver, imported by tests whose
+    # own ``specify_cli`` is the working tree; only this child entry, started with
+    # PYTHONPATH naming the captured tree, may bind ``specify_cli`` (checked below).
+    import specify_cli  # noqa: PLC0415 - must resolve to the captured tree, not the importer's
 
     if not Path(specify_cli.__file__).resolve().is_relative_to(tree.resolve()):
         raise SystemExit(f"specify_cli imported from {specify_cli.__file__}, not from {tree}")

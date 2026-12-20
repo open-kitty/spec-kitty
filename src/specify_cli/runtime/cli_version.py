@@ -27,7 +27,7 @@ def get_cli_version() -> str:
     """
     try:
         from specify_cli import __version__ as _version
-    except Exception:  # noqa: BLE001 — any import failure degrades to the fallback version, logged below
+    except ImportError:  # a partial install, a missing attribute or an import cycle
         logger.warning("Could not import specify_cli.__version__; falling back to %s", _FALLBACK_VERSION)
         return _FALLBACK_VERSION
     if not isinstance(_version, str) or not _version:
