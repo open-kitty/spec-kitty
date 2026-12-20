@@ -4,12 +4,12 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: core-consumes-only-01MA3P9W
 mission_id: 01MA3P9WBX76V126GXP3PZ0XTM
-generated_at: '2026-12-20T20:51:22.051478+00:00'
+generated_at: '2026-12-20T21:36:28.531611+00:00'
 analyzer_agent: claude
 input_artifacts:
   spec.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/spec.md
-    sha256: 0e3c7524bc622976435358910706bdc3435ecffb3e3c0eceb2c1a1126c6dd2ea
+    sha256: 2237f5656e7353c7aa7ffb547900a06fc06a15beb5a59f2c7ddf660afbe15396
   plan.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/plan.md
     sha256: 468d5be0735d51cc18e46a16a768f8040e900599ec68f366ddf2b9c1a6cd91e7
@@ -21,24 +21,22 @@ input_artifacts:
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: unknown
 issue_counts:
-  low:
-  critical:
   high:
-  info:
   medium:
+  low:
+  info:
+  critical:
 findings: []
 ---
 
-## Specification Analysis Report (v20, incremental over v19)
+## Specification Analysis Report (v21, incremental over v20)
 
-**Verdict: ready for WP08 completion.** 0 critical, 0 high, 0 medium, 1 low, 0 info.
+**Verdict: ready for WP08 review.** 0 critical, 0 high, 0 medium, 1 low.
 
-**Scope.** Planning commits since v19: WP07 and WP11 records of the Operator's 20 Dec answers (step guards keyed on step ids; declared blocking outputs always apply; research requirement kinds interim until Core consumes Charter's requirement system, spec-kitty-charter#826), the WP08 and spec records of the Operator's "Retire both" answer on `dispatch --dry-run`/`--brief`, and coordinator decisions in WP07/WP08. Status, review and history commits are bookkeeping.
+**Scope.** Planning commits since v20: the spec and WP08 records of the Operator's 20 Dec rulings "Align with #8334 now", "At closeout rebase" (rc6 Charter-client pin and `charter` extra with main's spec-kitty-events 12 bump) and "Main's timeouts, relax NFR-002". Bookkeeping commits excluded.
 
 | ID | Severity | Finding | Resolution |
 |---|---|---|---|
-| Z1 | low | Spec line 351 (round 5) still lists `dispatch --dry-run`/`--brief` among `CHARTER_PROVIDER_NOT_ESTABLISHED` users, and line 359 says they are restored through the provider | Superseded by the recorded 20 Dec answer placed after ruling (a); the code family stays for `charter context` and `agent profile show`. WP11 states the retirement among removed behaviours |
+| A1 | low | NFR-002's bound now covers an unreachable provider (connect timeout 3.05 s, slightly above the former 3 s) and a slow reachable provider waits up to 30 s | Amended in the spec as the Operator ruled; WP11 states it in the release notes |
 
-## Next Actions
-
-WP08 T047 proceeds as a retirement.
+Consistency: FR-017's behaviour follows #8334's qualified strict/permissive rules (absent or `refuse` refuses, `report` continues with the gap stated), which matches the spec's round-4 `on_unavailable` ruling. The closeout runbook carries the rc6 pin and the owned mypy error.
