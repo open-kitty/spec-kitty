@@ -181,21 +181,27 @@ def _ask(state: Established, *, mission_type: str | None, action: str | None) ->
     return guidance
 
 
-def preflight(project_root: Path, *, mission_type: str | None, action: str | None, operation: str) -> Guidance:
-    """Consult before an operation hands work to a performer; refuse before any state changes.
+#: What a refusal leaves behind, for an operation that refuses before it writes anything.
+NOTHING_CHANGED = "Nothing was changed."
+
+
+def preflight(project_root: Path, *, mission_type: str | None, action: str | None, operation: str, outcome: str = NOTHING_CHANGED) -> Guidance:
+    """Consult before an operation hands work to a performer; refuse before its work moves.
 
     Refuses when the provider explicitly refuses, and when it is unavailable and the
     project's statement is ``refuse``. Otherwise returns the guidance for the caller
-    to deliver, including a stated gap under ``report``.
+    to deliver, including a stated gap under ``report``. ``outcome`` is what the
+    refusal tells the operator was left as it was; the caller states it, because
+    only the caller knows what it records about a refused invocation.
     """
     guidance = consult(project_root, mission_type=mission_type, action=action)
     if isinstance(guidance, ProviderRefused):
         raise GovernanceRefusal(
             guidance.code,
-            f"{operation} refused: the governance provider (Charter activation {guidance.activation}) refused: {guidance.detail}. Nothing was changed.",
+            f"{operation} refused: the governance provider (Charter activation {guidance.activation}) refused: {guidance.detail}. {outcome}",
         )
     if isinstance(guidance, Unavailable) and guidance.on_unavailable == "refuse":
-        raise GovernanceRefusal(guidance.code.value, _unavailable_refusal(guidance, operation))
+        raise GovernanceRefusal(guidance.code.value, _unavailable_refusal(guidance, operation, outcome))
     return guidance
 
 
@@ -237,10 +243,10 @@ def _situation(guidance: Unavailable) -> str:
     return "it could not be asked"
 
 
-def _unavailable_refusal(guidance: Unavailable, operation: str) -> str:
+def _unavailable_refusal(guidance: Unavailable, operation: str, outcome: str) -> str:
     return (
         f"{operation} refused: this project is governed through Charter activation {guidance.activation}, "
-        f"and {_situation(guidance)} ({guidance.code.value}: {guidance.detail}). Nothing was changed. "
+        f"and {_situation(guidance)} ({guidance.code.value}: {guidance.detail}). {outcome} "
         f'To continue with the gap stated instead, set "on_unavailable": "report" in {POINTER_PATH.as_posix()}.'
     )
 

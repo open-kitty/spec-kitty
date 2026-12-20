@@ -111,11 +111,16 @@ activation determined that no governance applies to that step.
 | Command | Charter answers | Charter refuses | Charter cannot be reached, `refuse` | Charter cannot be reached, `report` |
 |---|---|---|---|---|
 | `agent mission create` | Takes and records the definition | Refused | Refused | Refused |
-| `next` (advancing), `agent action implement`, `agent action review` | Delivers the governance in force for the step | Refused before any change | Refused before any change | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
+| `agent action implement`, `agent action review` | Delivers the governance in force for the step | Refused before any change | Refused before any change | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
+| `next` (advancing) | Delivers the governance in force for the step it issues | Refused before the run advances to that step | Refused before the run advances to that step | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
 | Every other command, including status and `next` without a result | Not asked | Not asked | Not asked | Not asked |
 
 Creating a Mission always refuses without a definition from Charter. Spec Kitty never uses a local definition in
 its place.
+
+`next` asks Charter about the step it is about to issue, for the Mission's type and that step's action, so whether
+it refuses depends on what Charter says about that step. A refused `next` is still recorded in the Mission's
+`mission-events.jsonl`, as every `next` invocation is; the run stays where it was.
 
 ### When Charter cannot be reached
 

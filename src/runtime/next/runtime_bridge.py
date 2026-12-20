@@ -74,6 +74,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -1632,6 +1633,9 @@ def _dn_composition_dispatch(ctx: DecideNextContext) -> Decision | None:
         if isinstance(planned, Decision):
             return planned
         plan, wp_resolution = planned
+        refused = _dn_governance_gate(ctx, plan)
+        if refused is not None:
+            return refused
         # Commit the composition advance through the decision-log-wrapped engine
         # emitter (``ctx.emitter_for_engine``) so a ``DecisionInputRequested`` it
         # raises is durably recorded (ADR 2026-09-06-2 (c)). An abort-only
@@ -1741,6 +1745,59 @@ def _dn_preresolve_wp_workspace(ctx: DecideNextContext) -> tuple[Any, _mapping._
     return plan, resolution
 
 
+def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
+    """Ask an established governance provider about the step ``plan`` will issue, before it is persisted.
+
+    The question carries the Mission's type and the step's action, so the consequence
+    of the answer is decided for the work actually handed on: a refusal, or an
+    unavailability the project's ``on_unavailable: refuse`` covers, becomes a
+    ``blocked`` Decision with nothing written; under ``report`` the step is issued
+    and the operator is told on stderr (the prompt states the gap). A project with
+    no provider established is asked nothing. With no plan (the engine could not
+    preview the advance) there is no step to ask about here; the prompt's own
+    consultation then refuses the step it would issue.
+    """
+    step_id = getattr(getattr(plan, "decision", None), "step_id", None)
+    if not step_id:
+        return None
+    from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, gap_notice, preflight, provider_state  # noqa: PLC0415
+
+    governance_root = ctx.owned.owned_root if ctx.owned is not None else ctx.repo_root
+    if isinstance(provider_state(governance_root), NotEstablished):
+        return None
+    action, _wp_id, _workspace = _state_to_action(step_id, ctx.mission_slug, ctx.feature_dir, ctx.repo_root, ctx.mission_type, owned=ctx.owned)
+    operation = f"spec-kitty next for {ctx.mission_slug} (step {step_id})"
+    try:
+        guidance = preflight(
+            governance_root,
+            mission_type=ctx.mission_type,
+            action=action or step_id,
+            operation=operation,
+            outcome="The run was not advanced; this invocation of next is recorded, as every one is.",
+        )
+    except GovernanceRefusal as exc:
+        return _mapping._materialize_decision(
+            _cores.DecisionEnvelope(
+                kind=DecisionKind.blocked,
+                agent=ctx.agent,
+                mission_slug=ctx.mission_slug,
+                mission=ctx.mission_type,
+                mission_state=ctx.current_step_id or "unknown",
+                timestamp=ctx.now,
+                reason=str(exc),
+                progress=ctx.progress,
+                origin=ctx.origin,
+                run_id=ctx.run_ref.run_id,
+                step_id=ctx.current_step_id,
+                error_code=exc.error_code,
+            )
+        )
+    notice = gap_notice(guidance, operation)
+    if notice:
+        print(notice, file=sys.stderr)
+    return None
+
+
 def _engine_advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
     """EDGE-003 ``blocked`` Decision for an engine-path advance the run cursor
     would not accept: a stale plan (:class:`StaleAdvancePlan`, a peer advanced
@@ -1833,6 +1890,9 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     # persisted; a failure propagates here with the run directory untouched.
     preview_plan, preresolved = _dn_preresolve_wp_workspace(ctx)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
+    refused = _dn_governance_gate(ctx, preview_plan)
+    if refused is not None:
+        return refused
 
     # Decision-log emitter disposition (ADR 2026-09-06-2 (c)): the engine emits
     # into a buffer during the advance and we replay it into the
