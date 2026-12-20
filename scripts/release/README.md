@@ -103,6 +103,25 @@ python scripts/release/check_exact_install.py \
   --console-arg=--version
 ```
 
+`--extra <name>` (repeatable) installs the package with that extra and then
+checks that the installed package declares it and that every requirement it
+declares for it is installed; pip and uv accept an undeclared extra with only a
+warning. `--installer uv` installs with `uv tool install` instead of pip, as a
+user installs the CLI with uv: `--extra-index-url` becomes uv's `--index`. The
+release workflow runs both for the `charter` extra:
+
+```bash
+python scripts/release/check_exact_install.py \
+  --installer uv \
+  --package spec-kitty-cli \
+  --version X.Y.Z \
+  --from-index \
+  --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ \
+  --extra charter \
+  --console-script spec-kitty \
+  --console-arg=--version
+```
+
 ### `build_simple_index.py`
 
 Builds and checks the release index, a PEP 503 simple index of the GitHub Releases (standard

@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
-"""Build-artifact install smoke test using plain pip in a clean virtualenv."""
+"""Build-artifact install smoke test: a clean install by pip (a fresh virtualenv) or by ``uv tool install``.
+
+With ``--extra``, the package is installed with those extras, and the check confirms that the
+installed package declares each extra and that every requirement it declares for it is installed.
+pip and uv both accept an extra a package does not declare with only a warning, so a missing or
+misspelt extra would otherwise pass.
+"""
 
 from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
 import email
+import json
 import os
 import shutil
 import subprocess
@@ -38,6 +45,29 @@ def parse_args() -> argparse.Namespace:
             "Optional pip --extra-index-url, in both modes: the release index, which also "
             "serves spec-kitty-events (other dependencies still resolve from PyPI)."
         ),
+    )
+    parser.add_argument(
+        "--extra",
+        action="append",
+        default=[],
+        help=(
+            "Install the package with this extra, and check that the installed package declares it "
+            "and that its requirements are installed. May be repeated."
+        ),
+    )
+    parser.add_argument(
+        "--installer",
+        choices=("pip", "uv"),
+        default="pip",
+        help=(
+            "pip: install into a fresh virtualenv with pip. uv: install with `uv tool install`, as a user "
+            "installs the CLI; --index-url becomes uv's --default-index and --extra-index-url its --index."
+        ),
+    )
+    parser.add_argument(
+        "--uv",
+        default="uv",
+        help="The uv executable used with --installer uv.",
     )
     parser.add_argument(
         "--python",
@@ -97,9 +127,9 @@ def venv_bin_dir(venv_dir: Path) -> Path:
     return venv_dir / ("Scripts" if os.name == "nt" else "bin")
 
 
-def console_script_path(venv_dir: Path, script_name: str) -> Path:
+def console_script_path(scripts_dir: Path, script_name: str) -> Path:
     suffix = ".exe" if os.name == "nt" else ""
-    return venv_bin_dir(venv_dir) / f"{script_name}{suffix}"
+    return scripts_dir / f"{script_name}{suffix}"
 
 
 def run(
@@ -121,6 +151,99 @@ def require_success(result: subprocess.CompletedProcess[str], label: str) -> Non
         f"stdout:\n{result.stdout}\n"
         f"stderr:\n{result.stderr}"
     )
+
+
+#: Run in the installed environment: which of the requested extras the package does not declare,
+#: and which requirements of the declared ones are not installed.
+EXTRAS_PROBE = """
+import importlib.metadata as md, json, re, sys
+package, extras = sys.argv[1], sys.argv[2:]
+requires = md.requires(package) or []
+declared = set(md.metadata(package).get_all("Provides-Extra") or [])
+undeclared, missing = [], []
+for extra in extras:
+    if extra not in declared:
+        undeclared.append(extra)
+        continue
+    pattern = re.compile(r"extra\\s*==\\s*['\\"]" + re.escape(extra) + r"['\\"]")
+    named = [r for r in requires if pattern.search(r)]
+    for requirement in named:
+        name = re.split(r"[\\s;<>=!~\\[(]", requirement, maxsplit=1)[0]
+        try:
+            md.version(name)
+        except md.PackageNotFoundError:
+            missing.append(name)
+print(json.dumps({"undeclared": undeclared, "missing": missing}))
+"""
+
+
+def with_extras(target: str, extras: Sequence[str]) -> str:
+    """``name==1.0`` -> ``name[a,b]==1.0``; a wheel path -> ``path[a,b]``."""
+    if not extras:
+        return target
+    marker = "[" + ",".join(extras) + "]"
+    name, sep, version = target.partition("==")
+    return f"{name}{marker}{sep}{version}"
+
+
+def check_extras(python_bin: Path, package: str, extras: Sequence[str]) -> None:
+    if not extras:
+        return
+    probe = run([str(python_bin), "-c", EXTRAS_PROBE, package, *extras])
+    require_success(probe, "extras verification")
+    found = json.loads(probe.stdout)
+    problems = []
+    if found["undeclared"]:
+        problems.append(f"{package} declares no extra named {', '.join(found['undeclared'])}")
+    if found["missing"]:
+        problems.append(f"requirements of the requested extras are not installed: {', '.join(found['missing'])}")
+    if problems:
+        raise SystemExit("Extras check failed: " + "; ".join(problems))
+
+
+def install_with_pip(args: argparse.Namespace, temp_dir: Path, install_target: str) -> tuple[Path, Path]:
+    """Install into a fresh virtualenv; return its python and its scripts directory."""
+    venv_dir = temp_dir / "venv"
+    create_venv = run([args.python, "-m", "venv", str(venv_dir)])
+    require_success(create_venv, "virtualenv creation")
+
+    python_bin = venv_bin_dir(venv_dir) / ("python.exe" if os.name == "nt" else "python")
+    pip_cmd = [str(python_bin), "-m", "pip"]
+
+    upgrade_pip = run([*pip_cmd, "install", "--upgrade", "pip"])
+    require_success(upgrade_pip, "pip upgrade")
+
+    install_cmd = [*pip_cmd, "install", "--no-cache-dir"]
+    if args.from_index and args.index_url:
+        install_cmd.extend(["--index-url", args.index_url])
+    # An extra index also serves a built wheel's dependencies (spec-kitty-events, which the
+    # release index serves since 12.0.0), so it applies in both modes.
+    if args.extra_index_url:
+        install_cmd.extend(["--extra-index-url", args.extra_index_url])
+    install_cmd.append(install_target)
+    install = run(install_cmd)
+    require_success(install, "index install" if args.from_index else "wheel install")
+    return python_bin, venv_bin_dir(venv_dir)
+
+
+def install_with_uv(args: argparse.Namespace, temp_dir: Path, install_target: str) -> tuple[Path, Path]:
+    """Install as a uv tool into scratch tool and bin directories; return the tool's python and the bin directory."""
+    tool_dir = temp_dir / "uv-tools"
+    bin_dir = temp_dir / "uv-bin"
+    env = {**os.environ, "UV_TOOL_DIR": str(tool_dir), "UV_TOOL_BIN_DIR": str(bin_dir), "UV_NO_CACHE": "1"}
+    install_cmd = [args.uv, "tool", "install", "--python", args.python]
+    if args.from_index and args.index_url:
+        install_cmd.extend(["--default-index", args.index_url])
+    if args.extra_index_url:
+        install_cmd.extend(["--index", args.extra_index_url])
+    install_cmd.append(install_target)
+    install = run(install_cmd, env=env)
+    require_success(install, "uv tool install")
+    tool_envs = [path for path in tool_dir.iterdir() if path.is_dir()] if tool_dir.is_dir() else []
+    if len(tool_envs) != 1:
+        raise SystemExit(f"Expected one uv tool environment under {tool_dir}, found {len(tool_envs)}")
+    python_bin = venv_bin_dir(tool_envs[0]) / ("python.exe" if os.name == "nt" else "python")
+    return python_bin, bin_dir
 
 
 def main() -> int:
@@ -147,31 +270,11 @@ def main() -> int:
     if not expected_version:
         raise SystemExit(f"Wheel metadata missing Version field: {wheel_path}")
 
+    install_target = with_extras(install_target, args.extra)
     temp_dir = Path(tempfile.mkdtemp(prefix="exact-install-"))
     try:
-        venv_dir = temp_dir / "venv"
-        create_venv = run([args.python, "-m", "venv", str(venv_dir)])
-        require_success(create_venv, "virtualenv creation")
-
-        python_bin = venv_bin_dir(venv_dir) / (
-            "python.exe" if os.name == "nt" else "python"
-        )
-        pip_cmd = [str(python_bin), "-m", "pip"]
-
-        upgrade_pip = run([*pip_cmd, "install", "--upgrade", "pip"])
-        require_success(upgrade_pip, "pip upgrade")
-
-        install_cmd = [*pip_cmd, "install", "--no-cache-dir"]
-        if args.from_index and args.index_url:
-            install_cmd.extend(["--index-url", args.index_url])
-        # An extra index also serves a built wheel's dependencies (spec-kitty-events, which the
-        # release index serves since 12.0.0), so it applies in both modes.
-        if args.extra_index_url:
-            install_cmd.extend(["--extra-index-url", args.extra_index_url])
-        install_cmd.append(install_target)
-        install = run(install_cmd)
-        install_label = "index install" if args.from_index else "wheel install"
-        require_success(install, install_label)
+        installer = install_with_uv if args.installer == "uv" else install_with_pip
+        python_bin, scripts_dir = installer(args, temp_dir, install_target)
 
         verify = run(
             [
@@ -192,12 +295,14 @@ def main() -> int:
                 f"expected {expected_version}, got {installed_version}"
             )
 
+        check_extras(python_bin, args.package, args.extra)
+
         console_args = args.console_arg
         if args.console_script:
             if console_args is None:
                 console_args = ["--version"]
             smoke_command = [
-                str(console_script_path(venv_dir, args.console_script)),
+                str(console_script_path(scripts_dir, args.console_script)),
                 *console_args,
             ]
             smoke = run(smoke_command)
@@ -213,6 +318,9 @@ def main() -> int:
         else:
             print("- source: package index")
         print(f"- package: {args.package}")
+        print(f"- installer: {args.installer}")
+        if args.extra:
+            print(f"- extras: {', '.join(args.extra)} (declared; requirements installed)")
         print(f"- version: {installed_version}")
         if args.console_script:
             print(
