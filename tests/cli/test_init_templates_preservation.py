@@ -108,10 +108,10 @@ def _patch_package_init(monkeypatch: pytest.MonkeyPatch, copy_fake: object) -> N
 
 def _build_local_repo(repo_root: Path) -> None:
     """Build a minimal local-checkout template source tree for `copy_specify_base_from_local`."""
-    templates_src = repo_root / "src" / "charter" / "offering" / "templates" / "command-templates"
+    templates_src = repo_root / "src" / "specify_cli" / "assets" / "templates" / "command-templates"
     templates_src.mkdir(parents=True)
     (templates_src / "sample.md").write_text("fresh local content\n", encoding="utf-8")
-    (repo_root / "src" / "charter" / "offering" / "templates" / "AGENTS.md").write_text("agents\n", encoding="utf-8")
+    (repo_root / "src" / "specify_cli" / "assets" / "templates" / "AGENTS.md").write_text("agents\n", encoding="utf-8")
 
 
 def _find_backed_up(backup_root: Path, *relative_parts: str) -> Path | None:

@@ -231,7 +231,6 @@ def test_progress_notice_printed_before_running_nonempty_scope() -> None:
     active = GateBindingResolution(
         coverage=GateCoverage.ACTIVE,
         edge_key="in_progress->for_review",
-        owning_contract_urn="mission_step_contract:software-dev/review",
         reason="1 active gate binding(s)",
         active=(SimpleNamespace(handler="spec-kitty-pre-review"),),
     )

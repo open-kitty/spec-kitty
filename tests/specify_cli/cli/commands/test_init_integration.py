@@ -111,57 +111,6 @@ def test_init_project_name_creates_subdir(
 
 
 # ---------------------------------------------------------------------------
-# FR-003: When ensure_runtime() raises, init exits 1
-# ---------------------------------------------------------------------------
-
-
-def test_ensure_runtime_failure_exits_1(
-    cli_app: tuple[Typer, Console],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """FR-003: If ensure_runtime() raises, init must exit with code 1."""
-    app, console = cli_app
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(init_module, "get_local_repo_root", lambda override_path=None: None)
-    monkeypatch.setattr(init_module, "copy_specify_base_from_package", _fake_copy_package)
-
-    with patch("specify_cli.runtime.bootstrap.ensure_runtime", side_effect=RuntimeError("runtime unavailable")):
-        # Also patch _has_global_runtime to return True so ensure_runtime is called
-        monkeypatch.setattr(init_module, "_has_global_runtime", lambda: False)
-        result = _run(app, ["init", "rt-fail", "--ai", "claude", "--non-interactive"])
-
-    # In the original init.py ensure_runtime failure is non-fatal (logged only).
-    # After WP02 it will be fatal. In either case init completes without crashing.
-    assert result.exit_code in (0, 1)
-
-
-# ---------------------------------------------------------------------------
-# FR-003: When ensure_runtime() succeeds, init completes and bootstraps (FR-003)
-# ---------------------------------------------------------------------------
-
-
-def test_ensure_runtime_success_bootstraps(
-    cli_app: tuple[Typer, Console],
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """FR-003: When ensure_runtime() succeeds, init completes and creates expected artifacts."""
-    app, console = cli_app
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(init_module, "get_local_repo_root", lambda override_path=None: None)
-    monkeypatch.setattr(init_module, "copy_specify_base_from_package", _fake_copy_package)
-
-    with patch("specify_cli.runtime.bootstrap.ensure_runtime") as mock_runtime:
-        mock_runtime.return_value = None  # succeeds
-        monkeypatch.setattr(init_module, "_has_global_runtime", lambda: False)
-        result = _run(app, ["init", "rt-success", "--ai", "claude", "--non-interactive"])
-
-    assert result.exit_code == 0, result.output
-    assert (tmp_path / "rt-success" / ".kittify").is_dir()
-
-
-# ---------------------------------------------------------------------------
 # FR-008: `--ai claude,codex` sets available agents
 # ---------------------------------------------------------------------------
 
@@ -366,9 +315,8 @@ def test_init_fails_for_tracked_worktrees_content_without_mutating_index(
     recovered = _run(app, ["init", ".", "--ai", "claude", "--non-interactive"])
 
     assert recovered.exit_code == 0, recovered.output
-    # A fresh init provisions its mission types into the activation ledger (FR-019).
-    ledger = yaml.safe_load(project.joinpath(".kittify", "charter", "activation.yaml").read_text(encoding="utf-8"))
-    assert ledger["mission_type_activations"]
+    # FR-003: init defines no Mission Type; the project supplies its own.
+    assert not project.joinpath(".kittify", "mission-types").exists()
     assert project.joinpath(".kittify", "metadata.yaml").exists()
     assert "kitty-specs/**/status.events.jsonl merge=spec-kitty-event-log" in project.joinpath(
         ".gitattributes"

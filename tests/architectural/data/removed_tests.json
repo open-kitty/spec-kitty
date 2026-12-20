@@ -12323,6 +12323,38 @@
       "reason": "FR-001 (retired functionality): Core projects no agent profiles since the cut (tool_surface/profiles and the agent-profile provider were deleted, WP02 2d1fa01501); nothing writes or reads the profile projection manifest.",
       "test": "TestAgentIgnoreEntries::test_projected_agent_profiles_are_listed",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_charter_status_reports_three_layers.py",
+      "kind": "retired",
+      "subject": "spec-kitty charter status (DRG layer report)",
+      "reason": "FR-001 (retired functionality): the charter group keeps only `context` (WP03 0edd2b63be); `charter status` and the DRG layers it reported were removed.",
+      "test": "test_charter_status_reports_built_in_org_and_project",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_charter_status_reports_three_layers.py",
+      "kind": "retired",
+      "subject": "spec-kitty charter status (DRG layer report)",
+      "reason": "FR-001 (retired functionality): the charter group keeps only `context` (WP03 0edd2b63be); `charter status` and the DRG layers it reported were removed.",
+      "test": "test_charter_status_reports_only_two_layers_without_org_pack",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_init_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.bootstrap.ensure_runtime",
+      "reason": "FR-001 (retired functionality): the global runtime bootstrap (packs and mission seeding into ~/.kittify) was deleted (WP02 0c7d236608); init has nothing to bootstrap.",
+      "test": "test_ensure_runtime_failure_exits_1",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_init_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.bootstrap.ensure_runtime",
+      "reason": "FR-001 (retired functionality): the global runtime bootstrap (packs and mission seeding into ~/.kittify) was deleted (WP02 0c7d236608); init has nothing to bootstrap.",
+      "test": "test_ensure_runtime_success_bootstraps",
+      "work_package": "WP05"
     }
   ]
 }
