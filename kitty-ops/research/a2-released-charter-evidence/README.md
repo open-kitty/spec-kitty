@@ -50,3 +50,16 @@ places `built-in` and every pack it depends on, all of them released and checked
 - The `agent action implement` / `review` prompts against the rc.6 jar. #8334 verified them against an
   rc.5 build.
 - Any platform other than linux-x64.
+
+## Rerun after the client pin moved to rc6 (2026-12-20, about 07:10 UTC)
+
+Operator ruling, relayed by the dispatcher: "move the Charter client pin to rc.6 in #8334". #8334 at
+`8985c62b` pins `openkitty-charter-client==0.2.0rc6` (sha256 `6b95b0f9…7252`, equal to the release's
+`.sha256`; the wheel's requirements are identical to rc5's). The same released jar, Java and packs:
+`journey-run-20261220T070729Z-client-rc6.log`, 12 of 12 PASS, with pip installing client 0.2.0rc6 from the
+release index.
+
+The uv 401 above has a narrower cause. uv probes a release asset with HEAD, and GitHub redirects an
+authenticated HEAD to `objects.githubusercontent.com`, which answers 401. This happens only for the
+repositories attached to this session (spec-kitty-charter, spec-kitty); a spec-kitty-events asset's HEAD gets
+200. It is an artefact of this session, not of the release index.
