@@ -4920,42 +4920,42 @@
       "file": "tests/runtime/test_template_source_consolidation.py",
       "kind": "retired",
       "subject": "tiered template resolution (override, legacy, global, pack tiers) and show-origin over those tiers",
-      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/runtime/test_template_origins.py)",
+      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/specify_cli/runtime/test_template_origins.py)",
       "work_package": "WP02"
     },
     {
       "file": "tests/runtime/test_resolver_unit.py",
       "kind": "retired",
       "subject": "tiered template resolution (override, legacy, global, pack tiers) and show-origin over those tiers",
-      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/runtime/test_template_origins.py)",
+      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/specify_cli/runtime/test_template_origins.py)",
       "work_package": "WP02"
     },
     {
       "file": "tests/runtime/test_resolve_by_urn.py",
       "kind": "retired",
       "subject": "tiered template resolution (override, legacy, global, pack tiers) and show-origin over those tiers",
-      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/runtime/test_template_origins.py)",
+      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/specify_cli/runtime/test_template_origins.py)",
       "work_package": "WP02"
     },
     {
       "file": "tests/runtime/test_show_origin_unit.py",
       "kind": "retired",
       "subject": "tiered template resolution (override, legacy, global, pack tiers) and show-origin over those tiers",
-      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/runtime/test_template_origins.py)",
+      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/specify_cli/runtime/test_template_origins.py)",
       "work_package": "WP02"
     },
     {
       "file": "tests/runtime/test_config_show_origin_integration.py",
       "kind": "retired",
       "subject": "tiered template resolution (override, legacy, global, pack tiers) and show-origin over those tiers",
-      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/runtime/test_template_origins.py)",
+      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/specify_cli/runtime/test_template_origins.py)",
       "work_package": "WP02"
     },
     {
       "file": "tests/runtime/test_e2e_runtime_integration.py",
       "kind": "retired",
       "subject": "tiered template resolution (override, legacy, global, pack tiers) and show-origin over those tiers",
-      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/runtime/test_template_origins.py)",
+      "reason": "templates resolve only from the recorded definition and project-local files (FR-003, C-003); the governance and pack tiers are cut, and config --show-origin reports per template the recorded definition path or the project-local file (tests/specify_cli/runtime/test_template_origins.py)",
       "work_package": "WP02"
     },
     {
