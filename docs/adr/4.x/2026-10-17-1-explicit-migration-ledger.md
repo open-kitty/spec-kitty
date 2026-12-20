@@ -973,15 +973,20 @@ read.
 | `4.0.0rc8_retire_stale_mission_template_forks` | `m_4_0_0rc8_retire_stale_mission_template_forks` | 4.0.0rc8 | imports; reads the retired pack | replaced or removed stale documentation/research template forks | retired (see Consequences) |
 | `4.0.0rc8_repair_historical_sweep_overrides` | `m_4_0_0rc8_repair_historical_sweep_overrides` | 4.0.0rc8 | imports; proves ownership against the retired pack | removed sweep-created overrides equal to the shipped files | retired |
 
-Other modules the census found failing, and what happened to them:
+Other modules the census found failing or reading retired code, and what happened to them.
+Re-run at WP04's parent (`937a51ab^`, WP05): four modules this table first listed as failing to
+import imported there (`_charter_pack_cutover_report`, `_charter_pack_cutover_skills`,
+`cli/commands/migrate/charter_encoding`, `cli/commands/upgrade`); the Failure column now says
+what each actually did.
 
 | Module | Failure | Outcome |
 |---|---|---|
-| `migrations/_charter_pack_cutover_{report,resets,skills,snapshots}`, `_charter_pack_gitignore`, `_retired_activation` | `charter`, `kernel.charter_pack_paths` | removed: they served only retired migrations |
+| `migrations/_charter_pack_cutover_{resets,snapshots}`, `_charter_pack_gitignore`, `_retired_activation` | fails to import: `charter`, `kernel.charter_pack_paths` | removed: they served only retired migrations |
+| `migrations/_charter_pack_cutover_{report,skills}` | imported; `_skills` read the built-in pack's skill catalog (`resolve_builtin_skill_catalog`), and both served only the cutover | removed with the cutover |
 | `migration/legacy_charter_layout` | `kernel.charter_pack_paths` | removed: it served only the cutover and the deleted legacy-charter gate |
-| `migration/rewrite_opposed_by`, `cli/commands/migrate/charter_encoding` | `charter.drg`, `charter.activation._io` | removed with `migrate rewrite-opposed-by` and `migrate charter-encoding` (pinned in `removed_commands.json`) |
+| `migration/rewrite_opposed_by`, `cli/commands/migrate/charter_encoding` | `rewrite_opposed_by` fails to import (`charter.drg`); `charter_encoding` imported (it names `charter.activation._io` only under `TYPE_CHECKING` and inside the command) and failed when run | removed with `migrate rewrite-opposed-by` and `migrate charter-encoding` (pinned in `removed_commands.json`) |
 | `migration/backfill_mission_type` | `charter.activation.mission_type_profile_repository` | repaired: `migrate backfill-mission-type` writes a `mission_type` only when a recorded definition backs it (the Mission's `mission-type/` or `.kittify/mission-types/<id>/`) |
-| `upgrade/assessment`, `cli/commands/upgrade` | `charter.activation.compiler` | repaired: the mission-type activation provisioning step (it wrote `.kittify/charter/activation.yaml` or `config.yaml`) is removed from the finalizer, with its dry-run notice, the `activation_errors` outcome field and the `activation_error` failure reason |
+| `upgrade/assessment`, `cli/commands/upgrade` | `assessment` fails to import (`charter`); `upgrade` imported (it imports `charter.activation.compiler` inside the finalizer) and failed when run | repaired: the mission-type activation provisioning step (it wrote `.kittify/charter/activation.yaml` or `config.yaml`) is removed from the finalizer, with its dry-run notice, the `activation_errors` outcome field and the `activation_error` failure reason |
 | `cli/commands/migrate_cmd` | `kernel.activation_ledger_store`; the removed `legacy_upgrade_scope` | repaired: `migrate ledger` runs without the legacy activation scope |
 
 **Kept migrations whose behaviour changed through an edited helper.** These modules are
