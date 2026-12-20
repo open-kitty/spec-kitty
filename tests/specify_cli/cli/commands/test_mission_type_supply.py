@@ -290,3 +290,69 @@ def test_a_symlink_leaving_a_supplied_directory_is_refused(project: Path, tmp_pa
     assert not placed.is_symlink()
     assert placed.read_bytes() == (PINNED_DEFINITIONS / "software-dev" / "README.md").read_bytes()
 
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need privileges on Windows")
+@pytest.mark.parametrize("linked", [".kittify/mission-types", ".kittify"])
+def test_a_symlinked_destination_is_refused_and_nothing_is_written_outside_the_project(project: Path, tmp_path: Path, linked: str) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = project / linked
+    if link.exists():
+        link.rmdir()  # the fixture's empty .kittify
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+
+    code, output = _add(PINNED_DEFINITIONS / "software-dev")
+
+    assert list(outside.iterdir()) == []  # neither the definition nor a staging directory went outside
+    assert code == 1, output
+    assert _refusal_code(output) == _UNSAFE
+    link.unlink()
+    assert _add(PINNED_DEFINITIONS / "software-dev")[0] == 0  # the control: a real directory receives the supply
+
+
+# -- refusals name the supply, never the staging copy ---------------------------
+
+
+def _refusal_message(output: str) -> str:
+    return str(json.loads(output[output.index("{") :])["error"]["message"])
+
+
+def test_a_supplied_directory_without_a_definition_is_refused_naming_the_directory(project: Path, tmp_path: Path) -> None:
+    empty = tmp_path / "software-dev"
+    empty.mkdir()
+    (empty / "README.md").write_text("no definition here\n", encoding="utf-8")
+
+    code, output = _add(empty)
+
+    assert code == 1
+    assert _refusal_code(output) == "MISSION_DEFINITION_NOT_FOUND"
+    message = _refusal_message(output)
+    assert message.startswith(f"{empty} holds no "), message
+    assert ".mission-type-supply-" not in message
+
+
+def test_a_definition_problem_in_an_archive_names_the_archive_and_its_directory(project: Path, tmp_path: Path) -> None:
+    readme_only = _tar_entry("research/README.md", tarfile.REGTYPE, data=b"no definition here\n")
+    archive = _tar(tmp_path / "mixed.tar.gz", "software-dev", plant=readme_only)
+
+    code, output = _add(archive)
+
+    assert code == 1
+    message = _refusal_message(output)
+    assert message.startswith(f"{archive}: research/ holds no "), message
+    assert ".mission-type-supply-" not in message
+
+
+def test_a_duplicate_archive_member_is_refused_naming_the_member_in_the_archive(project: Path, tmp_path: Path) -> None:
+    twice = _tar_entry("software-dev/README.md", tarfile.REGTYPE, data=b"second copy\n")
+    archive = _tar(tmp_path / "twice.tar.gz", "software-dev", plant=twice)
+
+    code, output = _add(archive)
+
+    assert code == 1
+    assert _refusal_code(output) == "MISSION_DEFINITION_MALFORMED"
+    message = _refusal_message(output)
+    assert message.startswith(f"{archive}: member 'software-dev/README.md' appears twice"), message
+    assert ".mission-type-supply-" not in message
+    assert _supplied_ids(project) == []

@@ -101,6 +101,8 @@ class MissionDefinitionSupplyUnsafeError(MissionDefinitionError):
 
     Absolute and ``..`` member paths, symlinks, hard links, devices and FIFOs in an
     archive, and symlinks in a supplied directory that leave it (or name a directory).
+    Also a project whose ``.kittify`` or ``.kittify/mission-types`` is a symlink, which
+    would place the supply outside the project.
     """
 
     error_code = "MISSION_DEFINITION_SUPPLY_UNSAFE"
@@ -468,7 +470,19 @@ def _staged_definitions(source: Path, staging: Path) -> tuple[MissionDefinition,
     directories = sorted(child for child in staging.iterdir() if child.is_dir())
     if not directories:
         raise MissionDefinitionNotFoundError(f"{source} holds no mission-type directory")
-    return tuple(_load_named(directory, directory.name) for directory in directories)
+    return tuple(_load_staged(source, directory) for directory in directories)
+
+
+def _load_staged(source: Path, directory: Path) -> MissionDefinition:
+    """Load a staged definition; a refusal names the supply, never the staging copy it will delete."""
+    try:
+        return _load_named(directory, directory.name)
+    except MissionDefinitionError as exc:
+        label = str(source) if source.is_dir() else f"{source}: {directory.name}/"
+        message = str(exc)
+        for staged in {str(directory.resolve()), str(directory)}:
+            message = message.replace(staged, label)
+        raise type(exc)(message) from exc
 
 
 def _unsafe(source: Path, member: str, problem: str) -> MissionDefinitionSupplyUnsafeError:
@@ -529,9 +543,16 @@ def _stage_archive(source: Path, staging: Path, members: Callable[[Path], Genera
     except MissionDefinitionError:
         raise  # a refused member; MissionRuntimeError is a RuntimeError, which the clause below would rewrap
     except FileExistsError as exc:
-        raise MissionDefinitionMalformedError(f"{source}: member {exc.filename!r} appears twice or collides with a directory") from exc
+        member = _archive_relative(staging, exc.filename)
+        raise MissionDefinitionMalformedError(f"{source}: member {member!r} appears twice or collides with a directory") from exc
     except (OSError, *_ARCHIVE_ERRORS) as exc:
         raise MissionDefinitionMalformedError(f"{source} cannot be read as an archive: {exc}") from exc
+
+
+def _archive_relative(staging: Path, staged: object) -> str:
+    """The archive-relative name of the staged path ``staged`` (an ``OSError.filename``)."""
+    path = Path(str(staged))
+    return path.relative_to(staging).as_posix() if path.is_relative_to(staging) else path.name
 
 
 def _stage_member(source: Path, staging: Path, name: str, kind: str, opener: Callable[[], IO[bytes]] | None) -> None:
@@ -638,6 +659,7 @@ def supply_definitions(project_root: Path, sources: Sequence[Path]) -> tuple[Mis
     Returns the placed definitions, read from their new home.
     """
     destination = project_root / SUPPLIED_DEFINITIONS_DIR
+    _refuse_symlinked_destination(project_root, destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=_STAGING_PREFIX, dir=destination.parent))
     try:
@@ -648,6 +670,16 @@ def supply_definitions(project_root: Path, sources: Sequence[Path]) -> tuple[Mis
     finally:
         remove_tool_owned_tree(staging, tool_root=destination.parent, reason="Mission Type supply staging")
     return tuple(_load_named(destination / definition.id, definition.id) for definition in staged)
+
+
+def _refuse_symlinked_destination(project_root: Path, destination: Path) -> None:
+    """Refuse when ``.kittify`` or ``.kittify/mission-types`` is a symlink: supply writes only inside the project."""
+    for path in (destination.parent, destination):
+        if path.is_symlink():
+            relative = path.relative_to(project_root).as_posix()
+            raise MissionDefinitionSupplyUnsafeError(
+                f"{relative} is a symlink (to {os.readlink(path)}); a supply is written only inside the project, so replace it with a directory; nothing was placed"
+            )
 
 
 def _refuse_present(staged: Sequence[MissionDefinition], destination: Path) -> None:
