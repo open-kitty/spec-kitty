@@ -135,6 +135,7 @@ its meaning may change in a later release.
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. | Start the service or check the URL, then rerun the command. |
 | `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use a service and a Spec Kitty release whose contract versions match (same major and minor). |
 | `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. | Choose a Mission Type the activation adopts, or adopt it in Charter. |
+| `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |
 | `CHARTER_<PROBLEM>` | Charter refused the request with its own problem code, for example `CHARTER_ACTIVATION_NOT_FOUND`. | Read the message; correct the activation id or the activation in Charter. |
 
 A refusal changes nothing in the project. The command prints the code and message; with `--json`, `next` returns
