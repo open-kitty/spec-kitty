@@ -23,6 +23,7 @@ from pathlib import Path
 from collections.abc import Iterator
 
 from kernel.clock import now_utc
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from specify_cli.dossier.hasher import hash_file_with_validation, hash_wp_static_projection
 from specify_cli.dossier.manifest import ExpectedArtifactManifest, ExpectedArtifactSpec, ManifestRegistry
 from specify_cli.dossier.models import ArtifactRef, MissionDossier
@@ -169,7 +170,11 @@ class Indexer:
         return dossier
 
     def _scan_directory(self, directory: Path) -> Iterator[Path]:
-        """Recursively yield all files in directory (skip hidden/git).
+        """Recursively yield all files in directory (skip hidden/git and the recorded definition).
+
+        The Mission's recorded mission-type definition (``mission-type/``, written by
+        ``agent mission create``) is where the manifest comes from, not an artifact the
+        Mission produced, so it is not inventoried.
 
         Args:
             directory: Root directory to scan
@@ -178,8 +183,11 @@ class Indexer:
             Path objects for each file found (non-hidden, non-.git/.kittify)
         """
         for item in directory.rglob("*"):
+            parts = item.relative_to(directory).parts
             # Skip hidden files/directories (names starting with .)
-            if any(part.startswith(".") for part in item.relative_to(directory).parts):
+            if any(part.startswith(".") for part in parts):
+                continue
+            if parts[0] == FROZEN_DEFINITION_DIRNAME:
                 continue
             if item.is_file():
                 yield item
