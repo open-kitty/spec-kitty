@@ -61,7 +61,7 @@ from specify_cli.lanes._git import lane_has_commit_beyond_base
 from specify_cli.lanes.lane_specs_hygiene import LaneArtifactHome, carried_to_home, present_at, resolve_lane_artifact_home
 from specify_cli.meta_keys import TOPOLOGY_SOURCE_KEY, TopologySource
 from specify_cli.review.dirty_classifier import status_entry_paths
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, frozen_definition
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, frozen_definition, recorded_code_producing
 from specify_cli.status import (
     Lane,
     ReviewResultLookup,
@@ -1197,11 +1197,11 @@ def _is_code_producing(mission_dir: Path) -> bool:
 
     Never the ``software-dev`` family name: a definition that declares the
     work-package steps is code-producing. Callers refuse an unrecorded Mission
-    first (:func:`_unrecorded_definition_refusal`).
+    first (:func:`_unrecorded_definition_refusal`); one that reaches here anyway
+    raises ``MISSION_DEFINITION_NOT_FOUND`` rather than reading as not code-producing.
     """
 
-    definition = frozen_definition(mission_dir)
-    return definition is not None and definition.code_producing()
+    return recorded_code_producing(mission_dir)
 
 
 def _validate_ready_for_review(

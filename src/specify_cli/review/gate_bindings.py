@@ -61,11 +61,15 @@ class GateBindingResolution:
 
 
 def _code_producing(mission_dir: Path) -> bool:
-    """True when the Mission's recorded definition declares the work-package steps (R-10)."""
-    from runtime.next.mission_definition import frozen_definition  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
+    """True when the Mission's recorded definition declares the work-package steps (R-10).
 
-    definition = frozen_definition(mission_dir)
-    return definition is not None and definition.code_producing()
+    A Mission with no recorded definition raises ``MISSION_DEFINITION_NOT_FOUND``
+    (round 5): a missing definition is not the gate failing to run, so it is not
+    degraded to "not gated".
+    """
+    from runtime.next.mission_definition import recorded_code_producing  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
+
+    return recorded_code_producing(mission_dir)
 
 
 def resolve_gate_bindings_for_transition(mission_dir: Path, edge_key: str) -> GateBindingResolution:
@@ -73,6 +77,11 @@ def resolve_gate_bindings_for_transition(mission_dir: Path, edge_key: str) -> Ga
 
     ``ACTIVE`` with the interim binding when the edge is the bound one and the
     Mission is code-producing; otherwise a ``NO_COVERAGE`` outcome naming why.
+
+    Raises:
+        runtime.next.mission_definition.MissionDefinitionError: the bound edge was
+            asked about a Mission whose recorded definition is absent
+            (``MISSION_DEFINITION_NOT_FOUND``) or unreadable.
     """
     if edge_key != PRE_REVIEW_GATE_BINDING.on_transition:
         return GateBindingResolution(GateCoverage.NO_BINDING, edge_key, f"{_NO_COVERAGE}: no gate is bound to edge {edge_key}")

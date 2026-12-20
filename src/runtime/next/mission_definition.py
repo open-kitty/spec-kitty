@@ -474,6 +474,25 @@ def frozen_definition(feature_dir: Path) -> MissionDefinition | None:
     return load_mission_definition(directory)
 
 
+def recorded_code_producing(feature_dir: Path) -> bool:
+    """Whether the Mission in ``feature_dir`` is code-producing, per its recorded definition (FR-014).
+
+    A Mission that recorded no definition has no answer: it is refused, never read
+    as "not code-producing" (Operator ruling, round 5).
+
+    Raises:
+        MissionDefinitionNotFoundError: the Mission recorded no definition.
+        MissionDefinitionError: the recorded definition cannot be read.
+    """
+    definition = frozen_definition(feature_dir)
+    if definition is None:
+        raise MissionDefinitionNotFoundError(
+            f"MISSION_DEFINITION_NOT_FOUND: {feature_dir.name} records no mission-type definition "
+            f"({feature_dir / FROZEN_DEFINITION_DIRNAME} is absent), so whether it produces code is unknown"
+        )
+    return definition.code_producing()
+
+
 def present_patterns(patterns: frozenset[str], directory: Path) -> frozenset[str]:
     """The patterns of ``patterns`` that match at least one file under ``directory``."""
     return frozenset(pattern for pattern in patterns if any(match.is_file() for match in directory.glob(pattern)))
