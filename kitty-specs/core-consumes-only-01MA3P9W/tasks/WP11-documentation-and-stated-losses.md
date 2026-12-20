@@ -135,6 +135,13 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Pointer wording:** Core reaches Charter through the First Contact pointer (names the activation) plus `SPEC_KITTY_CHARTER_URL` / `SPEC_KITTY_CHARTER_TOKEN_FILE` and the `charter` extra; never "the endpoint the pointer names".
 - **A2/B4:** A2's documented consumer journey for connecting Core to Charter is #8334's how-to (`docs/guides/how-to/governance/connect-to-a-charter-service.md`, including the manual Charter install that B4 accepts for 4.0.0), qualified by the A2 session. T042's how-to links to it and does not duplicate it; if #8334 has not merged when WP11 runs, link by issue and flag it. Do not describe an installer or service lifecycle as part of 4.0.0. Present product aggregation as a product-level role of the repository, never as Core restoring removed responsibilities (Architect, provisioning disposition).
 
+## Planning refresh (2026-12-20, RC9 integrity inputs and §4)
+
+Source: Operator/Architect disposition of 20 December 2026 ("Forward Bearings — Operational and architectural dispositions", relayed verbatim by the dispatcher), §5: the five surviving RC9 integrity concern classes are investigation and qualification inputs, not additional Work Packages; consequential surviving defects and scope decisions are escalated; no RC9 patch release, new legacy governance machinery or retrospective compliance mechanism. And §4 (interview-assisted establishment): the retirement of Core's interview and synthesis implementation proceeds; preserve its intellectual capital, intended capabilities, known limitations and useful examples through existing records and source history; no successor work in this Mission.
+
+- **Class 1 recovery guidance.** A short known-issues and recovery section in the user how-to: rc-era tools could overwrite authored governance files; how to recover earlier content from git history and `.kittify/backups/`. Proportionate: no tooling.
+- **Stated losses: interview and synthesis.** One entry saying the incumbent interview/synthesis implementation is retired and where its intellectual capital lives (source history at the base revision, the existing ADRs/records, known limitations), and that the intended successor is an authoring and decision-support capability outside Core (candidate home Open Packs; Charter keeps deterministic establishment). No commitment beyond that.
+
 ## Definition of Done
 
 - [ ] Fragments, guidance and how-to present and consistent with the tree.

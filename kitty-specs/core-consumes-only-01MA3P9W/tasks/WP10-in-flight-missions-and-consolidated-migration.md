@@ -152,6 +152,15 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **A3:** acquire, pin or bundle no service artefact; leave the Events library use alone.
 - **Round 12 (2):** the consolidated migration keeps WP04's behaviour: an edited copy of a retired skill or dropped guide is kept and reported as a warning, exit 0.
 
+## Planning refresh (2026-12-20, RC9 integrity inputs)
+
+Source: Operator/Architect disposition of 20 December 2026 ("Forward Bearings — Operational and architectural dispositions", relayed verbatim by the dispatcher), §5: the five surviving RC9 integrity concern classes are investigation and qualification inputs, not additional Work Packages; consequential surviving defects and scope decisions are escalated; no RC9 patch release, new legacy governance machinery or retrospective compliance mechanism.
+
+- **Class 1, historical overwritten governance material.** The FR-008 notice (human and JSON) gains one fixed caveat line: rc-era tools could overwrite these files; check git history (and `.kittify/backups/`) to recover earlier content. Static text only: no content inspection, comparison or persisted state (round-4 ruling stands). WP11 writes the recovery guidance it points to.
+- **Class 2, historical `.kittify/doctrine` path.** It is not in the notice's incumbent-paths list (data-model.md); only the retired rc6 cutover migration referenced it. Qualify the 3.2.7–rc5 → 4.0.0 upgrade journey with a fixture holding `.kittify/doctrine/**`: if the path exists there and is no longer consumed, add it to the notice list (files byte-identical after); if it cannot occur on a supported upgrade, record that in the ADR amendment. Fix the notice's accuracy either way.
+- **Class 3, orphaned projected skills, profiles and SPDD skills.** Establish ownership per surface (command copies, agent-profile files, pack/SPDD skills under the skills manifest). **The deletion behaviour is HELD pending the Operator's answer (dispatcher, 20 Dec):** the proposal is to remove only copies the projection manifest proves were generated and whose recorded hash is unchanged, and to list every other copy in the notice, untouched. Do not implement deletion beyond FR-011's command copies until the answer is recorded here. A surface with no ownership record is reported, never deleted.
+- **Class 4, configuration fingerprint recheck window (#4893).** Investigate whether the integrity guarantee survives: show that the consolidated migration and upgrade do not write `.kittify/config.yaml` inside the recheck window, or that the window is unreachable after the retirement. If the guarantee belonged to retired machinery, record it as retired with its reason (removed_tests.json / ADR amendment); a surviving defect is escalated.
+
 ## Definition of Done
 
 - [ ] FR-009, FR-010, FR-006 (consolidated) tests pass with controls.

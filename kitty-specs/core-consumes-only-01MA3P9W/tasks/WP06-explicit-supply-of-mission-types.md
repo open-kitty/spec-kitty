@@ -115,6 +115,12 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 - **Clock:** `kernel.clock.now_epoch` is retired on main (#8365); use `now_utc().timestamp()` in new code.
 
+## Planning refresh (2026-12-20, RC9 integrity inputs)
+
+Source: Operator/Architect disposition of 20 December 2026 ("Forward Bearings — Operational and architectural dispositions", relayed verbatim by the dispatcher), §5: the five surviving RC9 integrity concern classes are investigation and qualification inputs, not additional Work Packages; consequential surviving defects and scope decisions are escalated; no RC9 patch release, new legacy governance machinery or retrospective compliance mechanism.
+
+- **Class 5, archive safety and atomic placement (T024).** Besides traversal and absolute members, `read_supply` rejects symlink, hardlink and device/FIFO members in `.tar.gz` and `.zip` supplies (and symlinks in a supplied directory that leave it). Placement is atomic: extract into a temporary directory beside the destination, validate the whole definition there, then rename into place; a failed validation or a refused member leaves no partial tree. Each refusal class has a negative control (a planted member of that kind is refused and nothing is placed). Background: #7299, #7584.
+
 ## Definition of Done
 
 - [ ] FR-004/FR-005 tests and the SC-002 journey pass with their controls.
