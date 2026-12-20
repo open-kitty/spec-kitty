@@ -12035,6 +12035,54 @@
       "subject": "next query mode fails clearly when a runtime mission has no issuable first step",
       "test": "test_query_mode_invalid_first_step_fails_clearly",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_owned_charter_generation.py",
+      "kind": "retired",
+      "subject": "explicit owned `charter generate` writes and stages only in the owned checkout (2 params)",
+      "reason": "FR-001: `charter generate` is removed with its backend, the deleted governance package (removed_commands.json: charter generate, charter.activation.compiler); the test drove that command through specify_cli.cli.commands.charter.app, which now carries only `context` (FR-012). No owned-checkout charter authoring path remains to keep in P.",
+      "test": "test_explicit_generation_stays_in_owned_checkout",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_owned_charter_generation.py",
+      "kind": "retired",
+      "subject": "an invalid owned-checkout claim to `charter generate` writes nothing (parametrized)",
+      "reason": "FR-001: `charter generate` is removed with its backend, the deleted governance package (removed_commands.json: charter generate, charter.activation.compiler); the test drove that command through specify_cli.cli.commands.charter.app, which now carries only `context` (FR-012). No owned-checkout charter authoring path remains to keep in P.",
+      "test": "test_invalid_owned_generation_claim_writes_nothing",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_owned_charter_generation.py",
+      "kind": "retired",
+      "subject": "`charter generate` without an explicit owned checkout stays refused in a linked checkout",
+      "reason": "FR-001: `charter generate` is removed with its backend, the deleted governance package (removed_commands.json: charter generate, charter.activation.compiler); the test drove that command through specify_cli.cli.commands.charter.app, which now carries only `context` (FR-012). No owned-checkout charter authoring path remains to keep in P.",
+      "test": "test_default_linked_generation_remains_refused",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_owned_charter_generation.py",
+      "kind": "retired",
+      "subject": "`charter generate` refuses an unsafe owned destination before any write (parametrized)",
+      "reason": "FR-001: `charter generate` is removed with its backend, the deleted governance package (removed_commands.json: charter generate, charter.activation.compiler); the test drove that command through specify_cli.cli.commands.charter.app, which now carries only `context` (FR-012). No owned-checkout charter authoring path remains to keep in P.",
+      "test": "test_owned_generation_destination_refuses_before_writes",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_owned_charter_generation.py",
+      "kind": "retired",
+      "subject": "`charter generate --mission-handle` requires --owned-checkout",
+      "reason": "FR-001: `charter generate` is removed with its backend, the deleted governance package (removed_commands.json: charter generate, charter.activation.compiler); the test drove that command through specify_cli.cli.commands.charter.app, which now carries only `context` (FR-012). No owned-checkout charter authoring path remains to keep in P.",
+      "test": "test_mission_handle_requires_explicit_owned_checkout",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_owned_charter_generation.py",
+      "kind": "retired",
+      "subject": "`charter generate` refuses a non-regular owned destination before any write (parametrized)",
+      "reason": "FR-001: `charter generate` is removed with its backend, the deleted governance package (removed_commands.json: charter generate, charter.activation.compiler); the test drove that command through specify_cli.cli.commands.charter.app, which now carries only `context` (FR-012). No owned-checkout charter authoring path remains to keep in P.",
+      "test": "test_nonregular_owned_destination_refuses_before_writes",
+      "work_package": "WP05"
     }
   ]
 }
