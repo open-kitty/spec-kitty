@@ -16,6 +16,7 @@ import yaml
 
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
+    MissionDefinitionIdMismatchError,
     MissionDefinitionMalformedError,
     MissionDefinitionNotFoundError,
     MissionDefinitionReferenceError,
@@ -133,8 +134,9 @@ def test_a_supplied_directory_that_defines_another_type_is_refused(checks: Path,
     project = tmp_path / "project"
     shutil.copytree(checks, project / ".kittify" / "mission-types" / "other")
 
-    with pytest.raises(MissionDefinitionMalformedError, match="defines 'checks', not 'other'"):
+    with pytest.raises(MissionDefinitionIdMismatchError, match="defines Mission Type 'checks'") as refused:
         supplied_definition(project, "other")
+    assert refused.value.error_code == "MISSION_DEFINITION_ID_MISMATCH"
 
 
 @pytest.mark.parametrize(
