@@ -3,15 +3,17 @@
 These tests enforce the dependency direction documented in
 docs/architecture/00_landscape/README.md:
 
-    kernel (root) <- charter <- runtime/mission_runtime <- specify_cli
+    kernel (root) <- runtime/mission_runtime <- specify_cli
 
 A violation here means a package imports from a package it should not.
 See ADR 2026-03-27-1 for rationale.
 
-Note (charter-code-topology-01M152G1, S5): the former top-level ``doctrine``
-layer was dropped from the landscape. ``src/doctrine`` relocated to
-``src/charter/offering`` (S2a); the offering/activation split is an
-intra-``charter`` sub-package boundary now, not a separate landscape layer.
+Note (core-consumes-only-01MA3P9W, FR-001): the ``charter`` layer left the
+landscape with the governance package; Core reaches governance only through
+its provider seam (``specify_cli.core.governance_provider``). The charter
+boundary, kernel-to-charter and unified MissionStep invariants went with it
+(their subject is gone); the governance-absent gate of this Mission's WP05
+(T022) guards that the package does not come back.
 
 ---
 
@@ -76,12 +78,11 @@ _SRC = Path(__file__).resolve().parents[2] / "src"
 # Layer names as defined in the `landscape` fixture in conftest.py.
 # Keep this in sync with that fixture; both lists must agree.
 #
-# "doctrine" was dropped (charter-code-topology-01M152G1, S5): src/doctrine
-# relocated to src/charter/offering (S2a), so the collapsed chain is
-# kernel <- charter <- runtime/mission_runtime <- specify_cli (the glossary
-# layer left with src/glossary, Operator round-7 ruling).
+# The chain is kernel <- runtime/mission_runtime <- specify_cli: the glossary
+# layer left with src/glossary (Operator round-7 ruling) and the charter layer
+# with src/charter (core-consumes-only-01MA3P9W, FR-001).
 _DEFINED_LAYERS: frozenset[str] = frozenset(
-    ["kernel", "charter", "runtime", "mission_runtime", "specify_cli"]
+    ["kernel", "runtime", "mission_runtime", "specify_cli"]
 )
 
 # ---------------------------------------------------------------------------
@@ -562,17 +563,6 @@ class TestLayerCoverage:
 class TestKernelIsolation:
     """kernel must not import from any other landscape container."""
 
-    def test_kernel_does_not_import_charter(self, evaluable, landscape):
-        (
-            LayerRule()
-            .based_on(landscape)
-            .layers_that()
-            .are_named("kernel")
-            .should_not()
-            .access_layers_that()
-            .are_named("charter")
-        ).assert_applies(evaluable)
-
     def test_kernel_does_not_import_specify_cli(self, evaluable, landscape):
         (
             LayerRule()
@@ -588,7 +578,7 @@ class TestKernelIsolation:
     def test_kernel_does_not_import_higher_layers(self, evaluable, landscape, layer):
         """Reject kernel imports of higher layers in pytestarch's static graph.
 
-        The two rules above cover only charter and specify_cli. String-loaded
+        The rule above covers only specify_cli. String-loaded
         imports are outside this graph; these checks do not prove their absence.
         """
         (
@@ -602,50 +592,12 @@ class TestKernelIsolation:
         ).assert_applies(evaluable)
 
 
-# --- Invariant 2 (retired): "doctrine depends only on kernel" ---
+# --- Invariants 2 and 3 (retired): doctrine and charter boundaries ---
 #
-# Dropped (charter-code-topology-01M152G1, S5): ``src/doctrine`` relocated
-# to ``src/charter/offering`` (S2a) and is no longer a top-level landscape
-# layer, so a ``LayerRule`` naming a "doctrine" layer would error against the
-# collapsed ``landscape`` fixture (the layer node no longer exists). The
-# invariant this class enforced (no upward imports from the former doctrine
-# package) is now covered intra-package by
-# ``test_charter_offering_does_not_import_activation.py`` plus the ordinary
-# ``TestCharterBoundary`` rule below, which already proves the whole
-# ``charter`` layer (including ``charter.offering``) does not import
-# ``specify_cli``.
-
-
-# --- Invariant 3: charter boundary ---
-
-
-class TestCharterBoundary:
-    """charter (including the former-doctrine ``charter.offering`` sub-package)
-    may import kernel only. No specify_cli imports."""
-
-    def test_charter_does_not_import_specify_cli(self, evaluable, landscape):
-        (
-            LayerRule()
-            .based_on(landscape)
-            .layers_that()
-            .are_named("charter")
-            .should_not()
-            .access_layers_that()
-            .are_named("specify_cli")
-        ).assert_applies(evaluable)
-
-    @pytest.mark.parametrize("layer", ["runtime", "mission_runtime"])
-    def test_charter_does_not_import_its_dependents(self, evaluable, landscape, layer):
-        """Reject charter imports of its dependents in the static graph."""
-        (
-            LayerRule()
-            .based_on(landscape)
-            .layers_that()
-            .are_named("charter")
-            .should_not()
-            .access_layers_that()
-            .are_named(layer)
-        ).assert_applies(evaluable)
+# Both subjects are gone: ``src/doctrine`` moved into ``src/charter/offering``
+# (charter-code-topology-01M152G1) and ``src/charter`` was deleted
+# (core-consumes-only-01MA3P9W, FR-001). Their absence is the subject of that
+# Mission's governance-absent gate (WP05 T022).
 
 
 class TestRuntimeBoundary:
@@ -887,152 +839,11 @@ class TestRefAdvancePlumbingBoundary:
         )
 
 
-# --- Invariant 4: WP01 — unified MissionStep model location ---
-
-
-def _non_canonical_instances(objs: Iterable[object], canonical: type) -> list[str]:
-    """Return a description for every ``obj`` that is not an instance of ``canonical``.
-
-    Pure function of its inputs (FR-011/FR-013) so the plant-and-catch
-    negative test can drive it with a synthetic wrong-wiring object and
-    prove non-vacuity without touching disk or real resolver state. Used in
-    place of literal ``__module__ == "..."`` comparisons: identity/usage
-    is what matters, not which module a class happens to report.
-    """
-    return [
-        f"{obj!r} is {type(obj).__module__}.{type(obj).__qualname__}, "
-        f"not {canonical.__qualname__}"
-        for obj in objs
-        if not isinstance(obj, canonical)
-    ]
-
-
-class TestUnifiedMissionStepBoundary:
-    """WP01 (mission charter-doctrine-mission-type-configuration-01KSWJVX).
-
-    After the unification, the legacy ``charter.offering.mission_step_contracts``
-    subpackage is gone. The unified :class:`MissionStep` model lives at
-    ``charter.offering.missions.models``; the legacy step-contract types relocate
-    to ``charter.offering.missions.step_contracts``. Charter modules import from
-    ``doctrine.*`` directly (allowed: charter sits above doctrine in the
-    dependency stack); the runtime layer reaches doctrine artifacts
-    through the charter facades whenever possible.
-    """
-
-    def test_legacy_subpackage_is_gone(self) -> None:
-        """The legacy ``charter.offering.mission_step_contracts`` import path must
-        not resolve. WP01 retired this subpackage; any code importing it
-        would silently shadow the unified model and reintroduce the
-        fragmentation that this WP eliminated.
-
-        We tolerate a leftover ``__pycache__`` directory (pytest may
-        recreate the parent on import-error paths even after the source
-        files are gone). The invariant the WP enforces is that none of
-        the source ``__init__.py`` / ``models.py`` / ``repository.py``
-        files exist; the package itself becomes unimportable as a
-        consequence.
-
-        Note: ``importlib.util.find_spec`` may return a non-None namespace
-        ModuleSpec even when no source files are present (Python namespace
-        package behaviour). We therefore rely solely on the source-file
-        existence check as the authoritative gate.
-        """
-        legacy = Path(__file__).resolve().parents[2] / "src" / "charter" / "offering" / "mission_step_contracts"
-        forbidden_source_files = ("__init__.py", "models.py", "repository.py")
-        present = [name for name in forbidden_source_files if (legacy / name).exists()]
-        assert not present, (
-            f"Legacy subpackage source files present after WP01: {present}. "
-            "Use charter.offering.missions.models.MissionStep (unified) or "
-            "charter.offering.missions.step_contracts (legacy contract types) instead."
-        )
-
-    def test_unified_model_resolves_at_new_location(self) -> None:
-        """The unified :class:`MissionStep` is BOTH importable via its
-        public surface AND the exact class the doctrine mission-step
-        resolver actually instantiates when parsing on-disk ``step.yaml``
-        definitions (FR-011) — not merely a same-named class that happens
-        to report a pinned literal ``__module__`` string.
-
-        Behavioural, not literal: this stays GREEN across a relocation that
-        keeps the resolver correctly wired, and it REDS if the resolver
-        were ever wired to a decoy/duplicate class (see
-        ``test_plant_and_catch_wrong_mission_step_wiring`` below).
-        """
-        from charter.offering.missions.mission_step_repository import MissionStepRepository
-        from charter.offering.missions.models import MissionStep
-
-        resolved = MissionStepRepository.default().resolve_all_for_mission_type(
-            "software-dev"
-        )
-        assert resolved, (
-            "expected the shipped software-dev built-in mission-steps to "
-            "resolve at least one step"
-        )
-        offenders = _non_canonical_instances(resolved.values(), MissionStep)
-        assert not offenders, (
-            "the mission-step resolver produced steps that are not "
-            f"instances of the canonical MissionStep class: {offenders}"
-        )
-
-    def test_legacy_contract_types_resolve_at_new_location(self) -> None:
-        """The relocated legacy step-contract types are BOTH importable at
-        ``charter.offering.missions.step_contracts`` AND the exact classes the
-        shipped ``*.step-contract.yaml`` loader actually instantiates
-        (FR-011) — not merely same-named classes at a pinned literal
-        module path.
-        """
-        from charter.offering.missions.step_contracts import (
-            DelegatesTo,
-            MissionStepContract,
-            MissionStepContractRepository,
-            MissionStepContractStep,
-        )
-
-        repo = MissionStepContractRepository()
-        contract = repo.get("implement")
-        assert contract is not None, (
-            "expected the shipped 'implement' step contract to load"
-        )
-        assert isinstance(contract, MissionStepContract)
-
-        offenders = _non_canonical_instances(contract.steps, MissionStepContractStep)
-        assert not offenders, (
-            f"loaded contract.steps produced non-canonical instances: {offenders}"
-        )
-
-        delegating_steps = [s for s in contract.steps if s.delegates_to is not None]
-        assert delegating_steps, (
-            "expected at least one shipped 'implement' step (e.g. 'workspace') "
-            "to populate delegates_to — the fixture this test relies on has drifted"
-        )
-        offenders = _non_canonical_instances(
-            (s.delegates_to for s in delegating_steps), DelegatesTo
-        )
-        assert not offenders, (
-            f"loaded delegates_to values are not canonical DelegatesTo "
-            f"instances: {offenders}"
-        )
-
-    def test_plant_and_catch_wrong_mission_step_wiring(self) -> None:
-        """Non-vacuity guard for the two behavioural tests above (FR-013).
-
-        Feeds :func:`_non_canonical_instances` a synthetic decoy object that
-        is NOT an instance of the canonical class (simulating a resolver
-        accidentally wired to a same-named-but-different class) and asserts
-        it is flagged. Without this test, a resolver silently rewired to
-        the wrong class could pass the behavioural tests above vacuously.
-        """
-
-        class _DecoyMissionStep:
-            """Same-named decoy — proves identity/usage checks have teeth."""
-
-        from charter.offering.missions.models import MissionStep
-
-        offenders = _non_canonical_instances([_DecoyMissionStep()], MissionStep)
-        assert offenders, (
-            "expected the decoy instance to be flagged as non-canonical — "
-            "the wrong-wiring self-test has lost its teeth"
-        )
+# --- Invariant 4 (retired): unified MissionStep model location ---
+#
+# Its subject, ``charter.offering.missions``, was deleted with the governance
+# package (core-consumes-only-01MA3P9W, FR-001); a Mission's steps now come
+# from its recorded definition (FR-003).
 
 
 # --- Invariant 5: WP08 — mission_runtime outbound boundary (FR-009, #2327) ---

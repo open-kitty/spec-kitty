@@ -10291,6 +10291,30 @@
       "subject": "SC-011 demonstration over the shipped doctrine corpus (scripts/doctrine/inline_reference_inventory.py)",
       "reason": "FR-002: the inventory measured the built-in doctrine corpus and imported charter.offering.drg.migration.extractor; both are gone from Core, so the script is retired with the class. The field-path exception schema, loader, admissibility and diff-compliance tests in the same file stay.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_layer_rules.py",
+      "test": "TestKernelIsolation::test_kernel_does_not_import_charter, TestCharterBoundary, TestUnifiedMissionStepBoundary",
+      "subject": "the charter landscape layer and charter.offering.missions (MissionStep, step contracts)",
+      "reason": "FR-001: src/charter is deleted, so the charter layer leaves the landscape fixture and _DEFINED_LAYERS; the boundary and MissionStep-location invariants have no subject. The kernel, runtime, mission_runtime and specify_cli rules stay (planted kernel->runtime import is caught).",
+      "kind": "retired",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_pyproject_shape.py",
+      "test": "test_requests_dependency_comment_names_its_real_retained_consumer",
+      "subject": "specify_cli.charter_packs.sources (https/api fetchers) as the consumer of requests",
+      "reason": "FR-001/FR-002: the pack fetchers are deleted, so requests has no direct src importer; the pyproject comment now says so and the dependency removal is escalated to the coordinator.",
+      "kind": "retired",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/cross_cutting/packaging/test_packaging_safety.py",
+      "test": "test_wheel_config_only_includes_built_in_pack_skills, test_wheel_and_sdist_contain_built_in_files_and_no_internal, test_sdist_member_list_has_the_source_packages_and_the_built_in_tree",
+      "subject": "shipping packs/built-in through the pinned-tree build hook",
+      "reason": "FR-001/FR-002: Core ships no pack tree and has no build hook; replaced by test_packaging_config_ships_no_packs_and_registers_no_build_hook (with a planted-entry self-test), test_wheel_and_sdist_ship_no_packs_and_no_governance_package and test_sdist_member_list_has_the_source_packages.",
+      "kind": "retired",
+      "work_package": "WP05"
     }
   ]
 }

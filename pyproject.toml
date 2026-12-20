@@ -58,7 +58,7 @@ dependencies = [
     "click>=8.2.1",  # Used directly in cli/helpers.py, selector_resolution.py, orchestrator_api, widen/review; typer>=0.26 no longer re-exports click
     "rich>=14.3.3",
     "pygments>=2.20.0",  # CVE-2026-4539 fix; transitive dep of rich, pinned explicitly
-    "charset-normalizer>=3.4,<4",  # encoding detection for charter chokepoint (FR-016; was transitive via requests)
+    "charset-normalizer>=3.4,<4",  # encoding detection in kernel.encoding_recovery (FR-016; was transitive via requests)
     "httpx[socks]>=0.28.1",
     "platformdirs>=4.9.2",
     "readchar>=4.2.1",
@@ -81,7 +81,7 @@ dependencies = [
     "spec-kitty-tracker>=0.5.2,<0.6",
     "toml>=0.10.2",  # Config file parsing
     "tomli-w>=1.0.0",  # TOML write serialiser (stdlib tomllib is read-only)
-    "requests>=2.33.0",  # HTTP client for charter pack https/api sources (CVE-2026-25645 fix)
+    "requests>=2.33.0",  # no direct src importer since the charter pack sources were deleted (core-consumes-only-01MA3P9W); removal is pending (CVE-2026-25645 floor)
     "jsonschema>=4.0",  # JSON Schema validation for mission configs
     "python-ulid>=3.0",  # ULID generation for event IDs
     "google-re2>=1.1",  # RE2 engine for linear-time regex (ReDoS prevention)

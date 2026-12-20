@@ -70,10 +70,10 @@ def evaluable():
     """Session-scoped evaluable architecture for all src/ packages.
 
     Uses SRC as both root and module path so that top-level package names
-    are ``src.kernel``, ``src.doctrine``, etc.
+    are ``src.kernel``, ``src.runtime``, etc.
 
     ``exclude_external_libraries`` is **False** so that cross-package
-    imports (e.g. ``from specify_cli import X`` inside charter) are
+    imports (e.g. ``from specify_cli import X`` inside kernel) are
     visible in the dependency graph.  The mypy_cache directory is excluded
     to avoid polluting the graph with cached stubs.
     """
@@ -87,26 +87,21 @@ def evaluable():
 
 @pytest.fixture(scope="session")
 def landscape():
-    """2.x C4 landscape: kernel <- charter <- runtime/mission_runtime <- specify_cli.
+    """C4 landscape: kernel <- runtime/mission_runtime <- specify_cli.
 
     Each layer includes both the ``src.``-prefixed module path (local source)
     and the bare module name (as seen when the package is installed), so that
     imports resolved through either path are correctly attributed.
 
-    Note (charter-code-topology-01M152G1, S5): the former top-level
-    ``doctrine`` layer was dropped. ``src/doctrine`` relocated to
-    ``src/charter/offering`` (S2a), so the offering/activation split is now
-    an intra-``charter`` sub-package boundary, not a separate landscape
-    layer/LayerRule. The single-file ``src/doctrine.py`` CR-06 deprecation
-    shim was deleted past its 3.3.0 removal release (#805); no "doctrine"
-    layer is mapped here.
+    The ``doctrine`` layer moved into ``charter`` (charter-code-topology-01M152G1),
+    the ``glossary`` layer left with ``src/glossary`` (Operator round-7 ruling) and
+    the ``charter`` layer left with ``src/charter`` (core-consumes-only-01MA3P9W,
+    FR-001).
     """
     return (
         LayeredArchitecture()
         .layer("kernel")  # type: ignore[attr-defined]
         .containing_modules(["src.kernel", "kernel"])
-        .layer("charter")
-        .containing_modules(["src.charter", "charter"])
         .layer("runtime")
         .containing_modules(["src.runtime", "runtime"])
         .layer("mission_runtime")
