@@ -218,9 +218,14 @@ def test_an_archive_with_one_invalid_definition_places_none(project: Path, tmp_p
 
 # -- class 5: unsafe archive members and escaping symlinks --------------------
 
+#: Staging sits at ``<project>/.kittify/.mission-type-supply-*/<n>/``: the five ``..`` after
+#: ``software-dev/`` climb to the directory holding the project, ``tmp_path``. An unguarded
+#: extraction would write ``tmp_path / "planted-escape"``, outside staging and the project.
+_ESCAPE = "software-dev/" + "../" * 5 + "planted-escape"
+
 _TAR_PLANTS: dict[str, Plant] = {
     "absolute path": _tar_entry("/tmp/planted-absolute", tarfile.REGTYPE, data=b"x"),
-    "parent traversal": _tar_entry("software-dev/../../planted-escape", tarfile.REGTYPE, data=b"x"),
+    "parent traversal": _tar_entry(_ESCAPE, tarfile.REGTYPE, data=b"x"),
     "symlink": _tar_entry("software-dev/link", tarfile.SYMTYPE, linkname="/etc/passwd"),
     "hard link": _tar_entry("software-dev/hard", tarfile.LNKTYPE, linkname="software-dev/README.md"),
     "character device": _tar_entry("software-dev/dev", tarfile.CHRTYPE),
@@ -233,17 +238,17 @@ _TAR_PLANTS: dict[str, Plant] = {
 def test_an_unsafe_tar_member_is_refused_and_nothing_is_placed(project: Path, tmp_path: Path, plant: str) -> None:
     code, output = _add(_tar(tmp_path / "planted.tar.gz", "software-dev", plant=_TAR_PLANTS[plant]))
 
+    assert not (tmp_path / "planted-escape").exists()  # checked first: nothing was written outside the project
     assert code == 1, output
     assert _refusal_code(output) == _UNSAFE
     assert _supplied_ids(project) == []
     assert _no_staging_left(project)
-    assert not (tmp_path / "planted-escape").exists()
     assert _add(_tar(tmp_path / "clean.tar.gz", "software-dev"))[0] == 0  # the control: the same archive, unplanted
 
 
 _ZIP_PLANTS: dict[str, ZipPlant] = {
     "absolute path": _zip_entry("/tmp/planted-absolute", stat.S_IFREG | 0o644),
-    "parent traversal": _zip_entry("software-dev/../../planted-escape", stat.S_IFREG | 0o644),
+    "parent traversal": _zip_entry(_ESCAPE, stat.S_IFREG | 0o644),
     "windows drive": _zip_entry("C:\\planted", stat.S_IFREG | 0o644),
     "symlink": _zip_entry("software-dev/link", stat.S_IFLNK | 0o777, b"/etc/passwd"),
     "character device": _zip_entry("software-dev/dev", stat.S_IFCHR | 0o644),
@@ -255,11 +260,11 @@ _ZIP_PLANTS: dict[str, ZipPlant] = {
 def test_an_unsafe_zip_member_is_refused_and_nothing_is_placed(project: Path, tmp_path: Path, plant: str) -> None:
     code, output = _add(_zip(tmp_path / "planted.zip", "software-dev", plant=_ZIP_PLANTS[plant]))
 
+    assert not (tmp_path / "planted-escape").exists()  # checked first: nothing was written outside the project
     assert code == 1, output
     assert _refusal_code(output) == _UNSAFE
     assert _supplied_ids(project) == []
     assert _no_staging_left(project)
-    assert not (tmp_path / "planted-escape").exists()
     assert _add(_zip(tmp_path / "clean.zip", "software-dev"))[0] == 0  # the control: the same archive, unplanted
 
 
@@ -284,3 +289,4 @@ def test_a_symlink_leaving_a_supplied_directory_is_refused(project: Path, tmp_pa
     placed = project / _SUPPLIED / "software-dev" / "templates" / "inside.md"
     assert not placed.is_symlink()
     assert placed.read_bytes() == (PINNED_DEFINITIONS / "software-dev" / "README.md").read_bytes()
+
