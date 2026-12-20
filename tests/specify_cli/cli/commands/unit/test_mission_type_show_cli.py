@@ -75,3 +75,59 @@ def test_show_exits_cleanly_for_an_unreadable_definition(project: Path) -> None:
     assert result.exit_code == 1, result.output
     assert isinstance(result.exception, SystemExit), repr(result.exception)
     assert "Error reading Mission Type 'broken'" in result.output
+
+
+def _break(project: Path, type_id: str) -> None:
+    broken = project / ".kittify" / "mission-types" / type_id
+    broken.mkdir(parents=True)
+    (broken / f"{type_id}.mission-type.yaml").write_text("id: [not, a, string\n", encoding="utf-8")
+
+
+def test_list_json_names_each_supplied_type_and_any_that_cannot_be_read(project: Path) -> None:
+    """``list --json`` reports every supplied definition; an unreadable one is named with its error, not dropped."""
+    _break(project, "broken")
+    result = runner.invoke(mission_type_app, ["list", "--json"])
+    assert result.exit_code == 0, result.output
+    rows = {row["id"]: row for row in json.loads(result.output)["mission_types"]}
+    assert set(rows) == {"software-dev", "broken"}
+    assert rows["software-dev"]["error"] is None and rows["software-dev"]["title"]
+    assert rows["broken"]["title"] is None and rows["broken"]["error"]
+
+
+def test_list_says_plainly_when_the_project_supplies_none(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No built-in type is listed in place of a supplied one (FR-003)."""
+    (tmp_path / ".kittify").mkdir()
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(mission_type_app, ["list"])
+    assert result.exit_code == 0, result.output
+    assert "supplies no Mission Type" in result.output
+    assert "software-dev" not in result.output
+
+
+def test_list_marks_an_unreadable_definition_in_the_human_listing(project: Path) -> None:
+    _break(project, "broken")
+    result = runner.invoke(mission_type_app, ["list"], terminal_width=400)
+    assert result.exit_code == 0, result.output
+    assert "software-dev" in result.output
+    assert "broken (unreadable:" in result.output
+
+
+def test_info_refuses_an_unsupplied_type_and_lists_what_is_supplied(project: Path) -> None:
+    result = runner.invoke(mission_type_app, ["info", "research"])
+    assert result.exit_code == 1, result.output
+    assert "Mission Type not supplied" in result.output
+    assert "• software-dev" in result.output
+
+
+def test_info_exits_cleanly_for_an_unreadable_definition(project: Path) -> None:
+    _break(project, "broken")
+    result = runner.invoke(mission_type_app, ["info", "broken"])
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    assert "Error reading Mission Type 'broken'" in result.output
+
+
+def test_info_shows_the_supplied_definition(project: Path) -> None:
+    result = runner.invoke(mission_type_app, ["info", "software-dev"])
+    assert result.exit_code == 0, result.output
+    assert "Mission Type · software-dev" in result.output
