@@ -25,8 +25,8 @@ structural properties against whatever rows are actually there:
    no longer checked: the homes were built-in pack and governance-package
    files, which left Core with Mission core-consumes-only-01MA3P9W.)
 
-A manifest edited to drop a cluster, leave a row unresolved, or point a
-path-bearing token at a file that doesn't exist goes red here &#8212; the
+A manifest edited to drop a cluster or leave a row unresolved goes red
+here &#8212; the
 whole point being that the manifest's claims are checked, not merely
 displayed.
 """
