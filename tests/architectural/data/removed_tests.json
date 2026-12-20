@@ -12937,6 +12937,22 @@
       "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. Replaced by test_unguarded_step_reports_declared_blocking_outputs_not_yet_present (the missing-artifact message form).",
       "test": "test_evaluate_guards_strict_reports_blocking_artifacts_not_yet_present",
       "work_package": "WP07"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_tasks_move_task_pre_review_gate_observability.py",
+      "kind": "retired",
+      "subject": "an unreadable recorded definition degrading the interim gate to a NO_COVERAGE warn",
+      "reason": "Coordinator decision, WP07 review cycle 1 (finding 5): `move-task --force` skips review readiness, so the interim gate itself must refuse a recorded definition it cannot read (malformed, unsupported field) as it refuses a missing one; fail-open stays only for the gate's own failure to run (Operator ruling, round 5). Expectation changed: replaced by test_unreadable_recorded_definition_during_resolution_is_refused (refused with MISSION_DEFINITION_MALFORMED, nothing recorded; control: another resolution fault still warns and proceeds).",
+      "test": "test_unreadable_recorded_definition_during_resolution_warns_and_proceeds",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/review/test_interim_gate_binding.py",
+      "kind": "retired",
+      "subject": "a malformed recorded definition passing the interim gate fail-open, protected only by review readiness",
+      "reason": "Coordinator decision, WP07 review cycle 1 (finding 5): `move-task --force` skips review readiness, so the interim gate itself must refuse a recorded definition it cannot read (malformed, unsupported field) as it refuses a missing one; fail-open stays only for the gate's own failure to run (Operator ruling, round 5). Replaced by test_an_unreadable_recorded_definition_is_refused_even_with_force (malformed and unsupported-field, unforced and forced).",
+      "test": "test_a_malformed_recorded_definition_is_refused_by_review_readiness",
+      "work_package": "WP07"
     }
   ]
 }

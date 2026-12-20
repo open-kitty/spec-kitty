@@ -227,28 +227,32 @@ def _move_with_readiness(repo: Path, ports: TasksPorts) -> None:
         )
 
 
-def test_a_malformed_recorded_definition_is_refused_by_review_readiness(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """The gate stays fail-open for a definition it cannot read (WP03), because review
-    readiness, on the same ``in_progress -> for_review`` move, refuses that Mission:
-    the move is refused naming the unreadable definition and nothing is recorded.
-
-    Control: with readiness stubbed to pass, the same move IS recorded (the gate alone
-    degrades to an unverified warning), so readiness is the protection that refuses it.
-    """
+@pytest.mark.parametrize(
+    ("damage", "code"),
+    [("{broken", "MISSION_DEFINITION_MALFORMED"), (None, "MISSION_DEFINITION_UNSUPPORTED_FIELD")],
+    ids=["malformed", "unsupported-field"],
+)
+def test_an_unreadable_recorded_definition_is_refused_even_with_force(tmp_path: Path, capsys: pytest.CaptureFixture[str], damage: str | None, code: str) -> None:
+    """WP07 review cycle 1 (coordinator decision): a recorded definition that cannot be read
+    is refused by the interim gate itself, with its own code, as a missing one is, so
+    ``--force`` (which skips review readiness) cannot move past it. Readiness refuses the
+    unforced move too. Fail-open stays only for the gate's own failure to run
+    (``test_a_gate_that_cannot_run_lets_the_move_proceed``)."""
     repo, feature_dir, _failing = _mission_with_failing_work(tmp_path, _software_dev)
     definition = feature_dir / "mission-type" / "software-dev.mission-type.yaml"
-    definition.write_text("{broken", encoding="utf-8")
+    text = definition.read_text(encoding="utf-8")
+    definition.write_text(damage if damage is not None else text + "zz_unrecognised: true\n", encoding="utf-8")
 
     ports, router = _fake_ports(feature_dir)
     with pytest.raises(typer.Exit) as exited:
         _move_with_readiness(repo, ports)
-
     assert exited.value.exit_code == 1
     assert router.status_calls == []
-    error = json.loads(capsys.readouterr().out)["error"]
-    assert definition.name in error and "{broken" in error
+    assert definition.name in json.loads(capsys.readouterr().out)["error"]
 
-    control_ports, control_router = _fake_ports(feature_dir)
-    _run_move(repo, ports=control_ports, workspace_resolution=_fixture_workspace(repo))
-    assert len(control_router.status_calls) == 1
-    assert _gate_metadata(control_router.status_calls[0])["outcome"] == "no_coverage"
+    forced_ports, forced_router = _fake_ports(feature_dir)
+    with pytest.raises(typer.Exit) as forced:
+        _run_move(repo, ports=forced_ports, force=True, workspace_resolution=_fixture_workspace(repo))
+    assert forced.value.exit_code == 1
+    assert forced_router.status_calls == []
+    assert code in json.loads(capsys.readouterr().out)["error"]

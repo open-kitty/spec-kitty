@@ -1739,10 +1739,12 @@ def _assert_warned_and_proceeded(result: Any, router: _RecordingCoordRouter) -> 
     assert "unverified" in (metadata.get("reason") or "").lower()
 
 
-def test_unreadable_recorded_definition_during_resolution_warns_and_proceeds(tmp_path: Path) -> None:
-    """A recorded definition that cannot be read while the binding is resolved
-    degrades to a NO_COVERAGE warn instead of a fail-closed refusal (the gate
-    stays fail-open when it cannot run, FR-016)."""
+def test_unreadable_recorded_definition_during_resolution_is_refused(tmp_path: Path) -> None:
+    """A recorded definition that cannot be read while the binding is resolved is refused
+    with its own code and the move is not recorded (WP07 review cycle 1, coordinator
+    decision): it is a definition fault, not the gate failing to run, so it is not
+    degraded to a NO_COVERAGE warn. Control: any other fault of the same resolution
+    call still warns and proceeds (fail-open, round 5)."""
     from runtime.next.mission_definition import MissionDefinitionMalformedError
 
     ports, router = _build_binding_resolution_fixture(tmp_path)
@@ -1755,7 +1757,17 @@ def test_unreadable_recorded_definition_during_resolution_warns_and_proceeds(tmp
             side_effect=MissionDefinitionMalformedError("malformed software-dev.mission-type.yaml"),
         ),
     )
-    _assert_warned_and_proceeded(result, router)
+    assert result.exit_code == 1, result.output
+    assert router.status_calls == []
+    assert "MISSION_DEFINITION_MALFORMED" in result.output
+
+    control_ports, control_router = _build_binding_resolution_fixture(tmp_path / "control")
+    control = _invoke_for_review(
+        tmp_path / "control",
+        control_ports,
+        patch.object(gate_bindings, "_code_producing", side_effect=RuntimeError("gate tooling cannot run")),
+    )
+    _assert_warned_and_proceeded(control, control_router)
 
 
 def test_keyboard_interrupt_during_resolution_is_terminal_cancelled_not_130(tmp_path: Path) -> None:

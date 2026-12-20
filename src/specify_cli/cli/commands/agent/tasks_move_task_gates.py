@@ -55,7 +55,7 @@ if TYPE_CHECKING:
 
 
 from mission_runtime import MissionArtifactKind, placement_seam
-from runtime.next.mission_definition import MissionDefinitionNotFoundError
+from runtime.next.mission_definition import MissionDefinitionError
 from specify_cli.cli.commands.agent.tasks_materialization import (
     _resolve_wp_slug,
 )
@@ -1442,10 +1442,14 @@ def _mt_resolve_transition_gate_verdicts(
         return None, (), [_mt_cancelled_verdict()]
     except pre_review_gate.GateAuthoritiesUnavailable as exc:
         return None, (), [_mt_empty_scope_verdict(f"gate authorities unavailable — unverified: {exc}")]
-    except MissionDefinitionNotFoundError:
-        # Round 5: a Mission with no recorded definition is refused, not treated as
-        # ungated. Fail-open covers only the gate's own failure to run.
-        raise
+    except MissionDefinitionError as exc:
+        # Round 5 and WP07 review cycle 1: a Mission whose recorded definition is absent,
+        # unreadable or carries a field Core does not execute is refused, even with
+        # --force, never treated as ungated. Fail-open covers only the gate's own failure
+        # to run. The refusal leads with the definition's code (NFR-003).
+        if exc.error_code in str(exc):
+            raise
+        raise type(exc)(f"{exc.error_code}: {exc}") from exc
     except Exception as exc:  # noqa: BLE001 — FR-013 fail-open over resolution (never break move-task)
         return None, (), [_mt_empty_scope_verdict(f"pre-review gate resolution failed — unverified: {exc}")]
 
