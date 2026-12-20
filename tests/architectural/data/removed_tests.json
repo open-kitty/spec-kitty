@@ -10787,6 +10787,14 @@
       "subject": "archived contract example validated against a deleted charter/doctrine model",
       "test": "test_contract_example_round_trip[kitty-specs/slice-f-multi-context-extensibility-01KRX5C8/contracts/org-drg-schema.md::block-3]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_ready_for_review_code_producing_gate.py",
+      "kind": "retired",
+      "reason": "Core defines no Mission Type (FR-003): the built-in documentation family is gone and the pinned Open Packs revision carries no documentation definition, so there is no verdict to hold. The software-dev, research and plan rows stay, against the pinned definitions.",
+      "subject": "built-in documentation Mission Type verdict",
+      "test": "test_builtin_verdicts_are_unchanged[documentation-False]",
+      "work_package": "WP05"
     }
   ]
 }
