@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from mission_runtime import MissionArtifactKind, placement_seam
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionNotFoundError
 from specify_cli.cli.commands.agent.tasks_move_task import (
     _MoveTaskState,
     _mt_resolve_active_gate_bindings,
@@ -149,9 +149,9 @@ def test_coord_decoy_cannot_select_the_definition(tmp_path: Path, primary_type: 
     assert result.coverage is coverage, result.reason
 
 
-@pytest.mark.parametrize("primary_state", ["missing-meta", "unrecorded", "corrupt-meta"])
+@pytest.mark.parametrize("primary_state", ["missing-meta", "corrupt-meta"])
 def test_invalid_primary_never_uses_valid_coord_decoy(tmp_path: Path, primary_state: str) -> None:
-    """The decoy records a code-producing definition; the PRIMARY home records none or a non-code one.
+    """The decoy records a code-producing definition; the PRIMARY home records a non-code one.
 
     Only the PRIMARY home's recorded definition is read: its ``meta.json`` (absent or
     unreadable) is not consulted for gating, and the decoy never selects the gate.
@@ -163,8 +163,6 @@ def test_invalid_primary_never_uses_valid_coord_decoy(tmp_path: Path, primary_st
     meta_path = primary / "meta.json"
     if primary_state == "missing-meta":
         meta_path.unlink()
-    elif primary_state == "unrecorded":
-        shutil.rmtree(primary / FROZEN_DEFINITION_DIRNAME)
     else:
         meta_path.write_text("{broken", encoding="utf-8")
 
@@ -172,6 +170,22 @@ def test_invalid_primary_never_uses_valid_coord_decoy(tmp_path: Path, primary_st
 
     assert result.coverage is GateCoverage.NO_BINDING, result.reason
     assert result.active == ()
+
+
+def test_unrecorded_primary_is_refused_never_gated_by_the_coord_decoy(tmp_path: Path) -> None:
+    """The PRIMARY home records no definition; the decoy records a code-producing one.
+
+    The Mission is refused ``MISSION_DEFINITION_NOT_FOUND`` (Operator ruling, round 5):
+    the decoy neither selects the gate nor stands in for the missing definition.
+    """
+    root = tmp_path / "repo"
+    primary, status = _mission(root, coord=True, mission_type="research")
+    write_mission_meta(status)
+    record_mission_type(status)
+    shutil.rmtree(primary / FROZEN_DEFINITION_DIRNAME)
+
+    with pytest.raises(MissionDefinitionNotFoundError):
+        _mt_resolve_active_gate_bindings(_state(root, status))
 
 
 @pytest.mark.parametrize("owned_state", ["active", "missing", "corrupt"])
