@@ -91,7 +91,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
 from runtime.next import runtime_bridge_io as _io_seam
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError, MissionDefinitionNotFoundError
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError
 
 # Public names kept for callers outside this package (CLI modules look them up
 # here); they are the very same objects the owning seams define. Runtime-internal
@@ -821,9 +821,10 @@ def _dn_never_rewind_gate(
     """
     try:
         code_producing = _io_seam.mission_is_code_producing(repo_root, inputs.mission_slug, owned)
-    except MissionDefinitionNotFoundError:
+    except MissionDefinitionError:
         # Not an answer of this gate: the run start that follows refuses the same Mission
-        # with this code as a ``blocked`` decision (FR-003), so nothing proceeds ungated.
+        # with the definition's own code as a ``blocked`` decision (FR-003, NFR-003), so
+        # nothing proceeds ungated and nothing escapes ``decide_next`` as a traceback.
         return None
     if not code_producing:
         return None
@@ -1076,9 +1077,10 @@ def _dn_start_run_and_snapshot(
                 mission=mission_type,
                 mission_state="unknown",
                 timestamp=now,
-                reason=f"Failed to start/load runtime run: {exc}",
+                reason=f"Failed to start/load runtime run: {_with_definition_code(exc)}",
                 progress=progress,
                 origin=origin,
+                error_code=exc.error_code if isinstance(exc, MissionDefinitionError) else None,
             )
         )
 
@@ -1137,6 +1139,34 @@ def _front_phase_applies(ctx: DecideNextContext) -> bool:
     return ctx.result == "success" and _run_is_untouched(ctx.run_dir)
 
 
+def _with_definition_code(exc: Exception) -> str:
+    """``exc``'s text, led by its definition code when it is a definition error that does not
+    already name it, so human output carries the code JSON carries (NFR-003)."""
+    text = str(exc)
+    if isinstance(exc, MissionDefinitionError) and exc.error_code not in text:
+        return f"{exc.error_code}: {text}"
+    return text
+
+
+def _definition_unreadable_decision(ctx: DecideNextContext, exc: MissionDefinitionError) -> Decision:
+    """The ``blocked`` decision of a run whose recorded definition cannot be read (NFR-003)."""
+    return _mapping._materialize_decision(
+        _cores.DecisionEnvelope(
+            kind=DecisionKind.blocked,
+            agent=ctx.agent,
+            mission_slug=ctx.mission_slug,
+            mission=ctx.mission_type,
+            mission_state="blocked",
+            timestamp=ctx.now,
+            reason=f"The Mission's recorded definition cannot be read: {_with_definition_code(exc)}",
+            progress=ctx.progress,
+            origin=ctx.origin,
+            run_id=ctx.run_ref.run_id,
+            error_code=exc.error_code,
+        )
+    )
+
+
 def _dn_finalized_board_override(ctx: DecideNextContext) -> Decision | None:
     """Front phase of ``decide_next_via_runtime`` (#5310) — advance first-contact
     parity with query mode.
@@ -1165,7 +1195,13 @@ def _dn_finalized_board_override(ctx: DecideNextContext) -> Decision | None:
     the board re-dispatches, and the result is not applied to the non-authoritative run
     (#4898-adjacent). Other families keep the first-contact rule (untouched run, ``success``).
     """
-    if not _front_phase_applies(ctx):
+    try:
+        applies = _front_phase_applies(ctx)
+    except MissionDefinitionError as exc:
+        # An existing run whose recorded definition can no longer be read: refused with the
+        # definition's own code (NFR-003), never a traceback out of ``decide_next``.
+        return _definition_unreadable_decision(ctx, exc)
+    if not applies:
         return None
     try:
         board = _mapping._resolve_wp_board_action(mission_slug=ctx.mission_slug, repo_root=ctx.repo_root, owned=ctx.owned, status_read=ctx.status_read)
