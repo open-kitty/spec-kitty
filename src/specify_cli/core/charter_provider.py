@@ -366,16 +366,24 @@ def _write_within(destination: Path, files: dict[str, bytes]) -> None:
 
     The names come from the provider's answer; which names a definition may hold is
     Charter's to decide, but where Core writes is Core's. A name that would land
-    outside ``destination`` refuses the whole definition before any file is written.
+    outside ``destination``, or that two of its files would share (one name the
+    other's directory, or both the same file), refuses the whole definition before
+    any file is written.
     """
     root = destination.resolve()
-    targets: list[tuple[Path, bytes]] = []
+    targets: dict[Path, bytes] = {}
     for relative, data in files.items():
         target = (root / relative).resolve()
         if target == root or not target.is_relative_to(root):
             raise _Unrecordable(f"the definition names the file {relative!r}, which lies outside the directory Core records it in")
-        targets.append((target, data))
-    for target, data in targets:
+        if target in targets:
+            raise _Unrecordable(f"the definition names the file {relative!r} twice")
+        targets[target] = data
+    for target in targets:
+        clash = next((parent for parent in target.parents if parent in targets), None)
+        if clash is not None:
+            raise _Unrecordable(f"the definition names {clash.relative_to(root).as_posix()!r} both as a file and as a directory")
+    for target, data in targets.items():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
 
