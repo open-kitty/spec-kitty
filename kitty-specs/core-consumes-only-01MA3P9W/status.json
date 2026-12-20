@@ -1,7 +1,7 @@
 {
-  "event_count": 93,
-  "last_event_id": "01MAA2HGHEF9MPY8P48DBKNNFS",
-  "materialized_at": "2026-12-20T15:53:48.846442+00:00",
+  "event_count": 94,
+  "last_event_id": "01MAA2JTZE0YQMVMRC33NSCXJP",
+  "materialized_at": "2026-12-20T15:54:32.302628+00:00",
   "mission_number": "",
   "mission_slug": "core-consumes-only-01MA3P9W",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 5
   },
   "work_packages": {
@@ -217,14 +217,14 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "claude::python-pedro",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
       "implementer_of_record": "claude::python-pedro",
-      "lane": "for_review",
-      "last_event_id": "01MAA2HGHEF9MPY8P48DBKNNFS",
-      "last_transition_at": "2026-12-20T15:53:48.846442+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAA2JTZE0YQMVMRC33NSCXJP",
+      "last_transition_at": "2026-12-20T15:54:32.302628+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP06: read_supply (dir/tar.gz/zip) with unsafe-member refusal and atomic staged placement; mission-type add; init --mission-type; journey test. Attributed reds: T022(c) WP08; 2 startup tests WP09; 6 out-of-matrix init rendering tests (attribution to be confirmed in review).",
@@ -241,9 +241,9 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 15605,
-      "shell_pid_created_at": "1797781821.5",
+      "role": "reviewer",
+      "shell_pid": 3360,
+      "shell_pid_created_at": "1797782054.01",
       "subtasks": {
         "T024": "done",
         "T025": "done",
