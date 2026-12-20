@@ -12131,6 +12131,30 @@
       "reason": "FR-001/FR-003: org-pack mission-type rosters left with the charter pack loader; the replacement subject is an unreadable supplied definition (test_unreadable_definition_is_named_in_the_roster, test_show_of_an_unreadable_definition_is_a_named_json_error).",
       "test": "test_malformed_roster_is_a_named_json_error",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_negative_invariant_authoring.py",
+      "kind": "retired",
+      "subject": "TestAcceptPromptDrivesAcceptanceVerdict::test_prompt_source_exists_at_the_canonical_path: the accept mission-step prompt source in packs/built-in drives acceptance-verdict",
+      "reason": "FR-002/FR-003 (retired functionality): Core no longer ships mission-step prompts (packs/built-in is gone); the accept prompt is Open Packs content, so its wording is verified there, not in Core. The acceptance-verdict command Core still ships keeps its own tests in this file.",
+      "test": "test_prompt_source_exists_at_the_canonical_path",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_negative_invariant_authoring.py",
+      "kind": "retired",
+      "subject": "TestAcceptPromptDrivesAcceptanceVerdict::test_prompt_source_contains_executable_acceptance_verdict_invocation: the accept mission-step prompt source in packs/built-in drives acceptance-verdict",
+      "reason": "FR-002/FR-003 (retired functionality): Core no longer ships mission-step prompts (packs/built-in is gone); the accept prompt is Open Packs content, so its wording is verified there, not in Core. The acceptance-verdict command Core still ships keeps its own tests in this file.",
+      "test": "test_prompt_source_contains_executable_acceptance_verdict_invocation",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_negative_invariant_authoring.py",
+      "kind": "retired",
+      "subject": "TestAcceptPromptDrivesAcceptanceVerdict::test_prompt_source_forbids_hand_editing_the_matrix: the accept mission-step prompt source in packs/built-in drives acceptance-verdict",
+      "reason": "FR-002/FR-003 (retired functionality): Core no longer ships mission-step prompts (packs/built-in is gone); the accept prompt is Open Packs content, so its wording is verified there, not in Core. The acceptance-verdict command Core still ships keeps its own tests in this file.",
+      "test": "test_prompt_source_forbids_hand_editing_the_matrix",
+      "work_package": "WP05"
     }
   ]
 }

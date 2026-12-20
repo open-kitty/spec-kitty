@@ -20,6 +20,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 from click.testing import Result
 
 from mission_runtime import (
@@ -35,6 +36,8 @@ from specify_cli.coordination.surface_resolver import (
 )
 from specify_cli.status import MissionStatus
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+from tests._support.mission_definition import PINNED_DEFINITIONS, PINNED_MISSION_TYPES, record_mission_type, write_definition
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -85,6 +88,12 @@ def _seed_mission(
     if coordination_branch is not None:
         meta["coordination_branch"] = coordination_branch
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    # FR-003: a Mission carries the definition recorded in it at create.
+    if mission_type in PINNED_MISSION_TYPES:
+        record_mission_type(feature_dir, mission_type)
+    else:
+        source = repo_root / ".kittify" / "mission-types" / mission_type
+        record_mission_type(feature_dir, mission_type, source=write_definition(source, mission_type, ("plan", "retrospective")))
     (feature_dir / "tasks").mkdir()
     event = {
         "actor": "claude",
@@ -772,25 +781,6 @@ def test_plan_interview_persists_canonical_slug_across_handle_forms(
 
 _CUSTOM_MISSION_KEY = "matrix-custom-run"
 
-_CUSTOM_MISSION_BODY = """\
-mission:
-  key: matrix-custom-run
-  name: Matrix Custom Run
-  version: "1.0.0"
-steps:
-  - id: plan
-    title: Plan
-    agent_profile: planner
-  - id: retrospective
-    title: Retrospective
-    agent_profile: retro
-"""
-
-
-def _seed_custom_mission(repo: Path) -> None:
-    mission_dir = repo / ".kittify" / "missions" / _CUSTOM_MISSION_KEY
-    mission_dir.mkdir(parents=True)
-    (mission_dir / "mission.yaml").write_text(_CUSTOM_MISSION_BODY, encoding="utf-8")
 
 
 @pytest.fixture
@@ -822,39 +812,26 @@ def test_mission_run_identity_identical_across_handle_forms(
     from typer.testing import CliRunner
 
     from specify_cli.cli.commands import mission_type
-    from specify_cli.mission_loader.registry import get_runtime_contract_registry
 
     monkeypatch.delenv("SPEC_KITTY_MISSION_PATHS", raising=False)
     monkeypatch.chdir(repo)
-    _seed_custom_mission(repo)
 
-    registry = get_runtime_contract_registry()
-    registry.clear()
-    try:
-        runner = CliRunner()
-        baseline = runner.invoke(
-            mission_type.app,
-            ["run", _CUSTOM_MISSION_KEY, "--mission", _FULL_SLUG, "--json"],
-            catch_exceptions=False,
-        )
-        assert baseline.exit_code == 0, baseline.output
-        baseline_payload = json.loads(
-            baseline.output[baseline.output.index("{") :]
-        )
+    runner = CliRunner()
+    baseline = runner.invoke(
+        mission_type.app,
+        ["run", _CUSTOM_MISSION_KEY, "--mission", _FULL_SLUG, "--json"],
+        catch_exceptions=False,
+    )
+    assert baseline.exit_code == 0, baseline.output
+    baseline_payload = json.loads(baseline.output[baseline.output.index("{") :])
 
-        # The v1 registry shadow is a process singleton; clear between
-        # sequential runs of the same mission_key (the documented contract).
-        registry.clear()
-
-        result = runner.invoke(
-            mission_type.app,
-            ["run", _CUSTOM_MISSION_KEY, "--mission", handle, "--json"],
-            catch_exceptions=False,
-        )
-        assert result.exit_code == 0, result.output
-        payload = json.loads(result.output[result.output.index("{") :])
-    finally:
-        registry.clear()
+    result = runner.invoke(
+        mission_type.app,
+        ["run", _CUSTOM_MISSION_KEY, "--mission", handle, "--json"],
+        catch_exceptions=False,
+    )
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.output[result.output.index("{") :])
 
     assert payload["mission_slug"] == _FULL_SLUG, (
         f"mission run --mission {handle!r} must report the canonical "
@@ -1177,27 +1154,29 @@ def _invoke_research(
 
 @pytest.mark.parametrize("handle", [_FULL_SLUG, _MID8, "083"])
 def test_research_lands_on_the_canonical_directory_across_handle_forms(
-    repo: Path, handle: str, monkeypatch: pytest.MonkeyPatch
+    repo: Path, handle: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     """``research --mission <handle>`` canonicalizes the DIRECTORY via
     resolve_feature_dir_for_slug and then re-keys mission_slug to it — every
     handle form must converge on one directory, never scaffold a second one
     keyed by the raw operator handle.
 
-    A generic ``.kittify/templates/research.md`` is seeded so the artifact
-    this test uses as a landing-signal actually gets created — mission
-    ownership-boundary-overwrite-hardening-01M35ER3/#4926 stopped ``research``
-    from fabricating a 0-byte ``research.md`` when no template resolves at
-    all, which this fixture's ``software-dev`` mission type otherwise never
-    has (this test is about directory routing, not the fabrication policy, so
-    a real template preserves its original intent). Since #5254 ``research``
-    resolves through the canonical ``resolve_template`` chain, which asks for
-    the shipped template filename (``research-template.md``), so the legacy
-    tier is seeded under that name rather than the destination name.
+    ``research.md`` is the landing signal, so the Mission's recorded definition
+    (the only template tier since FR-003) links a research template.
     """
-    templates_dir = repo / ".kittify" / "templates"
-    templates_dir.mkdir(parents=True, exist_ok=True)
-    (templates_dir / "research-template.md").write_text("# Research\n\nSeeded template content.\n", encoding="utf-8")
+    # FR-003: the only template tier is the Mission's recorded definition, so
+    # mission A is re-recorded from a definition that supplies the template.
+    source = tmp_path / "definition"
+    shutil.copytree(PINNED_DEFINITIONS / "software-dev", source)
+    (source / "templates" / "research-template.md").write_text("# Research\n\nSeeded template content.\n", encoding="utf-8")
+    definition_file = source / "software-dev.mission-type.yaml"
+    data = yaml.safe_load(definition_file.read_text(encoding="utf-8"))
+    (research,) = [a for a in data["expected_output_artifacts"] if a["path_pattern"] == "research.md"]
+    research["template_path"] = "templates/research-template.md"
+    definition_file.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    feature_dir = repo / "kitty-specs" / _FULL_SLUG
+    shutil.rmtree(feature_dir / FROZEN_DEFINITION_DIRNAME)
+    record_mission_type(feature_dir, source=source)
 
     result = _invoke_research(repo, handle, monkeypatch)
     assert result.exit_code == 0, result.output
