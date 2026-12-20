@@ -12651,6 +12651,38 @@
       "reason": "Retired functionality (WP05 T048, ruling: runtime decision-input mechanism retired): DecisionGitLog writes and commits no decision event, so it has no default commit target to resolve; the shared helper's fail-open arm stays verified by TestResolveWriteTargetOrDegrade::test_helper_returns_degrade_ref_when_mission_missing.",
       "test": "TestDecisionLogFailOpen::test_decision_log_returns_degrade_ref_on_missing_meta",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_plugin_bundle.py",
+      "kind": "retired",
+      "subject": "plugin bundle staging composed with the mission-type activation descriptor (charter.activation.compiler)",
+      "reason": "FR-001 (retired functionality): charter activation (prepare_mission_type_activations, mission_type_activations, activation.yaml) was deleted with Core's local governance; bundle staging and its exact effects stay verified by the canonical-tree tests in this file.",
+      "test": "test_selected_bundle_skill_transitions[absent-dist-missing-key]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_plugin_bundle.py",
+      "kind": "retired",
+      "subject": "plugin bundle staging composed with the mission-type activation descriptor (charter.activation.compiler)",
+      "reason": "FR-001 (retired functionality): charter activation was deleted with Core's local governance; bundle staging stays verified by the canonical-tree tests in this file.",
+      "test": "test_selected_bundle_skill_transitions[absent-dist-explicit-empty]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_plugin_bundle.py",
+      "kind": "retired",
+      "subject": "plugin bundle staging composed with the mission-type activation descriptor (charter.activation.compiler)",
+      "reason": "FR-001 (retired functionality): charter activation was deleted with Core's local governance; bundle staging stays verified by the canonical-tree tests in this file.",
+      "test": "test_selected_bundle_skill_transitions[existing-dist-missing-key]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/tool_surface/providers/test_plugin_bundle.py",
+      "kind": "retired",
+      "subject": "plugin bundle staging composed with the mission-type activation descriptor (charter.activation.compiler)",
+      "reason": "FR-001 (retired functionality): charter activation was deleted with Core's local governance; bundle staging stays verified by the canonical-tree tests in this file.",
+      "test": "test_selected_bundle_skill_transitions[existing-dist-explicit-empty]",
+      "work_package": "WP05"
     }
   ]
 }
