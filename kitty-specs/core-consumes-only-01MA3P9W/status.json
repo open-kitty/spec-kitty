@@ -289,7 +289,7 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": "claude::python-pedro",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -301,7 +301,8 @@
       "notes": [
         "WP08: provider seam aligned with #8334 (ported), one consultation per operation, agent profile show via the client, analysis staleness no longer keyed on incumbent charter files, dispatch --dry-run/--brief retired. Owned red: mypy import-not-found for openkitty_charter_client until the closeout rebase (Operator). Attributed: 2 startup tests WP09.",
         "Changes requested: B1 two new tests depend on the Charter client being absent",
-        "Review cycle 1 fixed: client-missing tests no longer depend on the environment; claim-binding tests now exercise the claim; fmt: skip removed; six tests/docs reds from WP01/WP03 fixed or retired. Disclosure: the rework commits (6999bd2e18..b040a6c0b3) were made while WP08 was in planned, because the reclaim refused on a stale analysis report after the coordinator's FR-017 spec amendment; reclaimed after analysis v22."
+        "Review cycle 1 fixed: client-missing tests no longer depend on the environment; claim-binding tests now exercise the claim; fmt: skip removed; six tests/docs reds from WP01/WP03 fixed or retired. Disclosure: the rework commits (6999bd2e18..b040a6c0b3) were made while WP08 was in planned, because the reclaim refused on a stale analysis report after the coordinator's FR-017 spec amendment; reclaimed after analysis v22.",
+        "Changes requested: B2 ADR text edited (do_not_change)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -312,15 +313,15 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 25665,
-      "shell_pid_created_at": "1797805053.86",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T032": "done",
-        "T033": "done",
-        "T043": "done",
-        "T045": "done",
-        "T046": "done",
-        "T047": "done"
+        "T032": "planned",
+        "T033": "planned",
+        "T043": "planned",
+        "T045": "planned",
+        "T046": "planned",
+        "T047": "planned"
       }
     },
     "WP09": {
