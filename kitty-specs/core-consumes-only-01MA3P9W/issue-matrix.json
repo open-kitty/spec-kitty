@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#412": {
+      "evidence_ref": "open-kitty/open-packs#412, related to open-packs#433; cross-repository context for ruling (c), listed in the PR hand-off; no Core work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#427": {
       "evidence_ref": "open-kitty/open-packs#427: research templates not linked in the pack graph; gap routed (Operator round 7); another repository",
       "fr": null,
@@ -47,6 +59,18 @@
       "title": null,
       "verdict": "verified-already-fixed",
       "wp": "WP02"
+    },
+    "#4893": {
+      "evidence_ref": "WP10 Planning refresh class 4: recheck window investigation",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP10"
     },
     "#4931": {
       "evidence_ref": "#4931's template-preservation fix predates this Mission; WP02 repaired its guarding test against the new asset layout and showed it fails when the preservation step is removed (bac87d72, review cycle 3)",
@@ -84,6 +108,18 @@
       "verdict": "not-applicable",
       "wp": "WP04"
     },
+    "#7299": {
+      "evidence_ref": "WP06 Planning refresh class 5: archive member refusal and atomic placement",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP06"
+    },
     "#74": {
       "evidence_ref": "open-kitty/wayfinder PR #74: the research proposal this Mission implements; a PR in another repository, cited as source, owes no work here",
       "fr": null,
@@ -95,6 +131,18 @@
       "title": "Wayfinder PR #74: governance responsibility transfer proposal (source)",
       "verdict": "not-applicable",
       "wp": null
+    },
+    "#7584": {
+      "evidence_ref": "WP06 Planning refresh class 5: archive member refusal and atomic placement",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP06"
     },
     "#810": {
       "evidence_ref": "open-kitty/spec-kitty-charter#810: Charter supply of graph-linked artefacts; gap routed (Operator round 7); another repository",
@@ -179,6 +227,30 @@
       "title": "Retire kernel.clock.now_epoch",
       "verdict": "not-applicable",
       "wp": "WP04"
+    },
+    "#8366": {
+      "evidence_ref": "Merged PR on main (companion retirement), taken at the closeout rebase; reference only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#95": {
+      "evidence_ref": "Wayfinder #95 (open-kitty/wayfinder), cited as the source of the Architect's 19 Dec disposition; context only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
     }
   },
   "schema_version": 1
