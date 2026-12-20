@@ -349,16 +349,37 @@ _EDITS: tuple[tuple[str, str], ...] = (
     ),
 )
 
-_MISSION_STEP_REASON = (
-    "mission-step command surface: its source, the pack's mission-steps, is retired and "
-    "not copied into assets (ADR-0007 I-2); interim loss until WP09 restores Core shells"
+_SHELL_REASON = (
+    "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered "
+    "mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads"
+)
+_NO_CHARTER_SHELL = (
+    "charter has no command shell (WP09 T034, R-6): the charter workflow its pack prompt drove left Core "
+    "with the governance package; `spec-kitty charter context` stays a CLI command"
+)
+#: Command skills whose bytes the shells changed; ``consolidate`` and ``status`` keep their
+#: earlier bytes (frozen wrappers, WP09 c6b42e748d), so they carry no declaration.
+_SHELL_CHANGED_SKILLS: tuple[str, ...] = (
+    "accept",
+    "analyze",
+    "implement",
+    "plan",
+    "research",
+    "review",
+    "specify",
+    "tasks",
+    "tasks-finalize",
+    "tasks-outline",
+    "tasks-packages",
 )
 DIFF_RULES: tuple[DiffRule, ...] = (
-    DiffRule("interim_loss", "home/.claude/commands/*", _MISSION_STEP_REASON),
-    DiffRule("interim_loss", "home/.config/opencode/commands/*", _MISSION_STEP_REASON),
-    DiffRule("interim_loss", "project/.opencode/command/*", _MISSION_STEP_REASON),
-    DiffRule("interim_loss", "project/.claude/commands/*", _MISSION_STEP_REASON),
-    DiffRule("interim_loss", "<command-skill>", _MISSION_STEP_REASON),
+    DiffRule("ended", "*/spec-kitty.charter.*", _NO_CHARTER_SHELL),
+    DiffRule("ended", "*/skills/spec-kitty-charter/*", _NO_CHARTER_SHELL),
+    DiffRule("edited", "home/.claude/commands/*", _SHELL_REASON),
+    DiffRule("edited", "home/.config/opencode/commands/*", _SHELL_REASON),
+    DiffRule("edited", "project/.opencode/command/*", _SHELL_REASON),
+    DiffRule("edited", "project/.claude/commands/*", _SHELL_REASON),
+    *(DiffRule("edited", f"*/skills/spec-kitty-{command}/SKILL.md", _SHELL_REASON) for command in _SHELL_CHANGED_SKILLS),
     DiffRule(
         "ended",
         "*/.kittify/missions/*",

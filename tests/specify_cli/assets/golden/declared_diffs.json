@@ -6,6 +6,28 @@
   "diffs": [
     {
       "kind": "edited",
+      "selector": "*/skills/spec-kitty-accept/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-accept/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-accept/SKILL.md": "8b514cfed3fe7899e30c962fe2303247e42f845e860fc3a136ae17ccc97e838a"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-analyze/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-analyze/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-analyze/SKILL.md": "22f0311c689dd03538250015388d1ae6a2feddf9d5677a6deea4c8d73f9b93f4"
+      }
+    },
+    {
+      "kind": "edited",
       "selector": "*/skills/spec-kitty-implement-review/SKILL.md",
       "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
       "files": [
@@ -23,6 +45,17 @@
         "codex:project/.agents/skills/spec-kitty-implement-review/SKILL.md": "420733d2aeecb10e0f2419c10861aee02361bb41991c6a427811e2d32ec238a5",
         "opencode:home/.agents/skills/spec-kitty-implement-review/SKILL.md": "420733d2aeecb10e0f2419c10861aee02361bb41991c6a427811e2d32ec238a5",
         "opencode:project/.agents/skills/spec-kitty-implement-review/SKILL.md": "420733d2aeecb10e0f2419c10861aee02361bb41991c6a427811e2d32ec238a5"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-implement/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-implement/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-implement/SKILL.md": "3b50bf8fdd3ec9ce325c8d4e6f726abbdd703bac2c47953e68f80133ff4db295"
       }
     },
     {
@@ -81,6 +114,17 @@
     },
     {
       "kind": "edited",
+      "selector": "*/skills/spec-kitty-plan/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-plan/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-plan/SKILL.md": "124119168f9542bc3ae59c3290aba0dde398a6badd039f0e6ce6d0fba423a400"
+      }
+    },
+    {
+      "kind": "edited",
       "selector": "*/skills/spec-kitty-program-orchestrate/SKILL.md",
       "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
       "files": [
@@ -102,6 +146,28 @@
     },
     {
       "kind": "edited",
+      "selector": "*/skills/spec-kitty-research/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-research/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-research/SKILL.md": "2c5a66ab2a4d9172e2558eaa1902ecb95d6cf2bceffea3766682a635b59912b1"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-review/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-review/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-review/SKILL.md": "895d0564dfcacf180a09029ae58e06ff904a0245fb6e1260061556d8b7d19ac1"
+      }
+    },
+    {
+      "kind": "edited",
       "selector": "*/skills/spec-kitty-runtime-review/SKILL.md",
       "reason": "WP03 a97afa025a: retargets text naming a removed command or retired skill",
       "files": [
@@ -119,6 +185,61 @@
         "codex:project/.agents/skills/spec-kitty-runtime-review/SKILL.md": "585e1d5c9b261f3e44f397d3fde750918f1a0e2c360a1f67bbc8cecaf1bed1b7",
         "opencode:home/.agents/skills/spec-kitty-runtime-review/SKILL.md": "585e1d5c9b261f3e44f397d3fde750918f1a0e2c360a1f67bbc8cecaf1bed1b7",
         "opencode:project/.agents/skills/spec-kitty-runtime-review/SKILL.md": "585e1d5c9b261f3e44f397d3fde750918f1a0e2c360a1f67bbc8cecaf1bed1b7"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-specify/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-specify/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-specify/SKILL.md": "f95cb043c03e8a0d1c35164c874665036d0fd0d80f5c941297b6d5dc61090a7c"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-tasks-finalize/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-tasks-finalize/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-tasks-finalize/SKILL.md": "4d4153df047b1c38c592f8d2052cab299b069a32aea1ca7ff76be7fa48b6f7f5"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-tasks-outline/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-tasks-outline/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-tasks-outline/SKILL.md": "d0d2501d4e7086e762a9a51a8fbc2e5273395606929ae314411771744e0afb3c"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-tasks-packages/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-tasks-packages/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-tasks-packages/SKILL.md": "4f6b2be24b7fa70540021422be7642a6a5c710a1bc7ad7d6a9e2f2aa345ea336"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-tasks/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-tasks/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-tasks/SKILL.md": "e59e2ee018f690ebb532af899da99594db0d9499fd361ee7dabbbcc04ba9d859"
       }
     },
     {
@@ -413,6 +534,76 @@
         "codex:project/.agents/skills/spk-start-here/SKILL.md": "adbc2460ab10f2a5361aee06735685c9c06f1dcf15f921956369b274da1530dd",
         "opencode:home/.agents/skills/spk-start-here/SKILL.md": "adbc2460ab10f2a5361aee06735685c9c06f1dcf15f921956369b274da1530dd",
         "opencode:project/.agents/skills/spk-start-here/SKILL.md": "adbc2460ab10f2a5361aee06735685c9c06f1dcf15f921956369b274da1530dd"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "home/.claude/commands/*",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "claude:home/.claude/commands/spec-kitty.accept.md",
+        "claude:home/.claude/commands/spec-kitty.analyze.md",
+        "claude:home/.claude/commands/spec-kitty.consolidate.md",
+        "claude:home/.claude/commands/spec-kitty.implement.md",
+        "claude:home/.claude/commands/spec-kitty.plan.md",
+        "claude:home/.claude/commands/spec-kitty.research.md",
+        "claude:home/.claude/commands/spec-kitty.review.md",
+        "claude:home/.claude/commands/spec-kitty.specify.md",
+        "claude:home/.claude/commands/spec-kitty.status.md",
+        "claude:home/.claude/commands/spec-kitty.tasks-finalize.md",
+        "claude:home/.claude/commands/spec-kitty.tasks-outline.md",
+        "claude:home/.claude/commands/spec-kitty.tasks-packages.md",
+        "claude:home/.claude/commands/spec-kitty.tasks.md"
+      ],
+      "expected_sha256": {
+        "claude:home/.claude/commands/spec-kitty.accept.md": "6c9459b8dc0fd391b9ea440a24608653b0650cf40feb81476f9bc10c2e7af712",
+        "claude:home/.claude/commands/spec-kitty.analyze.md": "54510ac2760f877260c40ee0ec2429e528f05498f501bf3b676bd0c1b30f8c04",
+        "claude:home/.claude/commands/spec-kitty.consolidate.md": "5def2804b169cd901a4b3c0e58501ba912f0ede12238824579ad8f918daee652",
+        "claude:home/.claude/commands/spec-kitty.implement.md": "cf8bdebf9199e6e563e4a91ab1caf8f799408a925799b1d319a73d4821cd5dd0",
+        "claude:home/.claude/commands/spec-kitty.plan.md": "9a2bae998722259a16ea482457205a55308598761feb2556379f622241552550",
+        "claude:home/.claude/commands/spec-kitty.research.md": "aa295a43880e52c852a1ec092c97c8f8da8d17cfc44b5770913769fe3cc7dcc9",
+        "claude:home/.claude/commands/spec-kitty.review.md": "92a593535ebcf031d9f07faab19dee779f5a431c5b6e940c26c9a72886f936cf",
+        "claude:home/.claude/commands/spec-kitty.specify.md": "eb51509d5cf51eca6d79e97b2e44f46f8d2658a830b8ec02c46e7b99031b839e",
+        "claude:home/.claude/commands/spec-kitty.status.md": "0c74cb9507823235fb2aed18314c586db9e2b51c9dec7b5955d5b9d1b9382aed",
+        "claude:home/.claude/commands/spec-kitty.tasks-finalize.md": "6cc44add55be0cf5b2a396ab76bfa853628303825164230281ad78558fdb1244",
+        "claude:home/.claude/commands/spec-kitty.tasks-outline.md": "dca723c2b6881f3a8777afe45b7401645511dbc80511d2fb4af4e170445b95ba",
+        "claude:home/.claude/commands/spec-kitty.tasks-packages.md": "1755f940f7fc2eaa79359b542366f395d2fa20c960e3b4aa0f68701e07d2c238",
+        "claude:home/.claude/commands/spec-kitty.tasks.md": "b7c479b6e67575449ff431ac63cc3413c626a2faf5cde28df98f18138d9e033b"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "home/.config/opencode/commands/*",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "opencode:home/.config/opencode/commands/spec-kitty.accept.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.analyze.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.consolidate.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.implement.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.plan.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.research.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.review.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.specify.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.status.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-finalize.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-outline.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-packages.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks.md"
+      ],
+      "expected_sha256": {
+        "opencode:home/.config/opencode/commands/spec-kitty.accept.md": "6c9459b8dc0fd391b9ea440a24608653b0650cf40feb81476f9bc10c2e7af712",
+        "opencode:home/.config/opencode/commands/spec-kitty.analyze.md": "54510ac2760f877260c40ee0ec2429e528f05498f501bf3b676bd0c1b30f8c04",
+        "opencode:home/.config/opencode/commands/spec-kitty.consolidate.md": "5def2804b169cd901a4b3c0e58501ba912f0ede12238824579ad8f918daee652",
+        "opencode:home/.config/opencode/commands/spec-kitty.implement.md": "28f0ce7f235fb4bbcf7325f976d0270cb293d66cecf52c798699b7fb6755bcfa",
+        "opencode:home/.config/opencode/commands/spec-kitty.plan.md": "9a2bae998722259a16ea482457205a55308598761feb2556379f622241552550",
+        "opencode:home/.config/opencode/commands/spec-kitty.research.md": "aa295a43880e52c852a1ec092c97c8f8da8d17cfc44b5770913769fe3cc7dcc9",
+        "opencode:home/.config/opencode/commands/spec-kitty.review.md": "5dc96765374b1d64c8ac5306d68dda0432816a3c6abd272a84b65e372a1f3c98",
+        "opencode:home/.config/opencode/commands/spec-kitty.specify.md": "eb51509d5cf51eca6d79e97b2e44f46f8d2658a830b8ec02c46e7b99031b839e",
+        "opencode:home/.config/opencode/commands/spec-kitty.status.md": "0c74cb9507823235fb2aed18314c586db9e2b51c9dec7b5955d5b9d1b9382aed",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-finalize.md": "6cc44add55be0cf5b2a396ab76bfa853628303825164230281ad78558fdb1244",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-outline.md": "dca723c2b6881f3a8777afe45b7401645511dbc80511d2fb4af4e170445b95ba",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-packages.md": "1755f940f7fc2eaa79359b542366f395d2fa20c960e3b4aa0f68701e07d2c238",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks.md": "b7c479b6e67575449ff431ac63cc3413c626a2faf5cde28df98f18138d9e033b"
       }
     },
     {
@@ -1237,6 +1428,23 @@
     },
     {
       "kind": "ended",
+      "selector": "*/skills/spec-kitty-charter/*",
+      "reason": "charter has no command shell (WP09 T034, R-6): the charter workflow its pack prompt drove left Core with the governance package; `spec-kitty charter context` stays a CLI command",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-charter/SKILL.md"
+      ]
+    },
+    {
+      "kind": "ended",
+      "selector": "*/spec-kitty.charter.*",
+      "reason": "charter has no command shell (WP09 T034, R-6): the charter workflow its pack prompt drove left Core with the governance package; `spec-kitty charter context` stays a CLI command",
+      "files": [
+        "claude:home/.claude/commands/spec-kitty.charter.md",
+        "opencode:home/.config/opencode/commands/spec-kitty.charter.md"
+      ]
+    },
+    {
+      "kind": "ended",
       "selector": "project/.claude/agents/*",
       "reason": "agent profile projection ends with the profile repository (stated loss, post-spec squad section 2 row 14)",
       "files": [
@@ -1307,69 +1515,6 @@
         "claude:project/.kittify/charter/activation.yaml",
         "codex:project/.kittify/charter/activation.yaml",
         "opencode:project/.kittify/charter/activation.yaml"
-      ]
-    },
-    {
-      "kind": "interim_loss",
-      "selector": "<command-skill>",
-      "reason": "mission-step command surface: its source, the pack's mission-steps, is retired and not copied into assets (ADR-0007 I-2); interim loss until WP09 restores Core shells",
-      "files": [
-        "codex:project/.agents/skills/spec-kitty-accept/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-analyze/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-charter/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-consolidate/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-implement/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-plan/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-research/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-review/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-specify/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-status/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-tasks-finalize/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-tasks-outline/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-tasks-packages/SKILL.md",
-        "codex:project/.agents/skills/spec-kitty-tasks/SKILL.md"
-      ]
-    },
-    {
-      "kind": "interim_loss",
-      "selector": "home/.claude/commands/*",
-      "reason": "mission-step command surface: its source, the pack's mission-steps, is retired and not copied into assets (ADR-0007 I-2); interim loss until WP09 restores Core shells",
-      "files": [
-        "claude:home/.claude/commands/spec-kitty.accept.md",
-        "claude:home/.claude/commands/spec-kitty.analyze.md",
-        "claude:home/.claude/commands/spec-kitty.charter.md",
-        "claude:home/.claude/commands/spec-kitty.consolidate.md",
-        "claude:home/.claude/commands/spec-kitty.implement.md",
-        "claude:home/.claude/commands/spec-kitty.plan.md",
-        "claude:home/.claude/commands/spec-kitty.research.md",
-        "claude:home/.claude/commands/spec-kitty.review.md",
-        "claude:home/.claude/commands/spec-kitty.specify.md",
-        "claude:home/.claude/commands/spec-kitty.status.md",
-        "claude:home/.claude/commands/spec-kitty.tasks-finalize.md",
-        "claude:home/.claude/commands/spec-kitty.tasks-outline.md",
-        "claude:home/.claude/commands/spec-kitty.tasks-packages.md",
-        "claude:home/.claude/commands/spec-kitty.tasks.md"
-      ]
-    },
-    {
-      "kind": "interim_loss",
-      "selector": "home/.config/opencode/commands/*",
-      "reason": "mission-step command surface: its source, the pack's mission-steps, is retired and not copied into assets (ADR-0007 I-2); interim loss until WP09 restores Core shells",
-      "files": [
-        "opencode:home/.config/opencode/commands/spec-kitty.accept.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.analyze.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.charter.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.consolidate.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.implement.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.plan.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.research.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.review.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.specify.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.status.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks-finalize.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks-outline.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks-packages.md",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks.md"
       ]
     },
     {
