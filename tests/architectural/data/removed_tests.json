@@ -12683,6 +12683,13 @@
       "reason": "FR-001 (retired functionality): charter activation was deleted with Core's local governance; bundle staging stays verified by the canonical-tree tests in this file.",
       "test": "test_selected_bundle_skill_transitions[existing-dist-explicit-empty]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter/charter.feature",
+      "kind": "retired",
+      "subject": "`spec-kitty charter` synthesize, status, preflight and lint (all 8 scenarios)",
+      "reason": "FR-001 (retired functionality; ruling: interview/synthesis retired): every scenario drives `charter interview`/`generate`/`synthesize`/`status`/`preflight`/`lint`, removed with Core's local governance and the built-in packs (removed_commands.json). The 10 absorption-ledger rows it carried are subject_retired rows naming this record.",
+      "work_package": "WP05"
     }
   ]
 }

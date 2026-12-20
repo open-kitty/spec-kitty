@@ -693,83 +693,103 @@
     },
     {
       "retired": "tests/integration/test_charter_synthesize_fresh.py::test_synthesize_dry_run_on_fresh_project_does_not_fall_through",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::A dry run of synthesize plans the seed and writes nothing"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: result dry_run, mode fresh_project_seed_dry_run, both files planned, no charter-packs folder written. through the built CLI after a real init; the interview is answered with `charter interview --defaults --profile minimal` instead of a hand-written answers.yaml under .kittify/. The scenario asserts the full `.kittify/...` spelling the envelope reports, which is POSIX on every platform (#6277)."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::A dry run of synthesize plans the seed and writes nothing",
+      "note": "Absorbed by the scenario 'A dry run of synthesize plans the seed and writes nothing' (#6101); its subject, `charter synthesize` (charter.activation.synthesizer), is deleted with Core's local governance (removed_commands.json; ruling: interview/synthesis retired).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_synthesize_fresh.py::test_synthesize_is_idempotent",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Synthesizing again changes nothing"
-      ],
-      "issue": 6101,
-      "note": "Same assertion: a second synthesize leaves .kittify/charter-packs and synthesis-manifest.yaml byte-identical. through the built CLI after a real init; the interview is answered with `charter interview --defaults --profile minimal` instead of a hand-written answers.yaml under .kittify/."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Synthesizing again changes nothing",
+      "note": "Absorbed by the scenario 'Synthesizing again changes nothing' (#6101); its subject, `charter synthesize` (charter.activation.synthesizer), is deleted with Core's local governance (removed_commands.json; ruling: interview/synthesis retired).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_synthesize_fresh.py::test_synthesize_without_charter_md_fails_actionably",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Synthesizing before a charter is generated is refused with the way forward"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: a non-zero exit, and the output names the charter and the remedy (`spec-kitty charter generate`). through the built CLI after a real init; the interview is answered with `charter interview --defaults --profile minimal` instead of a hand-written answers.yaml under .kittify/."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Synthesizing before a charter is generated is refused with the way forward",
+      "note": "Absorbed by the scenario 'Synthesizing before a charter is generated is refused with the way forward' (#6101); its subject, `charter synthesize` (charter.activation.synthesizer), is deleted with Core's local governance (removed_commands.json; ruling: interview/synthesis retired).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_status_freshness.py::test_payload_includes_freshness_with_three_sub_objects",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet"
-      ],
-      "issue": 6101,
-      "note": "Same assertions on a real fresh project (no patched bundle or repository root): the three freshness entries are present with state, last_change and remediation, plus the 'no charter at all' detail."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet",
+      "note": "Absorbed by the scenario 'Charter status reports every layer, with what to run, on a project with no charter yet' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_status_freshness.py::test_freshness_state_missing_when_no_synthesis_artifacts",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Charter status names synthesize when only synthesis is missing"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: synthesized_drg is missing and its remediation is `spec-kitty charter synthesize`, on a charter generated through the CLI."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Charter status names synthesize when only synthesis is missing",
+      "note": "Absorbed by the scenario 'Charter status names synthesize when only synthesis is missing' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep1_FreshnessAndLint::test_step1_charter_status_json_has_freshness_shape",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet"
-      ],
-      "issue": 6101,
-      "note": "Same freshness-shape assertions through the built CLI."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet",
+      "note": "Absorbed by the scenario 'Charter status reports every layer, with what to run, on a project with no charter yet' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep1_FreshnessAndLint::test_step1_charter_lint_runs_on_fresh_checkout",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\""
-      ],
-      "issue": 6101,
-      "note": "Same assertion: `charter lint --json` emits a JSON object on a built-in-only charter, here reached through interview, generate and synthesize instead of hand-written charter files."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"",
+      "note": "Absorbed by the scenario 'Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"' (#6101); its subject, `charter preflight`/`charter lint` over a local charter, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep3_SynthesizePostCondition::test_step3_built_in_only_state_is_recognised_by_freshness",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: synthesized_drg is built_in_only with a null remediation, after a real synthesize instead of a hand-written manifest."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run",
+      "note": "Absorbed by the scenario 'After synthesis a built-in-only charter is reported as such, with nothing left to run' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep5_NoShippedLayerLabel::test_step5_charter_status_json_has_no_shipped_layer_label",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run"
-      ],
-      "issue": 6101,
-      "note": "Stronger: the word 'shipped' appears nowhere in the status output, not only at the layer-label keys."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run",
+      "note": "Absorbed by the scenario 'After synthesis a built-in-only charter is reported as such, with nothing left to run' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep5_NoShippedLayerLabel::test_step5_preflight_json_has_no_shipped_layer_label",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\""
-      ],
-      "issue": 6101,
-      "note": "Stronger: preflight succeeds and the word 'shipped' appears nowhere in its output."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"",
+      "note": "Absorbed by the scenario 'Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"' (#6101); its subject, `charter preflight`/`charter lint` over a local charter, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_specify_plan_commit_boundary.py::test_mission_create_does_not_commit_spec_md",
