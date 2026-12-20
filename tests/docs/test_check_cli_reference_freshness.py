@@ -704,7 +704,12 @@ def test_real_typer_app_visible_count_within_tolerance() -> None:
     2026-10-01): the hosted Team Kitty surfaces now register hidden (ADR
     2026-10-06-1), and the walker counts a path under a hidden group as
     hidden, since ``--help`` never lists it. Both drops are intended.
-    Tolerance: ±10% on the visible count (227..277) to allow natural growth.
+    Re-pinned 2026-12-20 at 219 visible (core-consumes-only-01MA3P9W): the
+    governance command groups left Core with the governance package, each
+    removal pinned in ``tests/architectural/data/removed_commands.json`` and
+    ``removed_commands_post_t001.json``; the exact tree is checked by
+    ``tests/architectural/test_governance_package_absent.py``.
+    Tolerance: ±10% on the visible count (197..241) to allow natural growth.
 
     Block-scoped (``pytest.MonkeyPatch.context()``, not the ``monkeypatch``
     fixture): the sibling
@@ -731,7 +736,7 @@ def test_real_typer_app_visible_count_within_tolerance() -> None:
     entries = walk(app)
     visible = [e for e in entries if not e.hidden]
     deprecated = [e for e in entries if e.deprecated]
-    assert 227 <= len(visible) <= 277, f"visible count {len(visible)} is outside the ±10% tolerance band around the 2026-10-06 re-pinned baseline of 252"
+    assert 197 <= len(visible) <= 241, f"visible count {len(visible)} is outside the ±10% tolerance band around the 2026-12-20 re-pinned baseline of 219"
     assert len(deprecated) >= 1
 
 

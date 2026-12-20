@@ -167,26 +167,24 @@ def test_bridge_obtains_seam_only_through_factory() -> None:
 
 @pytest.mark.parametrize("needle", _BRIDGE_BYPASS_NEEDLES)
 def test_bridge_never_hands_engine_paths_the_plain_seam(needle: str) -> None:
-    """F7: no engine-facing bridge call site receives the plain ``ctx.sync_emitter``."""
+    """F7: no engine-facing bridge call site receives the plain ``ctx.sync_emitter``.
+
+    The flush in ``_dn_decision_materialize`` must pass the wrapped emitter
+    exactly once. The composition call site (``_dn_composition_dispatch``) was
+    removed with composition dispatch (core-consumes-only WP02), so the
+    ``sync_emitter=`` needle is now a whole-bridge tripwire only: any call that
+    hands an engine path ``sync_emitter=ctx.sync_emitter`` still fails.
+    """
     source = _BRIDGE.read_text(encoding="utf-8")
-    function_name = "_dn_decision_materialize" if needle.startswith("flush") else "_dn_composition_dispatch"
-    calls = [node for node in ast.walk(_bridge_function(source, function_name)) if isinstance(node, ast.Call)]
     if needle.startswith("flush"):
+        function_name = "_dn_decision_materialize"
+        calls = [node for node in ast.walk(_bridge_function(source, function_name)) if isinstance(node, ast.Call)]
         targets = [
             ast.unparse(call.args[0]) if call.args else next((ast.unparse(kw.value) for kw in call.keywords if kw.arg == "target"), None)
             for call in calls
             if isinstance(call.func, ast.Attribute) and call.func.attr == "flush"
         ]
-    else:
-        targets = [
-            next((ast.unparse(kw.value) for kw in call.keywords if kw.arg == "sync_emitter"), None)
-            for call in calls
-            if isinstance(call.func, ast.Attribute)
-            and isinstance(call.func.value, ast.Name)
-            and call.func.value.id == "_engine_adapter"
-            and call.func.attr == "advance_run_state_after_composition"
-        ]
-    assert targets == ["ctx.emitter_for_engine"], f"{function_name} must pass the wrapped emitter exactly once; see {_ADR}"
+        assert targets == ["ctx.emitter_for_engine"], f"{function_name} must pass the wrapped emitter exactly once; see {_ADR}"
     hits = _bridge_bypass_hits(source, needle)
     assert hits == [], (
         f"{needle!r} at {_relative(_BRIDGE)}:{hits} reintroduces the decision-log bypass fixed by {_ADR}; engine-facing calls must use ctx.emitter_for_engine"
@@ -292,8 +290,9 @@ def test_bridge_bypass_scan_locates_reintroduced_lines(needle: str) -> None:
         ("buffer.flush(ctx.emitter_for_engine)", "buffer.discard()", "flush"),
         ("buffer.flush(ctx.emitter_for_engine)", "buffer.flush(target=ctx.sync_emitter)", "flush"),
         ("buffer.flush(ctx.emitter_for_engine)", "buffer.flush(ctx.emitter_for_engine); buffer.flush(ctx.emitter_for_engine)", "flush"),
-        ("sync_emitter=ctx.emitter_for_engine", "sync_emitter = ctx.sync_emitter", "composition"),
-        ("_engine_adapter.advance_run_state_after_composition(\n", "replacement_advance(\n", "composition"),
+        # The composition call site left with composition dispatch (WP02); a reintroduced
+        # plain-seam hand-off anywhere in the bridge must still fail the tripwire.
+        ("buffer.flush(ctx.emitter_for_engine)", "buffer.flush(ctx.emitter_for_engine); dispatch(sync_emitter=ctx.sync_emitter)", "composition"),
     ],
 )
 def test_bridge_guards_reject_semantic_mutations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str, after: str, guard: str) -> None:
@@ -318,9 +317,7 @@ def test_bridge_guards_reject_semantic_mutations(tmp_path: Path, monkeypatch: py
 def test_bridge_guards_accept_equivalent_call_formatting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str) -> None:
     """Formatting and positional-to-keyword changes preserve the seam contract."""
     source = _BRIDGE.read_text(encoding="utf-8")
-    rewritten = source.replace("buffer.flush(ctx.emitter_for_engine)", f"buffer.flush({target})").replace(
-        "sync_emitter=ctx.emitter_for_engine", "sync_emitter = ctx.emitter_for_engine"
-    )
+    rewritten = source.replace("buffer.flush(ctx.emitter_for_engine)", f"buffer.flush({target})")
     bridge = tmp_path / "runtime_bridge.py"
     bridge.write_text(rewritten, encoding="utf-8")
     monkeypatch.setattr(sys.modules[__name__], "_BRIDGE", bridge)

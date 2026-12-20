@@ -12012,6 +12012,14 @@
       "subject": "orchestrator-api next passes a decision_required result through its typed native boundary",
       "test": "test_decision_required_keeps_typed_native_boundary",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_docs_cli_reference_parity.py",
+      "kind": "retired",
+      "reason": "agent profile and the spk-charter-profile-load skill left Core with the governance package (removed_commands.json: agent profile, profiles); the guard had no command and no skill doc left to compare",
+      "subject": "skill docs name only registered agent profile subcommands (FR-018)",
+      "test": "test_skill_docs_profile_subcommands_are_registered",
+      "work_package": "WP05"
     }
   ]
 }
