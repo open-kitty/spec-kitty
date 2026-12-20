@@ -12251,6 +12251,54 @@
       "reason": "FR-003 (obsolete verification assumption): the surveyed re-export named the tiered template resolver the cut removed (templates come only from the recorded definition); no test patches mission.resolve_template any more, so the survey entry is dropped and the other re-exports stay pinned.",
       "test": "test_mission_reexports_required_symbol[resolve_template]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/status/test_status_readers_cross_cwd_parity.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.agent_retrospect._canonical_status_events",
+      "reason": "FR-001 (retired functionality): the agent retrospect synthesize reader was removed with its only backend, the deleted pack synthesizer (WP02); the other readers keep their cells.",
+      "test": "test_unreadable_coordination_ref_fails_closed_for_every_reader[agent retrospect]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/status/test_status_readers_cross_cwd_parity.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.agent_retrospect._canonical_status_events",
+      "reason": "FR-001 (retired functionality): the agent retrospect synthesize reader was removed with its only backend, the deleted pack synthesizer (WP02); the other readers keep their cells.",
+      "test": "test_empty_coordination_worktree_reads_the_committed_history[agent retrospect]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/status/test_status_readers_cross_cwd_parity.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.agent_retrospect._canonical_status_events",
+      "reason": "FR-001 (retired functionality): the agent retrospect synthesize reader was removed with its only backend, the deleted pack synthesizer (WP02); the other readers keep their cells.",
+      "test": "test_status_readers_agree_across_cwd_and_coord_state (agent retrospect cell)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/_lifted_specify_cli_docs_readme_governance.py",
+      "kind": "retired",
+      "subject": "src/charter/offering/skills/spec-kitty-runtime-next/SKILL.md",
+      "reason": "FR-018 (retired functionality): the spec-kitty-runtime-next skill was retired in the move to src/specify_cli/assets/skills (WP01 072545f47c, declared in declared_diffs.json); its link and wording checks have no subject.",
+      "test": "test_runtime_next_skill_references_resolve",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/_lifted_specify_cli_docs_readme_governance.py",
+      "kind": "retired",
+      "subject": "src/charter/offering/skills/spec-kitty-runtime-next/SKILL.md",
+      "reason": "FR-018 (retired functionality): the spec-kitty-runtime-next skill was retired in the move to src/specify_cli/assets/skills (WP01 072545f47c, declared in declared_diffs.json); its link and wording checks have no subject.",
+      "test": "test_runtime_next_skill_documents_omitted_result_as_query_mode",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/review/test_antipattern_checklist.py",
+      "kind": "retired",
+      "subject": "packs/built-in/missions/mission-steps/software-dev/review/prompt.md section 4a",
+      "reason": "FR-002 (retired functionality): Core no longer ships the review mission-step prompt (Open Packs content); parity of its copy with Core's checklist render is Open Packs' to keep. The checklist render keeps its own tests in this file.",
+      "test": "test_checklist_parity_with_review_prompt",
+      "work_package": "WP05"
     }
   ]
 }

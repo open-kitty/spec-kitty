@@ -6,7 +6,8 @@ app with a private console mutates that global; a later test that drives the
 CACHED real app (``from specify_cli import app``) never re-registers, so without
 isolation it inherits the previous test's dead buffer and its output is written
 there instead of to ``CliRunner``'s captured stream -- the order-dependent
-``default-preset-missing`` empty-output flake (#6210/#6211/#6212, owner #6224).
+``default-preset-missing`` empty-output flake (that refusal went with the built-in
+pack tree; the witness now uses the invalid ``--ai`` refusal) (#6210/#6211/#6212, owner #6224).
 
 These two tests run in order (same file -> same xdist worker under
 ``--dist loadfile``): the first installs the pollution; the second proves the
@@ -19,7 +20,6 @@ from __future__ import annotations
 
 import contextlib
 import io
-import shutil
 from pathlib import Path
 
 import pytest
@@ -32,7 +32,6 @@ from specify_cli.cli.console import CliConsole, console
 
 pytestmark = [pytest.mark.integration]
 
-_BUILTIN_PACK = Path(__file__).resolve().parents[4] / "packs" / "built-in"
 
 
 def test_a_foreign_registration_pollutes_the_init_console_global() -> None:
@@ -52,22 +51,22 @@ def test_a_foreign_registration_pollutes_the_init_console_global() -> None:
     assert init_module._console is polluter
 
 
-def test_b_cached_app_init_error_is_captured_despite_prior_pollution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The cached real app's DEFAULT_PRESET_MISSING refusal still reaches the
-    captured output after a prior test polluted the init console global."""
-    assert init_module._console is console, "the autouse fixture must restore the canonical seam"
+def test_b_cached_app_init_error_is_captured_despite_prior_pollution(tmp_path: Path) -> None:
+    """The cached real app's init refusal still reaches the captured output after a
+    prior test polluted the init console global.
 
-    packs_root = tmp_path / "packs-root"
-    shutil.copytree(_BUILTIN_PACK, packs_root / "built-in")
-    monkeypatch.setenv("SPEC_KITTY_PACKS_ROOT", str(packs_root))
-    (packs_root / "built-in" / "presets" / "default.yaml").unlink()
+    The refusal used here is the invalid ``--ai`` one, printed through the same
+    ``_console`` seam (the original ``DEFAULT_PRESET_MISSING`` refusal went with the
+    built-in pack tree the cut removed).
+    """
+    assert init_module._console is console, "the autouse fixture must restore the canonical seam"
 
     from specify_cli import app
 
     work = tmp_path / "work"
     work.mkdir()
     with contextlib.chdir(work):
-        result = CliRunner().invoke(app, ["init", "p", "--ai", "claude", "--non-interactive"], catch_exceptions=True)
+        result = CliRunner().invoke(app, ["init", "p", "--ai", "not-an-agent", "--non-interactive"], catch_exceptions=True)
 
     assert result.exit_code == 1, f"exit={result.exit_code}\n{result.output}"
-    assert "Error (DEFAULT_PRESET_MISSING):" in result.output, f"output was {result.output!r}"
+    assert "Invalid AI assistant(s): not-an-agent" in result.output, f"output was {result.output!r}"

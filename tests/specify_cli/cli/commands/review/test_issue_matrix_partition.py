@@ -35,6 +35,7 @@ from specify_cli.cli.commands.review import _evaluate_issue_matrix as evaluate_i
 from specify_cli.core.mission_creation import MissionCreationResult, create_mission_core
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.mission_metadata import load_meta, write_meta
+from tests._support.mission_definition import supply_mission_types
 from tests.policy import test_merge_gates_issue_matrix as merge_gate_fixtures
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -67,6 +68,7 @@ def _init_git_repo(repo: Path, *, branch: str = "main") -> None:
     kittify_dir.mkdir(parents=True, exist_ok=True)
     (repo / "kitty-specs").mkdir(parents=True, exist_ok=True)
     (kittify_dir / "config.yaml").write_text("mission_type_activations:\n  - software-dev\n", encoding="utf-8")
+    supply_mission_types(repo)
     subprocess.run(["git", "init", "-b", branch], cwd=repo, capture_output=True, check=True)
     _git(repo, "config", "user.email", "wp03@spec-kitty.test")
     _git(repo, "config", "user.name", "WP03 Partition Fixture")

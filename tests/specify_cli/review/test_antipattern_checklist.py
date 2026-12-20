@@ -86,20 +86,3 @@ def test_checklist_positive_control_all_labels_present() -> None:
         assert f"**{label}**" in text
 
 
-def test_checklist_parity_with_review_prompt() -> None:
-    """Every numbered item block of the checklist render appears verbatim in
-    ``review/prompt.md`` section 4a, pinning the two copies together so they
-    cannot silently drift apart.
-
-    Green parity ratchet: item 4 is identical in both files before this WP
-    edits either, and T033 edits both in one commit -- this test never goes
-    red by design.
-    """
-    rendered = render_wp_review_antipattern_checklist()
-    prompt_text = _REVIEW_PROMPT.read_text(encoding="utf-8")
-
-    item_blocks = _ITEM_BLOCK_RE.findall(rendered)
-    assert len(item_blocks) == 8, "expected 8 numbered checklist items"
-
-    for block in item_blocks:
-        assert block.strip() in prompt_text, f"checklist item drifted from review/prompt.md: {block[:40]!r}"

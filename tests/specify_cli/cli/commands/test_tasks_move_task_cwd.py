@@ -85,6 +85,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.core.paths import is_worktree_context
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.mission_definition import record_mission_type
 from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -125,6 +126,7 @@ def _build_mission(repo_root: Path) -> Path:
     recorded = {"mission_slug": _MISSION_SLUG, "mission_id": f"{_MID8}000000000000000000", "target_branch": "main"}
     recorded |= {"topology": "single_branch", "commit_to_target": True}
     (feature_dir / "meta.json").write_text(json.dumps(recorded), encoding="utf-8")
+    record_mission_type(feature_dir)
     (feature_dir / "tasks" / "WP01-fixture.md").write_text(
         "---\n"
         "work_package_id: WP01\n"
@@ -393,6 +395,7 @@ def _build_stale_worktree_mission(root: Path) -> tuple[Path, Path]:
         ),
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "research")
     (feature_dir / "tasks" / "WP01-fixture.md").write_text(
         "---\n"
         "work_package_id: WP01\n"

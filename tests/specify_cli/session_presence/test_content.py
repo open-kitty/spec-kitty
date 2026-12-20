@@ -145,6 +145,8 @@ class TestRenderCloseContract:
         assert ("spec-kitty profile-invocation complete --invocation-id <id> --outcome <done|failed|abandoned>") in rendered
 
     def test_says_dispatch_opens_the_op(self, healthy_content: SessionPresenceContent) -> None:
+        # Record-only dispatch (WP03, FR-015): dispatch opens and records the Op and
+        # loads no governance, so the orientation no longer claims it does.
         rendered = healthy_content.render()
-        assert "opens the Op" in rendered
-        assert "records the Op" not in rendered
+        assert "`spec-kitty dispatch` opens and records the Op" in rendered
+        assert "loads governance context" not in rendered
