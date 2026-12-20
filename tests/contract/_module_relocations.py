@@ -12,9 +12,12 @@ the historical -> canonical relocations that the round-trip gate
 model for an archived, historically-named reference:
 
 * ``specify_cli.next._internal_runtime`` -> ``runtime.next._internal_runtime``
-* ``doctrine.drg`` -> ``charter.offering.drg``
-* ``charter.schemas`` -> ``charter.activation.schemas``
-* ``charter.scope`` -> ``charter.activation.scope``
+
+It also names the modules whose models were deleted on purpose
+(:data:`RETIRED_MODEL_MODULES`). An archived example that names a model under
+one of them has nothing left to round-trip against: the gate reports it as
+retired instead of executing it, and a guard test refuses any listed module
+that still imports, so the list can never hide a live model.
 
 Nothing here mutates or reads the archived contracts themselves; it only
 rewrites the module portion of a dotted import path before ``importlib``
@@ -30,16 +33,29 @@ from typing import Final
 
 HISTORICAL_TO_CANONICAL: Final[Mapping[str, str]] = {
     "specify_cli.next._internal_runtime": "runtime.next._internal_runtime",
-    "doctrine.drg": "charter.offering.drg",
-    "charter.schemas": "charter.activation.schemas",
-    "charter.scope": "charter.activation.scope",
-    # #3732 charter-pack cutover: specify_cli.doctrine was split by meaning;
-    # org-charter composition moved to charter.activation (ADR 2026-10-06-2).
-    "specify_cli.doctrine.org_charter": "charter.activation.org_charter",
     # The size-ratchet meta-test was retired (charter Allowlist Policy, 2026-12-13);
     # one archived contract still validates two example blocks against its model.
     "tests.architectural.test_ratchet_baselines": "tests.contract._retired_baselines_model",
 }
+
+# Modules deleted on purpose, matched on whole dotted segments. Core consumes
+# governance and keeps none of its own (Mission core-consumes-only-01MA3P9W,
+# FR-001): the ``charter`` package, the older ``doctrine`` package it absorbed
+# and ``specify_cli.doctrine`` are gone, together with every model archived
+# contracts validated against them (DRG fragments, org-pack config, charter
+# YAML and scope). The archived contracts stay as written (C-006).
+RETIRED_MODEL_MODULES: Final[frozenset[str]] = frozenset(
+    {
+        "charter",
+        "doctrine",
+        "specify_cli.doctrine",
+    }
+)
+
+
+def is_retired_model_module(dotted: str) -> bool:
+    """Return True when ``dotted`` is, or sits under, a retired module."""
+    return any(dotted == root or dotted.startswith(f"{root}.") for root in RETIRED_MODEL_MODULES)
 
 
 def canonical_module_name(historical: str) -> str | None:

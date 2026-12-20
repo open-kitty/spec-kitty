@@ -10699,6 +10699,94 @@
       "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
       "test": "test_external_template_set_with_canonical_suffix_fails_closed_in_material_inputs",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/charter-ux-and-org-pack-vocabulary-01KSAF14/contracts/pack-validator-advisory.md::block-1]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/charter-ux-and-org-pack-vocabulary-01KSAF14/contracts/pack-validator-advisory.md::block-2]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/consolidate-charter-bundle-01KXSYB9/contracts/charter-yaml-schema.md::block-1]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/doctrine-glossary-architecture-consolidation-01KTNWFC/contracts/charter-extends-and-drg-regen.md::block-1]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/org-pack-subdir-and-doctrine-qol-01KVSRJ6/contracts/config-schema-delta.md::block-2]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/org-pack-subdir-and-doctrine-qol-01KVSRJ6/contracts/config-schema-delta.md::block-3]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/slice-f-multi-context-extensibility-01KRX5C8/contracts/charter-scope-resolution.md::block-1]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/slice-f-multi-context-extensibility-01KRX5C8/contracts/charter-scope-resolution.md::block-2]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/slice-f-multi-context-extensibility-01KRX5C8/contracts/contract-round-trip-frontmatter.md::block-2]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/slice-f-multi-context-extensibility-01KRX5C8/contracts/org-drg-schema.md::block-2]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_example_round_trip.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the charter, doctrine and specify_cli.doctrine packages and with them the Pydantic model this archived example validated against. The archived contract stays as written (C-006); the gate now lists the module under RETIRED_MODEL_MODULES, guarded so it can only name modules that no longer import.",
+      "subject": "archived contract example validated against a deleted charter/doctrine model",
+      "test": "test_contract_example_round_trip[kitty-specs/slice-f-multi-context-extensibility-01KRX5C8/contracts/org-drg-schema.md::block-3]",
+      "work_package": "WP05"
     }
   ]
 }
