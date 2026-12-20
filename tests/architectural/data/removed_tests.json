@@ -12459,6 +12459,14 @@
       "reason": "FR-001 (retired functionality): `charter generate` was removed with Core's local governance (the charter group keeps only `context`); the C2 refusal shape stays verified on every remaining --owned-checkout JSON command.",
       "test": "test_owned_refusal_is_c2_on_every_json_command[charter generate]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/core/test_event_log_retention.py",
+      "kind": "retired",
+      "subject": "retention's glossary log stems come from the glossary writer's sanitiser",
+      "reason": "Retired functionality: the glossary package (its writer and sanitiser) was removed from Core (WP03); nothing writes glossary logs, and retention names the stem layout of the logs an upgraded project still carries itself.",
+      "test": "test_glossary_log_stems_come_from_the_glossary_writer",
+      "work_package": "WP05"
     }
   ]
 }
