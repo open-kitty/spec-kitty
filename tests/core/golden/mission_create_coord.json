@@ -1,11 +1,11 @@
 {
-  "base_commit": "0c7d2366085722abb37bda8a019dd9f566cd4a02",
+  "base_commit": "6cdc119be0c75d42b5d5a1693ed64ccb91b3f037",
   "cells": {
     "coord/documentation": {
       "outcome": {
         "error_code": "MISSION_DEFINITION_NOT_FOUND",
         "exc_type": "MissionDefinitionNotFoundError",
-        "message": "No definition of Mission Type 'documentation' is supplied: .kittify/mission-types/documentation/ is absent. Supply the definition explicitly; no Mission Type is defined by default. Nothing was written."
+        "message": "No definition of Mission Type 'documentation' is supplied: .kittify/mission-types/documentation/ is absent. Supply it with `spec-kitty mission-type add <path>` (a mission-type directory or archive); no Mission Type is defined by default. Nothing was written."
       },
       "post": {
         "branches": [
@@ -1178,7 +1178,7 @@
       "outcome": {
         "error_code": "MISSION_DEFINITION_NOT_FOUND",
         "exc_type": "MissionDefinitionNotFoundError",
-        "message": "No definition of Mission Type 'documentation' is supplied: .kittify/mission-types/documentation/ is absent. Supply the definition explicitly; no Mission Type is defined by default. Nothing was written."
+        "message": "No definition of Mission Type 'documentation' is supplied: .kittify/mission-types/documentation/ is absent. Supply it with `spec-kitty mission-type add <path>` (a mission-type directory or archive); no Mission Type is defined by default. Nothing was written."
       },
       "post": {
         "branches": [
