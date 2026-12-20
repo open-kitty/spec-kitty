@@ -289,7 +289,7 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -299,9 +299,11 @@
       "last_transition_at": "2026-12-20T22:04:48.220923+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP08: provider seam aligned with #8334 (ported), one consultation per operation, agent profile show via the client, analysis staleness no longer keyed on incumbent charter files, dispatch --dry-run/--brief retired. Owned red: mypy import-not-found for openkitty_charter_client until the closeout rebase (Operator). Attributed: 2 startup tests WP09."
+        "WP08: provider seam aligned with #8334 (ported), one consultation per operation, agent profile show via the client, analysis staleness no longer keyed on incumbent charter files, dispatch --dry-run/--brief retired. Owned red: mypy import-not-found for openkitty_charter_client until the closeout rebase (Operator). Attributed: 2 startup tests WP09.",
+        "Changes requested: B1 two new tests depend on the Charter client being absent"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP08-governed-seam-and-incumbent-governance-refusal/review-cycle-1.md",
         "reference": "review-cycle://core-consumes-only-01MA3P9W/WP08-governed-seam-and-incumbent-governance-refusal/review-cycle-1.md",
@@ -309,15 +311,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 19886,
-      "shell_pid_created_at": "1797802879.12",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T032": "done",
-        "T033": "done",
-        "T043": "done",
-        "T045": "done",
-        "T046": "done",
-        "T047": "done"
+        "T032": "planned",
+        "T033": "planned",
+        "T043": "planned",
+        "T045": "planned",
+        "T046": "planned",
+        "T047": "planned"
       }
     },
     "WP09": {
