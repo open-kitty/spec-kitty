@@ -192,6 +192,18 @@
       "verdict": "not-applicable",
       "wp": "WP04"
     },
+    "#8366": {
+      "evidence_ref": "Merged PR on main (companion retirement), taken at the closeout rebase; reference only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#95": {
       "evidence_ref": "Wayfinder #95 (open-kitty/wayfinder), cited as the source of the Architect's 19 Dec disposition; context only",
       "fr": null,
