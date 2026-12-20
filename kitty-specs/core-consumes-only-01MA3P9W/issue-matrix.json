@@ -108,6 +108,18 @@
       "verdict": "not-applicable",
       "wp": "WP04"
     },
+    "#7299": {
+      "evidence_ref": "WP06 Planning refresh class 5: archive member refusal and atomic placement",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP06"
+    },
     "#74": {
       "evidence_ref": "open-kitty/wayfinder PR #74: the research proposal this Mission implements; a PR in another repository, cited as source, owes no work here",
       "fr": null,
