@@ -10795,6 +10795,70 @@
       "subject": "built-in documentation Mission Type verdict",
       "test": "test_builtin_verdicts_are_unchanged[documentation-False]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The charter-resolved template_set mapping that mission-type show reported is gone: FR-001 deleted the charter context resolver and FR-003 makes show read the project's supplied definition. The surviving show behaviour is covered in tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py.",
+      "subject": "mission-type show template_set",
+      "test": "test_show_json_template_set_matches_resolved_context",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The charter-resolved template_set mapping that mission-type show reported is gone: FR-001 deleted the charter context resolver and FR-003 makes show read the project's supplied definition. The surviving show behaviour is covered in tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py.",
+      "subject": "mission-type show template_set",
+      "test": "test_show_json_template_set_key_order_is_sequence_index_order",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The charter-resolved template_set mapping that mission-type show reported is gone: FR-001 deleted the charter context resolver and FR-003 makes show read the project's supplied definition. The surviving show behaviour is covered in tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py.",
+      "subject": "mission-type show template_set",
+      "test": "test_show_json_template_set_is_plain_dict_not_mappingproxy",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The charter-resolved template_set mapping that mission-type show reported is gone: FR-001 deleted the charter context resolver and FR-003 makes show read the project's supplied definition. The surviving show behaviour is covered in tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py.",
+      "subject": "mission-type show template_set",
+      "test": "test_show_panel_includes_template_set_line",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The charter-resolved template_set mapping that mission-type show reported is gone: FR-001 deleted the charter context resolver and FR-003 makes show read the project's supplied definition. The surviving show behaviour is covered in tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py.",
+      "subject": "mission-type show template_set (documentation)",
+      "test": "test_show_documentation_json_template_set_matches_resolved_context",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The charter-resolved template_set mapping that mission-type show reported is gone: FR-001 deleted the charter context resolver and FR-003 makes show read the project's supplied definition. The surviving show behaviour is covered in tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py.",
+      "subject": "mission-type show template_set (documentation)",
+      "test": "test_show_documentation_panel_includes_template_set_line",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The org-layer Mission Type, its source_layer and its action sequence came from charter packs, which FR-001 deleted; Core defines and layers no Mission Type (FR-003). The clean-exit guarantee survives as test_show_exits_cleanly_for_an_unreadable_definition in test_mission_type_show_cli.py.",
+      "subject": "org-layer Mission Type source_layer",
+      "test": "test_show_succeeds_and_reports_real_layer_for_activated_org_type",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_template_set_cli.py",
+      "kind": "retired",
+      "reason": "The org-layer Mission Type, its source_layer and its action sequence came from charter packs, which FR-001 deleted; Core defines and layers no Mission Type (FR-003). The clean-exit guarantee survives as test_show_exits_cleanly_for_an_unreadable_definition in test_mission_type_show_cli.py.",
+      "subject": "org-layer Mission Type empty action sequence",
+      "test": "test_show_exits_cleanly_for_activated_org_type_with_empty_action_sequence",
+      "work_package": "WP05"
     }
   ]
 }
