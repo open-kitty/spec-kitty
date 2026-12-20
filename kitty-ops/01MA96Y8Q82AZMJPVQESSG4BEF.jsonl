@@ -1,0 +1,2 @@
+{"event": "started", "invocation_id": "01MA96Y8Q82AZMJPVQESSG4BEF", "profile_id": "python-pedro", "action": "generate", "request_text": "Generate the uv lock for the Charter client rc.6 pin on claude/charter-rc6-pin", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "2499e2325a282356", "governance_context_available": true, "started_at": "2026-12-20T07:51:29.529196+00:00"}
+{"event": "completed", "invocation_id": "01MA96Y8Q82AZMJPVQESSG4BEF", "completed_at": "2026-12-20T07:52:01.167455+00:00", "outcome": "done", "closed_by": "agent"}
