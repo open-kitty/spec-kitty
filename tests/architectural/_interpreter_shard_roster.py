@@ -229,6 +229,7 @@ INTERPRETER_SHARDS: tuple[InterpreterShard, ...] = (
             "tests/specify_cli/ownership",
             "tests/specify_cli/shims",
             "tests/specify_cli/skills",
+            "tests/specify_cli/assets",
             "tests/specify_cli/tasks",
             "tests/specify_cli/tasks_authoring",
             "tests/specify_cli/test_acceptance_next_steps.py",
