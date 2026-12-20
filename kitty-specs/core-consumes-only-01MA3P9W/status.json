@@ -300,7 +300,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "WP08: provider seam aligned with #8334 (ported), one consultation per operation, agent profile show via the client, analysis staleness no longer keyed on incumbent charter files, dispatch --dry-run/--brief retired. Owned red: mypy import-not-found for openkitty_charter_client until the closeout rebase (Operator). Attributed: 2 startup tests WP09.",
-        "Changes requested: B1 two new tests depend on the Charter client being absent"
+        "Changes requested: B1 two new tests depend on the Charter client being absent",
+        "Review cycle 1 fixed: client-missing tests no longer depend on the environment; claim-binding tests now exercise the claim; fmt: skip removed; six tests/docs reds from WP01/WP03 fixed or retired. Disclosure: the rework commits (6999bd2e18..b040a6c0b3) were made while WP08 was in planned, because the reclaim refused on a stale analysis report after the coordinator's FR-017 spec amendment; reclaimed after analysis v22."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
