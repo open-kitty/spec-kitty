@@ -194,6 +194,8 @@ def test_the_tree_rule_names_an_undeclared_loss_and_addition() -> None:
 
 def _removed_command_pattern() -> re.Pattern[str]:
     removed = _paths(_load("removed_commands.json")["commands"]) | _paths(_load("removed_commands_post_t001.json")["commands"])
+    # A command removed by the cut and added back (``agent profile show``, FR-020) is not removed.
+    removed -= _paths(_load("added_commands.json")["commands"])
     alternatives = sorted((r"\s+".join(map(re.escape, path.split())) for path in removed), key=len, reverse=True)
     return re.compile(r"spec-kitty\s+(?:" + "|".join(alternatives) + r")(?![\w-])")
 
@@ -223,11 +225,11 @@ def test_shipped_skills_templates_and_shells_name_no_removed_command() -> None:
 def test_the_removed_command_scan_flags_planted_references_only() -> None:
     planted = {
         "skill.md": "Run `spec-kitty charter synthesize` then spec-kitty glossary list.",
-        "shell.md": "spec-kitty agent profile show x",
-        "kept.md": "spec-kitty charter context --action implement; spec-kitty agent profile-invocation complete; spec-kitty doctor",
+        "shell.md": "spec-kitty agent profile list",
+        "kept.md": "spec-kitty charter context --action implement; spec-kitty agent profile show x; spec-kitty agent profile-invocation complete; spec-kitty doctor",
     }
     assert removed_command_references(planted) == [
-        "shell.md: spec-kitty agent profile show",
+        "shell.md: spec-kitty agent profile list",
         "skill.md: spec-kitty charter synthesize",
         "skill.md: spec-kitty glossary list",
     ]

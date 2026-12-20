@@ -272,6 +272,18 @@
       }
      }
     },
+    "profile": {
+     "help": "The agent profile the project's governance provider puts in force",
+     "hidden": false,
+     "deprecated": false,
+     "commands": {
+      "show": {
+       "help": "Show the agent profile PROFILE_ID in force under the project's Charter activation.\n\nWithout an established provider this says so and exits non-zero\n(CHARTER_PROVIDER_NOT_ESTABLISHED); an unavailable or refusing provider is\nreported with its code. Nothing local is shown in any case.",
+       "hidden": false,
+       "deprecated": false
+      }
+     }
+    },
     "tests": {
      "help": "Test-related commands for AI agents",
      "hidden": false,

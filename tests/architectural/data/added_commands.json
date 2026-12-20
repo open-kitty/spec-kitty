@@ -18,6 +18,16 @@
       "option": "--mission-type",
       "wp": "WP06",
       "reason": "FR-004 explicit supply at init, repeatable (contracts/cli-surface.md, Added)"
+    },
+    {
+      "path": "agent profile",
+      "wp": "WP08",
+      "reason": "FR-020 thin profile read (Operator ruling round 5, retained by ruling (a)): the group of agent profile show; it lists and browses nothing"
+    },
+    {
+      "path": "agent profile show",
+      "wp": "WP08",
+      "reason": "FR-020: the agent profile in force under the project's Charter activation, CHARTER_PROVIDER_NOT_ESTABLISHED, or the provider's named unavailability; nothing local (contracts/cli-surface.md, Added)"
     }
   ]
 }

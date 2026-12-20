@@ -143,6 +143,8 @@ _Commands for AI agents to execute spec-kitty mission actions programmatically_
 │ action              Mission action commands that display prompts and         │
 │                     instructions for agents                                  │
 │ status              Canonical status management commands                     │
+│ profile             The agent profile the project's governance provider puts │
+│                     in force                                                 │
 │ tests               Test-related commands for AI agents                      │
 │ decision            Decision Moment ledger for interview questions.          │
 │ retrospect          Retrospective commands                                   │
@@ -1571,6 +1573,46 @@ _Mission lifecycle commands for AI agents_
 │                                   the repository root checkout, lane         │
 │                                   worktrees and coordination worktrees.      │
 │ --help            -h              Show this message and exit.                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty agent profile
+
+_The agent profile the project's governance provider puts in force_
+
+```
+ Usage: spec-kitty agent profile [OPTIONS] COMMAND [ARGS]...
+
+ The agent profile the project's governance provider puts in force
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --help  -h        Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Commands ───────────────────────────────────────────────────────────────────╮
+│ show  Show the agent profile PROFILE_ID in force under the project's Charter │
+│       activation.                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty agent profile show
+
+```
+ Usage: spec-kitty agent profile show [OPTIONS] {profile_id}
+
+ Show the agent profile PROFILE_ID in force under the project's Charter
+ activation.
+
+ Without an established provider this says so and exits non-zero
+ (CHARTER_PROVIDER_NOT_ESTABLISHED); an unavailable or refusing provider is
+ reported with its code. Nothing local is shown in any case.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    profile_id      <str>  The agent profile id, as the provider names it.  │
+│                             [required]                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json            Output JSON.                                               │
+│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

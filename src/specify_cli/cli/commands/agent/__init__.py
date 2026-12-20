@@ -6,7 +6,7 @@ from typing_extensions import Annotated
 from specify_cli.cli.commands.agent_retrospect import app as retrospect_app
 from specify_cli.cli.commands.decision import decision_app
 
-from . import config, context, mission, release, status, tasks, tests, workflow
+from . import config, context, mission, profile, release, status, tasks, tests, workflow
 from .acceptance_verdict import acceptance_verdict
 from .issue_verdict import issue_verdict_command
 from .tracer_append import tracer_append
@@ -26,6 +26,7 @@ app.add_typer(context.app, name="context")
 app.add_typer(release.app, name="release")
 app.add_typer(workflow.app, name="action", help="Mission action commands that display prompts and instructions for agents")
 app.add_typer(status.app, name="status")
+app.add_typer(profile.app, name="profile")
 app.add_typer(tests.app, name="tests")
 app.add_typer(decision_app, name="decision")
 app.add_typer(retrospect_app, name="retrospect", help="Retrospective commands")
