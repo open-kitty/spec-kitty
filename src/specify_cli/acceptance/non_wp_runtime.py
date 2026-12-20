@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from runtime.next.runtime_bridge import read_runtime_acceptance_facts
-from runtime.next.runtime_bridge_cores import MISSING_ARTIFACT_MESSAGE, evaluate_guards_strict
+from runtime.next.runtime_bridge_cores import MISSING_ARTIFACT_MESSAGE, evaluate_guards
 from runtime.next.runtime_bridge_io import gather_artifact_presence, presence_seam
 from specify_cli.mission_metadata import resolve_mission_identity
 
@@ -90,7 +90,7 @@ def collect_non_wp_runtime_facts(
         snapshot = gather_artifact_presence(status_feature_dir, mission_family=facts.mission_family, step_id=step_id, seam=seam)
         # The blocking artifacts are the ones the recorded definition declares (FR-003).
         required.update(snapshot.blocking_artifact_names or ())
-        for failure in evaluate_guards_strict(snapshot):
+        for failure in evaluate_guards(snapshot):
             if failure.startswith(missing_prefix):
                 missing.add(failure[len(missing_prefix) :])
             else:

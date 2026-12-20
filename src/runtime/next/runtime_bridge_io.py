@@ -863,12 +863,14 @@ class ArtifactPresenceSnapshot:
     expected-artifacts manifest is reachable for ``mission_family`` at any
     tier, or a real (possibly empty) ``frozenset`` naming the blocking
     artifacts for ``step_id`` when a manifest was resolved. Consumed by
-    ``runtime_bridge_cores.evaluate_guards_strict`` for its dispatch-miss
-    branch. This WP populates the field via a **minimal test-only stub**
-    that only distinguishes "no manifest" from "manifest present" — WP02
-    replaces the stub with real org-tier-aware resolution; the default of
+    ``runtime_bridge_cores.evaluate_guards`` for a step with no guard of its
+    own (its declared blocking outputs; ``None`` declares none). The default of
     ``None`` keeps every existing construction call site (including test
     fixtures) compiling unchanged.
+
+    ``wp_driven`` is true for an ``implement``/``review`` snapshot whose threaded
+    run declares the work-package steps (#6330); it selects the work-package
+    guard for those two steps (FR-014).
     """
 
     present_artifacts: frozenset[str]
@@ -1002,17 +1004,15 @@ def guard_failure_artifact_paths(
     """Map each *genuinely missing-artifact* guard failure to the real path
     a presence check would read, keyed by the real artifact tag (#3883, #4390).
 
-    ``guard_failures`` mixes two shapes depending on the mission family:
+    ``guard_failures`` mixes two shapes:
 
-    * An **unregistered custom family**'s fail-closed dispatch branch
-      (:func:`runtime_bridge_cores.evaluate_guards_strict`'s ``sorted(missing)``)
-      returns bare artifact filenames directly -- #3883's own reported
-      scenario.
-    * Every **registered family**'s guard table (software-dev / research /
-      documentation / plan, ``runtime_bridge_cores._GUARD_TABLES``) returns
-      human-readable MESSAGES. A genuine artifact-presence failure there is
-      always produced by the shared ``_check_artifact_present`` helper as
-      ``"Required artifact missing: {name}"``
+    * A bare artifact filename -- #3883's own reported scenario; the guards
+      no longer produce this shape (a step with no guard of its own reports
+      its declared blocking outputs as messages, below), but a caller may
+      still pass one.
+    * A human-readable MESSAGE from a step guard
+      (``runtime_bridge_cores.evaluate_guards``). A genuine artifact-presence
+      failure there is always ``"Required artifact missing: {name}"``
       (:data:`runtime_bridge_cores.MISSING_ARTIFACT_MESSAGE`); every other
       failure (WP-status, source-count, dependency-field, occurrence-gate,
       ...) is free-form prose that names no real artifact at all.

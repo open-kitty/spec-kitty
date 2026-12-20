@@ -19,21 +19,21 @@ Three independent concerns, all in-memory / no I/O (NFR-003, SC-004):
    directly against ``runtime_bridge_cores`` (no filesystem).
 
 3. **``evaluate_guards`` fixtures** — one ``ArtifactPresenceSnapshot`` per
-   mission family x guard branch (SC-007: content AND order asserted),
-   including the two SC-007 highest-risk fixtures the WP prompt names
-   explicitly: **both fail-closed defaults** (research's and documentation's
-   unknown-action branches) and the **4-way ``tasks`` ``legacy_step_id``
+   guarded step x guard branch (SC-007: content AND order asserted),
+   including the **4-way ``tasks`` ``legacy_step_id``
    union** (``tasks_outline`` / ``tasks_packages`` / ``tasks_finalize`` /
    ``None``, all composed-vocabulary, contrasted against the CLI-native
    vocabulary for the same three substeps — the two vocabularies produce
    DIFFERENT messages for the same substep; see
-   ``test_cli_native_and_composed_tasks_vocabularies_diverge``).
+   ``test_cli_native_and_composed_tasks_vocabularies_diverge``). Guards are
+   keyed on the step id (FR-014); the former per-family fail-closed defaults
+   are retired (WP07 of ``core-consumes-only-01MA3P9W``): a step with no guard
+   of its own checks the blocking outputs its definition declares (section 9).
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -417,6 +417,8 @@ def _snapshot(
     step_id: str,
     legacy_step_id: str | None = None,
     wp_advance_ready: bool | None = None,
+    wp_driven: bool = False,
+    blocking_artifact_names: frozenset[str] | None = None,
 ) -> ArtifactPresenceSnapshot:
     base_status_facts: dict[str, Any] = {
         "tasks_dir_is_dir": False,
@@ -440,6 +442,8 @@ def _snapshot(
         step_id=step_id,
         legacy_step_id=legacy_step_id,
         wp_advance_ready=wp_advance_ready,
+        wp_driven=wp_driven,
+        blocking_artifact_names=blocking_artifact_names,
     )
 
 
@@ -516,12 +520,19 @@ def test_cli_native_tasks_finalize_occurrence_gate_always_appended() -> None:
 
 
 def test_implement_and_review_use_wp_advance_ready() -> None:
-    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_advance_ready=True)) == []
-    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_advance_ready=False)) == [
+    """The work-package guard, where the run declares the work-package steps (``wp_driven``)."""
+    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_driven=True, wp_advance_ready=True)) == []
+    assert cores.evaluate_guards(_snapshot(step_id="implement", wp_driven=True, wp_advance_ready=False)) == [
         "Not all work packages have required status (for_review, approved, or done)"
     ]
-    assert cores.evaluate_guards(_snapshot(step_id="review", wp_advance_ready=True)) == []
-    assert cores.evaluate_guards(_snapshot(step_id="review", wp_advance_ready=False)) == ["Not all work packages are approved or done"]
+    assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=True, wp_advance_ready=True)) == []
+    assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=True, wp_advance_ready=False)) == ["Not all work packages are approved or done"]
+
+
+def test_review_without_work_package_steps_checks_only_its_declared_outputs() -> None:
+    """A ``review`` of a definition without the work-package steps (the plan type's)
+    is not the work-package guard: it checks the outputs declared for it, none here."""
+    assert cores.evaluate_guards(_snapshot(step_id="review", wp_driven=False, wp_advance_ready=False)) == []
 
 
 def test_unmatched_step_id_returns_empty() -> None:
@@ -723,7 +734,7 @@ def test_cli_native_and_composed_tasks_vocabularies_converge_for_tasks_packages(
 
 
 # ---------------------------------------------------------------------------
-# 6. evaluate_guards — research mission family (incl. its fail-closed default)
+# 6. evaluate_guards — research steps
 # ---------------------------------------------------------------------------
 
 
@@ -756,21 +767,8 @@ def test_research_output_both_conditions_independently_appended() -> None:
     ]
 
 
-def test_research_unknown_action_fail_closed_default() -> None:
-    """SC-007 highest-risk fixture #1 -- the research fail-closed default
-    (v1 P1 silent-pass fix): ANY unrecognized action must produce a
-    non-empty failures list, never an empty (silent-pass) one."""
-    snapshot = _snapshot(
-        present_artifacts=frozenset({"spec.md", "plan.md", "tasks.md", "source-register.csv", "findings.md", "report.md"}),
-        status_facts={"source_documented_count": 5, "publication_approved": True},
-        mission_family="research",
-        step_id="not-a-real-research-action",
-    )
-    assert cores.evaluate_guards(snapshot) == ["No guard registered for research action: not-a-real-research-action"]
-
-
 # ---------------------------------------------------------------------------
-# 7. evaluate_guards — documentation mission family (its fail-closed default)
+# 7. evaluate_guards — documentation steps
 # ---------------------------------------------------------------------------
 
 
@@ -793,41 +791,21 @@ def test_documentation_accept_is_terminal_noop() -> None:
     assert cores.evaluate_guards(_snapshot(mission_family="documentation", step_id="accept")) == []
 
 
-def test_documentation_unknown_action_fail_closed_default() -> None:
-    """SC-007 highest-risk fixture #2 -- the documentation fail-closed
-    default."""
-    snapshot = _snapshot(mission_family="documentation", step_id="not-a-real-doc-action")
-    assert cores.evaluate_guards(snapshot) == ["No guard registered for documentation action: not-a-real-doc-action"]
-
-
 # ---------------------------------------------------------------------------
-# 8. evaluate_guards -- "plan" mission family (issue #3386 RED pin, T001/FR-002)
+# 8. evaluate_guards -- the plan type's steps (issue #3386, T001/FR-002)
 #
-# Today, "plan" is not special-cased in ``evaluate_guards``'s dispatch, so it
-# falls through to ``_evaluate_software_dev_guards`` -- misfiring for
-# ``review`` (the WP-iteration message instead of the terminal `[]`) and for
-# ``research`` (an unconditional `[]`, ignoring `research.md`'s real
-# presence). T003/T004 register a dedicated "plan" guard table
-# (``_evaluate_plan_guards``) that fixes both.
+# ``review`` without the work-package steps is not the WP-iteration guard, and
+# ``research`` checks ``research.md``.
 # ---------------------------------------------------------------------------
 
 
 def test_plan_review_guard_target_shape() -> None:
-    """RED at base: 'plan'/'review' falls through to the software-dev
-    WP-iteration guard (`wp_advance_ready` unset -> the WP-iteration failure
-    message), not the terminal no-op `[]` a dedicated 'plan' guard table
-    gives it (issue #3386's own title)."""
+    """``review`` of a definition without the work-package steps is not the WP-iteration guard (#3386)."""
     assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="review")) == []
 
 
 def test_plan_research_guard_absent_and_present() -> None:
-    """RED at base for the absent-artifact case only (TASKS-VERIFY-001):
-    'plan'/'research' currently returns `[]` unconditionally (falls through
-    to software-dev's bare catch-all `return []`, since "research" is not one
-    of software-dev's own step ids) regardless of research.md's real
-    presence. The present-artifact assertion below already passes at base
-    for that same wrong (unconditional) reason -- it is a companion
-    target-shape assertion, not itself RED evidence."""
+    """The ``research`` step checks ``research.md`` (TASKS-VERIFY-001)."""
     assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="research")) == ["Required artifact missing: research.md"]
     assert (
         cores.evaluate_guards(
@@ -842,138 +820,40 @@ def test_plan_research_guard_absent_and_present() -> None:
 
 
 def test_plan_guard_specify_and_plan_branches_direct_dispatch() -> None:
-    """Direct-dispatch coverage for ``_evaluate_plan_guards`` itself (not the
-    full ``evaluate_guards`` dispatch) -- RED today via ``AttributeError``
-    since ``_evaluate_plan_guards`` does not exist until T003 lands. A
-    full-dispatch assertion alone would NOT catch an implementer swapping
-    SPEC_ARTIFACT/PLAN_ARTIFACT between these two branches, because both
-    branches coincidentally produce the same shape of output via two
-    independent code paths (this function, and software-dev's fallthrough)
-    both pre- and post-fix."""
-    assert cores._evaluate_plan_guards(_snapshot(mission_family="plan", step_id="specify")) == ["Required artifact missing: spec.md"]
-    assert cores._evaluate_plan_guards(_snapshot(mission_family="plan", step_id="specify", present_artifacts=frozenset({"spec.md"}))) == []
-    assert cores._evaluate_plan_guards(_snapshot(mission_family="plan", step_id="plan")) == ["Required artifact missing: plan.md"]
-    assert cores._evaluate_plan_guards(_snapshot(mission_family="plan", step_id="plan", present_artifacts=frozenset({"plan.md"}))) == []
-
-
-def test_plan_guard_fail_closed_else_branch() -> None:
-    """RED today via ``AttributeError`` (direct-call half) -- once T003
-    lands, asserts the fail-closed message. The companion full-dispatch
-    assertion is genuinely RED via full dispatch too (falls through to
-    software-dev's catch-all `[]` today): it confirms
-    ``_evaluate_plan_guards`` is actually *registered* in ``_GUARD_TABLES``
-    under "plan", not merely correct in isolation."""
-    assert cores._evaluate_plan_guards(_snapshot(mission_family="plan", step_id="not-a-real-plan-action")) == [
-        "No guard registered for plan action: not-a-real-plan-action"
-    ]
-    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="not-a-real-plan-action")) == [
-        "No guard registered for plan action: not-a-real-plan-action"
-    ]
+    """``specify`` and ``plan`` check their own artifacts, whichever definition declares them."""
+    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="specify")) == ["Required artifact missing: spec.md"]
+    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="specify", present_artifacts=frozenset({"spec.md"}))) == []
+    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="plan")) == ["Required artifact missing: plan.md"]
+    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="plan", present_artifacts=frozenset({"plan.md"}))) == []
 
 
 # ---------------------------------------------------------------------------
-# 9. evaluate_guards_strict / UnregisteredMissionFamilyError (T002, FR-011)
+# 9. A step with no guard of its own: the blocking outputs its recorded
+#    definition declares (Operator ruling "Declared blocking outputs", WP07)
 # ---------------------------------------------------------------------------
 
 
-def test_evaluate_guards_strict_raises_for_unregistered_mission_family() -> None:
-    """RED today via ``AttributeError`` -- neither ``evaluate_guards_strict``
-    nor ``UnregisteredMissionFamilyError`` exists until T003 lands."""
-    with pytest.raises(cores.UnregisteredMissionFamilyError):
-        cores.evaluate_guards_strict(_snapshot(mission_family="totally-unregistered-family", step_id="review"))
-
-
-def test_check_cli_guards_propagates_unregistered_mission_family_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """RED today: ``_check_cli_guards`` ends with
-    ``return _cores.evaluate_guards(snapshot)`` (the tolerant function),
-    which currently returns the software-dev misfire (or `[]`), never
-    raises. Once T003/T006 land, the strict lookup's
-    ``UnregisteredMissionFamilyError`` must propagate OUT of
-    ``_check_cli_guards`` itself -- not merely out of an isolated,
-    unwired ``evaluate_guards_strict`` call."""
-
-    def _fake_gather(
-        feature_dir: Path,
-        *,
-        mission_family: str,
-        step_id: str,
-        legacy_step_id: str | None = None,
-        repo_root: Path | None = None,
-        run_dir: Path | None = None,
-        seam: object | None = None,
-    ) -> Any:
-        return ArtifactPresenceSnapshot(
-            present_artifacts=frozenset(),
-            status_facts={},
-            mission_family="totally-unregistered-family",
-            step_id=step_id,
-            legacy_step_id=legacy_step_id,
-        )
-
-    monkeypatch.setattr(rb._io_seam, "gather_artifact_presence", _fake_gather)
-    with pytest.raises(cores.UnregisteredMissionFamilyError):
-        rb._check_cli_guards("review", tmp_path)
-
-
-# ---------------------------------------------------------------------------
-# 10. evaluate_guards_strict — blocking_artifact_names dispatch branch
-#     (WP01, FR-001/FR-002/FR-006, #3704 Part 1)
-# ---------------------------------------------------------------------------
-#
-# Once ``_GUARD_TABLES`` misses (``snapshot.mission_family`` is unregistered),
-# ``evaluate_guards_strict`` now branches on ``snapshot.blocking_artifact_names``:
-# ``None`` (no manifest reachable at any tier) keeps the existing strict raise;
-# a real (possibly empty) ``frozenset`` is genuinely evaluated by comparing it
-# against ``snapshot.present_artifacts``, restoring the None-vs-frozenset()
-# distinction SPEC-FRESH-001 requires (bare falsiness would silently collapse
-# it, since ``frozenset()`` is falsy).
-
-
-def test_evaluate_guards_strict_still_raises_when_blocking_artifact_names_is_none() -> None:
-    """FR-002 outcome 1 / AC-3 / C-001 -- unchanged: an unregistered family
-    with NO manifest reachable at any tier (``blocking_artifact_names is
-    None``) still fails closed via the strict raise, exactly as before this
-    WP's new branch existed."""
+def test_unguarded_step_passes_when_its_declared_blocking_outputs_are_present() -> None:
+    """A step with no guard of its own whose definition declares no blocking output passes."""
     snapshot = ArtifactPresenceSnapshot(
         present_artifacts=frozenset(),
         status_facts={},
-        mission_family="totally-unregistered-family",
-        step_id="whatever",
-        blocking_artifact_names=None,
-    )
-
-    with pytest.raises(cores.UnregisteredMissionFamilyError):
-        cores.evaluate_guards_strict(snapshot)
-
-
-def test_evaluate_guards_strict_returns_empty_when_blocking_set_is_subset_of_present() -> None:
-    """FR-002 outcome 2: a real, EMPTY ``frozenset`` (manifest resolved,
-    nothing blocking at this step) must be reached via genuine evaluation --
-    not a swallowed exception -- and return ``[]``. This is the crux of the
-    None-vs-frozenset() distinction: ``if not snapshot.blocking_artifact_names``
-    would treat this identically to the ``None`` case above; ``is None`` does
-    not."""
-    snapshot = ArtifactPresenceSnapshot(
-        present_artifacts=frozenset(),
-        status_facts={},
-        mission_family="totally-unregistered-family",
+        mission_family="acme-custom",
         step_id="whatever",
         blocking_artifact_names=frozenset(),
     )
 
-    assert cores.evaluate_guards_strict(snapshot) == []
+    assert cores.evaluate_guards(snapshot) == []
 
 
-def test_evaluate_guards_strict_reports_blocking_artifacts_not_yet_present() -> None:
-    """FR-002 outcome 3: a non-empty ``blocking_artifact_names`` whose members
-    are NOT a subset of ``present_artifacts`` returns a non-empty failure list
-    naming the missing artifact(s)."""
+def test_unguarded_step_reports_declared_blocking_outputs_not_yet_present() -> None:
+    """Each declared blocking output not yet present is reported, in the missing-artifact form."""
     snapshot = ArtifactPresenceSnapshot(
         present_artifacts=frozenset({"already-here.md"}),
         status_facts={},
-        mission_family="totally-unregistered-family",
+        mission_family="acme-custom",
         step_id="whatever",
         blocking_artifact_names=frozenset({"already-here.md", "still-missing.md"}),
     )
 
-    assert cores.evaluate_guards_strict(snapshot) == ["still-missing.md"]
+    assert cores.evaluate_guards(snapshot) == ["Required artifact missing: still-missing.md"]

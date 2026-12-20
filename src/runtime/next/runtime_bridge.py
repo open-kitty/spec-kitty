@@ -91,7 +91,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
 from runtime.next import runtime_bridge_io as _io_seam
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionNotFoundError
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError, MissionDefinitionNotFoundError
 
 # Public names kept for callers outside this package (CLI modules look them up
 # here); they are the very same objects the owning seams define. Runtime-internal
@@ -237,6 +237,21 @@ def _is_sibling_registry_entry_in_flight(output: str) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _declares_wp_iteration(feature_dir: Path) -> bool:
+    """Whether the definition recorded in ``feature_dir`` declares the work-package steps (FR-014).
+
+    The work-package guard of ``implement``/``review`` belongs to those steps. The
+    threaded run is the first source (#6330); a caller holding no run reads the
+    definition recorded beside the Mission. An unreadable one fails closed to
+    ``False`` here because the run start refuses that Mission anyway.
+    """
+    try:
+        definition = _io_seam._recorded_definition(feature_dir)
+    except MissionDefinitionError:
+        return False
+    return definition is not None and definition.code_producing()
+
+
 def _check_cli_guards(
     step_id: str,
     feature_dir: Path,
@@ -249,8 +264,8 @@ def _check_cli_guards(
     """Evaluate the CLI guards for ``step_id`` and return the failures.
 
     Gathers an :func:`runtime_bridge_io.gather_artifact_presence` snapshot and
-    folds it through :func:`runtime_bridge_cores.evaluate_guards_strict`, which
-    raises for an unregistered mission family. ``wp_advance_ready`` is not part
+    folds it through :func:`runtime_bridge_cores.evaluate_guards`, which keys the
+    guard on the step the recorded definition declares (FR-014). ``wp_advance_ready`` is not part
     of the gathered snapshot: for ``implement``/``review`` it is read here from
     :func:`runtime_bridge_guards._should_advance_wp_step` and set on the snapshot.
 
@@ -295,8 +310,12 @@ def _check_cli_guards(
         # phase ordering ever changes so this can be reached with WPs still pending,
         # this needs a repo_root=/mission_slug= forward of its own, mirroring
         # _dn_dependency_gate's call, not a silent carry-forward assumption.
-        snapshot = dataclasses.replace(snapshot, wp_advance_ready=_guards._should_advance_wp_step(step_id, feature_dir))
-    return _cores.evaluate_guards_strict(snapshot)
+        snapshot = dataclasses.replace(
+            snapshot,
+            wp_advance_ready=_guards._should_advance_wp_step(step_id, feature_dir),
+            wp_driven=snapshot.wp_driven or _declares_wp_iteration(feature_dir),
+        )
+    return _cores.evaluate_guards(snapshot)
 
 
 # ---------------------------------------------------------------------------
@@ -1347,36 +1366,17 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
                 owned=owned,
                 status_read=ctx.status_read,
             )
-        # All WPs done for this step — check guards before advancing.
-        #
-        # Unlike the non-WP pre-check below (deliberately scoped to
-        # ``software-dev`` only, #3407), this WP-iteration branch runs for
-        # every mission family whose current step is ``implement``/``review``
-        # (``_WP_ITERATION_STEPS``) — including ``software-dev`` and
-        # ``plan``, both of which ARE registered in ``_GUARD_TABLES``, but
-        # also any custom mission family that has no guard-table entry at
-        # all (#3627). ``_check_cli_guards`` -> ``evaluate_guards_strict``
-        # fails closed with ``UnregisteredMissionFamilyError`` for such a
-        # family by design (see its own docstring); that is correct for the
-        # scoped non-WP pre-check, but here it must degrade to "no guard
-        # failures" instead of crashing the WP-iteration advance decision —
-        # composition-dispatch's own tolerant ``evaluate_guards`` remains the
-        # authority for those custom families, exactly as it already is for
-        # every non-WP-iteration step of theirs.
-        try:
-            guard_failures = _check_cli_guards(
-                current_step_id,
-                feature_dir,
-                mission_family=mission_type,
-                run_dir=ctx.run_dir,
-                seam=_io_seam.presence_seam(repo_root, mission_slug, owned=owned),
-            )
-        except _cores.UnregisteredMissionFamilyError:
-            logger.warning(
-                "Unregistered mission_family %r reached the CLI guard path; returning a neutral (empty) guard result.",
-                mission_type,
-            )
-            guard_failures = []
+        # All WPs done for this step — check guards before advancing. The step's
+        # guard follows what the recorded definition declares (FR-014): the
+        # work-package guard where it declares the work-package steps, else the
+        # blocking outputs it declares for this step.
+        guard_failures = _check_cli_guards(
+            current_step_id,
+            feature_dir,
+            mission_family=mission_type,
+            run_dir=ctx.run_dir,
+            seam=_io_seam.presence_seam(repo_root, mission_slug, owned=owned),
+        )
         if guard_failures:
             return _mapping._build_wp_iteration_decision(
                 current_step_id,

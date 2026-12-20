@@ -37,12 +37,15 @@ imports nothing but stdlib" invariant above). mypy checks the shape match
 across modules with no runtime coupling either direction.
 
 **SC-007 — the load-bearing invariant.** ``guard_failures`` must be
-content-and-order-identical to the pre-extraction inline guards, for every
-branch x every mission family (software-dev / research / documentation),
-including BOTH fail-closed defaults (research's and documentation's unknown
--action branches) and the 4-way ``tasks`` ``legacy_step_id`` union. Do not
+content-and-order-identical to the pre-extraction inline guards for every
+guarded step, including the 4-way ``tasks`` ``legacy_step_id`` union. Do not
 "clean up" a failure string or reorder an ``.extend()`` call — see
-``tests/runtime/test_bridge_cores.py`` for the pinned fixtures.
+``tests/runtime/test_bridge_cores.py`` for the pinned fixtures. Guards are keyed
+on the step id a recorded definition declares (FR-014), never on a Mission Type
+id; a step with no guard of its own checks the blocking outputs its definition
+declares for it (Operator ruling, WP07 of ``core-consumes-only-01MA3P9W``), so
+the former per-family fallbacks (research's and documentation's fail-closed
+unknown-action branches, software-dev's pass-all) are gone.
 
 **Serial co-ownership note.** This module is *also* edited by WP07 (the
 Decision-builder core, FR-011/``DecisionEnvelope``/``step_or_blocked``) — the
@@ -530,9 +533,6 @@ class _ArtifactPresenceSnapshotLike(Protocol):
     def status_facts(self) -> Mapping[str, Any]: ...
 
     @property
-    def mission_family(self) -> str: ...
-
-    @property
     def step_id(self) -> str: ...
 
     @property
@@ -543,6 +543,9 @@ class _ArtifactPresenceSnapshotLike(Protocol):
 
     @property
     def blocking_artifact_names(self) -> frozenset[str] | None: ...
+
+    @property
+    def wp_driven(self) -> bool: ...
 
 
 _CLI_TASKS_STEP_IDS = frozenset({"tasks_outline", "tasks_packages", "tasks_finalize"})
@@ -567,8 +570,8 @@ def _check_artifact_present(snapshot: _ArtifactPresenceSnapshotLike, tag: str) -
 
 
 # ---------------------------------------------------------------------------
-# research / documentation mission families (composed-action guard only —
-# the CLI-guard vocabulary never carries these families)
+# Research and documentation steps (gathering, output, generate): the guards of
+# those steps, whichever definition declares them
 # ---------------------------------------------------------------------------
 
 
@@ -584,24 +587,6 @@ def _evaluate_output_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]
     if not snapshot.status_facts["publication_approved"]:
         failures.append("Publication approval gate not passed")
     return failures
-
-
-def _evaluate_research_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Research composition guard chain, incl. the fail-closed default for
-    unknown research actions (v1 P1 silent-pass fix — SC-007 highest-risk
-    fixture; do not weaken)."""
-    action = snapshot.step_id
-    if action == "scoping":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if action == "methodology":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if action == "gathering":
-        return _evaluate_gathering_guard(snapshot)
-    if action == "synthesis":
-        return _check_artifact_present(snapshot, "findings.md")
-    if action == "output":
-        return _evaluate_output_guard(snapshot)
-    return [f"No guard registered for research action: {action}"]
 
 
 def _evaluate_generate_docs_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
@@ -621,29 +606,8 @@ def _evaluate_generate_docs_guard(snapshot: _ArtifactPresenceSnapshotLike) -> li
     return ["Required artifact missing: docs/**/*.md (no Markdown files found under docs/)"]
 
 
-def _evaluate_documentation_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Documentation composition guard chain, incl. the fail-closed default
-    for unknown documentation actions (SC-007 highest-risk fixture)."""
-    action = snapshot.step_id
-    if action == "discover":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if action == "audit":
-        return _check_artifact_present(snapshot, "gap-analysis.md")
-    if action == "design":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if action == "generate":
-        return _evaluate_generate_docs_guard(snapshot)
-    if action == "validate":
-        return _check_artifact_present(snapshot, "audit-report.md")
-    if action == "publish":
-        return _check_artifact_present(snapshot, "release.md")
-    if action == "accept":
-        return []  # terminal status commit step; publish gate is sufficient
-    return [f"No guard registered for documentation action: {action}"]
-
-
 # ---------------------------------------------------------------------------
-# software-dev family — shared by BOTH the CLI-guard vocabulary
+# The work-package-producing steps — shared by BOTH the CLI-guard vocabulary
 # (specify/plan/tasks_outline/tasks_packages/tasks_finalize/implement/review)
 # and the composed-action vocabulary (specify/plan/tasks[+legacy_step_id]/
 # implement/review). specify/plan/implement/review are identical between the
@@ -795,131 +759,85 @@ def analysis_error_code(guard_failures: Sequence[str]) -> str | None:
     return None
 
 
-def _evaluate_software_dev_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    step_id = snapshot.step_id
-    if step_id == ANALYZE_STEP_ID:
-        return evaluate_analysis_currency(snapshot.status_facts.get(ANALYSIS_CURRENCY_FACT))
-    if step_id == "specify":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if step_id == "plan":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if step_id in _CLI_TASKS_STEP_IDS:
-        return _evaluate_cli_tasks_guard(step_id, snapshot)
-    if step_id == "tasks":
-        return _evaluate_composed_tasks_guard(snapshot)
-    if step_id in ("implement", "review"):
-        return _evaluate_wp_iteration_guard(step_id, snapshot)
-    return []
+def _evaluate_analyze_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+    return evaluate_analysis_currency(snapshot.status_facts.get(ANALYSIS_CURRENCY_FACT))
 
 
-# ---------------------------------------------------------------------------
-# plan mission family (composed-action guard only, FR-002) + T003's
-# _GUARD_TABLES registry (FR-001/FR-006) and the strict/tolerant split
-# (FR-003–FR-005, FR-011). Placed after all four per-family evaluators are
-# defined (above) since ``_GUARD_TABLES`` is a module-level dict literal
-# built at import time from direct function-object references, not a lazy
-# lookup — it cannot forward-reference names not yet bound.
-# ---------------------------------------------------------------------------
+def _artifact_guard(tag: str) -> Callable[[_ArtifactPresenceSnapshotLike], list[str]]:
+    def _guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+        return _check_artifact_present(snapshot, tag)
+
+    return _guard
 
 
-def _evaluate_plan_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Guard chain for the ``"plan"`` mission family (FR-002, issue #3386).
+def _cli_tasks_step(step_key: str) -> Callable[[_ArtifactPresenceSnapshotLike], list[str]]:
+    def _guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+        return _evaluate_cli_tasks_guard(step_key, snapshot)
 
-    ``specify``/``plan`` mirror the software-dev artifact-presence checks;
-    ``research`` checks the new ``"research.md"`` presence tag (T004);
-    ``review`` is a terminal status-commit step (direct analogy to
-    ``_evaluate_documentation_guards``'s ``accept`` case above — publish gate
-    is sufficient); any other action fails closed, matching the research/
-    documentation families' own unknown-action convention.
-    """
-    action = snapshot.step_id
-    if action == "specify":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if action == "research":
-        return _check_artifact_present(snapshot, "research.md")
-    if action == "plan":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if action == "review":
-        return []  # terminal status commit step; publish gate is sufficient
-    return [f"No guard registered for plan action: {action}"]
+    return _guard
 
 
-class UnregisteredMissionFamilyError(ValueError):
-    """Raised by :func:`evaluate_guards_strict` when ``snapshot.mission_family``
-    has no entry in ``_GUARD_TABLES`` (FR-006/FR-011).
-
-    Sibling concept: ``charter.activation.mission_type_profiles.UnknownMissionTypeError``
-    — same shape (a ``ValueError`` carrying the offending string), different
-    layer (this one is runtime guard-family dispatch; that one is charter
-    mission-type resolution). The two are intentionally NOT unified.
-    """
-
-
-_GUARD_TABLES: dict[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] = {
-    "research": _evaluate_research_guards,
-    "documentation": _evaluate_documentation_guards,
-    "software-dev": _evaluate_software_dev_guards,
-    "plan": _evaluate_plan_guards,
+#: The step guards, keyed on the step id a recorded definition declares (FR-014,
+#: Operator ruling "Key guards on step ids"). A guard applies because the Mission's
+#: definition declares its step, never because of the Mission Type id: a new id
+#: that declares these steps gets exactly these guards. Keys are normalised by
+#: :func:`guard_step_key`. ``implement``/``review`` are not here: their
+#: work-package guard belongs to a definition that declares the work-package steps
+#: (``snapshot.wp_driven``), see :func:`evaluate_guards`.
+STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] = {
+    ANALYZE_STEP_ID: _evaluate_analyze_guard,
+    "specify": _artifact_guard(SPEC_ARTIFACT),
+    "plan": _artifact_guard(PLAN_ARTIFACT),
+    "research": _artifact_guard("research.md"),
+    "tasks": _evaluate_composed_tasks_guard,
+    **{step_key: _cli_tasks_step(step_key) for step_key in _CLI_TASKS_STEP_IDS},
+    "scoping": _artifact_guard(SPEC_ARTIFACT),
+    "methodology": _artifact_guard(PLAN_ARTIFACT),
+    "gathering": _evaluate_gathering_guard,
+    "synthesis": _artifact_guard("findings.md"),
+    "output": _evaluate_output_guard,
+    "discover": _artifact_guard(SPEC_ARTIFACT),
+    "audit": _artifact_guard("gap-analysis.md"),
+    "design": _artifact_guard(PLAN_ARTIFACT),
+    "generate": _evaluate_generate_docs_guard,
+    "validate": _artifact_guard("audit-report.md"),
+    "publish": _artifact_guard("release.md"),
 }
 
+_WP_ITERATION_STEP_IDS = frozenset({"implement", "review"})
 
-def evaluate_guards_strict(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Strict guard-table lookup (FR-006/FR-011): raises
-    :class:`UnregisteredMissionFamilyError` instead of silently falling
-    through to the software-dev chain for an unregistered
-    ``mission_family``. Direct callers: ``_check_cli_guards``
-    (``runtime_bridge.py``, T006 — caught by the WP-iteration runtime path,
-    logged at WARNING, degrades to ``[]``) and
-    ``_check_composed_action_guard`` (``runtime_bridge_composition.py``,
-    T005 — caught, logged at WARNING, degrades to ``[]``).
 
-    WP01 (FR-001/FR-002/FR-006, #3704 Part 1): when the family is not in
-    ``_GUARD_TABLES``, this no longer unconditionally raises. It checks
-    ``snapshot.blocking_artifact_names`` — data already gathered by
-    :func:`~runtime.next.runtime_bridge_io.gather_artifact_presence`, never
-    computed here (this module stays a stdlib-only pure leaf; see
-    ``_ArtifactPresenceSnapshotLike``'s docstring / the import-boundary
-    gate). ``None`` (no expected-artifacts manifest reachable at any tier)
-    keeps the original fail-closed raise — unchanged. A real, possibly-empty
-    ``frozenset`` means a manifest WAS resolved for this custom family, so
-    the dispatch miss is evaluated genuinely instead: the blocking artifacts
-    not already in ``present_artifacts`` are returned (empty list when the
-    blocking set is fully satisfied). Uses ``is None`` explicitly —
-    ``frozenset()`` is falsy in Python, and bare falsiness would silently
-    collapse the None-vs-frozenset() distinction SPEC-FRESH-001 requires.
+def guard_step_key(step_id: str) -> str:
+    """The one place a step id is normalised for guard lookup.
+
+    Definitions spell on-demand steps with hyphens (``tasks-outline``); the
+    runtime vocabulary uses underscores (``tasks_outline``). Both name one step.
     """
-    guard_table_entry = _GUARD_TABLES.get(snapshot.mission_family)
-    if guard_table_entry is not None:
-        return guard_table_entry(snapshot)
-    # A custom family whose DAG declares ``implement`` is WP-driven: its implement/review
-    # steps get the same WP-advance guard software-dev has, never the neutral skip.
-    wp_gated = bool(getattr(snapshot, "wp_driven", False)) and snapshot.step_id in ("implement", "review")
-    wp_failures = _evaluate_wp_iteration_guard(snapshot.step_id, snapshot) if wp_gated else []
-    if snapshot.blocking_artifact_names is None:
-        if wp_gated:
-            return wp_failures
-        raise UnregisteredMissionFamilyError(snapshot.mission_family)
-    missing = snapshot.blocking_artifact_names - snapshot.present_artifacts
-    return wp_failures + sorted(missing)
+    return step_id.replace("-", "_")
+
+
+def _declared_blocking_outputs_missing(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+    """A step with no guard of its own: the blocking outputs its recorded definition
+    declares for it, each one missing reported; none declared passes (Operator ruling
+    "Declared blocking outputs")."""
+    declared = snapshot.blocking_artifact_names or frozenset()
+    return [MISSING_ARTIFACT_MESSAGE.format(name=name) for name in sorted(declared - snapshot.present_artifacts)]
 
 
 def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Pure decision folding ``_check_cli_guards`` + ``_check_composed_action_guard``
-    (+ ``_check_requirement_mapping_ready``'s tail, via the precomputed
-    ``status_facts["requirement_mapping_failures"]`` fact) over one
-    ``ArtifactPresenceSnapshot``-shaped input (FR-009, SC-007).
+    """The guard failures of ``snapshot.step_id`` (FR-009, FR-014).
 
-    Tolerant wrapper over :func:`evaluate_guards_strict` (FR-006): an
-    unregistered ``mission_family`` degrades to ``[]`` here instead of
-    raising. Kept tolerant/public only for existing direct test callers
-    (this module's own docstring/SC-004 compat contract); any **new**
-    production call site should use :func:`evaluate_guards_strict` instead
-    so an unregistered family is never silently swallowed.
+    Keyed on the step, never on the Mission Type id: the step's own guard
+    (:data:`STEP_GUARDS`); for ``implement``/``review`` of a definition that declares
+    the work-package steps, the work-package guard; for any other step, the blocking
+    outputs the recorded definition declares for it (none declared passes).
     """
-    try:
-        return evaluate_guards_strict(snapshot)
-    except UnregisteredMissionFamilyError:
-        return []
+    if snapshot.step_id in _WP_ITERATION_STEP_IDS and snapshot.wp_driven:
+        return _evaluate_wp_iteration_guard(snapshot.step_id, snapshot)
+    guard = STEP_GUARDS.get(guard_step_key(snapshot.step_id))
+    if guard is not None:
+        return guard(snapshot)
+    return _declared_blocking_outputs_missing(snapshot)
 
 
 # ---------------------------------------------------------------------------

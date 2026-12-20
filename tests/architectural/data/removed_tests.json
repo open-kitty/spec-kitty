@@ -12817,6 +12817,126 @@
       "reason": "Operator ruling (b), 2026-12-20: the Core template override tier is retired, so a mission.yaml copied there is read by nothing and the advice named a lever that no longer works. The remap and the waivers remain the remedies. Replaced by test_no_remedy_sends_the_operator_to_the_retired_override_tier.",
       "test": "test_mission_yaml_copy_is_only_a_last_resort",
       "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_cli_guard_family.py",
+      "kind": "retired",
+      "subject": "routing plan/review to the plan family's guard table",
+      "reason": "Operator ruling, 20 December 2026: \"Key guards on step ids\" (FR-014). The `next` runtime's step guards are keyed on the step a recorded definition declares; the table keyed on Mission Type id (`_GUARD_TABLES`) is removed. Replaced by test_review_of_a_mission_without_work_package_steps_does_not_wait_on_work_packages (same assertion).",
+      "test": "test_check_cli_guards_routes_plan_review_to_plan_table",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_cli_guard_family.py",
+      "kind": "retired",
+      "subject": "plan/review dispatch reaching `_evaluate_plan_guards`",
+      "reason": "Operator ruling, 20 December 2026: \"Key guards on step ids\" (FR-014). The `next` runtime's step guards are keyed on the step a recorded definition declares; the table keyed on Mission Type id (`_GUARD_TABLES`) is removed. The per-family evaluator no longer exists; the plan type's steps are covered in test_bridge_cores.py section 8.",
+      "test": "test_plan_review_dispatch_reaches_real_plan_guard_entry",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_cli_guard_family.py",
+      "kind": "retired",
+      "subject": "software-dev review blocking on unapproved WPs without a run",
+      "reason": "Operator ruling, 20 December 2026: \"Key guards on step ids\" (FR-014). The `next` runtime's step guards are keyed on the step a recorded definition declares; the table keyed on Mission Type id (`_GUARD_TABLES`) is removed. The work-package guard applies where the threaded run declares the work-package steps (wp_driven); covered by test_bridge_cores.py::test_implement_and_review_use_wp_advance_ready and tests/runtime/test_wp_driven_guard.py.",
+      "test": "test_software_dev_review_still_blocks_on_unapproved_wps",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_cli_guard_family.py",
+      "kind": "retired",
+      "subject": "built-in Mission Type ids matching `_GUARD_TABLES` keys",
+      "reason": "Operator ruling, 20 December 2026: \"Key guards on step ids\" (FR-014). The `next` runtime's step guards are keyed on the step a recorded definition declares; the table keyed on Mission Type id (`_GUARD_TABLES`) is removed.",
+      "test": "test_builtin_mission_type_keys_match_guard_table",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_cli_guard_family.py",
+      "kind": "retired",
+      "subject": "a typeless Mission failing closed with UnregisteredMissionFamilyError",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed.",
+      "test": "test_typeless_cli_guard_fails_closed",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_cli_guard_family.py",
+      "kind": "retired",
+      "subject": "WP-iteration guard degrading for an unregistered family with a logged warning",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. Replaced by test_wp_iteration_guard_of_a_custom_type_with_approved_work_passes.",
+      "test": "test_wp_iteration_guard_degrades_for_unregistered_family",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_cli_guard_family.py",
+      "kind": "retired",
+      "subject": "WP-iteration guard swallowing only UnregisteredMissionFamilyError",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. Nothing is swallowed now; replaced by test_wp_iteration_guard_errors_propagate (same assertion).",
+      "test": "test_wp_iteration_guard_only_swallows_unregistered_family_error",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "research's fail-closed default for an unknown action",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. Replaced by tests/runtime/test_step_keyed_guards.py.",
+      "test": "test_research_unknown_action_fail_closed_default",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "documentation's fail-closed default for an unknown action",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. Replaced by tests/runtime/test_step_keyed_guards.py.",
+      "test": "test_documentation_unknown_action_fail_closed_default",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "the plan family's fail-closed default for an unknown action",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed.",
+      "test": "test_plan_guard_fail_closed_else_branch",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "evaluate_guards_strict raising for an unregistered family",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed.",
+      "test": "test_evaluate_guards_strict_raises_for_unregistered_mission_family",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "_check_cli_guards propagating UnregisteredMissionFamilyError",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed.",
+      "test": "test_check_cli_guards_propagates_unregistered_mission_family_error",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "evaluate_guards_strict raising when no blocking outputs are resolvable",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. No declared blocking output now passes.",
+      "test": "test_evaluate_guards_strict_still_raises_when_blocking_artifact_names_is_none",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "evaluate_guards_strict on an empty blocking set",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. Replaced by test_unguarded_step_passes_when_its_declared_blocking_outputs_are_present.",
+      "test": "test_evaluate_guards_strict_returns_empty_when_blocking_set_is_subset_of_present",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "kind": "retired",
+      "subject": "evaluate_guards_strict reporting bare missing blocking artifact names",
+      "reason": "Operator ruling, 20 December 2026: \"Declared blocking outputs\". A step with no guard of its own checks the blocking outputs its recorded definition declares for it and passes when there are none; the per-family fallbacks (research/documentation fail-closed, software-dev pass-all, the UnregisteredMissionFamilyError route) are removed. Replaced by test_unguarded_step_reports_declared_blocking_outputs_not_yet_present (the missing-artifact message form).",
+      "test": "test_evaluate_guards_strict_reports_blocking_artifacts_not_yet_present",
+      "work_package": "WP07"
     }
   ]
 }
