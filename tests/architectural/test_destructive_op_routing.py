@@ -143,8 +143,10 @@ _SCAN_ROOTS: tuple[Path, ...] = tuple(SRC_ROOT / name for name in ("specify_cli"
 #: issue-6164-remove-hosted-from-core (#6164) deleted the frozen hosted/sync/drain
 #: source packages (was 1433 / floor 1428 before the removal); the four-layer scan
 #: covers 975 after core-consumes-only-01MA3P9W deleted src/charter, src/glossary and
-#: the specify_cli governance packages (FR-001). A scan that silently shrinks below it is vacuous.
-_FILES_SCANNED_FLOOR = 970
+#: the specify_cli governance packages (FR-001), and 969 after WP05 retired the decision-input
+#: mechanism (ruling (c): raci.py, significance.py) and four dead writers (kernel hasher and
+#: sibling_paths, two retrospective modules). A scan that silently shrinks below it is vacuous.
+_FILES_SCANNED_FLOOR = 965
 
 
 def _is_forced_clean(tokens: list[str | None]) -> bool:
