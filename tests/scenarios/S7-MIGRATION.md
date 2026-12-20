@@ -40,3 +40,7 @@ row is needed because no test is deleted. The manual charter portfolio stays in 
 config-only, diagnostic and authoring controls must be compared with the charter consumer-outcome
 scenarios, not blindly copied or discarded. The activation suite's promise ratification remains
 spec-kitty-qa#801's separate work.
+
+Later (Mission `core-consumes-only-01MA3P9W`, FR-001): the charter consumer-outcome and
+charter-activation scenario suites were retired with Core's local governance; their records are
+in `tests/architectural/data/removed_tests.json`, and their promises belong to the Charter offering.

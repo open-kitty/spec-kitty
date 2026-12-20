@@ -15,8 +15,6 @@ One folder per CLI area, one or more `.feature` files per folder:
 |--------|--------|
 | `cli/` | Root CLI admission: the S7 draft for rejecting an unknown command cleanly (`@qa:SC-A-004`) |
 | `consolidate/` | `spec-kitty consolidate`: refusing under sparse-checkout, and `--abort` without touching the user's own git merge |
-| `charter/` | `spec-kitty charter`: the charter-offering consumer-outcome subtree (`governance-in-force/`, `refuses-unsound-governance/`, `share-governance-safely/`) — what governance a user chose, that unsound governance is refused, and that sharing is safe; mapped to offering FR/ADR in `charter/PROMISES.md` |
-| `charter-activation/` | The charter-**activation** offering's lifecycle verbs the offering suite excluded — adopting/retiring a rule takes effect (`turning-governance-on-and-off/`), turning one thing off keeps the rest sound (`turning-off-keeps-the-rest-sound/`), and adopting a choice brings what it depends on (`brings-what-it-depends-on/`). DRAFT: `@wip`, with the `@promise:` tie-in and ledger pending QA ratification (spec-kitty-qa#801) — see `charter-activation/README.md` |
 | `doctor/` | `spec-kitty doctor sparse-checkout`: finding and reporting legacy sparse-checkout state |
 | `implement/` | `spec-kitty agent action implement`: refusing to start work under sparse-checkout |
 | `init/` | `spec-kitty init`: setting up Spec Kitty in a new or existing repository; S7 WIP drafts add preserving an operator-edited config mapping (`@qa:SC-A-006`) and refusing an invalid assistant without partial scaffolding (`@qa:SC-A-013`) |
@@ -64,20 +62,6 @@ Steps follow Arrange, Assume, Act, Assert. Reuse these before adding new ones.
 | Arrange | `Given a lanes mission "<name>" planned on a topic branch with the work packages "<WP01,WP02>"` |
 | Arrange | `Given the work package "<wp>" of mission "<name>" is amended to build on "<wp>"` |
 | Arrange | `Given the mission "<name>" has been accepted` |
-| Arrange | `Given the charter interview has been answered with its defaults` |
-| Arrange | `Given a charter has been generated from the interview` |
-| Arrange | `Given the charter has been synthesized` |
-| Arrange | `Given the project shares governance through a team pack` |
-| Arrange | `Given the project shares governance through a team pack speaking to a rule` |
-| Arrange | `Given the team pack offers a skill it does not require` |
-| Arrange | `Given the team pack requires a rule the project did not select` |
-| Arrange | `Given the team pack carries a profile that is not sound` |
-| Arrange | `Given the team pack shares a skill under a reserved name` |
-| Arrange | `Given the team pack ships an asset that points outside its own folder` |
-| Arrange | `Given the project's own governance speaks to the same rule differently` |
-| Arrange | `Given the shared governance would silently drop part of a profile` |
-| Arrange | `Given one piece of governance points at another by a name that does not exist` |
-| Arrange | `Given the charter has been left in a broken state` |
 | Arrange | `Given a Mission whose work package "<wp>" has been approved` |
 | Arrange | `Given a reviewer has recorded a rejection of "<wp>" after that approval` |
 | Assume | `Given the folder "<path>" is present` |
@@ -87,9 +71,6 @@ Steps follow Arrange, Assume, Act, Assert. Reuse these before adding new ones.
 | Assume | `Given the file "<path>" of mission "<name>" on the coordination branch is recorded` |
 | Assume | `Given the tip of the mission branch of mission "<name>" is recorded` |
 | Act | `When I run "<command line>"` |
-| Act | `When the author sets up the governance` |
-| Act | `When the author asks what governs the work` |
-| Act | `When the author checks the shared governance is sound` |
 | Act | `When a reviewer records a rejection of "<wp>" after that approval` |
 | Act | `When I consolidate the Mission` |
 | Assert | `Then the command succeeds` |
@@ -148,11 +129,6 @@ Steps follow Arrange, Assume, Act, Assert. Reuse these before adding new ones.
 | Assert | `Then no "<name>" folder exists in "<path>"` |
 | Assert | `Then the repository HEAD is unchanged` |
 | Assert | `Then the repository has no new commits` |
-| Assert | `Then the system refuses with a clear reason` |
-| Assert | `Then the governance in force is only what the charter puts in force` |
-| Assert | `Then the governance in force includes the team's required rule` |
-| Assert | `Then the shared governance is not reported healthy` |
-| Assert | `Then the project's own choice is the governance in force` |
 | Assert | `Then the work package "<wp>" is sent back for rework` |
 | Assert | `Then consolidation is refused because "<wp>" is not approved` |
 

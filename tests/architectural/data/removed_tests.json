@@ -12690,6 +12690,69 @@
       "subject": "`spec-kitty charter` synthesize, status, preflight and lint (all 8 scenarios)",
       "reason": "FR-001 (retired functionality; ruling: interview/synthesis retired): every scenario drives `charter interview`/`generate`/`synthesize`/`status`/`preflight`/`lint`, removed with Core's local governance and the built-in packs (removed_commands.json). The 10 absorption-ledger rows it carried are subject_retired rows naming this record.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter/governance-in-force/governance-in-force.feature",
+      "kind": "retired",
+      "subject": "charter offering: the governance in force is what I chose (PR-CHARTER-GOVERNANCE-001..003, 3 scenarios)",
+      "reason": "FR-001 (retired functionality): the Background drives `charter interview`/`generate`/`synthesize`, and the Acts drive `charter list` and `doctor charter-packs`, all removed with Core's local governance (removed_commands.json). The promises (PROMISES.md, deleted with the suite) state Charter-offering guarantees whose code (src/charter) left Core; they belong to the Charter offering now. No absorption-ledger row names this file.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter/refuses-unsound-governance/refuses-unsound-governance.feature",
+      "kind": "retired",
+      "subject": "charter offering: refusing unsound governance (PR-CHARTER-REFUSAL-001..003, 3 scenarios)",
+      "reason": "FR-001 (retired functionality): the Background drives `charter interview`/`generate`/`synthesize`, and the Acts drive `charter list` and `doctor charter-packs`, all removed with Core's local governance (removed_commands.json). The promises (PROMISES.md, deleted with the suite) state Charter-offering guarantees whose code (src/charter) left Core; they belong to the Charter offering now. No absorption-ledger row names this file.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter/share-governance-safely/share-governance-safely.feature",
+      "kind": "retired",
+      "subject": "charter offering: sharing governance safely (PR-CHARTER-SHARING-001..004, 4 scenarios, 1 @wip)",
+      "reason": "FR-001 (retired functionality): the Background drives `charter interview`/`generate`/`synthesize`, and the Acts drive `charter list` and `doctor charter-packs`, all removed with Core's local governance (removed_commands.json). The promises (PROMISES.md, deleted with the suite) state Charter-offering guarantees whose code (src/charter) left Core; they belong to the Charter offering now. No absorption-ledger row names this file.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter-activation/brings-what-it-depends-on/brings-what-it-depends-on.feature",
+      "kind": "retired",
+      "subject": "charter activation cascade (4 @wip scenarios)",
+      "reason": "FR-001 (retired functionality): every scenario is @wip and starts from `charter interview`/`generate`/`synthesize` (removed_commands.json); its subject, charter activation, cascade, pack provisioning and the default activation profile, was deleted with Core's local governance (src/charter). The unratified promise proposal (PROMISES.md, BINDINGS.md, spec-kitty-qa#801) is deleted with the suite and belongs to the Charter offering. Supplying a Mission Type, the one outcome here Core still owns, is FR-004's explicit supply, verified by its own tests.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter-activation/provisioning-governance-packs/provisioning-governance-packs.feature",
+      "kind": "retired",
+      "subject": "charter pack provisioning and activation (7 @wip scenarios)",
+      "reason": "FR-001 (retired functionality): every scenario is @wip and starts from `charter interview`/`generate`/`synthesize` (removed_commands.json); its subject, charter activation, cascade, pack provisioning and the default activation profile, was deleted with Core's local governance (src/charter). The unratified promise proposal (PROMISES.md, BINDINGS.md, spec-kitty-qa#801) is deleted with the suite and belongs to the Charter offering. Supplying a Mission Type, the one outcome here Core still owns, is FR-004's explicit supply, verified by its own tests.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter-activation/the-default-governance-profile/the-default-governance-profile.feature",
+      "kind": "retired",
+      "subject": "charter default activation profile (5 @wip scenarios)",
+      "reason": "FR-001 (retired functionality): every scenario is @wip and starts from `charter interview`/`generate`/`synthesize` (removed_commands.json); its subject, charter activation, cascade, pack provisioning and the default activation profile, was deleted with Core's local governance (src/charter). The unratified promise proposal (PROMISES.md, BINDINGS.md, spec-kitty-qa#801) is deleted with the suite and belongs to the Charter offering. Supplying a Mission Type, the one outcome here Core still owns, is FR-004's explicit supply, verified by its own tests.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter-activation/turning-governance-on-and-off/turning-governance-on-and-off.feature",
+      "kind": "retired",
+      "subject": "charter activate/deactivate (4 @wip scenarios)",
+      "reason": "FR-001 (retired functionality): every scenario is @wip and starts from `charter interview`/`generate`/`synthesize` (removed_commands.json); its subject, charter activation, cascade, pack provisioning and the default activation profile, was deleted with Core's local governance (src/charter). The unratified promise proposal (PROMISES.md, BINDINGS.md, spec-kitty-qa#801) is deleted with the suite and belongs to the Charter offering. Supplying a Mission Type, the one outcome here Core still owns, is FR-004's explicit supply, verified by its own tests.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/scenarios/charter-activation/turning-off-keeps-the-rest-sound/turning-off-keeps-the-rest-sound.feature",
+      "kind": "retired",
+      "subject": "charter cascaded deactivation (2 @wip scenarios)",
+      "reason": "FR-001 (retired functionality): every scenario is @wip and starts from `charter interview`/`generate`/`synthesize` (removed_commands.json); its subject, charter activation, cascade, pack provisioning and the default activation profile, was deleted with Core's local governance (src/charter). The unratified promise proposal (PROMISES.md, BINDINGS.md, spec-kitty-qa#801) is deleted with the suite and belongs to the Charter offering. Supplying a Mission Type, the one outcome here Core still owns, is FR-004's explicit supply, verified by its own tests.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_charter_activation_proposal.py",
+      "kind": "retired",
+      "subject": "guard of the charter-activation promise proposal (BINDINGS.md / PROMISES.md completeness)",
+      "reason": "FR-001 (retired functionality): the suite and proposal it guards are retired with charter activation (records above); with no suite there is nothing to keep complete.",
+      "work_package": "WP05"
     }
   ]
 }
