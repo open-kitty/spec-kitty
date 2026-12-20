@@ -25,8 +25,9 @@ trees held when the ledger was started. The check fails when:
 A row is one of two kinds. A replacement row (the default) names in ``replaced_by`` what now
 carries the retired test's coverage. A subject-retired row (``"kind": "subject_retired"``) records
 a test whose subject was deliberately retired, so nothing carries it: ``replaced_by`` is empty,
-``retired_by`` names the requirement or ruling that retired it (``FR-001``, ``NFR-001``,
-``Operator ruling ...``), and ``removed_record`` points at the record of the removed-tests census
+``retired_by`` is, whole, the functional requirement or the named Operator ruling that retired
+it (``FR-001``, ``Operator ruling round 7``, ``Operator ruling (a)``; :data:`OPERATOR_RULINGS`),
+and ``removed_record`` points at the record of the removed-tests census
 that says so (``<census json>::<test file>``). The record must be for the retired file itself, or
 for ``last_carried_by``: the test that carried the coverage until it was removed in turn.
 
@@ -81,8 +82,11 @@ REMOVED_RECORD_DISAGREES = "REMOVED_RECORD_DISAGREES"
 
 #: The row kind that records a retired subject instead of a replacement.
 SUBJECT_RETIRED = "subject_retired"
-#: What ``retired_by`` must name: a requirement of the spec, or an Operator ruling.
-RETIRED_BY = re.compile(r"^(?:N?FR-\d{3}|Operator ruling)\b")
+#: The Operator rulings in force that may retire a subject (spec, "Decisions"): the lettered
+#: rulings of 20 December and the numbered rounds 3 to 12. A new ruling is added here by name.
+OPERATOR_RULINGS: frozenset[str] = frozenset({"(a)", "(b)", "(c)"} | {f"round {n}" for n in range(3, 13)})
+#: What ``retired_by`` must be, whole: a functional requirement id, or one named ruling in force.
+RETIRED_BY = re.compile(r"^(?:FR-\d{3}|Operator ruling (?:" + "|".join(re.escape(r) for r in sorted(OPERATOR_RULINGS)) + r"))$")
 #: The census record kinds that are removals (``parked`` is not).
 REMOVAL_KINDS = frozenset({"retired", "subject_deleted"})
 
@@ -298,8 +302,8 @@ def _record_agrees(record: dict[str, Any], names: tuple[str, ...]) -> bool:
 
 def _subject_retirement_problems(root: Path, row: Row, retirement: SubjectRetirement) -> list[Problem]:
     problems = []
-    if not RETIRED_BY.match(retirement.retired_by):
-        problems.append(Problem(SUBJECT_RETIRED_UNREFERENCED, row.retired, "'retired_by' must name an FR or an Operator ruling"))
+    if not RETIRED_BY.fullmatch(retirement.retired_by):
+        problems.append(Problem(SUBJECT_RETIRED_UNREFERENCED, row.retired, "'retired_by' must be an FR id or a named Operator ruling in force"))
     census, _, file = retirement.removed_record.partition(SEPARATOR)
     records = _census_records(root, census) if census and file else None
     matching = [record for record in records or [] if record.get("file") == file]

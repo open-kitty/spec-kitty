@@ -263,9 +263,25 @@ def _retired_ledger(tmp_path: Path, row: dict, records: list[dict] | None = None
 def test_a_subject_retired_row_with_its_reference_and_record_passes(tmp_path):
     assert _retired_ledger(tmp_path, _retired_row()) == []
     assert _retired_ledger(tmp_path, _retired_row(retired_by="Operator ruling round 7")) == []
+    assert _retired_ledger(tmp_path, _retired_row(retired_by="Operator ruling (a)")) == []
 
 
-@pytest.mark.parametrize("retired_by", [None, "", "the cut", "see FR-001"], ids=["absent", "empty", "no-reference", "not-leading"])
+@pytest.mark.parametrize(
+    "retired_by",
+    [
+        None,
+        "",
+        "the cut",
+        "see FR-001",
+        "FR-001 and more",
+        "NFR-001",
+        "Operator ruling",
+        "Operator ruling round 13",
+        "Operator ruling (d)",
+        "Operator ruling, whatever",
+    ],
+    ids=["absent", "empty", "no-reference", "not-leading", "trailing-text", "not-an-fr", "unnamed-ruling", "unknown-round", "unknown-letter", "free-text-ruling"],
+)
 def test_a_subject_retired_row_without_an_fr_or_ruling_fails(tmp_path, retired_by):
     assert _retired_ledger(tmp_path, _retired_row(retired_by=retired_by)) == ["SUBJECT_RETIRED_UNREFERENCED"]
 
