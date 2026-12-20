@@ -12515,6 +12515,102 @@
       "reason": "Retired functionality (ADR-0007 I-2, FR-003): the user-global runtime bootstrap was deleted (WP02 T007); nothing populates a global Mission Type tier for init to detect.",
       "test": "TestEnsureRuntimeCalledDuringInit::test_ensure_runtime_populates_global_before_check",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter status` sync report",
+      "reason": "FR-001 (retired functionality): `charter status` was removed with Core's local governance (removed_commands.json); there is no local charter bundle whose sync state Core reports.",
+      "test": "test_status_command_synced",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter status --json`",
+      "reason": "FR-001 (retired functionality): `charter status` was removed with Core's local governance (removed_commands.json).",
+      "test": "test_status_command_json_output",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter interview --defaults`",
+      "reason": "FR-001 (retired functionality; ruling: interview/synthesis retired): `charter interview` was removed; Charter establishment belongs to the provider.",
+      "test": "test_interview_defaults_writes_answers",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter generate`",
+      "reason": "FR-001 (retired functionality): `charter generate` was removed with Core's local governance; the charter group keeps only `context`, which answers from the established governance provider (FR-012).",
+      "test": "test_generate_command_success",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter generate` force semantics",
+      "reason": "FR-001 (retired functionality): `charter generate` was removed with Core's local governance; the charter group keeps only `context`, which answers from the established governance provider (FR-012).",
+      "test": "test_generate_does_not_require_force_when_charter_yaml_already_exists",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter generate --force`",
+      "reason": "FR-001 (retired functionality): `charter generate` was removed with Core's local governance; the charter group keeps only `context`, which answers from the established governance provider (FR-012).",
+      "test": "test_generate_command_force_overwrites",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter generate --force` prose preservation (#2772)",
+      "reason": "FR-001 (retired functionality): `charter generate` was removed with Core's local governance; the charter group keeps only `context`, which answers from the established governance provider (FR-012). #2772's subject (regenerating over curated prose) no longer exists in Core.",
+      "test": "test_generate_force_preserves_curated_charter_prose_2772",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter generate --force` charter.yaml section preservation",
+      "reason": "FR-001 (retired functionality): `charter generate` was removed with Core's local governance; the charter group keeps only `context`, which answers from the established governance provider (FR-012).",
+      "test": "test_generate_force_preserves_authored_charter_yaml_sections",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter context` bootstrap/compact modes over a local charter",
+      "reason": "FR-012 (retired functionality): `charter context` no longer reads a local charter or keeps context state; it returns the provider's answer, its named unavailability or `CHARTER_PROVIDER_NOT_ESTABLISHED` (tests/core/test_charter_context_cli.py).",
+      "test": "test_context_bootstrap_then_compact",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter context` auto-sync of extracted artifacts",
+      "reason": "FR-012 (retired functionality): the local extraction and auto-sync behind `charter context` were removed; the command reads only the governance provider (tests/core/test_charter_context_cli.py).",
+      "test": "test_context_compact_mode_auto_syncs_missing_extracted_artifacts",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter context --json` payload for a missing local charter (`project_charter.present`)",
+      "reason": "FR-012 (retired functionality): the local-charter payload is gone; that `--json` stdout is one parseable JSON value is still verified for the no-provider case by tests/core/test_charter_context_cli.py::test_without_a_provider_nothing_local_is_shown.",
+      "test": "test_context_json_stdout_is_single_json_value_for_missing_charter",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/agent/cli/commands/test_charter_cli.py",
+      "kind": "retired",
+      "subject": "`charter --help` listing interview/generate/status",
+      "reason": "FR-001 (retired functionality): the listed subcommands were removed (removed_commands.json); the CLI tree is pinned by tests/architectural/test_governance_package_absent.py.",
+      "test": "test_help_output",
+      "work_package": "WP05"
     }
   ]
 }
