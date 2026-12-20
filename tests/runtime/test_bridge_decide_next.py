@@ -735,6 +735,7 @@ def test_composition_dispatch_returns_blocked_decision_on_guard_failure(tmp_path
     monkeypatch.setattr(_composition_seam, "_composition_dispatch_inputs", lambda **kw: (None, {"contract": True}))
     monkeypatch.setattr(_composition_seam, "_dispatch_via_composition", lambda **kw: ["composition guard failed"])
     monkeypatch.setattr(rb, "_state_to_action", lambda *a, **kw: (None, None, None))
+    _stub_composition_plan(monkeypatch)
     monkeypatch.setattr(_engine_adapter, "advance_run_state_after_composition", _raising)
 
     decision = rb._dn_composition_dispatch(ctx)
