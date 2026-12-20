@@ -7,7 +7,7 @@ import sys
 from dataclasses import replace
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any
 
 import click
 import typer
@@ -15,12 +15,7 @@ from rich.align import Align
 from rich.text import Text
 from typer.core import TyperCommand, TyperGroup, TyperOption
 
-# Deferred (TYPE_CHECKING + function-local in git_resolution_failure_message):
-# these two names are only needed on the rare git-resolution failure path, where
-# the raiser has already imported kernel.repo_root to raise the exception.
 if TYPE_CHECKING:
-    from kernel.repo_root import GitCommonDirUnavailableError, NotInsideRepositoryError
-
     # Annotate typer-built objects with the click typer actually uses: typer>=0.26
     # vendors click as ``typer._click`` and its classes share no types with the
     # standalone ``click`` package. Type-only import; nothing reads it at runtime.
@@ -461,55 +456,10 @@ def get_project_root_or_exit(start: Path | None = None, *, json_output: bool = F
     return project_root
 
 
-def git_resolution_failure_message(
-    exc: NotInsideRepositoryError | GitCommonDirUnavailableError,
-    project_root: Path,
-) -> str:
-    """Build the actionable message for a charter-resolution git failure (#4123).
-
-    ``spec-kitty init`` deliberately allows non-git init (canonical invariant
-    01KQ84P1AJ8H3FPJN9J5C12CBY: non-git init is allowed; silent non-git init
-    is not), so a user whose only mistake is a missing ``git init`` must be
-    told exactly that -- never handed a raw traceback or a "re-run init"
-    misdirection.
-    """
-    from kernel.repo_root import NotInsideRepositoryError
-
-    if isinstance(exc, NotInsideRepositoryError):
-        return f"This project is not inside a git repository. Run `git init` (and an initial commit) in {project_root} -- see the spec-kitty init output."
-    # GitCommonDirUnavailableError's own message already names the recovery
-    # ("Install a supported git binary and retry"), so it is surfaced verbatim.
-    return str(exc)
-
-
-def exit_git_resolution_failure(
-    exc: NotInsideRepositoryError | GitCommonDirUnavailableError,
-    project_root: Path,
-    *,
-    json_output: bool = False,
-) -> NoReturn:
-    """Render the git-resolution failure actionable message and exit 1 (#4123).
-
-    Shared command-layer catch for the ``kernel.repo_root`` errors that
-    escape when a ``spec-kitty init``-ed project was never ``git init``-ed.
-    Callers that need their own console/JSON envelope (e.g. the charter
-    subcommands' ``--json`` contract) build the text with
-    :func:`git_resolution_failure_message` instead.
-    """
-    message = git_resolution_failure_message(exc, project_root)
-    if json_output:
-        console.emit_json(json_error("git_resolution_failed", message))
-    else:
-        console.print(f"[red]Error:[/red] {message}")
-    raise typer.Exit(1) from exc
-
-
 __all__ = [
     "BannerGroup",
     "callback",
-    "exit_git_resolution_failure",
     "get_project_root_or_exit",
-    "git_resolution_failure_message",
     "show_banner",
     "_render_nag_if_needed",
     # ``_should_suppress_nag`` was dropped from __all__ by issue-6164-remove-hosted-from-core

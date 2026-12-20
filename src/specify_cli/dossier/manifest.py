@@ -25,12 +25,12 @@ from typing import Any
 
 from runtime.next.mission_definition import ExpectedArtifact, MissionDefinition, frozen_definition
 
+# ``ArtifactClassEnum`` and ``manifest_from_definition`` are used inside this module
+# only (the registry builds manifests through them), so they are not exported.
 __all__ = [
-    "ArtifactClassEnum",
     "ExpectedArtifactManifest",
     "ExpectedArtifactSpec",
     "ManifestRegistry",
-    "manifest_from_definition",
 ]
 
 

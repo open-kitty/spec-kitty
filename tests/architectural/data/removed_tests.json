@@ -10451,6 +10451,174 @@
       "subject": "kernel.hasher (hash_content, hash_charter, is_stale)",
       "test": "all",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_paths.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the built-in-pack-root resolution and the package-asset door were deleted; nothing in src or scripts called them.",
+      "subject": "kernel.paths.get_package_asset_root, get_built_in_pack_root, PackageAssetRootRetiredError",
+      "test": "TestGetPackageAssetRoot (13), TestGetPackageAssetRootPacksRoot (3), TestGetBuiltInPackRootMisconfiguredPacksRootWarning (3), TestGetPackageAssetRootErrorMessage (1)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_paths.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the kernel copy had no src caller (every caller uses specify_cli.runtime.home.get_kittify_home, covered by tests/runtime/test_home_unit.py and tests/kernel/test_is_windows_seam.py; the platformdirs call shape stays pinned through kernel.paths.get_runtime_state_root in tests/kernel/test_runtime_state_root.py). The SPEC_KITTY_HOME parity test was repointed to the surviving function, not retired.",
+      "subject": "kernel.paths.get_kittify_home (kernel duplicate)",
+      "test": "TestGetKittifyHomeUnix (3), TestGetKittifyHomeWindows (1), TestSpecKittyHomeEnvOverride (4), TestGetKittifyHomeWindowsPlatformdirsContract (3)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_paths.py",
+      "kind": "retired",
+      "reason": "FR-002 dead code: the kernel copy had no src caller; the surviving specify_cli.paths.render_runtime_path is covered by tests/paths/test_render_runtime_path.py.",
+      "subject": "kernel.paths.render_runtime_path (kernel duplicate)",
+      "test": "TestRenderRuntimePath (4), TestRenderRuntimePathMutantKills (4)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_sibling_paths.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the sibling-path walk existed only to locate the shipped packs/built-in tree; module deleted.",
+      "subject": "kernel.sibling_paths (resolve_installed_sibling, SiblingPathNotFound)",
+      "test": "all (18)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_packs_root_default.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the ${SPEC_KITTY_PACKS_ROOT} default resolved the deleted built-in pack root. The file's surviving TestGetRuntimeStateRoot moved to tests/kernel/test_runtime_state_root.py.",
+      "subject": "kernel.paths.get_packs_root_default",
+      "test": "TestGetPacksRootDefault (3)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_env_expand.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the registry's only entry filled ${SPEC_KITTY_PACKS_ROOT} from the deleted pack root; the parameter went with it. TestFailLoud now shows the token raises.",
+      "subject": "kernel.env_expand default injection (inject_defaults, _DEFAULT_INJECTORS)",
+      "test": "TestDefaultInjection (5)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_env_expand.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: the public detectors existed for the deleted charter.offering.drg.org_pack_config; find_empty_env_token had no caller and find_unresolved_token is now private, exercised through expand_env_template.",
+      "subject": "kernel.env_expand.find_unresolved_token, find_empty_env_token",
+      "test": "TestSharedDetectors (5)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_user_dirs_convergence.py",
+      "kind": "retired",
+      "reason": "FR-001/FR-002: the open-packs fetch cache caller was deleted; the single-authority check of the five surviving callers is kept (repaired, not retired).",
+      "subject": "charter.offering.packs.pack_fetch.default_cache_root",
+      "test": "test_caller_resolves_under_the_authority[pack_fetch-linux|darwin|windows] (3)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_paths_unified_windows_root.py",
+      "kind": "retired",
+      "reason": "FR-002 dead code: the kernel copy was deleted; the tracker half of the test stays.",
+      "subject": "kernel.paths.get_kittify_home (kernel duplicate)",
+      "test": "test_runtime_consumers_share_single_windows_root (kernel block only)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/mission_runtime/test_facade_demotions.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the demoted name was deleted with the pack-root resolution.",
+      "subject": "kernel.paths.get_packs_root_default",
+      "test": "TestModuleLevelExportsDemoted::test_get_packs_root_default_demoted_not_deleted",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_home_unit.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the delegate and the kernel door it delegated to were deleted.",
+      "subject": "specify_cli.runtime.home.get_package_asset_root",
+      "test": "test_package_asset_root_compatibility_surface_delegates",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/_support/builtin_missions.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): copied the packs copy of the frozen templates; its only user, the unused research_project_root fixture in tests/research/test_research_workflow_integration.py, was removed with it.",
+      "subject": "specify_cli.runtime.home.get_package_asset_root",
+      "test": "all (support helper copy_builtin_missions)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_atomic.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: the no-op comparison core's only adopter was the deleted charter synthesizer.",
+      "subject": "kernel.atomic.substantively_equal",
+      "test": "TestSubstantivelyEqualNoStrip, TestSubstantivelyEqualWithStrip (10)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_errors.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: the base had no subclass and no catcher left after the charter read surfaces were deleted.",
+      "subject": "kernel.errors.KittyInternalConsistencyError",
+      "test": "all (4)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/git/test_remote_fetch_commit_subtree.py",
+      "kind": "retired",
+      "reason": "FR-002 (Core ships no packs and keeps no user-global mission assets, round 12): the subtree fetch existed for the deleted open-packs fetcher.",
+      "subject": "kernel.git.remote.fetch_commit_subtree, CommitUnresolvable",
+      "test": "all (8)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_mission_runtime_shape.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: the reader served the deleted charter layer; the runtime loads steps from the recorded definition. test_wp_iteration_rule stays.",
+      "subject": "kernel.mission_runtime_shape.read_runtime_shape_step_ids",
+      "test": "test_valid_steps_return_ordered_ids, test_malformed_shapes_fail_closed (7), test_missing_file_fails_closed",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_paths.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: the charter-lint engine that wrote the report and the dossier stager that read it are deleted.",
+      "subject": "specify_cli.core.paths.lint_report_path, core.constants.LINT_REPORT_FILENAME",
+      "test": "test_lint_report_path_is_canonical",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/_lifted_cli_project_root_resolution.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: the git-resolution renderers' only callers were the deleted charter subcommands.",
+      "subject": "specify_cli.cli.helpers.exit_git_resolution_failure, git_resolution_failure_message",
+      "test": "test_exit_git_resolution_failure_exits_1, test_exit_git_resolution_failure_json_envelope (and their re-imports in tests/architectural/test_lifted_cli_project_root_resolution.py and tests/specify_cli/cli/test_helpers.py)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/test_helpers.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: as above.",
+      "subject": "specify_cli.cli.helpers.git_resolution_failure_message",
+      "test": "test_git_resolution_failure_message_names_git_init, test_git_resolution_failure_message_passes_unavailable_detail_through",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_cli_boundary_json_seam.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: as above.",
+      "subject": "specify_cli.cli.helpers.exit_git_resolution_failure",
+      "test": "test_git_failure_stream_and_exit (4 parametrisations)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/unit/test_harness_child_env.py",
+      "kind": "retired",
+      "reason": "FR-001/FR-002: the three child-environment sites were deleted with their subjects (the pack fetchers, the sdist pack hook, the subtree fetch); the two surviving sites and the no-invention control stay.",
+      "subject": "tests.charter_offering.conftest_pack_remote._env, tests.kernel.git.test_remote_fetch_commit_subtree._env, tests.cross_cutting.packaging.test_sdist_offline_wheel._offline_env",
+      "test": "test_pack_remote_git_helper_carries_the_ceiling, test_remote_fetch_git_helper_carries_the_ceiling, test_offline_sdist_env_carries_the_ceiling, test_no_ceiling_in_the_harness_means_none_is_invented[pack_remote|remote_fetch]",
+      "work_package": "WP05"
     }
   ]
 }

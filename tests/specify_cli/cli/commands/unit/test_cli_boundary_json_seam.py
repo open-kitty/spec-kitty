@@ -13,7 +13,6 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from kernel.repo_root import GitCommonDirUnavailableError, NotInsideRepositoryError
 from specify_cli.cli import helpers
 from specify_cli.cli.commands import _doctor_shared, doctor
 
@@ -39,27 +38,6 @@ def test_root_helper_json_missing_project(monkeypatch: pytest.MonkeyPatch) -> No
 def test_root_helper_success_preserves_path(json_output: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(helpers, "locate_project_root", lambda start: start)
     assert helpers.get_project_root_or_exit(tmp_path, json_output=json_output) == tmp_path
-
-
-@pytest.mark.parametrize("missing_git", [False, True])
-@pytest.mark.parametrize("json_output", [False, True])
-def test_git_failure_stream_and_exit(missing_git: bool, json_output: bool, tmp_path: Path) -> None:
-    error = GitCommonDirUnavailableError(tmp_path, "git unavailable") if missing_git else NotInsideRepositoryError(tmp_path)
-    app = typer.Typer()
-
-    @app.command()
-    def command() -> None:
-        helpers.exit_git_resolution_failure(error, tmp_path, json_output=json_output)
-
-    result = runner.invoke(app, [])
-    assert result.exit_code == 1
-    expected_message = helpers.git_resolution_failure_message(error, tmp_path)
-    if json_output:
-        assert json.loads(result.stdout) == {"ok": False, "error": {"code": "git_resolution_failed", "message": expected_message}}
-        assert result.stderr == ""
-    else:
-        assert "Error:" in result.stdout
-        assert "git" in result.stdout
 
 
 _DOCTORS = [

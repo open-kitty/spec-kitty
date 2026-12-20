@@ -14,13 +14,6 @@ WORKTREES_DIR = ".worktrees"
 # sites MUST import and use this constant; bare string literals are forbidden.
 RETROSPECTIVE_FILENAME = "retrospective.yaml"
 
-# Canonical filename for the repo-global charter-lint decay report, written to
-# ``<repo_root>/.kittify/lint-report.json`` by the lint engine and read back by
-# the dossier stager.  All path-composition sites MUST
-# use ``core.paths.lint_report_path`` / this constant; bare literals are
-# forbidden (#2628 SSOT fold).
-LINT_REPORT_FILENAME = "lint-report.json"
-
 # Canonical filename for a bulk-edit mission's occurrence map, written to
 # ``kitty-specs/<mission>/occurrence_map.yaml`` (DIRECTIVE_035).  The semantic
 # owner is ``specify_cli.bulk_edit.occurrence_map``; this is the shared path
@@ -77,7 +70,6 @@ __all__ = [
     "KITTY_SPECS_DIR",
     "KITTIFY_DIR",
     "RETROSPECTIVE_FILENAME",
-    "LINT_REPORT_FILENAME",
     "OCCURRENCE_MAP_FILENAME",
     "WORKTREES_DIR",
     "MISSION_TYPE_SOFTWARE_DEV",

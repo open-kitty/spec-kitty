@@ -23,7 +23,6 @@ _EXPORT_MODULES = {
     "collect_origins": _SHOW_ORIGIN_MODULE,
     "get_kittify_home": _HOME_MODULE,
     "resolve_command": _RESOLVER_MODULE,
-    "resolve_mission": _RESOLVER_MODULE,
     "resolve_template": _RESOLVER_MODULE,
 }
 
@@ -46,6 +45,5 @@ __all__ = [
     "collect_origins",
     "get_kittify_home",
     "resolve_command",
-    "resolve_mission",
     "resolve_template",
 ]

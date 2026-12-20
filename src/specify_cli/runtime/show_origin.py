@@ -20,7 +20,8 @@ from specify_cli.runtime.resolver import (
     recorded_paths,
 )
 
-__all__ = ["OriginEntry", "collect_origins"]
+# ``OriginEntry`` is the element type ``collect_origins`` returns; no caller names it.
+__all__ = ["collect_origins"]
 
 _KINDS = ((TEMPLATES_SUBDIR, "template"), (COMMAND_TEMPLATES_SUBDIR, "command"))
 

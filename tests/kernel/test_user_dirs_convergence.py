@@ -10,9 +10,10 @@ resolves **the production entry points themselves** and requires each answer to 
 the authority's directory plus that caller's own leaf. Revert any single caller to its
 pre-#6488 composition and the corresponding case goes red, naming the caller.
 
-Positive control: the same fixture also asserts the six answers are six distinct paths
-under one tree, so a probe that always returned ``True`` (or a fixture where all six
-trivially collapsed to one path) cannot pass.
+Positive control: the same fixture also asserts the five answers are five distinct paths
+under one tree, so a probe that always returned ``True`` (or a fixture where all five
+trivially collapsed to one path) cannot pass. (The sixth caller, the open-packs fetch
+cache, was deleted with the pack machinery: Mission core-consumes-only-01MA3P9W, FR-002.)
 """
 
 from __future__ import annotations
@@ -34,7 +35,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 _CALLERS: tuple[tuple[str, str, str, str, tuple[str, ...]], ...] = (
     ("upgrade_notifier", "specify_cli.core.upgrade_notifier", "_default_cache_path", "cache", ("upgrade-check.json",)),
     ("compat.cache", "specify_cli.compat.cache", "_resolve_cache_dir", "cache", ()),
-    ("pack_fetch", "charter.offering.packs.pack_fetch", "default_cache_root", "cache", ("open-packs",)),
     ("service_artifacts", "kernel.service_artifacts", "default_cache_root", "cache", ("services",)),
     ("runtime_pkg_notice", "runtime.next._runtime_pkg_notice", "_marker_path", "state", (".spec-kitty-runtime-cutover-notice-shown",)),
     ("compat.config", "specify_cli.compat.config", "_resolve_config_dir", "config", ()),
@@ -78,7 +78,7 @@ def test_caller_resolves_under_the_authority(
 
 @pytest.mark.parametrize("platform", _PLATFORMS)
 def test_all_callers_agree_on_one_tree_per_platform(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str) -> None:
-    """The four cache callers share one directory; state and config agree where the OS says so."""
+    """The three cache callers share one directory; state and config agree where the OS says so."""
     fake_platform(monkeypatch, tmp_path, platform, {"LOCALAPPDATA": "lad"})
     cache_roots = {_base_of(_call(module, attr), leaf) for label, module, attr, kind, leaf in _CALLERS if kind == "cache"}
     assert len(cache_roots) == 1, f"cache callers disagree on {platform}: {sorted(map(str, cache_roots))}"
@@ -90,8 +90,8 @@ def test_all_callers_agree_on_one_tree_per_platform(monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize("platform", _PLATFORMS)
-def test_the_six_leaves_are_distinct(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str) -> None:
-    """Positive control: the probe sees six separate files, not one collapsed path."""
+def test_the_five_leaves_are_distinct(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str) -> None:
+    """Positive control: the probe sees five separate files, not one collapsed path."""
     fake_platform(monkeypatch, tmp_path, platform, {"LOCALAPPDATA": "lad"})
     resolved = {_call(module, attr) for label, module, attr, kind, leaf in _CALLERS}
     assert len(resolved) == len(_CALLERS), sorted(map(str, resolved))

@@ -178,8 +178,11 @@ _WIDENED_SCOPE_GRANDFATHERED_470: frozenset[str] = WIDENED_SCOPE_GRANDFATHERED_4
 # Live on the #5346 base: 3,922 ``__all__`` names across 656 modules.
 # core-consumes-only-01MA3P9W deleted the governance package, the glossary pipeline and
 # their ring (FR-001, round 7); re-floored to the measured corpus on its lane.
-_CORPUS_FLOOR_NAMES = 3475
-_CORPUS_FLOOR_MODULES = 492
+# WP05 then deleted the kernel packs-root family and the dead names the cut left
+# (FR-001/FR-002), demoted three intra-module-only names and dropped a re-export of a
+# deleted function: 3,446 names, 490 modules.
+_CORPUS_FLOOR_NAMES = 3446
+_CORPUS_FLOOR_MODULES = 490
 
 
 def _is_asset_blob(path: Path) -> bool:

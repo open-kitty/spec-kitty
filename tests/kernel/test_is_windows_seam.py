@@ -49,7 +49,7 @@ def test_is_windows_is_a_public_module_attribute() -> None:
 def test_patching_the_seam_overrides_an_in_module_caller(monkeypatch: pytest.MonkeyPatch) -> None:
     """C-003: monkeypatching ``kernel.paths.is_windows`` overrides a caller INSIDE kernel.paths.
 
-    ``get_kittify_home`` calls the bare (module-global) name ``is_windows()``
+    ``get_runtime_state_root`` calls the bare (module-global) name ``is_windows()``
     from within ``kernel/paths.py`` itself, so Python resolves it via the
     module's own namespace at call time -- exactly what
     ``monkeypatch.setattr`` mutates.
@@ -57,7 +57,7 @@ def test_patching_the_seam_overrides_an_in_module_caller(monkeypatch: pytest.Mon
     monkeypatch.delenv("SPEC_KITTY_HOME", raising=False)
     monkeypatch.setattr("kernel.paths.is_windows", lambda: False)
 
-    assert kernel_paths.get_kittify_home() == Path.home() / ".kittify"
+    assert kernel_paths.get_runtime_state_root() == Path.home() / ".spec-kitty"
 
 
 def test_patching_the_seam_true_flips_an_in_module_caller(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,7 +69,7 @@ def test_patching_the_seam_true_flips_an_in_module_caller(monkeypatch: pytest.Mo
         lambda *_a, **_kw: r"C:\Users\test\AppData\Local\spec-kitty",
     )
 
-    assert kernel_paths.get_kittify_home() == Path(r"C:\Users\test\AppData\Local\spec-kitty")
+    assert kernel_paths.get_runtime_state_root() == Path(r"C:\Users\test\AppData\Local\spec-kitty")
 
 
 def test_routed_external_consumer_honours_its_own_bound_patch(monkeypatch: pytest.MonkeyPatch) -> None:

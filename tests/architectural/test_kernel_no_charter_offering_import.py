@@ -221,10 +221,9 @@ def test_kernel_holds_no_charter_or_specify_cli_vocabulary() -> None:
     assert violations == [], (
         "src/kernel/** must hold no doctrine-/specify_cli-identifying string or "
         "mission-type vocabulary, at any scope (kernel is the root layer; "
-        "FR-004, SC-002, NFR-002).\nResolve via the domain-agnostic "
-        "kernel.sibling_paths.resolve_installed_sibling primitive instead, "
-        "with the caller supplying its own __file__ and sibling-relative "
-        "path.\nViolations:\n" + "\n".join(f"  {rel}:{lineno} — {detail}" for rel, lineno, detail in violations)
+        "FR-004, SC-002, NFR-002).\nMove the domain knowledge to the "
+        "layer that owns it and pass it to kernel as a parameter."
+        "\nViolations:\n" + "\n".join(f"  {rel}:{lineno} — {detail}" for rel, lineno, detail in violations)
     )
 
 

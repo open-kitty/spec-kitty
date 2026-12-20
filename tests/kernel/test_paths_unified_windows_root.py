@@ -37,17 +37,6 @@ def test_runtime_consumers_share_single_windows_root() -> None:
         f"Tracker root {tracker_root} is not under unified root {root.base}"
     )
 
-    # kernel.paths — get_kittify_home() Windows branch uses the same
-    # platformdirs call (app="spec-kitty", roaming=False) as get_runtime_root(),
-    # so both must resolve to the same %LOCALAPPDATA%\spec-kitty base.
-    from kernel import paths as kernel_paths
-
-    kittify_home = kernel_paths.get_kittify_home()
-    assert base_str in str(kittify_home).lower(), (
-        f"kernel.paths.get_kittify_home() resolves to {kittify_home}, "
-        f"outside the unified Windows root {root.base}"
-    )
-
 
 @pytest.mark.windows_ci
 def test_runtime_root_platform_field_is_win32() -> None:

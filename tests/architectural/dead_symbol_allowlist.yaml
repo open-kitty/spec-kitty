@@ -68,8 +68,8 @@ categories:
     rationale: 'C. operator-config public API (mission operator-config-ergonomics). Three symbols authored
       by the operator-config-ergonomics mission (landed via #3506) that are deliberate, contract-declared
       public API but have no static src/ importer yet -- the same "public-but-unwired" shape as #1928
-      above: * ``UnresolvedEnvTokenError`` -- raised only on the ``inject_defaults=False`` expansion policy
-      (env-expander.md C-EXP-2/4); no current caller uses that policy, so nothing in src/ catches it yet.
+      above: * ``UnresolvedEnvTokenError`` -- raised by ``expand_env_template`` when a token survives
+      expansion (env-expander.md C-EXP-2); nothing in src/ catches it by name yet.
       * ``OperatorEnvFileUnreadableError`` -- fail-loud error raised by the pre-import env-file loader;
       it propagates to CLI startup and is caught nowhere by design (fail-loud, C-LDR-3). * ``RedactedVar``
       -- public return-element type of ``redact()``; callers iterate the returned list without importing
@@ -114,14 +114,6 @@ categories:
       see them). The 13 seam-INTERNAL helpers stay hand-listed too: they are locally DEFINED (not re-exported)
       in their seam module, just lacking a cross-file src/ caller after the decomposition moved the consuming
       call to a sibling seam -- a different shape than a re-export shim.'
-    requires_issue: false
-  category_c_urn_resolution_lane:
-    rationale: 'C. mission-step-creatability (01KXQA6R) WP07 URN resolution lane. ``resolve_template_by_urn``
-      / ``TemplateURNError`` are the by-URN compatibility-contract lane for template resolution (C-004,
-      ``contracts/name-urn-resolution.md``). WP07''s scope is FR-010-bound to "add the lane + a by-URN==by-name
-      equivalence test only" -- wiring a real production consumer is explicitly out of scope for this
-      WP. The real consumer (`charter context --include template:<id>`) lands in a later mission/WP, so
-      these two names are exported but currently have zero production importers. Follow-up tracker: #2761.'
     requires_issue: false
   category_c_scope_source_factory_constructed:
     rationale: C. scopesource-gate-followup-01KY6S9P WP04 single-factory-construction hub. ``resolve_scope_source``
@@ -189,6 +181,20 @@ categories:
       symbol is exercised intra-module (the wired `route_terminus`/`VerifyResult`/claim-builder call chains)
       and by the WP06 reconciliation test suite (tests/consolidation/test_reconciliation.py), not yet
       imported from a second src/ module. External consumers land with the Epic #5001 follow-ups.'
+    requires_issue: false
+  category_c_core_consumes_only_wp07_held:
+    rationale: 'C. Mission core-consumes-only-01MA3P9W, held for WP07 (owner: WP07, the override-tier retirement,
+      ruling (b)). The cut left these names with no cross-file src/ caller: the template/command resolver
+      names of ``specify_cli.runtime.resolver`` and their package re-exports, and the review gate-binding
+      names of ``specify_cli.review.gate_bindings``. WP07 owns those modules and decides each name (delete
+      with the tier, or keep with a caller). Ends when WP07 lands: every entry of this category is removed
+      then.'
+    requires_issue: false
+  category_c_core_consumes_only_wp09_held:
+    rationale: 'C. Mission core-consumes-only-01MA3P9W, held for WP09 (owner: WP09, the Core shells that restore
+      command rendering, FR-011). The fixture render-version constants of ``specify_cli.skills.render_versions``
+      lost their cross-file src/ caller with the deleted renderers; WP09 rewires rendering and decides them.
+      Ends when WP09 lands: every entry of this category is removed then.'
     requires_issue: false
 entries:
 - module: specify_cli.status.lifecycle_events
@@ -676,6 +682,30 @@ entries:
   rationale: 'the canonical runtime-emitter seam registration API; its sole caller (the runtime-moment
     producer wiring in status/adapters.py) was removed by #6164. Re-wiring a producer is the seam''s planned
     exit (see tests/architectural/test_runtime_emitter_seam.py). Kept pending #6185.'
+- module: specify_cli.runtime.resolver
+  name: resolve_command
+  category: category_c_core_consumes_only_wp07_held
+- module: specify_cli.runtime.resolver
+  name: resolve_template
+  category: category_c_core_consumes_only_wp07_held
+- module: specify_cli.runtime
+  name: resolve_command
+  category: category_c_core_consumes_only_wp07_held
+- module: specify_cli.runtime
+  name: resolve_template
+  category: category_c_core_consumes_only_wp07_held
+- module: specify_cli.review.gate_bindings
+  name: GateCoverage
+  category: category_c_core_consumes_only_wp07_held
+- module: specify_cli.review.gate_bindings
+  name: PRE_REVIEW_GATE_BINDING
+  category: category_c_core_consumes_only_wp07_held
+- module: specify_cli.skills.render_versions
+  name: FIXTURE_COMMAND_RENDER_VERSION
+  category: category_c_core_consumes_only_wp09_held
+- module: specify_cli.skills.render_versions
+  name: FIXTURE_SKILL_RENDER_VERSION
+  category: category_c_core_consumes_only_wp09_held
 widened_grandfathered_470:
   rationale: 'Pre-existing debt the #470 widened (non-__all__) walk surfaced, kept apart from `entries`
     because these names are not __all__ members. Reviewed by hand at widening time: each entry is either
