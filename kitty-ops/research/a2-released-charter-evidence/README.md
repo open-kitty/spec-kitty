@@ -111,3 +111,7 @@ Head `d9f3c88e` of #8334 (the gate now asks before composition records anything;
 ### Re-run after the duplicate-name remediation (2026-12-20 13:16 UTC)
 
 Head `5c2d4f4c` of #8334 (each recorded file planned once; a repeat refused). Same jar, Temurin 25.0.5, linux-x64, client 0.2.0rc5: 16/16 PASS, `journey-run-20261220T131646Z-8334-5c2d4f4c.log`. The released `software-dev` definition (13 steps and its skeletons) records with no collision. Labelled client rc5 against service rc.6.
+
+### The 4.0.0 candidate pairing: client rc6 + service rc.6 (2026-12-20 15:16 UTC)
+
+#8373 rebased onto `main` after #8334 merged (`72de66df`), head `63aee220` (not yet pushed when run): the client pin `openkitty-charter-client==0.2.0rc6`, the Charter service pin at `service-v0.1.0-rc.6`, and the inapplicable-marking fix. Wheel `spec-kitty-cli[charter]` installed by `pip --extra-index-url` from the release index (client 0.2.0rc6, events 12.0.0); released jar sha256 `05cb0003…74b59`; Temurin 25.0.5; linux-x64. The service reports `contractVersion 0.2.0-rc.6`, the client's own contract. 16/16 PASS: `journey-run-20261220T151646Z-8373-63aee220-client-rc6.log`. **Labelled client rc6 against service rc.6**, distinct from the client rc5 runs above.
