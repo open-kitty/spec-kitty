@@ -348,3 +348,59 @@ def test_a_recorded_step_prompt_reaches_the_agent_through_next(tmp_path: Path) -
     prompts = list(_prompt_files(issued.stdout))
     assert prompts, f"next names the step's prompt file:\n{issued.stdout}"
     assert any(_SENTINEL in prompt.read_text(encoding="utf-8") for prompt in prompts), "the recorded step prompt reaches the agent"
+
+
+# ---------------------------------------------------------------------------
+# A 4.0.0rc9 install: its pack-rendered step commands are replaced by the shells
+# ---------------------------------------------------------------------------
+
+#: Files ``spec-kitty init --ai claude,codex`` wrote with the released 4.0.0rc9 CLI
+#: (pack-rendered mission-step prompts), with the command-skill manifest entry it
+#: recorded for the plan skill.
+_RC9 = Path(__file__).parent / "fixtures" / "rc9_install"
+
+
+def test_an_rc9_global_step_command_is_replaced_by_its_shell(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import shutil
+
+    import specify_cli.runtime.agent_commands as agent_commands
+
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("SPEC_KITTY_HOME", str(home / ".kittify"))
+    for name in ("CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(name, raising=False)
+    commands = get_global_command_dir("claude")
+    shutil.copytree(_RC9 / "claude_commands", commands)
+    rc9_plan = (commands / "spec-kitty.plan.md").read_bytes()
+    assert b"spec-kitty-command-version: 4.0.0rc9" in rc9_plan, "fixture: an rc9 render"
+    (commands / "spec-kitty.custom.md").write_text("my own command\n", encoding="utf-8")
+
+    agent_commands.ensure_global_agent_commands(agent_keys=["claude"])
+
+    expected = dict(_render_agent_commands("claude"))
+    assert (commands / "spec-kitty.plan.md").read_bytes() == expected["spec-kitty.plan.md"], "the rc9 prompt is replaced by the shell"
+    assert (commands / "spec-kitty.status.md").read_bytes() == expected["spec-kitty.status.md"]
+    assert (commands / "spec-kitty.custom.md").read_text(encoding="utf-8") == "my own command\n", "a user's own command is kept"
+
+
+def test_an_rc9_command_skill_recorded_in_the_manifest_is_replaced_by_its_shell(tmp_path: Path) -> None:
+    import shutil
+
+    from specify_cli.skills import command_installer, manifest_store
+
+    project = tmp_path / "project"
+    (project / ".kittify").mkdir(parents=True)
+    (project / ".kittify" / "config.yaml").write_text("agents:\n  available:\n    - codex\n", encoding="utf-8")
+    shutil.copy(_RC9 / "command-skills-manifest.json", project / ".kittify" / "command-skills-manifest.json")
+    skill = project / ".agents" / "skills" / "spec-kitty-plan" / "SKILL.md"
+    skill.parent.mkdir(parents=True)
+    shutil.copy(_RC9 / "skills" / "spec-kitty-plan" / "SKILL.md", skill)
+    assert manifest_store.load(project).entries[0].content_hash == manifest_store.fingerprint(skill.read_bytes()), "fixture: recorded"
+
+    command_installer.install(project, "codex")
+
+    shell = _render_command_skill(project, "plan", "codex", command_installer._get_version())
+    assert skill.read_bytes() == shell, "the recorded rc9 skill is replaced by the shell"
+    entry = next(e for e in manifest_store.load(project).entries if e.path.endswith("spec-kitty-plan/SKILL.md"))
+    assert entry.content_hash == manifest_store.fingerprint(shell)
