@@ -17,6 +17,30 @@ discovery, no layering, no selection and no activation: what it is given is what
 runs. Anything it cannot execute is refused with a named
 :class:`MissionDefinitionError` code rather than skipped.
 
+The reader is closed-world (FR-013): available means executed. A definition may
+carry only the fields below; any other key, at the top level or on a step, is
+refused with ``MISSION_DEFINITION_UNSUPPORTED_FIELD`` naming it, never ignored.
+That includes a declared work-package lifecycle (``work_package_lifecycle``,
+``work_package_moves``, ``completes_when``: the lifecycle stays Core's one
+configured lifecycle, C-005) and the retired decision-input keys
+(``requires_inputs``, ``audit_steps``, ``raci``: ruling (c)).
+
+* Executed, top level (:data:`DEFINITION_FIELDS`): ``schema_version``, ``id``,
+  ``title``, ``description``, ``content``, ``steps``, ``on_demand_steps``,
+  ``requires_substantive_spec``, ``path_conventions`` and
+  ``expected_output_artifacts`` (whose ``template_path`` entries name the templates).
+* Executed, per step (:data:`STEP_FIELDS`): ``id``, ``title``, ``description``,
+  ``prompt_path``, ``guidelines_path``, ``role``, ``expected_input_artifacts`` and
+  ``expected_output_artifacts``.
+* Carried as written, per step (:data:`CARRIED_STEP_FIELDS`): ``substeps``, kept
+  as authored and not interpreted.
+
+Files in the directory that the definition does not name are not read, so a
+provenance record beside a recorded definition (#8334's ``provenance.yaml``) is
+accepted as it is. The capabilities the executor needs come only from what the
+definition declares (FR-014): :meth:`MissionDefinition.code_producing` from the
+steps that iterate work packages, ``requires_substantive_spec`` as declared.
+
 A project receives definitions only by explicit supply (FR-004, D-1a):
 :func:`supply_definitions` reads a directory or a ``.tar.gz`` / ``.zip`` archive
 the operator names (:func:`read_supply`), validates every definition in it, and
@@ -58,6 +82,27 @@ SUPPORTED_SCHEMA_MAJOR = "1"
 SUPPLIED_DEFINITIONS_DIR = Path(".kittify") / "mission-types"
 #: The copy a Mission runs from, frozen into its directory at create.
 FROZEN_DEFINITION_DIRNAME = "mission-type"
+#: The top-level keys the executor acts on; any other is refused (FR-013).
+DEFINITION_FIELDS: frozenset[str] = frozenset(
+    {
+        "schema_version",
+        "id",
+        "title",
+        "description",
+        "content",
+        "steps",
+        "on_demand_steps",
+        "requires_substantive_spec",
+        "path_conventions",
+        "expected_output_artifacts",
+    }
+)
+#: The step keys the executor acts on (FR-013).
+STEP_FIELDS: frozenset[str] = frozenset(
+    {"id", "title", "description", "prompt_path", "guidelines_path", "role", "expected_input_artifacts", "expected_output_artifacts"}
+)
+#: The step keys carried as written and not interpreted (FR-013).
+CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps"})
 
 
 class MissionDefinitionError(MissionRuntimeError):
@@ -88,6 +133,12 @@ class MissionDefinitionIdMismatchError(MissionDefinitionError):
     """A definition's id differs from the name of the directory that holds it."""
 
     error_code = "MISSION_DEFINITION_ID_MISMATCH"
+
+
+class MissionDefinitionUnsupportedFieldError(MissionDefinitionError):
+    """A definition carries a field the executor does not act on (FR-013); it is refused, not ignored."""
+
+    error_code = "MISSION_DEFINITION_UNSUPPORTED_FIELD"
 
 
 class MissionDefinitionDuplicateError(MissionDefinitionError):
@@ -252,6 +303,15 @@ class _Reader:
     def fail(self, where: str, problem: str) -> MissionDefinitionMalformedError:
         return MissionDefinitionMalformedError(f"{self.path.name}: {where}: {problem}")
 
+    def closed(self, data: Mapping[str, Any], accepted: frozenset[str], where: str) -> None:
+        """Refuse every key of ``data`` outside ``accepted``, naming each (FR-013)."""
+        unsupported = sorted(str(key) for key in data if key not in accepted)
+        if unsupported:
+            named = ", ".join(repr(key) for key in unsupported)
+            raise MissionDefinitionUnsupportedFieldError(
+                f"{self.path.name}: {where}: {named} is not a field this Core executes; the accepted fields are {', '.join(sorted(accepted))}"
+            )
+
     def mapping(self, value: object, where: str) -> Mapping[str, Any]:
         if not isinstance(value, Mapping):
             raise self.fail(where, "must be a mapping")
@@ -310,6 +370,7 @@ class _Reader:
     def step(self, data: Mapping[str, Any], where: str) -> DefinitionStep:
         step_id = self.text(data, "id", where)
         at = f"step {step_id!r}"
+        self.closed(data, STEP_FIELDS | CARRIED_STEP_FIELDS, at)
         guidelines = data.get("guidelines_path")
         return DefinitionStep(
             id=step_id,
@@ -329,6 +390,7 @@ class _Reader:
             raise MissionDefinitionSchemaUnsupportedError(
                 f"{self.path.name}: schema_version {schema!r} is not supported (this Core reads {SUPPORTED_SCHEMA_MAJOR}.x)"
             )
+        self.closed(data, DEFINITION_FIELDS, "the definition")
         mission_id = self.text(data, "id", "the definition")
         if self.path.name != f"{mission_id}{DEFINITION_SUFFIX}":
             raise self.fail("the definition", f"id {mission_id!r} does not match the file name")

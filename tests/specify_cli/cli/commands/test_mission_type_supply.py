@@ -199,6 +199,39 @@ def test_a_definition_whose_id_differs_from_its_directory_is_refused_with_a_stab
     assert _add(renamed)[0] == 0  # the control: the same definition in a directory named by its id
 
 
+@pytest.mark.parametrize("as_json", [True, False], ids=["json", "human"])
+def test_an_unexecuted_field_is_refused_with_its_stable_code(project: Path, tmp_path: Path, as_json: bool) -> None:
+    """FR-013 / NFR-003: the closed-world refusal reaches both outputs with its code and the field's name."""
+    import yaml
+
+    carrying = tmp_path / "software-dev"
+    shutil.copytree(PINNED_DEFINITIONS / "software-dev", carrying)
+    path = carrying / "software-dev.mission-type.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data["work_package_lifecycle"] = {"moves": []}
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+    code, output = _add(carrying, as_json=as_json)
+
+    assert code == 1
+    if as_json:
+        assert _refusal_code(output) == "MISSION_DEFINITION_UNSUPPORTED_FIELD"
+    else:
+        assert "MISSION_DEFINITION_UNSUPPORTED_FIELD" in output
+    assert "work_package_lifecycle" in output
+    assert _supplied_ids(project) == []
+    assert _add(PINNED_DEFINITIONS / "software-dev")[0] == 0  # the control: the same definition without the field
+
+
+def test_a_duplicate_is_refused_with_its_stable_code_in_human_output(project: Path) -> None:
+    assert _add(PINNED_DEFINITIONS / "software-dev", as_json=False)[0] == 0  # the control: the first supply succeeds
+
+    code, output = _add(PINNED_DEFINITIONS / "software-dev", as_json=False)
+
+    assert code == 1
+    assert "MISSION_DEFINITION_DUPLICATE" in output
+
+
 def test_a_missing_source_is_refused_as_not_found(project: Path, tmp_path: Path) -> None:
     code, output = _add(tmp_path / "nowhere")
 

@@ -5,10 +5,13 @@ supplies in ``.kittify/mission-types/<id>/`` (or that its provider supplies), an
 the Mission records that definition at create. Shared test fixtures that create
 Missions therefore place definitions first, the way an operator would.
 
-The definitions are a pinned copy of Open Packs' ``packs/foundation/missions``
-(research R-07): the revision is :data:`OPEN_PACKS_SHA`, committed under
-``tests/_support/fixtures/open_packs/<sha>/missions/``. Pinning is a test-fixture
-fact, not a Core runtime pin: Core fetches nothing.
+The definitions are a pinned copy of every Mission Type Open Packs carries at
+one revision (research R-07): ``packs/foundation/missions`` (software-dev,
+research, plan), ``packs/writing/missions/documentation``, ``packs/qa/missions/qa``
+and ``packs/cave-kitty/missions/cave-dev``. The revision is :data:`OPEN_PACKS_SHA`,
+committed under ``tests/_support/fixtures/open_packs/<sha>/missions/<id>/``, one
+directory per id. Pinning is a test-fixture fact, not a Core runtime pin: Core
+fetches nothing.
 """
 
 from __future__ import annotations
@@ -23,12 +26,15 @@ import yaml
 OPEN_PACKS_SHA = "138e91730d117bc327e4c5480bdf7327c2125193"
 #: The vendored definitions, one directory per Mission Type id.
 PINNED_DEFINITIONS = Path(__file__).resolve().parent / "fixtures" / "open_packs" / OPEN_PACKS_SHA / "missions"
-#: The Mission Types the pinned revision carries.
+#: The foundation Mission Types, which shared fixtures supply to a test project.
 PINNED_MISSION_TYPES: tuple[str, ...] = ("software-dev", "research", "plan")
+#: Every Mission Type the pinned revision carries, whatever pack holds it (FR-013's positive control).
+ALL_PINNED_MISSION_TYPES: tuple[str, ...] = (*PINNED_MISSION_TYPES, "documentation", "qa", "cave-dev")
 #: Where a project supplies its definitions (``runtime.next.mission_definition.SUPPLIED_DEFINITIONS_DIR``).
 _SUPPLIED = Path(".kittify") / "mission-types"
 
 __all__ = [
+    "ALL_PINNED_MISSION_TYPES",
     "OPEN_PACKS_SHA",
     "PINNED_DEFINITIONS",
     "PINNED_MISSION_TYPES",
