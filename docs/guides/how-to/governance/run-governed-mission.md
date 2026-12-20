@@ -65,14 +65,12 @@ read and execute. You do not need to pass governance flags manually.
 
 | Field | Type | Description |
 |---|---|---|
-| `kind` | string | Decision kind: `query`, `step`, `decision_required`, `blocked`, or `terminal` |
+| `kind` | string | Decision kind: `query`, `step`, `blocked`, or `terminal` |
 | `action` | string/null | The action the agent should perform (e.g., `specify`, `plan`, `implement`) |
 | `mission_state` | string | Current state machine state |
 | `step_id` | string/null | Runtime step identifier for the issued step |
 | `prompt_file` | string/null | Absolute path to the prompt file. Non-null and resolvable for `kind: "step"` |
 | `preview_step` | string/null | Next step preview in query mode |
-| `decision_id` | string/null | Pending decision identifier for `decision_required` responses |
-| `question` / `options` | string/list/null | Decision prompt data when input is required |
 | `reason` / `guard_failures` | string/list | Explanation for blocked or guarded states |
 | `progress` | object/null | Work-package progress summary when available |
 
@@ -143,15 +141,9 @@ After resolving, resume the mission:
 uv run spec-kitty next --agent claude --mission my-feature-slug --result success --json
 ```
 
-You can also answer a decision inline while reporting a result:
-
-```bash
-uv run spec-kitty next --agent claude --mission my-feature-slug \
-  --answer "approve" \
-  --decision-id "input:review" \
-  --result success \
-  --json
-```
+Answering a decision inline through `next --answer` was retired in 4.0.0 (ruling (c),
+20 December 2026), together with the `decision_required` kind; record decisions with
+`spec-kitty agent decision` as shown above.
 
 ---
 

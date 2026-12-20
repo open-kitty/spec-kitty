@@ -4995,10 +4995,6 @@ _Inspect mission types for this project._
      spec-kitty next --agent codex --mission 034-my-feature
      spec-kitty next --agent gemini --mission 034-my-feature --result failed
  --json
-     spec-kitty next --agent claude --mission 034-my-feature --answer "yes"
- --result success --json
-     spec-kitty next --agent claude --mission 034-my-feature --answer "approve"
- --decision-id "input:review" --result success --json
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --agent                   <str>   Agent name (required for advancing mode)   │
@@ -5008,8 +5004,6 @@ _Inspect mission types for this project._
 │                                   (query mode).                              │
 │ --mission                 <str>   Mission slug                               │
 │ --json                            Output JSON decision only                  │
-│ --answer                  <str>   Answer to a pending decision               │
-│ --decision-id             <str>   Decision ID (required if multiple pending) │
 │ --owned-checkout          <path>  Run against an owned checkout: a linked    │
 │                                   checkout that owns this mission. Refuses   │
 │                                   the repository root checkout, lane         │
@@ -5133,15 +5127,6 @@ _Machine-contract API for external orchestrators (JSON-first)_
 │ cancel-decision       Cancel a decision (deemed no longer relevant)          │
 │                       (FR-009). Wraps                                        │
 │                       ``decisions/service.py.cancel_decision`` 1:1.          │
-│ answer-decision       Resolve a ``spec-kitty next`` ``decision_required``    │
-│                       moment (FR-013,                                        │
-│                       Mechanism B) with full CLI event/lifecycle-log parity  │
-│                       (FR-014, operator                                      │
-│                       ruling SPEC-FRESH2-001). See the module comment block  │
-│                       above this                                             │
-│                       function for the full five-step composite and the      │
-│                       response-shape                                         │
-│                       contract.                                              │
 │ design-status         Read-only design-phase status query (FR-010) --        │
 │                       mirrors ``list-ready``'s                               │
 │                       no-state-transition, no-event-emission,                │
@@ -5181,35 +5166,6 @@ _Machine-contract API for external orchestrators (JSON-first)_
 │                                        evidence. Overrides                   │
 │                                        SPEC_KITTY_ORIGIN_CHECK.              │
 │    --help          -h                  Show this message and exit.           │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty orchestrator-api answer-decision
-
-```
- Usage: spec-kitty orchestrator-api answer-decision [OPTIONS]
-
- Resolve a ``spec-kitty next`` ``decision_required`` moment (FR-013, Mechanism
- B) with full CLI event/lifecycle-log parity (FR-014, operator ruling
- SPEC-FRESH2-001). See the module comment block above this function for the
- full five-step composite and the response-shape contract.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --mission              <str>  Mission slug [required]                     │
-│ *  --agent                <str>  Agent/actor identity performing this call   │
-│                                  (required)                                  │
-│                                  [required]                                  │
-│ *  --answer               <str>  The answer value to persist for the pending │
-│                                  decision                                    │
-│                                  [required]                                  │
-│    --result               <str>  Outcome of the current issuance: success |  │
-│                                  failed | blocked (required alongside        │
-│                                  --answer)                                   │
-│    --decision-id          <str>  Run-snapshot pending decision id to answer  │
-│                                  (auto-resolved when omitted and exactly one │
-│                                  decision is pending)                        │
-│    --policy               <str>  Policy metadata JSON (required)             │
-│    --help         -h             Show this message and exit.                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -5504,8 +5460,6 @@ _Machine-contract API for external orchestrators (JSON-first)_
 │ *  --mission              <str>  Mission handle [required]                   │
 │    --agent                <str>  Agent required for advancement              │
 │    --result               <str>  Prior result; omit for read-only query      │
-│    --answer               <str>  Native pending decision answer              │
-│    --decision-id          <str>  Native decision identity                    │
 │    --policy               <str>  Policy JSON required for advancement        │
 │    --help         -h             Show this message and exit.                 │
 ╰──────────────────────────────────────────────────────────────────────────────╯

@@ -31,7 +31,7 @@ It is intentionally stricter than the human-facing CLI:
 
 ## Contract Version
 
-- `CONTRACT_VERSION`: `1.40.0`
+- `CONTRACT_VERSION`: `2.0.0`
 - `MIN_PROVIDER_VERSION`: `0.1.0`
 - Startup probe: `spec-kitty orchestrator-api contract-version`
 - A `--provider-version` below `MIN_PROVIDER_VERSION`, or one that does not
@@ -393,6 +393,13 @@ constant in `src/specify_cli/orchestrator_api/envelope.py`):
   Mission whose remote is unreachable gets `ORIGIN_UNREACHABLE` here (the `spec-kitty consolidate`
   CLI checks acceptance first). A call that could answer `success: true` now refuses, so a minor bump;
   no field or `error_code` is removed or renamed.
+- `2.0.0` — ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for
+  4.0.0. `answer-decision` is withdrawn with its codes `RESULT_REQUIRED`, `INVALID_RESULT`,
+  `NO_PENDING_DECISION`, `AMBIGUOUS_PENDING_DECISION` and `DECISION_NOT_PENDING`; the `next`
+  verb loses `--answer` and `--decision-id`; and the `next` `data` no longer carries the
+  `decision_required` kind or the `decision_id` / `input_key` / `question` / `options` fields.
+  A verb, options, codes and fields are removed, so a major bump. No replacement is offered;
+  the decision-ledger verbs are unchanged.
 
 ## Experimental verbs
 
@@ -425,7 +432,7 @@ Every command returns exactly one JSON object with these 7 top-level keys:
 
 ```json
 {
-  "contract_version": "1.40.0",
+  "contract_version": "2.0.0",
   "command": "orchestrator-api.mission-state",
   "timestamp": "2026-04-08T12:00:00+00:00",
   "correlation_id": "corr-0123456789abcdef",
@@ -507,7 +514,6 @@ Removed at the CLI boundary:
 | `defer-decision` | yes | Defer a decision for later resolution (contract >= 1.4.0). |
 | `cancel-decision` | yes | Cancel a decision (contract >= 1.4.0). |
 | `design-status` | no | Read-only design-phase status query (contract >= 1.4.0). |
-| `answer-decision` | yes | Resolve a `spec-kitty next` `decision_required` moment, with full host-CLI event/lifecycle parity (contract >= 1.4.0). |
 | `artifact-read` | no | Read bounded canonical design content and its exact revision (contract >= 1.12.0). |
 | `artifact-submit` | yes | Author and commit bounded content with revision and lineage checks (contract >= 1.12.0). |
 | `design-validate` | no | Check canonical prerequisites without completing a step (contract >= 1.12.0). |
@@ -1035,75 +1041,8 @@ Error codes: `MISSION_NOT_FOUND`, `DESIGN_STATUS_EVENT_LOG_UNREADABLE`.
 
 ### answer-decision
 
-Resolves a `spec-kitty next` control-loop `decision_required` moment (a
-blocking audit checkpoint, or a missing required input) for a DAG step in
-**any** mission phase.
-
-**This is a composite verb, not a simple single-purpose call.** One
-invocation performs, in order: (1) persists the answer against the
-resolved `decision_id`; (2) pairs the previous issuance's lifecycle record
-before the DAG advances; (3) advances the DAG (the engine call that produces
-the next `Decision`, using this call's own `--result`); (4) emits the
-mission's `MissionNextInvoked` event-log entry; (5) writes a new issuance
-lifecycle record whenever the resulting decision's `kind` is `"step"`. Steps
-2/4/5 are **full host-CLI lifecycle parity** — `answer-decision` reaches
-them through the same extracted seam `spec-kitty next --answer ...` itself
-calls (operator ruling `SPEC-FRESH2-001`), so a host driving decisions
-exclusively through `answer-decision` produces the identical event log and
-lifecycle-record trail a host shelling `spec-kitty next --answer` would have
-produced. Treat this parity as a promise: an external host does not need to
-also call the host CLI to keep the mission's audit trail complete.
-
-Request:
-
-```bash
-spec-kitty orchestrator-api answer-decision \
-  --mission 090-orchestrator-driven-mission \
-  --agent ci-bot \
-  --answer "yes" \
-  --result success \
-  --policy '{"orchestrator_id":"ci","orchestrator_version":"1.0.0","agent_family":"ci-bot","approval_mode":"full_auto","sandbox_mode":"workspace_write","network_mode":"none","dangerous_flags":[]}'
-```
-
-| Flag | Required | Meaning |
-|---|---|---|
-| `--mission` | yes | Mission slug. |
-| `--agent` | yes | Agent/actor identity performing this call. |
-| `--answer` | yes | The answer value to persist for the pending decision. |
-| `--result` | yes | Outcome of the current issuance: `success` \| `failed` \| `blocked`. |
-| `--decision-id` | no | Run-snapshot pending decision id to answer; auto-resolved when omitted and exactly one decision is pending. |
-| `--policy` | yes | Policy metadata JSON. |
-
-Response `data`: the SAME shape `spec-kitty next --answer ... --json`
-returns — every `Decision.to_dict()` field (`kind`, `agent`, `mission_slug`,
-`mission_number`, `mission_type`, `mission`,
-`mission_state`, `timestamp`, `action`, `wp_id`, `workspace_path`,
-`prompt_file`, `reason`, `guard_failures`, `progress`, `origin`, `run_id`,
-`step_id`, `decision_id`, `input_key`, `question`, `options`, `is_query`,
-`preview_step`) — plus one sibling field, `answered_decision_id` (the
-`decision_id` this call persisted the answer against). Note `Decision.to_dict()`
-does NOT carry a `mission_id` field (unlike the Canonical Mission Identity
-payload shape documented above, its `mission_identity_fields()` helper here
-only normalizes `mission_slug` / `mission_number` / `mission_type`). `data`
-does **not** carry an `answer` echo key; the host CLI's terser `answered`
-key is similarly not used.
-
-Since contract `1.16.0`, `data` also carries a `warnings` key (a list of
-strings) **only when** the Step-1 decision-log `safe_commit` was refused —
-byte-identical to the host `next --answer --json` surface (#6222, follow-up to
-#3930). On a clean commit the key is absent and the payload is unchanged. A
-`warnings` entry means the answer event was written to `decisions.events.jsonl`
-but not committed to git, so the committed decision record may be stale; the
-answer itself is not lost locally.
-
-Error codes: `POLICY_METADATA_REQUIRED`, `POLICY_VALIDATION_FAILED`,
-`MISSION_NOT_FOUND`, `RESULT_REQUIRED` (`--result` omitted), `INVALID_RESULT`
-(`--result` is not one of `success`/`failed`/`blocked`, rejected before any
-decision resolution or persistence), `NO_PENDING_DECISION` (no pending
-decision exists to answer), `AMBIGUOUS_PENDING_DECISION` (more than one
-pending decision and `--decision-id` was omitted — lists the candidate ids),
-`DECISION_NOT_PENDING` (an explicit `--decision-id` does not match any
-currently-pending entry).
+Withdrawn in contract 2.0.0 (ruling (c), 20 December 2026), with the runtime
+decision-input mechanism it answered. No replacement is offered.
 
 ## Example Commands
 
@@ -1310,11 +1249,6 @@ documented in the same change that registers it.
 - `DECISION_LOCK_TIMEOUT` — `resolve-decision`, `defer-decision`, `cancel-decision`
 - `DECISION_OPERATION_FAILED` — `open-decision`, `resolve-decision`, `defer-decision`, `cancel-decision` (fallback when a decision-ledger operation fails for a reason without a more specific registered code)
 - `DESIGN_STATUS_EVENT_LOG_UNREADABLE` — `design-status`, `open-decision`, `resolve-decision`, `defer-decision`, `cancel-decision`, `plan`, `artifact-submit`
-- `RESULT_REQUIRED` — `answer-decision`
-- `INVALID_RESULT` — `answer-decision`
-- `NO_PENDING_DECISION` — `answer-decision`
-- `AMBIGUOUS_PENDING_DECISION` — `answer-decision`
-- `DECISION_NOT_PENDING` — `answer-decision`
 - `DESIGN_ARTIFACT_UNSUPPORTED` — `artifact-read`, `artifact-submit`: the configured artifact name is invalid, the Mission type does not declare it, or the kind is not an authoring capability
 - `DESIGN_BOUNDS_EXCEEDED` — `artifact-read`, `artifact-submit`, `design-validate`: an artifact, request or batch exceeds the documented byte bound
 - `DESIGN_COMMIT_FAILED` — `artifact-submit`: the content materialized but the host commit did not complete; inspect the reported effect state and commit outcome before retrying
@@ -1696,8 +1630,7 @@ its existing workflow.
 
 `next --mission "$MISSION"` queries the native runtime without starting a run
 or advancing an action, even when `--agent` is provided. Advancement requires
-`--agent`, `--result success|failed|blocked` and `--policy`. Optional `--answer`
-and `--decision-id` follow the native pending-decision rules.
+`--agent`, `--result success|failed|blocked` and `--policy`.
 
 ```bash
 spec-kitty orchestrator-api next --mission "$MISSION"
