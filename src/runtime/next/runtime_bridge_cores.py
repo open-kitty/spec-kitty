@@ -576,10 +576,14 @@ def _check_artifact_present(snapshot: _ArtifactPresenceSnapshotLike, tag: str) -
 
 
 def _evaluate_gathering_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    failures = _check_artifact_present(snapshot, "source-register.csv")
+    """At least three documented sources. The source register itself is the blocking
+    output the recorded definition declares (``research/source-register.csv`` in the
+    pinned research definition), checked by the declared-outputs check at the path the
+    definition names; this guard no longer checks a fixed ``source-register.csv``, which
+    no recorded definition declares (WP07 review cycle 2)."""
     if snapshot.status_facts["source_documented_count"] < 3:
-        failures.append("Insufficient sources documented (need >=3)")
-    return failures
+        return ["Insufficient sources documented (need >=3)"]
+    return []
 
 
 def _evaluate_output_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
@@ -806,22 +810,24 @@ STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] 
 
 _WP_ITERATION_STEP_IDS = frozenset({"implement", "review"})
 
-_TASKS_ARTIFACTS = frozenset({TASKS_ARTIFACT, TASKS_INDEX_ARTIFACT, "tasks/WP*.md"})
+_WP_FILES_PATTERN = "tasks/WP*.md"
+_TASKS_TERMINAL_CHECKS = frozenset({TASKS_ARTIFACT, _WP_FILES_PATTERN})
 
-#: The declared output patterns a step's own guard already checks, so the declared
-#: blocking-outputs check does not report the same artifact twice. A step whose guard
-#: checks an artifact under a different name than the definition declares lists both
-#: (``gathering``: the guard's ``source-register.csv``, the declared
-#: ``research/source-register.csv``).
+#: Exactly the declared output patterns each step's own guard checks, so the declared
+#: blocking-outputs check reports nothing twice and skips nothing a guard does not check
+#: (WP07 review cycle 2). A guard that checks no file has no entry (``analyze``,
+#: ``gathering``, ``implement``/``review``); the composed ``tasks`` step depends on its
+#: ``legacy_step_id`` (:func:`_covered_by_own_guard`).
 GUARD_COVERS: Mapping[str, frozenset[str]] = {
     "specify": frozenset({SPEC_ARTIFACT}),
     "plan": frozenset({PLAN_ARTIFACT}),
     "research": frozenset({"research.md"}),
-    "tasks": _TASKS_ARTIFACTS,
-    **dict.fromkeys(_CLI_TASKS_STEP_IDS, _TASKS_ARTIFACTS),
+    "tasks": _TASKS_TERMINAL_CHECKS,
+    "tasks_outline": frozenset({TASKS_INDEX_ARTIFACT}),
+    "tasks_packages": frozenset({_WP_FILES_PATTERN}),
+    "tasks_finalize": _TASKS_TERMINAL_CHECKS,
     "scoping": frozenset({SPEC_ARTIFACT}),
     "methodology": frozenset({PLAN_ARTIFACT}),
-    "gathering": frozenset({"source-register.csv", "research/source-register.csv"}),
     "synthesis": frozenset({"findings.md"}),
     "output": frozenset({"report.md"}),
     "discover": frozenset({SPEC_ARTIFACT}),
@@ -831,6 +837,15 @@ GUARD_COVERS: Mapping[str, frozenset[str]] = {
     "validate": frozenset({"audit-report.md"}),
     "publish": frozenset({"release.md"}),
 }
+
+
+def _covered_by_own_guard(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> frozenset[str]:
+    """The declared patterns the guard that runs for ``snapshot`` checks itself."""
+    if step_key in _WP_ITERATION_STEP_IDS and snapshot.wp_driven:
+        return frozenset()
+    if step_key == "tasks" and snapshot.legacy_step_id in ("tasks_outline", "tasks_packages"):
+        return GUARD_COVERS[snapshot.legacy_step_id]
+    return GUARD_COVERS.get(step_key, frozenset())
 
 
 def guard_step_key(step_id: str) -> str:
@@ -869,7 +884,7 @@ def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
     a guard exists, coordinator decision, WP07 review cycle 1).
     """
     step_key = guard_step_key(snapshot.step_id)
-    covered = GUARD_COVERS.get(step_key, frozenset())
+    covered = _covered_by_own_guard(snapshot, step_key)
     return _own_guard_failures(snapshot, step_key) + _declared_blocking_outputs_missing(snapshot, covered=covered)
 
 

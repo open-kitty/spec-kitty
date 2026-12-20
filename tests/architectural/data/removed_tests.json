@@ -12953,6 +12953,14 @@
       "reason": "Coordinator decision, WP07 review cycle 1 (finding 5): `move-task --force` skips review readiness, so the interim gate itself must refuse a recorded definition it cannot read (malformed, unsupported field) as it refuses a missing one; fail-open stays only for the gate's own failure to run (Operator ruling, round 5). Replaced by test_an_unreadable_recorded_definition_is_refused_even_with_force (malformed and unsupported-field, unforced and forced).",
       "test": "test_a_malformed_recorded_definition_is_refused_by_review_readiness",
       "work_package": "WP07"
+    },
+    {
+      "file": "tests/runtime/test_step_keyed_guards.py",
+      "kind": "retired",
+      "subject": "every declared software-dev blocking output listed in GUARD_COVERS",
+      "reason": "WP07 review cycle 2: the test asserted membership in GUARD_COVERS, not that the guard checks the pattern, so it could not detect a wrong cover entry (the tasks-family steps shared one cover set their guards did not all check). Replaced by test_each_covered_pattern_is_one_its_guard_checks (each covered pattern absent fails the step's own guard, present passes) and test_a_declared_output_its_guard_does_not_check_is_reported.",
+      "test": "test_software_devs_declared_outputs_add_nothing_its_guards_do_not_already_check",
+      "work_package": "WP07"
     }
   ]
 }

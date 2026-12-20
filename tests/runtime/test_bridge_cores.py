@@ -745,16 +745,22 @@ def test_research_scoping_methodology_synthesis_single_artifact_checks() -> None
 
 
 def test_research_gathering_both_conditions_independently_appended() -> None:
-    snapshot = _snapshot(mission_family="research", step_id="gathering")
+    """The documented-source count (the guard) and the source register at the path the
+    definition declares (the declared-outputs check) are reported independently (WP07
+    review cycle 2: the register was checked as a fixed ``source-register.csv`` no
+    recorded definition declares)."""
+    declared = frozenset({"research/source-register.csv"})
+    snapshot = _snapshot(mission_family="research", step_id="gathering", blocking_artifact_names=declared)
     assert cores.evaluate_guards(snapshot) == [
-        "Required artifact missing: source-register.csv",
         "Insufficient sources documented (need >=3)",
+        "Required artifact missing: research/source-register.csv",
     ]
     ready = _snapshot(
-        present_artifacts=frozenset({"source-register.csv"}),
+        present_artifacts=declared,
         status_facts={"source_documented_count": 3},
         mission_family="research",
         step_id="gathering",
+        blocking_artifact_names=declared,
     )
     assert cores.evaluate_guards(ready) == []
 

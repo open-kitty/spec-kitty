@@ -21,8 +21,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from runtime.next.runtime_bridge_cores import GUARD_COVERS, evaluate_guards, guard_step_key
-from runtime.next.runtime_bridge_io import gather_artifact_presence
+from runtime.next.runtime_bridge_cores import GUARD_COVERS, evaluate_guards
+from runtime.next.runtime_bridge_io import ArtifactPresenceSnapshot, gather_artifact_presence
 from tests._support.mission_definition import pinned_as, record_mission_type, write_definition
 
 pytestmark = [pytest.mark.unit]
@@ -118,29 +118,105 @@ def test_declared_blocking_outputs_of_a_work_package_review_are_checked(tmp_path
     assert _wp_driven(feature_dir, "qa", "review") == []
 
 
-_PINNED_SOFTWARE_DEV_STEPS = (
-    "discovery",
-    "specify",
-    "plan",
-    "tasks",
-    "analyze",
-    "implement",
-    "review",
-    "accept",
-    "charter",
-    "tasks-finalize",
-    "tasks-outline",
-    "tasks-packages",
-    "retrospect",
+_ALL_PRESENT = frozenset(
+    {
+        "spec.md",
+        "plan.md",
+        "research.md",
+        "tasks.md",
+        "wps.yaml",
+        "tasks_wp_files",
+        "tasks/WP*.md",
+        "findings.md",
+        "report.md",
+        "gap-analysis.md",
+        "audit-report.md",
+        "release.md",
+    }
 )
+_PASSING_FACTS = {
+    "tasks_dir_is_dir": True,
+    "wp_ids": (),
+    "wp_lane_raw": {},
+    "wp_dependencies_present": {},
+    "wp_dependency_records": (),
+    "requirement_mapping_failures": (),
+    "bare_prose_requirement_failures": (),
+    "occurrence_gate_failures": (),
+    "source_documented_count": 5,
+    "publication_approved": True,
+    "has_generated_docs": True,
+}
 
 
-@pytest.mark.parametrize("step_id", _PINNED_SOFTWARE_DEV_STEPS)
-def test_software_devs_declared_outputs_add_nothing_its_guards_do_not_already_check(tmp_path: Path, step_id: str) -> None:
-    """Every blocking output the pinned software-dev declares is one its step's own guard
-    already checks, so the additive declared-outputs check changes no software-dev result."""
-    feature_dir = _mission(tmp_path, "sd", "software-dev")
-    snapshot = gather_artifact_presence(feature_dir, mission_family="software-dev", step_id=step_id)
+def _snapshot(step_id: str, *, legacy_step_id: str | None = None, absent: str | None = None, declared: frozenset[str] = frozenset()) -> ArtifactPresenceSnapshot:
+    """Every fact a guard reads passes, except the one pattern named ``absent``."""
+    present = set(_ALL_PRESENT)
+    facts = dict(_PASSING_FACTS)
+    if absent == "tasks/WP*.md":
+        present -= {"tasks_wp_files", absent}
+    elif absent == "docs/**/*.md":
+        facts["has_generated_docs"] = False
+    elif absent is not None:
+        present.discard(absent)
+    return ArtifactPresenceSnapshot(
+        present_artifacts=frozenset(present),
+        status_facts=facts,
+        mission_family="acme",
+        step_id=step_id,
+        legacy_step_id=legacy_step_id,
+        blocking_artifact_names=declared,
+    )
 
-    assert snapshot.blocking_artifact_names is not None
-    assert snapshot.blocking_artifact_names <= GUARD_COVERS.get(guard_step_key(step_id), frozenset()), step_id
+
+_COVER_CASES = [(key, None, pattern) for key, patterns in GUARD_COVERS.items() for pattern in sorted(patterns)] + [
+    ("tasks", legacy, pattern) for legacy in ("tasks_outline", "tasks_packages") for pattern in sorted(GUARD_COVERS[legacy])
+]
+
+
+@pytest.mark.parametrize(("step_id", "legacy_step_id", "pattern"), _COVER_CASES)
+def test_each_covered_pattern_is_one_its_guard_checks(step_id: str, legacy_step_id: str | None, pattern: str) -> None:
+    """A pattern in ``GUARD_COVERS`` is skipped by the declared-outputs check, so the step's
+    own guard must fail when that pattern alone is absent, and pass when it is present
+    (WP07 review cycle 2: a wrong cover entry would skip a declared output unchecked)."""
+    assert evaluate_guards(_snapshot(step_id, legacy_step_id=legacy_step_id)) == []
+    assert evaluate_guards(_snapshot(step_id, legacy_step_id=legacy_step_id, absent=pattern)) != []
+
+
+@pytest.mark.parametrize(
+    ("step_id", "legacy_step_id", "declared"),
+    [
+        ("tasks-outline", None, "tasks.md"),
+        ("tasks-outline", None, "tasks/WP*.md"),
+        ("tasks-packages", None, "tasks.md"),
+        ("tasks-packages", None, "wps.yaml"),
+        ("tasks-finalize", None, "wps.yaml"),
+        ("tasks", None, "wps.yaml"),
+        ("tasks", "tasks_outline", "tasks.md"),
+        ("specify", None, "plan.md"),
+    ],
+)
+def test_a_declared_output_its_guard_does_not_check_is_reported(step_id: str, legacy_step_id: str | None, declared: str) -> None:
+    """The reviewer's probes: the step's own guard passes, the declared blocking output it
+    does not check is absent, and it is reported (it was skipped unchecked before)."""
+    snapshot = _snapshot(step_id, legacy_step_id=legacy_step_id, absent=declared, declared=frozenset({declared}))
+
+    assert f"Required artifact missing: {declared}" in evaluate_guards(snapshot)
+
+
+def test_research_gathering_passes_once_the_declared_source_register_exists(tmp_path: Path) -> None:
+    """WP07 review cycle 2: the gathering guard checked a fixed ``source-register.csv`` that
+    no recorded definition declares, so a research Mission recorded from the pinned
+    definition could never pass gathering (it passed on base 09c76ee62f, whose packaged
+    manifest named ``source-register.csv``). The register is now checked at the path the
+    definition declares, ``research/source-register.csv``."""
+    feature_dir = _mission(tmp_path, "research", "research")
+
+    def _gathering() -> list[str]:
+        snapshot = gather_artifact_presence(feature_dir, mission_family="research", step_id="gathering")
+        return evaluate_guards(dataclasses.replace(snapshot, status_facts={**snapshot.status_facts, "source_documented_count": 3}))
+
+    assert _gathering() == ["Required artifact missing: research/source-register.csv"]
+    (feature_dir / "research").mkdir(exist_ok=True)
+    (feature_dir / "research" / "source-register.csv").write_text("id,url\n", encoding="utf-8")
+    assert _gathering() == []
