@@ -229,7 +229,10 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 16452,
-      "shell_pid_created_at": "1797776530.32"
+      "shell_pid_created_at": "1797776530.32",
+      "subtasks": {
+        "T024": "done"
+      }
     },
     "WP07": {
       "actor": "finalize-tasks",
