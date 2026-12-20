@@ -1045,3 +1045,40 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(tmp_path: Path, topo
         )
     assert retry.exit_code == 0, retry.output
     assert len([p for p in (tmp_path / "kitty-specs").iterdir() if p.is_dir()]) == 1
+
+
+@pytest.mark.parametrize("json_output", [True, False], ids=["json", "human"])
+def test_create_of_an_unsupplied_mission_type_is_refused_with_its_code(tmp_path: Path, json_output: bool) -> None:
+    """A Mission Type the project does not supply is refused at the CLI, carrying its stable code (FR-004, NFR-003)."""
+    _init_repo(tmp_path)
+
+    args = [
+        "create",
+        "unsupplied-type",
+        "--mission-type",
+        "not-supplied",
+        "--target-branch",
+        "main",
+        "--friendly-name",
+        "Unsupplied Type",
+        "--purpose-tldr",
+        "Refuse a Mission Type the project does not supply.",
+        "--purpose-context",
+        "Core carries no default Mission Type; the project supplies its definitions.",
+    ]
+    if json_output:
+        args.append("--json")
+    runner = CliRunner()
+    with (
+        patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path),
+        patch("specify_cli.cli.commands.agent.mission.get_current_branch", return_value="main"),
+    ):
+        result = runner.invoke(mission_app, args, terminal_width=400)
+
+    assert result.exit_code == 1, result.output
+    if json_output:
+        payloads = [json.loads(line) for line in result.output.splitlines() if line.strip().startswith("{")]
+        assert [p.get("error_code") for p in payloads] == ["MISSION_DEFINITION_NOT_FOUND"], result.output
+    else:
+        assert "Error:" in result.output and "not-supplied" in result.output
+    assert not list((tmp_path / "kitty-specs").glob("unsupplied-type*"))
