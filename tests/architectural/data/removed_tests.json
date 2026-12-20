@@ -12155,6 +12155,102 @@
       "reason": "FR-002/FR-003 (retired functionality): Core no longer ships mission-step prompts (packs/built-in is gone); the accept prompt is Open Packs content, so its wording is verified there, not in Core. The acceptance-verdict command Core still ships keeps its own tests in this file.",
       "test": "test_prompt_source_forbids_hand_editing_the_matrix",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_read_seam_migration_core.py",
+      "kind": "retired",
+      "subject": "specify_cli.charter_pack_synthesizer.apply._feature_dir",
+      "reason": "FR-001 (retired functionality): the charter pack synthesizer was deleted with the governance package (WP01/WP02); the placement-seam reads its read path proved have their own tests in this file.",
+      "test": "test_charter_pack_synthesizer_feature_dir_raises_on_deleted_coord",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_read_seam_migration_core.py",
+      "kind": "retired",
+      "subject": "specify_cli.charter_pack_synthesizer.apply._feature_dir",
+      "reason": "FR-001 (retired functionality): the charter pack synthesizer was deleted with the governance package (WP01/WP02); the placement-seam reads its read path proved have their own tests in this file.",
+      "test": "test_seam_parity_charter_pack_synthesizer_feature_dir_resolves_primary_on_flat_topology",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_state_contract.py",
+      "kind": "retired",
+      "subject": "STATE_SURFACES Section B (charter_source, charter_interview_answers, charter_library, charter_yaml, charter_context_state)",
+      "reason": "FR-001 (retired functionality): Core no longer writes any .kittify/charter/ surface (charter compile, interview, generate and context were removed, WP02); the surfaces left the state contract, so their classification has no subject.",
+      "test": "test_charter_yaml_is_authoritative_tracked",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_state_contract.py",
+      "kind": "retired",
+      "subject": "STATE_SURFACES Section B (charter_source, charter_interview_answers, charter_library, charter_yaml, charter_context_state)",
+      "reason": "FR-001 (retired functionality): Core no longer writes any .kittify/charter/ surface (charter compile, interview, generate and context were removed, WP02); the surfaces left the state contract, so their classification has no subject.",
+      "test": "test_charter_library_is_authoritative_tracked",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_state_contract.py",
+      "kind": "retired",
+      "subject": "STATE_SURFACES Section B (charter_source, charter_interview_answers, charter_library, charter_yaml, charter_context_state)",
+      "reason": "FR-001 (retired functionality): Core no longer writes any .kittify/charter/ surface (charter compile, interview, generate and context were removed, WP02); the surfaces left the state contract, so their classification has no subject.",
+      "test": "test_charter_answers_is_authoritative_tracked",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_state_contract.py",
+      "kind": "retired",
+      "subject": "STATE_SURFACES Section B (charter_source, charter_interview_answers, charter_library, charter_yaml, charter_context_state)",
+      "reason": "FR-001 (retired functionality): Core no longer writes any .kittify/charter/ surface (charter compile, interview, generate and context were removed, WP02); the surfaces left the state contract, so their classification has no subject.",
+      "test": "test_section_b_charter_surfaces_present",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_retrospect_doctor_surface_4090.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.agent_retrospect._create_empty_retrospective_record",
+      "reason": "FR-001 (retired functionality): agent retrospect synthesize (and its --fabricate-empty record writer) was removed with its only backend, the deleted pack synthesizer (WP02).",
+      "test": "test_retrospect_append_on_prefix_mission_lands_on_coordination_surface",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_mission_type_write_boundaries.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands._mission_type_audit",
+      "reason": "FR-003 (retired functionality): doctor mission-type and its audit module were removed (WP01 76a6197a02); Core keeps no mission-type census.",
+      "test": "TestAuditToolStaysFieldAware::test_legacy_only_classifies_as_legacy_key_only",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_mission_type_write_boundaries.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands._mission_type_audit",
+      "reason": "FR-003 (retired functionality): doctor mission-type and its audit module were removed (WP01 76a6197a02); Core keeps no mission-type census.",
+      "test": "TestAuditToolStaysFieldAware::test_absent_and_blank_are_typeless",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/review/test_gate_bindings_origin_strict.py",
+      "kind": "retired",
+      "subject": "specify_cli.review.gate_bindings._activated_msc_urns",
+      "reason": "FR-001 (retired functionality): gate bindings are no longer joined against activated org-pack step contracts; Core keeps one interim constant binding (research R-06), so an unfetched org pack cannot shorten the chain. The constant's behaviour is tested in tests/review/test_interim_gate_binding_fr016.py.",
+      "test": "test_declared_but_unfetched_pack_fails_closed",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/review/test_gate_bindings_origin_strict.py",
+      "kind": "retired",
+      "subject": "specify_cli.review.gate_bindings._activated_msc_urns",
+      "reason": "FR-001 (retired functionality): gate bindings are no longer joined against activated org-pack step contracts; Core keeps one interim constant binding (research R-06), so an unfetched org pack cannot shorten the chain. The constant's behaviour is tested in tests/review/test_interim_gate_binding_fr016.py.",
+      "test": "test_no_declared_pack_does_not_raise",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_shim_reexports.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.agent.mission.resolve_template",
+      "reason": "FR-003 (obsolete verification assumption): the surveyed re-export named the tiered template resolver the cut removed (templates come only from the recorded definition); no test patches mission.resolve_template any more, so the survey entry is dropped and the other re-exports stay pinned.",
+      "test": "test_mission_reexports_required_symbol[resolve_template]",
+      "work_package": "WP05"
     }
   ]
 }

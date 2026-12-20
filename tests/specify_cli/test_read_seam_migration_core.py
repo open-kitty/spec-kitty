@@ -45,7 +45,6 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.coordination.surface_resolver import CoordinationBranchDeleted
 from tests.integration.coord_topology_fixture import (
     FlatTopologyContext,
     _git,
@@ -114,25 +113,6 @@ def _build_deleted_coord_mission(tmp_path: Path) -> Path:
 # ---------------------------------------------------------------------------
 # 1. Fail-loud proofs (NFR-002)
 # ---------------------------------------------------------------------------
-
-
-def test_charter_pack_synthesizer_feature_dir_raises_on_deleted_coord(
-    tmp_path: Path,
-) -> None:
-    """``charter_pack_synthesizer.apply._feature_dir`` (STATUS_STATE) fails loud.
-
-    Before WP07 this helper called the lenient ``resolve_planning_read_dir``,
-    which silently substituted the PRIMARY checkout when the declared
-    ``coordination_branch`` no longer exists in git. Post-WP07 it routes
-    through ``placement_seam(...).read_dir(STATUS_STATE)``, which raises
-    ``CoordinationBranchDeleted`` instead (NFR-002 fail-loud read authority).
-    """
-    from specify_cli.charter_pack_synthesizer.apply import _feature_dir
-
-    repo = _build_deleted_coord_mission(tmp_path)
-
-    with pytest.raises(CoordinationBranchDeleted):
-        _feature_dir(repo, _DELETED_COORD_SLUG)
 
 
 def test_lane_state_reads_unaffected_by_deleted_coord(tmp_path: Path) -> None:
@@ -282,21 +262,6 @@ def test_seam_parity_specify_interview_get_mission_id_resolves_primary(
 # retired with its module: ``sync.events._resolve_mission_id_for_slug`` died with
 # the sync transport (issue #5). The surviving PRIMARY_METADATA readers stay pinned
 # by the two ``_get_mission_id`` tests above.
-
-
-def test_seam_parity_charter_pack_synthesizer_feature_dir_resolves_primary_on_flat_topology(
-    flat_topology_mission: FlatTopologyContext,
-) -> None:
-    """``charter_pack_synthesizer.apply._feature_dir`` (STATUS_STATE), healthy leg.
-
-    The discriminating sibling of the fail-loud proof above: a flat (non-
-    coord) mission has no coordination_branch at all, so the STATUS_STATE
-    read resolves the primary checkout without raising.
-    """
-    from specify_cli.charter_pack_synthesizer.apply import _feature_dir
-
-    ctx = flat_topology_mission
-    assert _feature_dir(ctx.repo, ctx.slug) == ctx.primary_feature_dir
 
 
 def test_seam_parity_mission_record_analysis_write_feature_dir_resolves_primary(
