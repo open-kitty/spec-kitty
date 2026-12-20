@@ -39,6 +39,9 @@ categories:
   logs_telemetry:       { action: do_not_change }
 
 exceptions:
+  - path: "site/link-debt.json"
+    action: manual_review
+    reason: "Docs link-debt register (#6932): the relative-link gate reads its known gaps from it; WP08 records the three ADR links the cut left dead instead of editing ADR text (do_not_change)"
   # First match wins (rc9 diff_check._exception_for): this entry must precede kitty-specs/**.
   - path: "kitty-specs/core-consumes-only-01MA3P9W/**"
     action: manual_review
