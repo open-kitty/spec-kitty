@@ -289,7 +289,7 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
     if closing != snapshot:
         raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its {mission_type} definition was read; nothing was recorded, ask again")
 
-    files: dict[str, bytes] = {}
+    files = _Files()
     record: dict[str, Any] = {
         "schema_version": definition.schema_version,
         "id": definition.id,
@@ -305,9 +305,9 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
     if definition.path_conventions is not None:
         record["path_conventions"] = {k: v for k, v in definition.path_conventions.to_dict().items() if v is not None}
     for skeleton in skeletons:
-        files[skeleton.path] = skeleton.content.encode("utf-8") if skeleton.encoding == "text" else base64.b64decode(skeleton.content)
-    files[f"{definition.id}{DEFINITION_SUFFIX}"] = yaml.safe_dump(record, sort_keys=False, allow_unicode=True).encode("utf-8")
-    _write_within(destination, files)
+        files.add(skeleton.path, skeleton.content.encode("utf-8") if skeleton.encoding == "text" else base64.b64decode(skeleton.content), "a skeleton")
+    files.add(f"{definition.id}{DEFINITION_SUFFIX}", yaml.safe_dump(record, sort_keys=False, allow_unicode=True).encode("utf-8"), "the definition")
+    _write_within(destination, files.planned)
     return RecordedDefinition(destination, activation, snapshot.revision, snapshot.governance_fingerprint, snapshot.source_fingerprint, envelope.pack_id)
 
 
@@ -403,17 +403,38 @@ def _artifact(artifact: Any) -> dict[str, Any]:
     return entry
 
 
-def _step(step: Any, files: dict[str, bytes]) -> dict[str, Any]:
+class _Files:
+    """The files a recorded definition is made of, each planned once.
+
+    A step's prompt and guidelines live at paths derived from its id, a skeleton at
+    its own path under templates/, the definition beside them. Charter keeps these
+    apart and step ids unique (ADR-0044), so no answer is meant to replace another:
+    two answers planned for one name would record something other than what was
+    served, and the definition is refused instead.
+    """
+
+    def __init__(self) -> None:
+        self.planned: dict[str, bytes] = {}
+        self._source: dict[str, str] = {}
+
+    def add(self, name: str, data: bytes, source: str) -> None:
+        if name in self.planned:
+            raise _Unrecordable(f"the definition supplies the file {name!r} twice ({self._source[name]} and {source})")
+        self.planned[name] = data
+        self._source[name] = source
+
+
+def _step(step: Any, files: _Files) -> dict[str, Any]:
     entry: dict[str, Any] = {"id": step.id, "title": step.title}
     if step.description:
         entry["description"] = step.description
     if step.role:
         entry["role"] = step.role
     entry["prompt_path"] = f"steps/{step.id}.prompt.md"
-    files[entry["prompt_path"]] = (step.prompt or "").encode("utf-8")
+    files.add(entry["prompt_path"], (step.prompt or "").encode("utf-8"), f"step {step.id!r}'s prompt")
     if step.guidelines is not None:
         entry["guidelines_path"] = f"steps/{step.id}.guidelines.md"
-        files[entry["guidelines_path"]] = step.guidelines.encode("utf-8")
+        files.add(entry["guidelines_path"], step.guidelines.encode("utf-8"), f"step {step.id!r}'s guidelines")
     if step.expected_input_artifacts:
         entry["expected_input_artifacts"] = [_artifact(a) for a in step.expected_input_artifacts]
     if step.expected_output_artifacts:
