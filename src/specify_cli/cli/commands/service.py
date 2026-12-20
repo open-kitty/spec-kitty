@@ -42,7 +42,7 @@ from specify_cli.core.paths import locate_project_root
 from specify_cli.services import ServiceRefusal, find_pin, resolution
 from specify_cli.services.client import ServiceClient, ServiceUnreachable
 from specify_cli.services.launcher import ServiceLauncher, StopOutcome
-from specify_cli.services.policies import policy_for
+from specify_cli.services.policies import is_launchable
 from specify_cli.services.vendor import VENDOR_COMMIT_REQUIRED, VENDOR_USAGE, VendorError, check_pin, vendor_pin
 from specify_cli.status import EndpointFileError, EndpointRefusalCode, endpoint_file_path, read_endpoint_file, repository_id
 from specify_cli.version_utils import get_version
@@ -155,7 +155,7 @@ def fetch(
 ) -> None:
     """Fetch and verify the pinned build of a service for this host into the cache."""
     _check_service(service)
-    services = sorted(name for name in KNOWN_SERVICES if policy_for(name).launchable) if all_services else [service]
+    services = sorted(name for name in KNOWN_SERVICES if is_launchable(name)) if all_services else [service]
     pinned = _pinned(services)
     if not pinned:
         _no_pin(as_json)
@@ -215,7 +215,7 @@ def instance_state(service: str, repo_root: Path) -> InstanceState:
     ``healthy`` when the published instance answers as itself for this clone, ``stale`` when a
     file is published but nothing (or something else) answers, ``absent`` otherwise.
     """
-    if not policy_for(service).launchable:
+    if not is_launchable(service):
         return InstanceState(_ABSENT)
     try:
         git_common = git_common_dir(repo_root)
@@ -286,7 +286,7 @@ _STOP_WORDS = {StopOutcome.STOPPED: "stopped", StopOutcome.NOT_RUNNING: "not run
 def stop(service: ServiceOption = DEFAULT_SERVICE) -> None:
     """Stop this clone's running instance of a service."""
     _check_service(service)
-    if not policy_for(service).launchable:
+    if not is_launchable(service):
         typer.echo(f"not running: the CLI never launches {service}")
         return
     warnings: list[str] = []
