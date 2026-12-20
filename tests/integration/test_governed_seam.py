@@ -354,3 +354,64 @@ def test_profile_show_refuses_a_hanging_provider_within_three_seconds(stale_loca
 
     assert elapsed < 3.0
     assert result.exit_code == 1 and "Error (CHARTER_NO_ANSWER)" in result.output
+
+
+# ---------------------------------------------------------------------------
+# A stated --profile on a claim stays unverified (FR-015, WP03 review)
+# ---------------------------------------------------------------------------
+
+
+def _open_correlated_op(repo: Path, slug: str, *, profile: str) -> str:
+    """An Op record correlated to WP01's implement claim, carrying a stated profile.
+
+    Written through the production writer: ``dispatch`` itself records no Mission
+    correlation, so a claim-linked Op comes from whoever opened it for the claim.
+    """
+    from specify_cli.invocation.record import OpStartedEvent
+    from specify_cli.invocation.writer import InvocationWriter
+
+    meta = json.loads((repo / "kitty-specs" / slug / "meta.json").read_text(encoding="utf-8"))
+    op_id = "01MAB0000000000000000000ZZ"
+    InvocationWriter(repo).write_started(
+        OpStartedEvent(
+            invocation_id=op_id,
+            profile_id=profile,
+            profile_verified=False,
+            action="implement",
+            request_text="implement WP01",
+            actor="claude",
+            mode_of_work="task_execution",
+            governance_context_available=False,
+            started_at="2026-12-21T00:00:00+00:00",
+            mission_id=meta["mission_id"],
+            wp_id="WP01",
+        )
+    )
+    return op_id
+
+
+def _claim_events(repo: Path, slug: str) -> str:
+    return "\n".join(path.read_text(encoding="utf-8") for path in (repo / "kitty-specs" / slug).rglob("status.events.jsonl"))
+
+
+def test_a_claim_linking_an_op_keeps_its_stated_profile_unverified(ready: tuple[Path, str]) -> None:
+    repo, slug = ready
+    op_id = _open_correlated_op(repo, slug, profile="python-pedro")
+    _commit(repo, "open Op")
+
+    claim = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude", "--profile", "python-pedro", "--invocation-id", op_id)
+
+    assert claim.exit_code == 0, claim.output
+    started = json.loads((repo / "kitty-ops" / f"{op_id}.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert (started["profile_id"], started["profile_verified"]) == ("python-pedro", False)
+    assert "python-pedro" in _claim_events(repo, slug)
+
+
+def test_a_claim_with_no_stated_profile_records_none(ready: tuple[Path, str]) -> None:
+    repo, slug = ready
+
+    claim = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
+
+    assert claim.exit_code == 0, claim.output
+    assert "python-pedro" not in _claim_events(repo, slug)
+    assert not list(repo.glob("kitty-ops/*.jsonl")), "a claim with no --invocation-id opens no Op"

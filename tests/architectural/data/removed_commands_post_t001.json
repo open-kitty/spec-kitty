@@ -108,6 +108,22 @@
       "backend_module": "specify_cli.runtime.show_origin",
       "ruling": "Operator ruling (b), 2026-12-20: the Core template override tier is retired (spec.md, Decisions recorded)",
       "work_package": "WP07"
+    },
+    {
+      "path": "dispatch",
+      "option": "--dry-run",
+      "reason": "FR-015/FR-001: `--dry-run` previewed which profile and action Core's local free-text router would route a request to, without recording an Op. The router left Core with the governance package, and Charter's contract has no free-text routing read (profile selection is by role, or by Mission Type and step only), so nothing can supply the preview. `dispatch` stays record-only.",
+      "backend_module": "specify_cli.invocation.router, specify_cli.cli.commands.dispatch",
+      "ruling": "Operator ruling, 2026-12-21 (T047, \"Retire both\"; supersedes round 8's restoration): dispatch --dry-run and --brief are retired (spec.md, Decisions recorded)",
+      "work_package": "WP08"
+    },
+    {
+      "path": "dispatch",
+      "option": "--brief",
+      "reason": "FR-015/FR-001: `--brief` replaced the governance panel `dispatch` printed with a digest reference. Under FR-015 `dispatch` loads no governance, so there is no panel to shorten. `dispatch` stays record-only.",
+      "backend_module": "specify_cli.cli.commands.dispatch",
+      "ruling": "Operator ruling, 2026-12-21 (T047, \"Retire both\"; supersedes round 8's restoration): dispatch --dry-run and --brief are retired (spec.md, Decisions recorded)",
+      "work_package": "WP08"
     }
   ],
   "removed_behaviours_note": "Behaviours removed from a command that stays in the tree. Kept apart from `commands` on purpose: the tree check subtracts `commands` paths from cli_tree_base.json, and `migrate` must remain in the tree."
