@@ -262,6 +262,9 @@
       "last_event_id": "01MAACD6YM69437WMNXTRE4R0V",
       "last_transition_at": "2026-12-20T18:46:13.716914+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP07: closed-world reader (UNSUPPORTED_FIELD); capabilities, step guards (declared-blocking-outputs default) and artifact-only acceptance from declared steps; override tier retired under (b); research requirement kinds interim-keyed until #826; first-run acceptance tests fixed (WP06/WP03-caused). Attributed reds: T022(c) WP08, 2 startup tests WP09."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 26985,
