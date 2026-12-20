@@ -1,18 +1,24 @@
-"""Registered mission CLI boundaries: config, activation and JSON failures."""
+"""Registered mission CLI boundaries: the supplied roster and JSON failures.
+
+The roster is the set of definitions the project supplies in
+``.kittify/mission-types/<id>/`` (FR-003); config-based activation is gone (FR-001).
+"""
 
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
-from click.testing import Result
+from typer.testing import Result
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.mission_type import app as mission_app
 from specify_cli.cli.commands.mission_type import app as mission_type_app
 from tests._support.git_ceiling import GIT_CEILING_ENV
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -25,9 +31,9 @@ ROUTES = [
 
 @pytest.fixture()
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Real config loader and roster; isolate project state from the checkout."""
+    """A project supplying the software-dev definition; isolate project state from the checkout."""
     (tmp_path / ".kittify").mkdir()
-    (tmp_path / ".kittify" / "config.yaml").write_text("mission_type_activations:\n  - software-dev\n", encoding="utf-8")
+    supply_mission_types(tmp_path)
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
@@ -45,26 +51,11 @@ def error_payload(result: Result, code: str | None = None) -> dict[str, Any]:
     return value
 
 
-@pytest.mark.parametrize("app,args", ROUTES)
-@pytest.mark.parametrize("contents", [b"- invalid-root\n", b"\xff\xfe"])
-def test_issue_4600_content_load_names_config_without_traceback(project: Path, app: Any, args: list[str], contents: bytes) -> None:
-    (project / ".kittify" / "config.yaml").write_bytes(contents)
-    human = runner.invoke(app, args)
-    machine = runner.invoke(app, [*args, "--json"])
-    assert human.exit_code == machine.exit_code == 1
-    assert isinstance(human.exception, SystemExit), repr(human.exception)
-    assert "config.yaml" in human.stdout
-    payload = error_payload(machine)
-    assert "config.yaml" in payload["error"]["message"]
-    if contents == b"\xff\xfe":
-        assert "decode" in payload["error"]["message"]
-
-
 @pytest.mark.parametrize("app,args", ROUTES[:2])
-def test_issue_4598_aliases_keep_activation_subset(project: Path, app: Any, args: list[str]) -> None:
+def test_issue_4598_aliases_list_the_supplied_roster(project: Path, app: Any, args: list[str]) -> None:
     result = runner.invoke(app, [*args, "--json"])
     assert result.exit_code == 0, repr(result.exception)
-    assert [row["id"] for row in json.loads(result.stdout)] == ["software-dev"]
+    assert [row["id"] for row in json.loads(result.stdout)["mission_types"]] == ["software-dev"]
     assert "OptionInfo" not in result.output
 
 
@@ -72,15 +63,15 @@ def test_issue_4601_unknown_type_json(project: Path) -> None:
     human = runner.invoke(mission_type_app, ["show", "missing-type"])
     machine = runner.invoke(mission_type_app, ["show", "missing-type", "--json"])
     assert human.exit_code == machine.exit_code == 1
-    assert "missing-type" in error_payload(machine)["error"]["message"]
+    assert "missing-type" in error_payload(machine, "unknown_mission_type")["error"]["message"]
 
 
 @pytest.mark.parametrize("app,args", ROUTES[:2])
-def test_empty_activated_roster_is_json_success(project: Path, app: Any, args: list[str]) -> None:
-    (project / ".kittify" / "config.yaml").write_text("mission_type_activations: []\n", encoding="utf-8")
+def test_empty_supplied_roster_is_json_success(project: Path, app: Any, args: list[str]) -> None:
+    shutil.rmtree(project / ".kittify" / "mission-types")
     result = runner.invoke(app, [*args, "--json"])
     assert result.exit_code == 0, repr(result.exception)
-    assert json.loads(result.stdout) == []
+    assert json.loads(result.stdout) == {"mission_types": []}
 
 
 @pytest.mark.parametrize(
@@ -127,19 +118,28 @@ def test_mutating_siblings_reject_invalid_input_without_prose(project: Path, arg
     error_payload(machine)
 
 
-@pytest.mark.parametrize("app,args", ROUTES)
-def test_malformed_roster_is_a_named_json_error(project: Path, app: Any, args: list[str]) -> None:
-    org_root = project / "org"
-    (org_root / "mission_types").mkdir(parents=True)
-    (org_root / "mission_types" / "broken.yaml").write_text("id: [unterminated\n", encoding="utf-8")
-    (project / ".kittify" / "config.yaml").write_text(
-        f"mission_type_activations: [software-dev]\ncharter_packs:\n  org:\n    packs:\n      - name: test\n        local_path: {org_root}\n",
-        encoding="utf-8",
-    )
-    human = runner.invoke(app, args)
-    machine = runner.invoke(app, [*args, "--json"])
+def _break_definition(project: Path) -> None:
+    supplied = project / ".kittify" / "mission-types" / "software-dev"
+    for definition_file in supplied.glob("*.mission-type.yaml"):
+        definition_file.write_text("id: [unterminated\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("app,args", ROUTES[:2])
+def test_unreadable_definition_is_named_in_the_roster(project: Path, app: Any, args: list[str]) -> None:
+    _break_definition(project)
+    result = runner.invoke(app, [*args, "--json"])
+    assert result.exit_code == 0, repr(result.exception)
+    (row,) = json.loads(result.stdout)["mission_types"]
+    assert row["id"] == "software-dev"
+    assert row["error"]
+
+
+def test_show_of_an_unreadable_definition_is_a_named_json_error(project: Path) -> None:
+    _break_definition(project)
+    human = runner.invoke(mission_type_app, ["show", "software-dev"])
+    machine = runner.invoke(mission_type_app, ["show", "software-dev", "--json"])
     assert human.exit_code == machine.exit_code == 1
-    assert "broken.yaml" in error_payload(machine)["error"]["message"]
+    assert "software-dev" in error_payload(machine, "invalid_mission_type")["error"]["message"]
 
 
 @pytest.mark.parametrize(
@@ -173,7 +173,7 @@ def test_lifecycle_json_rejection_preserves_metadata(project: Path, command: str
     assert list(directory.iterdir()) == [meta_path]
 
 
-def test_root_registration_reaches_activated_aliases(project: Path) -> None:
+def test_root_registration_reaches_both_aliases(project: Path) -> None:
     from click.testing import CliRunner as ClickRunner
     from typer.main import get_command
 
@@ -186,7 +186,7 @@ def test_root_registration_reaches_activated_aliases(project: Path) -> None:
     for route in (["mission", "list"], ["mission-type", "list"]):
         result = ClickRunner().invoke(cli, [*route, "--json"])
         assert result.exit_code == 0, repr(result.exception)
-        assert [row["id"] for row in json.loads(result.stdout)] == ["software-dev"]
+        assert [row["id"] for row in json.loads(result.stdout)["mission_types"]] == ["software-dev"]
 
 
 def test_run_ambiguous_handle_emits_selector_error_before_runtime_start(project: Path) -> None:

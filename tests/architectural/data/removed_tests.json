@@ -12115,6 +12115,22 @@
       "reason": "FR-003: core defines no default Mission Type, so a Mission that recorded no definition fails closed instead of degrading to software-dev; that behaviour is kept as test_unrecorded_definition_fails_closed_deterministically.",
       "test": "test_legacy_no_mission_field_prints_no_warning",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_cli_boundary_mission_types.py",
+      "kind": "retired",
+      "subject": "`mission-type list/show` name a malformed config.yaml without a traceback (#4600, parametrized)",
+      "reason": "FR-001/FR-003: the roster no longer comes from config.yaml `mission_type_activations` (activation is removed); list and show read only the supplied `.kittify/mission-types/` definitions, so config.yaml content never reaches them. An unreadable supplied definition is covered by test_unreadable_definition_is_named_in_the_roster and test_show_of_an_unreadable_definition_is_a_named_json_error.",
+      "test": "test_issue_4600_content_load_names_config_without_traceback",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_cli_boundary_mission_types.py",
+      "kind": "retired",
+      "subject": "a malformed org-pack mission_types roster file is a named JSON error (parametrized)",
+      "reason": "FR-001/FR-003: org-pack mission-type rosters left with the charter pack loader; the replacement subject is an unreadable supplied definition (test_unreadable_definition_is_named_in_the_roster, test_show_of_an_unreadable_definition_is_a_named_json_error).",
+      "test": "test_malformed_roster_is_a_named_json_error",
+      "work_package": "WP05"
     }
   ]
 }

@@ -1797,6 +1797,14 @@ def list_mission_types(
     raise typer.Exit(0)
 
 
+def _refuse_show(code: str, message: str, json_output: bool) -> None:
+    """Report a ``show`` refusal as the JSON error envelope under ``--json`` (#4601), else as prose."""
+    if json_output:
+        console.emit_json(json_error(code, message))
+    else:
+        console.print(f"[red]Error:[/red] {message}")
+
+
 @app.command("show")
 def show_mission_type(
     mission_type_id: str = typer.Argument(..., help="Mission type ID (e.g. software-dev)."),
@@ -1815,10 +1823,14 @@ def show_mission_type(
     try:
         definition = supplied_definition(project_root, mission_type_id)
     except MissionDefinitionError as exc:
-        console.print(f"[red]Error reading Mission Type '{mission_type_id}':[/red] {exc}")
+        _refuse_show("invalid_mission_type", f"Error reading Mission Type '{mission_type_id}': {exc}", json_output)
         raise typer.Exit(1) from exc
     if definition is None:
-        console.print(f"[red]Mission Type not supplied:[/red] {mission_type_id} (no .kittify/mission-types/{mission_type_id}/ in this project)")
+        _refuse_show(
+            "unknown_mission_type",
+            f"Mission Type not supplied: {mission_type_id} (no .kittify/mission-types/{mission_type_id}/ in this project)",
+            json_output,
+        )
         raise typer.Exit(1)
     if json_output:
         data = {
