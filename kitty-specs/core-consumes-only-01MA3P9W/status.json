@@ -217,7 +217,7 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -229,7 +229,8 @@
       "notes": [
         "WP06: read_supply (dir/tar.gz/zip) with unsafe-member refusal and atomic staged placement; mission-type add; init --mission-type; journey test. Attributed reds: T022(c) WP08; 2 startup tests WP09; 6 out-of-matrix init rendering tests (attribution to be confirmed in review).",
         "Changes requested: B1 four mission-create golden cells red from the NOT_FOUND message change; non-blocking N1-N6",
-        "Review cycle 1 fixed: goldens regenerated (tests/core 1063 pass); refusals name the supply; traversal test can fail; symlinked .kittify/mission-types refused; rename race recorded as residual; retired user-global assets test retired; CLI reference updated for WP06 commands."
+        "Review cycle 1 fixed: goldens regenerated (tests/core 1063 pass); refusals name the supply; traversal test can fail; symlinked .kittify/mission-types refused; rename race recorded as residual; retired user-global assets test retired; CLI reference updated for WP06 commands.",
+        "Changes requested: B2 completion manifest stale for WP06 commands"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -240,12 +241,12 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 13513,
-      "shell_pid_created_at": "1797781341.61",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T024": "done",
-        "T025": "done",
-        "T026": "done"
+        "T024": "planned",
+        "T025": "planned",
+        "T026": "planned"
       }
     },
     "WP07": {
