@@ -63,3 +63,43 @@ The uv 401 above has a narrower cause. uv probes a release asset with HEAD, and 
 authenticated HEAD to `objects.githubusercontent.com`, which answers 401. This happens only for the
 repositories attached to this session (spec-kitty-charter, spec-kitty); a spec-kitty-events asset's HEAD gets
 200. It is an artefact of this session, not of the release index.
+
+## Which evidence belongs to which combination
+
+There is no released `service-v0.1.0-rc.5`: Charter's released services are rc.1, rc.3, rc.4 and rc.6. Every run
+here is against the released rc.6 jar. The Core client differs, and so does the code:
+
+| Run | Core code | Client | Service | Result |
+|---|---|---|---|---|
+| `journey-run-20261220T012507Z.log` | #8334 at `a4bc3329` | 0.2.0rc5 (contract `0.2.0-rc.5`) | rc.6 (contract `0.2.0-rc.6`) | 12/12 PASS; superseded by the remediation below |
+| `journey-run-20261220T070729Z-client-rc6.log` | `8985c62b`, the rc.6 pin now carried by #8373, not #8334 | 0.2.0rc6 | rc.6 | 12/12 PASS; evidence for #8373's change, to be repeated on #8373's rebased code |
+| `journey-run-20261220T095004Z-8334-7fd84796.log` | #8334 at `7fd84796`, after the landing-review remediation | 0.2.0rc5 | rc.6 | 16/16 PASS |
+
+Client rc5 against service rc.6 is a cross-version combination: the handshake compares major and minor
+(`0.2` on both sides), so the client reads the rc.6 service. The candidate combination for 4.0.0, client rc6
+with service rc.6, is qualified on #8373 once it is rebased on the remediated #8334.
+
+## Re-qualification after the #8334 landing review (2026-12-20, about 09:50 UTC)
+
+Op `01MA9CKT3C31HNEYS2X4VYSZZN` (python-pedro): the remediation of the four findings of the landing review
+(#8334, issuecomment-7883817235). The same released jar, Java and packs as above. Core is #8334's wheel at
+`7fd84796`, with client 0.2.0rc5 installed from the release index by pip. The harness checks more than
+before (`journey.py` here is the version that ran):
+
+- the revision, governance fingerprint and source fingerprint `provenance.yaml` records are the ones Charter
+  serves for the activation (finding 3);
+- the frozen definition's steps and pack are those of Charter's mission type (13 steps, pack `foundation`);
+- with the pointer naming an activation Charter does not hold, advancing `next` is refused with Charter's
+  own code `CHARTER_ACTIVATION_NOT_FOUND`, the run stays at its step, and the only change is `next`'s record
+  of its invocation in `mission-events.jsonl` (finding 2);
+- with the service stopped: under `refuse` the run stays at its step; under `report`, `next` advances and
+  stderr says `continues WITHOUT the governance`.
+
+16 of 16 PASS. A first rerun the same morning (`run-20261220T094757Z`, not kept) showed that the harness's
+own refusal checks were inconclusive: they ran at the `plan` step, whose advance an unmet dependency held
+back whatever Charter answered. The harness now makes those checks on a fresh Mission, whose first advance
+nothing else holds back; this log is from that harness.
+
+Not exercised against the jar: a definition whose file names leave its directory (finding 1), and a change
+to the activation while a definition is read (finding 3's refusal). Both are covered by #8334's unit tests
+against the client double.
