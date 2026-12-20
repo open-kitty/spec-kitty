@@ -249,55 +249,6 @@ class TestInitCreatesMinimalProject:
 class TestInitResolvesFromGlobal:
     """Verify that after minimal init, shared assets resolve from ~/.kittify/."""
 
-    def test_resolve_template_from_global(self, tmp_path, monkeypatch):
-        """After minimal init, templates resolve from global tier."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        # Create a minimal project (no local templates)
-        project = tmp_path / "project"
-        (project / ".kittify").mkdir(parents=True)
-
-        from specify_cli.runtime.resolver import resolve_template, ResolutionTier
-
-        result = resolve_template("spec-template.md", project, mission="software-dev")
-        assert result.tier == ResolutionTier.GLOBAL_MISSION
-        assert "Spec template" in result.path.read_text()
-
-    def test_resolve_command_finds_package_tier_after_wp01(self, tmp_path, monkeypatch):
-        """Package command resolution maps to doctrine mission-step prompts."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        # Create a minimal project (no local command templates)
-        project = tmp_path / "project"
-        (project / ".kittify").mkdir(parents=True)
-
-        from specify_cli.runtime.resolver import resolve_command, ResolutionTier
-
-        result = resolve_command("specify.md", project, mission="software-dev")
-        assert result.tier == ResolutionTier.PACKAGE_DEFAULT
-        assert result.path.exists()
-        assert result.path.name == "prompt.md"
-
-    def test_resolve_mission_from_global(self, tmp_path, monkeypatch):
-        """After minimal init, mission.yaml resolves from global tier."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        # Create a minimal project (no local missions)
-        project = tmp_path / "project"
-        (project / ".kittify").mkdir(parents=True)
-
-        from specify_cli.runtime.resolver import resolve_mission, ResolutionTier
-
-        result = resolve_mission("software-dev", project)
-        assert result.tier == ResolutionTier.GLOBAL_MISSION
-        assert "software-dev" in result.path.read_text()
-
     def test_override_still_wins_over_global(self, tmp_path, monkeypatch):
         """Project-level overrides take precedence over global runtime."""
         global_home = tmp_path / "global"
@@ -392,118 +343,6 @@ class TestGlobalRuntimeEdgeCases:
         assert _has_global_runtime() is True
         # But the condition 'and template_mode == "package"' ensures local mode is unaffected.
         # This is tested by verifying the code logic, not calling init directly.
-
-
-# ---------------------------------------------------------------------------
-# ensure_runtime() called during init
-# ---------------------------------------------------------------------------
-
-
-class TestEnsureRuntimeCalledDuringInit:
-    """Verify that ensure_runtime() is invoked before _has_global_runtime()."""
-
-    def test_ensure_runtime_called_in_init_code_path(self, tmp_path, monkeypatch):
-        """The init code path calls ensure_runtime() before checking global runtime.
-
-        We mock ensure_runtime to verify it's called, then let
-        _has_global_runtime() return its result based on the (already populated)
-        global home.
-        """
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        # Set up package asset root
-        pkg_root = tmp_path / "pkg"
-        _populate_package_templates(pkg_root)
-        monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(pkg_root / "missions"))
-
-        # Track whether ensure_runtime was called
-        ensure_runtime_calls = []
-
-        def mock_ensure_runtime():
-            ensure_runtime_calls.append(True)
-
-        # Patch ensure_runtime at the module level so the lazy import picks it up
-        monkeypatch.setattr(
-            "specify_cli.runtime.bootstrap.ensure_runtime",
-            mock_ensure_runtime,
-        )
-
-        # Simulate the init code path that calls ensure_runtime
-        # (extract the relevant block from init to test it directly)
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        # Call the code path manually (mirrors lines 746-757 of init.py)
-        try:
-            from specify_cli.runtime.bootstrap import ensure_runtime
-
-            ensure_runtime()
-        except Exception:
-            pass
-
-        use_global = _has_global_runtime() and True  # template_mode == "package"
-
-        assert len(ensure_runtime_calls) == 1, "ensure_runtime() should be called exactly once"
-        assert use_global is True
-
-    def test_ensure_runtime_failure_falls_back_gracefully(self, tmp_path, monkeypatch):
-        """When ensure_runtime() raises, init falls back to legacy path."""
-        # Don't populate global runtime -- ensure_runtime would normally create it
-        global_home = tmp_path / "global"
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        def mock_ensure_runtime_fail():
-            raise RuntimeError("simulated bootstrap failure")
-
-        monkeypatch.setattr(
-            "specify_cli.runtime.bootstrap.ensure_runtime",
-            mock_ensure_runtime_fail,
-        )
-
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        # Simulate the init code path with failure
-        try:
-            from specify_cli.runtime.bootstrap import ensure_runtime
-
-            ensure_runtime()
-        except Exception:
-            pass  # graceful fallback
-
-        # Global runtime doesn't exist (ensure_runtime failed), so should be False
-        use_global = _has_global_runtime()
-        assert use_global is False
-
-    def test_ensure_runtime_populates_global_before_check(self, tmp_path, monkeypatch):
-        """ensure_runtime() can populate global runtime so _has_global_runtime() returns True.
-
-        This tests the sequence: ensure_runtime() creates ~/.kittify/missions/,
-        then _has_global_runtime() detects it.
-        """
-        global_home = tmp_path / "global"
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        # Before ensure_runtime, global runtime is absent
-        assert _has_global_runtime() is False
-
-        # Mock ensure_runtime to populate the global runtime
-        def mock_ensure_runtime_populate():
-            _populate_global_runtime(global_home)
-
-        monkeypatch.setattr(
-            "specify_cli.runtime.bootstrap.ensure_runtime",
-            mock_ensure_runtime_populate,
-        )
-
-        from specify_cli.runtime.bootstrap import ensure_runtime
-
-        ensure_runtime()
-
-        # After ensure_runtime, global runtime should be detected
-        assert _has_global_runtime() is True
 
 
 # ---------------------------------------------------------------------------
@@ -733,18 +572,12 @@ class TestWP01InitCoherence:
         )
 
         # Every canonical command should have a skill package with SKILL.md
-        expected_commands = {
-            "specify",
-            "plan",
-            "tasks",
-            "tasks-outline",
-            "tasks-packages",
-            "implement",
-            "review",
-            "analyze",
-            "research",
-            "charter",
-        }
+        # The command skills Core renders today (the step-prompt-backed ones are a
+        # declared interim loss until Core's own shells render them, WP09).
+        from specify_cli.skills.command_installer import RENDERED_COMMANDS
+
+        expected_commands = set(RENDERED_COMMANDS)
+        assert expected_commands, "Core renders at least the CLI-wrapper command skills"
         packages = {p.name for p in skills_root.iterdir() if p.is_dir()}
         missing = {f"spec-kitty-{c}" for c in expected_commands} - packages
         assert not missing, f"Missing skill packages: {missing}"

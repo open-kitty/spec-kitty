@@ -12467,6 +12467,54 @@
       "reason": "Retired functionality: the glossary package (its writer and sanitiser) was removed from Core (WP03); nothing writes glossary logs, and retention names the stem layout of the logs an upgraded project still carries itself.",
       "test": "test_glossary_log_stems_come_from_the_glossary_writer",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "user-global and package template tiers of the resolution chain",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): the resolver reads only project overrides and the Mission's recorded definition (WP02 T007); there is no global or package tier to resolve a template from.",
+      "test": "TestInitResolvesFromGlobal::test_resolve_template_from_global",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "package-default command tier of the resolution chain",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): the package-default tier that mapped commands to the built-in pack's mission-step prompts was removed with the pack (WP02 T007); step prompts come from the recorded definition.",
+      "test": "TestInitResolvesFromGlobal::test_resolve_command_finds_package_tier_after_wp01",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "resolve_mission (Mission Type lookup through the global tier)",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): `resolve_mission` was deleted (WP02 T007); a Mission runs only from its recorded definition and a supplied definition lives in .kittify/mission-types/.",
+      "test": "TestInitResolvesFromGlobal::test_resolve_mission_from_global",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.bootstrap.ensure_runtime (global runtime bootstrap during init)",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): the user-global runtime bootstrap that copied the built-in Mission Types into ~/.kittify was deleted (WP02 T007); Core defines no Mission Type by default (FR-004).",
+      "test": "TestEnsureRuntimeCalledDuringInit::test_ensure_runtime_called_in_init_code_path",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.bootstrap.ensure_runtime (global runtime bootstrap during init)",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): the user-global runtime bootstrap was deleted (WP02 T007), so there is no bootstrap failure for init to fall back from.",
+      "test": "TestEnsureRuntimeCalledDuringInit::test_ensure_runtime_failure_falls_back_gracefully",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.bootstrap.ensure_runtime (global runtime bootstrap during init)",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): the user-global runtime bootstrap was deleted (WP02 T007); nothing populates a global Mission Type tier for init to detect.",
+      "test": "TestEnsureRuntimeCalledDuringInit::test_ensure_runtime_populates_global_before_check",
+      "work_package": "WP05"
     }
   ]
 }

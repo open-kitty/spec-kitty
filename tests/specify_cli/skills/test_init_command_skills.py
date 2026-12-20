@@ -22,7 +22,7 @@ from ruamel.yaml import YAML
 from typer.testing import CliRunner
 
 from specify_cli import app as root_app
-from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+from specify_cli.skills.command_installer import RENDERED_COMMANDS
 
 pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
@@ -71,7 +71,7 @@ def test_init_installs_spec_valid_command_skill_names(codex_project: Path) -> No
     dotted = sorted(p.name for p in skills.glob("spec-kitty.*"))
     assert not dotted, f"dotted command skill folders are not spec-valid names: {dotted}"
     # Literal prefix on purpose: deriving the folder from the naming authority would pass vacuously.
-    expected_folders = {f"spec-kitty-{command}" for command in CANONICAL_COMMANDS}
+    expected_folders = {f"spec-kitty-{command}" for command in RENDERED_COMMANDS}
     assert expected_folders <= {p.name for p in skills.iterdir() if p.is_dir()}
     for expected in sorted(expected_folders):
         skill_md = skills / expected / "SKILL.md"
@@ -93,7 +93,7 @@ def test_manifest_entries_use_hyphenated_skill_paths(codex_project: Path) -> Non
 
 def test_antigravity_installs_command_skills_not_workflows(antigravity_project: tuple[Path, Path]) -> None:
     project, home = antigravity_project
-    for command in CANONICAL_COMMANDS:
+    for command in RENDERED_COMMANDS:
         skill_md = project / _SKILLS_ROOT / f"spec-kitty-{command}" / "SKILL.md"
         assert skill_md.is_file(), f"missing {skill_md.relative_to(project)}"
     manifest = json.loads((project / ".kittify" / "command-skills-manifest.json").read_text(encoding="utf-8"))
