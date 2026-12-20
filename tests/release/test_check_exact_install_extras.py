@@ -1,14 +1,17 @@
 """The exact-install check with extras, by pip and by ``uv tool install``, against a real local index.
 
-Two tiny wheels are served from a ``file://`` simple index: ``demo-cli``, which declares the extra
-``charter`` requiring ``demo-client``, and ``demo-client``. The check really installs from it; only
-its pip self-upgrade, which needs the network, is passed over.
+Tiny wheels are served from a ``file://`` simple index: ``demo-cli``, which declares the extras
+``charter`` and ``reverse-form`` (both requiring ``demo-client``), ``demo-client``, and a copy of the
+running interpreter's ``packaging``, which the check's probe needs in the installed environment (it is
+a runtime dependency of spec-kitty-cli). The check really installs from it; only its pip
+self-upgrade, which needs the network, is passed over.
 """
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.metadata
 import importlib.util
 import shutil
 import subprocess
@@ -54,20 +57,43 @@ def _wheel(directory: Path, name: str, version: str, metadata: str = "", files: 
     return path
 
 
+def _packaging_wheel(directory: Path) -> Path:
+    """A wheel of the running interpreter's own ``packaging``: pure Python, copied file by file."""
+    dist = importlib.metadata.distribution("packaging")
+    files = {
+        str(f): Path(str(dist.locate_file(f))).read_text(encoding="utf-8") for f in dist.files or [] if f.parts[0] == "packaging" and f.suffix in {".py", ".typed"}
+    }
+    return _wheel(directory, "packaging", dist.version, files=files)
+
+
+_DEMO_CLI_METADATA = (
+    "Provides-Extra: charter\n"
+    "Provides-Extra: reverse-form\n"
+    "Requires-Dist: packaging\n"
+    'Requires-Dist: demo-client==1.0; extra == "charter"\n'
+    # Not for this environment: the index does not serve it, and the check must not ask for it.
+    'Requires-Dist: demo-never; extra == "charter" and python_version < "3"\n'
+    # The extra on the right-hand side of the comparison.
+    "Requires-Dist: demo-client==1.0; 'reverse-form' == extra\n"
+)
+
+
 @pytest.fixture
 def local_index(tmp_path: Path) -> str:
-    """A PEP 503 index holding demo-cli 2.0rc1 (extra ``charter`` -> demo-client) and demo-client 1.0."""
+    """A PEP 503 index holding demo-cli 2.0rc1, demo-client 1.0 and packaging."""
     build = tmp_path / "build"
     build.mkdir()
     wheels = {
+        "packaging": _packaging_wheel(build),
         "demo-client": _wheel(build, "demo-client", "1.0"),
         "demo-cli": _wheel(
             build,
             "demo-cli",
             "2.0rc1",
-            'Provides-Extra: charter\nRequires-Dist: demo-client==1.0; extra == "charter"\n',
+            _DEMO_CLI_METADATA,
             {
                 "demo_cli/main.py": "def main():\n    print('2.0rc1')\n",
+                "demo_cli/broken.py": "raise ImportError('installed, but cannot be imported')\n",
                 "demo_cli-2.0rc1.dist-info/entry_points.txt": "[console_scripts]\ndemo = demo_cli.main:main\n",
             },
         ),
@@ -126,26 +152,75 @@ def test_an_extra_the_package_does_not_declare_fails_the_check(monkeypatch: pyte
     assert "declares no extra named charterr" in str(refused.value)
 
 
-def test_a_missing_requirement_of_an_extra_fails_the_check(monkeypatch: pytest.MonkeyPatch, local_index: str) -> None:
-    # An installer that installed the package but not the extra's requirement: the check reads what is installed.
+def _check_without(monkeypatch: pytest.MonkeyPatch, index: str, removed: str, *options: str) -> int:
+    """Run the pip check, uninstalling ``removed`` right after the install: the check reads what is installed."""
     module = _load()
     real_run = module.run
 
     def run(cmd: list[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         if cmd[-3:] == ["install", "--upgrade", "pip"]:
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        result = real_run(cmd, env=env)
         if "install" in cmd and cmd[-1].startswith("demo-cli["):
-            return real_run([*cmd[:-1], "--no-deps", cmd[-1]], env=env)
-        return real_run(cmd, env=env)
+            uninstall = real_run([cmd[0], "-m", "pip", "uninstall", "-y", removed])
+            assert uninstall.returncode == 0, uninstall.stderr
+        return result
 
     monkeypatch.setattr(module, "run", run)
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [str(SCRIPT), "--package", "demo-cli", "--version", "2.0rc1", "--from-index", "--index-url", local_index, "--extra", "charter"],
-    )
+    argv = [str(SCRIPT), "--package", "demo-cli", "--version", "2.0rc1", "--from-index", "--index-url", index, *options]
+    monkeypatch.setattr(sys, "argv", argv)
+    return int(module.main())
 
+
+def test_a_missing_requirement_of_an_extra_fails_the_check(monkeypatch: pytest.MonkeyPatch, local_index: str) -> None:
     with pytest.raises(SystemExit) as refused:
-        module.main()
+        _check_without(monkeypatch, local_index, "demo-client", "--extra", "charter")
 
     assert "requirements of the requested extras are not installed: demo-client" in str(refused.value)
+
+
+@pytest.mark.parametrize("installer", _INSTALLERS)
+def test_a_requirement_of_the_extra_whose_marker_excludes_this_environment_is_not_required(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], local_index: str, installer: str
+) -> None:
+    # demo-never (extra == "charter" and python_version < "3") is neither installed nor served.
+    assert _check(monkeypatch, local_index, "--installer", installer, "--extra", "charter") == 0
+    assert "demo-never" not in capsys.readouterr().out
+
+
+def test_a_requirement_written_extra_on_the_right_is_checked(monkeypatch: pytest.MonkeyPatch, local_index: str) -> None:
+    # Requires-Dist: demo-client==1.0; 'reverse-form' == extra
+    with pytest.raises(SystemExit) as refused:
+        _check_without(monkeypatch, local_index, "demo-client", "--extra", "reverse-form")
+
+    assert "requirements of the requested extras are not installed: demo-client" in str(refused.value)
+
+
+@pytest.mark.parametrize("requested", ["Charter", "CHARTER", "Reverse_Form", "reverse.form"])
+def test_extra_names_are_compared_normalized(monkeypatch: pytest.MonkeyPatch, local_index: str, requested: str) -> None:
+    assert _check(monkeypatch, local_index, "--extra", requested) == 0
+
+
+def test_without_packaging_in_the_installed_environment_the_check_fails_closed(monkeypatch: pytest.MonkeyPatch, local_index: str) -> None:
+    with pytest.raises(SystemExit) as refused:
+        _check_without(monkeypatch, local_index, "packaging", "--extra", "charter")
+
+    assert "packaging is not importable in the installed environment" in str(refused.value)
+
+
+@pytest.mark.parametrize("installer", _INSTALLERS)
+def test_an_importable_module_passes_the_import_check(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], local_index: str, installer: str
+) -> None:
+    options = ["--installer", installer, "--extra", "charter", "--import-module", "demo_client"]
+    assert _check(monkeypatch, local_index, *options) == 0
+    assert "- imports: demo_client" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("module_name", ["demo_absent", "demo_cli.broken"])
+def test_a_module_that_does_not_import_fails_the_check(monkeypatch: pytest.MonkeyPatch, local_index: str, module_name: str) -> None:
+    # Not installed at all, or installed but raising on import: Spec Kitty treats both as a missing client.
+    with pytest.raises(SystemExit) as refused:
+        _check(monkeypatch, local_index, "--import-module", module_name)
+
+    assert f"import of {module_name!r} in the installed environment failed" in str(refused.value)

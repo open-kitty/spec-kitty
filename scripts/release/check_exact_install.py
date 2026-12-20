@@ -2,9 +2,13 @@
 """Build-artifact install smoke test: a clean install by pip (a fresh virtualenv) or by ``uv tool install``.
 
 With ``--extra``, the package is installed with those extras, and the check confirms that the
-installed package declares each extra and that every requirement it declares for it is installed.
-pip and uv both accept an extra a package does not declare with only a warning, so a missing or
-misspelt extra would otherwise pass.
+installed package declares each extra and that every requirement it declares for it, in this
+environment, is installed. pip and uv both accept an extra a package does not declare with only a
+warning, so a missing or misspelt extra would otherwise pass. With ``--import-module``, each named
+module must import in the installed environment.
+
+The check installs the exact release (``package==X``, or the built wheel), not the unpinned
+``--pre`` / ``--prerelease=allow`` resolution a user's install command performs.
 """
 
 from __future__ import annotations
@@ -53,6 +57,15 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Install the package with this extra, and check that the installed package declares it "
             "and that its requirements are installed. May be repeated."
+        ),
+    )
+    parser.add_argument(
+        "--import-module",
+        action="append",
+        default=[],
+        help=(
+            "Import this module in the installed environment and fail if the import fails "
+            "(for example an extra's client that installs but cannot be imported). May be repeated."
         ),
     )
     parser.add_argument(
@@ -153,27 +166,39 @@ def require_success(result: subprocess.CompletedProcess[str], label: str) -> Non
     )
 
 
-#: Run in the installed environment: which of the requested extras the package does not declare,
-#: and which requirements of the declared ones are not installed.
+#: Run in the installed environment's interpreter (isolated, ``-I``): which of the requested extras
+#: the package does not declare, and which requirements of the declared ones apply in this
+#: environment but are not installed. Extra names are compared normalized (PEP 685), and each
+#: ``Requires-Dist`` is parsed and its marker evaluated with ``packaging``, a runtime dependency of
+#: spec-kitty-cli; without it the probe fails closed rather than guess at markers.
 EXTRAS_PROBE = """
 import importlib.metadata as md, json, re, sys
-package, extras = sys.argv[1], sys.argv[2:]
-requires = md.requires(package) or []
-declared = set(md.metadata(package).get_all("Provides-Extra") or [])
+try:
+    from packaging.requirements import Requirement
+except ImportError:
+    sys.exit("packaging is not importable in the installed environment, so the requirements of the extras cannot be evaluated")
+
+def normalize(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+package, extras = sys.argv[1], [normalize(extra) for extra in sys.argv[2:]]
+requirements = [Requirement(text) for text in md.requires(package) or []]
+declared = {normalize(extra) for extra in md.metadata(package).get_all("Provides-Extra") or []}
 undeclared, missing = [], []
 for extra in extras:
     if extra not in declared:
         undeclared.append(extra)
         continue
-    pattern = re.compile(r"extra\\s*==\\s*['\\"]" + re.escape(extra) + r"['\\"]")
-    named = [r for r in requires if pattern.search(r)]
-    for requirement in named:
-        name = re.split(r"[\\s;<>=!~\\[(]", requirement, maxsplit=1)[0]
+    for requirement in requirements:
+        marker = requirement.marker
+        # A requirement belongs to the extra when it applies with the extra and not without it.
+        if marker is None or not marker.evaluate({"extra": extra}) or marker.evaluate({"extra": ""}):
+            continue
         try:
-            md.version(name)
+            md.version(requirement.name)
         except md.PackageNotFoundError:
-            missing.append(name)
-print(json.dumps({"undeclared": undeclared, "missing": missing}))
+            missing.append(requirement.name)
+print(json.dumps({"undeclared": undeclared, "missing": sorted(set(missing))}))
 """
 
 
@@ -189,7 +214,7 @@ def with_extras(target: str, extras: Sequence[str]) -> str:
 def check_extras(python_bin: Path, package: str, extras: Sequence[str]) -> None:
     if not extras:
         return
-    probe = run([str(python_bin), "-c", EXTRAS_PROBE, package, *extras])
+    probe = run([str(python_bin), "-I", "-c", EXTRAS_PROBE, package, *extras])
     require_success(probe, "extras verification")
     found = json.loads(probe.stdout)
     problems = []
@@ -199,6 +224,13 @@ def check_extras(python_bin: Path, package: str, extras: Sequence[str]) -> None:
         problems.append(f"requirements of the requested extras are not installed: {', '.join(found['missing'])}")
     if problems:
         raise SystemExit("Extras check failed: " + "; ".join(problems))
+
+
+def check_imports(python_bin: Path, modules: Sequence[str]) -> None:
+    """Import each module in the installed environment (isolated, so the working directory is not on the path)."""
+    for module in modules:
+        probe = run([str(python_bin), "-I", "-c", "import importlib, sys; importlib.import_module(sys.argv[1])", module])
+        require_success(probe, f"import of {module!r} in the installed environment")
 
 
 def install_with_pip(args: argparse.Namespace, temp_dir: Path, install_target: str) -> tuple[Path, Path]:
@@ -296,6 +328,7 @@ def main() -> int:
             )
 
         check_extras(python_bin, args.package, args.extra)
+        check_imports(python_bin, args.import_module)
 
         console_args = args.console_arg
         if args.console_script:
@@ -321,6 +354,8 @@ def main() -> int:
         print(f"- installer: {args.installer}")
         if args.extra:
             print(f"- extras: {', '.join(args.extra)} (declared; requirements installed)")
+        if args.import_module:
+            print(f"- imports: {', '.join(args.import_module)}")
         print(f"- version: {installed_version}")
         if args.console_script:
             print(
