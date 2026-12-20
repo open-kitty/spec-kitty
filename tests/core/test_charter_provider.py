@@ -377,6 +377,19 @@ def test_a_definition_read_across_a_change_is_not_recorded(established: gp.Estab
     assert not (tmp_path / "def").exists()
 
 
+def test_a_skeleton_named_like_a_step_prompt_is_recorded_beside_it(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Charter keeps a type's step prompts (steps/<id>.prompt.md, derived) and its skeletons (under templates/) apart
+    # (ADR-0044), so a skeleton is never a replacement for a prompt; one whose name echoes a prompt's is simply recorded.
+    destination = tmp_path / "def"
+    _install(monkeypatch, _Service(skeleton_path="templates/steps/specify.prompt.md"))
+
+    result = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(result, cp.RecordedDefinition)
+    assert (destination / "steps" / "specify.prompt.md").read_text(encoding="utf-8") == "PROMPT-specify"
+    assert (destination / "templates" / "steps" / "specify.prompt.md").read_text(encoding="utf-8") == "# Spec\n"
+
+
 @pytest.mark.parametrize(
     "service",
     [
@@ -385,8 +398,18 @@ def test_a_definition_read_across_a_change_is_not_recorded(established: gp.Estab
         _Service(step_ids=("specify", "../../escaped")),
         _Service(skeleton_path="steps"),
         _Service(skeleton_path="steps/./specify.prompt.md"),
+        _Service(skeleton_path="steps/specify.prompt.md"),
+        _Service(step_ids=("specify", "plan", "plan")),
     ],
-    ids=["skeleton-climbs-out", "skeleton-absolute", "step-climbs-out", "skeleton-is-the-steps-directory", "skeleton-is-a-step-prompt"],
+    ids=[
+        "skeleton-climbs-out",
+        "skeleton-absolute",
+        "step-climbs-out",
+        "skeleton-is-the-steps-directory",
+        "skeleton-is-a-step-prompt-spelled-apart",
+        "skeleton-is-a-step-prompt",
+        "step-id-twice",
+    ],
 )
 def test_core_writes_only_inside_the_definition_directory(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, service: _Service) -> None:
     destination = tmp_path / "scratch" / "def"
