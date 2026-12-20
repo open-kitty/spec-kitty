@@ -1,0 +1,28 @@
+== service: java -jar /tmp/claude-0/s/236168811837/scratchpad/a2/rc6/spec-kitty-charter-service-0.1.0-rc.6.jar
+== service info: {"contractVersion":"0.2.0-rc.6","packsContractVersion":"0.1.0-rc.3","packSchemaVersions":[{"schema":"anti-pattern","schemaVersion":"1.0"},{"schema":"directive","schemaVersion":"1.0"},{"schema":"facets","schemaVersion":"1.0"},{"schema":"glossary","schemaVersion":"1.0"},{"schema":"graph-shard","schemaVersion":"1.0"},{"schema":"guard","schemaVersion":"1.0"},{"schema":"lifecycle","schemaVersion":"1.0"},{"schema":"mission-type","schemaVersion":"1.0"},{"schema":"pack-descriptor","schemaVersion":"1.0"},{"schema":"pack-manifest","schemaVersion":"1.0"},{"schema":"paradigm","schemaVersion":"1.0"},{"schema":"policy","schemaVersion":"1"},{"schema":"preset","schemaVersion":"1.0"},{"schema":"procedure","schemaVersion":"1.0"},{"schema":"skill","schemaVersion":"1.0"},{"schema":"step-enhancement","schemaVersion":"1.0"},{"schema":"styleguide","schemaVersion":"1.0"},{"schema":"tactic","schemaVersion":"1.0"},{"schema":"toolguide","schemaVersion":"1.0"}],"serviceVersion":"0.1.0-rc.6","worktree":"77b5799a813e9b54","sourceFingerprint":"sha256:8d775aedb6c1cefd818309f3e6fe38a26ca5d773e45fcc0f4d04ee4208c01c69","_links":{"self":{"href":"/api/v1/info"},"service-desc":{"href":"/api/v1/openapi.yaml"}}}
+== establish activation sg3-rel over built-in, then preset minimal
+== activation: HTTP/1.1 201  etag "sha256:89d3b28e62f09fc6921fc45b6febf7396c4e3359675006c161d386b3f978b82c"
+== preset: HTTP/1.1 200  {"revision":"sha256:3bb27444d7b08ad498a84457b5f17f411d7ddf025e2f866c32d56f494f092555","applied":[{"kind":"directive","artifactId":"DIRECTIVE_001","change":"added"},{"kind":"directive","artifactId":"DIRECTIVE_010","change":"added"},{"kind":"directive","artifactId":"DIRECTIVE_024","change":"added"},{"
+== install Core wheel with [charter] from the published index (pip --extra-index-url)
+== installed: client 0.2.0rc5 cli 4.0.0rc10 events 12.0.0
+== governed journey
+PASS create software-dev from Charter: created
+PASS provenance records the activation: id: software-dev | sha256: c86e945522a9d40299031ecb562598b7cc09ce9db3d13f34b3d6ffd2f8510ed8 | source: charter | activation: sg3-rel | revision: sha256:3bb27444d7b08ad498a84457b5f17f411d7ddf025e2f866c32d56f494f092555 | governance_fingerprint: sha256:0071a303f8bcf70fd230bdfdebe24f23c0bfaaa96bece4fa484
+PASS provenance names the revision and fingerprints Charter serves: recorded sha256:3bb27444d7b08ad498a84457b5f17f411d7ddf025e2f866c32d56f494f092555 | served sha256:3bb27444d7b08ad498a84457b5f17f411d7ddf025e2f866c32d56f494f092555
+PASS the Mission runs from the definition Charter serves: 13 steps, pack foundation
+PASS next step discovery carries Charter governance: Governance: Charter activation sg3-rel (revision sha256:3bb27444d7b08ad498a84457b5f17f411d7ddf025e2f866c32d56f494f092555, governance sha256:0071a303f8bcf70fd230bdfdebe24f23c0bfaaa96bece4fa484f47602844
+PASS next step specify carries Charter governance: Governance from Charter activation sg3-rel (revision sha256:3bb27444d7b08ad498a84457b5f17f411d7ddf025e2f866c32d56f494f092555, governance sha256:0071a303f8bcf70fd230bdfdebe24f23c0bfaaa96bece4fa484f4760
+PASS next step plan carries Charter governance: Governance from Charter activation sg3-rel (revision sha256:3bb27444d7b08ad498a84457b5f17f411d7ddf025e2f866c32d56f494f092555, governance sha256:0071a303f8bcf70fd230bdfdebe24f23c0bfaaa96bece4fa484f4760
+PASS Charter refuses: advancing next refused, the run stays at its step: CHARTER_ACTIVATION_NOT_FOUND; state not_started
+PASS qa refused not in force, nothing changed: hrough Charter activation sg3-rel, which must supply the qa Mission Type definition, and it did not (CHARTER_MISSION_TYPE_NOT_IN_FORCE: mission type 'qa' is not in force under activation sg3-rel). A local definition is not used in its place. Nothing was changed.", "spec_kitty_version": "4.0.0rc10"}
+
+PASS without the client, governed create refused: the software-dev Mission Type definition, and it did not (CHARTER_CLIENT_MISSING: the Charter client (openkitty-charter-client) is not installed). A local definition is not used in its place. Nothing was changed.", "spec_kitty_version": "4.0.0rc10"}
+
+PASS ungoverned project creates a Mission without Charter: created
+PASS ungoverned status works: rc 0
+== stop service
+PASS service stopped: advancing next refused, the run stays at its step: c-kitty charter generate` when this project is ready for charter-governed workflows (scope: charter preflight, consumer 'next', repo root '/tmp/claude-0/s/236168811837/scratchpad/a2/released/run-20261220T131646Z/live/governed/repo'; advisory only — the command continues; shown once per command run)
+
+PASS service stopped: query-mode next still works: rc 0
+PASS service stopped: status still works: rc 0
+PASS service stopped, report: next advances and says the governance is missing: Warning: CHARTER_NO_ANSWER: spec-kitty next for refusals-01MA9SM9 (step discovery) continues WITHOUT the governance of Charter activation sg3-rel: it could not be asked (NewConnectionError: HTTPConnec

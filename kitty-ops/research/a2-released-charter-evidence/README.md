@@ -107,3 +107,7 @@ against the client double.
 ### Re-run after the remediation review's follow-up (2026-12-20 11:26 UTC)
 
 Head `d9f3c88e` of #8334 (the gate now asks before composition records anything; clashing definition names are refused). Same jar (sha256 `05cb0003…74b59`), Temurin 25.0.5, linux-x64, client `openkitty-charter-client` 0.2.0rc5 from the index: 16/16 PASS, `journey-run-20261220T112613Z-8334-d9f3c88e.log`. Labelled client rc5 against service rc.6. The journey's refusal checks run at `discovery`, which does not go through composition; the composed-step refusal is covered by `tests/runtime/test_governance_gate_composition.py` (real engine, real composition, stand-in provider).
+
+### Re-run after the duplicate-name remediation (2026-12-20 13:16 UTC)
+
+Head `5c2d4f4c` of #8334 (each recorded file planned once; a repeat refused). Same jar, Temurin 25.0.5, linux-x64, client 0.2.0rc5: 16/16 PASS, `journey-run-20261220T131646Z-8334-5c2d4f4c.log`. The released `software-dev` definition (13 steps and its skeletons) records with no collision. Labelled client rc5 against service rc.6.
