@@ -1,7 +1,7 @@
 {
-  "event_count": 105,
-  "last_event_id": "01MAAF5QRCZ2PMKV3JMC7W415N",
-  "materialized_at": "2026-12-20T19:34:34.508649+00:00",
+  "event_count": 107,
+  "last_event_id": "01MAAF6NB2RP6V56VGK0CHR28Z",
+  "materialized_at": "2026-12-20T19:35:03.787473+00:00",
   "mission_number": "",
   "mission_slug": "core-consumes-only-01MA3P9W",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 5
+    "planned": 4
   },
   "work_packages": {
     "WP01": {
@@ -253,14 +253,14 @@
     },
     "WP07": {
       "actor": "claude",
-      "agent": null,
+      "agent": "claude::python-pedro",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
       "implementer_of_record": "claude::python-pedro",
-      "lane": "planned",
-      "last_event_id": "01MAAF5QRCZ2PMKV3JMC7W415N",
-      "last_transition_at": "2026-12-20T19:34:34.508649+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAAF6NB2RP6V56VGK0CHR28Z",
+      "last_transition_at": "2026-12-20T19:35:03.787473+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP07: closed-world reader (UNSUPPORTED_FIELD); capabilities, step guards (declared-blocking-outputs default) and artifact-only acceptance from declared steps; override tier retired under (b); research requirement kinds interim-keyed until #826; first-run acceptance tests fixed (WP06/WP03-caused). Attributed reds: T022(c) WP08, 2 startup tests WP09.",
@@ -276,9 +276,9 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 28380,
+      "shell_pid_created_at": "1797795287.28",
       "subtasks": {
         "T027": "planned",
         "T028": "planned",
