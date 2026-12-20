@@ -140,4 +140,4 @@ copies (`.claude/skills/`, `.agents/skills/`, etc.) are generated during
 
 - Issue #327: Doctrine mission compiler proposal
 - PR #305 / #348: Doctrine artifact domain, agent profiles, charter bootstrap
-- `packs/built-in/missions/`: Mission type definitions with action indices
+- Open Packs `packs/foundation/missions/`: Mission Type definitions (Core ships none)

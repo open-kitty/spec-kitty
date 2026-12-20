@@ -23,7 +23,8 @@ missions.
 | `agent-file-template.md` | CLAUDE.md-style project guidelines scaffold |
 | `checklist-template.md` | Review/acceptance checklist scaffold |
 
-Mission content templates live under `src/charter/offering/missions/<mission>/templates/`.
+Mission content templates come with each Mission Type's definition (Open Packs, or the
+project's own `.kittify/mission-types/<id>/`); Core ships none.
 
 ## Glossary Reference
 
