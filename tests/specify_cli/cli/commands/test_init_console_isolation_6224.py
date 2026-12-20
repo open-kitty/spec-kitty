@@ -33,7 +33,6 @@ from specify_cli.cli.console import CliConsole, console
 pytestmark = [pytest.mark.integration]
 
 
-
 def test_a_foreign_registration_pollutes_the_init_console_global() -> None:
     """A throwaway-app registration rebinds the shared module-global (the polluter)."""
     # Build + cache the real app first (the full suite does this long before any

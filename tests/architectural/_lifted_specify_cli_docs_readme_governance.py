@@ -49,5 +49,3 @@ def test_governance_section_mentions_dispatch_only() -> None:
     assert 'spec-kitty dispatch "<request>"' in section
     for removed in ("advise", "ask", "do"):
         assert f"spec-kitty {removed}" not in section
-
-

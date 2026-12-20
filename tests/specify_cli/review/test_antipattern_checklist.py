@@ -84,5 +84,3 @@ def test_checklist_positive_control_all_labels_present() -> None:
     assert "## Anti-pattern checklist (WP-level cheap version of mission-review)" in text
     for label in _CHECKLIST_LABELS:
         assert f"**{label}**" in text
-
-
