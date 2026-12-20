@@ -226,6 +226,9 @@
       "last_event_id": "01MA9Z0F7WN2A9V6NQ09R7Z6S0",
       "last_transition_at": "2026-12-20T14:52:04.732209+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP06: read_supply (dir/tar.gz/zip) with unsafe-member refusal and atomic staged placement; mission-type add; init --mission-type; journey test. Attributed reds: T022(c) WP08; 2 startup tests WP09; 6 out-of-matrix init rendering tests (attribution to be confirmed in review)."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 16452,
