@@ -109,11 +109,12 @@ if TYPE_CHECKING:
     from runtime.next.board_status import BoardStatus
 
 # Local literal duplicates of runtime_bridge's module constants — avoids a
-# circular top-level import back into runtime_bridge for four small string
+# circular top-level import back into runtime_bridge for small string
 # literals (``runtime_bridge`` imports THIS module at its own top level).
 # Mirrors the "small local constant, no cross-module coupling" convention
 # already used by the WP03/WP04 seams for their own leaf constants.
-KITTIFY_DIR = ".kittify"
+# (KITTIFY_DIR lost its last reader with the global runtime-asset tier,
+# core-consumes-only-01MA3P9W, and was removed.)
 # Single-homed in ``run_index`` (the RunIndex port owns the literal); aliased
 # here so this module's diagnostics/paths keep their existing names.
 _FEATURE_RUNS_FILE = FEATURE_RUNS_FILENAME

@@ -38,7 +38,7 @@ from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.migration.mission_state import _repair_mission
 from pydantic import BaseModel
 
-from specify_cli.retrospective.events import emit_retrospective_event
+from tests.retrospective.legacy_proposal_events import emit_retrospective_event
 from specify_cli.retrospective.schema import ActorRef
 from specify_cli.status.models import InnerStateChanged, WPInnerStateDelta
 from specify_cli.status.store import append_annotations_atomic_verified

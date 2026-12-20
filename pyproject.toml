@@ -1647,7 +1647,7 @@ ignore = [
 # Gap 3: Tests must not reimplement the charter hash algorithm.
 # Call charter.hasher.hash_content() instead of rolling a raw sha256 — a hand-rolled copy
 # silently diverges whenever the production algorithm changes (e.g. normalization, encoding).
-"hashlib.sha256".msg = "Use charter.hasher.hash_content() in tests instead of reimplementing the hash algorithm (TID251 / Gap 3). Add '# noqa: TID251' with a justification comment only for non-charter uses (PKCE, body checksums, file-integrity checks, etc.)."
+"hashlib.sha256".msg = "Use tests._support.hasher.hash_content() in tests instead of reimplementing the content hash (TID251 / Gap 3). Add '# noqa: TID251' with a justification comment only for other uses (PKCE, body checksums, file-integrity checks, etc.)."
 # Gap 5: Tests must not catch click.exceptions.* directly.
 # In typer 0.26+, click is vendored as typer._click; bare click.exceptions.Exit/UsageError/Abort
 # assertions will match the wrong class once typer upgrades and will silently pass or fail.

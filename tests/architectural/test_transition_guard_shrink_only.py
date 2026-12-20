@@ -92,7 +92,7 @@ from collections import Counter
 
 import pytest
 
-from kernel.hasher import hash_content
+from tests._support.hasher import hash_content
 
 from tests.utils import REPO_ROOT
 

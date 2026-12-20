@@ -1,4 +1,13 @@
-"""Pydantic v2 payload models for retrospective runtime events.
+"""Writer of the retrospective proposal rows found in older event logs (test fixture).
+
+Moved from ``src/specify_cli/retrospective/events.py`` (core-consumes-only-01MA3P9W,
+WP05): its only production caller, the proposal-applying ``agent retrospect
+synthesize`` backend (``specify_cli.charter_pack_synthesizer``), was deleted
+(FR-001), so nothing in the CLI writes ``retrospective.proposal.*`` rows any more.
+The status reducer still folds such rows from older logs; tests seed them here,
+like ``legacy_lifecycle_payloads.py`` does for the lifecycle rows.
+
+Original module notes (Pydantic v2 payload models for retrospective runtime events):
 
 The event-name registry is imported from ``spec_kitty_events`` when the 4.1+
 surface is installed. A local fallback keeps the CLI importable if a downstream
@@ -49,9 +58,7 @@ _LOCAL_RETROSPECTIVE_EVENT_NAMES: frozenset[str] = frozenset(
     ]
 )
 
-RETROSPECTIVE_EVENT_NAMES: frozenset[str] = (
-    _UPSTREAM_RETROSPECTIVE_EVENT_NAMES or _LOCAL_RETROSPECTIVE_EVENT_NAMES
-)
+RETROSPECTIVE_EVENT_NAMES: frozenset[str] = _UPSTREAM_RETROSPECTIVE_EVENT_NAMES or _LOCAL_RETROSPECTIVE_EVENT_NAMES
 
 # ---------------------------------------------------------------------------
 # Payload models
@@ -133,10 +140,7 @@ def emit_retrospective_event(
         ValueError: If event_name is not in RETROSPECTIVE_EVENT_NAMES.
     """
     if event_name not in RETROSPECTIVE_EVENT_NAMES:
-        raise ValueError(
-            f"Unknown retrospective event name {event_name!r}. "
-            f"Must be one of: {sorted(RETROSPECTIVE_EVENT_NAMES)}"
-        )
+        raise ValueError(f"Unknown retrospective event name {event_name!r}. Must be one of: {sorted(RETROSPECTIVE_EVENT_NAMES)}")
 
     event_id = _generate_ulid()
     at = now_utc_iso()

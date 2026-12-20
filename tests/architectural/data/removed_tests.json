@@ -10403,6 +10403,54 @@
       "subject": "_emit_migrate_nudge in specify_cli.runtime.resolver and charter.offering.resolver",
       "test": "test_runtime_resolver_nudge_renders_real_runtime_path, test_doctrine_resolver_nudge_renders_real_runtime_path, test_resolver_nudge_is_suppressed_for_json_invocations[both modules]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/retrospective/test_generator_proposals.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: specify_cli.retrospective.generator_proposals translated generator-shape proposals for `agent retrospect synthesize` (removed_commands.json; its backend charter_pack_synthesizer is deleted). Its only src caller left, so the module is deleted with its test.",
+      "subject": "specify_cli.retrospective.generator_proposals.translate_generator_proposals",
+      "test": "all",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/retrospective/test_events_shapes.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: specify_cli.retrospective.events (retrospective.proposal.* writer) lost its only src caller, the deleted proposal synthesizer; it moved to tests/retrospective/legacy_proposal_events.py as a fixture writer of rows older logs hold. The payload-shape tests had the production writer as subject.",
+      "subject": "payload models of specify_cli.retrospective.events",
+      "test": "all",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/retrospective/test_events_locking.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: the locking and atomicity of the production retrospective.proposal.* writer; the writer left src (now a test fixture).",
+      "subject": "specify_cli.retrospective.events.emit_retrospective_event locking",
+      "test": "all",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/retrospective/test_reducer_integration.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: TestEmitRetrospectiveEvent tested the production writer (append, ULID, status.json refresh, refusal of unknown names, append kept when materialize fails); the writer left src. The reducer tests stay and seed rows through the fixture.",
+      "subject": "specify_cli.retrospective.events.emit_retrospective_event",
+      "test": "TestEmitRetrospectiveEvent (6 tests)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/status/test_writer_serialization.py",
+      "kind": "retired",
+      "reason": "FR-001 dead code: family 4 (retrospective run-terminus writer) left src with its only caller; the lock census of the remaining families stays.",
+      "subject": "family 4 writer, specify_cli.retrospective.events",
+      "test": "test_family_writes_only_while_holding_its_mission_lock[4-retro-run-terminus]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/kernel/test_hasher.py",
+      "kind": "retired",
+      "reason": "Round 8 (WP05 prompt): kernel.hasher lost its only src callers (charter bundle sync and status freshness, FR-001) and moved to tests/_support/hasher.py; its charter staleness helpers (hash_charter, is_stale) had no caller and were dropped. The BOM/newline agreement it pinned existed for the two deleted charter read surfaces.",
+      "subject": "kernel.hasher (hash_content, hash_charter, is_stale)",
+      "test": "all",
+      "work_package": "WP05"
     }
   ]
 }

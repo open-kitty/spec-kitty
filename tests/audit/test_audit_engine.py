@@ -19,7 +19,7 @@ import json
 import time
 from pathlib import Path
 
-from kernel.hasher import hash_content
+from tests._support.hasher import hash_content
 import pytest
 
 from specify_cli.audit import AuditOptions, RepoAuditReport, run_audit

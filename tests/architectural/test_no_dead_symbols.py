@@ -176,8 +176,10 @@ _WIDENED_SCOPE_GRANDFATHERED_470: frozenset[str] = WIDENED_SCOPE_GRANDFATHERED_4
 # Non-vacuity floor on the scanned corpus, not a pin (contract §2.1). A walker
 # that silently returned a fraction of ``src/`` would otherwise pass vacuously.
 # Live on the #5346 base: 3,922 ``__all__`` names across 656 modules.
-_CORPUS_FLOOR_NAMES = 3500
-_CORPUS_FLOOR_MODULES = 600
+# core-consumes-only-01MA3P9W deleted the governance package, the glossary pipeline and
+# their ring (FR-001, round 7); re-floored to the measured corpus on its lane.
+_CORPUS_FLOOR_NAMES = 3475
+_CORPUS_FLOOR_MODULES = 492
 
 
 def _is_asset_blob(path: Path) -> bool:

@@ -297,8 +297,8 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
 # above (scripts/generate_schemas.py).
 _CATEGORY_2_BUILD_SCHEMA_GENERATORS: frozenset[str] = frozenset(
     {
-        "charter.offering.agent_profiles.schema_models",
-        "charter.offering.import_candidates.models",
+        # charter.offering.{agent_profiles.schema_models,import_candidates.models} removed:
+        # deleted with the governance package (core-consumes-only-01MA3P9W, FR-001).
         # charter.offering.model_task_routing.models removed (model-discipline-dispatch-binding-01KWPW36
         # WP03): ProfileInvocationExecutor.invoke() now wires loader.py/evaluator.py into the
         # dispatch seam, and both import this module -- it has a live src/ caller as of WP03's
@@ -347,6 +347,11 @@ _CATEGORY_4_BACKCOMPAT_SHIMS: frozenset[str] = frozenset()
 # mission-review-report.md.
 _CATEGORY_5_WP_IN_FLIGHT_ADAPTERS: frozenset[str] = frozenset(
     {
+        # core-consumes-only-01MA3P9W: its only src caller, `spec-kitty regen`, was removed
+        # (round 8). The fixed fixture-render versions are still read by the twelve-agent
+        # baseline and analyze-skill checks that WP09 (Core command shells) rewires; WP09
+        # decides whether it gets a src caller again or moves to tests/_support.
+        "specify_cli.skills.render_versions",
         # compat._adapters.{detector,gate,version_checker} removed: dead pure-shim
         # files deleted (zero functional callers; salvaged from closed #2159/#2049).
         # runtime.next._internal_runtime.workflow_registry removed:
@@ -375,7 +380,8 @@ _CATEGORY_5_WP_IN_FLIGHT_ADAPTERS: frozenset[str] = frozenset(
         # AST ratchet test_pack_lineage_no_parallel_resolver.py + the schema/
         # identity/counts unit suites exercise them meanwhile. Moved from
         # specify_cli.doctrine by charter-pack-cutover-01M491G6 WP04 (#3732).
-        "charter.offering.packs.pack_lineage",
+        # charter.offering.packs.pack_lineage removed: deleted with the governance
+        # package (core-consumes-only-01MA3P9W, FR-001).
         # specify_cli.cli.commands.charter._charter_write_root removed
         # (#4785 WP03+WP04): activate.py/deactivate.py (WP03) and
         # generate.py/synthesize.py/resynthesize.py (WP04) now wire
@@ -787,13 +793,8 @@ def test_no_new_dead_modules_under_src() -> None:
 
 _PACKAGE_CLOSURE_ALLOWLIST: frozenset[str] = frozenset(
     {
-        # Consumed from scripts/generate_schemas.py by dotted string, same as
-        # its models module in category 2 above.
-        "charter.offering.import_candidates",
-        # Test-consumed by design: the registry is the inventory the
-        # completeness gates iterate (tests/specify_cli/drg_writers/,
-        # tests/architectural/test_lifted_drg_writers_registry_completeness.py).
-        "specify_cli.drg_writers",
+        # charter.offering.import_candidates and specify_cli.drg_writers removed: both
+        # deleted with the governance package (core-consumes-only-01MA3P9W, FR-001).
     }
 )
 
