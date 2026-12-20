@@ -119,8 +119,10 @@ Creating a Mission always refuses without a definition from Charter. Spec Kitty 
 its place.
 
 `next` asks Charter about the step it is about to issue, for the Mission's type and that step's action, so whether
-it refuses depends on what Charter says about that step. A refused `next` is still recorded in the Mission's
-`mission-events.jsonl`, as every `next` invocation is; the run stays where it was.
+it refuses depends on what Charter says about that step. It asks before it records the step just completed or
+advances the run, so a refused `next` leaves the run where it was. What happens before the question still happens:
+the invocation is recorded in the Mission's `mission-events.jsonl`, as every `next` invocation is, an `--answer` to
+a pending decision is saved, and a Mission's first `next` starts its run.
 
 ### When Charter cannot be reached
 
@@ -145,5 +147,5 @@ its meaning may change in a later release.
 | `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |
 | `CHARTER_<PROBLEM>` | Charter refused the request with its own problem code, for example `CHARTER_ACTIVATION_NOT_FOUND`. | Read the message; correct the activation id or the activation in Charter. |
 
-A refusal changes nothing in the project. The command prints the code and message; with `--json`, `next` returns
-them in its JSON result.
+A refusal changes nothing in the project, apart from what a refused `next` records before it asks (above). The
+command prints the code and message; with `--json`, `next` returns them in its JSON result.
