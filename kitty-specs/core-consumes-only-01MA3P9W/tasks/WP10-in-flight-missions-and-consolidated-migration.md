@@ -147,6 +147,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Agent-profile files** `.claude/agents/*.md` / `.codex/agents/*.toml` lose their gitignore entries and show as untracked after upgrade: retire them with recorded-hash proof alongside FR-011's command copies, else keep them with a warning.
 - **Override tree (pending ruling (b)):** whether the consolidated migration carries the override-tree half of the retired `4.0.0rc8_retire_stale_mission_template_forks` (stale forks in `.kittify/overrides/missions/...`, needing only its hash list), and whether the upgrade notice lists override files, follows the Operator's ruling on the override tier. Plan for it; do not implement until ruled.
 - **Companion:** #8366 (companion retirement) is merged on main; the lane takes main only at the closeout rebase, so touch nothing of the companion; its version-lock test disappears at that rebase.
+- **Ruling (c):** the upgrade notice names the withdrawn decision-input mechanism (`requires_inputs`/audit steps in custom runtime missions, `next --answer`, `orchestrator-api answer-decision`) and the orchestrator-api contract's major version change, for users of custom Mission Types.
 - **A3:** acquire, pin or bundle no service artefact; leave the Events library use alone.
 - **Round 12 (2):** the consolidated migration keeps WP04's behaviour: an edited copy of a retired skill or dropped guide is kept and reported as a warning, exit 0.
 

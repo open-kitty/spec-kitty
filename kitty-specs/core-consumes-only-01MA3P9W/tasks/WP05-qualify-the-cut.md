@@ -17,6 +17,7 @@ subtasks:
 - T021
 - T022
 - T023
+- T048
 phase: Phase 1 - The cut
 scope: codebase-wide
 history:
@@ -155,12 +156,17 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - `removed_commands_post_t001.json` now has a top-level `removed_behaviours` key (round 12); the tree check subtracts only `commands`.
 - Fixtures importing the deleted `specify_cli.charter_runtime` are this WP's catch-all census (WP03 coordinator decision).
 
+### Subtask T048 – Retire the runtime decision-input mechanism (ruling (c), 20 December 2026)
+
+Purpose: ruling (c) in spec Decisions. Retire, as one coherent removal: `requires_inputs` steps and audit steps in the run template, schema, planner and engine (including the `audit:` significance and RACI evaluation and its `SignificanceEvaluated` emission); `decision_required` answers and their bridge/mapping code; `spec-kitty next --answer`; `orchestrator-api answer-decision` (`decision_verbs.py` and its registration); the completion manifest, `.contextive` and skill text that describe them (`spk-run-next`, the orchestrator-api operator skill references). Retire the 21 dedicated tests and any other test whose only subject is this mechanism, each in `removed_tests.json` citing ruling (c); record the command and option removals in `removed_commands_post_t001.json`. Bump `orchestrator_api/envelope.py::CONTRACT_VERSION` by a major version and update the contract reference text. **Keep** what stands on its own: review independence, approval stamps, actor attribution on status events and Op records, evidence checks, and any `decision_required`-shaped result used by a path other than declared inputs. Where it is unclear whether something is a decision-input audit step or an independent guarantee, do not delete it: list it for the coordinator. Add no replacement (G).
+
 ## Definition of Done
 
 - [ ] T022 (a)–(c) pass, and (a)/(b) and (c)'s control fail on the base revision.
 - [ ] T023 run recorded with counts; CI workflows reference no deleted path.
 - [ ] Command-tree rule uses removed and added lists; skills scan included.
 - [ ] NFR-004 check and local diff-cover run recorded in the WP history.
+- [ ] T048: the decision-input mechanism is gone from src, commands, skills and tests; contract version bumped; independent guarantees verified still in force (name the tests that show it); ambiguities listed.
 - [ ] Planning-refresh items handled: routing, seam, Gate C, frozen-tree half, ADR census wording; `tests/runtime/` added to the tests run.
 
 ## Risks

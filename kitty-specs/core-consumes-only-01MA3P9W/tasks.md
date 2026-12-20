@@ -42,6 +42,7 @@ Subtask rows are reference rows; completion is recorded with `spec-kitty agent t
 | T045 | `agent profile show` through the provider | WP08 | |
 | T046 | `analyze` without a provider; Charter launch residue | WP08 | |
 | T047 | `dispatch --dry-run` and `--brief` through the provider | WP08 | |
+| T048 | Retire the runtime decision-input mechanism (ruling (c)) | WP05 | |
 | T033 | Thin `charter context` and the bound | WP08 | |
 | T034 | Author the shells | WP09 | |
 | T035 | Render shells for every harness | WP09 | |
@@ -131,6 +132,7 @@ T020 Rewrite the architectural gates (WP05)
 T021 CI and scripts (WP05)
 T022 Capability evidence (WP05)
 T023 Qualify after the deletion (WP05)
+T048 Retire the runtime decision-input mechanism (ruling (c)) (WP05)
 
 ## WP06 – Explicit supply of Mission Types
 
