@@ -184,6 +184,9 @@ Restore both options on the record-only `dispatch`: governed, one provider consu
 - **Pointer wording:** Core reaches Charter through the First Contact pointer (which names the activation) plus `SPEC_KITTY_CHARTER_URL` / `SPEC_KITTY_CHARTER_TOKEN_FILE` and the `charter` extra (#8334's journey). Never write "the endpoint the pointer names".
 - **A2:** the contract-double seam is this Mission's acceptance; the release gate is governed execution against an actual released Charter (#8334). Add no Charter installation, launch or lifecycle work.
 
+- **Operator answer (20 December 2026, given directly in the coordinating session): `dispatch --dry-run` and `--brief`, "Retire both".** This reverses ruling (a) for these two options only (`agent profile show` stays retained). Remove both options and record them in `removed_commands_post_t001.json` (`removed_behaviours`) under FR-015 and FR-001; retire their tests with `removed_tests.json` records; regenerate the completion manifest and CLI reference. Free-text routing is a later request to Charter (its contract selects profiles only by role or by Mission Type and step). T047 is done when the two options are gone and recorded.
+- **Coordinator decisions (20 December 2026):** governed analysis staleness does not record a provider fingerprint (no new consultation or machinery, G); the charter-service pin and vendor support stay as they are (outside this Mission).
+
 ## Definition of Done
 
 - [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
