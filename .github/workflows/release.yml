@@ -256,6 +256,39 @@ jobs:
         # The release index serves spec-kitty-events (GitHub-released only since 12.0.0).
         run: python scripts/release/check_exact_install.py --package spec-kitty-cli --extra-index-url "${RELEASE_INDEX_URL}" --console-script spec-kitty --console-arg=--version
 
+      # The governed journey's consumer route (#8363, A2), before anything publishes: the built
+      # wheel with the `charter` extra, whose client comes from a Charter release already on the
+      # release index. The import check fails when the client installs but does not import, which
+      # Spec Kitty reports as CHARTER_CLIENT_MISSING. The same checks run again from the index
+      # after publication (verify-index-installability).
+      - name: Verify the built wheel installs with the charter extra (pip --extra-index-url)
+        run: |
+          python scripts/release/check_exact_install.py \
+            --package spec-kitty-cli \
+            --extra-index-url "${RELEASE_INDEX_URL}" \
+            --extra charter \
+            --import-module openkitty_charter_client \
+            --console-script spec-kitty \
+            --console-arg=--version
+
+      # The uv the charter-extra check was validated with; the build above keeps the job's own uv.
+      - name: Set up the pinned uv for the install checks
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.11.32"
+          enable-cache: false
+
+      - name: Verify the built wheel installs with the charter extra (uv tool install --index)
+        run: |
+          python scripts/release/check_exact_install.py \
+            --installer uv \
+            --package spec-kitty-cli \
+            --extra-index-url "${RELEASE_INDEX_URL}" \
+            --extra charter \
+            --import-module openkitty_charter_client \
+            --console-script spec-kitty \
+            --console-arg=--version
+
       - name: Verify wheel contents
         run: |
           echo "::group::Verifying migration files in wheel"
@@ -573,9 +606,12 @@ jobs:
 
       # The governed journey's consumer route (#8363, A2): the `charter` extra brings Charter's
       # client from the same index. Checked by both documented installers; the check fails when
-      # the extra is not declared or its requirements are not installed.
+      # the extra is not declared, its requirements are not installed, or the client does not import.
       - name: Set up uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          version: "0.11.32"
+          enable-cache: false
 
       - name: Verify install with the charter extra from the release index (pip --extra-index-url)
         run: |
@@ -585,6 +621,7 @@ jobs:
             --from-index \
             --extra-index-url "${RELEASE_INDEX_URL}" \
             --extra charter \
+            --import-module openkitty_charter_client \
             --console-script spec-kitty \
             --console-arg=--version
 
@@ -597,5 +634,6 @@ jobs:
             --from-index \
             --extra-index-url "${RELEASE_INDEX_URL}" \
             --extra charter \
+            --import-module openkitty_charter_client \
             --console-script spec-kitty \
             --console-arg=--version
