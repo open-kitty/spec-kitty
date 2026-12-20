@@ -683,6 +683,7 @@ def _create_mission_core_impl(
             "activation": recorded.activation,
             "revision": recorded.revision,
             "governance_fingerprint": recorded.governance_fingerprint,
+            "source_fingerprint": recorded.source_fingerprint,
             "pack": recorded.pack_id,
         }
     else:

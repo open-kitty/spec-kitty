@@ -78,28 +78,53 @@ class _Service:
     contract: str = "0.2.0-rc.5"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
+    #: The revision each successive list read answers at; the last one repeats.
+    listed_revisions: list[str] = field(default_factory=lambda: ["sha256:listed"])
+    #: How many pages the in-force list takes; the mission type is on the last one.
+    pages: int = 1
+    source: str = "sha256:source"
+    #: A definition read ("type", "step" or "skeleton") answered from another source.
+    moved_source_at: str | None = None
+    step_ids: tuple[str, ...] = ("specify", "plan", "retro")
+    skeleton_path: str = "templates/spec-template.md"
+    list_reads: int = 0
+
+
+def _answer(service: _Service, read: str, data: Any) -> Any:
+    source = "sha256:moved" if service.moved_source_at == read else service.source
+    return types.SimpleNamespace(headers={"charter-source-fingerprint": source}, data=data)
 
 
 class _EffectiveMissionTypesApi:
     """The mission-type reads: a definition of three steps (one on demand) and one skeleton."""
 
+    service: _Service
+
     def __init__(self, client: object) -> None:
         pass
 
-    def get_effective_mission_type(self, activation: str, mission_type: str, _request_timeout: object) -> Any:
+    def get_effective_mission_type_with_http_info(self, activation: str, mission_type: str, _request_timeout: object) -> Any:
+        return _answer(self.service, "type", self._definition(mission_type))
+
+    def get_effective_mission_step_with_http_info(self, activation: str, mission_type: str, step_id: str, _request_timeout: object) -> Any:
+        return _answer(self.service, "step", self._step(step_id))
+
+    def get_effective_mission_skeleton_with_http_info(self, activation: str, mission_type: str, name: str, _request_timeout: object) -> Any:
+        return _answer(self.service, "skeleton", types.SimpleNamespace(path=self.service.skeleton_path, encoding="text", content="# Spec\n"))
+
+    def _definition(self, mission_type: str) -> Any:
         artifact = lambda key, path, blocking, template=None: types.SimpleNamespace(  # noqa: E731
             artifact_key=key, path_pattern=path, blocking=blocking, artifact_class="output", template_path=template
         )
-        steps = [types.SimpleNamespace(id="specify"), types.SimpleNamespace(id="plan"), types.SimpleNamespace(id="retro")]
+        steps = [types.SimpleNamespace(id=step_id) for step_id in self.service.step_ids]
         definition = types.SimpleNamespace(
             id=mission_type, schema_version="1.0", title="Checks", description="d", content=None,
             requires_substantive_spec=True, path_conventions=None, expected_output_artifacts=[artifact("output.report", "report.md", False)],
-            steps=steps, skeletons=[types.SimpleNamespace(path="templates/spec-template.md")],
+            steps=steps, skeletons=[types.SimpleNamespace(path=self.service.skeleton_path)],
         )  # fmt: skip
-        self._artifact = artifact
         return types.SimpleNamespace(mission_type=definition, pack_id="foundation")
 
-    def get_effective_mission_step(self, activation: str, mission_type: str, step_id: str, _request_timeout: object) -> Any:
+    def _step(self, step_id: str) -> Any:
         artifact = lambda key, path, template=None: types.SimpleNamespace(  # noqa: E731
             artifact_key=key, path_pattern=path, blocking=True, artifact_class="output", template_path=template
         )
@@ -109,10 +134,6 @@ class _EffectiveMissionTypesApi:
             prompt=f"PROMPT-{step_id}", guidelines="GUIDE" if step_id == "specify" else None,
             expected_input_artifacts=[], expected_output_artifacts=outputs.get(step_id, []), substeps=[],
         )  # fmt: skip
-
-    def get_effective_mission_skeleton(self, activation: str, mission_type: str, name: str, _request_timeout: object) -> Any:
-        assert name == "spec-template.md"
-        return types.SimpleNamespace(path="templates/spec-template.md", encoding="text", content="# Spec\n")
 
 
 def _client_module(service: _Service, version: str = "0.2.0rc5") -> types.ModuleType:
@@ -152,14 +173,25 @@ def _client_module(service: _Service, version: str = "0.2.0rc5") -> types.Module
         def get_effective_consultation_context(self, activation: str, _request_timeout: object) -> Any:
             return answer(service.context)
 
-        def list_effective_artifacts(self, activation: str, *, kind: str, state: str, page_size: int, _request_timeout: object) -> Any:
+        def list_effective_artifacts_with_http_info(
+            self, activation: str, *, kind: str, state: str, page_size: int, _request_timeout: object, page_cursor: str | None = None
+        ) -> Any:
             assert (kind, state) == ("mission_type", "active")
-            active = [types.SimpleNamespace(artifact_id="checks")] if service.mission_type_state is _State.ACTIVE else []
-            return types.SimpleNamespace(items=active)
+            revision = service.listed_revisions[min(service.list_reads, len(service.listed_revisions) - 1)]
+            service.list_reads += 1
+            number = int(page_cursor or 1)
+            last = number >= service.pages
+            active = last and service.mission_type_state is _State.ACTIVE
+            page = types.SimpleNamespace(
+                revision=revision, governance_fingerprint="fp-listed",
+                items=[types.SimpleNamespace(artifact_id="checks" if active else f"other-{number}")],
+                page_info=types.SimpleNamespace(has_next_page=not last, next_page_cursor=None if last else str(number + 1)),
+            )  # fmt: skip
+            return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": service.source}, data=page)
 
     for cls in (Configuration, ApiClient, ServiceApi, ActivationApi):
         setattr(module, cls.__name__, cls)
-    module.EffectiveMissionTypesApi = _EffectiveMissionTypesApi  # type: ignore[attr-defined]
+    module.EffectiveMissionTypesApi = type("EffectiveMissionTypesApi", (_EffectiveMissionTypesApi,), {"service": service})  # type: ignore[attr-defined]
     module.ActivatableKind = str  # type: ignore[attr-defined]
     module.EffectiveArtifactState = str  # type: ignore[attr-defined]
     return module
@@ -294,7 +326,7 @@ def test_a_supplied_definition_reads_as_the_executor_reads_any(established: gp.E
     recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
 
     assert isinstance(recorded, cp.RecordedDefinition)
-    assert (recorded.activation, recorded.revision, recorded.governance_fingerprint, recorded.pack_id) == ("proj", "sha256:rev", "fp1", "foundation")
+    assert (recorded.activation, recorded.pack_id) == ("proj", "foundation")
     definition = load_mission_definition(recorded.directory)
     assert [step.id for step in definition.steps] == ["specify", "plan"]
     assert [step.id for step in definition.on_demand_steps] == ["retro"]
@@ -312,3 +344,50 @@ def test_a_definition_not_in_force_is_refused(established: gp.Established, monke
     assert isinstance(result, gp.ProviderRefused)
     assert result.code == cp.MISSION_TYPE_NOT_IN_FORCE
     assert not (tmp_path / "def").exists()
+
+
+def test_the_recorded_revision_is_the_one_the_definition_was_read_at(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The revision comes from the in-force read made with the definition reads, not from another read."""
+    _install(monkeypatch, _Service(context=_Context([], revision="sha256:a-later-consultation")))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    assert (recorded.revision, recorded.governance_fingerprint, recorded.source_fingerprint) == ("sha256:listed", "fp-listed", "sha256:source")
+
+
+def test_a_mission_type_on_a_later_page_is_in_force(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _install(monkeypatch, _Service(pages=3))
+
+    assert isinstance(cp.obtain_definition(established, "checks", tmp_path / "def"), cp.RecordedDefinition)
+
+
+@pytest.mark.parametrize(
+    "service",
+    [_Service(listed_revisions=["sha256:listed", "sha256:changed"]), _Service(moved_source_at="step"), _Service(moved_source_at="skeleton")],
+    ids=["activation-changed", "packs-changed-at-a-step", "packs-changed-at-a-skeleton"],
+)
+def test_a_definition_read_across_a_change_is_not_recorded(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, service: _Service) -> None:
+    _install(monkeypatch, service)
+
+    result = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(result, gp.Unavailable)
+    assert result.code is gp.UnavailableCode.NO_ANSWER
+    assert not (tmp_path / "def").exists()
+
+
+@pytest.mark.parametrize(
+    "service",
+    [_Service(skeleton_path="templates/../../escaped.md"), _Service(skeleton_path="/tmp/escaped.md"), _Service(step_ids=("specify", "../../escaped"))],
+    ids=["skeleton-climbs-out", "skeleton-absolute", "step-climbs-out"],
+)
+def test_core_writes_only_inside_the_definition_directory(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, service: _Service) -> None:
+    destination = tmp_path / "scratch" / "def"
+    _install(monkeypatch, service)
+
+    result = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(result, cp.Unrecordable)
+    assert result.code == cp.DEFINITION_UNRECORDABLE
+    assert [path for path in tmp_path.rglob("*") if path.is_file()] == []
