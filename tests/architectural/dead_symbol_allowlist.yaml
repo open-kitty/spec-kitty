@@ -53,22 +53,6 @@ categories:
       the return type of the already-wired ``resolve_status_surface_with_anchor``; callers consume the
       value, not the name. No follow-up tracker -- lone remaining transitive-consumption entry.
     requires_issue: false
-  category_c_wp_in_flight_unified_mission_step:
-    rationale: 'C. WP-in-flight unified MissionStep model (mission 01KSWJVX). Public surface for the unified
-      ``MissionStep``/mission-type model, shipped ahead of production callers landing in later WPs of
-      the same mission family. Follow-up tracker: mission-internal WP03/WP04/WP05.'
-    requires_issue: false
-  category_c_wp_in_flight_charter_activation:
-    rationale: 'C. WP-in-flight charter-pack activation layer (01KSYE4V). New public symbols across charter/doctrine/specify_cli
-      whose only callers today are the test suite or later WPs still in development. Follow-up tracker:
-      mission-internal WP06/WP08 (CLI wiring).'
-    requires_issue: false
-  category_c_org_doctrine_closeout:
-    rationale: C. org-doctrine close-out (mission-authored public surface). Public charter/doctrine API
-      symbols awaiting production callers that ship in later WPs of the same mission family, or intentionally
-      discoverable public surface that is only test-exercised today. Re-derived each cycle, not a standing
-      tracker (the mission owns them).
-    requires_issue: false
   category_c_upstream_session_presence:
     rationale: 'C. Upstream session-presence public surface (pre-existing on main). Two module-level constants
       used internally by ``UpgradeChecker`` but with no import-site caller in src/ yet. NOT this mission''s
@@ -91,18 +75,6 @@ categories:
       -- public return-element type of ``redact()``; callers iterate the returned list without importing
       the class name. Manufacturing a fake src/ importer is the anti-pattern this gate warns against,
       so they are allow-listed. Wire-or-prune tracked under #3508 (FR-303).'
-    requires_issue: false
-  category_c_mission_type_uncaught_propagation_surface:
-    rationale: 'C. mission-type uncaught propagation surface (mission cli-boundary-robustness). ``MissionTypeEmptyActionSequenceError``
-      (WP06, FR-004) is raised twice intra-module (``resolve_mission_type_context`` / the layered-roster
-      resolver) but, by design, is NEVER caught by name at any src/ call site -- ``charter/activation/mission_type_profiles.py::activate.py``''s
-      ``UnknownMissionTypeError`` handler explicitly narrows to that sibling exception ONLY, letting this
-      one propagate uncaught to the CLI boundary (spec.md Edge Cases: "must surface that resolution failure
-      rather than silently treating ''cannot resolve'' as ''no steps were removed''" -- see the comment
-      at ``charter/activate.py``''s ``except UnknownMissionTypeError:`` block). The gate''s import-based
-      caller detector has no way to see a deliberately-uncaught ``raise`` as a reference, same fail-loud
-      shape as ``OperatorEnvFileUnreadableError`` above. Only test code names it (via ``pytest.raises``).
-      Wire-or-prune tracked under #4600 (FR-303).'
     requires_issue: false
   category_c_doctor_auto_discovery_seam:
     rationale: 'C. doctor auto-discovery seam (mission operator-config-ergonomics). All six symbols are
@@ -143,18 +115,6 @@ categories:
       in their seam module, just lacking a cross-file src/ caller after the decomposition moved the consuming
       call to a sibling seam -- a different shape than a re-export shim.'
     requires_issue: false
-  category_c_mission_type_drg_edges_facade_reexport:
-    rationale: 'C. mission-type-drg-edges (#2677) charter.drg facade re-export. ``charter.drg`` is a contract-required
-      FACADE module: the ``runtime-charter-doctrine-boundary`` plan (docs/plans/doctrine, ~L57) and the
-      ``charter-facade-modules.md`` Symbol table mandate it re-export ``load_graph`` so consumers reach
-      the DRG loader through ``charter.drg.*`` -- an invariant independently enforced by ``test_charter_facades_reexport_offering``.
-      WP03 of this mission rerouted the LAST in-``src/`` consumer of ``charter.drg.load_graph`` to ``load_built_in_graph``,
-      so the contract-required re-export now has no cross-file src/ caller (removing it would break the
-      facade gate -- two-gate tension). ``load_graph`` is a LIVE COLLISION bare_name (3 live ``__all__``
-      locations; ``charter.drg`` + ``charter.offering.drg`` share a body_hash), so the FR-005 classifier
-      escalates it to the module_path tier and it is deliberately NOT covered by ``_is_reexport_shim_symbol``
-      (escalated keys are hand-curated by design). Tracker: #2677 (FR-303).'
-    requires_issue: false
   category_c_urn_resolution_lane:
     rationale: 'C. mission-step-creatability (01KXQA6R) WP07 URN resolution lane. ``resolve_template_by_urn``
       / ``TemplateURNError`` are the by-URN compatibility-contract lane for template resolution (C-004,
@@ -162,27 +122,6 @@ categories:
       equivalence test only" -- wiring a real production consumer is explicitly out of scope for this
       WP. The real consumer (`charter context --include template:<id>`) lands in a later mission/WP, so
       these two names are exported but currently have zero production importers. Follow-up tracker: #2761.'
-    requires_issue: false
-  category_c_requirement_kinds_loader_seam_5956:
-    rationale: 'C. org-pack-chain-authority (#6006) WP06 requirement-kinds loader seam. ``RequirementKind``,
-      ``load_requirement_kinds`` and ``RequirementKindsSchemaError`` are deliberate forward public API: the
-      manifest loader and its typed schema error have no runtime consumer yet and are consumed when the
-      #5956 handlers land. Test-exercised. Follow-up tracker: #5956.'
-    requires_issue: false
-  category_c_wp_in_flight_charter_yaml_io_write_helper:
-    rationale: 'C. consolidate-charter-bundle WP01 shared write-helper vocabulary. ``charter.activation.charter_yaml_io.update_charter_yaml_section``
-      (the INV-9 single writer the charter.yaml mutators -- activation_engine.commit_plan and
-      compiler.write_compiled_charter -- route through) IS wired with a live src/ caller. ``OWNED_SECTIONS``
-      (the public vocabulary of section names callers may name) and ``UnknownCharterYamlSectionError``
-      (the typed error the helper raises for an unrecognised section) are the module''s public *contract*
-      surface for that call, but every current caller passes a literal section string rather than importing
-      the vocabulary/exception to validate against -- so neither symbol itself has a cross-file src/ importer
-      yet. Library- primitive, test-exercised (tests/charter/test_charter_yaml_io.py validates both the
-      accepted-section vocabulary and the raised-on-unknown contract). WP07 (consolidate-charter-bundle-01KXSYB9,
-      #2773) declines to force an artificial caller (e.g. a defensive pre-check duplicating the helper''s
-      own validation) purely to satisfy this gate. Follow-up tracker: #2773 (wire a real caller, e.g.
-      a CLI/validation surface that echoes ``OWNED_SECTIONS`` back to an operator, or fold the two symbols
-      out of ``__all__`` in a dedicated follow-up).'
     requires_issue: false
   category_c_scope_source_factory_constructed:
     rationale: C. scopesource-gate-followup-01KY6S9P WP04 single-factory-construction hub. ``resolve_scope_source``
@@ -213,78 +152,6 @@ categories:
       by the ``_is_typer_command_definition`` T013 structural auto-exemption, per the disjointness invariant
       (auto_exempt ∩ hand_allowlist = ∅ -- see ``test_auto_exempt_disjoint_from_hand_allowlist``).'
     requires_issue: false
-  category_c_delivery_rail_forward_api:
-    rationale: 'C. Delivery-rail forward API (mission doctrine-delivery-reachability-01KYMXD6). The delivery-rail
-      public API built by mission ``doctrine-delivery-reachability-01KYMXD6``: the WP08 per-channel reachability
-      helpers (``src/charter/offering/drg/reachability.py``) and the WP07 activation-partition helpers
-      (``src/charter/activation/pack_context.py``). WP03 UPDATE (mission ``doctrine-delivery-activation-01KYQVQK``
-      — the planned "walk-update" fast-follow itself): this mission wired the *profile* channel. ``profile_channel_reachable``
-      (never in this frozenset) and ``agent_profile_seed_urns`` (retired below) now have a genuine runtime
-      caller in ``src/charter/offering/agent_profiles/repository.py``, so they are no longer forward-only.
-      The remaining eight symbols are a DIFFERENT concern — the charter-activation partition helpers and
-      the *action*-channel reachability helpers — for which this mission builds no ``src/`` consumer;
-      they stay allowlisted-with-note. They are exercised today only by their own unit tests — no ``src/``
-      caller reaches them yet. Each is a deliberate, ``__all__``-curated public symbol — the forward contract
-      a later mission consumes from runtime ``src/``. This is the "library authored ahead of its runtime
-      caller" shape the gate flags, deliberately deferred here rather than deleted (deletion would forfeit
-      mission-built API with a live forward story). Follow-up tracker: Priivacy-ai/spec-kitty#3063 (the
-      deferred reachability/ delivery decision surface; see docs/plans/doctrine/delivery-reachability-wiring-table.md).
-      Target = 0 once a later mission wires each remaining helper from a runtime caller. The WP15 progressive-disclosure
-      module (``src/charter/activation/progressive_disclosure.py``) is a DIFFERENT case, landing-fold-corrected
-      (PR #3070, E1): its delivery entry points (``build_disclosure_payload``, ``collect_typed_artifacts``,
-      ``requires_closure``) ARE wired -- ``charter.activation.context`` calls them directly -- so they
-      carry no allowlist entry at all; the gate''s
-      module-attribute detector recognises the caller and never flags them. The module''s remaining helpers
-      (``bare_id``, ``edge_to_reference``, ``outbound_references``, ``link_references``, ``reconstruct_urns``,
-      ``artifact_to_dict``, and the ``DELIVERY_INLINE``/``DELIVERY_LINK``/``STATED_DEFAULT_WHEN`` constants)
-      were previously over-exported in ``__all__`` with no external importer, which made the gate mislabel
-      live, intra-module-only implementation detail as "unwired forward API". They were demoted out of
-      ``__all__`` instead (they remain ordinary module-level names -- ``__all__`` only governs ``import
-      *``, and nothing does that here) and so no longer need an allowlist entry either: only genuinely
-      public, genuinely unwired API stays allowlisted below. ``partition_delivery`` is the one progressive-disclosure
-      symbol that is both: still public (``__all__``-declared, per its own forward-API docstring) and
-      has zero ``src/`` callers today.'
-    requires_issue: false
-  category_c_charter_facade_forward_api_01kzpdsr:
-    rationale: 'C. WP-in-flight charter facade forward API (01KZPDSR WP03). Mission ``doctrine-public-api-surface-01KZPDSR``
-      WP03 built the sanctioned ``charter.*`` doors (``charter.assets`` / ``charter.model_routing`` /
-      ``charter.missions`` / ``charter.glossary_packs`` / ``charter.spdd_reasons`` plus the widened ``charter.drg``
-      cluster) that let WP05–WP07 migrate runtime off direct ``doctrine.*`` imports (FR-003, NFR-002,
-      contract C2). Those consumer WPs depend on WP03 and have NOT landed in this lane, so each new facade
-      re-export currently has no cross-file ``src/`` caller. Every symbol below is a contract-required
-      facade re-export (``test_charter_facades_reexport_offering`` independently enforces the object-identity
-      + ``__all__`` membership these entries would otherwise let a refactor drop). Each is a LIVE-COLLISION
-      bare_name (the same name lives in the doctrine origin ``__all__`` and, for the PUBLIC ones, in ``charter.offering.api``
-      too), so the FR-005 classifier escalates it to the module_path tier and it is deliberately NOT covered
-      by the content-tier ``_is_reexport_shim_symbol`` auto-exempt — escalated keys are hand-curated by
-      design (DoD i). Same status as the ``category_c_mission_type_drg_edges_facade_reexport`` category above. THIS
-      RATCHET SHRINKS as WP05–WP07 wire runtime onto each door: when a facade symbol gains a real ``src/``
-      caller, its entry MUST be removed here (the stale-ratchet check reds if it lingers). Tracker: mission
-      ``doctrine-public-api-surface-01KZPDSR`` WP05/WP06/WP07 (FR-303).'
-    requires_issue: false
-  category_c_charter_authority_flip_forward_api:
-    rationale: 'C. charter-authority-flip (01M14RB3) forward public API (#3664). Two intentional public
-      symbol landed by the doctrine->charter governing-term flip that has no cross-file `src/` caller
-      yet, content-tier (unique bare_name, no live collision): * ``charter.activation.interview::InterviewAnswersRegressionError``
-      -- raised by ``write_interview_answers(..., fail_closed_on_regression=True)``. That opt-in flag
-      has no production caller today: the only caller is ``tests/charter/test_answers_migration.py`` (which
-      asserts on the error directly), and the charter-pack cutover migration that rewrites ``answers.yaml``
-      does NOT use this writer. So this is test-only forward public API, exposed by design so that
-      future/external migration callers can catch it. (Its former sibling ``LegacyGovernanceKeyWarning``
-      was deleted with the governance compat shim, mission ``charter-pack-cutover-01M491G6`` WP14.)'
-    requires_issue: false
-  category_c_path_conventions_forward_api:
-    rationale: 'C. mission-type-canonical-source-01M302V9 path_conventions forward API (#3831/#4088, FR-303).
-      ``charter.offering.missions.models::VALID_PATH_KEYS`` / ``::validate_path_conventions`` land the
-      canonical ``path_conventions`` charter doctrine slot ahead of its wiring: per the ADR (``docs/adr/3.x/2026-09-20-1-canonical-mission-type-source.md``),
-      the slot is a forward-declared, additive extension point on the charter ``MissionType`` model --
-      its producers are downstream consumer org packs and the #2652-deferred built-in convergence, neither
-      of which lands in this PR. Content-tier: ``VALID_PATH_KEYS`` also exists as a legacy, non- ``__all__``
-      (widened-scope only) module-level constant in ``specify_cli/mission.py``, which is invisible to
-      the gate''s live collision index (``classify_collisions`` only walks statically-declared ``__all__``
-      membership) -- so no module_path escalation is needed here. Remove this entry once a real src/ caller
-      lands (FR-303 tracker: #2652).'
-    requires_issue: false
   category_c_fsm_write_path_unsafe_door:
     rationale: 'C. fsm-write-path-integrity-01M1TZV6 WP03 raw-append door (FR-010). ``specify_cli.status._unsafe``
       is the enumerated, gate-facing door for the raw ``status.events.jsonl`` append primitives (they
@@ -295,31 +162,6 @@ categories:
       runtime caller would defeat its purpose. Tracked with the mission''s census-gate-rule note (#3895);
       drop this entry if the door is ever folded back. (The unverified single-row ``append_event``
       primitive this entry once also covered was deleted in #6614.)'
-    requires_issue: false
-  category_d_charter_code_topology_relocation_forward_api:
-    rationale: 'D. charter-code-topology-01M152G1 doctrine->charter.offering relocation forward API (#3664), plus the charter-pack-cutover-01M491G6 kernel path authority (#3732).
-      Symbols surfaced by the src/doctrine/ -> src/charter/offering/ package relocation (mission
-      ``charter-code-topology-01M152G1``, PR #3664). (A fourth casualty of the same relocation, ``charter.activation.pack_context::
-      normalize_activation_identifier``, was NOT a new entry here -- it already had a Category C allowlist
-      row above (historical: under the pre-#5346 ``(bare_name, body_hash)`` scheme, the relocation changed
-      that row''s body_hash, so the row was re-pinned in place rather than duplicated; under the current
-      ``(module, name)`` identity this class of churn no longer applies).) None of
-      the symbols below is dead: each is exported by design for a consumer outside this specific cross-file
-      caller graph, verified before allow-listing (never a blanket suppression):
-      * ``kernel.charter_pack_paths`` (mission ``charter-pack-cutover-01M491G6`` WP02, #3732, FR-016 /
-      C-007), the single authority for the project charter pack root and the pack-relative paths. WP02
-      cuts the READ side over; its API is binding for the later WPs of the same mission, which add the
-      callers: ``project_pack_root`` / ``project_pack_path`` / ``PROJECT_GRAPH_FILENAME`` (WP03 flips
-      the writers), ``DRG_DIRNAME`` / ``DRG_FRAGMENT`` / ``pack_drg_fragment`` / ``ORG_CHARTER_FILENAME``
-      / ``pack_org_charter`` (WP03''s path-authority gate forces the B.2 literal spellers onto them),
-      ``PRESETS_DIRNAME`` / ``pack_presets_dir`` (the presets WPs, FR-001 to FR-004). Forward API, not
-      dropped callers; each entry is removed when its caller lands. (The legacy-key and legacy-root warning
-      classes once listed here were deleted with their read shims by WP14 of that mission, FR-011.)'
-    requires_issue: false
-  category_e_charter_activation_split_forward_api:
-    rationale: 'E. charter-activation-split forward API (#806). EXPERIMENTAL deliberately retains its
-      replay semantics, so these restored upstream helpers are public but currently unwired. TODO(triage):
-      #925 owns their wire-or-prune disposition.'
     requires_issue: false
   category_c_team_kitty_launch_defaults_3980:
     rationale: 'C. team-kitty-launch-defaults 3980 forward API. The #3980 launch-defaults flip introduced
@@ -349,139 +191,6 @@ categories:
       imported from a second src/ module. External consumers land with the Epic #5001 follow-ups.'
     requires_issue: false
 entries:
-- module: charter.activation._catalog_miss
-  name: CharterCatalogMissError
-  category: category_a_slice_f_deferred
-- module: charter.activation._catalog_miss
-  name: CharterCatalogMissWarning
-  category: category_a_slice_f_deferred
-- module: charter.activation.activations
-  name: ALLOWED_MISSION_TYPES
-  category: category_a_slice_f_deferred
-- module: charter.activation.activations
-  name: REGISTERED_TRIGGERS
-  category: category_a_slice_f_deferred
-- module: charter.activation.compact
-  name: CompactView
-  category: category_a_slice_f_deferred
-- module: charter.activation.compact
-  name: extract_section_anchors
-  category: category_a_slice_f_deferred
-- module: charter.activation.synthesizer.manifest
-  name: compute_manifest_hash
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.activation.synthesizer.write_pipeline
-  name: StagedArtifact
-  category: category_a_slice_f_deferred
-- module: charter.offering.drg.org_pack_config
-  name: ensure_pack_identity
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.builtin_manifest
-  name: GENERATED_BY
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.builtin_manifest
-  name: MANIFEST_FILENAME
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.builtin_manifest
-  name: build_builtin_manifest
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.builtin_manifest
-  name: enumerate_constituents
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_lineage
-  name: PackLineageCycleError
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_lineage
-  name: UnresolvedPackParentError
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_lineage
-  name: resolve_pack_lineage_order
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_manifest
-  name: HASH_EXCLUDED_FIELDS
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_manifest
-  name: SCHEMA_VERSION
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.activation.synthesizer.manifest
-  name: absorb_synthesis_manifest
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_manifest
-  name: compute_pack_manifest_hash
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_manifest
-  name: counts_by_kind
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_manifest
-  name: load_pack_manifest
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
-- module: charter.offering.packs.pack_manifest
-  name: sort_constituents
-  category: category_a_slice_f_deferred
-  rationale: 'pack-metadata-manifest-unification (#3500-#3503, ADR 2026-08-16-1): the unified pack-manifest
-    schema/lineage/hash public API, declared now but not wired to production callers until the deferred
-    integration WP (#3518). Library-first slice; the AST ratchet + schema/identity/counts/lineage unit
-    suites exercise these meanwhile. Operator-confirmed deferred-API landing.'
 - module: specify_cli.status.lifecycle_events
   name: append_lifecycle_event
   category: category_a_slice_f_deferred
@@ -495,30 +204,6 @@ entries:
     consumes the returned instance purely via attribute access (``.ambiguous``/``.text``/``.normalization_applied``/
     ``.source_encoding``/``.confidence``) -- legitimate duck-typed usage that never imports the dataclass
     by name, so it has no ``ImportFrom`` site for this gate to see. Exercised directly by ``tests/charter/test_encoding_recovery.py``.'
-- module: charter.offering.missions.models
-  name: IDENTIFIER_PATTERN
-  category: category_b_grandfathered_legacy
-- module: charter.offering.missions.models
-  name: Mission
-  category: category_b_grandfathered_legacy
-- module: charter.offering.shared
-  name: ConflictType
-  category: category_b_grandfathered_legacy
-- module: charter.offering.shared
-  name: GlossaryScope
-  category: category_b_grandfathered_legacy
-- module: charter.offering.shared
-  name: SenseRef
-  category: category_b_grandfathered_legacy
-- module: charter.offering.shared
-  name: Severity
-  category: category_b_grandfathered_legacy
-- module: charter.offering.shared
-  name: TermSurface
-  category: category_b_grandfathered_legacy
-- module: glossary.semantic_events
-  name: SemanticConflictRecord
-  category: category_b_grandfathered_legacy
 - module: kernel.clock
   name: FrozenClock
   category: category_b_grandfathered_legacy
@@ -630,15 +315,6 @@ entries:
 # charter-pack-cutover-01M491G6 WP05 (#3732): both were "imported" in src only by the deleted
 # specify_cli.doctrine.config alias re-exports (C-001); the real users are tests
 # (registry round-trips). Not new debt: unmasked by deleting the conduit.
-- module: charter.activation.org_charter
-  name: GovernancePolicy
-  category: category_b_grandfathered_legacy
-- module: charter.activation.org_charter
-  name: apply_org_charter_pre_fill
-  category: category_b_grandfathered_legacy
-- module: charter.offering.packs.pack_assembler
-  name: ConflictItem
-  category: category_b_grandfathered_legacy
 - module: specify_cli.frontmatter
   name: get_field
   category: category_b_grandfathered_legacy
@@ -809,7 +485,7 @@ entries:
 - module: specify_cli.validators.research
   name: validate_source_register
   category: category_b_grandfathered_legacy
-- module: charter.activation.invocation_context
+- module: runtime.invocation_context
   name: ContextPreconditionError
   category: category_c_wp_in_flight_charter_scope
 - module: runtime.next._internal_runtime.workflow_registry
@@ -827,49 +503,6 @@ entries:
 - module: specify_cli.coordination.surface_resolver
   name: ResolvedStatusSurface
   category: category_c_wp_in_flight_topology_authority
-- module: charter.offering.missions.mission_step_repository
-  name: StepKey
-  category: category_c_wp_in_flight_unified_mission_step
-- module: charter.offering.missions.step_contracts
-  name: DelegatesTo
-  category: category_c_wp_in_flight_unified_mission_step
-- module: charter.activation.org_charter
-  name: OrgCharterCycleError
-  category: category_c_wp_in_flight_charter_activation
-- module: charter.activation.org_charter
-  name: OrgCharterExtensionError
-  category: category_c_wp_in_flight_charter_activation
-- module: charter.activation.activation_engine
-  name: ActivationPlan
-  category: category_c_org_doctrine_closeout
-- module: charter.activation.cascade
-  name: DeactivationPlan
-  category: category_c_org_doctrine_closeout
-  rationale: The public return type of ``deactivation_plan()``, consumed by the CLI layer and tests; still
-    no src/ importer.
-- module: charter.activation.cascade
-  name: SharedSkip
-  category: category_c_org_doctrine_closeout
-- module: charter.offering.drg.org_pack_loader
-  name: AUGMENTATION_RELATIONS
-  category: category_c_org_doctrine_closeout
-- module: charter.offering.drg.org_pack_loader
-  name: TOPOLOGY_KINDS
-  category: category_c_org_doctrine_closeout
-- module: charter.offering.drg.org_pack_loader
-  name: merge_topology_artifact
-  category: category_c_org_doctrine_closeout
-- module: charter.offering.template_catalog
-  name: template_node
-  category: category_c_org_doctrine_closeout
-  rationale: '``template_node`` / ``template_nodes`` stay allowlisted: still no live caller.'
-- module: charter.offering.template_catalog
-  name: template_nodes
-  category: category_c_org_doctrine_closeout
-  rationale: '``template_node`` / ``template_nodes`` stay allowlisted: still no live caller.'
-- module: specify_cli.cli.commands._charter_pack_health
-  name: PackHealth
-  category: category_c_org_doctrine_closeout
 - module: specify_cli.session_presence.upgrade_check
   name: CACHE_PATH
   category: category_c_upstream_session_presence
@@ -888,9 +521,6 @@ entries:
 - module: specify_cli.core.secret_redaction
   name: RedactedVar
   category: category_c_operator_config_public_api
-- module: charter.activation.mission_type_profiles
-  name: MissionTypeEmptyActionSequenceError
-  category: category_c_mission_type_uncaught_propagation_surface
 - module: specify_cli.cli.commands._bytecode_doctor
   name: register
   category: category_c_doctor_auto_discovery_seam
@@ -911,11 +541,6 @@ entries:
 - module: specify_cli.cli.commands._env_file_doctor
   name: run_env_file_health
   category: category_c_doctor_auto_discovery_seam
-- module: specify_cli.cli.commands._provenance_doctor
-  name: register
-  category: category_c_doctor_auto_discovery_seam
-  rationale: Reached only via doctor.py's dynamic ``getattr(module, "register")`` auto-discovery, the
-    same reach path as ``_env_file_doctor::register``.
 - module: specify_cli.cli.commands._run_index_doctor
   name: register
   category: category_c_doctor_auto_discovery_seam
@@ -992,36 +617,6 @@ entries:
 - module: specify_cli.consolidation.resolve
   name: _iter_merge_states_for_slug
   category: category_c_merge_decomp_shim_reexport_2057
-- module: charter.drg
-  name: load_graph
-  category: category_c_mission_type_drg_edges_facade_reexport
-  rationale: contract-required facade re-export (charter-facade-modules.md) with no internal caller after
-    WP03 rerouting -- same status as MissionStep.
-- module: specify_cli.runtime.resolver
-  name: TemplateURNError
-  category: category_c_urn_resolution_lane
-  rationale: 'compatibility-contract URN lane (C-004/FR-010); consumer wired in #2761'
-  issue: '#2761'
-- module: specify_cli.runtime.resolver
-  name: resolve_template_by_urn
-  category: category_c_urn_resolution_lane
-  rationale: 'compatibility-contract URN lane (C-004/FR-010); consumer wired in #2761'
-  issue: '#2761'
-- module: charter.activation.charter_yaml_io
-  name: OWNED_SECTIONS
-  category: category_c_wp_in_flight_charter_yaml_io_write_helper
-- module: charter.activation.charter_yaml_io
-  name: UnknownCharterYamlSectionError
-  category: category_c_wp_in_flight_charter_yaml_io_write_helper
-- module: charter.activation.manifest_loader
-  name: RequirementKindsSchemaError
-  category: category_c_requirement_kinds_loader_seam_5956
-- module: charter.activation.manifest_loader
-  name: load_requirement_kinds
-  category: category_c_requirement_kinds_loader_seam_5956
-- module: charter.offering.missions.requirement_kinds
-  name: RequirementKind
-  category: category_c_requirement_kinds_loader_seam_5956
 - module: specify_cli.review.scope_source
   name: DeclaredCommandScopeSource
   category: category_c_scope_source_factory_constructed
@@ -1048,69 +643,9 @@ entries:
 - module: specify_cli.acceptance.post_consolidation
   name: verify_deferred_invariants
   category: category_c_lifecycle_gate_execution_context_2841
-- module: charter.activation.pack_context
-  name: ActivationReachabilityPartition
-  category: category_c_delivery_rail_forward_api
-- module: charter.activation.pack_context
-  name: charter_activated_urns
-  category: category_c_delivery_rail_forward_api
-  rationale: 'The documented FR-017 "single activation authority"; stays public/__all__-exported for the
-    DRG reachability/extractor test suites that consume it directly. Its last src/ caller was removed
-    by the #3118 hot-path perf fold (see empty_charter.py''s module docstring).'
-- module: charter.activation.pack_context
-  name: normalize_activation_identifier
-  category: category_c_delivery_rail_forward_api
-- module: charter.activation.pack_context
-  name: partition_activated_unreachable
-  category: category_c_delivery_rail_forward_api
-- module: charter.activation.progressive_disclosure
-  name: partition_delivery
-  category: category_c_delivery_rail_forward_api
-- module: charter.offering.drg.reachability
-  name: PROFILE_CHANNEL_RELATIONS
-  category: category_c_delivery_rail_forward_api
-- module: charter.offering.drg.reachability
-  name: action_channel_reachable
-  category: category_c_delivery_rail_forward_api
-- module: charter.offering.drg.reachability
-  name: action_seed_urns
-  category: category_c_delivery_rail_forward_api
-- module: charter.assets
-  name: AssetManifest
-  category: category_c_charter_facade_forward_api_01kzpdsr
-  rationale: Genuine forward/wheel-only public API with no in-repo caller yet (PUBLIC; re-exported from
-    charter.offering.api via the charter facades).
-- module: charter.assets
-  name: AssetResolutionError
-  category: category_c_charter_facade_forward_api_01kzpdsr
-  rationale: Genuine forward/wheel-only public API with no in-repo caller yet (PUBLIC; re-exported from
-    charter.offering.api via the charter facades).
-- module: charter.model_routing
-  name: CatalogLoadResult
-  category: category_c_charter_facade_forward_api_01kzpdsr
-  rationale: Genuine forward/wheel-only public API with no in-repo caller yet (PUBLIC; re-exported from
-    charter.offering.api via the charter facades).
-- module: charter.activation.interview
-  name: InterviewAnswersRegressionError
-  category: category_c_charter_authority_flip_forward_api
-- module: charter.offering.missions.models
-  name: VALID_PATH_KEYS
-  category: category_c_path_conventions_forward_api
-- module: charter.offering.missions.models
-  name: validate_path_conventions
-  category: category_c_path_conventions_forward_api
 - module: specify_cli.status._unsafe
   name: ALLOWED_CALLERS
   category: category_c_fsm_write_path_unsafe_door
-- module: kernel.charter_pack_paths
-  name: DRG_DIRNAME
-  category: category_d_charter_code_topology_relocation_forward_api
-- module: kernel.charter_pack_paths
-  name: PRESETS_DIRNAME
-  category: category_d_charter_code_topology_relocation_forward_api
-- module: charter.drg
-  name: merge_three_layers
-  category: category_e_charter_activation_split_forward_api
 - module: specify_cli.core.env
   name: PRE_REVIEW_GATE_SKIP_ENV_VAR
   category: category_c_team_kitty_launch_defaults_3980
