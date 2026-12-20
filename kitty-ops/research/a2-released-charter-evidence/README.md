@@ -103,3 +103,7 @@ nothing else holds back; this log is from that harness.
 Not exercised against the jar: a definition whose file names leave its directory (finding 1), and a change
 to the activation while a definition is read (finding 3's refusal). Both are covered by #8334's unit tests
 against the client double.
+
+### Re-run after the remediation review's follow-up (2026-12-20 11:26 UTC)
+
+Head `d9f3c88e` of #8334 (the gate now asks before composition records anything; clashing definition names are refused). Same jar (sha256 `05cb0003…74b59`), Temurin 25.0.5, linux-x64, client `openkitty-charter-client` 0.2.0rc5 from the index: 16/16 PASS, `journey-run-20261220T112613Z-8334-d9f3c88e.log`. Labelled client rc5 against service rc.6. The journey's refusal checks run at `discovery`, which does not go through composition; the composed-step refusal is covered by `tests/runtime/test_governance_gate_composition.py` (real engine, real composition, stand-in provider).
