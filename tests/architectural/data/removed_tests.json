@@ -10899,6 +10899,70 @@
       "subject": "shipped software-dev command-template frontmatter",
       "test": "test_bundled_software_dev_templates_have_descriptions",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_subtask_rows_snapshot.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The tasks templates and the tasks step prompt now live in Open Packs, which owns their content; Core's mark-status handling of the subtask rows stays covered by this file's snapshot tests.",
+      "subject": "built-in pack tasks template and tasks prompt content",
+      "test": "test_source_tasks_templates_have_no_checkbox_rows[packs/built-in/missions/software-dev/templates/tasks-template.md]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_subtask_rows_snapshot.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The tasks templates and the tasks step prompt now live in Open Packs, which owns their content; Core's mark-status handling of the subtask rows stays covered by this file's snapshot tests.",
+      "subject": "built-in pack tasks template and tasks prompt content",
+      "test": "test_source_tasks_templates_have_no_checkbox_rows[packs/built-in/missions/documentation/templates/tasks-template.md]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_subtask_rows_snapshot.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The tasks templates and the tasks step prompt now live in Open Packs, which owns their content; Core's mark-status handling of the subtask rows stays covered by this file's snapshot tests.",
+      "subject": "built-in pack tasks template and tasks prompt content",
+      "test": "test_source_tasks_templates_have_no_checkbox_rows[packs/built-in/missions/research/templates/tasks-template.md]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/core/test_subtask_rows_snapshot.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The tasks templates and the tasks step prompt now live in Open Packs, which owns their content; Core's mark-status handling of the subtask rows stays covered by this file's snapshot tests.",
+      "subject": "built-in pack tasks template and tasks prompt content",
+      "test": "test_source_tasks_prompt_directs_mark_status",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_show_me_skill.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The software-dev and plan step prompts now live in Open Packs, which owns their content; the Core-shipped spk-mission-specify and spk-mission-plan skills keep their recommendation rows here.",
+      "subject": "built-in pack step prompt recommends spk-practice-show-me",
+      "test": "test_primary_surfaces_recommend_the_skill[packs/built-in/missions/mission-steps/software-dev/specify/prompt.md]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_show_me_skill.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The software-dev and plan step prompts now live in Open Packs, which owns their content; the Core-shipped spk-mission-specify and spk-mission-plan skills keep their recommendation rows here.",
+      "subject": "built-in pack step prompt recommends spk-practice-show-me",
+      "test": "test_primary_surfaces_recommend_the_skill[packs/built-in/missions/mission-steps/software-dev/plan/prompt.md]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_show_me_skill.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The software-dev and plan step prompts now live in Open Packs, which owns their content; the Core-shipped spk-mission-specify and spk-mission-plan skills keep their recommendation rows here.",
+      "subject": "built-in pack step prompt recommends spk-practice-show-me",
+      "test": "test_primary_surfaces_recommend_the_skill[packs/built-in/missions/mission-steps/plan/specify/prompt.md]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_show_me_skill.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no packs. The software-dev and plan step prompts now live in Open Packs, which owns their content; the Core-shipped spk-mission-specify and spk-mission-plan skills keep their recommendation rows here.",
+      "subject": "built-in pack step prompt recommends spk-practice-show-me",
+      "test": "test_primary_surfaces_recommend_the_skill[packs/built-in/missions/mission-steps/plan/plan/prompt.md]",
+      "work_package": "WP05"
     }
   ]
 }

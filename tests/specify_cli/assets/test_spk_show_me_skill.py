@@ -237,10 +237,6 @@ def test_bundled_theme_matches_canonical_template(filename: str) -> None:
     [
         "src/specify_cli/assets/skills/spk-mission-specify/SKILL.md",
         "src/specify_cli/assets/skills/spk-mission-plan/SKILL.md",
-        "packs/built-in/missions/mission-steps/software-dev/specify/prompt.md",
-        "packs/built-in/missions/mission-steps/software-dev/plan/prompt.md",
-        "packs/built-in/missions/mission-steps/plan/specify/prompt.md",
-        "packs/built-in/missions/mission-steps/plan/plan/prompt.md",
     ],
 )
 def test_primary_surfaces_recommend_the_skill(relative_path: str) -> None:
