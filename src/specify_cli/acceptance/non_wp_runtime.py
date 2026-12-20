@@ -19,6 +19,7 @@ from specify_cli.mission_metadata import resolve_mission_identity
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
 
+
 def is_artifact_only_acceptance(feature_dir: Path) -> bool:
     """Return whether the Mission in ``feature_dir`` may be accepted without work packages.
 
