@@ -44,8 +44,9 @@ from unittest.mock import patch
 
 import pytest
 
+from specify_cli.assets import commands_root
 from specify_cli.core.config import AGENT_COMMAND_CONFIG
-from specify_cli.skills.command_installer import PROMPT_BACKED_COMMANDS
+from specify_cli.shims.registry import SHELL_COMMANDS
 from specify_cli.skills.render_versions import FIXTURE_COMMAND_RENDER_VERSION
 from specify_cli.template.asset_generator import render_command_template
 
@@ -55,10 +56,10 @@ from specify_cli.template.asset_generator import render_command_template
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-# Mission doctrine-consumer-surface-missions-extraction-01KZ6G6H (FR-005)
-# relocated mission-steps/ from src/charter/offering/missions/mission-steps to
-# packs/built-in/missions/mission-steps.
-TEMPLATES_DIR = Path(__file__).parent.parent.parent.parent / "packs" / "built-in" / "missions" / "mission-steps" / "software-dev"
+# Core's own command shells (Mission core-consumes-only-01MA3P9W, FR-011): the
+# prompt-driven commands render from ``src/specify_cli/assets/commands/<command>.md``,
+# no longer from a pack's mission-step prompts.
+TEMPLATES_DIR = commands_root()
 
 BASELINE_DIR = Path(__file__).parent / "_twelve_agent_baseline"
 
@@ -66,13 +67,10 @@ BASELINE_DIR = Path(__file__).parent / "_twelve_agent_baseline"
 # Command-skill agents are absent: they use the Agent Skills pipeline.
 NON_MIGRATED_AGENTS: tuple[str, ...] = tuple(AGENT_COMMAND_CONFIG.keys())
 
-# Canonical prompt-backed command templates to test (one prompt.md source file per command).
-#
-# ``command_installer.CANONICAL_COMMANDS`` also includes thin CLI-wrapper
-# Agent Skills such as ``dashboard``, ``merge``, and ``status``. Those do not
-# have software-dev prompt templates and are covered by command-skill tests,
-# not by this non-migrated command-file renderer regression.
-CANONICAL_COMMANDS: tuple[str, ...] = PROMPT_BACKED_COMMANDS
+# The command shells to test (one ``<command>.md`` source file per command).
+# The CLI-driven shims are generated (``shims.generator``) and covered by the
+# shim tests, not by this template-renderer regression.
+CANONICAL_COMMANDS: tuple[str, ...] = tuple(sorted(SHELL_COMMANDS))
 
 # Fixed version for rendering (must match what was used when capturing the
 # baseline; see _twelve_agent_baseline/__init__.py). Sourced from the shared
@@ -102,7 +100,7 @@ def _render_for_agent(agent: str, command: str) -> str:
     marker in the output is stable across CLI upgrades and matches the
     committed baseline exactly.
     """
-    template_path = TEMPLATES_DIR / command / "prompt.md"
+    template_path = TEMPLATES_DIR / f"{command}.md"
     assert template_path.is_file(), f"Template file missing: {template_path}"
 
     config = AGENT_COMMAND_CONFIG[agent]

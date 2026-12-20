@@ -358,8 +358,33 @@ def test_wp04_unknown_dangling_link_survives_independent_repair(repo: Path) -> N
     _wp04_equal_effects(assessment, before, after)
 
 
-@pytest.mark.parametrize("state", ["corrupt_manifest", "manifest_link", "bad_config"])
+@pytest.mark.parametrize("change", ["bytes", "missing"])
+def test_wp04_source_changes_refuse_before_writes(repo: Path, monkeypatch: pytest.MonkeyPatch, change: str) -> None:
+    """A command shell that changes between preparation and apply refuses the apply, writing nothing."""
+    import shutil
+
+    import specify_cli.assets as assets
+    from specify_cli.skills import command_installer as owner
+    from tests.upgrade.preview_support.snapshot import snapshot, assert_unchanged
+
+    shells = repo / "source-shells"
+    shutil.copytree(assets.commands_root(), shells)
+    monkeypatch.setattr(assets, "commands_root", lambda: shells)
+    assessment = _wp04_assess(repo)
+    assert assessment.complete, assessment.diagnostics
+    path = shells / "plan.md"
+    if change == "bytes":
+        path.write_bytes(path.read_bytes() + b"\nchanged\n")
+    else:
+        path.unlink()
+    before = snapshot({"project": repo})
+    assert owner.apply_commands(assessment, assessment.consent).outcome == "precondition_changed"
+    assert_unchanged(before, snapshot({"project": repo}))
+
+
+@pytest.mark.parametrize("state", ["corrupt_manifest", "manifest_link", "bad_config", "missing_template"])
 def test_wp04_unreadable_inputs_are_incomplete(repo: Path, monkeypatch: pytest.MonkeyPatch, state: str) -> None:
+    import specify_cli.assets as assets
     from specify_cli.skills import command_installer as owner
     from tests.upgrade.preview_support.snapshot import snapshot, assert_unchanged
 
@@ -367,8 +392,10 @@ def test_wp04_unreadable_inputs_are_incomplete(repo: Path, monkeypatch: pytest.M
         (repo / ".kittify/command-skills-manifest.json").write_bytes(b"{")
     elif state == "manifest_link":
         (repo / ".kittify/command-skills-manifest.json").symlink_to(repo / "dangling")
-    else:
+    elif state == "bad_config":
         (repo / ".kittify/config.yaml").write_text("agents: [\n")
+    else:
+        monkeypatch.setattr(assets, "commands_root", lambda: repo / "absent-source")
     before = snapshot({"project": repo})
     assessment = _wp04_assess(repo)
     assert not assessment.complete and assessment.diagnostics
@@ -426,7 +453,9 @@ def test_wp04_pruning_includes_empty_directory_and_preserves_shared_owner(repo: 
 
     install(repo, "codex")
     install(repo, "vibe")
+    # Core renders and recognises no command: every entry is pruned.
     monkeypatch.setattr(owner, "CANONICAL_COMMANDS", ())
+    monkeypatch.setattr(owner, "RENDERED_COMMANDS", ())
     assessment = _wp04_assess(repo, ("codex",))
     assert [e.path for e in assessment.effects] == [".kittify/command-skills-manifest.json"]
     assert owner.apply_commands(assessment, assessment.consent).outcome == "applied"

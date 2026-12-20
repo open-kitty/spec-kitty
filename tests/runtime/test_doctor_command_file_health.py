@@ -280,3 +280,21 @@ def test_globalized_project_with_empty_local_dir_is_healthy(tmp_path: Path, monk
     issues = check_command_file_health(project)
     assert issues == []
     assert not list(local_dir.glob("spec-kitty.*"))
+
+
+def test_rendered_command_shells_are_healthy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Core's command shells carry the agent upgrade-check block, so the thin-shim length rule is not theirs.
+
+    The exact bytes the renderer installs (CLI-driven shims and shells) report no
+    issue; ``test_oversized_shim_emits_warning`` keeps the rule for a CLI-driven file.
+    """
+    from specify_cli.runtime.agent_commands import _render_agent_commands
+
+    _patch_global_command_dir(monkeypatch, tmp_path)
+    project = _bootstrap_project(tmp_path)
+    target_dir = _global_dir(tmp_path)
+    target_dir.mkdir(parents=True)
+    for name, content in _render_agent_commands("claude"):
+        (target_dir / name).write_bytes(content)
+
+    assert check_command_file_health(project) == []

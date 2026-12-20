@@ -80,8 +80,8 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
     """Check all agent command files for correctness.
 
     For each agent configured in the project and each command Core renders
-    there (the CLI-driven shims; the prompt-driven mission-step commands are
-    not rendered, their source being retired), this function verifies the file at that agent's user-global
+    there (the CLI-driven shims and Core's command shells), this function
+    verifies the file at that agent's user-global
     command directory (see ``get_global_command_dir``, canonical since the
     ``3.1.2_globalize_commands`` migration):
 
@@ -90,7 +90,8 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
       marker (stale or missing marker indicates a file that needs regeneration).
       The marker may sit on line 1 (legacy layout) or just after the YAML
       frontmatter that carries the slash-command picker description.
-    - The file is a thin shim (<15 non-empty lines).
+    - A CLI-driven command file is a thin shim (<15 non-empty lines). A command
+      shell carries the agent upgrade-check block and has no length rule.
 
     Args:
         project_path: Root directory of the project, used only to determine
@@ -104,7 +105,7 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
     try:
         from specify_cli import __version__
         from specify_cli.agent_utils.directories import AGENT_DIR_TO_KEY, get_agent_dirs_for_project
-        from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
+        from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, RENDERED_SLASH_COMMANDS
         from specify_cli.core.config import AGENT_COMMAND_CONFIG
         from specify_cli.runtime.agent_commands import get_global_command_dir
     except ImportError:
@@ -192,7 +193,7 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
             # Threshold accounts for the YAML frontmatter (~3 extra lines).
             non_empty_lines = [line for line in content.splitlines() if line.strip()]
             line_count = len(non_empty_lines)
-            if line_count >= 15:
+            if command in CLI_DRIVEN_COMMANDS and line_count >= 15:
                 issues.append(
                     {
                         "agent": agent_key,

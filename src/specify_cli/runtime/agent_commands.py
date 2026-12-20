@@ -1,7 +1,8 @@
 """Bootstrap user-global canonical slash commands for the configured agents.
 
 On every CLI startup, ``ensure_global_agent_commands()`` refreshes the
-consumer-facing command files (the CLI-driven shims) in the
+consumer-facing command files (the CLI-driven shims and Core's command
+shells) in the
 user-global command roots of the slash-command agents configured in the
 current project that already hold them (none outside a project, #6470; no
 first install, DL6). ``init``, ``agent config add``/``sync --create-missing``
@@ -18,10 +19,11 @@ mechanism, same exclusive-lock concurrency guard, same read-only output files.
 See ADR ``docs/adr/3.x/2026-04-07-1-global-slash-command-installation.md``
 for the design rationale.
 
-The prompt-driven mission-step commands are not rendered: their source was the
-retired built-in pack's ``mission-steps`` tree, which Core does not carry
-(ADR-0007 I-2). Core's own command shells replace them (Mission
-core-consumes-only-01MA3P9W, WP09); until then they are a declared interim loss.
+The prompt-driven mission-step commands render from Core's own command shells
+(``specify_cli.assets.commands_root()``), not from a pack: a shell says how to
+drive Spec Kitty, and the step guidance reaches the agent at run time from the
+Mission's recorded definition (ADR-0007 I-2; Mission core-consumes-only-01MA3P9W,
+FR-011). ``charter`` has no shell (``shims.registry.UNRENDERED_COMMANDS``).
 """
 
 from __future__ import annotations
@@ -240,14 +242,28 @@ def _all_global_agent_commands_healthy(
 
 
 def _render_agent_commands(agent_key: str) -> tuple[tuple[str, bytes], ...]:
-    """Render the complete agent bundle: the CLI-driven shims."""
+    """Render the complete agent bundle: the CLI-driven shims and Core's command shells."""
+    from specify_cli.assets import commands_root
+    from specify_cli.core.config import AGENT_COMMAND_CONFIG
     from specify_cli.shims.generator import generate_shim_content_for_agent
-    from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
+    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, RENDERED_SLASH_COMMANDS
+    from specify_cli.template.asset_generator import render_command_template
 
-    return tuple(
-        (_compute_output_filename(command, agent_key), generate_shim_content_for_agent(command, agent_key).encode("utf-8"))
-        for command in sorted(RENDERED_SLASH_COMMANDS)
-    )
+    config = AGENT_COMMAND_CONFIG[agent_key]
+    rendered: list[tuple[str, bytes]] = []
+    for command in sorted(RENDERED_SLASH_COMMANDS):
+        if command in CLI_DRIVEN_COMMANDS:
+            content = generate_shim_content_for_agent(command, agent_key)
+        else:
+            content = render_command_template(
+                template_path=commands_root() / f"{command}.md",
+                script_type="sh",  # a shell names no script; the type selects nothing
+                agent_key=agent_key,
+                arg_format=config["arg_format"],
+                extension=config["ext"],
+            )
+        rendered.append((_compute_output_filename(command, agent_key), content.encode("utf-8")))
+    return tuple(rendered)
 
 
 def _command_effect_owners(path: Path, roots: dict[str, Path]) -> tuple[str, ...]:
@@ -323,14 +339,28 @@ def _rendering_pipeline_signature() -> bytes:
 
 
 def _template_source_signature() -> str:
-    """Return the signature of what the rendered output depends on: the rendering code.
+    """Return a content-based signature of what the rendered output depends on.
 
-    No template tree is read any more (the shims are generated), so the
-    rendering pipeline's own code (:func:`_rendering_pipeline_signature`) is
-    the whole source. Deliberately not caught here: a rendering module that
-    cannot be read is a genuine failure the caller must fall through on.
+    Cheap relative to a full render: one pass hashing every command shell's
+    relative path and bytes (``specify_cli.assets.commands_root()``), plus the
+    rendering pipeline's own code (:func:`_rendering_pipeline_signature`). Any
+    content or filename change of a shell, or any change to the rendering code,
+    changes the digest; that lets the freshness pre-check detect a shell change
+    without rendering anything. Deliberately not caught here: a shell directory
+    that cannot be walked or read is a genuine failure the caller must fall
+    through on, never mask as "unchanged".
     """
-    return _rendering_pipeline_signature().hex()
+    from specify_cli.assets import commands_root
+
+    shells = commands_root()
+    hasher = hashlib.sha256()  # noqa: TID251 -- raw source-tree integrity signature, not charter hashing
+    for path in sorted(p for p in shells.rglob("*") if p.is_file()):
+        hasher.update(path.relative_to(shells).as_posix().encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(path.read_bytes())
+        hasher.update(b"\0")
+    hasher.update(_rendering_pipeline_signature())
+    return hasher.hexdigest()
 
 
 def _read_freshness_stamp(path: Path) -> _FreshnessStamp | None:
@@ -481,20 +511,52 @@ def _is_real_directory_below_home(path: Path) -> bool:
     return True
 
 
+def _with_agent_upgrade_check(rendered: str) -> str:
+    """Re-insert the agent upgrade-check block the old Antigravity render carried.
+
+    ``render_command_template`` prepends that block only for agents with an
+    ``AGENT_COMMAND_CONFIG`` row, which Antigravity no longer has. The old
+    writer's Markdown output was frontmatter, marker line, blank line, body, the
+    body starting with the block, so it is re-applied to the text after the
+    first marker line and its blank separator.
+    """
+    from specify_cli.agent_upgrade_prompt import prepend_agent_upgrade_check
+
+    match = re.search(r"(?m)^<!-- spec-kitty-command-version: [^\n]+ -->\n\n", rendered)
+    if match is None:
+        return rendered
+    # Typed pin: ``specify_cli.*`` is ``follow_imports = "skip"``, so the helper reads as ``Any``.
+    body: str = prepend_agent_upgrade_check(rendered[match.end() :])
+    return rendered[: match.end()] + body
+
+
 def _retired_antigravity_command_bytes(command: str) -> bytes | None:
     """Return what the old writer rendered into ``~/.agent/workflows`` for *command* at this version.
 
-    ``None`` for a name this version does not render (a prompt-driven command,
-    whose source is retired, or no current command): it cannot be proven by a
-    current render and is kept.
+    The old writer rendered every command this version renders: the CLI-driven
+    shims and, from Core's command shells, the prompt-driven ones. ``None`` for
+    a name that is not a current command (it cannot be proven by a current
+    render and is kept).
     """
+    from specify_cli.assets import commands_root
     from specify_cli.shims.generator import generate_shim_content
-    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS
+    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, SHELL_COMMANDS
+    from specify_cli.template.asset_generator import render_command_template
 
-    if command not in CLI_DRIVEN_COMMANDS:
-        return None
-    shim: str = generate_shim_content(command, _RETIRED_ANTIGRAVITY_KEY, _RETIRED_ANTIGRAVITY_ROW["arg_format"])
-    return shim.encode("utf-8")
+    row = _RETIRED_ANTIGRAVITY_ROW
+    if command in SHELL_COMMANDS:
+        rendered = render_command_template(
+            template_path=commands_root() / f"{command}.md",
+            script_type="sh",  # a shell names no script; the type selects nothing
+            agent_key=_RETIRED_ANTIGRAVITY_KEY,
+            arg_format=row["arg_format"],
+            extension=row["ext"],
+        )
+        return _with_agent_upgrade_check(rendered).encode("utf-8")
+    if command in CLI_DRIVEN_COMMANDS:
+        shim: str = generate_shim_content(command, _RETIRED_ANTIGRAVITY_KEY, row["arg_format"])
+        return shim.encode("utf-8")
+    return None
 
 
 def _retire_antigravity_workflows(prepared: AssetPreparation) -> None:

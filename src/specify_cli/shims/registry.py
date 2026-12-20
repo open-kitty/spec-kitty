@@ -77,13 +77,23 @@ assert frozenset() == PROMPT_DRIVEN_COMMANDS & CLI_DRIVEN_COMMANDS, (
     "PROMPT_DRIVEN_COMMANDS and CLI_DRIVEN_COMMANDS must be disjoint"
 )
 
-#: The slash commands Core renders into agent command directories today: the
-#: CLI-driven shims. The prompt-driven commands' source was the retired built-in
-#: pack's ``mission-steps`` tree, which Core does not carry (ADR-0007 I-2); they
-#: are a declared interim loss until Core's own command shells render them
-#: (Mission core-consumes-only-01MA3P9W, WP09). Every renderer and every health
+#: Consumer commands Core renders nothing for. ``charter`` has no shell: the
+#: thin guidance command ``spec-kitty charter context`` is a CLI command, and
+#: the charter workflow its old prompt drove left Core with the governance
+#: package (Mission core-consumes-only-01MA3P9W, WP09 T034, R-6). The name
+#: stays recognised as Spec Kitty's (ownership, legacy names).
+UNRENDERED_COMMANDS: frozenset[str] = frozenset({"charter"})
+
+#: The prompt-driven commands Core renders from its own command shells
+#: (``specify_cli.assets.commands_root()``, one ``<command>.md`` each). A shell
+#: says how to drive Spec Kitty; the step guidance reaches the agent at run time
+#: from the Mission's recorded definition (FR-011).
+SHELL_COMMANDS: frozenset[str] = PROMPT_DRIVEN_COMMANDS - UNRENDERED_COMMANDS
+
+#: The slash commands Core renders into agent command directories: the
+#: CLI-driven shims and the command shells. Every renderer and every health
 #: check of the global command directories reads this one set.
-RENDERED_SLASH_COMMANDS: frozenset[str] = CLI_DRIVEN_COMMANDS
+RENDERED_SLASH_COMMANDS: frozenset[str] = CLI_DRIVEN_COMMANDS | SHELL_COMMANDS
 
 
 def is_prompt_driven(skill_name: str) -> bool:

@@ -286,6 +286,38 @@ class TestFreshnessPrecheck:
 
     # -- (a) Template-change staleness (Ruling 6, mandatory) ----------------
 
+    def test_template_content_change_forces_rerender(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """(a) Changing a command shell's content, with cli_version and agent_keys
+        unchanged, is detected and forces a re-render that installs the change."""
+        import shutil
+
+        import specify_cli.assets as assets
+        import specify_cli.runtime.agent_commands as ac
+
+        shells = tmp_path / "shells"
+        shutil.copytree(assets.commands_root(), shells)
+        monkeypatch.setattr(assets, "commands_root", lambda: shells)
+        _home, _kittify_home, templates_dir = self._isolated_project(tmp_path, monkeypatch)
+        self._bootstrap_fresh_state(ac, templates_dir)
+        assert not self._count_renders_after(ac, monkeypatch), "control: an unchanged shell set stays warm"
+
+        (shells / "plan.md").write_text("---\ndescription: plan\n---\n# plan CHANGED\n\n## User Input\n\n$ARGUMENTS\n", encoding="utf-8")
+
+        calls = self._count_renders(ac, monkeypatch)
+        assessment = ac.assess_global_agent_commands()
+        assert calls["n"] > 0, "a changed command shell must force a re-render, never a silent skip"
+        assert assessment.complete
+        ac._apply_command_assessment(assessment, rebuild=lambda: ac.assess_global_agent_commands())
+        assert "# plan CHANGED" in (ac.get_global_command_dir("claude") / "spec-kitty.plan.md").read_text(encoding="utf-8")
+
+    @classmethod
+    def _count_renders_after(cls, ac: types.ModuleType, monkeypatch: pytest.MonkeyPatch) -> int:
+        """How many renders the next scoped startup refresh performs (0 when the stamp short-circuits)."""
+        with monkeypatch.context() as scoped:
+            calls = cls._count_renders(ac, scoped)
+            ac.ensure_global_agent_commands(agent_keys=["claude"])
+            return calls["n"]
+
     # -- (b) Version-change staleness (Ruling 6, mandatory) ------------------
 
     def test_cli_version_change_forces_rerender(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

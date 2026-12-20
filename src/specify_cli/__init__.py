@@ -172,6 +172,7 @@ def _startup_owners(argv: list[str]) -> list[tuple[str, Callable[[], None]]]:
     agents the working project configures; they never first-install into an
     agent's home folder (DL6).
     """
+    from specify_cli.runtime.agent_commands import ensure_global_agent_commands
     from specify_cli.runtime.agent_skills import refresh_installed_global_agent_skills
     from functools import partial
 
@@ -184,9 +185,8 @@ def _startup_owners(argv: list[str]) -> list[tuple[str, Callable[[], None]]]:
         ("agent install notice", partial(announce_explicit_global_install_once, json_mode=_args_request_json_mode(argv[1:]))),
         ("agent skills", refresh_installed_global_agent_skills),
     ]
-    # The global agent commands were rendered from the retired pack's mission-step
-    # templates; with no such source there is nothing to refresh at startup until
-    # Core's own command shells exist (Mission core-consumes-only-01MA3P9W, WP09).
+    if not _is_doctor_skills_invocation(argv):
+        owners.append(("agent commands", ensure_global_agent_commands))
     return owners
 
 

@@ -79,7 +79,7 @@ from specify_cli.agent_upgrade_prompt import prepend_agent_upgrade_check
 from kernel.clock import now_utc_iso
 from kernel.no_follow import chmod_fd
 from kernel.resolution import resolve_rejecting_loops
-from specify_cli.shims.registry import CONSUMER_SKILLS
+from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, CONSUMER_SKILLS, PROMPT_DRIVEN_COMMANDS, UNRENDERED_COMMANDS
 from specify_cli.state import contract as state_contract
 from kernel.paths import to_posix
 
@@ -94,41 +94,48 @@ if TYPE_CHECKING:
 #: so historical ``command_installer.SUPPORTED_AGENTS`` references keep working
 #: while the roster has exactly one definition (#1941).
 
-#: Commands whose Agent Skill carried a full step prompt. Their source was the
-#: retired built-in pack's ``software-dev`` mission-step prompts, which Core does
-#: not carry (ADR-0007 I-2), so they are not rendered (a declared interim loss
-#: until Core's own shells render them, Mission core-consumes-only-01MA3P9W
-#: WP09). The names stay recognised as Spec Kitty's (ownership, legacy names).
+#: Commands whose Agent Skill renders from Core's own command shell
+#: (``specify_cli.assets.commands_root()``, one ``<command>.md`` each). A shell
+#: says how to drive Spec Kitty; the step guidance reaches the agent at run time
+#: from the Mission's recorded definition (ADR-0007 I-2; Mission
+#: core-consumes-only-01MA3P9W, FR-011). The set matches the prompt-driven slash
+#: commands (``shims.registry.PROMPT_DRIVEN_COMMANDS``). ``charter`` has no shell
+#: (``shims.registry.UNRENDERED_COMMANDS``); its name stays recognised as Spec
+#: Kitty's (ownership, legacy names).
 #: ``checklist`` was retired in 3.2.0a5 (FR-003 / FR-004 / #815).
 PROMPT_BACKED_COMMANDS: tuple[str, ...] = (
-    "accept",
     "analyze",
     "charter",
-    "implement",
     "plan",
     "research",
-    "review",
     "specify",
     "tasks",
-    "tasks-finalize",
     "tasks-outline",
     "tasks-packages",
 )
 
-#: Commands installed as thin Agent Skills that delegate to the canonical CLI.
+#: Commands installed as thin Agent Skills that delegate to the canonical CLI
+#: (the CLI-driven slash commands, ``shims.registry.CLI_DRIVEN_COMMANDS``).
 CLI_WRAPPER_COMMANDS: tuple[str, ...] = (
+    "accept",
     "consolidate",
+    "implement",
+    "review",
     "status",
+    "tasks-finalize",
 )
 
 #: The full consumer-facing command-skill name set (ownership and legacy-name
 #: recognition read it).
 CANONICAL_COMMANDS: tuple[str, ...] = tuple(sorted((*PROMPT_BACKED_COMMANDS, *CLI_WRAPPER_COMMANDS)))
 
-#: The command skills Core renders and installs today: the CLI wrappers.
-RENDERED_COMMANDS: tuple[str, ...] = tuple(sorted(CLI_WRAPPER_COMMANDS))
+#: The command skills Core renders and installs: every consumer command but the
+#: ones it renders nothing for.
+RENDERED_COMMANDS: tuple[str, ...] = tuple(command for command in CANONICAL_COMMANDS if command not in UNRENDERED_COMMANDS)
 
 assert set(CANONICAL_COMMANDS) == set(CONSUMER_SKILLS), "Command-skill installer must cover every consumer command"
+assert set(PROMPT_BACKED_COMMANDS) == set(PROMPT_DRIVEN_COMMANDS), "A command skill renders from a shell exactly when its slash command does"
+assert set(CLI_WRAPPER_COMMANDS) == set(CLI_DRIVEN_COMMANDS), "A command skill wraps the CLI exactly when its slash command does"
 
 #: Canonical command-skill path -> its command, for the #5281 outdated check.
 _CANONICAL_COMMAND_BY_REL: dict[str, str] = {command_skill_rel_path(command): command for command in CANONICAL_COMMANDS}
@@ -139,13 +146,24 @@ LEGACY_KEPT = "legacy_kept"
 COLLISION = "collision"
 
 _CLI_WRAPPER_DESCRIPTIONS: dict[str, str] = {
+    "accept": "Validate an approved mission before merge",
     "consolidate": "Consolidate an accepted mission",
+    "implement": "Execute a work package implementation",
+    "review": "Review a work package implementation",
     "status": "Show mission and work package status",
+    "tasks-finalize": "Finalize a mission's work packages",
 }
 
+#: The canonical CLI command each wrapper runs, with the user's arguments in
+#: place of ``<user-provided-args-if-any>``. ``<agent>`` is the agent's own key:
+#: a skill under the shared ``.agents/skills/`` root is one body for every agent.
 _CLI_WRAPPER_COMMANDS: dict[str, str] = {
-    "consolidate": "spec-kitty consolidate",
-    "status": "spec-kitty agent tasks status",
+    "accept": "spec-kitty agent mission accept <user-provided-args-if-any>",
+    "consolidate": "spec-kitty consolidate <user-provided-args-if-any>",
+    "implement": "spec-kitty agent action implement <user-provided-args-if-any> --agent <agent>",
+    "review": "spec-kitty agent action review <user-provided-args-if-any> --agent <agent>",
+    "status": "spec-kitty agent tasks status <user-provided-args-if-any>",
+    "tasks-finalize": "spec-kitty agent mission finalize-tasks <user-provided-args-if-any>",
 }
 
 
@@ -408,9 +426,15 @@ def disposition_warning(state: str, path: str | None, reason: str) -> str | None
 
 
 def _render_command_skill(repo_root: Path, command: str, agent_key: str, version: str) -> bytes:
-    """Return serialized SKILL.md bytes for a command skill Core renders (:data:`RENDERED_COMMANDS`)."""
-    if command in PROMPT_BACKED_COMMANDS:
+    """Return serialized SKILL.md bytes for a command skill Core renders (:data:`RENDERED_COMMANDS`).
+
+    A prompt-backed command renders from its command shell; a CLI wrapper is
+    generated here. Both are one body for every agent (the shared root).
+    """
+    if command in UNRENDERED_COMMANDS:
         raise InstallerError("command_not_rendered", command=command)
+    if command in PROMPT_BACKED_COMMANDS:
+        return _render_shell_skill(repo_root, command, agent_key, version)
     if command not in CLI_WRAPPER_COMMANDS:
         raise InstallerError("unknown_command", command=command)
     del repo_root, agent_key, version  # a wrapper renders the same for every project, agent and version
@@ -421,9 +445,9 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
         f"# /{command_skill_name(command)} - {description}\n\n"
         "## Purpose\n\n"
         "Run the canonical Spec Kitty CLI command for this workflow and treat "
-        "its output as authoritative.\n\n"
-        "Do not rediscover mission context from branches, files, prompt "
-        "contents, or separate charter loads. If mission selection is required, "
+        "its output as authoritative for the Mission's state.\n\n"
+        "Do not rediscover mission context from branches, files or prompt "
+        "contents. If mission selection is required, "
         "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
         "mission_slug.\n\n"
         "## User Input\n\n"
@@ -431,9 +455,9 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
         "Input. Consider it before proceeding. If it contains CLI arguments, "
         "append them to the command below.\n\n"
         "## Steps\n\n"
-        "Run this command from the repository root:\n\n"
+        f"Run this command from the repository root{_AGENT_KEY_NOTE if '<agent>' in cli_command else ''}:\n\n"
         "```bash\n"
-        f"{cli_command} <user-provided-args-if-any>\n"
+        f"{cli_command}\n"
         "```\n\n"
         "Report the command output and follow any next-step instructions it "
         "prints.\n"
@@ -441,6 +465,24 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
     body = prepend_agent_upgrade_check(body)
     frontmatter = render_frontmatter(command_skill_fields(command_skill_name(command), description)) + "\n"
     skill_md: str = frontmatter + (body if body.startswith("\n") else "\n" + body)
+    return skill_md.encode("utf-8")
+
+
+#: Names the ``<agent>`` placeholder of a wrapper whose command takes the agent.
+_AGENT_KEY_NOTE = " (`<agent>` is your agent key, for example `codex`)"
+
+
+def _shell_template(command: str) -> Path:
+    """Return the command shell *command* renders from (one ``<command>.md`` in Core's assets)."""
+    from specify_cli.assets import commands_root
+
+    return commands_root() / f"{command}.md"
+
+
+def _render_shell_skill(repo_root: Path, command: str, agent_key: str, version: str) -> bytes:
+    """Return the SKILL.md bytes of a prompt-backed command, rendered from its command shell."""
+    rendered = command_renderer.render(_shell_template(command), agent_key, version, repo_root=repo_root)
+    skill_md: str = rendered.to_skill_md()
     return skill_md.encode("utf-8")
 
 
@@ -1168,6 +1210,9 @@ def prepare_commands(
             if resolved != path:
                 batch.observe(resolved)
         for command in RENDERED_COMMANDS if agents else ():
+            if command in PROMPT_BACKED_COMMANDS:
+                # A shell changed between preparation and apply refuses the apply.
+                batch.observe(_shell_template(command))
             variants = tuple(_render_command_skill(inputs.root.path, command, agent, batch.version) for agent in agents)
             if len(set(variants)) != 1:
                 raise InstallerError("shared_content_conflict", command=command)

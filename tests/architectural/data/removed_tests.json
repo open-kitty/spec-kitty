@@ -7718,22 +7718,6 @@
       "work_package": "WP03"
     },
     {
-      "file": "tests/specify_cli/skills/test_command_installer.py",
-      "test": "test_wp04_source_changes_refuse_before_writes",
-      "kind": "retired",
-      "subject": "prompt-backed command templates",
-      "reason": "Core renders no mission-step command skills until WP09 (ADR-0007 I-2): the installer has no template source whose change or absence could be detected.",
-      "work_package": "WP03"
-    },
-    {
-      "file": "tests/specify_cli/skills/test_command_installer.py",
-      "test": "test_wp04_unreadable_inputs_are_incomplete[missing_template]",
-      "kind": "retired",
-      "subject": "prompt-backed command templates",
-      "reason": "Core renders no mission-step command skills until WP09 (ADR-0007 I-2): the installer has no template source whose change or absence could be detected.",
-      "work_package": "WP03"
-    },
-    {
       "file": "tests/specify_cli/skills/test_command_renderer.py",
       "test": "test_canonical_skill_snapshot",
       "kind": "retired",
@@ -8280,14 +8264,6 @@
     {
       "file": "tests/specify_cli/runtime/test_agent_commands.py",
       "test": "TestSyncAgentCommandsIntegration::test_missing_required_prompt_refuses_before_writes",
-      "kind": "retired",
-      "subject": "prompt-template source for global slash commands",
-      "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
-      "work_package": "WP03"
-    },
-    {
-      "file": "tests/specify_cli/runtime/test_agent_commands.py",
-      "test": "TestFreshnessPrecheck::test_template_content_change_forces_rerender",
       "kind": "retired",
       "subject": "prompt-template source for global slash commands",
       "reason": "Global slash commands render only the CLI-driven shims; mission-step prompt templates are not rendered until WP09 (ADR-0007 I-2), so their source directory, completeness refusal and content-change freshness have no subject.",
