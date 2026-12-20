@@ -17,6 +17,7 @@ subtasks:
 - T021
 - T022
 - T023
+- T048
 phase: Phase 1 - The cut
 scope: codebase-wide
 history:
@@ -96,7 +97,7 @@ Purpose: plan Charter Check. `tests/architectural/test_layer_rules.py` and `conf
 
 ### Subtask T021 – CI and scripts
 
-Purpose: the pipeline runs. `.github/ci-module-registry.yml` (charter rows and gates), `.github/workflows/ci-router.yml`, `ci-nightly.yml`, `packs.yml` (retire), `release.yml`, `.github/ci-shard-timings.json`, `ci-foreign-coverage-baseline.json`, `scripts/ci/packaging_scope.py`, `scripts/ci/consumer_census.py`, `scripts/dev/cloud-session-setup.sh`, `scripts/doctrine/inline_reference_inventory.py`, `src/specify_cli/.contextive/governance.yml`.
+Purpose: the pipeline runs. `.github/ci-module-registry.yml` (charter rows and gates), `.github/workflows/ci-router.yml`, `ci-nightly.yml`, `packs.yml` (reduce, not retire: coordinator correction 2026-12-20, agreed by the dispatcher; its corpus-suite and plugin-validate lanes are not pack work, so only the pack jobs go; the name is a misnomer, a follow-up, not renamed here), `release.yml`, `.github/ci-shard-timings.json`, `ci-foreign-coverage-baseline.json`, `scripts/ci/packaging_scope.py`, `scripts/ci/consumer_census.py`, `scripts/dev/cloud-session-setup.sh`, `scripts/doctrine/inline_reference_inventory.py`, `src/specify_cli/.contextive/governance.yml`.
 
 ### Subtask T022 – Capability evidence
 
@@ -148,12 +149,16 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - `_charter_pack_cutover_skills.py` is deleted on the lane (WP04 `937a51ab`, census: "served only retired migrations"): remove its pins in the seam and routing tests; the guide digests stay in `skills/data/historical_skill_renders.json` and the golden install hashes. Never edit a shipped migration.
 - **Routing test, wider than stated:** four of nine `_ROUTED_MODULES` pins are retired (rc6 cutover, `_charter_pack_cutover_skills`, forks, sweep-overrides), and the deleted `charter_packs/sources/git_source.py` is in `_module_set()` and parsed by `_git_source_removal_targets`; re-scope that section and its guard test.
 - **Gate C of `test_no_dead_doctrine_paths.py`:** its whole scan root `src/charter/offering/` is deleted (l.246–253, 263–265, 421–422; `_OFFERING_ROOT`/`_PACKS_ROOT`); re-scope Gate C to `src/specify_cli/assets/` or retire it, keeping a non-vacuous control.
-- **Frozen-fork test, split (planning, not a ruling on (b)):** WP05 keeps the frozen-tree / runtime-never-serves half of `tests/runtime/test_frozen_migration_template_sources.py` and removes its import of the retired migration; the fingerprint half (`KNOWN_FORK_SHA256`, `_fingerprint`) and the 19 frozen template files' reason are parked for WP10 pending (b).
+- **Frozen-fork test, split (planning, not a ruling on (b)):** WP05 keeps the frozen-tree / runtime-never-serves half of `tests/runtime/test_frozen_migration_template_sources.py` and removes its import of the retired migration; the fingerprint half (`KNOWN_FORK_SHA256`, `_fingerprint`) is retired under ruling (b) (WP10 records it), and the 19 frozen template files' reason goes to WP10.
 - **ADR census wording:** the analysis could not name the 4 modules first-hand; re-run the census at WP04's parent (`937a51ab^`) to identify the modules that imported but read the retired pack, then correct the table.
 - **Census scale:** 123 test files import a deleted module at the lane tip (40 through `charter_runtime`); nine more name retired migrations or helpers, five of them architectural gates. The files above are a subset.
 - **A3 and `release.yml` (T021):** leave its service-pin verification unchanged.
 - `removed_commands_post_t001.json` now has a top-level `removed_behaviours` key (round 12); the tree check subtracts only `commands`.
 - Fixtures importing the deleted `specify_cli.charter_runtime` are this WP's catch-all census (WP03 coordinator decision).
+
+### Subtask T048 – Retire the runtime decision-input mechanism (ruling (c), 20 December 2026)
+
+Purpose: ruling (c) in spec Decisions. Retire, as one coherent removal: `requires_inputs` steps and audit steps in the run template, schema, planner and engine (including the `audit:` significance and RACI evaluation and its `SignificanceEvaluated` emission); `decision_required` answers and their bridge/mapping code; `spec-kitty next --answer`; `orchestrator-api answer-decision` (`decision_verbs.py` and its registration); the completion manifest, `.contextive` and skill text that describe them (`spk-run-next`, the orchestrator-api operator skill references). Retire the 21 dedicated tests and any other test whose only subject is this mechanism, each in `removed_tests.json` citing ruling (c); record the command and option removals in `removed_commands_post_t001.json`. Bump `orchestrator_api/envelope.py::CONTRACT_VERSION` by a major version and update the contract reference text. **Keep** what stands on its own: review independence, approval stamps, actor attribution on status events and Op records, evidence checks, and any `decision_required`-shaped result used by a path other than declared inputs. Where it is unclear whether something is a decision-input audit step or an independent guarantee, do not delete it: list it for the coordinator. Add no replacement (G).
 
 ## Definition of Done
 
@@ -161,6 +166,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - [ ] T023 run recorded with counts; CI workflows reference no deleted path.
 - [ ] Command-tree rule uses removed and added lists; skills scan included.
 - [ ] NFR-004 check and local diff-cover run recorded in the WP history.
+- [ ] T048: the decision-input mechanism is gone from src, commands, skills and tests; contract version bumped; independent guarantees verified still in force (name the tests that show it); ambiguities listed.
 - [ ] Planning-refresh items handled: routing, seam, Gate C, frozen-tree half, ADR census wording; `tests/runtime/` added to the tests run.
 
 ## Risks
@@ -174,3 +180,5 @@ Check (b) uses the pinned removal list, not a computed one; check (c) compares f
 ## Activity Log
 
 - 2026-12-18T05:46:43Z – system – Prompt created.
+- 2026-12-20T10:10:00Z – python-pedro – Absorption ledger (scripts/ci/absorption_ledger.py, gate tests/architectural/test_scenario_contract.py, lane b91993de48): new row kind `subject_retired` (empty `replaced_by`; `retired_by` names an FR or an Operator ruling; `removed_record` points at the tests/architectural/data/removed_tests.json record for the retired file or its `last_carried_by`; codes SUBJECT_RETIRED_UNREFERENCED, REMOVED_RECORD_DANGLING, REMOVED_RECORD_DISAGREES; other rules and the frozen baseline unchanged). 31 rows: 21 unledgered removals -> 21 subject_retired (FR-001: 14, FR-003: 6, Operator ruling round 7: 1); 10 rows whose carrier the cut deleted -> 2 re-pointed to surviving tests, 8 subject_retired (FR-001: 6, FR-003: 2). Totals by kind: subject_retired 29, re-pointed 2. Open: charter.feature scenarios still drive removed charter commands (status/lint/synthesize) and are named as carriers by 10 older rows.
+- 2026-12-20T13:45:00Z – python-pedro – Test-suite triage (lane 08f187fe33..059b20c339): 102 in-matrix reds -> 27 retired (class 1, recorded in removed_tests.json: charter CLI 12 FR-001, init global-runtime 6 FR-003/ADR-0007 I-2, local mission.yaml lookup 4 FR-003, decision-log fail-open 1 runtime decision-input ruling, selected-bundle charter transitions 4 FR-001), 73 setup fixes (class 2: supply/record definitions, RENDERED_COMMANDS, removed patches), 0 regressions (class 3); 2 left red in test_startup_no_silent_agent_install.py, owned by WP09 (startup command refresh returns there). charter.feature retired; its 10 absorption-ledger rows are subject_retired (FR-001). Contracts/ definition gap filed upstream as open-kitty/open-packs#436 (`pinned_with_outputs` names it). Coverage: CI measures every top-level package per slice (module-tests.yml; registry cov_targets are an ownership record pinned byte-identical to the scrub), so no registry change; in-matrix diff-cover at CI breadth vs 09c76ee62f = 94% (971 lines, 56 missing; before this WP05 work the narrow-target measurement read 88%). One behavioural test added (create refuses an unsupplied Mission Type with MISSION_DEFINITION_NOT_FOUND).

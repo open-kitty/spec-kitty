@@ -179,18 +179,19 @@ Restore both options on the record-only `dispatch`: governed, one provider consu
 
 ## Planning refresh (2026-12-19, handover)
 
-- **Ask before claiming (G).** Under the Architect's G, whether `agent profile show` (T045) and `dispatch --dry-run`/`--brief` (T047) stay is with the Operator (spec Decisions, open question (a)). Do not implement them until answered.
+- **Ruling (a), 20 December 2026:** T045 and T047 are retained within G as adaptations of existing capabilities. Charter supplies profiles and guidance; Core keeps operational dispatch and its presentation. Do not reintroduce local governance resolution, override tiers, an independent profile-selection algorithm or a parallel dispatch implementation. Two explicit checks: (1) ungoverned, `agent profile show` and `dispatch --dry-run`/`--brief` say no provider is established (`CHARTER_PROVIDER_NOT_ESTABLISHED`), with no local fallback (test it); (2) if either needs a contract field Charter does not serve today, or a provider capability the contract double lacks, stop and report the specifics to the coordinator before building it.
 - **Claim binding:** a supplied `--profile` on a claim is recorded unverified: mark `profile_verified: false` on the Op record it links (`--invocation-id`), as dispatch does (FR-015, R-7). The events-owned `ResolvedBinding` is not extended.
 - **Pointer wording:** Core reaches Charter through the First Contact pointer (which names the activation) plus `SPEC_KITTY_CHARTER_URL` / `SPEC_KITTY_CHARTER_TOKEN_FILE` and the `charter` extra (#8334's journey). Never write "the endpoint the pointer names".
 - **A2:** the contract-double seam is this Mission's acceptance; the release gate is governed execution against an actual released Charter (#8334). Add no Charter installation, launch or lifecycle work.
 
 ## Definition of Done
 
-- [ ] T047 (held pending (a)): `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
+- [ ] T047: `dispatch --dry-run`/`--brief` tests pass with the double; options in `added_commands.json`.
 - [ ] FR-012, FR-017, NFR-002 tests pass with controls, through the CLI.
 - [ ] No incumbent-governance detection, seeds or refusal code exist in Core.
 - [ ] T043's base-revision run is recorded with the behavioural failure reason.
-- [ ] T045 (held pending (a)): `agent profile show` tests pass with the double (answers, absent, unavailable, sentinel control); both paths in `added_commands.json`.
+- [ ] Ruling (a) checks: ungoverned behaviour tested for T045/T047; no new provider contract field or double capability introduced (or escalated first).
+- [ ] T045: `agent profile show` tests pass with the double (answers, absent, unavailable, sentinel control); both paths in `added_commands.json`.
 - [ ] T046: ungoverned analyze guidance carries the no-alignment line (test); `CHARTER_SERVICE` gone.
 
 ## Risks
