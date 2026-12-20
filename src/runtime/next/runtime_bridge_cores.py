@@ -806,6 +806,32 @@ STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] 
 
 _WP_ITERATION_STEP_IDS = frozenset({"implement", "review"})
 
+_TASKS_ARTIFACTS = frozenset({TASKS_ARTIFACT, TASKS_INDEX_ARTIFACT, "tasks/WP*.md"})
+
+#: The declared output patterns a step's own guard already checks, so the declared
+#: blocking-outputs check does not report the same artifact twice. A step whose guard
+#: checks an artifact under a different name than the definition declares lists both
+#: (``gathering``: the guard's ``source-register.csv``, the declared
+#: ``research/source-register.csv``).
+GUARD_COVERS: Mapping[str, frozenset[str]] = {
+    "specify": frozenset({SPEC_ARTIFACT}),
+    "plan": frozenset({PLAN_ARTIFACT}),
+    "research": frozenset({"research.md"}),
+    "tasks": _TASKS_ARTIFACTS,
+    **dict.fromkeys(_CLI_TASKS_STEP_IDS, _TASKS_ARTIFACTS),
+    "scoping": frozenset({SPEC_ARTIFACT}),
+    "methodology": frozenset({PLAN_ARTIFACT}),
+    "gathering": frozenset({"source-register.csv", "research/source-register.csv"}),
+    "synthesis": frozenset({"findings.md"}),
+    "output": frozenset({"report.md"}),
+    "discover": frozenset({SPEC_ARTIFACT}),
+    "audit": frozenset({"gap-analysis.md"}),
+    "design": frozenset({PLAN_ARTIFACT}),
+    "generate": frozenset({"docs/**/*.md"}),
+    "validate": frozenset({"audit-report.md"}),
+    "publish": frozenset({"release.md"}),
+}
+
 
 def guard_step_key(step_id: str) -> str:
     """The one place a step id is normalised for guard lookup.
@@ -816,28 +842,35 @@ def guard_step_key(step_id: str) -> str:
     return step_id.replace("-", "_")
 
 
-def _declared_blocking_outputs_missing(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """A step with no guard of its own: the blocking outputs its recorded definition
-    declares for it, each one missing reported; none declared passes (Operator ruling
-    "Declared blocking outputs")."""
-    declared = snapshot.blocking_artifact_names or frozenset()
+def _declared_blocking_outputs_missing(snapshot: _ArtifactPresenceSnapshotLike, *, covered: frozenset[str] = frozenset()) -> list[str]:
+    """The blocking outputs the recorded definition declares for the step, each one
+    missing reported, less those the step's own guard already checks (``covered``)."""
+    declared = (snapshot.blocking_artifact_names or frozenset()) - covered
     return [MISSING_ARTIFACT_MESSAGE.format(name=name) for name in sorted(declared - snapshot.present_artifacts)]
 
 
-def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """The guard failures of ``snapshot.step_id`` (FR-009, FR-014).
-
-    Keyed on the step, never on the Mission Type id: the step's own guard
-    (:data:`STEP_GUARDS`); for ``implement``/``review`` of a definition that declares
-    the work-package steps, the work-package guard; for any other step, the blocking
-    outputs the recorded definition declares for it (none declared passes).
-    """
+def _own_guard_failures(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> list[str]:
     if snapshot.step_id in _WP_ITERATION_STEP_IDS and snapshot.wp_driven:
         return _evaluate_wp_iteration_guard(snapshot.step_id, snapshot)
-    guard = STEP_GUARDS.get(guard_step_key(snapshot.step_id))
-    if guard is not None:
-        return guard(snapshot)
-    return _declared_blocking_outputs_missing(snapshot)
+    guard = STEP_GUARDS.get(step_key)
+    return guard(snapshot) if guard is not None else []
+
+
+def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+    """The guard failures of ``snapshot.step_id`` (FR-009, FR-013, FR-014).
+
+    Keyed on the step, never on the Mission Type id. Two checks apply, in this order:
+    the step's own guard (:data:`STEP_GUARDS`; for ``implement``/``review`` of a
+    definition that declares the work-package steps, the work-package guard), then
+    the blocking outputs the recorded definition declares for the step that the own
+    guard does not already check (:data:`GUARD_COVERS`). A step with no guard of its
+    own is judged by its declared blocking outputs alone; none declared passes
+    (Operator ruling "Declared blocking outputs"; the declared check is additive where
+    a guard exists, coordinator decision, WP07 review cycle 1).
+    """
+    step_key = guard_step_key(snapshot.step_id)
+    covered = GUARD_COVERS.get(step_key, frozenset())
+    return _own_guard_failures(snapshot, step_key) + _declared_blocking_outputs_missing(snapshot, covered=covered)
 
 
 # ---------------------------------------------------------------------------

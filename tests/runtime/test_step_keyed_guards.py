@@ -15,12 +15,13 @@ passed any unguarded step whatever it declared.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
 import yaml
 
-from runtime.next.runtime_bridge_cores import evaluate_guards
+from runtime.next.runtime_bridge_cores import GUARD_COVERS, evaluate_guards, guard_step_key
 from runtime.next.runtime_bridge_io import gather_artifact_presence
 from tests._support.mission_definition import pinned_as, record_mission_type, write_definition
 
@@ -93,3 +94,53 @@ def test_a_hyphenated_step_id_names_the_same_guard_as_the_underscored_one(tmp_pa
     for hyphenated in ("tasks-outline", "tasks-packages", "tasks-finalize"):
         underscored = hyphenated.replace("-", "_")
         assert _guards(feature_dir, "software-dev", hyphenated) == _guards(feature_dir, "software-dev", underscored) != []
+
+
+def _wp_driven(feature_dir: Path, mission_type: str, step_id: str) -> list[str]:
+    """``implement``/``review`` of a run that declares the work-package steps, all WPs ready."""
+    snapshot = gather_artifact_presence(feature_dir, mission_family=mission_type, step_id=step_id)
+    return evaluate_guards(dataclasses.replace(snapshot, wp_driven=True, wp_advance_ready=True))
+
+
+def test_declared_blocking_outputs_of_a_work_package_review_are_checked(tmp_path: Path) -> None:
+    """Review cycle 1, finding 2: a step's own guard and its declared blocking outputs both
+    apply. The pinned qa ``review`` declares two blocking outputs; with every work package
+    approved it still waits for them (as on the base revision), then passes."""
+    feature_dir = _mission(tmp_path, "qa", "qa")
+
+    assert _wp_driven(feature_dir, "qa", "review") == [
+        "Required artifact missing: qa-traceability.yaml",
+        "Required artifact missing: test-report.md",
+    ]
+
+    (feature_dir / "qa-traceability.yaml").write_text("trace: []\n", encoding="utf-8")
+    (feature_dir / "test-report.md").write_text("# Tests\n", encoding="utf-8")
+    assert _wp_driven(feature_dir, "qa", "review") == []
+
+
+_PINNED_SOFTWARE_DEV_STEPS = (
+    "discovery",
+    "specify",
+    "plan",
+    "tasks",
+    "analyze",
+    "implement",
+    "review",
+    "accept",
+    "charter",
+    "tasks-finalize",
+    "tasks-outline",
+    "tasks-packages",
+    "retrospect",
+)
+
+
+@pytest.mark.parametrize("step_id", _PINNED_SOFTWARE_DEV_STEPS)
+def test_software_devs_declared_outputs_add_nothing_its_guards_do_not_already_check(tmp_path: Path, step_id: str) -> None:
+    """Every blocking output the pinned software-dev declares is one its step's own guard
+    already checks, so the additive declared-outputs check changes no software-dev result."""
+    feature_dir = _mission(tmp_path, "sd", "software-dev")
+    snapshot = gather_artifact_presence(feature_dir, mission_family="software-dev", step_id=step_id)
+
+    assert snapshot.blocking_artifact_names is not None
+    assert snapshot.blocking_artifact_names <= GUARD_COVERS.get(guard_step_key(step_id), frozenset()), step_id
