@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
 
@@ -88,6 +89,7 @@ def _build(tmp_path: Path, run_cli: RunCli) -> ExplicitMission:
     _git(repo, "config", "user.name", "t")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
     _ok(run_cli(repo, "init", "--ai", "claude", "--non-interactive"))
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     _git(repo, "branch", _TARGET)
     created = _json(
         _ok(

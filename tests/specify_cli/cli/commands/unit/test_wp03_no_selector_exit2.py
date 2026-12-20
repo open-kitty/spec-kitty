@@ -14,7 +14,6 @@ return zero results (verified during WP03 implementation).
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -24,6 +23,7 @@ from typer.testing import CliRunner
 from specify_cli import app as main_app
 from specify_cli.cli.commands.lifecycle import _require_mission_or_exit, plan, tasks
 from specify_cli.cli.commands.mission_type import app as mission_type_app
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -147,13 +147,11 @@ class TestMissionCurrentNoSelector:
     def test_mission_current_canonical_still_works(self, tmp_path: Path) -> None:
         """Canonical ``--mission`` path remains intact after WP03."""
         mission_slug = "077-demo-mission"
-        (tmp_path / "kitty-specs" / mission_slug).mkdir(parents=True)
+        feature_dir = tmp_path / "kitty-specs" / mission_slug
+        feature_dir.mkdir(parents=True)
+        record_mission_type(feature_dir)  # FR-003: the Mission carries its recorded definition
 
-        with (
-            patch("specify_cli.cli.commands.mission_type.get_project_root_or_exit", return_value=tmp_path),
-            patch("specify_cli.cli.commands.mission_type.get_mission_for_feature", return_value=SimpleNamespace(name="software-dev")),
-            patch("specify_cli.cli.commands.mission_type._mission_details_lines", return_value=["ok"]),
-        ):
+        with patch("specify_cli.cli.commands.mission_type.get_project_root_or_exit", return_value=tmp_path):
             result = runner.invoke(mission_type_app, ["current", "--mission", mission_slug])
 
         assert result.exit_code == 0, result.output

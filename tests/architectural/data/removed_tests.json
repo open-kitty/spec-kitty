@@ -12083,6 +12083,38 @@
       "reason": "FR-001: `charter generate` is removed with its backend, the deleted governance package (removed_commands.json: charter generate, charter.activation.compiler); the test drove that command through specify_cli.cli.commands.charter.app, which now carries only `context` (FR-012). No owned-checkout charter authoring path remains to keep in P.",
       "test": "test_nonregular_owned_destination_refuses_before_writes",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_tasks_move_task_pre_review_identity_read.py",
+      "kind": "retired",
+      "subject": "an unactivated PRIMARY Mission keeps NO_COVERAGE at the pre-review gate",
+      "reason": "FR-001/FR-016: gate bindings no longer read charter activation (the activation-gated GateCoverage.NO_COVERAGE state is removed; GateCoverage carries only ACTIVE and NO_BINDING). The binding comes from the Mission's recorded definition; the unrecorded and corrupt-meta cases are kept as NO_BINDING in test_invalid_primary_never_uses_valid_coord_decoy.",
+      "test": "test_unactivated_primary_retains_no_coverage",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_next_owned_fact.py",
+      "kind": "retired",
+      "subject": "`next --json` carries commit_warnings in the decision payload without writing stderr",
+      "reason": "T048 ruling (c): `next` no longer answers decisions or commits answer artefacts, so the decision payload carries no answer, decision_id or commit_warnings field; the subject is removed with the answer path.",
+      "test": "test_print_decision_json_includes_commit_warning_without_stderr",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_current_fallback_signal.py",
+      "kind": "retired",
+      "subject": "`mission current` re-emits an unrelated warning raised inside get_mission_for_feature",
+      "reason": "FR-003: `mission current` reads the Mission's recorded definition (frozen_definition) and no longer calls get_mission_for_feature or wraps it in catch_warnings, so there is no capture to re-emit from. The fail-closed and non-vacuity cases are kept against the recorded definition.",
+      "test": "test_unrelated_warning_is_reemitted_on_resolvable_mission_type",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_current_fallback_signal.py",
+      "kind": "retired",
+      "subject": "a typeless legacy Mission degrades to software-dev silently in `mission current`",
+      "reason": "FR-003: core defines no default Mission Type, so a Mission that recorded no definition fails closed instead of degrading to software-dev; that behaviour is kept as test_unrecorded_definition_fails_closed_deterministically.",
+      "test": "test_legacy_no_mission_field_prints_no_warning",
+      "work_package": "WP05"
     }
   ]
 }

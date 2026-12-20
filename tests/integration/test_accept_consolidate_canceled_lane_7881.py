@@ -42,6 +42,7 @@ from tests.integration.test_6715_consolidate_lane_evidence import (
     lanes_of,
     on_target,
 )
+from tests._support.mission_definition import pinned_with_outputs
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
@@ -68,6 +69,9 @@ def _setup(tmp_path: Path, *, wp02_depends_on_wp01: bool) -> _Mission:
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk((repo, env), "init", "--ai", "claude", "--non-interactive", check=True)
+    # FR-003: the project supplies its definition; ``contracts/`` stays an optional
+    # artifact as the packaged software-dev declared it on the base.
+    pinned_with_outputs(repo / ".kittify" / "mission-types" / "software-dev", "software-dev", ("contracts/",))
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     # The software-dev path conventions strict ``accept`` checks (tests/, docs/, the Mission's contracts/).

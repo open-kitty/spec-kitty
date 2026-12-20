@@ -14,6 +14,7 @@ import click
 import pytest
 
 from tests.mocked_env import setup_mocked_env
+from tests._support.mission_definition import record_mission_type
 import typer
 from rich.console import Console
 from typer.testing import CliRunner
@@ -350,13 +351,11 @@ def test_conflict_error_format() -> None:
 
 def test_mission_current_canonical_succeeds(tmp_path: Path) -> None:
     mission_slug = "077-demo-mission"
-    (tmp_path / "kitty-specs" / mission_slug).mkdir(parents=True)
+    feature_dir = tmp_path / "kitty-specs" / mission_slug
+    feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir)  # FR-003: the Mission carries its recorded definition
 
-    with (
-        patch("specify_cli.cli.commands.mission_type.get_project_root_or_exit", return_value=tmp_path),
-        patch("specify_cli.cli.commands.mission_type.get_mission_for_feature", return_value=SimpleNamespace(name="software-dev")),
-        patch("specify_cli.cli.commands.mission_type._mission_details_lines", return_value=["ok"]),
-    ):
+    with patch("specify_cli.cli.commands.mission_type.get_project_root_or_exit", return_value=tmp_path):
         result = runner.invoke(mission_app, ["current", "--mission", mission_slug])
 
     assert result.exit_code == 0, result.output
@@ -505,8 +504,6 @@ def test_next_step_canonical_selector_passes_mission_slug(
             mission="077-demo-mission",
             json_output=True,
             result=None,
-            answer=None,
-            decision_id=None,
         )
 
     out = capsys.readouterr()
@@ -557,8 +554,6 @@ def test_next_step_alias_selector_warns_and_passes_mission_slug(
             mission="077-demo-mission",
             json_output=True,
             result=None,
-            answer=None,
-            decision_id=None,
         )
 
     out = capsys.readouterr()

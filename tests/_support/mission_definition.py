@@ -17,6 +17,8 @@ import shutil
 from collections.abc import Iterable
 from pathlib import Path
 
+import yaml
+
 #: The Open Packs revision the vendored definitions were copied from.
 OPEN_PACKS_SHA = "138e91730d117bc327e4c5480bdf7327c2125193"
 #: The vendored definitions, one directory per Mission Type id.
@@ -31,6 +33,7 @@ __all__ = [
     "PINNED_DEFINITIONS",
     "PINNED_MISSION_TYPES",
     "record_mission_type",
+    "pinned_with_outputs",
     "supply_mission_types",
     "write_definition",
 ]
@@ -78,3 +81,22 @@ def record_mission_type(feature_dir: Path, mission_type: str = "software-dev", *
     from runtime.next.mission_definition import freeze_definition, load_mission_definition
 
     freeze_definition(load_mission_definition(source or PINNED_DEFINITIONS / mission_type), feature_dir)
+
+
+def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str]) -> Path:
+    """Copy the pinned ``mission_type`` into ``directory`` and declare ``optional`` as mission-level artifacts.
+
+    For tests whose subject is how a declared artifact is treated (for example
+    ``contracts/`` resolved on the Mission's surface): the base revision's packaged
+    software-dev declared ``contracts/`` optional; the pinned Open Packs revision does
+    not, so such a test declares the artifact it is about. Returns ``directory``.
+    """
+    shutil.copytree(PINNED_DEFINITIONS / mission_type, directory)
+    path = directory / f"{mission_type}.mission-type.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    outputs = data.setdefault("expected_output_artifacts", [])
+    for pattern in optional:
+        key = pattern.strip("/").replace("/", "-")
+        outputs.append({"artifact_key": f"evidence.{key}", "artifact_class": "evidence", "path_pattern": pattern, "blocking": False})
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return directory

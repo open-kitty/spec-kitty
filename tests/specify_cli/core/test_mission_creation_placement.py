@@ -40,6 +40,7 @@ import pytest
 
 from mission_runtime import MissionTopology
 from specify_cli.core.mission_creation import create_mission_core
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -74,6 +75,8 @@ def _init_git_repo(repo: Path) -> None:
     _git(repo, "config", "user.email", "test@test.com")
     _git(repo, "config", "user.name", "Test")
     _git(repo, "config", "commit.gpgsign", "false")
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
+    _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "init", "--allow-empty")
     # The mission's real target branch exists as a ref but is NEVER checked
     # out -- the operator stays parked on _CHECKOUT_BRANCH throughout create.

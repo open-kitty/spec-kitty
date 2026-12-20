@@ -34,6 +34,7 @@ from specify_cli.missions._create import (
     coordination_branch_name,
     ensure_coordination_branch,
 )
+from tests._support.mission_definition import PINNED_MISSION_TYPES, supply_mission_types
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -79,6 +80,8 @@ def _init_repo(repo: Path) -> None:
     subprocess.run(["git", "init", "-b", "main"], cwd=repo, capture_output=True, check=True)
     _git(repo, "config", "user.email", "test@test.com")
     _git(repo, "config", "user.name", "Test")
+    supply_mission_types(repo, PINNED_MISSION_TYPES)  # FR-003: the project supplies its definitions
+    _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "init", "--allow-empty")
 
 

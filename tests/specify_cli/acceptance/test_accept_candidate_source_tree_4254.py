@@ -27,8 +27,9 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.mission import get_mission_for_feature
+from specify_cli.acceptance.recorded_conventions import recorded_mission
 from specify_cli.validators.paths import validate_mission_paths
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -79,6 +80,9 @@ def mission_repo(tmp_path: Path) -> tuple[Path, Path]:
     for name in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / name).write_text(f"# {name}\nDone.\n")
 
+    record_mission_type(
+        feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",))
+    )  # FR-003; the artifact under test is declared
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root, feature_dir
@@ -104,7 +108,7 @@ def _lane_worktree(repo_root: Path, *, with_dirs: tuple[str, ...]) -> Path:
 
 
 def _validate(repo_root: Path, feature_dir: Path, roots: tuple[Path, ...]):
-    mission = get_mission_for_feature(feature_dir)
+    mission = recorded_mission(feature_dir)
     return validate_mission_paths(
         mission,
         repo_root,

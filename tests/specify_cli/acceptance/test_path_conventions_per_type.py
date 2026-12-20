@@ -20,6 +20,7 @@ from specify_cli.acceptance import summary_core
 from specify_cli.acceptance.summary_core import evaluate_path_conventions
 from specify_cli.config.path_conventions import ProjectPathConventions
 from specify_cli.mission import Mission
+from tests._support.mission_definition import PINNED_MISSION_TYPES, supply_mission_types
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -45,6 +46,8 @@ def _open_packs_repo(tmp_path: Path, config: str = _OPEN_PACKS_CONFIG) -> Path:
     for directory in ("packs", "docs", "scripts"):
         (repo_root / directory).mkdir(parents=True)
     _write(repo_root / ".kittify" / "config.yaml", config)
+    # FR-003: a per-type section is validated against the Mission Types the project supplies.
+    supply_mission_types(repo_root, PINNED_MISSION_TYPES)
     return repo_root
 
 

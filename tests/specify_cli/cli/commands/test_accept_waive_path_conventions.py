@@ -22,6 +22,7 @@ from typer.testing import CliRunner
 
 from specify_cli.acceptance import collect_feature_summary
 from specify_cli.cli.commands.accept import accept
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -78,6 +79,9 @@ def _content_repo(tmp_path: Path, *, meta_extra: dict[str, object] | None = None
     for name in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / name).write_text(f"# {name}\nDone.\n")
     (feature_dir / "tasks" / "WP01-content.md").write_text("---\nwork_package_id: WP01\ntitle: Content\ndependencies: []\nsubtasks: []\n---\n\n# WP01\n")
+    record_mission_type(
+        feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",))
+    )  # FR-003; the artifact under test is declared
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root

@@ -1,25 +1,33 @@
-"""Pre-review identity comes from PRIMARY metadata, independently of status."""
+"""Pre-review gating is decided by the PRIMARY metadata home, independently of status.
+
+The pre-review gate is bound only for a code-producing Mission, which its recorded
+definition (``kitty-specs/<mission>/mission-type/``) declares (FR-003, FR-016). That
+definition is read from the PRIMARY metadata home the placement seam names; a status
+surface (a coordination worktree) carrying another definition never selects the gate.
+"""
 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from mission_runtime import MissionArtifactKind, placement_seam
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from specify_cli.cli.commands.agent.tasks_move_task import (
     _MoveTaskState,
     _mt_resolve_active_gate_bindings,
 )
-from specify_cli.core.paths import MissionMetaReadError
 from specify_cli.missions._read_path_resolver import coord_feature_dir
 from specify_cli.review.gate_bindings import GateCoverage, resolve_gate_bindings_for_transition
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
 from tests._factories import provision_test_charter
 from tests._owned_fixtures import mint_test_fact
+from tests._support.mission_definition import record_mission_type
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_mission_meta
 
@@ -67,15 +75,8 @@ def _mission(root: Path, *, coord: bool, mission_type: str = "software-dev") -> 
         ),
     )
     provision_test_charter(root)
+    record_mission_type(primary, mission_type)
     return primary, status
-
-
-def _unactivate(root: Path) -> None:
-    """No mission type in force: an empty ``config.yaml`` and, when the fixture provisioned one, an emptied ledger."""
-    (root / ".kittify" / "config.yaml").write_text("{}\n", encoding="utf-8")
-    ledger = root / ".kittify" / "charter" / "activation.yaml"
-    if ledger.exists():
-        ledger.write_text("{}\n", encoding="utf-8")
 
 
 def _state(root: Path, status: Path) -> _MoveTaskState:
@@ -119,7 +120,7 @@ def test_identity_selects_actual_active_gate_without_moving_status(tmp_path: Pat
     assert placement_seam(root, _MISSION).read_dir(MissionArtifactKind.PRIMARY_METADATA) == primary
     assert placement_seam(root, _MISSION).read_dir(MissionArtifactKind.STATUS_STATE) == status
     assert (status / "meta.json").exists() is (not coord)
-    expected = resolve_gate_bindings_for_transition(root, "software-dev", _EDGE)
+    expected = resolve_gate_bindings_for_transition(primary, _EDGE)
     assert expected.coverage is GateCoverage.ACTIVE, expected.reason
 
     result = _mt_resolve_active_gate_bindings(st)
@@ -131,86 +132,65 @@ def test_identity_selects_actual_active_gate_without_moving_status(tmp_path: Pat
     assert (status / "meta.json").exists() is (not coord)
 
 
-@pytest.mark.parametrize("mission_type", ["software-dev", "documentation"])
-def test_coord_decoy_cannot_select_mission_type(tmp_path: Path, mission_type: str) -> None:
+@pytest.mark.parametrize(
+    ("primary_type", "decoy_type", "coverage"),
+    [("software-dev", "research", GateCoverage.ACTIVE), ("research", "software-dev", GateCoverage.NO_BINDING)],
+    ids=["code-primary", "non-code-primary"],
+)
+def test_coord_decoy_cannot_select_the_definition(tmp_path: Path, primary_type: str, decoy_type: str, coverage: GateCoverage) -> None:
     root = tmp_path / "repo"
-    _, status = _mission(root, coord=True, mission_type=mission_type)
-    write_mission_meta(status, mission_type="research")
-    expected = resolve_gate_bindings_for_transition(root, mission_type, _EDGE)
-    assert expected.owning_contract_urn == f"mission_step_contract:{mission_type}/review"
+    primary, status = _mission(root, coord=True, mission_type=primary_type)
+    write_mission_meta(status, mission_type=decoy_type)
+    record_mission_type(status, decoy_type)
 
     result = _mt_resolve_active_gate_bindings(_state(root, status))
 
-    assert result == expected, result.reason
+    assert result == resolve_gate_bindings_for_transition(primary, _EDGE), result.reason
+    assert result.coverage is coverage, result.reason
 
 
-@pytest.mark.parametrize("primary_state", ["missing", "typeless", "corrupt"])
+@pytest.mark.parametrize("primary_state", ["missing-meta", "unrecorded", "corrupt-meta"])
 def test_invalid_primary_never_uses_valid_coord_decoy(tmp_path: Path, primary_state: str) -> None:
+    """The decoy records a code-producing definition; the PRIMARY home records none or a non-code one.
+
+    Only the PRIMARY home's recorded definition is read: its ``meta.json`` (absent or
+    unreadable) is not consulted for gating, and the decoy never selects the gate.
+    """
     root = tmp_path / "repo"
-    primary, status = _mission(root, coord=True)
+    primary, status = _mission(root, coord=True, mission_type="research")
     write_mission_meta(status)
+    record_mission_type(status)
     meta_path = primary / "meta.json"
-    if primary_state == "missing":
+    if primary_state == "missing-meta":
         meta_path.unlink()
-    elif primary_state == "typeless":
-        meta = json.loads(meta_path.read_text())
-        del meta["mission_type"]
-        meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    elif primary_state == "unrecorded":
+        shutil.rmtree(primary / FROZEN_DEFINITION_DIRNAME)
     else:
         meta_path.write_text("{broken", encoding="utf-8")
-    st = _state(root, status)
 
-    if primary_state == "corrupt":
-        with pytest.raises(MissionMetaReadError):
-            _mt_resolve_active_gate_bindings(st)
-    else:
-        result = _mt_resolve_active_gate_bindings(st)
-        assert result.coverage is GateCoverage.NO_CONTRACT, result.reason
-        assert result.owning_contract_urn == "mission_step_contract:/review"
-        assert result.active == ()
-
-
-def test_unactivated_primary_retains_no_coverage(tmp_path: Path) -> None:
-    root = tmp_path / "repo"
-    _, status = _mission(root, coord=True)
-    _unactivate(root)
     result = _mt_resolve_active_gate_bindings(_state(root, status))
-    assert result.coverage is GateCoverage.NOT_ACTIVATED, result.reason
-    assert result.owning_contract_urn == "mission_step_contract:software-dev/review"
+
+    assert result.coverage is GateCoverage.NO_BINDING, result.reason
     assert result.active == ()
 
 
-@pytest.mark.parametrize("owned_state", ["active", "unactivated", "missing", "corrupt"])
-def test_owned_identity_and_activation_stay_on_selected_root(tmp_path: Path, owned_state: str) -> None:
+@pytest.mark.parametrize("owned_state", ["active", "missing", "corrupt"])
+def test_owned_identity_stays_on_selected_root(tmp_path: Path, owned_state: str) -> None:
     root = tmp_path / "primary"
-    _mission(root, coord=False, mission_type="documentation")
+    _mission(root, coord=False, mission_type="research")
     owned_root = tmp_path / "owned"
     primary, status = _mission(owned_root, coord=False)
     st = _state(root, status)
     st.owned = mint_test_fact(repository_root=root, owned_root=owned_root, mission_dir=primary, mission_slug=_MISSION, write_branch="topic")
-    if owned_state == "unactivated":
-        _unactivate(owned_root)
-    elif owned_state == "missing":
+    if owned_state == "missing":
         (primary / "meta.json").unlink()
     elif owned_state == "corrupt":
         (primary / "meta.json").write_text("{broken", encoding="utf-8")
     before = (status / "status.events.jsonl").read_bytes()
 
-    if owned_state == "corrupt":
-        with pytest.raises(MissionMetaReadError):
-            _mt_resolve_active_gate_bindings(st)
-    else:
-        result = _mt_resolve_active_gate_bindings(st)
-        expected_type = "" if owned_state == "missing" else "software-dev"
-        expected = resolve_gate_bindings_for_transition(owned_root, expected_type, _EDGE)
-        assert result == expected, result.reason
-        assert (
-            result.coverage
-            is {
-                "active": GateCoverage.ACTIVE,
-                "unactivated": GateCoverage.NOT_ACTIVATED,
-                "missing": GateCoverage.NO_CONTRACT,
-            }[owned_state]
-        )
+    result = _mt_resolve_active_gate_bindings(st)
+    # The owned checkout's recorded definition (code-producing) decides, never the ambient root's (research).
+    assert result == resolve_gate_bindings_for_transition(primary, _EDGE), result.reason
+    assert result.coverage is GateCoverage.ACTIVE, result.reason
     assert st.feature_dir == st.mt_feature_dir == status
     assert (status / "status.events.jsonl").read_bytes() == before

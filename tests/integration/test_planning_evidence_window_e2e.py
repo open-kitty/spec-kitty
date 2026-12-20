@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import supply_mission_types
 
 # Each case drives a dozen real CLI calls on a fresh repository; the default budget is too tight
 # on a loaded runner, so the cases carry their own (pytest.ini: mark, never raise the default).
@@ -150,6 +151,7 @@ def setup_default_mission(tmp_path: Path, *, topology: str | None = None) -> _Mi
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk((repo, env), "init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "README.md").write_text("# fixture\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "init")

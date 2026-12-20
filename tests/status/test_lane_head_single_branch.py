@@ -33,6 +33,7 @@ from specify_cli.lanes.single_branch_landing import (
     write_branch_for,
 )
 from specify_cli.status.lane_head import LANE_HEAD_KEY, read_lane_head
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -311,6 +312,7 @@ def _minted_single_branch_mission(tmp_path: Path) -> tuple[Path, dict[str, str],
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk(repo, env, "init", "--ai", "claude", "--non-interactive")
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     _commit(repo, "src/shared.py", "A = 1\n", "init")
     created = _sk(
         repo,
