@@ -264,7 +264,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "WP07: closed-world reader (UNSUPPORTED_FIELD); capabilities, step guards (declared-blocking-outputs default) and artifact-only acceptance from declared steps; override tier retired under (b); research requirement kinds interim-keyed until #826; first-run acceptance tests fixed (WP06/WP03-caused). Attributed reds: T022(c) WP08, 2 startup tests WP09.",
-        "Changes requested: HIGH next --result crashes on an unreadable recorded definition; MEDIUM-HIGH declared blocking outputs on implement/review no longer checked for WP Missions"
+        "Changes requested: HIGH next --result crashes on an unreadable recorded definition; MEDIUM-HIGH declared blocking outputs on implement/review no longer checked for WP Missions",
+        "Review cycle 1 fixed: next refuses unreadable definitions with their code; declared blocking outputs checked in addition to guards (software-dev unchanged, 2048-case comparison); interim gate refuses any definition error even with --force."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
