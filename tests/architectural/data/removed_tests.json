@@ -13095,6 +13095,21 @@
       "reason": "WP08 review cycle 1 (N2): the fixture wrote profile_verified=False and the test asserted False, so it could not fail on anything the claim does. Replaced by test_a_claim_linking_an_op_records_its_profile_and_leaves_the_op_unverified (the claim records the Op's profile and leaves the Op record byte-identical) and test_a_claim_stating_another_profile_than_its_op_is_refused (a mismatched --profile refuses and records nothing).",
       "test": "test_a_claim_linking_an_op_keeps_its_stated_profile_unverified",
       "work_package": "WP08"
+    },
+    {
+      "file": "tests/docs/test_asset_resolution_wheel.py",
+      "kind": "retired",
+      "subject": "a shipped pack asset resolving from a clean wheel install through `charter pack asset path`",
+      "reason": "Retired functionality (FR-001/FR-002; red since WP01/WP03, attributed in the WP08 Activity Log): the command and the built-in pack it resolved from left Core, so a wheel ships no pack asset to resolve; the wheel's absence of packs/built-in is checked by WP05's T023 evidence and tests/cross_cutting/packaging. Guarantee withdrawn with the capability; consumers: none left in Core.",
+      "work_package": "WP08"
+    },
+    {
+      "file": "tests/docs/test_workflow_migration_manifest_complete.py",
+      "kind": "retired",
+      "subject": "every path-bearing resolution of the archived agent-memory workflow manifest exists on disk",
+      "reason": "Obsolete assumption (red since WP01, attributed in the WP08 Activity Log): the homes the archived manifest records were files of the built-in pack (packs/built-in/...) and the deleted governance package (src/charter/...), which Core no longer carries (FR-001/FR-002); they live in Open Packs. The manifest's links became code spans (no dead links); its cluster, row-count, token and parser checks stay.",
+      "test": "test_every_path_bearing_resolution_exists_on_disk",
+      "work_package": "WP08"
     }
   ]
 }

@@ -349,11 +349,11 @@ them.
 * Arch-gate contract:
   `kitty-specs/expected-artifacts-loader-unification-01M1C9VQ/contracts/arch-gate.md`.
 * Relocated authority:
-  [`src/charter/activation/manifest_loader.py`](../../../src/charter/activation/manifest_loader.py).
+  `src/charter/activation/manifest_loader.py`.
 * Deprecation shim:
   [`src/specify_cli/dossier/manifest.py`](../../../src/specify_cli/dossier/manifest.py).
 * `MalformedManifestError` home:
-  [`src/charter/offering/missions/repository.py`](../../../src/charter/offering/missions/repository.py).
+  `src/charter/offering/missions/repository.py`.
 * Arch-gate enforcement:
   [`tests/architectural/test_expected_artifacts_loader_gate.py`](../../../tests/architectural/test_expected_artifacts_loader_gate.py).
 * C-001 boundary enforcement:

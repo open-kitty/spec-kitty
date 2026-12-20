@@ -436,7 +436,7 @@ folded into the cascade work package; the decision record's "a new WP" wording i
 ### The divergence register
 
 Every divergence that is not aligned, ruled or open, is data: the `divergences:` section of
-[`tests/charter/conformance/activation_ledger_cases.yaml`](../../../tests/charter/conformance/activation_ledger_cases.yaml),
+`tests/charter/conformance/activation_ledger_cases.yaml`,
 each naming its conformance cases. Aligned rows (Activate, Deactivate) are not divergences and
 live only in the
 [divergence register](../../architecture/activation-ledger-and-charter-contract.md#divergence-register)
