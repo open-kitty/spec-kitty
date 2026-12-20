@@ -1106,34 +1106,6 @@
         "category": "state"
       },
       {
-        "path": "project/.kittify/memory/058-architectural-review.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/README.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/available_tooling.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/lane-base-vs-moving-upstream.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/no-recursionerror-is-not-no-cycle.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/sync-identity-form-split.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/templates/POWERSHELL_SYNTAX.md",
-        "category": "scaffold"
-      },
-      {
         "path": "project/.kittify/metadata.yaml",
         "category": "state"
       },
@@ -2964,34 +2936,6 @@
         "category": "state"
       },
       {
-        "path": "project/.kittify/memory/058-architectural-review.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/README.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/available_tooling.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/lane-base-vs-moving-upstream.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/no-recursionerror-is-not-no-cycle.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/sync-identity-form-split.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/templates/POWERSHELL_SYNTAX.md",
-        "category": "scaffold"
-      },
-      {
         "path": "project/.kittify/metadata.yaml",
         "category": "state"
       },
@@ -4716,34 +4660,6 @@
       {
         "path": "project/.kittify/config.yaml",
         "category": "state"
-      },
-      {
-        "path": "project/.kittify/memory/058-architectural-review.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/README.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/available_tooling.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/lane-base-vs-moving-upstream.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/no-recursionerror-is-not-no-cycle.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/sync-identity-form-split.md",
-        "category": "scaffold"
-      },
-      {
-        "path": "project/.kittify/memory/templates/POWERSHELL_SYNTAX.md",
-        "category": "scaffold"
       },
       {
         "path": "project/.kittify/metadata.yaml",

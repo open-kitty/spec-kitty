@@ -37,6 +37,12 @@
       ],
       "why": "machine state (locks, caches) named after the scratch path"
     },
+    "source_checkout_only": [
+      {
+        "pattern": "project/.kittify/memory/*",
+        "why": "the source checkout's own memory notes; a wheel install writes none"
+      }
+    ],
     "declared_differences": "tests/specify_cli/assets/golden/declared_diffs.json"
   },
   "agents": {
@@ -312,13 +318,6 @@
       "project/.gitignore": "458db5349aaac274aef2ad4452b75ccf473f37bee15ad42c5fd6d3543fde0a83",
       "project/.kittify/AGENTS.md": "1b173443830da59e4396fd5eb7ba47f9c99af8807934f092c662184a0f601e0c",
       "project/.kittify/charter/activation.yaml": "085d49fd66e39b9b838a2197179f5f8ac2d3ccd41b860ab4d67e3e4f820eccac",
-      "project/.kittify/memory/058-architectural-review.md": "20793e95633d4194c217ef2a9efd2fe83f9781e714c168c2b52b5bdb745dc5ac",
-      "project/.kittify/memory/README.md": "16149aeb51263179587f53a68023736fb4c495d9a37137250006783f076567ae",
-      "project/.kittify/memory/available_tooling.md": "fd39c2f84095743d39c4907d518b1e8c2d24a976bf50e90c535de77f893a6dba",
-      "project/.kittify/memory/lane-base-vs-moving-upstream.md": "c7ec9753ac2ed0dfac0cc7f9b6745cf01352a6ed477a8454bb83c451e1beb4dc",
-      "project/.kittify/memory/no-recursionerror-is-not-no-cycle.md": "4a6f4841b863f627c3f6e5c98e927c13737f959c371d4bbfc2d9fe9825c7a2fd",
-      "project/.kittify/memory/sync-identity-form-split.md": "e7811ed64126ba189513f0f2ceb9c78331b566abe1ee0d4e9b116125624b2b13",
-      "project/.kittify/memory/templates/POWERSHELL_SYNTAX.md": "bc54d99aceb6c24d5967ba62b6c455152faf73b0aa7e2c591a6e1b8434fb4e52",
       "project/.kittify/missions/README.md": "0f4e11d3235ec633433e8d9df165d6f5329d3cfdb894f71630727d32569ab0b8",
       "project/.kittify/missions/built_in_step_contracts/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "project/.kittify/missions/built_in_step_contracts/documentation-accept.step-contract.yaml": "b3836da59d107397b1efb6f9784b18619e563ea5ec0b8ccdaee4932a2fb93998",
@@ -771,13 +770,6 @@
       "project/.gitignore": "b69875c2d0da252e2a79f4e0001faec75c6b863978fd297e6aba4fe0bebc4889",
       "project/.kittify/AGENTS.md": "1b173443830da59e4396fd5eb7ba47f9c99af8807934f092c662184a0f601e0c",
       "project/.kittify/charter/activation.yaml": "085d49fd66e39b9b838a2197179f5f8ac2d3ccd41b860ab4d67e3e4f820eccac",
-      "project/.kittify/memory/058-architectural-review.md": "20793e95633d4194c217ef2a9efd2fe83f9781e714c168c2b52b5bdb745dc5ac",
-      "project/.kittify/memory/README.md": "16149aeb51263179587f53a68023736fb4c495d9a37137250006783f076567ae",
-      "project/.kittify/memory/available_tooling.md": "fd39c2f84095743d39c4907d518b1e8c2d24a976bf50e90c535de77f893a6dba",
-      "project/.kittify/memory/lane-base-vs-moving-upstream.md": "c7ec9753ac2ed0dfac0cc7f9b6745cf01352a6ed477a8454bb83c451e1beb4dc",
-      "project/.kittify/memory/no-recursionerror-is-not-no-cycle.md": "4a6f4841b863f627c3f6e5c98e927c13737f959c371d4bbfc2d9fe9825c7a2fd",
-      "project/.kittify/memory/sync-identity-form-split.md": "e7811ed64126ba189513f0f2ceb9c78331b566abe1ee0d4e9b116125624b2b13",
-      "project/.kittify/memory/templates/POWERSHELL_SYNTAX.md": "bc54d99aceb6c24d5967ba62b6c455152faf73b0aa7e2c591a6e1b8434fb4e52",
       "project/.kittify/missions/README.md": "0f4e11d3235ec633433e8d9df165d6f5329d3cfdb894f71630727d32569ab0b8",
       "project/.kittify/missions/built_in_step_contracts/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "project/.kittify/missions/built_in_step_contracts/documentation-accept.step-contract.yaml": "b3836da59d107397b1efb6f9784b18619e563ea5ec0b8ccdaee4932a2fb93998",
@@ -1206,13 +1198,6 @@
       "project/.gitignore": "bd1c1d24a680505f8128b747eaed4a101b7b69aa1f5658b242099c5c5418d05c",
       "project/.kittify/AGENTS.md": "1b173443830da59e4396fd5eb7ba47f9c99af8807934f092c662184a0f601e0c",
       "project/.kittify/charter/activation.yaml": "085d49fd66e39b9b838a2197179f5f8ac2d3ccd41b860ab4d67e3e4f820eccac",
-      "project/.kittify/memory/058-architectural-review.md": "20793e95633d4194c217ef2a9efd2fe83f9781e714c168c2b52b5bdb745dc5ac",
-      "project/.kittify/memory/README.md": "16149aeb51263179587f53a68023736fb4c495d9a37137250006783f076567ae",
-      "project/.kittify/memory/available_tooling.md": "fd39c2f84095743d39c4907d518b1e8c2d24a976bf50e90c535de77f893a6dba",
-      "project/.kittify/memory/lane-base-vs-moving-upstream.md": "c7ec9753ac2ed0dfac0cc7f9b6745cf01352a6ed477a8454bb83c451e1beb4dc",
-      "project/.kittify/memory/no-recursionerror-is-not-no-cycle.md": "4a6f4841b863f627c3f6e5c98e927c13737f959c371d4bbfc2d9fe9825c7a2fd",
-      "project/.kittify/memory/sync-identity-form-split.md": "e7811ed64126ba189513f0f2ceb9c78331b566abe1ee0d4e9b116125624b2b13",
-      "project/.kittify/memory/templates/POWERSHELL_SYNTAX.md": "bc54d99aceb6c24d5967ba62b6c455152faf73b0aa7e2c591a6e1b8434fb4e52",
       "project/.kittify/missions/README.md": "0f4e11d3235ec633433e8d9df165d6f5329d3cfdb894f71630727d32569ab0b8",
       "project/.kittify/missions/built_in_step_contracts/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "project/.kittify/missions/built_in_step_contracts/documentation-accept.step-contract.yaml": "b3836da59d107397b1efb6f9784b18619e563ea5ec0b8ccdaee4932a2fb93998",

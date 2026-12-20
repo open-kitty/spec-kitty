@@ -245,6 +245,13 @@ NOT_DELIVERED: tuple[str, ...] = (
     "*.lock",
 )
 
+#: Files init copies only when it runs from a source checkout: the checkout's own
+#: ``.kittify/memory`` notes. A wheel install writes none (re-captured 2026-12-20 from a
+#: wheel built at the base 37ebc75699 and installed into a fresh venv: ``init --ai``
+#: claude, codex and opencode wrote no ``.kittify/memory`` file), so they are not
+#: delivered content and are left out of every pin.
+SOURCE_CHECKOUT_ONLY: tuple[tuple[str, str], ...] = (("project/.kittify/memory/*", "the source checkout's own memory notes; a wheel install writes none"),)
+
 
 @dataclass(frozen=True)
 class DiffRule:
@@ -254,6 +261,84 @@ class DiffRule:
     pattern: str
     reason: str
 
+
+#: Retirements the Operator ruled after the pin (WP03 rounds 9-11): (selector, pattern, reason).
+RULED_RETIREMENTS: tuple[DiffRule, ...] = (
+    DiffRule(
+        "retired",
+        "skill spk-charter-glossary",
+        "names a removed command (the spec-kitty glossary group left Core, Operator round 7); retired by "
+        "Operator round 9, 2026-12-19; re-authoring belongs to Open Packs",
+    ),
+    DiffRule(
+        "retired",
+        "skill spk-charter-spdd-reasons",
+        "whether SPDD/REASONS applies is governance, decided through the provider, and its guidance belongs "
+        "in Open Packs (gap routed); it pointed agents at the deleted governance package; retired by Operator "
+        "round 10, 2026-12-19",
+    ),
+    DiffRule(
+        "retired",
+        "skill spk-practice-show-me bundled diagramming guides",
+        "byte copies of Open Packs toolguides naming a moved path; the skill points to the Mermaid and "
+        "PlantUML diagramming toolguides in Open Packs instead; dropped by Operator round 11, 2026-12-19",
+    ),
+)
+_RULED_PATTERNS: dict[str, str] = {
+    "skill spk-charter-glossary": "*/skills/spk-charter-glossary/*",
+    "skill spk-charter-spdd-reasons": "*/skills/spk-charter-spdd-reasons/*",
+    "skill spk-practice-show-me bundled diagramming guides": "*/skills/spk-practice-show-me/assets/*_DIAGRAMMING.md",
+}
+
+
+_RETARGET = "retargets text naming a removed command or retired skill"
+#: Installed files the cut edits on purpose: (pattern, reason naming the commit that made the edit).
+#: Each was checked against its commit: the base install equals the source file at the base,
+#: the lane install equals the source file at the lane, and only these commits changed it
+#: (the WP01 move 072545f47c is a pure rename of every skill below).
+_EDITS: tuple[tuple[str, str], ...] = (
+    ("*/skills/spec-kitty-implement-review/SKILL.md", f"WP03 af9459e100: {_RETARGET}"),
+    ("*/skills/spec-kitty-mission-review/SKILL.md", f"WP03 af9459e100: {_RETARGET}"),
+    ("*/skills/spec-kitty-program-orchestrate/SKILL.md", f"WP03 af9459e100: {_RETARGET}"),
+    ("*/skills/spk-mission-documentation/SKILL.md", f"WP03 af9459e100: {_RETARGET}"),
+    ("*/skills/spk-practice-bulk-edit/SKILL.md", f"WP03 af9459e100: {_RETARGET}"),
+    ("*/skills/spec-kitty-runtime-review/SKILL.md", f"WP03 a97afa025a: {_RETARGET}"),
+    ("*/skills/spk-meta-skill-map/SKILL.md", f"WP03 a97afa025a: {_RETARGET}"),
+    ("*/skills/spk-start-here/SKILL.md", f"WP03 a97afa025a: {_RETARGET}"),
+    ("*/skills/spk-meta-skill-authoring/SKILL.md", f"WP03 b4be9ea4d8: {_RETARGET}"),
+    ("*/skills/spk-mission-types/SKILL.md", f"WP03 b4be9ea4d8: {_RETARGET}"),
+    ("*/skills/spk-start-command-map/references/command-map.md", f"WP03 b4be9ea4d8: {_RETARGET}"),
+    ("*/skills/spk-mission-specify/SKILL.md", f"WP03 b4be9ea4d8, af9459e100: {_RETARGET}"),
+    ("*/skills/spk-meta-skill-map/references/spk-skill-map.md", f"WP03 b4be9ea4d8, af9459e100, a97afa025a: {_RETARGET}"),
+    ("*/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md", f"WP03 b4be9ea4d8, af9459e100, a97afa025a: {_RETARGET}"),
+    (
+        "*/skills/spk-practice-show-me/SKILL.md",
+        "WP03 857ab9fcc0 (Operator round 11): the bundled diagramming guides are dropped; the skill points to Open Packs",
+    ),
+    (
+        "*/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
+        "WP03 a97afa025a, 857ab9fcc0 (Operator round 11): names the Open Packs guides instead of the dropped bundled copies",
+    ),
+    (
+        "*/skills/spec-kitty-orchestrator-api-operator/references/*.md",
+        "WP05 3312984789 (T048 ruling): the runtime decision-input mechanism is retired from the contract text",
+    ),
+    ("*/skills/spk-run-blocked-recovery/SKILL.md", "WP05 3312984789 (T048 ruling): the decision-input recovery route is retired"),
+    ("*/skills/spk-run-next/SKILL.md", f"WP03 b4be9ea4d8 and WP05 3312984789 (T048 ruling): {_RETARGET}; decision input retired"),
+    (
+        "project/.claude/CLAUDE.md",
+        "WP03 0edd2b63be (FR-015, record-only dispatch): the orientation says dispatch opens and records the Op",
+    ),
+    (
+        "project/AGENTS.md",
+        "WP03 0edd2b63be (FR-015, record-only dispatch): the orientation says dispatch opens and records the Op",
+    ),
+    (
+        "project/.gitignore",
+        "WP01 bf01d585d2 drops .kittify/charter/context-state.json with the charter package; WP02 2d1fa01501 drops the "
+        "agent-profile entries with the profile projection (stated loss)",
+    ),
+)
 
 _MISSION_STEP_REASON = (
     "mission-step command surface: its source, the pack's mission-steps, is retired and "
@@ -281,6 +366,7 @@ DIFF_RULES: tuple[DiffRule, ...] = (
         "agent profile projection ends with the profile repository (stated loss, post-spec squad section 2 row 14)",
     ),
     DiffRule("ended", "project/.kittify/charter/activation.yaml", "the activation ledger is deleted with the package"),
+    *(DiffRule("edited", pattern, reason) for pattern, reason in _EDITS),
 )
 
 # --------------------------------------------------------------------------
@@ -397,7 +483,8 @@ def _installed(roots: Mapping[str, Path]) -> dict[str, Path]:
     for label, root in roots.items():
         for path in _files_under(root):
             rel = f"{label}/{path.relative_to(root).as_posix()}"
-            if not any(_matches(rel, pattern) for pattern in NOT_DELIVERED):
+            skipped = (*NOT_DELIVERED, *(pattern for pattern, _ in SOURCE_CHECKOUT_ONLY))
+            if not any(_matches(rel, pattern) for pattern in skipped):
                 found[rel] = path
     return found
 
@@ -444,6 +531,9 @@ def _diff_kind(rel: str, category: str) -> DiffRule | None:
     skill = _skill_dir(rel)
     if skill in RETIRED_SKILLS:
         return DiffRule("retired", f"skill {skill}", RETIRED_SKILL_REASON)
+    for ruled in RULED_RETIREMENTS:
+        if _matches(rel, _RULED_PATTERNS[ruled.pattern]):
+            return ruled
     for rule in DIFF_RULES:
         if rule.pattern == "<command-skill>":
             if category == "command_skill":
@@ -550,6 +640,7 @@ def _surface_payloads(sha: str, tree: Path, surface: dict[str, dict[str, Path]])
         "path_form": "project/<relative path> or home/<relative path>, POSIX separators",
         "excluded": [{"pattern": p, "why": w} for p, w in STATE_EXCLUDES],
         "not_delivered": {"patterns": list(NOT_DELIVERED), "why": "machine state (locks, caches) named after the scratch path"},
+        "source_checkout_only": [{"pattern": p, "why": w} for p, w in SOURCE_CHECKOUT_ONLY],
         "declared_differences": str(OUTPUTS["declared_diffs"]),
     }
     hash_payload["agents"] = hashes

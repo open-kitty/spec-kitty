@@ -5,6 +5,286 @@
   "what": "installed files the cut is declared to lose; every other hashed file must stay byte-identical",
   "diffs": [
     {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-implement-review/SKILL.md",
+      "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spec-kitty-implement-review/SKILL.md",
+        "claude:project/.claude/skills/spec-kitty-implement-review/SKILL.md",
+        "codex:home/.agents/skills/spec-kitty-implement-review/SKILL.md",
+        "codex:project/.agents/skills/spec-kitty-implement-review/SKILL.md",
+        "opencode:home/.agents/skills/spec-kitty-implement-review/SKILL.md",
+        "opencode:project/.agents/skills/spec-kitty-implement-review/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-mission-review/SKILL.md",
+      "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spec-kitty-mission-review/SKILL.md",
+        "claude:project/.claude/skills/spec-kitty-mission-review/SKILL.md",
+        "codex:home/.agents/skills/spec-kitty-mission-review/SKILL.md",
+        "codex:project/.agents/skills/spec-kitty-mission-review/SKILL.md",
+        "opencode:home/.agents/skills/spec-kitty-mission-review/SKILL.md",
+        "opencode:project/.agents/skills/spec-kitty-mission-review/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-orchestrator-api-operator/references/*.md",
+      "reason": "WP05 3312984789 (T048 ruling): the runtime decision-input mechanism is retired from the contract text",
+      "files": [
+        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "claude:home/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "claude:project/.claude/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "codex:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "codex:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "opencode:home/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/host-boundary-rules.md",
+        "opencode:project/.agents/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-program-orchestrate/SKILL.md",
+      "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spec-kitty-program-orchestrate/SKILL.md",
+        "claude:project/.claude/skills/spec-kitty-program-orchestrate/SKILL.md",
+        "codex:home/.agents/skills/spec-kitty-program-orchestrate/SKILL.md",
+        "codex:project/.agents/skills/spec-kitty-program-orchestrate/SKILL.md",
+        "opencode:home/.agents/skills/spec-kitty-program-orchestrate/SKILL.md",
+        "opencode:project/.agents/skills/spec-kitty-program-orchestrate/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-runtime-review/SKILL.md",
+      "reason": "WP03 a97afa025a: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spec-kitty-runtime-review/SKILL.md",
+        "claude:project/.claude/skills/spec-kitty-runtime-review/SKILL.md",
+        "codex:home/.agents/skills/spec-kitty-runtime-review/SKILL.md",
+        "codex:project/.agents/skills/spec-kitty-runtime-review/SKILL.md",
+        "opencode:home/.agents/skills/spec-kitty-runtime-review/SKILL.md",
+        "opencode:project/.agents/skills/spec-kitty-runtime-review/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-meta-skill-authoring/SKILL.md",
+      "reason": "WP03 b4be9ea4d8: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-meta-skill-authoring/SKILL.md",
+        "claude:project/.claude/skills/spk-meta-skill-authoring/SKILL.md",
+        "codex:home/.agents/skills/spk-meta-skill-authoring/SKILL.md",
+        "codex:project/.agents/skills/spk-meta-skill-authoring/SKILL.md",
+        "opencode:home/.agents/skills/spk-meta-skill-authoring/SKILL.md",
+        "opencode:project/.agents/skills/spk-meta-skill-authoring/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-meta-skill-map/SKILL.md",
+      "reason": "WP03 a97afa025a: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-meta-skill-map/SKILL.md",
+        "claude:project/.claude/skills/spk-meta-skill-map/SKILL.md",
+        "codex:home/.agents/skills/spk-meta-skill-map/SKILL.md",
+        "codex:project/.agents/skills/spk-meta-skill-map/SKILL.md",
+        "opencode:home/.agents/skills/spk-meta-skill-map/SKILL.md",
+        "opencode:project/.agents/skills/spk-meta-skill-map/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-meta-skill-map/references/spk-skill-map.md",
+      "reason": "WP03 b4be9ea4d8, af9459e100, a97afa025a: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md",
+        "claude:project/.claude/skills/spk-meta-skill-map/references/spk-skill-map.md",
+        "codex:home/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md",
+        "codex:project/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md",
+        "opencode:home/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md",
+        "opencode:project/.agents/skills/spk-meta-skill-map/references/spk-skill-map.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-mission-documentation/SKILL.md",
+      "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-mission-documentation/SKILL.md",
+        "claude:project/.claude/skills/spk-mission-documentation/SKILL.md",
+        "codex:home/.agents/skills/spk-mission-documentation/SKILL.md",
+        "codex:project/.agents/skills/spk-mission-documentation/SKILL.md",
+        "opencode:home/.agents/skills/spk-mission-documentation/SKILL.md",
+        "opencode:project/.agents/skills/spk-mission-documentation/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-mission-specify/SKILL.md",
+      "reason": "WP03 b4be9ea4d8, af9459e100: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-mission-specify/SKILL.md",
+        "claude:project/.claude/skills/spk-mission-specify/SKILL.md",
+        "codex:home/.agents/skills/spk-mission-specify/SKILL.md",
+        "codex:project/.agents/skills/spk-mission-specify/SKILL.md",
+        "opencode:home/.agents/skills/spk-mission-specify/SKILL.md",
+        "opencode:project/.agents/skills/spk-mission-specify/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-mission-types/SKILL.md",
+      "reason": "WP03 b4be9ea4d8: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-mission-types/SKILL.md",
+        "claude:project/.claude/skills/spk-mission-types/SKILL.md",
+        "codex:home/.agents/skills/spk-mission-types/SKILL.md",
+        "codex:project/.agents/skills/spk-mission-types/SKILL.md",
+        "opencode:home/.agents/skills/spk-mission-types/SKILL.md",
+        "opencode:project/.agents/skills/spk-mission-types/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-practice-bulk-edit/SKILL.md",
+      "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-practice-bulk-edit/SKILL.md",
+        "claude:project/.claude/skills/spk-practice-bulk-edit/SKILL.md",
+        "codex:home/.agents/skills/spk-practice-bulk-edit/SKILL.md",
+        "codex:project/.agents/skills/spk-practice-bulk-edit/SKILL.md",
+        "opencode:home/.agents/skills/spk-practice-bulk-edit/SKILL.md",
+        "opencode:project/.agents/skills/spk-practice-bulk-edit/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md",
+      "reason": "WP03 b4be9ea4d8, af9459e100, a97afa025a: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md",
+        "claude:project/.claude/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md",
+        "codex:home/.agents/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md",
+        "codex:project/.agents/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md",
+        "opencode:home/.agents/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md",
+        "opencode:project/.agents/skills/spk-practice-bulk-edit/references/bulk-edit-workflow.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-practice-show-me/SKILL.md",
+      "reason": "WP03 857ab9fcc0 (Operator round 11): the bundled diagramming guides are dropped; the skill points to Open Packs",
+      "files": [
+        "claude:home/.claude/skills/spk-practice-show-me/SKILL.md",
+        "claude:project/.claude/skills/spk-practice-show-me/SKILL.md",
+        "codex:home/.agents/skills/spk-practice-show-me/SKILL.md",
+        "codex:project/.agents/skills/spk-practice-show-me/SKILL.md",
+        "opencode:home/.agents/skills/spk-practice-show-me/SKILL.md",
+        "opencode:project/.agents/skills/spk-practice-show-me/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
+      "reason": "WP03 a97afa025a, 857ab9fcc0 (Operator round 11): names the Open Packs guides instead of the dropped bundled copies",
+      "files": [
+        "claude:home/.claude/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
+        "claude:project/.claude/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
+        "codex:home/.agents/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
+        "codex:project/.agents/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
+        "opencode:home/.agents/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md",
+        "opencode:project/.agents/skills/spk-practice-show-me/references/spec-kitty-diagram-sources.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-run-blocked-recovery/SKILL.md",
+      "reason": "WP05 3312984789 (T048 ruling): the decision-input recovery route is retired",
+      "files": [
+        "claude:home/.claude/skills/spk-run-blocked-recovery/SKILL.md",
+        "claude:project/.claude/skills/spk-run-blocked-recovery/SKILL.md",
+        "codex:home/.agents/skills/spk-run-blocked-recovery/SKILL.md",
+        "codex:project/.agents/skills/spk-run-blocked-recovery/SKILL.md",
+        "opencode:home/.agents/skills/spk-run-blocked-recovery/SKILL.md",
+        "opencode:project/.agents/skills/spk-run-blocked-recovery/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-run-next/SKILL.md",
+      "reason": "WP03 b4be9ea4d8 and WP05 3312984789 (T048 ruling): retargets text naming a removed command or retired skill; decision input retired",
+      "files": [
+        "claude:home/.claude/skills/spk-run-next/SKILL.md",
+        "claude:project/.claude/skills/spk-run-next/SKILL.md",
+        "codex:home/.agents/skills/spk-run-next/SKILL.md",
+        "codex:project/.agents/skills/spk-run-next/SKILL.md",
+        "opencode:home/.agents/skills/spk-run-next/SKILL.md",
+        "opencode:project/.agents/skills/spk-run-next/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-start-command-map/references/command-map.md",
+      "reason": "WP03 b4be9ea4d8: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-start-command-map/references/command-map.md",
+        "claude:project/.claude/skills/spk-start-command-map/references/command-map.md",
+        "codex:home/.agents/skills/spk-start-command-map/references/command-map.md",
+        "codex:project/.agents/skills/spk-start-command-map/references/command-map.md",
+        "opencode:home/.agents/skills/spk-start-command-map/references/command-map.md",
+        "opencode:project/.agents/skills/spk-start-command-map/references/command-map.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spk-start-here/SKILL.md",
+      "reason": "WP03 a97afa025a: retargets text naming a removed command or retired skill",
+      "files": [
+        "claude:home/.claude/skills/spk-start-here/SKILL.md",
+        "claude:project/.claude/skills/spk-start-here/SKILL.md",
+        "codex:home/.agents/skills/spk-start-here/SKILL.md",
+        "codex:project/.agents/skills/spk-start-here/SKILL.md",
+        "opencode:home/.agents/skills/spk-start-here/SKILL.md",
+        "opencode:project/.agents/skills/spk-start-here/SKILL.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "project/.claude/CLAUDE.md",
+      "reason": "WP03 0edd2b63be (FR-015, record-only dispatch): the orientation says dispatch opens and records the Op",
+      "files": [
+        "claude:project/.claude/CLAUDE.md"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "project/.gitignore",
+      "reason": "WP01 bf01d585d2 drops .kittify/charter/context-state.json with the charter package; WP02 2d1fa01501 drops the agent-profile entries with the profile projection (stated loss)",
+      "files": [
+        "claude:project/.gitignore",
+        "codex:project/.gitignore",
+        "opencode:project/.gitignore"
+      ]
+    },
+    {
+      "kind": "edited",
+      "selector": "project/AGENTS.md",
+      "reason": "WP03 0edd2b63be (FR-015, record-only dispatch): the orientation says dispatch opens and records the Op",
+      "files": [
+        "codex:project/AGENTS.md",
+        "opencode:project/AGENTS.md"
+      ]
+    },
+    {
       "kind": "ended",
       "selector": "*/.kittify/missions/*",
       "reason": "Core bundles no Mission Type definition; definitions are supplied explicitly (ADR-0007 I-2, FR-003)",
@@ -994,6 +1274,37 @@
     },
     {
       "kind": "retired",
+      "selector": "skill spk-charter-glossary",
+      "reason": "names a removed command (the spec-kitty glossary group left Core, Operator round 7); retired by Operator round 9, 2026-12-19; re-authoring belongs to Open Packs",
+      "files": [
+        "claude:home/.claude/skills/spk-charter-glossary/SKILL.md",
+        "claude:home/.claude/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "claude:home/.claude/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "claude:home/.claude/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "claude:project/.claude/skills/spk-charter-glossary/SKILL.md",
+        "claude:project/.claude/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "claude:project/.claude/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "claude:project/.claude/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "codex:home/.agents/skills/spk-charter-glossary/SKILL.md",
+        "codex:home/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "codex:home/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "codex:home/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "codex:project/.agents/skills/spk-charter-glossary/SKILL.md",
+        "codex:project/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "codex:project/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "codex:project/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/SKILL.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "opencode:home/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/SKILL.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
+        "opencode:project/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md"
+      ]
+    },
+    {
+      "kind": "retired",
       "selector": "skill spk-charter-governance",
       "reason": "names a removed command; re-authoring belongs to Open Packs",
       "files": [
@@ -1044,50 +1355,6 @@
     },
     {
       "kind": "retired",
-      "selector": "skill spk-practice-semantic-compression",
-      "reason": "names a removed command; re-authoring belongs to Open Packs",
-      "files": [
-        "claude:home/.claude/skills/spk-practice-semantic-compression/SKILL.md",
-        "claude:project/.claude/skills/spk-practice-semantic-compression/SKILL.md",
-        "codex:home/.agents/skills/spk-practice-semantic-compression/SKILL.md",
-        "codex:project/.agents/skills/spk-practice-semantic-compression/SKILL.md",
-        "opencode:home/.agents/skills/spk-practice-semantic-compression/SKILL.md",
-        "opencode:project/.agents/skills/spk-practice-semantic-compression/SKILL.md"
-      ]
-    },
-    {
-      "kind": "retired",
-      "selector": "skill spk-charter-glossary",
-      "reason": "names a removed command (the spec-kitty glossary group left Core, Operator round 7); retired by Operator round 9, 2026-12-19; re-authoring belongs to Open Packs",
-      "files": [
-        "claude:home/.claude/skills/spk-charter-glossary/SKILL.md",
-        "claude:home/.claude/skills/spk-charter-glossary/references/glossary-field-guide.md",
-        "claude:home/.claude/skills/spk-charter-glossary/references/glossary-workflow.md",
-        "claude:home/.claude/skills/spk-charter-glossary/references/semantic-drift-examples.md",
-        "claude:project/.claude/skills/spk-charter-glossary/SKILL.md",
-        "claude:project/.claude/skills/spk-charter-glossary/references/glossary-field-guide.md",
-        "claude:project/.claude/skills/spk-charter-glossary/references/glossary-workflow.md",
-        "claude:project/.claude/skills/spk-charter-glossary/references/semantic-drift-examples.md",
-        "codex:home/.agents/skills/spk-charter-glossary/SKILL.md",
-        "codex:home/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
-        "codex:home/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
-        "codex:home/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
-        "codex:project/.agents/skills/spk-charter-glossary/SKILL.md",
-        "codex:project/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
-        "codex:project/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
-        "codex:project/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
-        "opencode:home/.agents/skills/spk-charter-glossary/SKILL.md",
-        "opencode:home/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
-        "opencode:home/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
-        "opencode:home/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md",
-        "opencode:project/.agents/skills/spk-charter-glossary/SKILL.md",
-        "opencode:project/.agents/skills/spk-charter-glossary/references/glossary-field-guide.md",
-        "opencode:project/.agents/skills/spk-charter-glossary/references/glossary-workflow.md",
-        "opencode:project/.agents/skills/spk-charter-glossary/references/semantic-drift-examples.md"
-      ]
-    },
-    {
-      "kind": "retired",
       "selector": "skill spk-charter-spdd-reasons",
       "reason": "whether SPDD/REASONS applies is governance, decided through the provider, and its guidance belongs in Open Packs (gap routed); it pointed agents at the deleted governance package; retired by Operator round 10, 2026-12-19",
       "files": [
@@ -1103,6 +1370,19 @@
         "opencode:home/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md",
         "opencode:project/.agents/skills/spk-charter-spdd-reasons/SKILL.md",
         "opencode:project/.agents/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md"
+      ]
+    },
+    {
+      "kind": "retired",
+      "selector": "skill spk-practice-semantic-compression",
+      "reason": "names a removed command; re-authoring belongs to Open Packs",
+      "files": [
+        "claude:home/.claude/skills/spk-practice-semantic-compression/SKILL.md",
+        "claude:project/.claude/skills/spk-practice-semantic-compression/SKILL.md",
+        "codex:home/.agents/skills/spk-practice-semantic-compression/SKILL.md",
+        "codex:project/.agents/skills/spk-practice-semantic-compression/SKILL.md",
+        "opencode:home/.agents/skills/spk-practice-semantic-compression/SKILL.md",
+        "opencode:project/.agents/skills/spk-practice-semantic-compression/SKILL.md"
       ]
     },
     {
