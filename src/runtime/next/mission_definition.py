@@ -16,19 +16,34 @@ The authored form is the packs contract's mission-type layout, one directory::
 discovery, no layering, no selection and no activation: what it is given is what
 runs. Anything it cannot execute is refused with a named
 :class:`MissionDefinitionError` code rather than skipped.
+
+A project receives definitions only by explicit supply (FR-004, D-1a):
+:func:`supply_definitions` reads a directory or a ``.tar.gz`` / ``.zip`` archive
+the operator names (:func:`read_supply`), validates every definition in it, and
+moves it into ``.kittify/mission-types/<id>/``. There is no default source, no
+fetching, and an id already supplied is refused, never overwritten (FR-005).
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
-from collections.abc import Mapping
+import os
+import shutil
+import stat
+import tarfile
+import tempfile
+import zipfile
+import zlib
+from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import IO, Any
 
 import yaml
 
 from kernel.mission_runtime_shape import step_ids_declare_wp_iteration
+from kernel.tree_removal import remove_tool_owned_tree
 
 from runtime.next._internal_runtime.schema import (
     MissionMeta,
@@ -67,6 +82,28 @@ class MissionDefinitionReferenceError(MissionDefinitionError):
     """A file the definition names is absent or lies outside its directory."""
 
     error_code = "MISSION_DEFINITION_REFERENCE_INVALID"
+
+
+class MissionDefinitionIdMismatchError(MissionDefinitionError):
+    """A definition's id differs from the name of the directory that holds it."""
+
+    error_code = "MISSION_DEFINITION_ID_MISMATCH"
+
+
+class MissionDefinitionDuplicateError(MissionDefinitionError):
+    """A supplied id is already present; nothing was overwritten (FR-005)."""
+
+    error_code = "MISSION_DEFINITION_DUPLICATE"
+
+
+class MissionDefinitionSupplyUnsafeError(MissionDefinitionError):
+    """A supply holds a member that could write outside its tree or is not a plain file or directory.
+
+    Absolute and ``..`` member paths, symlinks, hard links, devices and FIFOs in an
+    archive, and symlinks in a supplied directory that leave it (or name a directory).
+    """
+
+    error_code = "MISSION_DEFINITION_SUPPLY_UNSAFE"
 
 
 @dataclass(frozen=True)
@@ -335,9 +372,14 @@ def supplied_definition(project_root: Path, mission_type: str) -> MissionDefinit
     directory = project_root / SUPPLIED_DEFINITIONS_DIR / mission_type
     if not directory.exists():
         return None
+    return _load_named(directory, mission_type)
+
+
+def _load_named(directory: Path, expected_id: str) -> MissionDefinition:
+    """Load ``directory`` and refuse a definition whose id is not ``expected_id`` (its directory name)."""
     definition = load_mission_definition(directory)
-    if definition.id != mission_type:
-        raise MissionDefinitionMalformedError(f"{directory} defines {definition.id!r}, not {mission_type!r}")
+    if definition.id != expected_id:
+        raise MissionDefinitionIdMismatchError(f"{directory.name}/ defines Mission Type {definition.id!r}; a definition's id must equal its directory name")
     return definition
 
 
@@ -385,3 +427,248 @@ def render_step_prompt(definition: MissionDefinition, step: DefinitionStep) -> s
     if step.guidelines:
         parts.append("## Guidelines\n\n" + step.guidelines.strip())
     return "\n\n".join(parts) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# Explicit supply (FR-004, FR-005): a directory or archive the operator names
+# ---------------------------------------------------------------------------
+
+#: The archive forms a supply may take; anything else that is not a directory is refused.
+SUPPLY_ARCHIVE_SUFFIXES: tuple[str, ...] = (".tar.gz", ".zip")
+_STAGING_PREFIX = ".mission-type-supply-"
+
+
+def read_supply(source: Path, staging: Path) -> tuple[MissionDefinition, ...]:
+    """Stage the supply ``source`` into the empty directory ``staging`` and validate every definition in it.
+
+    ``source`` is one mission-type directory (its name is the id), or a
+    ``.tar.gz`` / ``.zip`` archive whose top-level directories are mission-type
+    directories. Nothing is read from the network. Every member is checked
+    before it is written: an absolute or ``..`` path, a symlink, hard link,
+    device or FIFO member, or a symlink in a directory that leaves it, is refused
+    (:class:`MissionDefinitionSupplyUnsafeError`). The returned definitions are
+    rooted in ``staging``; the caller moves them into place or discards them.
+    """
+    if source.is_dir():
+        _stage_directory(source, staging / source.resolve().name)
+    elif source.is_file() and source.name.endswith(".tar.gz"):
+        _stage_archive(source, staging, _tar_members)
+    elif source.is_file() and source.name.endswith(".zip"):
+        _stage_archive(source, staging, _zip_members)
+    elif not source.exists():
+        raise MissionDefinitionNotFoundError(f"No Mission Type supply at {source}")
+    else:
+        raise MissionDefinitionMalformedError(f"{source} is neither a mission-type directory nor a {' / '.join(SUPPLY_ARCHIVE_SUFFIXES)} archive")
+    return _staged_definitions(source, staging)
+
+
+def _staged_definitions(source: Path, staging: Path) -> tuple[MissionDefinition, ...]:
+    if any(staging.glob(f"*{DEFINITION_SUFFIX}")):
+        raise MissionDefinitionMalformedError(f"{source}: a definition must sit in a directory named by its id, not at the archive's top level")
+    directories = sorted(child for child in staging.iterdir() if child.is_dir())
+    if not directories:
+        raise MissionDefinitionNotFoundError(f"{source} holds no mission-type directory")
+    return tuple(_load_named(directory, directory.name) for directory in directories)
+
+
+def _unsafe(source: Path, member: str, problem: str) -> MissionDefinitionSupplyUnsafeError:
+    return MissionDefinitionSupplyUnsafeError(f"{source}: {member!r} {problem}; nothing was placed")
+
+
+# -- directory supply ---------------------------------------------------------
+
+
+def _stage_directory(source: Path, target: Path) -> None:
+    """Copy ``source`` to ``target`` as plain files and directories, refusing what could escape it."""
+    root = source.resolve()
+    target.mkdir()
+    try:
+        for current, dirnames, filenames in os.walk(root, onerror=_raise_walk_error, followlinks=False):
+            here = Path(current)
+            for name in sorted((*dirnames, *filenames)):
+                _stage_directory_entry(source, root, here / name, target / (here / name).relative_to(root))
+    except OSError as exc:
+        raise MissionDefinitionMalformedError(f"{source} cannot be read: {exc}") from exc
+
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error  # os.walk skips an unreadable directory silently unless told otherwise
+
+
+def _stage_directory_entry(source: Path, root: Path, path: Path, destination: Path) -> None:
+    mode = path.lstat().st_mode
+    member = path.relative_to(root).as_posix()
+    if stat.S_ISLNK(mode):
+        resolved = path.resolve()
+        if not resolved.is_relative_to(root):
+            raise _unsafe(source, member, f"is a symlink that leaves the supplied directory (to {resolved})")
+        if not resolved.is_file():
+            raise _unsafe(source, member, "is a symlink to a directory; supply its contents as plain files")
+        shutil.copyfile(resolved, destination)
+    elif stat.S_ISDIR(mode):
+        destination.mkdir()
+    elif stat.S_ISREG(mode):
+        shutil.copyfile(path, destination)
+    else:
+        raise _unsafe(source, member, "is not a plain file or directory (a device, FIFO or socket)")
+
+
+# -- archive supply -----------------------------------------------------------
+
+#: An archive member as staging needs it: its name, its kind, and how to open its bytes.
+_Member = tuple[str, str, Callable[[], IO[bytes]] | None]
+_ARCHIVE_ERRORS = (tarfile.TarError, zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError)
+
+
+def _stage_archive(source: Path, staging: Path, members: Callable[[Path], Generator[_Member]]) -> None:
+    """Write each checked member of ``source`` under ``staging``; a refused member stops the read."""
+    try:
+        with contextlib.closing(members(source)) as entries:
+            for name, kind, opener in entries:
+                _stage_member(source, staging, name, kind, opener)
+    except MissionDefinitionError:
+        raise  # a refused member; MissionRuntimeError is a RuntimeError, which the clause below would rewrap
+    except FileExistsError as exc:
+        raise MissionDefinitionMalformedError(f"{source}: member {exc.filename!r} appears twice or collides with a directory") from exc
+    except (OSError, *_ARCHIVE_ERRORS) as exc:
+        raise MissionDefinitionMalformedError(f"{source} cannot be read as an archive: {exc}") from exc
+
+
+def _stage_member(source: Path, staging: Path, name: str, kind: str, opener: Callable[[], IO[bytes]] | None) -> None:
+    relative = _member_path(source, name)
+    if kind not in ("file", "dir"):
+        raise _unsafe(source, name, f"is a {kind} member; a supply holds only files and directories")
+    if relative is None:
+        return
+    destination = staging.joinpath(*relative.parts)
+    if opener is None:
+        destination.mkdir(parents=True, exist_ok=True)
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with opener() as data, destination.open("xb") as out:
+        shutil.copyfileobj(data, out)
+
+
+def _member_path(source: Path, name: str) -> PurePosixPath | None:
+    """The member's path relative to the archive root; ``None`` for the root itself. Refuses escapes."""
+    windows = PureWindowsPath(name)
+    if PurePosixPath(name).is_absolute() or windows.is_absolute() or windows.drive or windows.root:
+        raise _unsafe(source, name, "has an absolute path")
+    parts = [part for part in windows.parts if part not in ("", ".")]
+    if ".." in parts:
+        raise _unsafe(source, name, "climbs out of the archive with '..'")
+    return PurePosixPath(*parts) if parts else None
+
+
+def _tar_kind(member: tarfile.TarInfo) -> str:
+    if member.issym():
+        return "symlink"
+    if member.islnk():
+        return "hard link"
+    if member.ischr() or member.isblk():
+        return "device"
+    if member.isfifo():
+        return "FIFO"
+    return "dir" if member.isdir() else "file" if member.isfile() else "special"
+
+
+def _tar_members(source: Path) -> Generator[_Member]:
+    with tarfile.open(source, "r:gz") as archive:
+        for member in archive.getmembers():
+            kind = _tar_kind(member)
+            opener = None if kind != "file" else _tar_opener(archive, member)
+            yield member.name, kind, opener
+
+
+def _tar_opener(archive: tarfile.TarFile, member: tarfile.TarInfo) -> Callable[[], IO[bytes]]:
+    def open_member() -> IO[bytes]:
+        data = archive.extractfile(member)
+        if data is None:
+            raise tarfile.TarError(f"{member.name} has no data")
+        return data
+
+    return open_member
+
+
+_ZIP_KINDS = {stat.S_IFLNK: "symlink", stat.S_IFCHR: "device", stat.S_IFBLK: "device", stat.S_IFIFO: "FIFO", stat.S_IFSOCK: "socket"}
+
+
+def _zip_members(source: Path) -> Generator[_Member]:
+    """Zip members with the file type their Unix mode bits declare (zip has no hard links)."""
+    with zipfile.ZipFile(source) as archive:
+        for info in archive.infolist():
+            kind = _ZIP_KINDS.get(stat.S_IFMT(info.external_attr >> 16), "dir" if info.is_dir() else "file")
+            opener = None if kind != "file" else (lambda info=info: archive.open(info))
+            yield info.filename, kind, opener
+
+
+# -- placement ----------------------------------------------------------------
+
+
+def check_supply(sources: Sequence[Path]) -> tuple[MissionDefinition, ...]:
+    """Validate ``sources`` as :func:`supply_definitions` would, writing nothing to the project.
+
+    Refuses what :func:`read_supply` refuses and an id that two sources both supply.
+    """
+    with tempfile.TemporaryDirectory(prefix=_STAGING_PREFIX) as scratch:
+        return _read_all(sources, Path(scratch))
+
+
+def _read_all(sources: Sequence[Path], staging: Path) -> tuple[MissionDefinition, ...]:
+    definitions: list[MissionDefinition] = []
+    for index, source in enumerate(sources):
+        area = staging / str(index)
+        area.mkdir()
+        definitions.extend(read_supply(source, area))
+    seen: set[str] = set()
+    for definition in definitions:
+        if definition.id in seen:
+            raise MissionDefinitionDuplicateError(f"Mission Type {definition.id!r} is supplied twice in one request; nothing was placed")
+        seen.add(definition.id)
+    return tuple(definitions)
+
+
+def supply_definitions(project_root: Path, sources: Sequence[Path]) -> tuple[MissionDefinition, ...]:
+    """Place the definitions in ``sources`` into ``project_root``'s ``.kittify/mission-types/<id>/``.
+
+    All or nothing: every source is staged in a temporary directory beside the
+    destination and validated there; an id already supplied is refused
+    (:class:`MissionDefinitionDuplicateError`) and left as it was; only then is
+    each definition renamed into place. Any refusal leaves no partial tree.
+    Returns the placed definitions, read from their new home.
+    """
+    destination = project_root / SUPPLIED_DEFINITIONS_DIR
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=_STAGING_PREFIX, dir=destination.parent))
+    try:
+        staged = _read_all(sources, staging)
+        _refuse_present(staged, destination)
+        destination.mkdir(exist_ok=True)
+        _rename_into_place(staged, destination)
+    finally:
+        remove_tool_owned_tree(staging, tool_root=destination.parent, reason="Mission Type supply staging")
+    return tuple(_load_named(destination / definition.id, definition.id) for definition in staged)
+
+
+def _refuse_present(staged: Sequence[MissionDefinition], destination: Path) -> None:
+    for definition in staged:
+        existing = destination / definition.id
+        if existing.exists() or existing.is_symlink():
+            raise MissionDefinitionDuplicateError(
+                f"Mission Type {definition.id!r} is already supplied at {(SUPPLIED_DEFINITIONS_DIR / definition.id).as_posix()}/; "
+                "nothing was overwritten. Remove that directory first to supply a different definition."
+            )
+
+
+def _rename_into_place(staged: Sequence[MissionDefinition], destination: Path) -> None:
+    placed: list[tuple[Path, Path]] = []
+    try:
+        for definition in staged:
+            assert definition.root is not None  # staged definitions are read from a directory
+            target = destination / definition.id
+            os.rename(definition.root, target)
+            placed.append((target, definition.root))
+    except OSError:
+        for target, origin in reversed(placed):
+            os.rename(target, origin)
+        raise

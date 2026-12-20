@@ -2,5 +2,22 @@
   "mission": "core-consumes-only-01MA3P9W",
   "base_sha": "37ebc75699db60089e3cde51c4ca004a28c05609",
   "what": "commands this Mission adds to the CLI tree after the base revision; the tree check adds these to cli_tree_base.json minus the removed lists. Phase-2 work packages (WP08, WP09) append theirs, each with its reason.",
-  "commands": []
+  "commands": [
+    {
+      "path": "mission-type add",
+      "wp": "WP06",
+      "reason": "FR-004/FR-005 explicit supply of a Mission Type definition (contracts/cli-surface.md, Added)"
+    },
+    {
+      "path": "mission add",
+      "wp": "WP06",
+      "reason": "the same command under 'mission', which registers the mission-type group a second time (commands/__init__.py::_register_mission); no separate behaviour"
+    },
+    {
+      "path": "init",
+      "option": "--mission-type",
+      "wp": "WP06",
+      "reason": "FR-004 explicit supply at init, repeatable (contracts/cli-surface.md, Added)"
+    }
+  ]
 }

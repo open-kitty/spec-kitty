@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 from mission_runtime import MissionArtifactKind, placement_seam
+from rich.markup import escape
 from rich.panel import Panel
 from rich.text import Text
 
@@ -44,7 +45,7 @@ from specify_cli.cli.console import console
 from specify_cli.cli.experimental_notice import print_experimental_notice
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
-from runtime.next.mission_definition import MissionDefinition, MissionDefinitionError, frozen_definition, supplied_definition
+from runtime.next.mission_definition import MissionDefinition, MissionDefinitionError, frozen_definition, supplied_definition, supply_definitions
 
 if TYPE_CHECKING:
     from specify_cli.retrospective.schema import ProvenanceKind
@@ -53,8 +54,8 @@ app = typer.Typer(
     name="mission-type",
     help=(
         "Inspect mission types for this project.\n\n"
-        "Use 'list' to see activated types (charter-filtered) and "
-        "'show <id>' for a full resolved definition.\n\n"
+        "Use 'add <path>' to supply a definition, 'list' to see the supplied types and "
+        "'show <id>' for a full definition.\n\n"
         "Mission types are selected per mission run during /spec-kitty.specify."
     ),
     no_args_is_help=True,
@@ -1848,3 +1849,37 @@ def show_mission_type(
     print_experimental_notice([definition.id])
     console.print(Panel("\n".join(_definition_details_lines(definition)), title=f"Mission Type · {definition.id}", border_style="cyan"))
     raise typer.Exit(0)
+
+
+# ---------------------------------------------------------------------------
+# spec-kitty mission-type add <path>: explicit supply (FR-004, FR-005)
+# ---------------------------------------------------------------------------
+
+
+@app.command("add")
+def add_mission_type(
+    source: Path = typer.Argument(..., help="A mission-type directory, or a .tar.gz / .zip archive of mission-type directories."),
+    json_output: bool = typer.Option(False, "--json", help="Output as JSON."),
+) -> None:
+    """Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).
+
+    Validates every definition before anything is placed; an id already supplied
+    is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
+    fetched and there is no default definition.
+    """
+    project_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
+    with json_output_guard(json_output):
+        try:
+            placed = supply_definitions(project_root, [source.expanduser()])
+        except MissionDefinitionError as exc:
+            if json_output:
+                console.emit_json(json_error(exc.error_code, str(exc)))
+            else:
+                console.print(f"[red]Refused ({exc.error_code}):[/red] {escape(str(exc))}")
+            raise typer.Exit(1) from exc
+    rows = [{"id": item.id, "title": item.title, "path": f".kittify/mission-types/{item.id}", "digest": item.digest} for item in placed]
+    if json_output:
+        console.emit_json({"ok": True, "supplied": rows})
+        return
+    for row in rows:
+        console.print(f"Supplied Mission Type [cyan]{escape(row['id'])}[/cyan] – {escape(row['title'])} ({row['path']}/)")
