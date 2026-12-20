@@ -1536,18 +1536,6 @@
       "reason": "tests of the deleted governance package src/charter"
     },
     {
-      "file": "tests/charter/test_encoding_recovery.py",
-      "kind": "subject_deleted",
-      "subject": "charter",
-      "reason": "tests of the deleted governance package src/charter"
-    },
-    {
-      "file": "tests/charter/test_encoding_recovery_bom_delegation.py",
-      "kind": "subject_deleted",
-      "subject": "charter",
-      "reason": "tests of the deleted governance package src/charter"
-    },
-    {
       "file": "tests/charter/test_enforcement_lattice.py",
       "kind": "subject_deleted",
       "subject": "charter.activation, charter.activation._drg_helpers, charter.activation.consistency_check, charter.activation.invocation_context, charter.drg",
@@ -1743,12 +1731,6 @@
       "file": "tests/charter/test_mission_type_activations_seed_read_parity.py",
       "kind": "subject_deleted",
       "subject": "charter.activation.compiler",
-      "reason": "tests of the deleted governance package src/charter"
-    },
-    {
-      "file": "tests/charter/test_mission_type_key.py",
-      "kind": "subject_deleted",
-      "subject": "charter",
       "reason": "tests of the deleted governance package src/charter"
     },
     {
@@ -1965,12 +1947,6 @@
       "file": "tests/charter/test_provenance_dual_storage.py",
       "kind": "subject_deleted",
       "subject": "charter.activation._io",
-      "reason": "tests of the deleted governance package src/charter"
-    },
-    {
-      "file": "tests/charter/test_read_mission_type.py",
-      "kind": "subject_deleted",
-      "subject": "charter",
       "reason": "tests of the deleted governance package src/charter"
     },
     {
@@ -10306,6 +10282,14 @@
       "kind": "retired",
       "subject": "packs.yml built-in-pack-manifest guard firing with the corpus lane",
       "reason": "FR-002: the pack-manifest guard job and its test (test_pack_manifest_no_author_edit.py) went with the built-in pack tree.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/bulk_edit/test_occurrence_map_field_paths.py",
+      "test": "TestB2RealExemptionSet",
+      "kind": "retired",
+      "subject": "SC-011 demonstration over the shipped doctrine corpus (scripts/doctrine/inline_reference_inventory.py)",
+      "reason": "FR-002: the inventory measured the built-in doctrine corpus and imported charter.offering.drg.migration.extractor; both are gone from Core, so the script is retired with the class. The field-path exception schema, loader, admissibility and diff-compliance tests in the same file stay.",
       "work_package": "WP05"
     }
   ]

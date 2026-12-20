@@ -104,14 +104,16 @@ modules:
   - specify_cli.task_utils
   tier: standard
   shard_count: 1
-  # issue #6221: claim tests/specify_cli/mission_step_contracts (previously out_of_matrix, so it ran in
-  # no per-PR shard -- only the nightly interpreter sweep) into per-PR execution. Its tests exercise
-  # charter.offering.missions.step_contracts (this row's cov_target) and specify_cli.mission_step_contracts;
-  # the `missions` row is a clean, shard_count=1 home (no LPT split, so no committed-durations drift).
-  # Naming an explicit test_dirs list REPLACES the tests/missions fallback claim, so tests/missions is
-  # named explicitly alongside it or the coverage guard reds.
+  # issue #6221 claimed tests/specify_cli/mission_step_contracts here; that tree was deleted with the step-contract
+  # executor (core-consumes-only-01MA3P9W, WP01). Naming an explicit test_dirs list REPLACES the tests/missions
+  # fallback claim, so tests/missions is named explicitly or the coverage guard reds.
+  # core-consumes-only-01MA3P9W (WP05): tests/specify_cli/invocation (with its cli/ subdirectory, collected recursively) is promoted from
+  # out_of_matrix_test_dirs (nightly-only). This row roots src/specify_cli/invocation/**, and with the step-contract
+  # tests gone no test here imported it. 490 tests, about 11 s on 4 local workers. Untimed node ids take the module
+  # median until the nightly recapture records them.
   test_dirs:
   - tests/missions
+  - tests/specify_cli/invocation
 - module: post_merge
   roots:
   - src/specify_cli/post_merge/**
@@ -300,7 +302,6 @@ modules:
   - src/specify_cli/skills/**
   - src/specify_cli/assets/**
   - src/specify_cli/state/**
-  - src/specify_cli/task_utils/**
   - src/specify_cli/template/**
   - src/specify_cli/workspace/**
   cov_targets:
@@ -316,7 +317,6 @@ modules:
   - specify_cli.shims
   - specify_cli.skills
   - specify_cli.state
-  - specify_cli.task_utils
   - specify_cli.template
   - specify_cli.workspace
   tier: standard
@@ -351,6 +351,9 @@ modules:
   # apply. They use no subprocess, no git and no integration fixture. Claimed here the way
   # execution_context claims the sibling commands/agent. Untimed node ids take the module
   # median until the nightly recapture records them.
+  # core-consumes-only-01MA3P9W (WP05): src/specify_cli/task_utils/** left this row. Its only importers here
+  # were the deleted charter command tests (tests/cli/commands/test_charter_*); task_utils stays routed to the
+  # eight rows whose tests import it (missions, status, upgrade, agent, kernel, execution_context, core_misc, unit).
   test_dirs:
   - tests/cli
   - tests/init
@@ -961,8 +964,6 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/git
   - tests/specify_cli/identity
   - tests/specify_cli/integration
-  - tests/specify_cli/invocation
-  - tests/specify_cli/invocation/cli
   - tests/specify_cli/migration
   - tests/specify_cli/ownership
   - tests/specify_cli/regression

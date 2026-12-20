@@ -1,13 +1,17 @@
-# Packs workflow — dedicated packs/doctrine-asset verification producer.
+# Packs workflow — advisory corpus suite and Claude Code plugin validation.
 #
-# Mission ci-pipeline-reinstatement, WP14 (FR-011).
+# Mission ci-pipeline-reinstatement, WP14 (FR-011); reduced by mission
+# core-consumes-only-01MA3P9W (FR-001/FR-002).
 #
-# Independent from the code CI (ci-router.yml / ci-quality.yml): those
-# workflows exclude packs/** from every CODE shard (the
-# `corpus` group in ci-router.yml is explicitly a non-code, data shard — see
-# that file's "Non-code shards" comment) so a packs-only PR never pays for a
-# code shard and a src-only PR never pays for packs work. This file is the
-# other half of that split: it owns everything packs/doctrine-asset-shaped.
+# This workflow no longer owns pack content: core ships, pins and syncs no
+# packs, and pack authoring and verification live in spec-kitty-open-packs.
+# What remains here is the `-m corpus` suite (its advisory home, FR-009) and
+# the plugin build + validate lane; the workflow and `packs-gate` job names
+# are unchanged.
+#
+# Independent from the code CI (ci-router.yml / ci-quality.yml): the `corpus`
+# group in ci-router.yml is a non-code, data shard (see that file's "Non-code
+# shards" comment), so a corpus-only PR never pays for a code shard.
 #
 # Two lanes, gated by ONE dorny `changes` filter (Gate-1). Deliberately no
 # top-level `on.*.paths` (Gate-0): #3008 (docs/convergence/interim-ci-producer.md,
@@ -16,7 +20,7 @@
 # ci-router.yml and ci-quality.yml both resolve this the same way — run on
 # every PR/push, gate the actual WORK per-job off the single dorny authority.
 # A src-only PR still spins up this workflow's `changes` job, but every lane
-# job below reports `if: false` (skipped) — zero packs work runs (NFR-002).
+# job below reports `if: false` (skipped) — zero corpus or plugin work runs (NFR-002).
 #
 # - **Built-in lane**: the `-m corpus` suite and the Claude Code plugin
 #   build + `claude plugin validate --strict` (zero errors AND warnings). The

@@ -415,7 +415,6 @@ jobs:
               - 'src/specify_cli/skills/**'
               - 'src/specify_cli/assets/**'
               - 'src/specify_cli/state/**'
-              - 'src/specify_cli/task_utils/**'
               - 'src/specify_cli/template/**'
               - 'src/specify_cli/workspace/**'
             # issue #6125: dossier is a src-backed module (minted so tests/dossier runs per-PR);

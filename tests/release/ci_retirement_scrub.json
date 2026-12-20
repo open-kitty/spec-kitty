@@ -259,7 +259,6 @@
         "src/specify_cli/skills/**",
         "src/specify_cli/assets/**",
         "src/specify_cli/state/**",
-        "src/specify_cli/task_utils/**",
         "src/specify_cli/template/**",
         "src/specify_cli/workspace/**"
       ],
@@ -276,7 +275,6 @@
         "specify_cli.shims",
         "specify_cli.skills",
         "specify_cli.state",
-        "specify_cli.task_utils",
         "specify_cli.template",
         "specify_cli.workspace"
       ],

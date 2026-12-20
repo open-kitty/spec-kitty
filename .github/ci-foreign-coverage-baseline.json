@@ -39,10 +39,8 @@
     "specify_cli.bytecode_heal",
     "specify_cli.cli.commands.migrate",
     "specify_cli.compat._adapters",
-    "specify_cli.completion",
     "specify_cli.configured_command",
     "specify_cli.diagnostics",
-    "specify_cli.doctor",
     "specify_cli.intake_sources",
     "specify_cli.plan_validation",
     "specify_cli.verify_enhanced"
