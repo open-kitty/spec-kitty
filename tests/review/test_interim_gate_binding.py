@@ -183,7 +183,8 @@ def test_a_gate_that_cannot_run_lets_the_move_proceed(tmp_path: Path, monkeypatc
     assert "not installed" in str(metadata["reason"])
 
 
-def test_a_mission_with_no_recorded_definition_is_refused_not_ungated(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("json_output", [True, False], ids=["json", "human"])
+def test_a_mission_with_no_recorded_definition_is_refused_not_ungated(tmp_path: Path, capsys: pytest.CaptureFixture[str], json_output: bool) -> None:
     """Round 5: deriving the capability of an unrecorded Mission refuses; the move is not recorded, even with --force."""
     repo, feature_dir, _failing = _mission_with_failing_work(tmp_path, _unrecorded)
 
@@ -194,8 +195,9 @@ def test_a_mission_with_no_recorded_definition_is_refused_not_ungated(tmp_path: 
 
     ports, router = _fake_ports(feature_dir)
     with pytest.raises(typer.Exit) as exited:
-        _run_move(repo, ports=ports, force=True, workspace_resolution=_fixture_workspace(repo))
+        _run_move(repo, ports=ports, force=True, json_output=json_output, workspace_resolution=_fixture_workspace(repo))
 
     assert exited.value.exit_code == 1
     assert router.status_calls == []
-    assert "MISSION_DEFINITION_NOT_FOUND" in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "MISSION_DEFINITION_NOT_FOUND" in captured.out + captured.err
