@@ -160,10 +160,6 @@ _LOCKED = "append_event_log_lines"
 #: Debt: ``LEDGER_DEBT["door_callers"]``.
 EXPECTED_DOOR_CALLERS: Mapping[tuple[str, str, str], int] = MappingProxyType(
     {
-        ("charter.activation._io", "_write_provenance", _LOCKED): 1,  # encoding provenance
-        ("glossary.events", "append_event", "append_event"): 2,  # contract writer: the append, and its retry after a torn-tail repair
-        ("glossary.events", "append_event", "event_log_lock"): 1,  # the contract writer runs under the interim lock
-        ("glossary.events", "held_event_log", "event_log_lock"): 1,  # one interim lock across a loop of glossary emits (#6706)
         ("runtime.next._internal_runtime.engine", "_append_event", _LOCKED): 1,  # run journal
         ("specify_cli.decisions.lock", "_anchor_lock", "event_log_lock"): 1,  # decisions anchor lock rides the interim lock (#6765)
         ("specify_cli.events.decision_log", "DecisionGitLog._append_to_file", _LOCKED): 1,  # decisions.events.jsonl
@@ -184,10 +180,6 @@ EXPECTED_DOOR_CALLERS: Mapping[tuple[str, str, str], int] = MappingProxyType(
 #: with its reason. Debt: ``LEDGER_DEBT["raw_log_writers"]``.
 EXPECTED_RAW_LOG_WRITERS: Mapping[tuple[str, str, str], str] = MappingProxyType(
     {
-        ("glossary.events", "_repair_torn_tail", "glossary"): (
-            "torn-tail repair: appends the torn fragment to the `.torn` sidecar and truncates the ledger to its last "
-            "full line under its own repair lock; the append itself is the contract writer under the interim lock"
-        ),
         ("specify_cli.invocation.writer", "InvocationWriter.write_started", "other .jsonl"): (
             "exclusive create (O_EXCL, mode 0600) of a new per-Op trail `kitty-ops/<op>.jsonl`; refuses an existing file, so it "
             "never appends to one. It writes under the `kitty-ops` family lock (`event_log_lock`, the trail appends' "

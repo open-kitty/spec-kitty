@@ -10315,6 +10315,22 @@
       "reason": "FR-001/FR-002: Core ships no pack tree and has no build hook; replaced by test_packaging_config_ships_no_packs_and_registers_no_build_hook (with a planted-entry self-test), test_wheel_and_sdist_ship_no_packs_and_no_governance_package and test_sdist_member_list_has_the_source_packages.",
       "kind": "retired",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_transition_guard_shrink_only.py",
+      "test": "test_untracked_zero_pin_is_read_on_disk",
+      "subject": "the synced packs/built-in glossary pack read on disk (#6553)",
+      "reason": "FR-002: Core no longer syncs or ships packs/built-in; the on-disk zero-pin and its control go with the synced tree. The tracked-path git-grep zero-pin stays.",
+      "kind": "retired",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_same_tier_uniqueness.py",
+      "test": "test_modelled_selection_matches_real_collect_for_anchor_jobs[packs.yml::built-in-pack-manifest]",
+      "subject": "packs.yml built-in-pack-manifest job",
+      "reason": "FR-002: the pack-manifest job was removed from packs.yml in T021; its anchor, overlap allowance and duplicate-suite ledger row go with it. The glossary-row allowance goes with the glossary row (round 7).",
+      "kind": "retired",
+      "work_package": "WP05"
     }
   ]
 }
