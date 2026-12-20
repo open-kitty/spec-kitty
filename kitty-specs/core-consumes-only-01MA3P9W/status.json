@@ -230,7 +230,8 @@
         "WP06: read_supply (dir/tar.gz/zip) with unsafe-member refusal and atomic staged placement; mission-type add; init --mission-type; journey test. Attributed reds: T022(c) WP08; 2 startup tests WP09; 6 out-of-matrix init rendering tests (attribution to be confirmed in review).",
         "Changes requested: B1 four mission-create golden cells red from the NOT_FOUND message change; non-blocking N1-N6",
         "Review cycle 1 fixed: goldens regenerated (tests/core 1063 pass); refusals name the supply; traversal test can fail; symlinked .kittify/mission-types refused; rename race recorded as residual; retired user-global assets test retired; CLI reference updated for WP06 commands.",
-        "Changes requested: B2 completion manifest stale for WP06 commands"
+        "Changes requested: B2 completion manifest stale for WP06 commands",
+        "Review cycle 2 B2 fixed: completion manifest regenerated (only WP06's add commands and group help); freshness gate passes. Fix made by the coordinator under the python-pedro profile."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
