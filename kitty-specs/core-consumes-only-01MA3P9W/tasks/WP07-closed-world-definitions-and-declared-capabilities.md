@@ -127,7 +127,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 
 ## Planning refresh (2026-12-19, handover)
 
-- **Override tier (open question (b)):** the template resolver reads `.kittify/overrides/missions/<type>/templates/` ahead of the recorded definition. Recommended (not ruled): retire the tier here, so the runtime reads only the recorded definition (ADR-0007 D-1a). Plan for it; do not implement it until the Operator rules.
+- **Override tier, retired (ruling (b), 20 December 2026):** retire the template override tier: the resolver reads only the recorded definition, with no reading of `.kittify/overrides/missions/<type>/templates/` and no precedence machinery. Never delete or rewrite files under `.kittify/overrides/`. Keep rendering that does not depend on the override layer (a recorded definition's templates, agent command rendering); if a rendering path is ambiguous, stop and list it for the coordinator. Record removed behaviour in `removed_commands_post_t001.json` (`removed_behaviours`) and retired tests in `removed_tests.json`, citing ruling (b). Add no replacement override mechanism (G).
 
 ## Definition of Done
 
