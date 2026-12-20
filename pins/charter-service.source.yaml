@@ -1,0 +1,13 @@
+# Pin lockfile: which released build of this service core runs.
+# Bump only with `spec-kitty service vendor --service <name> --tag <tag>`; never edit by hand.
+service: charter-service
+repository: https://github.com/open-kitty/spec-kitty-charter
+tag: service-v0.1.0-rc.6
+commit: 956ec7184b01d8a7f8870b68bd0c58df82a4d906
+protocol_versions:
+- 1
+requires_core: '>=4.0.0rc10,<5'
+assets:
+  jvm:
+    name: spec-kitty-charter-service-0.1.0-rc.6.jar
+    sha256: 05cb0003120bcc15d450b9e838b9f0f3378fcfba558ef6bbffd06cce8f474b59

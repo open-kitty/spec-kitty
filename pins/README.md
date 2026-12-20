@@ -36,8 +36,13 @@ and `SHA256SUMS` all live in that repository.
   `service-v0.1.0-rc.1`, with its contract bundles, contract tools and conformance
   fixtures. It is pinned for CI conformance only: the CLI never launches it, and
   `spec-kitty service fetch --all` does not fetch it (ADR 2026-10-29-1 D-6).
-- The write service and the charter service are not pinned yet: each waits for a
-  release that carries it.
+- `charter-service.source.yaml`: the Charter service from spec-kitty-charter
+  `service-v0.1.0-rc.6`, a jar only (Java 25). It records and verifies the Charter release
+  core's Charter journey is qualified with (Operator ruling, 2026-12-20). The CLI never
+  launches, fetches or requires it (`charter-service` is not launchable, so
+  `spec-kitty service fetch --all` skips it); a governed project runs its own Charter service
+  (`docs/guides/how-to/governance/connect-to-a-charter-service.md`).
+- The write service is not pinned yet: it waits for a release that carries it.
 
 `make sync-services` fetches, verifies and unpacks the pinned assets for this host;
 `make dev-setup` fetches the extras only. A placeholder pin (tag `service-v0.0.0` or an
