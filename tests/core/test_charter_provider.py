@@ -75,7 +75,7 @@ class _ApiException(Exception):
 class _Service:
     """What the fake service answers; each field is one read."""
 
-    contract: str = "0.2.0-rc.5"
+    contract: str = "0.2.0-rc.6"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
     #: The revision each successive list read answers at; the last one repeats.
@@ -136,7 +136,7 @@ class _EffectiveMissionTypesApi:
         )  # fmt: skip
 
 
-def _client_module(service: _Service, version: str = "0.2.0rc5") -> types.ModuleType:
+def _client_module(service: _Service, version: str = "0.2.0rc6") -> types.ModuleType:
     module = types.ModuleType("openkitty_charter_client")
     module.__version__ = version  # type: ignore[attr-defined]
     module.exceptions = types.SimpleNamespace(ApiException=_ApiException)  # type: ignore[attr-defined]
@@ -203,7 +203,7 @@ def established(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gp.Establish
     return gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1", on_unavailable="report"))
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc5") -> None:
+def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc6") -> None:
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", _client_module(service, version))
 
 
