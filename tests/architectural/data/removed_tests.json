@@ -12611,6 +12611,38 @@
       "reason": "FR-001 (retired functionality): the listed subcommands were removed (removed_commands.json); the CLI tree is pinned by tests/architectural/test_governance_package_absent.py.",
       "test": "test_help_output",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "kind": "retired",
+      "subject": "get_mission_for_feature loads the research mission.yaml named in meta.json",
+      "reason": "FR-003 (retired functionality): a Mission's configuration is its recorded definition; get_mission_for_feature no longer looks up a mission.yaml (it refuses, verified by test_a_local_mission_yaml_is_not_looked_up).",
+      "test": "TestGetMissionForFeature::test_returns_research_mission",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "kind": "retired",
+      "subject": "get_mission_for_feature's '.kittify not found' lookup message",
+      "reason": "FR-003 (retired functionality): there is no .kittify lookup to fail; the function refuses for every Mission (test_a_local_mission_yaml_is_not_looked_up, test_typed_unknown_mission_raises).",
+      "test": "TestGetMissionForFeature::test_raises_when_no_kittify_dir",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "kind": "retired",
+      "subject": "typeless Mission defaults to the software-dev mission.yaml",
+      "reason": "FR-003/FR-004 (retired functionality): no Mission Type is defined by default; a typeless Mission has no local configuration and is refused.",
+      "test": "TestGetMissionForFeatureLegacy::test_legacy_feature_defaults_to_software_dev",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "kind": "retired",
+      "subject": "typeless Mission default emits no fallback warning",
+      "reason": "FR-003/FR-004 (retired functionality): the typeless default it guarded was removed with the built-in Mission Types; there is no fallback to warn about.",
+      "test": "TestGetMissionForFeatureLegacy::test_legacy_feature_no_type_fallback_warning",
+      "work_package": "WP05"
     }
   ]
 }
