@@ -229,6 +229,89 @@ def test_real_ledger_is_clean_and_covers_both_trees():
     assert loaded.rows, "the ledger records at least the first absorption tranche"
 
 
+# A subject-retired row: nothing carries the test, because its subject was deliberately retired.
+
+PLANTED_CENSUS = "tests/data/removed_tests.json"
+
+
+def _plant_census(root: Path, records: list[dict]) -> None:
+    _write(root, PLANTED_CENSUS, json.dumps({"removed_tests": records}))
+
+
+def _retired_row(**overrides: object) -> dict:
+    row = {
+        "retired": "tests/e2e/test_gone.py",
+        "kind": "subject_retired",
+        "replaced_by": [],
+        "retired_by": "FR-001",
+        "removed_record": f"{PLANTED_CENSUS}::tests/e2e/test_gone.py",
+        "note": "planted",
+    }
+    row.update(overrides)
+    return {key: value for key, value in row.items() if value is not None}
+
+
+GONE_RECORD = {"file": "tests/e2e/test_gone.py", "kind": "retired", "subject": "s", "reason": "r"}
+
+
+def _retired_ledger(tmp_path: Path, row: dict, records: list[dict] | None = None) -> list[str]:
+    baseline = _planted_tree(tmp_path)
+    _plant_census(tmp_path, [GONE_RECORD] if records is None else records)
+    return _check(tmp_path, _ledger_doc([row, CLEAN_ROWS[1]], baseline))
+
+
+def test_a_subject_retired_row_with_its_reference_and_record_passes(tmp_path):
+    assert _retired_ledger(tmp_path, _retired_row()) == []
+    assert _retired_ledger(tmp_path, _retired_row(retired_by="Operator ruling round 7")) == []
+
+
+@pytest.mark.parametrize("retired_by", [None, "", "the cut", "see FR-001"], ids=["absent", "empty", "no-reference", "not-leading"])
+def test_a_subject_retired_row_without_an_fr_or_ruling_fails(tmp_path, retired_by):
+    assert _retired_ledger(tmp_path, _retired_row(retired_by=retired_by)) == ["SUBJECT_RETIRED_UNREFERENCED"]
+
+
+@pytest.mark.parametrize(
+    "pointer,records",
+    [
+        (f"{PLANTED_CENSUS}::tests/e2e/test_other.py", None),
+        ("tests/data/no_such_census.json::tests/e2e/test_gone.py", None),
+        (f"{PLANTED_CENSUS}::tests/e2e/test_gone.py", []),
+        (None, None),
+    ],
+    ids=["no-such-record", "no-such-census", "empty-census", "no-pointer"],
+)
+def test_a_subject_retired_row_with_a_dangling_record_pointer_fails(tmp_path, pointer, records):
+    row = _retired_row(removed_record=pointer)
+    assert _retired_ledger(tmp_path, row, records) == ["REMOVED_RECORD_DANGLING"]
+
+
+def test_a_record_that_does_not_remove_the_retired_test_disagrees(tmp_path):
+    parked = {**GONE_RECORD, "kind": "parked"}
+    assert _retired_ledger(tmp_path, _retired_row(), [parked]) == ["REMOVED_RECORD_DISAGREES"]
+    other_test = {**GONE_RECORD, "test": "test_other"}
+    row = _retired_row(retired="tests/integration/test_kept.py::TestKept::test_moved", removed_record=f"{PLANTED_CENSUS}::tests/integration/test_kept.py")
+    baseline = _planted_tree(tmp_path)
+    _plant_census(tmp_path, [{**other_test, "file": "tests/integration/test_kept.py"}])
+    assert _check(tmp_path, _ledger_doc([CLEAN_ROWS[0], row], baseline)) == ["REMOVED_RECORD_DISAGREES"]
+
+
+def test_a_last_carrier_still_on_disk_is_a_replacement_not_a_retirement(tmp_path):
+    row = _retired_row(last_carried_by="tests/unit/test_survivor.py", removed_record=f"{PLANTED_CENSUS}::tests/unit/test_survivor.py")
+    survivor_record = {**GONE_RECORD, "file": "tests/unit/test_survivor.py"}
+    assert _retired_ledger(tmp_path, row, [survivor_record]) == ["REMOVED_RECORD_DISAGREES"]
+
+
+def test_a_subject_retired_row_names_no_replacement(tmp_path):
+    assert _retired_ledger(tmp_path, _retired_row(replaced_by=["tests/unit/test_survivor.py"])) == ["LEDGER_SCHEMA", "UNLEDGERED_REMOVAL"]
+
+
+def test_an_unledgered_removal_still_fails_beside_subject_retired_rows(tmp_path):
+    """The new row kind retires only the file it names; every other removal still needs a row."""
+    baseline = [*_planted_tree(tmp_path), "tests/e2e/test_also_gone.py"]
+    _plant_census(tmp_path, [GONE_RECORD])
+    assert _check(tmp_path, _ledger_doc([_retired_row(), CLEAN_ROWS[1]], baseline)) == ["UNLEDGERED_REMOVAL"]
+
+
 def test_ledger_cli_exit_codes(tmp_path, capsys):
     assert ledger.main(["--root", str(REPO_ROOT)]) == 0
     _planted_tree(tmp_path)
