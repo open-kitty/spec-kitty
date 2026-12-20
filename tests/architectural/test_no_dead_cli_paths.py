@@ -2,8 +2,9 @@
 
 Split out of ``test_no_dead_doctrine_paths.py`` (mission
 ``doctrine-consumer-surface-missions-extraction-01KZ6G6H`` WP01, FR-001) --
-Gate A and Gate B both scan ``_SRC_ROOT`` (all of ``src/``, plus the relocated
-``packs/built-in/`` shipped tree), not just ``src/doctrine/``. They share a
+Gate A and Gate B both scan ``_SRC_ROOT`` (all of ``src/``; the
+``packs/built-in/`` tree left Core with core-consumes-only-01MA3P9W), not just
+``src/doctrine/``. They share a
 CLI-wide scope with each other but not with Gate C (``src/doctrine/``-only,
 still in ``test_no_dead_doctrine_paths.py``) or Gate D (``docs/``-only, in
 ``test_dead_builtin_doc_paths.py``).
@@ -44,7 +45,6 @@ from pathlib import Path
 import pytest
 
 from tests.architectural._dead_path_scan import (
-    _PACKS_ROOT,
     _REPO_ROOT,
     _SRC_ROOT,
     Site,
@@ -267,42 +267,22 @@ def scan_shipped_pack_paths(root: Path) -> ShippedLayerScan:
 
 
 # ---------------------------------------------------------------------------
-# Two-tree shipped scans (mission relocate-builtin-doctrine-packs-01KYT87F)
+# Shipped scans
 # ---------------------------------------------------------------------------
-# The shipped assertions walk BOTH ``src/`` (consuming code) and
-# ``packs/built-in/`` (relocated authored pack content), because the dead-path
-# defect class now spans the two. The mutation-proof tests keep calling the
-# single-root scanners against a ``tmp_path`` fixture and are untouched by this.
-#
-# NOTE (#3036): this is a scope widening, not a re-framing. #3036 tracks the
-# fuller rework of this suite (canonical pack-root discovery in place of a
-# hard-coded root pair); that reframing is deliberately NOT attempted here.
+# Core ships ``src/`` only: the ``packs/built-in/`` tree these scans also walked
+# (mission relocate-builtin-doctrine-packs-01KYT87F) is no longer fetched, pinned
+# or shipped (core-consumes-only-01MA3P9W, FR-002), so the scans read ``src/``
+# alone. The mutation-proof tests call the single-root scanners on ``tmp_path``.
 
 
 def scan_graph_monolith_shipped() -> GraphMonolithScan:
-    """Gate A over the shipped trees: ``src/`` merged with ``packs/built-in/``."""
-    src, pack = (
-        scan_graph_monolith_paths(_SRC_ROOT),
-        scan_graph_monolith_paths(_PACKS_ROOT),
-    )
-    return GraphMonolithScan(
-        violations=tuple(sorted(src.violations + pack.violations)),
-        project_tier=tuple(sorted(src.project_tier + pack.project_tier)),
-        forbidding_mentions=tuple(sorted(src.forbidding_mentions + pack.forbidding_mentions)),
-    )
+    """Gate A over the shipped tree, ``src/``."""
+    return scan_graph_monolith_paths(_SRC_ROOT)
 
 
 def scan_shipped_pack_shipped() -> ShippedLayerScan:
-    """Gate B over the shipped trees: ``src/`` merged with ``packs/built-in/``."""
-    src, pack = (
-        scan_shipped_pack_paths(_SRC_ROOT),
-        scan_shipped_pack_paths(_PACKS_ROOT),
-    )
-    return ShippedLayerScan(
-        violations=tuple(sorted(src.violations + pack.violations)),
-        prose=tuple(sorted(src.prose + pack.prose)),
-        frozen_mirrors=tuple(sorted(src.frozen_mirrors + pack.frozen_mirrors)),
-    )
+    """Gate B over the shipped tree, ``src/``."""
+    return scan_shipped_pack_paths(_SRC_ROOT)
 
 
 # ---------------------------------------------------------------------------
@@ -311,77 +291,16 @@ def scan_shipped_pack_shipped() -> ShippedLayerScan:
 
 
 def test_no_source_site_names_the_dead_drg_monolith() -> None:
-    """FR-008 / SC-007: nothing under the shipped trees (``src/`` +
-    ``packs/built-in/``) points at the sharded-away ``src/doctrine/graph.yaml``
-    or at the relocated-away ``src/doctrine/<kind>.graph.yaml`` fragments."""
+    """FR-008 / SC-007: nothing under the shipped tree (``src/``) points at the
+    sharded-away ``src/doctrine/graph.yaml`` or at the relocated-away
+    ``src/doctrine/<kind>.graph.yaml`` fragments."""
     scan = scan_graph_monolith_shipped()
     assert not scan.violations, (
         "These sites name a doctrine-directory graph file that no longer exists (#2680 sharded the "
         "monolith; the fragments then moved to the pack root). "
-        "Point them at the per-kind fragment (packs/built-in/<kind>.graph.yaml):\n" + _render(scan.violations)
+        "Core no longer ships a DRG (core-consumes-only-01MA3P9W); the fragments are authored in "
+        "spec-kitty-open-packs. Remove the reference or name the Open Packs artefact:\n" + _render(scan.violations)
     )
-
-
-def test_the_migration_hint_names_a_fragment_that_exists() -> None:
-    """FR-008: the hint an operator is handed must be followable -- the file
-    it names must be on disk for every artifact kind that can raise it."""
-    from charter.offering.shared.errors import build_migration_hint
-
-    kinds = (
-        "directive",
-        "tactic",
-        "procedure",
-        "paradigm",
-        "styleguide",
-        "toolguide",
-        "agent_profile",
-    )
-    unfollowable: list[str] = []
-    for kind in kinds:
-        hint = build_migration_hint(forbidden_field="tactic_refs", source_kind=kind, source_id="example")
-        named = [token for token in hint.split() if token.endswith(".graph.yaml")]
-        if len(named) != 1 or not (_REPO_ROOT / named[0]).is_file():
-            unfollowable.append(f"{kind}: {hint}")
-            continue
-        # Existence alone is too weak: every per-kind fragment exists, so a hint
-        # hard-coded to any one of them passes an is_file() check for all seven.
-        # Review proved it by replacing the interpolation with a constant
-        # "tactic.graph.yaml" -- 61 tests stayed green while an operator holding
-        # a directive-sourced edge was sent to the tactic shard. Edges shard by
-        # SOURCE kind (extractor._partition_by_kind), verified against all 774
-        # shipped edges, so the named fragment must be the source kind's own.
-        # Relocated (mission relocate-builtin-doctrine-packs-01KYT87F): the shipped
-        # per-kind fragments moved from ``src/doctrine/`` to the ``packs/built-in/``
-        # pack root, so the followable hint names the fragment there.
-        expected = f"packs/built-in/{kind}.graph.yaml"
-        if named[0] != expected:
-            unfollowable.append(f"{kind}: names {named[0]}, but its edges shard into {expected}")
-    assert not unfollowable, "Migration hints that do not name the fragment the operator must open:\n" + "\n".join(unfollowable)
-
-
-def test_project_tier_graph_path_would_false_red_without_its_discriminator() -> None:
-    """NFR-003 proof for discriminator A1, with its effect set pinned."""
-    scan = scan_graph_monolith_shipped()
-    assert scan.project_tier, (
-        "A1 excludes nothing, so it cannot be proven. Either the live project-tier path is gone (delete A1) or the pattern stopped matching it."
-    )
-    naive_paths = {site.path for site in scan.naive}
-    kept_paths = {site.path for site in scan.violations} | {site.path for site in scan.forbidding_mentions}
-    excluded = sorted(naive_paths - kept_paths)
-    assert excluded == [
-        # Prose naming the live project overlay ``.kittify/charter-packs/graph.yaml``;
-        # this is the live project-tier path, not a retired built-in monolith.
-        # Shrank by two under the charter-pack cutover (#3732): the write site in
-        # project_registration.py and the state surface in state/contract.py now
-        # build the path from kernel.charter_pack_paths constants
-        # (PROJECT_GRAPH_FILENAME / PROJECT_PACK_ROOT_POSIX) instead of a literal,
-        # so the literal no longer appears in either file.
-        "src/charter/activation/synthesizer/manifest.py",
-        "src/charter/activation/synthesizer/project_drg.py",
-        "src/charter/offering/drg/merge.py",
-        "src/glossary/drg_builder.py",
-        "src/specify_cli/charter_runtime/freshness/computer.py",
-    ], f"A1's effect set moved -- widening it needs a reason, not a regex tweak: {excluded}"
 
 
 def test_forbidding_mention_would_false_red_without_its_discriminator(tmp_path: Path) -> None:
@@ -489,48 +408,6 @@ def test_no_source_site_references_the_shipped_pack_layer() -> None:
     scan = scan_shipped_pack_shipped()
     assert not scan.violations, "These sites reference a `shipped/` pack layer that is not on disk. The shipped pack layer is `<kind>/built-in/`:\n" + _render(
         scan.violations
-    )
-
-
-def test_shipped_prose_would_false_red_without_the_path_shape_discriminator() -> None:
-    """NFR-003 proof for discriminator B1, with its effect set pinned."""
-    scan = scan_shipped_pack_shipped()
-    # A list, not a set: duplicates survive, so a second prose match appearing in
-    # any of these three files goes red instead of collapsing into the same path.
-    # Unlike gate A, ``Site.text`` here is a 24-char prose window built for the
-    # failure message, so it is not part of the pinned identity.
-    #
-    # 2026-07-29 (PR #3070 landing pass, WP05 doctrine-delivery-reachability):
-    # widened by one entry for `src/specify_cli/cli/commands/charter/pack_asset.py`
-    # — its module docstring reads "...resolve shipped/overlay doctrine assets",
-    # genuine English prose (no `<segment>/` immediately precedes `shipped/`),
-    # not a `<kind>/shipped/` pack-layer path reference.
-    excluded = sorted(site.path for site in scan.prose)
-    assert excluded == [
-        "src/charter/offering/model_task_routing/catalog/model-to-task_type.yaml",
-        "src/runtime/next/_internal_runtime/planner.py",
-        "src/specify_cli/cli/commands/charter/pack_asset.py",
-    ], f"B1's effect set moved -- widening it needs a reason: {_render(scan.prose)}"
-
-
-def test_frozen_seed_mirror_would_false_red_without_its_discriminator() -> None:
-    """NFR-003 proof for discriminator B2, with its effect set pinned.
-
-    A list of ``(path, token)`` pairs, duplicates intact: the pack quotes the
-    same dead path twice (once in the term's ``definition`` prose, once in its
-    ``see_also`` entry) and both must stay excluded. Collapsing to a set would
-    let one of the two silently become a violation.
-    """
-    scan = scan_shipped_pack_shipped()
-    excluded = sorted((site.path, site.text) for site in scan.frozen_mirrors)
-    # Relocated (mission relocate-builtin-doctrine-packs-01KYT87F): the built-in
-    # glossary pack moved to the flattened ``packs/built-in/glossary_packs/`` home.
-    pack = "packs/built-in/glossary_packs/spec-kitty-core.glossary-pack.yaml"
-    dead_path = "src/doctrine/tactics/shipped/secure-regex-catastrophic-backtracking.tactic.yaml"
-    assert excluded == [(pack, dead_path), (pack, dead_path)], (
-        "B2's effect set moved. It may only exclude a pack site whose dead path "
-        "is verbatim in the hash-pinned seed it mirrors -- widening it needs a "
-        f"reason, not a regex tweak: {_render(scan.frozen_mirrors)}"
     )
 
 

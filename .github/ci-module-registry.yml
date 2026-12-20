@@ -1280,9 +1280,8 @@ special_tiers:
     # tests/architectural/test_battery_scan_scope_routing.py) and which gates a scope-only diff selects. A diff
     # that matches only scan scopes runs, in each heavy leg, only the gates whose scope it touches;
     # a code diff still runs every gate. Globs use gate_selection's fnmatch semantics. Core holds no pack
-    # tree and no pin (core-consumes-only-01MA3P9W FR-002); the three dead-path gates still read the
-    # absent packs/built-in root through tests/architectural/_dead_path_scan.py until their T020 rewrite,
-    # so their rows keep it (a vestigial router glob, ledgered in test_workflow_coherence.py). A roster (always-on) gate
+    # tree and no pin (core-consumes-only-01MA3P9W FR-002), and no gate reads packs/built-in any more
+    # (the dead-path gates scan src/ only since WP05 T020). A roster (always-on) gate
     # needs no trigger; its scope is declared for the record. Inventory and cost:
     # kitty-ops/research/01M6B968RTCCE2EZ0GD8ZM7DMT/research.md. A new gate that reads outside its
     # code scope adds its row here, or the property test cannot see it. Completeness is checked
@@ -1309,7 +1308,7 @@ special_tiers:
       - {gate: tests/architectural/test_consumer_census_routing.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_coord_read_residuals_closeout.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_coverage_breadth.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_dead_builtin_doc_paths.py, globs: ['docs/**', 'packs/built-in/**']}
+      - {gate: tests/architectural/test_dead_builtin_doc_paths.py, globs: ['docs/**']}
       - {gate: tests/architectural/test_dead_port_snapshot_recovery.py, globs: ['kitty-specs/**', 'kitty-ops/**', '.kittify/missions/**', 'docs/archive/program-evidence/**']}
       - {gate: tests/architectural/test_docs_cli_reference_parity.py, globs: ['docs/api/**']}
       - {gate: tests/architectural/test_dossier_sha_provenance.py, globs: ['kitty-specs/**']}
@@ -1334,9 +1333,8 @@ special_tiers:
       - {gate: tests/architectural/test_no_absolute_event_timestamp_mixture.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_absolute_pack_paths.py, globs: ['.kittify/charter/charter.yaml', '.kittify/agent_profiles_manifest.json']}
       - {gate: tests/architectural/test_no_assert_swallowed_by_own_handler.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_no_dead_cli_paths.py, globs: ['packs/built-in/**', '.kittify/glossaries/**']}
+      - {gate: tests/architectural/test_no_dead_cli_paths.py, globs: ['.kittify/glossaries/**']}
       - {gate: tests/architectural/test_no_dead_src_path_literals.py, globs: ['docs/**']}
-      - {gate: tests/architectural/test_no_dead_doctrine_paths.py, globs: ['packs/built-in/**']}
       - {gate: tests/architectural/test_no_deprecated_doctrine_command_in_guidance.py, globs: ['docs/**', 'scripts/**', 'README.md', 'CLAUDE.md', 'AGENTS.md', 'tests/_support/**']}
       - {gate: tests/architectural/test_no_invalid_windows_filenames.py, globs: ['**']}
       - {gate: tests/architectural/test_no_op_stable_writes.py, globs: ['tests/charter/fixtures/**']}

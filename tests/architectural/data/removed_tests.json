@@ -10331,6 +10331,22 @@
       "reason": "FR-002: the pack-manifest job was removed from packs.yml in T021; its anchor, overlap allowance and duplicate-suite ledger row go with it. The glossary-row allowance goes with the glossary row (round 7).",
       "kind": "retired",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_cli_paths.py",
+      "test": "test_the_migration_hint_names_a_fragment_that_exists, test_project_tier_graph_path_would_false_red_without_its_discriminator, test_shipped_prose_would_false_red_without_the_path_shape_discriminator, test_frozen_seed_mirror_would_false_red_without_its_discriminator",
+      "subject": "charter.offering.shared.errors.build_migration_hint and the discriminators' live effect sets in src/charter, src/glossary, charter_runtime and packs/built-in",
+      "reason": "FR-001/FR-002: the hint builder and every live site the pins named are deleted, and Gates A/B now scan src/ only; the planted-violation and discriminator fixture tests stay.",
+      "kind": "retired",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_ci_config_battery_routing.py",
+      "test": "test_out_of_scope_paths_stay_outside_ci_config[packs-prose]",
+      "subject": "routing of a packs/built-in diff through arch_scan_scope",
+      "reason": "FR-002: no gate reads packs/built-in any more, so the vestigial router glob (ledgered for T020) is removed and Core has no pack path to route.",
+      "kind": "retired",
+      "work_package": "WP05"
     }
   ]
 }

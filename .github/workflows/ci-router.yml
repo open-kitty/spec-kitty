@@ -804,7 +804,6 @@ jobs:
               - 'docs/**'
               - 'kitty-ops/**'
               - 'kitty-specs/**'
-              - 'packs/built-in/**'
               - 'ruff.toml'
               - 'scripts/**'
               - 'tests/**'
