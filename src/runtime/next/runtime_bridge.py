@@ -112,6 +112,7 @@ from runtime.next import runtime_bridge_retrospective as _retrospective_seam
 # owning seam (``_cores`` / ``_retrospective_seam`` / ``_composition``) at each
 # call site below, and a test patches it there.
 
+from specify_cli.core.governance_provider import one_consultation_per_operation
 from specify_cli.lanes.persistence import CorruptLanesError, MissingLanesError, is_execution_wedged
 from specify_cli.mission import get_mission_type
 from specify_cli.status import CanonicalStatusNotFoundError, Lane
@@ -1521,6 +1522,56 @@ def _dn_preresolve_wp_workspace(ctx: DecideNextContext) -> tuple[Any, _mapping._
     return plan, resolution
 
 
+def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
+    """Ask an established governance provider about the step ``plan`` will issue, before it is persisted.
+
+    The one step-scoped consultation of this ``next`` (NFR-002): the question
+    carries the Mission's type and the step's action, and its answer is the one
+    the step's prompt later renders (``one_consultation_per_operation``). A
+    refusal, or unavailability the project does not state ``report`` for (an
+    absent statement is ``refuse``), becomes a ``blocked`` Decision carrying the
+    provider's code, and the run is not advanced. A project with no provider
+    established is asked nothing. With no plan (the engine could not preview the
+    advance) there is no step to ask about here; the prompt's own consultation
+    then refuses the step it would issue.
+    """
+    step_id = getattr(getattr(plan, "decision", None), "step_id", None)
+    if not step_id:
+        return None
+    from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, preflight, provider_state  # noqa: PLC0415
+
+    governance_root = ctx.owned.owned_root if ctx.owned is not None else ctx.repo_root
+    if isinstance(provider_state(governance_root), NotEstablished):
+        return None
+    action, _wp_id, _workspace = _state_to_action(step_id, ctx.mission_slug, ctx.feature_dir, ctx.repo_root, owned=ctx.owned)
+    try:
+        preflight(
+            governance_root,
+            mission_type=ctx.mission_type,
+            action=action or step_id,
+            operation=f"spec-kitty next for {ctx.mission_slug} (step {step_id})",
+            outcome="The run was not advanced; this invocation of next is recorded, as every one is.",
+        )
+    except GovernanceRefusal as exc:
+        return _mapping._materialize_decision(
+            _cores.DecisionEnvelope(
+                kind=DecisionKind.blocked,
+                agent=ctx.agent,
+                mission_slug=ctx.mission_slug,
+                mission=ctx.mission_type,
+                mission_state=ctx.current_step_id or "unknown",
+                timestamp=ctx.now,
+                reason=str(exc),
+                progress=ctx.progress,
+                origin=ctx.origin,
+                run_id=ctx.run_ref.run_id,
+                step_id=ctx.current_step_id,
+                error_code=exc.error_code,
+            )
+        )
+    return None
+
+
 def _engine_advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
     """EDGE-003 ``blocked`` Decision for an engine-path advance the run cursor
     would not accept: a stale plan (:class:`StaleAdvancePlan`, a peer advanced
@@ -1613,6 +1664,9 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     # persisted; a failure propagates here with the run directory untouched.
     preview_plan, preresolved = _dn_preresolve_wp_workspace(ctx)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
+    refused = _dn_governance_gate(ctx, preview_plan)
+    if refused is not None:
+        return refused
 
     # Decision-log emitter disposition (ADR 2026-09-06-2 (c)): the engine emits
     # into a buffer during the advance and we replay it into the
@@ -1689,6 +1743,7 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     )
 
 
+@one_consultation_per_operation()
 def decide_next_via_runtime(
     agent: str,
     mission_slug: str,

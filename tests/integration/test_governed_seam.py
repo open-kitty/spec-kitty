@@ -1,0 +1,356 @@
+"""The governed seam through the CLI, against a contract double (FR-012, FR-017, FR-020, NFR-002).
+
+The double stands at the provider seam (``tests/core/provider_double.py``); every
+command runs through the production CLI in-process, so the deadline, the
+one-consultation rule, refusal and rendering are Core's own code.
+
+Verified here:
+
+* ``next`` asks the provider one step-scoped question before the run advances;
+  a refusal of that question leaves the run where it was (T043). On the base
+  revision ``next`` asked a project question, advanced, then asked the step's
+  question while building the prompt, so the refusal reached only the prompt.
+* ``agent action implement`` and ``review`` ask once, and the prompt carries
+  that answer.
+* An unavailable provider with ``on_unavailable`` absent refuses exactly as with
+  ``refuse``; ``status`` and ``doctor`` run on the same fixture (T032).
+* ``charter context`` reports a provider that does not answer within 3 s (T033).
+* ``agent profile show`` passes the provider's profile through, says no provider
+  is established, or names the unavailability; a stale local profile is never
+  shown (T045).
+* Ungoverned, only the analyze step's prompt says that Core checked no
+  governance alignment (T046).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from specify_cli import app as cli_app
+from tests.core.provider_double import ProviderDouble, Question, answers, establish, refuses, unavailable
+from specify_cli.core import governance_provider as gp
+
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+
+runner = CliRunner()
+_SENTINEL = "SENTINEL_LOCAL_PROFILE_5f3a"
+_ANALYZE_LINE = "No provider established: no governance alignment checked."
+
+
+def _cli(repo: Path, *args: str) -> Any:
+    with contextlib.chdir(repo):
+        return runner.invoke(cli_app, list(args), terminal_width=400)
+
+
+def _json(output: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.JSONDecoder().raw_decode(output[output.index("{") :])[0]
+    return loaded
+
+
+def _commit(repo: Path, message: str) -> None:
+    from tests.runtime._next_mission_scaffold import commit_all
+
+    commit_all(repo, message)
+
+
+# ---------------------------------------------------------------------------
+# next: one step-scoped consultation, before the advance (T043)
+# ---------------------------------------------------------------------------
+
+_SLUG = "042-governed-seam"
+
+
+@pytest.fixture()
+def at_specify(tmp_path: Path) -> Path:
+    """A software-dev Mission whose run has issued ``specify``."""
+    from tests.runtime._next_mission_scaffold import advance_to_step, scaffold_software_dev
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    scaffold_software_dev(repo, _SLUG, with_spec=True)
+    advance_to_step(repo, _SLUG, "software-dev", "specify")
+    return repo
+
+
+def _issued_step(repo: Path) -> str | None:
+    from runtime.next._internal_runtime.engine import _read_snapshot
+    from runtime.next.runtime_bridge import get_or_start_run
+
+    run_ref = get_or_start_run(_SLUG, repo, "software-dev")
+    return _read_snapshot(Path(run_ref.run_dir)).issued_step_id
+
+
+def _refuse_step_questions_only(state: gp.Established, question: Question) -> gp.Guidance:
+    _mission_type, action = question
+    if action is None:
+        return gp.Answered(state.activation, "r1", "fp", "project guidance")
+    return gp.ProviderRefused(state.activation, "CHARTER_REFUSED", f"{action} is not in force")
+
+
+def test_a_refused_step_question_stops_next_before_the_run_advances(at_specify: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = at_specify
+    establish(repo)
+    _commit(repo, "govern")
+    double = ProviderDouble(_refuse_step_questions_only).install(monkeypatch)
+
+    result = _cli(repo, "next", "--agent", "codex", "--mission", _SLUG, "--result", "success", "--json")
+
+    payload = _json(result.output)
+    # The behavioural point first: the run stays on the step it had issued.
+    assert (_issued_step(repo), payload["kind"]) == ("specify", "blocked"), payload
+    assert payload["error_code"] == "CHARTER_REFUSED"
+    assert "The run was not advanced" in payload["reason"]
+    assert double.questions == [("software-dev", "plan")]
+
+
+def test_an_answered_step_question_is_asked_once_and_reaches_the_prompt(at_specify: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = at_specify
+    establish(repo)
+    _commit(repo, "govern")
+    double = ProviderDouble(answers("- directive D-STEP [required]")).install(monkeypatch)
+
+    result = _cli(repo, "next", "--agent", "codex", "--mission", _SLUG, "--result", "success", "--json")
+
+    payload = _json(result.output)
+    assert (payload["kind"], payload["action"]) == ("step", "plan"), payload
+    assert _issued_step(repo) == "plan"
+    assert "D-STEP" in Path(payload["prompt_file"]).read_text(encoding="utf-8")
+    assert double.questions == [("software-dev", "plan")]
+
+
+@pytest.mark.parametrize("statement", [{}, {"on_unavailable": "refuse"}], ids=["absent", "refuse"])
+def test_next_refuses_an_unavailable_provider_the_same_whether_the_statement_is_absent_or_refuse(
+    at_specify: Path, monkeypatch: pytest.MonkeyPatch, statement: dict[str, str]
+) -> None:
+    repo = at_specify
+    establish(repo, **statement)
+    _commit(repo, "govern")
+    ProviderDouble(unavailable()).install(monkeypatch)
+
+    result = _cli(repo, "next", "--agent", "codex", "--mission", _SLUG, "--result", "success", "--json")
+
+    payload = _json(result.output)
+    assert (payload["kind"], payload["error_code"]) == ("blocked", "CHARTER_NO_ANSWER"), payload
+    assert _issued_step(repo) == "specify"
+
+
+# ---------------------------------------------------------------------------
+# analyze: the no-provider line, and only there (T046)
+# ---------------------------------------------------------------------------
+
+
+def _issued_prompt(repo: Path, slug: str) -> str:
+    payload = _json(_cli(repo, "next", "--agent", "codex", "--mission", slug, "--result", "success", "--json").output)
+    assert payload["kind"] == "step", payload
+    return Path(payload["prompt_file"]).read_text(encoding="utf-8")
+
+
+def _analyze_project(tmp_path: Path) -> tuple[Path, str]:
+    from tests.next.test_next_command_integration import _add_wp_files, _scaffold_project
+
+    slug = "043-analyze"
+    repo = _scaffold_project(tmp_path, slug)
+    feature_dir = repo / "kitty-specs" / slug
+    (feature_dir / "spec.md").write_text("# Spec\n\nFR-001.\n", encoding="utf-8")
+    (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
+    (feature_dir / "tasks.md").write_text("## WP01 Test\n\n- [x] T001 Placeholder task\n", encoding="utf-8")
+    _add_wp_files(feature_dir, {"WP01": "planned"})
+    return repo, slug
+
+
+def test_ungoverned_only_the_analyze_step_says_no_alignment_was_checked(tmp_path: Path, at_specify: Path) -> None:
+    repo, slug = _analyze_project(tmp_path)
+    analyze = _issued_prompt(repo, slug)
+    assert _ANALYZE_LINE in analyze
+
+    plan = _issued_prompt(at_specify, _SLUG)
+    assert _ANALYZE_LINE not in plan and "no governance alignment" not in plan
+
+
+def test_governed_the_analyze_step_carries_the_providers_answer_instead(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, slug = _analyze_project(tmp_path)
+    establish(repo)
+    _commit(repo, "govern")
+    double = ProviderDouble(answers("- directive D-ANALYZE [required]")).install(monkeypatch)
+
+    prompt = _issued_prompt(repo, slug)
+
+    assert "D-ANALYZE" in prompt and _ANALYZE_LINE not in prompt
+    assert double.questions == [("software-dev", "analyze")]
+
+
+# ---------------------------------------------------------------------------
+# implement and review: one consultation each; inspection stays usable (T032, T043)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def ready(tmp_path: Path) -> Iterator[tuple[Path, str]]:
+    """An ungoverned ``checks`` Mission with one finalized work package (the journey test's fixture)."""
+    from tests.integration.test_governance_provider_journey import _Project, _ready_for_implement
+
+    project = _Project(tmp_path)
+    yield project.repo, _ready_for_implement(project)
+
+
+def _prompt_of(output: str) -> str:
+    path = next(line.split("cat ", 1)[1].strip() for line in output.splitlines() if line.strip().startswith("cat "))
+    return Path(path).read_text(encoding="utf-8")
+
+
+def _move_to_for_review(repo: Path, slug: str) -> None:
+    from specify_cli.status.emit import emit_status_transition
+
+    feature_dir = repo / "kitty-specs" / slug
+    for lane in ("in_progress", "for_review"):
+        emit_status_transition(feature_dir=feature_dir, mission_slug=slug, wp_id="WP01", to_lane=lane, actor="fixture", force=True, reason="fixture")
+    _commit(repo, "WP01 ready for review")
+
+
+def test_implement_and_review_each_ask_once_and_render_that_answer(ready: tuple[Path, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, slug = ready
+    establish(repo)
+    _commit(repo, "govern")
+    double = ProviderDouble(answers("- directive D-WORK [required]")).install(monkeypatch)
+
+    implement = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
+    assert implement.exit_code == 0, implement.output
+    assert "D-WORK" in _prompt_of(implement.output)
+    assert double.questions == [("checks", "implement")]
+
+    _move_to_for_review(repo, slug)
+    review = _cli(repo, "agent", "action", "review", "WP01", "--mission", slug, "--agent", "reviewer")
+    assert review.exit_code == 0, review.output
+    assert "D-WORK" in _prompt_of(review.output)
+    assert double.questions == [("checks", "implement"), ("checks", "review")]
+
+
+@pytest.mark.parametrize("statement", [{}, {"on_unavailable": "refuse"}], ids=["absent", "refuse"])
+def test_unavailable_refuses_the_hand_offs_while_inspection_runs(ready: tuple[Path, str], monkeypatch: pytest.MonkeyPatch, statement: dict[str, str]) -> None:
+    repo, slug = ready
+    ungoverned_doctor = _cli(repo, "doctor")
+    establish(repo, **statement)
+    _commit(repo, "govern")
+    ProviderDouble(unavailable()).install(monkeypatch)
+
+    implement = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
+    assert implement.exit_code == 1
+    assert "CHARTER_NO_ANSWER" in implement.output
+
+    _move_to_for_review(repo, slug)
+    review = _cli(repo, "agent", "action", "review", "WP01", "--mission", slug, "--agent", "reviewer")
+    assert review.exit_code == 1
+    assert "CHARTER_NO_ANSWER" in review.output
+
+    status = _cli(repo, "agent", "tasks", "status", "--mission", slug, "--json")
+    doctor = _cli(repo, "doctor")
+    context = _cli(repo, "charter", "context", "--action", "implement")
+    assert status.exit_code == 0, status.output
+    assert '"for_review"' in status.output
+    assert doctor.exit_code == ungoverned_doctor.exit_code, doctor.output
+    assert "CHARTER_NO_ANSWER" not in doctor.output
+    assert (context.exit_code, "Error (CHARTER_NO_ANSWER)" in context.output) == (1, True)
+
+
+# ---------------------------------------------------------------------------
+# charter context: the 3 s bound, through the CLI (T033)
+# ---------------------------------------------------------------------------
+
+
+def test_charter_context_reports_a_hanging_provider_within_three_seconds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.runtime._next_mission_scaffold import init_git_repo
+
+    init_git_repo(tmp_path)
+    establish(tmp_path)
+    double = ProviderDouble(answers("never delivered"), hang=True).install(monkeypatch)
+    try:
+        started = time.monotonic()
+        result = _cli(tmp_path, "charter", "context", "--action", "implement", "--json")
+        elapsed = time.monotonic() - started
+    finally:
+        double.release()
+
+    assert elapsed < 3.0
+    assert result.exit_code == 1
+    assert _json(result.output)["code"] == "CHARTER_NO_ANSWER"
+    assert double.questions == [(None, "implement")]
+
+
+# ---------------------------------------------------------------------------
+# agent profile show (T045, FR-020)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def stale_local_profile(tmp_path: Path) -> Path:
+    """A project carrying an incumbent local profile with a sentinel; nothing may show it."""
+    from tests.runtime._next_mission_scaffold import init_git_repo
+
+    init_git_repo(tmp_path)
+    profile = tmp_path / ".kittify" / "charter-packs" / "agent_profiles" / "python-pedro.agent.yaml"
+    profile.parent.mkdir(parents=True)
+    profile.write_text(f"profile-id: python-pedro\nname: {_SENTINEL}\nrole: implementer\npurpose: {_SENTINEL}\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_profile_show_without_a_provider_shows_nothing_local(stale_local_profile: Path) -> None:
+    human = _cli(stale_local_profile, "agent", "profile", "show", "python-pedro")
+    machine = _cli(stale_local_profile, "agent", "profile", "show", "python-pedro", "--json")
+
+    assert human.exit_code == 1 and "Error (CHARTER_PROVIDER_NOT_ESTABLISHED)" in human.output
+    assert machine.exit_code == 1 and _json(machine.output)["code"] == "CHARTER_PROVIDER_NOT_ESTABLISHED"
+    assert _SENTINEL not in human.output + machine.output
+
+
+def test_profile_show_passes_the_providers_profile_through(stale_local_profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = stale_local_profile
+    establish(repo)
+    served = {"profileId": "python-pedro", "name": "Python Pedro", "role": "implementer", "purpose": "Implements from Charter"}
+    double = ProviderDouble(answers(""), profiles={"python-pedro": served}).install(monkeypatch)
+
+    human = _cli(repo, "agent", "profile", "show", "python-pedro")
+    machine = _cli(repo, "agent", "profile", "show", "python-pedro", "--json")
+
+    assert human.exit_code == 0, human.output
+    assert "Implements from Charter" in human.output and "Charter activation proj" in human.output
+    payload = _json(machine.output)
+    assert (payload["activation"], payload["profile"]) == ("proj", served)
+    assert _SENTINEL not in human.output + machine.output
+    assert double.profile_reads == ["python-pedro", "python-pedro"]
+    assert double.questions == []
+
+
+def test_profile_show_names_an_unavailable_or_refusing_provider(stale_local_profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = stale_local_profile
+    establish(repo)
+
+    unreachable = _cli(repo, "agent", "profile", "show", "python-pedro")  # no Charter client in this installation
+    assert unreachable.exit_code == 1 and "Error (CHARTER_CLIENT_MISSING)" in unreachable.output
+
+    ProviderDouble(answers("")).install(monkeypatch)
+    not_in_force = _cli(repo, "agent", "profile", "show", "python-pedro", "--json")
+    assert not_in_force.exit_code == 1 and _json(not_in_force.output)["code"] == "CHARTER_ARTIFACT_NOT_FOUND"
+    assert _SENTINEL not in unreachable.output + not_in_force.output
+
+
+def test_profile_show_refuses_a_hanging_provider_within_three_seconds(stale_local_profile: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = stale_local_profile
+    establish(repo)
+    double = ProviderDouble(refuses(), hang=True).install(monkeypatch)
+    try:
+        started = time.monotonic()
+        result = _cli(repo, "agent", "profile", "show", "python-pedro")
+        elapsed = time.monotonic() - started
+    finally:
+        double.release()
+
+    assert elapsed < 3.0
+    assert result.exit_code == 1 and "Error (CHARTER_NO_ANSWER)" in result.output

@@ -113,7 +113,7 @@ def _build_template_prompt(
             f"Mission {mission_slug!r} ({mission_type}) has no recorded definition declaring step {action!r}; no prompt is resolved from anywhere else."
         )
     sections = [_mission_context_header(mission_slug, feature_dir, agent)]
-    governance = _governance_context(repo_root, action=action)
+    governance = _governance_context(repo_root, action=action, mission_type=mission_type)
     if governance is not None:
         sections.append(governance)
     sections.append(render_step_prompt(definition, step))
@@ -140,7 +140,7 @@ def _build_wp_prompt(
 
     lines: list[str] = []
     lines.extend(_workspace_header_lines(action, wp_id, agent, mission_slug, mission_type, workspace, owned))
-    governance = _governance_context(governance_root, action=action)
+    governance = _governance_context(governance_root, action=action, mission_type=mission_type)
     if governance is not None:
         lines.append(governance)
     lines.append("Authority references: project glossary `docs/context/`; architecture ADRs `docs/adr/`.")
@@ -373,20 +373,35 @@ def _mission_context_header(mission_slug: str, feature_dir: Path, agent: str) ->
     return "\n".join(lines)
 
 
-def _governance_context(repo_root: Path, action: str | None = None) -> str | None:
+#: What the analyze step's prompt says when no provider is established (Operator
+#: ruling, round 6): Core checked no governance alignment. It claims nothing about
+#: governance an agent may consult elsewhere (Charter directly, native guidance).
+ANALYZE_NOT_ESTABLISHED_LINE = "No provider established: no governance alignment checked."
+_ANALYZE_STEP = "analyze"
+
+
+def _governance_context(repo_root: Path, action: str | None = None, mission_type: str | None = None) -> str | None:
     """The governance section of a prompt: the established provider's answer, or none.
 
-    An established provider's answer, or its stated unavailability, is the
-    governance; nothing local is consulted in its place, and with no provider
-    established the prompt carries no governance section (ADR-0007).
+    The step-scoped answer: asked for the Mission's type and the step's action,
+    before the step is handed on. A refusal, or unavailability the project does
+    not state ``report`` for, raises :class:`GovernanceRefusal`, so the step is not
+    handed on and the caller reports it with its code. Within ``next`` this is the
+    answer the advance was gated on (one consultation per operation). Nothing
+    local is consulted in its place; with no provider established the prompt
+    carries no governance section, except the analyze step's one line.
     """
     from specify_cli.core.agent_config import load_agent_config  # noqa: PLC0415
-    from specify_cli.core.governance_provider import consult, render  # noqa: PLC0415
+    from specify_cli.core.governance_provider import NotEstablished, preflight, render  # noqa: PLC0415
 
     # The project's own configuration must be readable before work is handed on,
     # whoever provides governance: a corrupt config.yaml blocks the step loudly.
     load_agent_config(repo_root)
-    section: str | None = render(consult(repo_root, mission_type=None, action=action))
+    operation = f"the {action or 'next'} step's prompt"
+    guidance = preflight(repo_root, mission_type=mission_type, action=action, operation=operation, outcome="The step was not handed on.")
+    if isinstance(guidance, NotEstablished) and action == _ANALYZE_STEP:
+        return ANALYZE_NOT_ESTABLISHED_LINE
+    section: str | None = render(guidance)
     return section
 
 

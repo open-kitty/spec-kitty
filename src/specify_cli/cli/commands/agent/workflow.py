@@ -84,6 +84,7 @@ from specify_cli.cli.commands.agent.tasks import _collect_status_artifacts  # no
 from specify_cli.cli.commands.implement import implement as top_level_implement
 from specify_cli.cli.commands.implement_claim import dispatched_claim_identity
 from specify_cli.cli.selector_resolution import resolve_mission_handle
+from specify_cli.core.governance_provider import one_consultation_per_operation
 from specify_cli.coordination.types import CommitReceipt
 from specify_cli.core.paths import get_feature_target_branch, get_main_repo_root, is_worktree_context, locate_project_root  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
 from mission_runtime import CommitTarget, MissionArtifactKind, is_primary_artifact_kind, kind_for_mission_file
@@ -1721,6 +1722,7 @@ def _exit_if_incorporate_conflict(outcome: IncorporateOutcome | None) -> None:
 
 
 @app.command(name="implement")
+@one_consultation_per_operation()
 def implement(
     wp_id: Annotated[str | None, typer.Argument(help="Work package ID (e.g., WP01, wp01, WP01-slug) - auto-detects first planned if omitted")] = None,
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,
@@ -2674,6 +2676,7 @@ def _prepare_review_workspace(
 
 
 @app.command(name="review")
+@one_consultation_per_operation()
 def review(
     wp_id: Annotated[str | None, typer.Argument(help="Work package ID (e.g., WP01) - auto-detects first for_review if omitted")] = None,
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,

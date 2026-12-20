@@ -701,6 +701,8 @@ def _build_prompt_or_error(
     prompt naming the step and the exact next command. Any other unresolvable
     prompt makes the caller emit a blocked decision with the failure reason.
     """
+    from specify_cli.core.governance_provider import GovernanceRefusal  # noqa: PLC0415
+
     try:
         from runtime.next.prompt_builder import build_prompt
 
@@ -733,6 +735,11 @@ def _build_prompt_or_error(
         # A corrupt ``.kittify/config.yaml``: the message names the file, the cause
         # and the remedy, so it is the blocked decision's reason as it stands.
         return None, str(exc), None
+    except GovernanceRefusal as exc:
+        # The governance provider refused the step, or could not be asked and the
+        # project does not state ``report``: the step is not handed on, and its
+        # code rides out on the blocked decision.
+        return None, str(exc), exc.error_code
     except ActionContextError as exc:
         # T067 item 4: build_prompt's owned-aware resolution path (WP12)
         # raises the typed ActionContextError contract. Carry its code on

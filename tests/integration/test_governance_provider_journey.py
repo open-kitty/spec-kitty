@@ -130,9 +130,10 @@ def test_an_unavailable_provider_under_refuse_stops_hand_offs_before_any_change(
     assert implement.returncode == 1
     assert "CHARTER_CLIENT_MISSING" in implement.stdout
     assert advance.returncode == 1
-    assert _json(advance)["reason"] == "CHARTER_CLIENT_MISSING"
-    # Nothing moved: no claim, no commit.
-    assert _git(project.repo, "rev-parse", "HEAD") == head
+    # T043: the step-scoped refusal is a blocked decision carrying the provider's code.
+    assert (_json(advance)["kind"], _json(advance)["error_code"]) == ("blocked", "CHARTER_CLIENT_MISSING")
+    # Nothing moved: no claim, and no commit beyond next's record of its own invocation.
+    assert set(_git(project.repo, "diff", "--name-only", head, "HEAD").splitlines()) <= {f"kitty-specs/{slug}/mission-events.jsonl"}
     assert '"planned"' in project.wp01_lane(slug)
     # Operations that hand nothing to a performer never ask.
     assert project.sk("next", "--agent", "claude", "--mission", slug, "--json").returncode == 0

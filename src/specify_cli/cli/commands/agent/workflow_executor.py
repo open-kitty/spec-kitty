@@ -624,17 +624,30 @@ def ensure_workspace_materialized(
         raise typer.Exit(1)
 
 
-def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action: str, wp_id: str) -> None:
-    """Consult an established governance provider before ``action`` claims ``wp_id``.
+def governance_mission_type(repo_root: Path, mission_slug: str) -> str | None:
+    """The Mission Type a governance question about ``mission_slug`` names; ``None`` when it cannot be read."""
+    try:
+        mission_type, _ = implement_resolve_mission_type(repo_root, mission_slug)
+    except Exception:
+        return None
+    return mission_type
 
-    Exits before any transition when the provider refuses, or is unavailable under
-    the project's ``on_unavailable: refuse``. A project with no provider established
+
+def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action: str, wp_id: str) -> None:
+    """Consult an established governance provider about ``action`` before it claims ``wp_id``.
+
+    The step-scoped question (the Mission's type and the action) is asked once:
+    the prompt the command later renders carries this same answer
+    (``one_consultation_per_operation``). Exits before any transition when the
+    provider refuses, or is unavailable and the project does not state ``report``
+    (an absent statement is ``refuse``). A project with no provider established
     is not asked anything.
     """
     from specify_cli.core.governance_provider import GovernanceRefusal, preflight  # noqa: PLC0415
 
+    mission_type = governance_mission_type(main_repo_root, mission_slug)
     try:
-        preflight(main_repo_root, mission_type=None, action=action, operation=f"agent action {action} {wp_id} ({mission_slug})")
+        preflight(main_repo_root, mission_type=mission_type, action=action, operation=f"agent action {action} {wp_id} ({mission_slug})")
     except GovernanceRefusal as exc:
         print(f"Error: {exc.error_code}: {exc}")
         raise typer.Exit(1) from exc
@@ -645,7 +658,8 @@ def render_governance_text(repo_root: Path, action: str, *, mission_type: str | 
 
     An established provider's answer, or its stated unavailability, is the
     governance; nothing local is consulted in its place. With no provider
-    established the prompt carries no governance section (ADR-0007).
+    established the prompt carries no governance section (ADR-0007). Within the
+    command this is the answer ``refuse_without_governance`` already obtained.
     """
     from specify_cli.core.governance_provider import consult, render  # noqa: PLC0415
 
@@ -2445,10 +2459,7 @@ def build_review_prompt_lines(
     # review context delivers the action doctrine bundle rather than degrading
     # to typeless. A resolution failure degrades to ``None`` (typeless), the
     # pre-WP11 behaviour, rather than aborting the prompt.
-    try:
-        review_mission_type, _ = implement_resolve_mission_type(repo_root, mission_slug)
-    except Exception:
-        review_mission_type = None
+    review_mission_type = governance_mission_type(repo_root, mission_slug)
     lines.extend(render_governance_text(repo_root, "review", mission_type=review_mission_type))
 
     if dependents_warning:
