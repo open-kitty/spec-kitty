@@ -81,7 +81,6 @@ dependencies = [
     "spec-kitty-tracker>=0.5.2,<0.6",
     "toml>=0.10.2",  # Config file parsing
     "tomli-w>=1.0.0",  # TOML write serialiser (stdlib tomllib is read-only)
-    "requests>=2.33.0",  # no direct src importer since the charter pack sources were deleted (core-consumes-only-01MA3P9W); removal is pending (CVE-2026-25645 floor)
     "jsonschema>=4.0",  # JSON Schema validation for mission configs
     "python-ulid>=3.0",  # ULID generation for event IDs
     "google-re2>=1.1",  # RE2 engine for linear-time regex (ReDoS prevention)
@@ -124,7 +123,6 @@ lint = [
     "types-jsonschema>=4.0.0",
     "types-psutil>=5.9.0",
     "types-PyYAML>=6.0",
-    "types-requests>=2.33.0",
     "types-toml>=0.10.0",
     "bandit>=1.7.0",
     "pip-audit>=2.7.0",
@@ -1827,7 +1825,6 @@ dev = [
     "types-jsonschema>=4.0.0",
     "types-psutil>=5.9.0",
     "types-PyYAML>=6.0",
-    "types-requests>=2.33.0",
     "types-toml>=0.10.0",
     # `make test-fast` / `make test-full` pass `-n auto`, which needs the xdist
     # plugin. It already lives in the `test` extra, but that is only installed
