@@ -121,6 +121,7 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Startup refresh:** restore the startup "agent commands" owner / `ensure_runtime` refresh with Core's own shells; `test_startup_refreshes_only_installed_configured_agents` stays red until then (WP03 cycle-1 decision 1).
 - **Attributed reds from WP05:** `test_twelve_agent_parity` (194), the rendered `analyze` skill check (2), and the startup tests `test_startup_no_silent_agent_install` (2), `test_readonly_home_startup` (2), `test_claude_config_dir` (1). WP09 brings these green, or, where round 12 (no user-global mission assets) removed the behaviour, retires them with that ruling cited.
 - **More attributed reds from WP05:** `plugin_bundle` (8 setup errors) and `test_init_command_skills` (2): `init` must render `spec-kitty-plan` and the other step skills again through Core's shells (FR-011).
+- **Attributed reds found in WP06 review (out-of-matrix, pass at base 09c76ee62f):** `test_init_vibe`, `test_init_manifest_coexistence` (2) and `test_init_pi_letta` (2) fail because command skills such as `spec-kitty-accept` are no longer rendered (WP03 narrowed rendering to `RENDERED_COMMANDS`). They go green when Core's shells render the step skills again (FR-011); confirm each in the DoD run.
 - **Dotted command-skill copies** of commands Core no longer renders are kept with a warning unless the manifest or a recorded hash proves Core generated them (charter, User Customization Preservation); no retirement by name (with WP10 T039).
 
 ## Definition of Done

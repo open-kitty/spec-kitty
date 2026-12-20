@@ -1,7 +1,7 @@
 {
-  "event_count": 84,
-  "last_event_id": "01MA9Z26D5RP22BDAW04QP0QJY",
-  "materialized_at": "2026-12-20T14:53:01.221211+00:00",
+  "event_count": 87,
+  "last_event_id": "01MA9ZWECR26NM5S4TWYKAEYMF",
+  "materialized_at": "2026-12-20T15:07:20.108027+00:00",
   "mission_number": "",
   "mission_slug": "core-consumes-only-01MA3P9W",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 5
   },
   "work_packages": {
@@ -217,26 +217,34 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
+      "agent": "claude::python-pedro",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude::python-pedro",
-      "lane": "in_review",
-      "last_event_id": "01MA9Z26D5RP22BDAW04QP0QJY",
-      "last_transition_at": "2026-12-20T14:53:01.221211+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MA9ZWECR26NM5S4TWYKAEYMF",
+      "last_transition_at": "2026-12-20T15:07:20.108027+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP06: read_supply (dir/tar.gz/zip) with unsafe-member refusal and atomic staged placement; mission-type add; init --mission-type; journey test. Attributed reds: T022(c) WP08; 2 startup tests WP09; 6 out-of-matrix init rendering tests (attribution to be confirmed in review)."
+        "WP06: read_supply (dir/tar.gz/zip) with unsafe-member refusal and atomic staged placement; mission-type add; init --mission-type; journey test. Attributed reds: T022(c) WP08; 2 startup tests WP09; 6 out-of-matrix init rendering tests (attribution to be confirmed in review).",
+        "Changes requested: B1 four mission-create golden cells red from the NOT_FOUND message change; non-blocking N1-N6"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 7806,
-      "shell_pid_created_at": "1797778366.84",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP06-explicit-supply-of-mission-types/review-cycle-1.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP06-explicit-supply-of-mission-types/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 888,
+      "shell_pid_created_at": "1797779219.22",
       "subtasks": {
-        "T024": "done",
-        "T025": "done",
-        "T026": "done"
+        "T024": "planned",
+        "T025": "planned",
+        "T026": "planned"
       }
     },
     "WP07": {
