@@ -1,8 +1,7 @@
 """The engine is the single authority for "apply the result and plan the next
 step" (owned-checkout-lifecycle-authority WP11, review cycle 1 findings 3/4).
 
-``plan_advance`` computes what ``next_step`` will issue -- including the
-audit-significance LOW re-plan -- WITHOUT writing anything, so the bridge can
+``plan_advance`` computes what ``next_step`` will issue WITHOUT writing anything, so the bridge can
 resolve a planned WP-iteration step's workspace BEFORE the advance is
 persisted. ``next_step`` is plan + commit over the same plan, so the two can
 never diverge. These tests use the REAL engine and planner (no stubs).
@@ -28,35 +27,13 @@ from runtime.next._internal_runtime.schema import MissionRunSnapshot
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-_LOW_DIMENSIONS = {
-    "user_customer_impact": 0,
-    "architectural_system_impact": 0,
-    "data_security_compliance_impact": 0,
-    "operational_reliability_impact": 0,
-    "financial_commercial_impact": 0,
-    "cross_team_blast_radius": 0,
-}
 
-
-def _start_run(tmp_path: Path, *, low_significance_gate: bool) -> Any:
+def _start_run(tmp_path: Path) -> Any:
     steps: list[dict[str, Any]] = [
-        {"id": "lead_in", "title": "Lead-in", "description": "before the gate", "prompt": "Do the lead-in."},
+        {"id": "lead_in", "title": "Lead-in", "description": "before the second step", "prompt": "Do the lead-in."},
+        {"id": "second", "title": "Second", "description": "x", "prompt": "Go on.", "depends_on": ["lead_in"]},
     ]
-    raw: dict[str, Any] = {"mission": {"key": "plan-advance", "name": "Plan advance", "version": "1.0.0"}}
-    if low_significance_gate:
-        raw["audit_steps"] = [
-            {
-                "id": "review_gate",
-                "title": "Review gate",
-                "audit": {"trigger_mode": "manual", "enforcement": "blocking"},
-                "depends_on": ["lead_in"],
-                "significance": {"dimensions": _LOW_DIMENSIONS, "hard_triggers": []},
-            }
-        ]
-        steps.append({"id": "after_gate", "title": "After the gate", "description": "x", "prompt": "Go on.", "depends_on": ["review_gate"]})
-    else:
-        steps.append({"id": "second", "title": "Second", "description": "x", "prompt": "Go on.", "depends_on": ["lead_in"]})
-    raw["steps"] = steps
+    raw: dict[str, Any] = {"mission": {"key": "plan-advance", "name": "Plan advance", "version": "1.0.0"}, "steps": steps}
     mission_dir = tmp_path / "missions" / "plan-advance"
     mission_dir.mkdir(parents=True)
     yaml_path = mission_dir / "mission.yaml"
@@ -80,7 +57,7 @@ def _run_files(run_ref: Any) -> dict[str, bytes]:
 
 
 def test_plan_advance_writes_nothing(tmp_path: Path) -> None:
-    run_ref = _start_run(tmp_path, low_significance_gate=False)
+    run_ref = _start_run(tmp_path)
     before = _run_files(run_ref)
 
     plan = plan_advance(run_ref, "agent-1", "success")
@@ -90,7 +67,7 @@ def test_plan_advance_writes_nothing(tmp_path: Path) -> None:
 
 
 def test_plan_advance_is_exactly_what_next_step_then_issues(tmp_path: Path) -> None:
-    run_ref = _start_run(tmp_path, low_significance_gate=False)
+    run_ref = _start_run(tmp_path)
 
     plan = plan_advance(run_ref, "agent-1", "success")
     issued = next_step(run_ref, agent_id="agent-1", emitter=NullEmitter())
@@ -99,28 +76,9 @@ def test_plan_advance_is_exactly_what_next_step_then_issues(tmp_path: Path) -> N
     assert plan.completed_step_id == "lead_in"
 
 
-def test_plan_advance_includes_the_significance_low_replan(tmp_path: Path) -> None:
-    """The divergence the review found in the bridge's mirror: an audit gate
-    whose significance band is LOW auto-proceeds and the engine re-plans to
-    the NEXT step. The plan must already contain that re-plan."""
-    run_ref = _start_run(tmp_path, low_significance_gate=True)
-    before = _run_files(run_ref)
-
-    plan = plan_advance(run_ref, "agent-1", "success")
-
-    assert _run_files(run_ref) == before
-    assert (plan.decision.kind, plan.decision.step_id) == ("step", "after_gate")
-    assert {"lead_in", "review_gate"} <= set(plan.snapshot.completed_steps)
-    assert plan.significance is not None
-
-    issued = next_step(run_ref, agent_id="agent-1", emitter=NullEmitter())
-    assert (issued.kind, issued.step_id) == ("step", "after_gate")
-    assert _read_snapshot(Path(run_ref.run_dir)).issued_step_id == "after_gate"
-
-
 @pytest.mark.parametrize("result", ["failed", "blocked"])
 def test_apply_result_records_a_non_success_result_as_blocked(tmp_path: Path, result: Any) -> None:
-    run_ref = _start_run(tmp_path, low_significance_gate=False)
+    run_ref = _start_run(tmp_path)
     snapshot = _read_snapshot(Path(run_ref.run_dir))
 
     applied, completed_step_id = apply_result(snapshot, result)
@@ -133,7 +91,7 @@ def test_apply_result_records_a_non_success_result_as_blocked(tmp_path: Path, re
 
 
 def test_apply_result_success_completes_the_issued_step_and_is_pure(tmp_path: Path) -> None:
-    run_ref = _start_run(tmp_path, low_significance_gate=False)
+    run_ref = _start_run(tmp_path)
     snapshot = _read_snapshot(Path(run_ref.run_dir))
 
     applied, completed_step_id = apply_result(snapshot, "success")
@@ -149,7 +107,7 @@ def test_commit_advance_issues_the_plan_it_is_given_without_replanning(tmp_path:
     """A caller that pre-planned commits THAT plan: the engine does not plan again."""
     from runtime.next._internal_runtime import engine
 
-    run_ref = _start_run(tmp_path, low_significance_gate=False)
+    run_ref = _start_run(tmp_path)
     plan = plan_advance(run_ref, "agent-1", "success")
 
     def _no_replan(*_a: Any, **_k: Any) -> Any:
@@ -168,8 +126,8 @@ def test_commit_advance_leaves_the_same_run_state_and_events_as_next_step(tmp_pa
     """``next_step`` stays plan + commit: pre-planning changes nothing durable."""
     import json
 
-    committed = _start_run(tmp_path / "a", low_significance_gate=True)
-    stepped = _start_run(tmp_path / "b", low_significance_gate=True)
+    committed = _start_run(tmp_path / "a")
+    stepped = _start_run(tmp_path / "b")
 
     commit_advance(committed, plan_advance(committed, "agent-1", "success"), "agent-1", NullEmitter())
     next_step(stepped, agent_id="agent-1", emitter=NullEmitter())
@@ -180,7 +138,7 @@ def test_commit_advance_leaves_the_same_run_state_and_events_as_next_step(tmp_pa
 
     def _state(run_ref: Any) -> tuple[Any, ...]:
         snap = _read_snapshot(Path(run_ref.run_dir))
-        return (snap.issued_step_id, sorted(snap.completed_steps), sorted(snap.decisions), sorted(snap.pending_decisions), snap.blocked_reason)
+        return (snap.issued_step_id, sorted(snap.completed_steps), snap.blocked_reason)
 
     assert _event_types(committed) == _event_types(stepped)
     assert _state(committed) == _state(stepped)

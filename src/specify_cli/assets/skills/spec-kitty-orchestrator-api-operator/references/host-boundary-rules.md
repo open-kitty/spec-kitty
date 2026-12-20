@@ -40,7 +40,7 @@ Use `spec-kitty orchestrator-api` when:
   plan, finalizes its work packages, and resolves decision-ledger entries --
   the design-phase verbs (`specify`, `plan`, `tasks`, `check-prerequisites`,
   `record-analysis`, `open-decision`, `resolve-decision`, `defer-decision`,
-  `cancel-decision`, `design-status`, `answer-decision`; contract >= 1.4.0)
+  `cancel-decision`, `design-status`; contract >= 1.4.0)
   give this the same compliant path the WP-implementation loop already has
 
 ---
@@ -175,8 +175,6 @@ and safety enforcement.
 | External host records an analyze report | Orchestrator API (`record-analysis`) | Host is external (contract >= 1.4.0) |
 | External host opens/resolves/defers/cancels a decision-ledger entry | Orchestrator API (`open-decision` / `resolve-decision` / `defer-decision` / `cancel-decision`) | Host is external (contract >= 1.4.0) |
 | External host queries design-phase status | Orchestrator API (`design-status`) | Host is external, read-only (contract >= 1.4.0) |
-| External host resolves a `spec-kitty next` `decision_required` moment | Orchestrator API (`answer-decision`) | Host is external; full host-CLI event/lifecycle parity (contract >= 1.4.0) |
-| Agent resolves its own `decision_required` moment inline | Host CLI (`spec-kitty next --answer ...`) | Agent is inside the project |
 
 Before contract `1.4.0`, none of the design-phase rows above had a listed
 `Orchestrator API` interface -- an external host driving `specify`/`plan`/

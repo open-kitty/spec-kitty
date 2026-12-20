@@ -35,14 +35,8 @@ class _RecordingEmitter(NullEmitter):
     def emit_next_step_auto_completed(self, payload: Any) -> None:
         self.calls.append("completed")
 
-    def emit_significance_evaluated(self, payload: Any) -> None:
-        self.calls.append("significance")
-
     def emit_next_step_issued(self, payload: Any) -> None:
         self.calls.append("issued")
-
-    def emit_decision_input_requested(self, payload: Any) -> None:
-        self.calls.append("requested")
 
     def emit_mission_run_completed(self, payload: Any) -> None:
         self.calls.append("run_completed")
@@ -103,51 +97,6 @@ def test_commit_order_terminal_runs_completed_then_run_completed(tmp_path: Path)
     assert emitter.calls == ["completed", "run_completed"]
     assert _event_types(run_ref)[-2:] == ["NextStepAutoCompleted", "MissionRunCompleted"]
     assert json.loads(_state_text(run_ref))["issued_step_id"] is None
-
-
-def test_commit_order_significance_between_completed_and_requested(tmp_path: Path) -> None:
-    raw = {
-        "mission": {"key": "m", "name": "M", "version": "1.0.0"},
-        "steps": [{"id": "lead_in", "title": "Lead", "prompt": "do"}],
-        "audit_steps": [
-            {
-                "id": "gate",
-                "title": "Gate",
-                "audit": {"trigger_mode": "manual", "enforcement": "blocking"},
-                "depends_on": ["lead_in"],
-                "significance": {
-                    "dimensions": {
-                        "user_customer_impact": 3,
-                        "architectural_system_impact": 3,
-                        "data_security_compliance_impact": 3,
-                        "operational_reliability_impact": 3,
-                        "financial_commercial_impact": 3,
-                        "cross_team_blast_radius": 3,
-                    },
-                    "hard_triggers": [],
-                },
-            }
-        ],
-    }
-    yaml_path = tmp_path / "missions" / "m" / "mission.yaml"
-    yaml_path.parent.mkdir(parents=True)
-    yaml_path.write_text(yaml.safe_dump(raw, sort_keys=True), encoding="utf-8")
-    run_ref = start_mission_run(
-        template=load_mission_template_file(yaml_path),
-        template_path=str(yaml_path),
-        inputs={},
-        policy_snapshot=MissionPolicySnapshot(),
-        run_store=tmp_path / "runs",
-        emitter=NullEmitter(),
-    )
-    next_step(run_ref, agent_id="a")
-    emitter = _RecordingEmitter()
-    decision = next_step(run_ref, agent_id="a", emitter=emitter)
-
-    assert decision.kind == "decision_required"
-    assert emitter.calls == ["completed", "significance", "requested"]
-    assert _event_types(run_ref)[-3:] == ["NextStepAutoCompleted", "SignificanceEvaluated", "DecisionInputRequested"]
-    assert decision.decision_id in json.loads(_state_text(run_ref))["pending_decisions"]
 
 
 def test_guard_runs_before_the_commit_writes_anything(tmp_path: Path) -> None:

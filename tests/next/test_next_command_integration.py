@@ -98,31 +98,6 @@ def _scaffold_project(
     return repo_root
 
 
-def _write_runtime_input_mission(repo_root: Path, mission_type: str) -> None:
-    """Create a runtime-only mission that deterministically requests input."""
-    mission_dir = repo_root / ".kittify" / "overrides" / "missions" / mission_type
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    (mission_dir / "mission-runtime.yaml").write_text(
-        (
-            "mission:\n"
-            f"  key: {mission_type}\n"
-            f"  name: {mission_type}\n"
-            "  version: '1.0.0'\n"
-            "steps:\n"
-            "  - id: collect_input\n"
-            "    title: Collect Input\n"
-            "    description: Gather required answer\n"
-            "    requires_inputs: [approval]\n"
-            "  - id: execute\n"
-            "    title: Execute\n"
-            "    depends_on: [collect_input]\n"
-            "    description: Proceed with mission\n"
-        ),
-        encoding="utf-8",
-    )
-    _write_command_templates(repo_root, ["collect_input", "execute"])
-
-
 def _write_command_templates(repo_root: Path, action_names: list[str]) -> None:
     """Create minimal command templates for synthetic runtime steps.
 
@@ -465,8 +440,6 @@ class TestNextCommandRuntimeFields:
         d = decision.to_dict()
         assert "run_id" in d
         assert "step_id" in d
-        assert "decision_id" in d
-        assert "input_key" in d
 
 
 class TestNextCommandKnownBlockedMissions:
@@ -513,8 +486,7 @@ class TestNextCommandKnownBlockedMissions:
         class Snapshot:
             issued_step_id = "implement"
             completed_steps = ("implement",)  # a run that has advanced: authoritative for the never-rewind gate
-            pending_decisions = ()
-            decisions = ()
+            untouched = False
 
         with (
             patch("runtime.next.runtime_bridge_io.get_or_start_run", return_value=RunRef()) as get_run,
@@ -887,147 +859,6 @@ class TestNextCommandCLI:
         data = json.loads(result.stdout)
         assert data["step_id"] is not None
         assert data["preview_step"] is None
-
-
-# ---------------------------------------------------------------------------
-# --answer --json single-document output tests
-# ---------------------------------------------------------------------------
-
-
-class TestNextCommandAnswerJSON:
-    def test_answer_json_single_document(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Successful answer flow emits one JSON document with merged answer fields."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-        monkeypatch.chdir(repo_root)
-
-        # First call creates a real pending decision.
-        first = runner.invoke(
-            cli_app,
-            ["next", "--agent", "test", "--mission", "042-test-feature", "--result", "success", "--json"],
-        )
-        assert first.exit_code == 0, first.output
-        first_data = json.loads(first.stdout)
-        assert first_data["kind"] == "decision_required"
-        assert first_data["decision_id"] == "input:approval"
-
-        # Answer without --decision-id: command must auto-resolve the single pending decision.
-        r = runner.invoke(
-            cli_app,
-            [
-                "next",
-                "--agent",
-                "test",
-                "--mission",
-                "042-test-feature",
-                "--result",
-                "success",
-                "--answer",
-                "yes",
-                "--json",
-            ],
-        )
-        # WP02 / #844: with this scaffold the post-answer step has no
-        # command template, so the runtime now correctly emits ``kind=blocked``
-        # (rather than ``kind=step`` with a null prompt_file). The CLI exits
-        # non-zero on ``blocked`` decisions; that is the legacy contract for
-        # the ``next`` shim and is independent of #844. Either zero or one is
-        # acceptable here — the regression we are guarding is the JSON shape
-        # and the answer fields, not the exit code or kind.
-        assert r.exit_code in (0, 1), r.output
-        data = json.loads(r.stdout.strip())
-        assert isinstance(data, dict)
-        assert data["answered"] == "input:approval"
-        assert data["answer"] == "yes"
-        assert data["kind"] in {"step", "terminal", "blocked", "decision_required"}
-        if data["kind"] == "step":
-            assert data.get("prompt_file"), (
-                "kind='step' must carry a real prompt_file (C1)"
-            )
-
-    def test_answer_json_never_emits_two_objects(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Regression: stdout must be exactly one JSON document, no trailing object."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-        monkeypatch.chdir(repo_root)
-
-        # First, advance once so a pending decision exists to answer.
-        first = runner.invoke(
-            cli_app,
-            [
-                "next",
-                "--agent",
-                "test",
-                "--mission",
-                "042-test-feature",
-                "--result",
-                "success",
-                "--json",
-            ],
-        )
-        assert first.exit_code == 0, first.output
-
-        r = runner.invoke(
-            cli_app,
-            [
-                "next",
-                "--agent",
-                "test",
-                "--mission",
-                "042-test-feature",
-                "--result",
-                "success",
-                "--answer",
-                "yes",
-                "--json",
-            ],
-        )
-        # WP02 / #844: see test_answer_json_single_document above. The
-        # post-answer step has no command template so the runtime now emits
-        # ``kind=blocked`` (exit 1) rather than ``kind=step`` with a null
-        # prompt. Either is acceptable here — what we are guarding is the
-        # single-JSON-document invariant on stdout.
-        assert r.exit_code in (0, 1), r.output
-
-        # Ensure a single top-level JSON value with no trailing payload.
-        decoder = json.JSONDecoder()
-        text = r.stdout.strip()
-        obj, idx = decoder.raw_decode(text)
-        assert isinstance(obj, dict)
-        assert text[idx:].strip() == "", f"Unexpected trailing output: {text[idx:]!r}"
-
-
-# ---------------------------------------------------------------------------
-# Decision-required metadata tests
-# ---------------------------------------------------------------------------
-
-
-class TestNextCommandDecisionRequired:
-    def test_decision_required_has_question_field_in_json(self, tmp_path: Path) -> None:
-        """JSON output includes question/options for real runtime decision_required."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-
-        from runtime.next.decision import decide_next
-
-        decision = decide_next("test-agent", "042-test-feature", "success", repo_root)
-        d = decision.to_dict()
-        assert d["kind"] == "decision_required"
-        assert "question" in d
-        assert "options" in d
-        assert d["question"] is not None
-
-    def test_decision_required_has_decision_id_field(self, tmp_path: Path) -> None:
-        """Decision-required responses include canonical decision_id/input_key fields."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-
-        from runtime.next.decision import decide_next
-
-        decision = decide_next("test-agent", "042-test-feature", "success", repo_root)
-        d = decision.to_dict()
-        assert d["decision_id"] == "input:approval"
-        assert d["input_key"] == "approval"
 
 
 # ---------------------------------------------------------------------------

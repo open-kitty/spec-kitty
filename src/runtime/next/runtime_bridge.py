@@ -103,7 +103,6 @@ from runtime.next.runtime_bridge_io import build_operational_context_for_claim, 
 from runtime.next.runtime_bridge_query import (
     MissionNotFoundError,
     QueryModeValidationError,
-    answer_decision_via_runtime,
     query_current_state,
 )
 from runtime.next import runtime_bridge_retrospective as _retrospective_seam
@@ -563,7 +562,7 @@ def _run_dir_is_rewindable(run_dir: Path, scope: _RewindScope) -> bool:
     """
     try:
         snapshot = _engine_adapter._read_snapshot(run_dir)
-        if not snapshot.completed_steps and not snapshot.pending_decisions and not snapshot.decisions:
+        if snapshot.untouched:
             return True
         return _issued_step_is_rewindable(snapshot.issued_step_id, scope)
     except (OSError, ValueError) as exc:  # missing/unreadable file, malformed JSON, or schema-invalid snapshot (pydantic ValidationError is a ValueError)
@@ -915,8 +914,9 @@ def _dn_bootstrap(
     # preserving today's owned behaviour.
     config_root = owned.owned_root if owned is not None else repo_root
 
-    # Wrap with DecisionGitLog so decision events are durably committed to
-    # the coordination branch (spec-kitty #1546, FR-001–FR-005).
+    # Wrap with DecisionGitLog: building the wrap resolves, materializes or
+    # refuses the mission's coordination surface (spec-kitty #1546). It emits no
+    # decision event since ruling (c) (20 December 2026) retired decision inputs.
     from specify_cli.coordination.workspace import CoordinationWorkspaceUnavailable
 
     try:
@@ -1089,12 +1089,11 @@ def _dn_start_run_and_snapshot(
 
 
 def _run_is_untouched(run_dir: Path) -> bool:
-    """True when the persisted run has never advanced: no completed step and no
-    decision, pending or answered (query mode's initial-step predicate). An
-    unreadable or malformed snapshot is NOT untouched, so the caller keeps its existing path."""
+    """True when the persisted run has never advanced (``MissionRunSnapshot.untouched``,
+    query mode's initial-step predicate). An unreadable or malformed snapshot is NOT
+    untouched, so the caller keeps its existing path."""
     try:
-        snapshot = _engine_adapter._read_snapshot(run_dir)
-        return not snapshot.completed_steps and not snapshot.pending_decisions and not snapshot.decisions
+        return _engine_adapter._read_snapshot(run_dir).untouched
     except Exception:
         return False
 
@@ -1715,14 +1714,13 @@ def decide_next_via_runtime(
 
 # ---------------------------------------------------------------------------
 # Public surface (FR-007 / #2531 WP03). Governs ``from runtime_bridge import *``
-# ONLY. It lists the 8 public names; seam-owned private names are not
+# ONLY. It lists the 7 public names; seam-owned private names are not
 # re-exported here.
 # ---------------------------------------------------------------------------
 __all__ = [
     "DecisionGitLogUnavailable",
     "MissionNotFoundError",
     "QueryModeValidationError",
-    "answer_decision_via_runtime",
     "build_operational_context_for_claim",
     "decide_next_via_runtime",
     "get_or_start_run",

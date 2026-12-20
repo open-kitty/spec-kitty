@@ -14,19 +14,15 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
-# The significance and timeout payloads are the package contracts (#6445). They
-# annotate the emitter Protocol/impl below and are intentionally NOT re-exported
-# in ``__all__``: consumers import them from ``spec_kitty_events`` directly.
-from spec_kitty_events import DecisionTimeoutExpiredPayload, SignificanceEvaluatedPayload
+# The decision-input, significance and timeout moments of ``spec_kitty_events``
+# are not produced: the runtime decision-input mechanism was retired for 4.0.0
+# (ruling (c), 20 December 2026). The package keeps those event types; this
+# runtime no longer emits them.
 from spec_kitty_events.mission_next import (
-    DECISION_INPUT_ANSWERED,
-    DECISION_INPUT_REQUESTED,
     MISSION_RUN_COMPLETED,
     MISSION_RUN_STARTED,
     NEXT_STEP_AUTO_COMPLETED,
     NEXT_STEP_ISSUED,
-    DecisionInputAnsweredPayload,
-    DecisionInputRequestedPayload,
     MissionRunCompletedPayload,
     MissionRunStartedPayload,
     NextStepAutoCompletedPayload,
@@ -46,14 +42,10 @@ from runtime.next.event_bridge import (
 # Explicit re-exports so `from runtime.next._internal_runtime.events import X`
 # resolves under `mypy --strict` (otherwise `attr-defined` flags the indirected names).
 __all__ = [
-    "DECISION_INPUT_ANSWERED",
-    "DECISION_INPUT_REQUESTED",
     "MISSION_RUN_COMPLETED",
     "MISSION_RUN_STARTED",
     "NEXT_STEP_AUTO_COMPLETED",
     "NEXT_STEP_ISSUED",
-    "DecisionInputAnsweredPayload",
-    "DecisionInputRequestedPayload",
     "MissionRunCompletedPayload",
     "MissionRunStartedPayload",
     "NextStepAutoCompletedPayload",
@@ -84,15 +76,7 @@ class RuntimeEventEmitter(Protocol):
 
     def emit_next_step_auto_completed(self, payload: NextStepAutoCompletedPayload) -> None: ...
 
-    def emit_decision_input_requested(self, payload: DecisionInputRequestedPayload) -> None: ...
-
-    def emit_decision_input_answered(self, payload: DecisionInputAnsweredPayload) -> None: ...
-
     def emit_mission_run_completed(self, payload: MissionRunCompletedPayload) -> None: ...
-
-    def emit_significance_evaluated(self, payload: SignificanceEvaluatedPayload) -> None: ...
-
-    def emit_decision_timeout_expired(self, payload: DecisionTimeoutExpiredPayload) -> None: ...
 
 
 class _EventBridgePort(RuntimeEventEmitter, WorkPackageTransitionPort, Protocol):
@@ -177,19 +161,7 @@ class NullEmitter:
     def emit_next_step_auto_completed(self, payload: NextStepAutoCompletedPayload) -> None:
         pass
 
-    def emit_decision_input_requested(self, payload: DecisionInputRequestedPayload) -> None:
-        pass
-
-    def emit_decision_input_answered(self, payload: DecisionInputAnsweredPayload) -> None:
-        pass
-
     def emit_mission_run_completed(self, payload: MissionRunCompletedPayload) -> None:
-        pass
-
-    def emit_significance_evaluated(self, payload: SignificanceEvaluatedPayload) -> None:
-        pass
-
-    def emit_decision_timeout_expired(self, payload: DecisionTimeoutExpiredPayload) -> None:
         pass
 
 
@@ -197,14 +169,13 @@ class NullEmitter:
 # Runtime emitter seam (factory + registry)
 # ---------------------------------------------------------------------------
 #
-# This is the E3 *producer* seam for the six ``mission_next`` runtime moments
-# (mission run started/completed, next step issued/auto-completed, decision
-# input requested/answered). With no producer registered the seam returns
+# This is the E3 *producer* seam for the four ``mission_next`` runtime moments
+# (mission run started/completed, next step issued/auto-completed). With no producer registered the seam returns
 # :class:`NullEmitter`, so the bridge's instrumentation points survive intact.
 #
 # Open-core ships NO producer: the Zeitgeist runtime-moment producer that used
 # to register here was removed from this repository (#6164), so the seam always
-# returns :class:`NullEmitter` and the ``next`` decide/answer paths run their
+# returns :class:`NullEmitter` and the ``next`` decide paths run their
 # instrumentation points as no-ops. A downstream consumer that owns a transport
 # may register its own factory through :func:`register_runtime_emitter_factory`.
 #

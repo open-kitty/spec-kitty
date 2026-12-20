@@ -5,8 +5,7 @@ Locks in the ``kind="step"`` prompt-file contract (C1/C2 in
 
 - C1: ``kind="step"`` ``prompt_file`` is non-null and non-empty.
 - C2: ``kind="step"`` ``prompt_file`` resolves on disk (``Path.is_file()``).
-- C3: non-step kinds (``blocked``, ``terminal``, ``decision_required``,
-  ``query``) remain permissive — ``prompt_file=None`` is legal there.
+- C3: non-step kinds (``blocked``, ``terminal``, ``query``) remain permissive — ``prompt_file=None`` is legal there.
 
 Constraint C-005: do NOT weaken the ``kind="step"`` contract. The validator
 fires at construction time so the wire format is self-consistent by
@@ -115,23 +114,6 @@ class TestNonStepKindsArePermissive:
         )
 
         assert decision.kind == DecisionKind.terminal
-        assert decision.prompt_file is None
-
-    def test_decision_required_with_null_prompt_succeeds(self) -> None:
-        decision = Decision(
-            kind=DecisionKind.decision_required,
-            agent="claude",
-            mission_slug=_MISSION_SLUG,
-            mission=_MISSION,
-            mission_state="planning",
-            timestamp=_TIMESTAMP,
-            question="Pick an option",
-            options=["A", "B"],
-            decision_id="dec-1",
-            prompt_file=None,
-        )
-
-        assert decision.kind == DecisionKind.decision_required
         assert decision.prompt_file is None
 
     def test_query_with_null_prompt_succeeds(self) -> None:

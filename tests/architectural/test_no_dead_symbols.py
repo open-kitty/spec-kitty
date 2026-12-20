@@ -180,9 +180,11 @@ _WIDENED_SCOPE_GRANDFATHERED_470: frozenset[str] = WIDENED_SCOPE_GRANDFATHERED_4
 # their ring (FR-001, round 7); re-floored to the measured corpus on its lane.
 # WP05 then deleted the kernel packs-root family and the dead names the cut left
 # (FR-001/FR-002), demoted three intra-module-only names and dropped a re-export of a
-# deleted function: 3,446 names, 490 modules.
-_CORPUS_FLOOR_NAMES = 3446
-_CORPUS_FLOOR_MODULES = 490
+# deleted function: 3,446 names, 490 modules. WP05 T048 retired the runtime
+# decision-input mechanism (ruling (c), 2026-12-20): the RACI and significance
+# modules and their names went with it: 3,430 names, 489 modules.
+_CORPUS_FLOOR_NAMES = 3430
+_CORPUS_FLOOR_MODULES = 489
 
 
 def _is_asset_blob(path: Path) -> bool:
@@ -2009,7 +2011,6 @@ def test_wp01_runtime_bridge_facade_symbols_recognised_live_without_allowlist() 
     for name in (
         "get_or_start_run",
         "query_current_state",
-        "answer_decision_via_runtime",
         "QueryModeValidationError",
     ):
         assert name in decls.get(mod_dotted, frozenset()), (

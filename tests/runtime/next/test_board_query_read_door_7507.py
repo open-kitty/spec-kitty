@@ -343,7 +343,7 @@ def test_query_renders_an_unreadable_status_source_as_a_typed_error(
     monkeypatch.setattr(status_package, "resolve_status_read", _unreadable)
 
     with pytest.raises(typer.Exit) as exited:
-        next_cmd._run_query_mode("pedro", slug, repo, True, None, None)
+        next_cmd._run_query_mode("pedro", slug, repo, True)
 
     assert exited.value.exit_code == 1
     payload = json.loads(capsys.readouterr().out)

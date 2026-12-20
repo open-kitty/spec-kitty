@@ -78,8 +78,8 @@ def collect_non_wp_runtime_facts(
     if "review" not in facts.step_ids:
         activity.append("Plan runtime has no review action; acceptance refused")
     incomplete = sorted(set(facts.step_ids) - set(facts.completed_step_ids))
-    if not facts.step_ids or incomplete or facts.issued_step_id or facts.blocked_reason or facts.pending_decision_ids:
-        activity.append("Non-WP runtime is not complete; remaining steps: " + (", ".join(incomplete) or "pending runtime decision/result"))
+    if not facts.step_ids or incomplete or facts.issued_step_id or facts.blocked_reason:
+        activity.append("Non-WP runtime is not complete; remaining steps: " + (", ".join(incomplete) or "pending runtime result"))
     required: set[str] = set()
     missing: set[str] = set()
     missing_prefix = MISSING_ARTIFACT_MESSAGE.format(name="")

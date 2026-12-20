@@ -839,68 +839,15 @@ spec-kitty orchestrator-api cancel-decision \
 
 ---
 
-## 20. answer-decision (contract >= 1.4.0, full host-CLI lifecycle parity)
+## 20. answer-decision (withdrawn in contract 2.0.0)
 
-Resolve a `spec-kitty next` `decision_required` moment — the run-snapshot's
-pending-decision map, distinct from the `decisions/index.json` ledger the
-four verbs above operate on. Matches what the real CLI invocation
-`spec-kitty next --answer <value> --decision-id <id> --agent <name> --result
-<success|failed|blocked>` does in one pass, not just the two underlying
-engine calls.
-
-```bash
-spec-kitty orchestrator-api answer-decision \
-  --mission TEXT --agent TEXT --answer TEXT --result TEXT \
-  [--decision-id TEXT] --policy TEXT
-```
-
-**Flags:**
-
-| Flag | Type | Default | Description |
-|------|------|---------|-------------|
-| `--mission` | TEXT | required | Mission slug |
-| `--agent` | TEXT | required | Agent/actor identity performing this call |
-| `--answer` | TEXT | required | The answer value to persist for the pending decision |
-| `--result` | TEXT | required | Outcome of the current issuance: `success` \| `failed` \| `blocked` (required alongside `--answer`) |
-| `--decision-id` | TEXT | auto-resolved | Run-snapshot pending decision id to answer; auto-resolved when omitted and exactly one decision is pending |
-| `--policy` | TEXT | required | JSON string with policy metadata |
-
-**Data fields** (`Decision.to_dict()`, byte-identical field-for-field to `next --answer ... --json`, plus one sibling field):
-
-| Field | Type | Description |
-|-------|------|--------------|
-| `kind` | string | `step` \| `decision_required` \| `blocked` \| `terminal` \| `query` |
-| `agent` | string or null | Agent identity |
-| `mission_slug` / `mission_number` / `mission_type` | string | Mission identity — note this is NOT the same shape as `specify`'s payload: there is no `mission_id` key here |
-| `mission` | string | Mission handle as passed |
-| `mission_state` | string | Current mission state |
-| `timestamp` | string | ISO timestamp |
-| `action` / `wp_id` / `workspace_path` / `prompt_file` / `reason` | string or null | Step-shaped fields, populated per `kind` |
-| `guard_failures` | list | Guard failures, if any |
-| `progress` | object or null | Progress snapshot |
-| `origin` | object | Origin metadata |
-| `run_id` / `step_id` / `decision_id` / `input_key` / `question` | string or null | Run/decision identifiers |
-| `options` | list or null | Candidate answers, when applicable |
-| `is_query` | bool | `true` when `kind == query` |
-| `preview_step` | string or null | Preview of the next step |
-| `answered_decision_id` | string | The `decision_id` this call persisted an answer against — this verb's own field name for the CLI's terser `answered` key. `data` carries NO `answer` echo key: the submitted value is intentionally omitted (the host already has it) |
-| `warnings` | list of strings | Present (contract >= 1.16.0) **only when** the Step-1 decision-log `safe_commit` was refused — byte-identical to the host `next --answer --json` surface. Absent on a clean commit. A `warnings` entry means the answer event is in `decisions.events.jsonl` but not committed to git, so the committed decision record may be stale (#6222) |
-
-**Error codes:**
-
-| Code | Cause |
-|------|-------|
-| `POLICY_METADATA_REQUIRED` | `--policy` missing |
-| `RESULT_REQUIRED` | `--result` is required alongside `--answer` |
-| `INVALID_RESULT` | `--result` is not one of `success`, `failed`, `blocked` |
-| `NO_PENDING_DECISION` | No pending decisions to answer |
-| `AMBIGUOUS_PENDING_DECISION` | More than one pending decision and `--decision-id` was omitted |
-| `DECISION_NOT_PENDING` | `--decision-id` does not match any entry in the current run's pending decisions |
-
-**Usage notes (binding integrator guarantee):**
-
-- This verb achieves **full host-CLI lifecycle parity**: alongside the two engine calls (persisting the answer, advancing the DAG), it also pairs the previous issuance's `started` lifecycle record, appends the `MissionNextInvoked` mission-event-log entry, and — when the resulting decision's `kind` is `step` — writes the new issuance lifecycle record. These are reached through a seam shared with the host CLI's own `next_cmd.py` (`runtime.next.next_invocation_lifecycle`), never inlined or reimplemented independently, so the two callers cannot drift apart. This is a binding operator ruling, not an implementation detail: `kitty-specs/design-phase-orchestrator-api-01M1HE6M/reviews/spec.ruling.md` (ruling on finding SPEC-FRESH2-001).
-- `FR-012`'s `INVALID_ORIGIN_FLOW` guard (command 16) does NOT apply to this verb — it operates on the run-snapshot, not `decisions/index.json`, so a mission phase with no `OriginFlow` member can still have a pending decision here.
+Withdrawn. The runtime decision-input mechanism (`requires_inputs` steps, audit
+steps and the `decision_required` answers of `spec-kitty next`) was retired for
+4.0.0 by ruling (c) of 20 December 2026, together with `spec-kitty next
+--answer`, the `next` verb's `--answer` / `--decision-id` options and the codes
+`RESULT_REQUIRED`, `INVALID_RESULT`, `NO_PENDING_DECISION`,
+`AMBIGUOUS_PENDING_DECISION` and `DECISION_NOT_PENDING`. No replacement is
+offered; the decision-ledger verbs (16-19) are unchanged.
 
 ---
 
@@ -992,11 +939,6 @@ transition — it never invokes the WP-loop or `next` engines.
 | `DECISION_NOT_FOUND` | resolve-decision, defer-decision, cancel-decision | `--decision-id` is not present in the mission's ledger |
 | `DECISION_TERMINAL_CONFLICT` | resolve-decision, defer-decision, cancel-decision | The decision is already terminal with a DIFFERENT outcome/payload than requested |
 | `DECISION_LOCK_TIMEOUT` | resolve-decision, defer-decision, cancel-decision | Contract >= 1.19.0: the decisions lock stayed held past the bounded wait; nothing was written, retry the call |
-| `RESULT_REQUIRED` | answer-decision | `--result` is required alongside `--answer` |
-| `INVALID_RESULT` | answer-decision | `--result` is not one of `success`, `failed`, `blocked` |
-| `NO_PENDING_DECISION` | answer-decision | No pending decisions to answer |
-| `AMBIGUOUS_PENDING_DECISION` | answer-decision | More than one pending decision and `--decision-id` was omitted |
-| `DECISION_NOT_PENDING` | answer-decision | `--decision-id` does not match any entry in the current run's pending decisions |
 | `DECISION_OPERATION_FAILED` | open-decision, resolve-decision, defer-decision, cancel-decision | A decision-ledger operation failed for a reason without a more specific registered code |
 | `DESIGN_STATUS_EVENT_LOG_UNREADABLE` | design-status, open-decision, resolve-decision, defer-decision, cancel-decision, plan, artifact-submit | `status.events.jsonl` could not be read cleanly (torn/truncated line, or a detected drift against `status.json`) while deriving the tasks-finalized signal (design-status), or on an idempotent decision retry (open-decision; resolve/defer/cancel-decision since contract 1.17.0); all four decision write verbs also return it for an unreadable `decisions/index.json` |
 | `DESIGN_ARTIFACT_UNSUPPORTED` | artifact-read, artifact-submit | Artifact name invalid, undeclared by the Mission type, or not an authoring capability |

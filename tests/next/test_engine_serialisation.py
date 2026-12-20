@@ -14,8 +14,6 @@ interleaves / a holder thread + barrier, never a sleep):
 * **Unique snapshot temp** (T004, FR-006): two writers driven into the shared
   staging window both complete under unique temp names (they collide and lose a
   write under a fixed ``state.json.tmp``).
-
-The ``provide_decision_answer`` held-lock pin (T006/FR-004) lives here too.
 """
 
 from __future__ import annotations
@@ -35,7 +33,6 @@ from runtime.next._internal_runtime import (
     MissionPolicySnapshot,
     NullEmitter,
     next_step,
-    provide_decision_answer,
     start_mission_run,
 )
 from runtime.next._internal_runtime import engine as _engine
@@ -45,7 +42,6 @@ from runtime.next._internal_runtime.engine import (
     commit_advance,
     plan_advance,
 )
-from runtime.next._internal_runtime.schema import ActorIdentity
 
 pytestmark = [pytest.mark.regression]
 
@@ -174,28 +170,6 @@ def test_next_step_plans_under_the_run_cursor_lock(tmp_path: Path, monkeypatch: 
     assert _issued(run_ref) == "s1"
 
     assert next_step(run_ref, agent_id="a").step_id == "s2"
-
-
-@pytest.mark.regression
-def test_provide_decision_answer_blocks_while_the_run_cursor_lock_is_held(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``provide_decision_answer`` takes the same lock (FR-004): held -> timeout;
-    free -> the answer is recorded."""
-    monkeypatch.setattr(run_lock, "_LOCK_TIMEOUT_S", 0.3)
-    raw_steps = [{"id": "s1", "title": "S1", "prompt": "do", "requires_inputs": ["topic"]}]
-    run_ref = _start(tmp_path, raw_steps)
-    decision = next_step(run_ref, agent_id="a")
-    assert decision.decision_id == "input:topic"
-    run_dir = Path(run_ref.run_dir)
-    actor = ActorIdentity(actor_id="a", actor_type="human", provider=None, model=None, tool=None)
-
-    with run_lock.run_cursor_lock(run_dir), pytest.raises(LockAcquireTimeout):
-        provide_decision_answer(run_ref, "input:topic", "the-answer", actor)
-
-    # Lock free: the answer records into inputs.
-    provide_decision_answer(run_ref, "input:topic", "the-answer", actor)
-    state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
-    assert state["inputs"]["topic"] == "the-answer"
-    assert "input:topic" not in state["pending_decisions"]
 
 
 # ---------------------------------------------------------------------------

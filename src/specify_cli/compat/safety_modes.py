@@ -136,7 +136,6 @@ _ORCHESTRATOR_API_READ_ONLY_SUBCOMMANDS: frozenset[str] = frozenset(
 _ORCHESTRATOR_API_UNSAFE_SUBCOMMANDS: frozenset[str] = frozenset(
     {
         "accept-mission",
-        "answer-decision",
         "append-history",
         "artifact-submit",
         "cancel-decision",

@@ -11,30 +11,20 @@ sleep):
   makes ``_dn_decision_materialize`` refuse with ``blocked`` and never re-plan
   through ``runtime_next_step`` (which would re-apply ``success``), writing
   nothing of its own.
-* **answer-vs-next**: a ``provide_decision_answer`` racing a peer ``next_step``
-  never loses the recorded answer -- the per-run-dir lock serialises them.
 """
 
 from __future__ import annotations
 
 import json
-import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
-from runtime.next._internal_runtime.schema import load_mission_template_file
 from runtime.next._internal_runtime import (
-    MissionPolicySnapshot,
     NullEmitter,
-    next_step,
-    provide_decision_answer,
-    start_mission_run,
 )
 from runtime.next._internal_runtime import engine as _engine
-from runtime.next._internal_runtime.schema import ActorIdentity, MissionRuntimeError
 from runtime.next.decision import DecisionKind
 
 pytestmark = [pytest.mark.regression]
@@ -96,68 +86,3 @@ def test_engine_path_peer_advance_refuses_blocked_and_never_replans(tmp_path: Pa
     assert decision.kind == DecisionKind.blocked
     assert next_step_calls == []
     assert _issued(run_dir) == "review", "the peer's issued step must stand; the stale advance wrote nothing"
-
-
-# ---------------------------------------------------------------------------
-# answer-vs-next: the lock serialises a decision answer and a peer advance
-# ---------------------------------------------------------------------------
-
-
-def _input_run(tmp_path: Path) -> Any:
-    raw = {
-        "mission": {"key": "m", "name": "M", "version": "1.0.0"},
-        "steps": [{"id": "s1", "title": "S1", "prompt": "do", "requires_inputs": ["topic"]}],
-    }
-    yaml_path = tmp_path / "missions" / "m" / "mission.yaml"
-    yaml_path.parent.mkdir(parents=True)
-    yaml_path.write_text(yaml.safe_dump(raw, sort_keys=True), encoding="utf-8")
-    run_ref = start_mission_run(
-        template=load_mission_template_file(yaml_path),
-        template_path=str(yaml_path),
-        inputs={},
-        policy_snapshot=MissionPolicySnapshot(),
-        run_store=tmp_path / "runs",
-        emitter=NullEmitter(),
-    )
-    decision = next_step(run_ref, agent_id="a")
-    assert decision.decision_id == "input:topic"
-    return run_ref
-
-
-def test_two_concurrent_answers_serialise_exactly_one_records(tmp_path: Path) -> None:
-    """Two ``provide_decision_answer`` calls on the SAME pending decision,
-    released together, are serialised by the per-run-dir lock: exactly one
-    records its answer and the other observes the decision already answered
-    (``MissionRuntimeError``). Under no lock both read the decision still
-    pending and both record -- a lost update / double answer. A short loop
-    keeps the revert-to-red witness reliable."""
-    actor = ActorIdentity(actor_id="a", actor_type="human", provider=None, model=None, tool=None)
-    for i in range(12):
-        run_ref = _input_run(tmp_path / f"iter-{i}")
-        run_dir = Path(run_ref.run_dir)
-        barrier = threading.Barrier(2)
-        outcomes: list[str] = []
-        lock = threading.Lock()
-
-        def _answer(tag: str, b: Any = barrier, rr: Any = run_ref, out: Any = outcomes, lk: Any = lock) -> None:
-            b.wait(timeout=10.0)
-            try:
-                provide_decision_answer(rr, "input:topic", tag, actor)
-                result = f"recorded:{tag}"
-            except MissionRuntimeError:
-                result = "already-answered"
-            with lk:
-                out.append(result)
-
-        threads = [threading.Thread(target=_answer, args=(tag,)) for tag in ("alpha", "beta")]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(timeout=15.0)
-
-        recorded = [o for o in outcomes if o.startswith("recorded:")]
-        assert len(recorded) == 1, f"iteration {i}: exactly one answer must record, got {outcomes}"
-        assert outcomes.count("already-answered") == 1, f"iteration {i}: the loser must see the decision answered, got {outcomes}"
-        state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
-        assert state["inputs"]["topic"] == recorded[0].split(":", 1)[1]
-        assert "input:topic" not in state["pending_decisions"]

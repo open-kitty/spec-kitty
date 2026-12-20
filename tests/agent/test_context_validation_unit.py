@@ -100,8 +100,7 @@ def _capture_next_query_root(monkeypatch: pytest.MonkeyPatch, primary: Path) -> 
         "_resolve_mission_slug",
         lambda mission, _root, *, owned=None: owned.mission_slug if owned is not None else mission,
     )
-    monkeypatch.setattr(next_cmd, "_validate_result_and_answer", lambda *_a, **_k: None)
-    monkeypatch.setattr(next_cmd, "_maybe_handle_answer", lambda *_a, **_k: None)
+    monkeypatch.setattr(next_cmd, "_validate_result", lambda *_a, **_k: None)
     monkeypatch.setattr(
         next_cmd,
         "_run_query_mode",

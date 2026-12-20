@@ -7,8 +7,7 @@ CLI's ``Decision`` and owns the helpers that mapping needs:
 * ``_materialize_decision`` (+ the ``_prompt_exists`` port) — the one wrapper
   over ``runtime_bridge_cores.step_or_blocked``;
 * ``_map_runtime_decision`` and its ``_map_wp_step_decision`` /
-  ``_map_non_wp_step_decision`` / ``_build_decision_required_prompt_file``
-  extractions;
+  ``_map_non_wp_step_decision`` extractions;
 * the board-authority WP-iteration selector (``_WpBoardAction`` …
   ``_resolve_wp_board_action``) with ``_wp_iteration_action_and_state`` and
   ``_build_wp_iteration_decision``;
@@ -19,7 +18,7 @@ CLI's ``Decision`` and owns the helpers that mapping needs:
 
 Callers: ``runtime_bridge`` (``decide_next_via_runtime`` and its ``_dn_*``
 phases), ``runtime_bridge_engine.advance_run_state_after_composition``, and the
-query/answer read path. Each calls these names on this module, so a test that
+query read path. Each calls these names on this module, so a test that
 steers one patches it here.
 
 Import rule (pinned by ``tests/runtime/test_runtime_bridge_query_seam_layout.py``):
@@ -858,36 +857,6 @@ def _build_wp_iteration_decision(
     )
 
 
-def _build_decision_required_prompt_file(
-    decision: NextDecision,
-    mission_slug: str,
-    repo_root: Path,
-    agent: str,
-) -> str | None:
-    """Best-effort ``decision_required`` prompt build (silently ``None`` on failure).
-
-    Verbatim extraction of ``_map_runtime_decision``'s former inline
-    try/except (#2531 WP07/T026 — CC reduction; no behavior change: a failed
-    ``build_decision_prompt`` still yields ``prompt_file=None``, same as
-    before)."""
-    if not decision.question:
-        return None
-    from runtime.next.prompt_builder import build_decision_prompt
-
-    try:
-        _, prompt_path = build_decision_prompt(
-            question=decision.question,
-            options=decision.options,
-            decision_id=decision.decision_id or _UNKNOWN,
-            mission_slug=mission_slug,
-            repo_root=repo_root,
-            agent=agent,
-        )
-        return str(prompt_path)
-    except Exception:
-        return None
-
-
 def _map_wp_step_decision(
     *,
     step_id: str,
@@ -1122,29 +1091,6 @@ def _map_runtime_decision(
                 origin=origin,
                 run_id=run_id,
                 step_id=step_id,
-            )
-        )
-
-    if decision.kind == DecisionKind.decision_required:
-        prompt_file = _build_decision_required_prompt_file(decision, mission_slug, repo_root, agent)
-        return _materialize_decision(
-            _cores.DecisionEnvelope(
-                kind=DecisionKind.decision_required,
-                agent=agent,
-                mission_slug=mission_slug,
-                mission=mission_type,
-                mission_state=step_id or _UNKNOWN,
-                timestamp=timestamp,
-                reason=decision.reason or "Decision required",
-                progress=progress,
-                origin=origin,
-                run_id=run_id,
-                step_id=step_id,
-                decision_id=decision.decision_id,
-                input_key=decision.input_key,
-                question=decision.question,
-                options=decision.options,
-                prompt_file=prompt_file,
             )
         )
 

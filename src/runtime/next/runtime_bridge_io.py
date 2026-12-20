@@ -656,7 +656,6 @@ class RuntimeAcceptanceFacts:
     completed_step_ids: tuple[str, ...]
     issued_step_id: str | None
     blocked_reason: str | None
-    pending_decision_ids: tuple[str, ...]
 
 
 def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> RuntimeAcceptanceFacts | None:
@@ -685,7 +684,6 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> Runtime
         completed_step_ids=tuple(snapshot.completed_steps),
         issued_step_id=snapshot.issued_step_id,
         blocked_reason=snapshot.blocked_reason,
-        pending_decision_ids=tuple(snapshot.pending_decisions),
     )
 
 

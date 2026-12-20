@@ -823,7 +823,7 @@
    }
   },
   "next": {
-   "help": "Decide and emit the next agent action for the current mission.\n\nAgents call this command repeatedly in a loop.  The system inspects the\nmission state machine, evaluates guards, and returns a deterministic\ndecision with an action and prompt file.\n\nExamples:\n    spec-kitty next --mission 034-my-feature --json                            # query mode\n    spec-kitty next --agent claude --mission 034-my-feature --result success --json\n    spec-kitty next --agent codex --mission 034-my-feature\n    spec-kitty next --agent gemini --mission 034-my-feature --result failed --json\n    spec-kitty next --agent claude --mission 034-my-feature --answer \"yes\" --result success --json\n    spec-kitty next --agent claude --mission 034-my-feature --answer \"approve\" --decision-id \"input:review\" --result success --json",
+   "help": "Decide and emit the next agent action for the current mission.\n\nAgents call this command repeatedly in a loop.  The system inspects the\nmission state machine, evaluates guards, and returns a deterministic\ndecision with an action and prompt file.\n\nExamples:\n    spec-kitty next --mission 034-my-feature --json                            # query mode\n    spec-kitty next --agent claude --mission 034-my-feature --result success --json\n    spec-kitty next --agent codex --mission 034-my-feature\n    spec-kitty next --agent gemini --mission 034-my-feature --result failed --json",
    "hidden": false,
    "deprecated": false
   },
@@ -941,11 +941,6 @@
     },
     "cancel-decision": {
      "help": "Cancel a decision (deemed no longer relevant) (FR-009). Wraps\n``decisions/service.py.cancel_decision`` 1:1.",
-     "hidden": false,
-     "deprecated": false
-    },
-    "answer-decision": {
-     "help": "Resolve a ``spec-kitty next`` ``decision_required`` moment (FR-013,\nMechanism B) with full CLI event/lifecycle-log parity (FR-014, operator\nruling SPEC-FRESH2-001). See the module comment block above this\nfunction for the full five-step composite and the response-shape\ncontract.",
      "hidden": false,
      "deprecated": false
     },

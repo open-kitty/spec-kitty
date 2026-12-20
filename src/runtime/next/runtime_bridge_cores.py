@@ -53,16 +53,16 @@ clean so WP07 appends a third cluster below without churning this one.
    ``step_or_blocked(envelope, guard_failures, *, prompt_exists) -> Decision``
    collapse the 29 open-coded ``Decision(...)`` constructions (and the 4x
    ``_state_to_action -> _build_prompt_or_error -> step-or-blocked`` triad)
-   that used to be scattered across ``runtime_bridge.py``'s three public
-   entries (``decide_next_via_runtime``, ``query_current_state``,
-   ``answer_decision_via_runtime``'s ``_map_runtime_decision`` cluster).
-   The blocked/query/terminal/decision_required branch is pure; the step
+   that used to be scattered across ``runtime_bridge.py``'s public
+   entries (``decide_next_via_runtime``, ``query_current_state`` and the
+   ``_map_runtime_decision`` cluster).
+   The blocked/query/terminal branch is pure; the step
    branch is **port-injected** via ``prompt_exists`` because
    ``Decision.__post_init__`` (``decision.py:129``) stats disk
    (``Path(prompt).is_file()``) for ``kind="step"`` — production passes
    ``Path.is_file``, unit tests pass an in-memory stub (data-model.md
    §DecisionEnvelope). Neither ``DecisionEnvelope`` nor ``step_or_blocked``
-   ever stamps ``timestamp``/``run_id``/``decision_id`` themselves — those
+   ever stamps ``timestamp``/``run_id`` themselves — those
    are threaded through by the residual caller (NFR-003).
 
 De-godding effort: https://github.com/Priivacy-ai/spec-kitty/issues/2531
@@ -72,7 +72,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
@@ -83,7 +83,6 @@ from runtime.next.decision import (
     Decision,
     DecisionKind,
     InvalidStepDecision,
-    PendingDecisionPrompt,
 )
 
 # ---------------------------------------------------------------------------
@@ -927,8 +926,8 @@ def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
 # T025/T026 — DecisionEnvelope + step_or_blocked (FR-011)
 #
 # Collapses the 29 open-coded ``Decision(...)`` constructions in
-# ``runtime_bridge.py`` (19 blocked / 4 step / 4 query / 1 terminal / 1
-# decision_required — data-model.md §DecisionEnvelope) plus the 4x
+# ``runtime_bridge.py`` (blocked / step / query / terminal —
+# data-model.md §DecisionEnvelope) plus the 4x
 # ``_state_to_action -> _build_prompt_or_error -> step-or-blocked`` triad
 # into one normalized-input value object + one materializer.
 # ---------------------------------------------------------------------------
@@ -945,11 +944,10 @@ class DecisionEnvelope:
     call sites default it independently of the rest of the envelope) and
     MINUS ``is_query`` (derived from ``kind == DecisionKind.query``; every one
     of the 29 original sites set ``is_query`` 1:1 with that condition, never
-    independently). ``timestamp``/``run_id``/``decision_id`` are ordinary
+    independently). ``timestamp``/``run_id`` are ordinary
     pass-through fields here — the caller/residual computes and threads their
     values (a single ``now = datetime.now(UTC).isoformat()`` per
-    ``decide_next_via_runtime`` call, ``run_ref.run_id``, the runtime's own
-    ULIDs, …); neither this dataclass nor :func:`step_or_blocked` ever mints
+    ``decide_next_via_runtime`` call, ``run_ref.run_id``, …); neither this dataclass nor :func:`step_or_blocked` ever mints
     a fresh one (NFR-003 — the builder must stay deterministic and testable
     without monkeypatching a clock or an ID generator).
 
@@ -981,10 +979,6 @@ class DecisionEnvelope:
     origin: dict[str, Any] = field(default_factory=dict)
     run_id: str | None = None
     step_id: str | None = None
-    decision_id: str | None = None
-    input_key: str | None = None
-    question: str | None = None
-    options: list[str] | None = None
     preview_step: str | None = None
     # owned-checkout-lifecycle-authority WP11 (#4867, FR-012): the typed
     # OwnedRefusalCode a blocked owned-checkout decision carries. ``None``
@@ -996,27 +990,11 @@ class DecisionEnvelope:
     next_command: str | None = None
     suppress_step_pairing: bool = False
 
-    def with_prompt(self, prompt: PendingDecisionPrompt | None) -> DecisionEnvelope:
-        """This envelope with its four prompt fields set from a validated prompt (FR-010).
-
-        ``None`` clears all four, so a builder can never set a half-built prompt.
-        """
-        if prompt is None:
-            return replace(self, decision_id=None, question=None, input_key=None, options=None)
-        return replace(
-            self,
-            decision_id=prompt.decision_id,
-            question=prompt.question,
-            input_key=prompt.input_key,
-            options=prompt.options,
-        )
-
 
 def _non_step_decision(envelope: DecisionEnvelope, guard_failures: list[str]) -> Decision:
     """Pure materializer for every ``kind`` other than ``step``.
 
-    Covers the 19 ``blocked`` + 4 ``query`` + 1 ``terminal`` + 1
-    ``decision_required`` sites (25 of the 29) uniformly: a straight
+    Covers the ``blocked``, ``query`` and ``terminal`` sites uniformly: a straight
     field-for-field pass-through, no I/O, no branching on ``prompt_file``.
     """
     return Decision(
@@ -1036,10 +1014,6 @@ def _non_step_decision(envelope: DecisionEnvelope, guard_failures: list[str]) ->
         origin=envelope.origin,
         run_id=envelope.run_id,
         step_id=envelope.step_id,
-        decision_id=envelope.decision_id,
-        input_key=envelope.input_key,
-        question=envelope.question,
-        options=envelope.options,
         is_query=envelope.kind == DecisionKind.query,
         preview_step=envelope.preview_step,
         error_code=envelope.error_code,
@@ -1114,7 +1088,7 @@ def step_or_blocked(
 ) -> Decision:
     """Materialize a :class:`Decision` from a :class:`DecisionEnvelope` (FR-011).
 
-    The ``blocked``/``query``/``terminal``/``decision_required`` branch is
+    The ``blocked``/``query``/``terminal`` branch is
     PURE (:func:`_non_step_decision` — no I/O, no branching). The ``step``
     branch is PORT-INJECTED: it calls ``prompt_exists`` (production passes
     ``Path.is_file``; unit tests pass an in-memory stub) instead of relying

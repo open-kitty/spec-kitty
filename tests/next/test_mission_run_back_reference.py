@@ -48,6 +48,8 @@ def test_mission_run_snapshot_loads_without_mission_id():
         "completed_steps": [],
         "issued_step_id": None,
         "inputs": {},
+        # Keys of the retired decision-input mechanism (ruling (c)): an existing
+        # state.json may still carry them, and it must still load.
         "decisions": {},
         "pending_decisions": {},
         "blocked_reason": None,
@@ -221,8 +223,6 @@ def _make_snapshot_with_identity(
         issued_step_id=issued_step_id,
         completed_steps=[],
         inputs={},
-        decisions={},
-        pending_decisions={},
         blocked_reason=None,
         mission_id=mission_id,
         mission_slug=mission_slug,
@@ -244,9 +244,6 @@ class _NullSyncEmitter:
         return None
 
     def emit_mission_run_completed(self, payload: object) -> None:
-        return None
-
-    def emit_decision_input_requested(self, payload: object) -> None:
         return None
 
 

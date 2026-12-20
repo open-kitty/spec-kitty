@@ -23,7 +23,7 @@ import pytest
 
 from runtime.next._tmp_namespace import SPEC_KITTY_PROMPT_NAMESPACE, prompt_tmp_dir
 from runtime.next.decision import _build_prompt_or_error
-from runtime.next.prompt_builder import _write_to_temp, build_decision_prompt
+from runtime.next.prompt_builder import _write_to_temp
 from specify_cli.cli.commands.agent.workflow_executor import write_prompt_to_file as _write_prompt_to_file
 from tests._support.mission_definition import record_mission_type
 
@@ -85,22 +85,6 @@ class TestPromptBuilderNamespaced:
             # Return-contract: consumers read the returned path directly.
             assert path.exists()
             assert path.read_text(encoding="utf-8") == "content"
-        finally:
-            path.unlink(missing_ok=True)
-
-    def test_build_decision_prompt_is_namespaced(self, tmp_path: Path) -> None:
-        text, path = build_decision_prompt(
-            question="Ship it?",
-            options=["yes", "no"],
-            decision_id="dec-1",
-            mission_slug="042-feat",
-            agent="claude",
-            repo_root=tmp_path,
-        )
-        try:
-            _assert_under_namespace(path, tmp_path)
-            assert path.exists()
-            assert path.read_text(encoding="utf-8") == text
         finally:
             path.unlink(missing_ok=True)
 

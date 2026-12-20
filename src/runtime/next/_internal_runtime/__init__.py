@@ -21,7 +21,6 @@ from __future__ import annotations
 from runtime.next._internal_runtime.engine import (
     MissionRunRef,
     next_step,
-    provide_decision_answer,
     start_mission_run,
 )
 from runtime.next._internal_runtime.events import NullEmitter
@@ -36,6 +35,5 @@ __all__ = [
     "NextDecision",
     "NullEmitter",
     "next_step",
-    "provide_decision_answer",
     "start_mission_run",
 ]

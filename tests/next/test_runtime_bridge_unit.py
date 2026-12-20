@@ -21,7 +21,6 @@ from kernel.locks import LockAcquireTimeout
 from runtime.next import runtime_bridge_decision_log as decision_log
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from runtime.next import runtime_bridge_guards as bridge_guards
-from runtime.next import runtime_bridge_query
 from runtime.next.decision import DecisionKind
 from tests._support.mission_definition import record_mission_type
 from tests._perf_helpers import assert_timing_budget
@@ -416,75 +415,6 @@ class TestRuntimeResultFlow:
         assert any(evt["event_type"] == "NextStepAutoCompleted" for evt in after[len(before) :])
 
 
-class TestAnswerDecisionViaRuntime:
-    def test_snapshot_read_failure_is_tolerated(self, monkeypatch, tmp_path: Path) -> None:
-        """Decision answers should continue even when snapshot hydration fails."""
-        import runtime.next._internal_runtime.engine as runtime_engine
-        from runtime.next import runtime_bridge, runtime_bridge_io
-
-        repo_root = tmp_path / "project"
-        repo_root.mkdir()
-        feature_dir = repo_root / "kitty-specs" / "042-test-feature"
-        feature_dir.mkdir(parents=True)
-
-        fake_run_ref = SimpleNamespace(run_dir=str(tmp_path / "run"), run_id="run-001")
-        emitter_calls: list[tuple[str, object]] = []
-
-        class FakeEmitter:
-            def seed_from_snapshot(self, snapshot) -> None:
-                emitter_calls.append(("seed", snapshot))
-
-        mission_type_reads: list[object] = []
-        emitters_built: list[FakeEmitter] = []
-
-        def fake_mission_type(path: object) -> str:
-            mission_type_reads.append(path)
-            return "software-dev"
-
-        def fake_emitter_factory(**_: object) -> FakeEmitter:
-            emitters_built.append(FakeEmitter())
-            return emitters_built[-1]
-
-        # answer_decision_via_runtime lives in runtime_bridge_query (#2560): it reads
-        # these names there, and looks the run up on the io seam.
-        monkeypatch.setattr(runtime_bridge_query, "get_mission_type", fake_mission_type)
-        monkeypatch.setattr(runtime_bridge_io, "get_or_start_run", lambda mission_slug, repo_root, mission_type, owned=None: fake_run_ref)
-        monkeypatch.setattr(runtime_bridge_query, "runtime_emitter_for_mission", fake_emitter_factory)
-
-        provided: list[tuple[object, str, str, object, object]] = []
-
-        def fake_provide(run_ref, decision_id, answer, actor, *, emitter) -> None:
-            provided.append((run_ref, decision_id, answer, actor, emitter))
-
-        monkeypatch.setattr(runtime_bridge_query, "runtime_provide_decision_answer", fake_provide)
-        monkeypatch.setattr(
-            runtime_engine,
-            "_read_snapshot",
-            lambda path: (_ for _ in ()).throw(RuntimeError("boom")),
-        )
-
-        runtime_bridge.answer_decision_via_runtime(
-            "042-test-feature",
-            "decision-001",
-            "yes",
-            "robert",
-            repo_root,
-        )
-
-        # Positive controls: the fakes are the ones the answer path read, so the
-        # "never seeded" assertion below is about the fake emitter, not a real one.
-        assert mission_type_reads, "the patched get_mission_type was not the one the answer path read"
-        assert len(emitters_built) == 1, "the patched emitter factory was not the one the answer path called"
-        assert emitter_calls == []
-        assert len(provided) == 1
-        run_ref_used, decision_id, answer, actor, _ = provided[0]
-        assert run_ref_used is fake_run_ref, "the patched io-seam get_or_start_run was not the one the bridge called"
-        assert decision_id == "decision-001"
-        assert answer == "yes"
-        assert actor.actor_id == "robert"
-        assert actor.actor_type == "human"
-
-
 # ---------------------------------------------------------------------------
 # Guard check tests
 # ---------------------------------------------------------------------------
@@ -626,68 +556,21 @@ class TestMapRuntimeDecision:
         # New runtime fields
         assert "run_id" in d
         assert "step_id" in d
-        assert "decision_id" in d
-        assert "input_key" in d
 
 
 # ---------------------------------------------------------------------------
-# Answer decision tests
+# Query context surface
 # ---------------------------------------------------------------------------
 
 
-class TestAnswerDecision:
-    pytestmark = pytest.mark.git_repo
-
-    def test_query_and_answer_paths_use_canonical_context_surfaces(self) -> None:
-        """FR-032: runtime query/answer surfaces stay on canonical context APIs."""
+class TestQueryContextSurface:
+    def test_query_path_uses_the_canonical_context_surface(self) -> None:
+        """FR-032: the runtime query surface stays on the canonical context API."""
         import inspect
 
         from runtime.next import runtime_bridge
 
         assert "mission_context_for" in inspect.getsource(runtime_bridge.query_current_state)
-        assert "resolve_action_context" in inspect.getsource(runtime_bridge.answer_decision_via_runtime)
-
-    def test_answer_missing_mission_raises(self, tmp_path: Path) -> None:
-        """Missing mission must fail, not log and report a successful no-op answer.
-
-        WP02 / C-IC02: the decision-answer path no longer collapses the resolver's
-        typed ``ActionContextError`` into a generic ``MissionRuntimeError``; it
-        preserves the typed code IDENTICALLY to the query path (FR-001). An
-        unresolved handle still fails loudly — just with the typed error and its
-        ``code`` intact — so the no-op regression this test guards stays closed.
-        """
-        repo_root = _scaffold_project(tmp_path)
-
-        from mission_runtime import ActionContextError
-        from runtime.next.runtime_bridge import answer_decision_via_runtime
-
-        with pytest.raises(ActionContextError) as excinfo:
-            answer_decision_via_runtime(
-                "missing-feature",
-                "decision-001",
-                "yes",
-                "test",
-                repo_root,
-            )
-        # The typed code survives (no collapse to a generic "cannot answer
-        # decision" string).
-        assert excinfo.value.code
-
-    def test_answer_without_pending_raises(self, tmp_path: Path) -> None:
-        """Answering when no decisions pending raises error."""
-        repo_root = _scaffold_project(tmp_path)
-
-        from runtime.next._internal_runtime.schema import MissionRuntimeError
-        from runtime.next.runtime_bridge import answer_decision_via_runtime
-
-        with pytest.raises(MissionRuntimeError, match="not found"):
-            answer_decision_via_runtime(
-                "042-test-feature",
-                "nonexistent",
-                "yes",
-                "test",
-                repo_root,
-            )
 
 
 # ---------------------------------------------------------------------------
@@ -704,8 +587,6 @@ class TestFullLoop:
         from runtime.next._internal_runtime.events import NullEmitter
 
         monkeypatch.setattr(runtime_bridge, "runtime_emitter_for_mission", lambda **_: NullEmitter())
-        # The answer/query path builds its emitter in runtime_bridge_query (#2560).
-        monkeypatch.setattr(runtime_bridge_query, "runtime_emitter_for_mission", lambda **_: NullEmitter())
 
     def test_full_loop_step_to_terminal(self, tmp_path: Path) -> None:
         """Drive mission from start to terminal through all steps."""
@@ -761,7 +642,7 @@ class TestFullLoop:
         # The bridge always advances, which is the expected behavior.
         # The important thing is that it produces valid decisions.
         d2 = decide_next_via_runtime("test", "042-test-feature", "success", repo_root)
-        assert d2.kind in ("step", "terminal", "blocked", "decision_required")
+        assert d2.kind in ("step", "terminal", "blocked")
 
     def test_offline_no_network(self, tmp_path: Path) -> None:
         """Verify no network calls — NullEmitter used throughout."""
@@ -771,7 +652,7 @@ class TestFullLoop:
 
         # This should work without any network access
         decision = decide_next_via_runtime("test", "042-test-feature", "success", repo_root)
-        assert decision.kind in ("step", "terminal", "blocked", "decision_required")
+        assert decision.kind in ("step", "terminal", "blocked")
 
 
 # ---------------------------------------------------------------------------
@@ -2078,8 +1959,6 @@ class TestDecideNextViaRuntimeOwnedCheckout:
         from runtime.next._internal_runtime.events import NullEmitter
 
         monkeypatch.setattr(runtime_bridge, "runtime_emitter_for_mission", lambda **_: NullEmitter())
-        # The answer/query path builds its emitter in runtime_bridge_query (#2560).
-        monkeypatch.setattr(runtime_bridge_query, "runtime_emitter_for_mission", lambda **_: NullEmitter())
 
     def test_owned_checkout_resolves_and_advances_the_mission(self, tmp_path: Path) -> None:
         from runtime.next.runtime_bridge import decide_next_via_runtime
@@ -2104,7 +1983,7 @@ class TestDecideNextViaRuntimeOwnedCheckout:
         )
 
         assert decision.mission_slug == "042-owned-feature"
-        assert decision.kind in ("step", "terminal", "blocked", "decision_required")
+        assert decision.kind in ("step", "terminal", "blocked")
 
 
 # ---------------------------------------------------------------------------

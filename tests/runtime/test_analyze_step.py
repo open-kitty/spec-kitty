@@ -573,30 +573,3 @@ class TestWrapperInjection:
         )
 
         assert next_cmd._analysis_verdict(freshness) == AnalysisVerdict("stale", ("invalid_analysis_report_artifact_type",))
-
-    def test_orchestrator_answer_decision_injects_the_check(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """B4: ``answer-decision`` advances the run through the same wrapper, so it cannot skip the check."""
-        from runtime.next import decision as runtime_decision
-        from tests.specify_cli.orchestrator_api import test_answer_decision as scenario
-
-        mission_slug, mission_type, agent = "wp07-audit", "wp07-audit-mission", "wp07-agent"
-        repo = scenario._scaffold_project(tmp_path, mission_slug=mission_slug, mission_type=mission_type, mission_id="01HWP07AUDITULID000000001")
-        scenario._write_audit_gate_mission(repo, mission_type)
-        assert scenario._next(repo, agent, mission_slug)["kind"] == "decision_required"
-        scenario._set_mission_owner_id(repo, mission_slug, agent)
-        seen: dict[str, Any] = {}
-        real = runtime_decision.decide_next
-
-        def _spy(*args: Any, **kwargs: Any) -> Decision:
-            seen.update(kwargs)
-            return real(*args, **kwargs)
-
-        monkeypatch.setattr("runtime.next.decision.decide_next", _spy)
-
-        outcome = scenario._run_answer_decision(
-            repo,
-            ["--mission", mission_slug, "--agent", agent, "--result", "success", "--answer", "approve", "--policy", scenario._POLICY],
-        )
-
-        assert scenario._envelope(outcome)["success"] is True, outcome.output
-        assert callable(seen.get("analysis_currency"))

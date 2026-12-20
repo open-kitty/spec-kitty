@@ -325,12 +325,10 @@ def test_public_next_completes_real_design_actions(tmp_path: Path) -> None:
 
 
 @pytest.mark.regression
-@pytest.mark.parametrize("extra", [(), ("--answer", "approve", "--decision-id", "input:approval")], ids=["plain", "with-answer"])
-def test_native_next_enforces_api_authored_stale_refusal(tmp_path: Path, extra: tuple[str, ...]) -> None:
+def test_native_next_enforces_api_authored_stale_refusal(tmp_path: Path) -> None:
     """#5879: native ``next --result success`` must refuse stale content for an
     API-authored Mission, exactly as the orchestrator-api ``next`` verb does, and
-    BEFORE any mutation: a refusal carried with ``--answer``/``--decision-id``
-    persists no answer and starts no run. RED on origin/main (the native path
+    BEFORE any mutation: a refusal starts no run. RED on origin/main (the native path
     skipped ``validate_stage``).
     """
     root = _project(tmp_path)
@@ -343,7 +341,7 @@ def test_native_next_enforces_api_authored_stale_refusal(tmp_path: Path, extra: 
     _submit(root, mission, "specify", "research", "# Research\n\nThe README client uses the canonical local API.\n", {})
     assert _advance(root, mission)["step_id"] == "specify"
     before = _runtime_bytes(root)
-    exit_code, payload = _native_next(root, mission, "--agent", "planning-client", "--result", "success", *extra)
+    exit_code, payload = _native_next(root, mission, "--agent", "planning-client", "--result", "success")
     assert exit_code != 0, payload
     assert payload.get("kind") == "error", payload
     assert payload.get("reason") == "DESIGN_PREREQUISITES_FAILED", payload
@@ -440,119 +438,3 @@ def test_native_mission_finalize_accepts_api_authored_valid(tmp_path: Path) -> N
     for receipt in wp_receipts:
         assert receipt.sha256 == content_digest(artifact_path(root, mission, receipt.kind, receipt.artifact_id))
     validate_stage(root, mission, "tasks")
-
-
-def _configure_required_input(root: Path, step_id: str) -> None:
-    import yaml
-    from runtime.next.runtime_bridge_io import _runtime_template_key
-
-    # Project initialization only: reuse the resolved native template and its
-    # documented project-override tier. No run/status snapshot is manufactured.
-    template = yaml.safe_load(Path(_runtime_template_key("software-dev", root)).read_text(encoding="utf-8"))
-    selected = next(step for step in template["steps"] if step["id"] == step_id)
-    selected["requires_inputs"] = ["approval"]
-    override = root / ".kittify" / "overrides" / "missions" / "software-dev" / "mission-runtime.yaml"
-    override.parent.mkdir(parents=True, exist_ok=True)
-    override.write_text(yaml.safe_dump(template, sort_keys=False), encoding="utf-8")
-    for args in [("add", "."), ("commit", "-m", "configure native input workflow before API calls")]:
-        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
-    assert Path(_runtime_template_key("software-dev", root)) == override.resolve()
-
-
-def test_public_next_resolves_configured_native_input(tmp_path: Path) -> None:
-    """Configure a supported workflow before any API call; native owns decisions."""
-    root = _project(tmp_path)
-    _configure_required_input(root, "discovery")
-
-    # Every operation after this point is an external API call.
-    created = _call(root, "specify", "--mission", "native-input", "--mission-type", "software-dev", "--topology", "single_branch", "--policy", POLICY)["data"]
-    mission = created["mission_slug"]
-    initial = _call(root, "next", "--mission", mission)["data"]
-    assert initial["kind"] == "query"
-    assert initial["mission_state"] == "not_started"
-    assert initial.get("step_id") is None
-    assert initial.get("run_id") is None
-    required = _call(root, "next", "--mission", mission, "--agent", "planning-client", "--result", "success", "--policy", POLICY)["data"]
-    assert required["kind"] == "decision_required"
-    assert required["step_id"] == "discovery"
-    assert required["decision_id"] == "input:approval"
-    assert required["input_key"] == "approval"
-    assert required["question"]
-    pending = _call(root, "next", "--mission", mission, "--agent", "planning-client")["data"]
-    assert pending["kind"] == "query"
-    assert pending["decision_id"] == required["decision_id"]
-    assert pending["question"] == required["question"]
-    answer = "Approved bounded README investigation"
-    resumed = _call(
-        root,
-        "next",
-        "--mission",
-        mission,
-        "--agent",
-        "planning-client",
-        "--result",
-        "success",
-        "--decision-id",
-        required["decision_id"],
-        "--answer",
-        answer,
-        "--policy",
-        POLICY,
-    )["data"]
-    assert resumed["kind"] == "step"
-    assert resumed["step_id"] == "discovery"
-    assert resumed["answered"] == required["decision_id"]
-    assert resumed["answer"] == answer
-    prompt = resumed["prompt"]
-    assert prompt["content"]
-    assert prompt["bytes"] == len(prompt["content"].encode("utf-8")) <= 262144
-    assert prompt["sha256"] == _content_sha256(prompt["content"])
-    assert "prompt_file" not in resumed
-    resolved = _call(root, "next", "--mission", mission)["data"]
-    assert resolved["kind"] == "query"
-    assert resolved["step_id"] == "discovery"
-    assert resolved.get("decision_id") is None
-    assert resolved.get("input_key") is None
-    assert resolved.get("question") is None
-
-
-def test_design_input_answer_issues_step_before_completion_validation(tmp_path: Path) -> None:
-    """A pending design input is not proof that its design prompt was issued."""
-    root = _project(tmp_path)
-    _configure_required_input(root, "specify")
-    mission = _call(root, "specify", "--mission", "design-input", "--mission-type", "software-dev", "--topology", "single_branch", "--policy", POLICY)["data"][
-        "mission_slug"
-    ]
-    _interview(root, mission, "specify")
-    _submit(root, mission, "specify", "research", "# Research\n\nInvestigate the API planning client.\n", {})
-    assert _advance(root, mission)["step_id"] == "discovery"
-    pending = _call(root, "next", "--mission", mission, "--agent", "planning-client", "--result", "success", "--policy", POLICY)["data"]
-    assert pending["kind"] == "decision_required"
-    assert pending["step_id"] == "specify"
-    assert pending["decision_id"] == "input:approval"
-    issued = _call(
-        root,
-        "next",
-        "--mission",
-        mission,
-        "--agent",
-        "planning-client",
-        "--result",
-        "success",
-        "--decision-id",
-        pending["decision_id"],
-        "--answer",
-        "Approved bounded specification",
-        "--policy",
-        POLICY,
-    )["data"]
-    assert issued["kind"] == "step"
-    assert issued["step_id"] == "specify"
-    assert issued["prompt"]["content"]
-    active = _runtime_bytes(root)
-    refused = _call(root, "next", "--mission", mission, "--agent", "planning-client", "--result", "success", "--policy", POLICY, success=False)
-    assert refused["data"]["reason"] == "DESIGN_PREREQUISITES_FAILED"
-    assert _runtime_bytes(root) == active
-    assert _call(root, "next", "--mission", mission)["data"]["step_id"] == "specify"
-    _submit(root, mission, "specify", "specification", SPEC, {})
-    assert _advance(root, mission)["step_id"] == "plan"

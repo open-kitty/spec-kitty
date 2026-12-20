@@ -67,21 +67,17 @@ class DecisionKind(StrEnum):
     """
 
     step = "step"
-    decision_required = "decision_required"
     blocked = "blocked"
     terminal = "terminal"
     query = "query"  # bare next call; state not advanced
 
 
-# Canonical ``--result`` enum for a mission-step invocation outcome, shared
-# by every caller that validates a raw ``--result``/``result`` string before
-# it reaches the engine: the host CLI's ``next`` command
-# (``specify_cli.cli.commands.next_cmd``) and the orchestrator-api's
-# ``answer-decision`` verb (``specify_cli.orchestrator_api.decision_verbs``).
-# Mirrors ``runtime.next._internal_runtime.engine.ResultType`` (a
+# Canonical ``--result`` enum for a mission-step invocation outcome, used by
+# the host CLI's ``next`` command (``specify_cli.cli.commands.next_cmd``) to
+# validate a raw ``--result`` string before it reaches the engine. Mirrors ``runtime.next._internal_runtime.engine.ResultType`` (a
 # ``typing.Literal``, not a runtime enum, so it cannot itself be introspected
-# for its member values) -- this tuple is the single source both CLI-facing
-# validators import instead of each keeping an independent literal copy.
+# for its member values) -- this tuple is the single source a validator imports
+# instead of keeping an independent literal copy.
 VALID_RESULT_VALUES: tuple[str, ...] = ("success", "failed", "blocked")
 
 
@@ -131,63 +127,6 @@ class InvalidStepDecision(ValueError):
     """
 
 
-class InvalidDecisionPrompt(ValueError):
-    """Raised when a pending-decision prompt would be constructed in an invalid shape (FR-010).
-
-    A prompt names its decision (``decision_id``) and asks a ``question``; a caller can only
-    answer it when the prompt also offers ``options`` or names the ``input_key`` it fills. A
-    ``query`` or ``decision_required`` :class:`Decision` carries either a whole prompt or none
-    of it, so a half-built prompt (a question with no decision to answer, or a decision with
-    no question) cannot be constructed.
-    """
-
-
-@dataclass(frozen=True)
-class PendingDecisionPrompt:
-    """A validated pending-decision prompt: the four prompt fields of a :class:`Decision` (FR-010).
-
-    Builders set ``decision_id`` / ``question`` / ``input_key`` / ``options`` only through this
-    value object (``DecisionEnvelope.with_prompt``), so an invalid prompt cannot be created.
-    It is answerable only with a non-empty ``options`` list or a non-empty ``input_key``.
-    """
-
-    decision_id: str
-    question: str
-    input_key: str | None = None
-    options: list[str] | None = None
-
-    def __post_init__(self) -> None:
-        if not self.decision_id:
-            raise InvalidDecisionPrompt("a pending-decision prompt requires a non-empty decision_id")
-        if not self.question:
-            raise InvalidDecisionPrompt(f"pending decision {self.decision_id!r} requires a non-empty question")
-        if not self.options and not self.input_key:
-            raise InvalidDecisionPrompt(f"pending decision {self.decision_id!r} is not answerable: it needs options or an input_key")
-
-
-#: The kinds whose envelope may carry a pending-decision prompt; the FR-010 invariant binds them.
-PROMPT_BEARING_KINDS: frozenset[str] = frozenset({DecisionKind.query, DecisionKind.decision_required})
-
-
-def _check_prompt_invariant(kind: str, *, decision_id: str | None, question: str | None, input_key: str | None, options: list[str] | None) -> None:
-    """FR-010: a ``query``/``decision_required`` Decision carries a whole, answerable prompt or none.
-
-    ``question`` is set iff ``decision_id`` is set; when they are set, the fields must form a
-    valid :class:`PendingDecisionPrompt` (non-empty, with non-empty ``options`` or ``input_key``).
-    Other kinds are not judged here.
-    """
-    if kind not in PROMPT_BEARING_KINDS:
-        return
-    if decision_id is None and question is None:
-        return
-    if decision_id is None or question is None:
-        raise InvalidDecisionPrompt(
-            f"kind={kind!r} carries a half-built prompt: question is {'set' if question is not None else 'None'} "
-            f"but decision_id is {'set' if decision_id is not None else 'None'}; both or neither are required"
-        )
-    PendingDecisionPrompt(decision_id=decision_id, question=question, input_key=input_key, options=options)
-
-
 @dataclass
 class Decision:
     kind: str  # one of DecisionKind.*
@@ -212,10 +151,6 @@ class Decision:
     # Runtime fields (added in v2.0.0)
     run_id: str | None = None
     step_id: str | None = None
-    decision_id: str | None = None
-    input_key: str | None = None
-    question: str | None = None
-    options: list[str] | None = None
     is_query: bool = False  # New: True when kind == DecisionKind.query
     preview_step: str | None = None
     mission_number: str | None = None
@@ -246,25 +181,14 @@ class Decision:
         ``kitty-specs/charter-e2e-827-followups-01KQAJA0/contracts/next-prompt-file-contract.md``):
         a ``kind="step"`` envelope MUST carry a non-null, non-empty
         ``prompt_file`` that resolves on disk. Non-step kinds (``blocked``,
-        ``terminal``, ``decision_required``, ``query``) remain permissive —
+        ``terminal``, ``query``) remain permissive —
         ``prompt_file=None`` is legal there.
 
         Raises :class:`InvalidStepDecision` (a :class:`ValueError`) on
         violation so the call site can ``try/except`` and route to a
         ``kind="blocked"`` envelope (Constraint C-005: do NOT weaken the
         ``kind="step"`` contract).
-
-        FR-010: a ``query`` / ``decision_required`` envelope carries a whole, answerable
-        pending-decision prompt or none of it (:func:`_check_prompt_invariant`); a violation
-        raises :class:`InvalidDecisionPrompt` (a :class:`ValueError`).
         """
-        _check_prompt_invariant(
-            self.kind,
-            decision_id=self.decision_id,
-            question=self.question,
-            input_key=self.input_key,
-            options=self.options,
-        )
         if self.kind == DecisionKind.step:
             prompt = self.prompt_file
             if not prompt:
@@ -299,10 +223,6 @@ class Decision:
             "origin": self.origin,
             "run_id": self.run_id,
             "step_id": self.step_id,
-            "decision_id": self.decision_id,
-            "input_key": self.input_key,
-            "question": self.question,
-            "options": self.options,
             "is_query": self.is_query,
             "preview_step": self.preview_step,
         }

@@ -83,8 +83,6 @@ def runtime_next(
     mission: str = typer.Option(..., "--mission", help="Mission handle"),
     agent: str | None = typer.Option(None, "--agent", help="Agent required for advancement"),
     result: str | None = typer.Option(None, "--result", help="Prior result; omit for read-only query"),
-    answer: str | None = typer.Option(None, "--answer", help="Native pending decision answer"),
-    decision_id: str | None = typer.Option(None, "--decision-id", help="Native decision identity"),
     policy: str | None = typer.Option(None, "--policy", help="Policy JSON required for advancement"),
 ) -> None:
     """Query or advance exactly the same authority and lifecycle as native next."""
@@ -93,11 +91,9 @@ def runtime_next(
         _common._fail(cmd, "POLICY_METADATA_REQUIRED", "--policy is required when advancing next")
     if policy:
         _common._parse_policy_or_fail(cmd, policy)
-    if answer is not None and len(answer.encode("utf-8")) > 262144:
-        _common._fail(cmd, "RUNTIME_NEXT_FAILED", "Decision input exceeds the inline byte limit")
     root = _common._get_main_repo_root()
     mission = _common._resolve_mission_dir_or_fail(cmd, root, mission).name
-    arguments = {"agent": agent, "result": result, "mission": mission, "json_output": True, "answer": answer, "decision_id": decision_id, "owned_checkout": None}
+    arguments = {"agent": agent, "result": result, "mission": mission, "json_output": True, "owned_checkout": None}
     try:
         # #5879: the marker-gated stale-content refusal now lives in the shared
         # native seam (``next_cmd.next_step``), so this verb inherits it by driving

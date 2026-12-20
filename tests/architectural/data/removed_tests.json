@@ -10971,6 +10971,1047 @@
       "subject": "charter list accepts --mission as a MissionAgnosticGroup",
       "test": "test_sub_app_used_as_leaf_command_accepts_mission",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_bridge_decision_builder.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The decision_required kind and the decision_id/input_key/question/options fields are retired; the blocked/terminal/query branches stay covered in the same file, and the never-stamps/never-invents parametrisations lose only their decision_required case.",
+      "subject": "the decision_required builder branch and its prompt fields",
+      "test": "test_decision_required_branch_is_pure_and_carries_its_own_fields",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_provide_decision_answer_characterisation.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Characterised the engine's answer flow (authority denials, audit bands, input decisions); the answer flow is deleted.",
+      "subject": "runtime.next._internal_runtime.engine.provide_decision_answer",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_audit_gating.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Drove AuditStep significance gating and requires_inputs decisions through the engine; both are deleted.",
+      "subject": "audit steps gated by significance, and pending input decisions",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_decision_significance_adoption.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Tested the audit RACI resolution, significance evaluation and soft-gate actors, all deleted with the audit steps; Core no longer emits SignificanceEvaluated (the spec_kitty_events type is left alone).",
+      "subject": "runtime.next._internal_runtime.raci, runtime.next._internal_runtime.significance, the SignificanceEvaluated payload",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_bridge_decision_log_flush.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime no longer emits decision-input events, so nothing reaches the decision log from the next bridge; the wrapper stays only for its coordination-surface resolution.",
+      "subject": "DecisionInputRequested events reaching decisions.events.jsonl through the DecisionGitLog wrapper",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_answer_decision.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The orchestrator-api answer-decision verb is withdrawn (contract 2.0.0); one of the 21 known reds.",
+      "subject": "specify_cli.orchestrator_api.decision_verbs.answer_decision",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_prompt_rejects_invalid_shapes",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_invalid_prompt_is_a_value_error",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_prompt_accepts_an_answerable_prompt",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_half_built_prompt_raises",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_unanswerable_prompt_raises",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_query_without_a_prompt_is_fine",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_decision_required_with_an_input_key_is_fine",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_other_kinds_are_not_judged",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_envelope_with_prompt_sets_all_four_fields",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_envelope_with_no_prompt_clears_all_four_fields",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/next/test_pending_decision_prompt.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision prompt and its four Decision fields are deleted; the file's next_command cases stay, renamed to tests/runtime/next/test_next_command_field.py.",
+      "subject": "runtime.next.decision.PendingDecisionPrompt and the FR-010 Decision prompt invariant",
+      "test": "test_step_or_blocked_refuses_a_half_built_envelope",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_decision_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The fields are deleted with the decision_required kind.",
+      "subject": "the Decision question/options/decision_id fields",
+      "test": "TestDecisionQuestionOptions::test_decision_has_question_and_options",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_decision_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The fields are deleted with the decision_required kind.",
+      "subject": "the Decision question/options fields' defaults",
+      "test": "TestDecisionQuestionOptions::test_decision_question_options_default_none",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_runtime_bridge_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The bridge's answer path is deleted.",
+      "subject": "runtime.next.runtime_bridge.answer_decision_via_runtime",
+      "test": "TestAnswerDecisionViaRuntime::test_snapshot_read_failure_is_tolerated",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_runtime_bridge_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The bridge's answer path is deleted.",
+      "subject": "runtime.next.runtime_bridge.answer_decision_via_runtime",
+      "test": "TestAnswerDecision::test_answer_missing_mission_raises",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_runtime_bridge_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The bridge's answer path is deleted.",
+      "subject": "runtime.next.runtime_bridge.answer_decision_via_runtime",
+      "test": "TestAnswerDecision::test_answer_without_pending_raises",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_runtime_bridge_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Its answer half is deleted; the query half stays as TestQueryContextSurface::test_query_path_uses_the_canonical_context_surface.",
+      "subject": "the query and answer context surfaces",
+      "test": "TestAnswerDecision::test_query_and_answer_paths_use_canonical_context_surfaces",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_command_integration.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option, the requires_inputs step and the decision_required kind are deleted; one of the 21 known reds.",
+      "subject": "spec-kitty next --answer and the decision_required result of a requires_inputs step",
+      "test": "TestNextCommandAnswerJSON::test_answer_json_single_document",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_command_integration.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option, the requires_inputs step and the decision_required kind are deleted; one of the 21 known reds.",
+      "subject": "spec-kitty next --answer and the decision_required result of a requires_inputs step",
+      "test": "TestNextCommandAnswerJSON::test_answer_json_never_emits_two_objects",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_command_integration.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option, the requires_inputs step and the decision_required kind are deleted; one of the 21 known reds.",
+      "subject": "spec-kitty next --answer and the decision_required result of a requires_inputs step",
+      "test": "TestNextCommandDecisionRequired::test_decision_required_has_question_field_in_json",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_command_integration.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option, the requires_inputs step and the decision_required kind are deleted; one of the 21 known reds.",
+      "subject": "spec-kitty next --answer and the decision_required result of a requires_inputs step",
+      "test": "TestNextCommandDecisionRequired::test_decision_required_has_decision_id_field",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_mode_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option is deleted.",
+      "subject": "spec-kitty next --answer validation and error output",
+      "test": "TestQueryModeDoesNotAdvance::test_answer_requires_result_when_used_without_result",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_mode_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option is deleted.",
+      "subject": "spec-kitty next --answer validation and error output",
+      "test": "TestQueryModeDoesNotAdvance::test_answer_without_result_does_not_invoke_query_or_answer_handling",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_mode_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option is deleted.",
+      "subject": "spec-kitty next --answer validation and error output",
+      "test": "TestQueryModeDoesNotAdvance::test_answer_without_result_human_output_is_error_not_query",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_mode_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option is deleted.",
+      "subject": "spec-kitty next --answer validation and error output",
+      "test": "TestQueryModeErrorOutput::test_json_answer_failure_returns_single_error_document",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_mode_unit.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision fields and their rendering are deleted.",
+      "subject": "query-mode human output of a pending decision question, options and decision id",
+      "test": "TestQueryModeOutput::test_human_output_shows_pending_decision_details",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_next_command_7553.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The requires_inputs step and the prompt fields are deleted; one of the 21 known reds.",
+      "subject": "a first decision_required of a requires_inputs step keeps its prompt fields in the query envelope",
+      "test": "test_first_decision_keeps_its_prompt_and_names_the_advance_command",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_next_command_7553.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Pending decisions are deleted; one of the 21 known reds.",
+      "subject": "a pending, answerable decision carries no next_command",
+      "test": "test_pending_decision_on_a_touched_run_has_no_next_command",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_query_next_command_7553.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The pending-decision row of the helper is deleted with the decision_id field.",
+      "subject": "_query_next_command's pending-decision row",
+      "test": "test_pending_decision_row_has_no_command",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_engine_serialisation.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Provide_decision_answer is deleted; the lock pins for next_step and commit_advance stay in the same file.",
+      "subject": "provide_decision_answer takes the run-cursor lock",
+      "test": "test_provide_decision_answer_blocks_while_the_run_cursor_lock_is_held",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_concurrency.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Provide_decision_answer is deleted; the composition-window and engine-path concurrency pins stay in the same file.",
+      "subject": "two concurrent provide_decision_answer calls serialise",
+      "test": "test_two_concurrent_answers_serialise_exactly_one_records",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_infer_raci_for_prompt_step",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_infer_raci_for_audit_blocking",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_infer_raci_for_audit_advisory",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_validate_raci_assignment_passes_for_valid_prompt",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_validate_raci_assignment_blocks_audit_with_llm_responsible",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_resolve_raci_inferred_path_with_inputs",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_resolve_raci_explicit_path",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_resolve_raci_raises_when_owner_missing",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_resolve_raci_optional_consulted_passthrough",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_actor_type_to_input_key_unknown_falls_through",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_lookup_actor_id_strips_whitespace",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_validate_dimension_scores_rejects_unknown_dim",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_validate_dimension_scores_rejects_out_of_range",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_validate_dimension_scores_rejects_non_int_via_pydantic",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_validate_band_cutoffs_rejects_missing_band",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_validate_band_cutoffs_rejects_overlap",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_validate_band_cutoffs_rejects_non_pair",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_validate_band_cutoffs_rejects_min_gt_max",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_make_routing_bands_returns_default_when_none",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_make_routing_bands_uses_custom_cutoffs",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_resolve_hard_triggers_returns_known_classes",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_resolve_hard_triggers_raises_for_unknown",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_evaluate_significance_low_band_no_triggers",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_evaluate_significance_high_band_via_score",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_evaluate_significance_with_hard_trigger_promotes",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_evaluate_significance_custom_band_cutoffs",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_dimension_score_override_records_audit",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_dimension_score_override_rejects_non_human_actor",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_parse_band_cutoffs_from_policy_returns_none_when_absent",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_parse_band_cutoffs_from_policy_extracts_from_extras",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_parse_band_cutoffs_from_policy_rejects_non_dict",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.significance (audit significance bands, hard triggers, overrides)",
+      "test": "test_parse_band_cutoffs_from_policy_rejects_non_int_bounds",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "the planner's audit-step and requires_inputs decision branches",
+      "test": "test_plan_next_pending_decision_audit_branch",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "the planner's audit-step and requires_inputs decision branches",
+      "test": "test_plan_next_pending_decision_input_branch",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "the planner's audit-step and requires_inputs decision branches",
+      "test": "test_plan_next_audit_blocking_returns_audit_decision",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "the planner's audit-step and requires_inputs decision branches",
+      "test": "test_plan_next_audit_advisory_returns_step",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "the planner's audit-step and requires_inputs decision branches",
+      "test": "test_plan_next_step_with_missing_input_emits_input_decision",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_resolved_raci_binding_explicit_requires_override_reason",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_resolved_raci_binding_inferred_requires_rule",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_raci_assignment_p0_invariant",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_prompt_step_raci_override_reason_required",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.raci (audit RACI inference and resolution) and the RACI schema models",
+      "test": "test_prompt_step_raci_override_reason_orphan_rejected",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_units.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Deleted with the runtime decision-input mechanism (audit steps, requires_inputs, significance and RACI evaluation).",
+      "subject": "runtime.next._internal_runtime.engine.provide_decision_answer",
+      "test": "test_provide_decision_answer_without_pending_raises",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_internal_runtime_parity.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The golden characterised the retired mechanism and the deleted NextDecision prompt fields, so Core deliberately diverges from it; its fixtures and capture script under tests/fixtures/runtime_parity/ are removed with it. The rich/typer layer ban stays in the same file.",
+      "subject": "parity with the upstream spec_kitty_runtime 0.4.x decision-input scenario (requires_inputs, decision_required, provide_decision_answer)",
+      "test": "test_internalized_runtime_matches_upstream_snapshot",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_engine_plan_advance.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Audit steps and their significance re-plan are deleted; plan_advance equivalence with next_step stays covered in the same file.",
+      "subject": "plan_advance carries the audit-significance LOW re-plan",
+      "test": "test_plan_advance_includes_the_significance_low_replan",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_engine_commit_primitives.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. Core no longer emits either event (audit steps are deleted); the completed/issued/run_completed commit order stays covered in the same file.",
+      "subject": "the commit order of SignificanceEvaluated and DecisionInputRequested around an audit gate",
+      "test": "test_commit_order_significance_between_completed_and_requested",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_tmp_prompt_namespace.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The decision-prompt builder is deleted with the decision_required kind; the namespaced writer stays covered in the same file.",
+      "subject": "runtime.next.prompt_builder.build_decision_prompt",
+      "test": "TestPromptBuilderNamespaced::test_build_decision_prompt_is_namespaced",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_runtime_bridge_read_path_branches.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The decision_required prompt-file builder is deleted.",
+      "subject": "runtime_bridge_decision_mapping._build_decision_required_prompt_file",
+      "test": "TestDecisionRequiredPromptFile::test_no_question_returns_none_without_building",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_runtime_bridge_read_path_branches.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The decision_required prompt-file builder is deleted.",
+      "subject": "runtime_bridge_decision_mapping._build_decision_required_prompt_file",
+      "test": "TestDecisionRequiredPromptFile::test_built_prompt_path_is_returned_as_string",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_runtime_bridge_read_path_branches.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The decision_required prompt-file builder is deleted.",
+      "subject": "runtime_bridge_decision_mapping._build_decision_required_prompt_file",
+      "test": "TestDecisionRequiredPromptFile::test_builder_failure_degrades_to_none",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_runtime_bridge_read_path_branches.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The bridge's answer path is deleted.",
+      "subject": "runtime_bridge_query.answer_decision_via_runtime",
+      "test": "TestAnswerDecisionPreconditions::test_missing_feature_dir_refuses_with_exact_text",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_runtime_bridge_read_path_branches.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The bridge's answer path is deleted.",
+      "subject": "runtime_bridge_query.answer_decision_via_runtime",
+      "test": "TestAnswerDecisionPreconditions::test_lock_timeout_is_mapped_to_the_answer_error_surface",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_runtime_bridge_read_path_branches.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The bridge's answer path is deleted; the query read path's typed-error propagation stays covered by TestQueryReadRuntimePlan in the same file.",
+      "subject": "runtime_bridge_query.answer_decision_via_runtime",
+      "test": "TestAnswerDecisionPreconditions::test_typed_read_path_error_propagates_unchanged",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/runtime/test_analyze_step.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The answer-decision verb is withdrawn; the analyze-step check stays injected and tested on the remaining advance paths in TestWrapperInjection; one of the 21 known reds.",
+      "subject": "orchestrator-api answer-decision injects the analyze-step check",
+      "test": "TestWrapperInjection::test_orchestrator_answer_decision_injects_the_check",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_runtime_next.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option of orchestrator-api next is removed.",
+      "subject": "orchestrator-api next --answer byte limit",
+      "test": "test_answer_byte_limit_refuses_before_native",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/next/test_decision_validation.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The decision_required kind is deleted; the other non-step kinds stay covered in the same class.",
+      "subject": "a decision_required Decision with a null prompt",
+      "test": "TestNonStepKindsArePermissive::test_decision_required_with_null_prompt_succeeds",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/next/test_next_invocation_lifecycle_seam.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The answer-decision verb is withdrawn; one of the 21 known reds. The seam stays covered end to end through next --result.",
+      "subject": "orchestrator-api answer-decision drives the next-invocation lifecycle seam",
+      "test": "TestAnswerDecisionLifecycleSeamEffects::test_answer_decision_path_pairs_and_issues_through_the_shared_seam",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/next/test_next_invocation_lifecycle_seam.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer option is deleted; one of the 21 known reds. Replaced in the same file by TestNextAdvanceLifecycleSeamEffects::test_advance_path_pairs_and_issues_through_the_shared_seam, which drives the same seam through next --result.",
+      "subject": "spec-kitty next --answer drives the next-invocation lifecycle seam",
+      "test": "TestNextAnswerLifecycleSeamEffects::test_answer_path_pairs_and_issues_through_the_shared_seam",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_planning_client_journey.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The requires_inputs step, the decision_required result and the --answer option are deleted.",
+      "subject": "orchestrator-api next with a requires_inputs step and --answer/--decision-id",
+      "test": "test_public_next_resolves_configured_native_input",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_planning_client_journey.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The requires_inputs step and the --answer option are deleted; the design-prerequisite refusal stays covered by test_native_next_enforces_api_authored_stale_refusal.",
+      "subject": "an answered design-stage input issues its step before completion validation",
+      "test": "test_design_input_answer_issues_step_before_completion_validation",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_planning_client_journey.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The --answer and --decision-id options are deleted; the [plain] case stays as the unparametrised test.",
+      "subject": "the stale refusal carried with --answer/--decision-id",
+      "test": "test_native_next_enforces_api_authored_stale_refusal[with-answer]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_typed_error_fail_closed.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The answer-decision verb is withdrawn; the shared mission-existence seam stays covered by every other verb in the same file.",
+      "subject": "orchestrator-api answer-decision typed MISSION_NOT_FOUND",
+      "test": "test_answer_decision_against_nonexistent_mission_emits_mission_not_found",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_commands_fail_closed.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The answer-decision verb is withdrawn; the policy gate stays covered for the remaining verbs in the same file.",
+      "subject": "orchestrator-api answer-decision --policy fail-closed gate",
+      "test": "test_answer_decision_missing_policy_is_structured_not_bare",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_runtime_emitter_seam.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The query module no longer builds a runtime emitter (its answer entry is deleted); the guard keeps biting on the bridge through test_bridge_guards_reject_semantic_mutations.",
+      "subject": "the emitter-factory guard on runtime_bridge_query.answer_decision_via_runtime",
+      "test": "test_query_factory_guard_rejects_semantic_mutations",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/git/test_guard_capability_regression.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. DecisionGitLog no longer writes or commits decision-input events (the runtime emits none); the protected-destination refusal stays covered for status bookkeeping and coordination commits in the same file.",
+      "subject": "DecisionGitLog commits a decision-input event and is refused on a protected ref",
+      "test": "test_decision_log_refusal_preserves_event_and_lands_no_commit",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestCommitTriggered::test_commit_triggered_on_answer_not_request",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestCommitTriggered::test_commit_called_with_correct_args",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestCommitTriggered::test_multiple_answers_trigger_multiple_commits",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestAppendBehavior::test_request_appends_one_line",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestAppendBehavior::test_request_and_answer_append_two_lines",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestAppendBehavior::test_line_is_valid_json",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestAppendBehavior::test_event_type_fields_present",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestAppendBehavior::test_parent_dir_created",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestOrphanedRequest::test_orphaned_request_no_commit",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestNoPII::test_no_pii_in_written_line",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestNoPII::test_sanitizer_called_with_envelope",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestSafeCommitFailureSwallowed::test_refused_pre_commit_hook_reports_uncommitted_answer",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestSafeCommitFailureSwallowed::test_protected_branch_refused_does_not_reraise",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestSafeCommitFailureSwallowed::test_generic_safe_commit_error_does_not_reraise",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestSafeCommitFailureSwallowed::test_unexpected_exception_does_not_reraise",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestSafeCommitFailureSwallowed::test_answer_still_written_after_commit_failure",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestMissionIdInEnvelope::test_ulid_written_to_envelope",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestMissionIdInEnvelope::test_no_slug_fallback_when_no_mission_id",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestDelegation::test_decision_requested_also_delegated",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestDelegation::test_decision_answered_also_delegated",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime emits no decision-input, significance or decision-timeout event, so the wrap writes and commits nothing and those emitter methods are gone; delegation of the four remaining emitters, the decisions-file path and the slug traversal guard stay covered in the same file.",
+      "subject": "DecisionGitLog writes, commits and envelopes decision-input events, and delegates the decision/significance/timeout emitters",
+      "test": "TestDelegation::test_significance_evaluated_delegated",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log_coord.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The wrap no longer commits anything (the runtime emits no decision-input event); the coordination-worktree routing of the wrap stays covered in the same file.",
+      "subject": "DecisionGitLog commits answered decision events in the coordination worktree",
+      "test": "TestDecisionGitLogSafeCommitWorktreeRoot::test_safe_commit_uses_worktree_root",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log_coord.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The wrap no longer commits anything (the runtime emits no decision-input event); the coordination-worktree routing of the wrap stays covered in the same file.",
+      "subject": "DecisionGitLog commits answered decision events in the coordination worktree",
+      "test": "TestDecisionGitLogSafeCommitWorktreeRoot::test_safe_commit_not_called_for_request_only",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/mission_runtime/test_lifecycle_phase_after_close.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The runtime records no answered decision any more, so nothing is appended or committed; the protected-main refusal half stays as test_the_decision_log_surface_is_refused_on_protected_main_after_close, and the stale-checkout refusal stays in the same file.",
+      "subject": "an answered decision recorded after close is appended and committed on the invoking branch",
+      "test": "test_a_decision_recorded_after_close_is_committed_on_the_invoking_branch",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/events/test_decision_log_locked_append.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. DecisionGitLog no longer appends decision events (the runtime emits none), so its append path is deleted; kernel.event_log_append keeps its own tests.",
+      "subject": "DecisionGitLog._append_to_file takes the interim event-log lock",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_next_answer_effective_root.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The next --answer sub-path is deleted; the owned-fact fork of every remaining next call site keeps its own tests.",
+      "subject": "specify_cli.cli.commands.next_cmd._handle_answer and _maybe_handle_answer threading the owned-checkout fact",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_next_commits_coordination_row_5938.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The answer-decision verb is withdrawn; next's own row commit and refusal surfacing stay covered in the same file.",
+      "subject": "orchestrator-api answer-decision commits its mission-event row and surfaces a refusal",
+      "test": "test_answer_decision_commits_the_row_and_surfaces_a_refusal",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_identity_coord_read.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. The next --answer sub-path is deleted; the identity reads of the pairing and issuance paths keep their tests in the same file.",
+      "subject": "next_cmd._handle_answer reads the PRIMARY mission type for get_or_start_run",
+      "test": "test_answer_flow_get_mission_type_reads_primary_type",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_runtime_next.py",
+      "kind": "retired",
+      "reason": "Ruling (c), 20 December 2026: the runtime decision-input mechanism is retired for 4.0.0. No next path produces decision_required any more; the typed native boundary stays covered by the blocked and error passthrough tests in the same file.",
+      "subject": "orchestrator-api next passes a decision_required result through its typed native boundary",
+      "test": "test_decision_required_keeps_typed_native_boundary",
+      "work_package": "WP05"
     }
   ]
 }

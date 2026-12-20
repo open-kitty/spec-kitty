@@ -30,10 +30,11 @@ Two independent concerns:
      (not a cached ``from ... import name`` binding) — the same property the
      WP01 oracle's ``capture_side_effects`` and the WP02 compat guard rely on
      when patching ``_internal_runtime.engine``/``runtime_bridge`` directly;
-   * ``advance_run_state_after_composition``'s three ``NextDecision.kind``
-     branches (step / decision_required / terminal) plus the
-     decision-required dedup-on-repoll path, contract-tested against a fake
+   * ``advance_run_state_after_composition``'s ``NextDecision.kind``
+     branches (step / terminal), contract-tested against a fake
      ``sync_emitter`` and stubbed ``runtime_bridge_retrospective`` callbacks.
+     (The decision_required branch was retired with the runtime
+     decision-input mechanism, ruling (c), 2026-12-20.)
 """
 
 from __future__ import annotations
@@ -125,11 +126,13 @@ _ADAPTER_WRAPPER_NAME: dict[str, str] = {}
 # modules that reach into the six concentrated privates directly instead of
 # routing through this adapter or the ``next_invocation_lifecycle`` seam:
 #
-#   * ``next_cmd.py``'s ``_handle_answer`` (the host CLI's own pending-
-#     decision auto-resolve -- pre-existing debt)
-#   * ``orchestrator_api/commands.py``'s ``answer_decision`` (WP08 -- new
-#     code introduced by this mission that mirrored the CLI's bypass rather
-#     than closing it)
+#   * ``next_cmd.py``'s former ``_handle_answer`` (the host CLI's own
+#     pending-decision auto-resolve -- pre-existing debt)
+#   * ``orchestrator_api/commands.py``'s former ``answer_decision`` (WP08)
+#
+# Both answer paths were removed with the runtime decision-input mechanism
+# (ruling (c), 2026-12-20); the guard stays on both modules so no new
+# direct import reaches the engine privates from them.
 #
 # Named explicitly (not a recursive repo-wide walk, which would risk
 # unrelated false positives elsewhere in a large codebase) -- these are the
@@ -139,8 +142,7 @@ _ADAPTER_WRAPPER_NAME: dict[str, str] = {}
 # as part of this same fix, so the guard below closes the class by
 # construction: a future direct import in either file fails this test.
 # The orchestrator-api side is the whole package: #5628 split ``commands.py``
-# into per-concern modules (``answer_decision`` now lives in
-# ``decision_verbs.py``), so every module of it stays in scope.
+# into per-concern modules, so every module of it stays in scope.
 _CLI_ADJACENT_MODULES = (
     Path(__file__).resolve().parents[2] / "src" / "specify_cli" / "cli" / "commands" / "next_cmd.py",
     *sorted((Path(__file__).resolve().parents[2] / "src" / "specify_cli" / "orchestrator_api").glob("*.py")),
@@ -254,8 +256,6 @@ class _FakeSyncEmitter:
         self.seeded: list[Any] = []
         self.auto_completed: list[Any] = []
         self.step_issued: list[Any] = []
-        self.decision_requested: list[Any] = []
-        self.significance: list[Any] = []
         self.run_completed: list[Any] = []
 
     def seed_from_snapshot(self, snapshot: Any) -> None:
@@ -266,17 +266,9 @@ class _FakeSyncEmitter:
         self.order.append("NextStepAutoCompleted")
         self.auto_completed.append(payload)
 
-    def emit_significance_evaluated(self, payload: Any) -> None:
-        self.order.append("SignificanceEvaluated")
-        self.significance.append(payload)
-
     def emit_next_step_issued(self, payload: Any) -> None:
         self.order.append("NextStepIssued")
         self.step_issued.append(payload)
-
-    def emit_decision_input_requested(self, payload: Any) -> None:
-        self.order.append("DecisionInputRequested")
-        self.decision_requested.append(payload)
 
     def emit_mission_run_completed(self, payload: Any) -> None:
         self.order.append("MissionRunCompleted")
@@ -435,10 +427,7 @@ _ENGINE_OWNED_CONSTRUCTIONS = frozenset(
     {
         "NextStepAutoCompletedPayload",
         "NextStepIssuedPayload",
-        "DecisionInputRequestedPayload",
         "MissionRunCompletedPayload",
-        "SignificanceEvaluatedPayload",
-        "DecisionRequest",
     }
 )
 #: The ONLY engine / planner attributes the adapter reaches, exactly the set it

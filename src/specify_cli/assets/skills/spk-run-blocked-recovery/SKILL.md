@@ -1,6 +1,6 @@
 ---
 name: spk-run-blocked-recovery
-description: "Recover from Spec Kitty blocked runtime states, missing artifacts, failed guards, stale worktrees, and decision-required loops."
+description: "Recover from Spec Kitty blocked runtime states, missing artifacts, failed guards, and stale worktrees."
 ---
 
 # spk-run-blocked-recovery

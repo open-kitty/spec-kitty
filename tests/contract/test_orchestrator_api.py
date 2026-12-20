@@ -250,7 +250,6 @@ class TestAllowedCommandNames:
             "resolve-decision",
             "defer-decision",
             "cancel-decision",
-            "answer-decision",
             "design-status",
             "artifact-read",
             "artifact-submit",

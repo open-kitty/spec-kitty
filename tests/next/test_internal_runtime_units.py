@@ -1,9 +1,8 @@
 """Unit tests for the internalized mission runtime's own modules.
 
 Each section drives one module of ``runtime.next._internal_runtime`` (the emitter
-seam, discovery and its precedence tiers, the planner's decision order, RACI
-inference and validation, significance bands, schema validation, binding
-validation) with in-memory inputs: what it returns, and what it refuses.
+seam, discovery and its precedence tiers, the planner's decision order, schema
+validation, binding validation) with in-memory inputs: what it returns, and what it refuses.
 
 Pure unit tests: no subprocess, no network, no wall-clock sensitivity.
 """
@@ -16,7 +15,6 @@ from typing import Any, cast
 import pytest
 import yaml
 from pydantic import ValidationError
-from spec_kitty_events import RaciRoleBinding, ResolvedRaciSnapshot
 
 from kernel.clock import now_utc, now_utc_iso
 from runtime.next._internal_runtime.schema import load_mission_template_file
@@ -25,56 +23,24 @@ from runtime.next._internal_runtime import (
     MissionRunRef,
     NullEmitter,
     next_step,
-    provide_decision_answer,
     start_mission_run,
 )
 from runtime.next._internal_runtime import engine as engine_mod
 from runtime.next._internal_runtime import events as events_mod
 from runtime.next._internal_runtime import planner as planner_mod
-from runtime.next._internal_runtime import raci as raci_mod
-from runtime.next._internal_runtime import significance as sig_mod
 from runtime.next._internal_runtime.engine import (
     validate_binding,
 )
 from runtime.next._internal_runtime.planner import plan_next
-from runtime.next._internal_runtime.raci import (
-    infer_raci,
-    resolve_raci,
-    validate_raci_assignment,
-)
 from runtime.next._internal_runtime.schema import (
-    ActorIdentity,
-    AuditConfig,
-    AuditStep,
     ContextType,
     ContextTypeRegistry,
-    DecisionAnswer,
-    DecisionRequest,
     MissionMeta,
     MissionRunSnapshot,
     MissionRuntimeError,
     MissionTemplate,
     PromptStep,
-    RACIAssignment,
-    RACIRoleSpec,
     StepContextContract,
-)
-from runtime.next._internal_runtime.significance import (
-    DEFAULT_BANDS,
-    HARD_TRIGGER_REGISTRY,
-    DimensionScoreOverride,
-    HardTriggerClass,
-    RoutingBand,
-    SignificanceDimension,
-    SignificanceScore,
-    SoftGateDecision,
-    TimeoutPolicy,
-    evaluate_significance,
-    make_routing_bands,
-    parse_band_cutoffs_from_policy,
-    resolve_hard_triggers,
-    validate_band_cutoffs,
-    validate_dimension_scores,
 )
 
 
@@ -104,7 +70,6 @@ def _write_simple_mission(root: Path, key: str = "cov-mission") -> Path:
                         "title": "Discover",
                         "description": "Initial discovery step.",
                         "prompt": "Run discovery.",
-                        "requires_inputs": ["topic"],
                     },
                     {
                         "id": "specify",
@@ -131,7 +96,6 @@ def _make_simple_template() -> MissionTemplate:
                 id="s2", title="Step 2", depends_on=["s1"], prompt="Do 2."
             ),
         ],
-        audit_steps=[],
     )
 
 
@@ -396,7 +360,9 @@ def test_null_emitter_seed_and_emits_never_raise() -> None:
     emit_methods = [
         name for name in dir(events_mod.RuntimeEventEmitter) if name.startswith("emit_")
     ]
-    assert len(emit_methods) == 8  # (R-2: the Protocol is exactly the eight emit_* methods)
+    # R-2: the Protocol is exactly four emit_* methods (eight until ruling (c) retired the
+    # decision-input, significance and decision-timeout emitters).
+    assert len(emit_methods) == 4
 
     emitter.seed_from_snapshot(object())
     for name in emit_methods:
@@ -436,44 +402,6 @@ def test_null_emitter_for_mission_not_on_protocol() -> None:
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # ---------------------------------------------------------------------------
 # discovery: org tier -- Walk A (WP04, FR-007/FR-008, mission
 # up-org-template-fsm-01M06F9K). ``org_roots`` is a plain, already-resolved
@@ -482,18 +410,6 @@ def test_null_emitter_for_mission_not_on_protocol() -> None:
 # specify_cli/mission_loader/command.py) populate it via the lazy
 # charter.drg facade before constructing the context (DEC-004).
 # ---------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -550,59 +466,6 @@ def test_plan_next_template_drift_skipped_when_live_missing(tmp_path: Path) -> N
     assert decision.kind == "step"
 
 
-def test_plan_next_pending_decision_audit_branch() -> None:
-    template = _make_simple_template()
-    pending = {
-        "audit:s1": {
-            "decision_id": "audit:s1",
-            "step_id": "s1",
-            "question": "Audit ok?",
-            "options": ["approve", "reject"],
-            "requested_by": ActorIdentity(
-                actor_id="x", actor_type="human", provider=None, model=None, tool=None
-            ).model_dump(mode="json"),
-            "requested_at": now_utc_iso(),
-        }
-    }
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="t",
-        template_path="x",
-        template_hash="h",
-        pending_decisions=pending,
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.decision_id == "audit:s1"
-    assert decision.input_key is None  # audit decisions have no input_key
-
-
-def test_plan_next_pending_decision_input_branch() -> None:
-    template = _make_simple_template()
-    pending = {
-        "input:topic": {
-            "decision_id": "input:topic",
-            "step_id": "s1",
-            "question": "Topic?",
-            "options": [],
-            "requested_by": ActorIdentity(
-                actor_id="x", actor_type="human", provider=None, model=None, tool=None
-            ).model_dump(mode="json"),
-            "requested_at": now_utc_iso(),
-        }
-    }
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="t",
-        template_path="x",
-        template_hash="h",
-        pending_decisions=pending,
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.input_key == "topic"
-
-
 def test_plan_next_terminal_when_all_steps_completed() -> None:
     template = _make_simple_template()
     snap = MissionRunSnapshot(
@@ -633,73 +496,6 @@ def test_plan_next_blocks_when_dag_unschedulable() -> None:
     assert "unmet dependencies" in (decision.reason or "").lower()
 
 
-def test_plan_next_audit_blocking_returns_audit_decision() -> None:
-    template = MissionTemplate(
-        mission=MissionMeta(key="ta", name="TA", version="1.0.0"),
-        steps=[],
-        audit_steps=[
-            AuditStep(
-                id="a1",
-                title="Audit 1",
-                audit=AuditConfig(trigger_mode="manual", enforcement="blocking"),
-            )
-        ],
-    )
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="ta",
-        template_path="x",
-        template_hash="h",
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.decision_id == "audit:a1"
-    assert decision.options == ["approve", "reject"]
-
-
-def test_plan_next_audit_advisory_returns_step() -> None:
-    template = MissionTemplate(
-        mission=MissionMeta(key="ta", name="TA", version="1.0.0"),
-        steps=[],
-        audit_steps=[
-            AuditStep(
-                id="a1",
-                title="Audit advisory",
-                audit=AuditConfig(trigger_mode="manual", enforcement="advisory"),
-            )
-        ],
-    )
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="ta",
-        template_path="x",
-        template_hash="h",
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "step"
-    assert decision.step_id == "a1"
-
-
-def test_plan_next_step_with_missing_input_emits_input_decision() -> None:
-    template = MissionTemplate(
-        mission=MissionMeta(key="t", name="T", version="1.0.0"),
-        steps=[
-            PromptStep(
-                id="s1", title="S1", requires_inputs=["topic"], prompt="Do."
-            )
-        ],
-    )
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="t",
-        template_path="x",
-        template_hash="h",
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.input_key == "topic"
-
-
 def test_plan_next_step_default_prompt_falls_back() -> None:
     # PromptStep without explicit prompt uses fallback prompt template.
     template = MissionTemplate(
@@ -715,304 +511,6 @@ def test_plan_next_step_default_prompt_falls_back() -> None:
     decision = plan_next(snap, template, MissionPolicySnapshot())
     assert decision.kind == "step"
     assert "Title" in (decision.prompt or "")
-
-
-# ---------------------------------------------------------------------------
-# raci: infer / validate / resolve
-# ---------------------------------------------------------------------------
-
-
-def test_infer_raci_for_prompt_step() -> None:
-    step = PromptStep(id="p1", title="P1")
-    binding = infer_raci(step, MissionPolicySnapshot())
-    assert binding.responsible.actor_type == "llm"
-    assert binding.accountable.actor_type == "human"
-    assert binding.inferred_rule == "prompt_default"
-
-
-def test_infer_raci_for_audit_blocking() -> None:
-    step = AuditStep(
-        id="a1", title="A1", audit=AuditConfig(trigger_mode="manual", enforcement="blocking")
-    )
-    binding = infer_raci(step, MissionPolicySnapshot())
-    assert binding.responsible.actor_type == "human"
-    assert binding.accountable.actor_type == "human"
-    assert binding.inferred_rule == "audit_blocking"
-
-
-def test_infer_raci_for_audit_advisory() -> None:
-    step = AuditStep(
-        id="a1", title="A1", audit=AuditConfig(trigger_mode="manual", enforcement="advisory")
-    )
-    binding = infer_raci(step, MissionPolicySnapshot())
-    assert binding.responsible.actor_type == "llm"
-    assert binding.inferred_rule == "audit_advisory"
-
-
-def test_validate_raci_assignment_passes_for_valid_prompt() -> None:
-    assignment = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm"),
-        accountable=RACIRoleSpec(actor_type="human"),
-    )
-    step = PromptStep(id="p1", title="P1")
-    ok, errors = validate_raci_assignment(assignment, step)
-    assert ok
-    assert errors == []
-
-
-def test_validate_raci_assignment_blocks_audit_with_llm_responsible() -> None:
-    assignment = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm"),
-        accountable=RACIRoleSpec(actor_type="human"),
-    )
-    audit_step = AuditStep(
-        id="a1", title="A1", audit=AuditConfig(trigger_mode="manual", enforcement="blocking")
-    )
-    ok, errors = validate_raci_assignment(assignment, audit_step)
-    assert not ok
-    assert any("responsible must be human" in e for e in errors)
-
-
-def test_resolve_raci_inferred_path_with_inputs() -> None:
-    step = PromptStep(id="p1", title="P1")
-    inputs = {"mission_owner_id": "owner-42", "agent_id": "claude"}
-    binding = resolve_raci(step, inputs, MissionPolicySnapshot())
-    assert binding.source == "inferred"
-    assert binding.responsible.actor_id == "claude"
-    assert binding.accountable.actor_id == "owner-42"
-
-
-def test_resolve_raci_explicit_path() -> None:
-    explicit = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm", actor_id="claude"),
-        accountable=RACIRoleSpec(actor_type="human", actor_id="owner-42"),
-    )
-    step = PromptStep(
-        id="p1",
-        title="P1",
-        raci=explicit,
-        raci_override_reason="domain expert oversight",
-    )
-    binding = resolve_raci(step, {}, MissionPolicySnapshot())
-    assert binding.source == "explicit"
-    assert binding.override_reason == "domain expert oversight"
-
-
-def test_resolve_raci_raises_when_owner_missing() -> None:
-    step = PromptStep(id="p1", title="P1")
-    with pytest.raises(MissionRuntimeError, match="RACI escalation"):
-        resolve_raci(step, {"agent_id": "x"}, MissionPolicySnapshot())
-
-
-def test_resolve_raci_optional_consulted_passthrough() -> None:
-    explicit = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm", actor_id="claude"),
-        accountable=RACIRoleSpec(actor_type="human", actor_id="o"),
-        consulted=[RACIRoleSpec(actor_type="service")],
-    )
-    step = PromptStep(
-        id="p1",
-        title="P1",
-        raci=explicit,
-        raci_override_reason="reason",
-    )
-    binding = resolve_raci(
-        step, {"service_id": "audit-bot"}, MissionPolicySnapshot()
-    )
-    assert binding.consulted[0].actor_id == "audit-bot"
-
-
-def test_actor_type_to_input_key_unknown_falls_through() -> None:
-    assert raci_mod._actor_type_to_input_key("unknown_actor") == "unknown_actor"
-
-
-def test_lookup_actor_id_strips_whitespace() -> None:
-    assert (
-        raci_mod._lookup_actor_id("human", {"mission_owner_id": "  joe  "})
-        == "joe"
-    )
-    assert raci_mod._lookup_actor_id("human", {"mission_owner_id": "   "}) is None
-    assert raci_mod._lookup_actor_id("human", {"mission_owner_id": 42}) is None
-
-
-# ---------------------------------------------------------------------------
-# significance: dimension / band / hard-trigger / score / policy parse
-# ---------------------------------------------------------------------------
-
-
-_VALID_DIMS = {
-    "user_customer_impact": 0,
-    "architectural_system_impact": 0,
-    "data_security_compliance_impact": 0,
-    "operational_reliability_impact": 0,
-    "financial_commercial_impact": 0,
-    "cross_team_blast_radius": 0,
-}
-
-
-def test_validate_dimension_scores_rejects_unknown_dim() -> None:
-    bad = {**_VALID_DIMS}
-    bad.pop("cross_team_blast_radius")
-    bad["made_up_dim"] = 1
-    with pytest.raises(ValueError, match="missing|unexpected"):
-        validate_dimension_scores(bad)
-
-
-def test_validate_dimension_scores_rejects_out_of_range() -> None:
-    bad = {**_VALID_DIMS, "user_customer_impact": 99}
-    with pytest.raises(ValueError, match="must be 0-3"):
-        validate_dimension_scores(bad)
-
-
-def test_validate_dimension_scores_rejects_non_int_via_pydantic() -> None:
-    # The bare validate_dimension_scores function only validates the keys+ranges.
-    # SignificanceDimension model_validate enforces the int-ness at parse-time.
-    with pytest.raises(ValidationError):
-        SignificanceDimension(name="user_customer_impact", score="bad")  # type: ignore[arg-type]
-
-
-def test_validate_band_cutoffs_rejects_missing_band() -> None:
-    with pytest.raises(ValueError, match="Expected exactly 3 bands"):
-        validate_band_cutoffs({"low": [0, 6], "medium": [7, 18]})
-
-
-def test_validate_band_cutoffs_rejects_overlap() -> None:
-    with pytest.raises(ValueError, match="Overlap"):
-        validate_band_cutoffs(
-            {"low": [0, 8], "medium": [7, 11], "high": [12, 18]}
-        )
-
-
-def test_validate_band_cutoffs_rejects_non_pair() -> None:
-    with pytest.raises(ValueError, match="must be a"):
-        validate_band_cutoffs(
-            {"low": [0], "medium": [7, 11], "high": [12, 18]}
-        )
-
-
-def test_validate_band_cutoffs_rejects_min_gt_max() -> None:
-    with pytest.raises(ValueError, match="min_score"):
-        validate_band_cutoffs(
-            {"low": [6, 0], "medium": [7, 11], "high": [12, 18]}
-        )
-
-
-def test_make_routing_bands_returns_default_when_none() -> None:
-    bands = make_routing_bands()
-    assert bands == DEFAULT_BANDS
-
-
-def test_make_routing_bands_uses_custom_cutoffs() -> None:
-    bands = make_routing_bands(
-        {"low": [0, 5], "medium": [6, 10], "high": [11, 18]}
-    )
-    assert len(bands) == 3
-    band_names = {b.name for b in bands}
-    assert band_names == {"low", "medium", "high"}
-
-
-def test_resolve_hard_triggers_returns_known_classes() -> None:
-    valid_id = next(iter(HARD_TRIGGER_REGISTRY))
-    resolved = resolve_hard_triggers([valid_id])
-    assert len(resolved) == 1
-    assert isinstance(resolved[0], HardTriggerClass)
-
-
-def test_resolve_hard_triggers_raises_for_unknown() -> None:
-    with pytest.raises(ValueError, match="Unknown hard-trigger"):
-        resolve_hard_triggers(["totally-bogus-trigger-class"])
-
-
-def test_evaluate_significance_low_band_no_triggers() -> None:
-    # All-zero dimensions -> low band, no triggers.
-    score = evaluate_significance(_VALID_DIMS)
-    assert isinstance(score, SignificanceScore)
-    assert score.effective_band.name == "low"
-    assert score.composite == 0
-
-
-def test_evaluate_significance_high_band_via_score() -> None:
-    high_dims = {k: 3 for k in _VALID_DIMS}
-    score = evaluate_significance(high_dims)
-    assert score.composite == 18
-    assert score.effective_band.name == "high"
-
-
-def test_evaluate_significance_with_hard_trigger_promotes() -> None:
-    valid_id = next(iter(HARD_TRIGGER_REGISTRY))
-    score = evaluate_significance(_VALID_DIMS, hard_trigger_classes=[valid_id])
-    # Hard-trigger always promotes effective_band to high regardless of base.
-    assert score.effective_band.name == "high"
-    assert len(score.hard_trigger_classes) == 1
-
-
-def test_evaluate_significance_custom_band_cutoffs() -> None:
-    cutoffs = {"low": [0, 5], "medium": [6, 11], "high": [12, 18]}
-    score = evaluate_significance(_VALID_DIMS, band_cutoffs=cutoffs)
-    assert score.effective_band.name == "low"
-
-
-def test_dimension_score_override_records_audit() -> None:
-    override = DimensionScoreOverride(
-        decision_id="audit:s1",
-        overridden_by=RaciRoleBinding(actor_type="human", actor_id="owner"),
-        override_reason="manual review forced this",
-        original_scores={"user_customer_impact": 0},
-        new_scores={"user_customer_impact": 3},
-        override_timestamp=now_utc(),
-    )
-    assert override.override_reason == "manual review forced this"
-
-
-def test_dimension_score_override_rejects_non_human_actor() -> None:
-    with pytest.raises(ValidationError):
-        DimensionScoreOverride(
-            decision_id="audit:s1",
-            overridden_by=RaciRoleBinding(actor_type="llm", actor_id="claude"),
-            override_reason="bot override",
-            original_scores={"user_customer_impact": 0},
-            new_scores={"user_customer_impact": 1},
-            override_timestamp=now_utc(),
-        )
-
-
-def test_parse_band_cutoffs_from_policy_returns_none_when_absent() -> None:
-    assert parse_band_cutoffs_from_policy(MissionPolicySnapshot()) is None
-
-
-def test_parse_band_cutoffs_from_policy_extracts_from_extras() -> None:
-    policy = MissionPolicySnapshot(
-        extras={
-            "significance_band_cutoffs": {
-                "low": [0, 5],
-                "medium": [6, 10],
-                "high": [11, 18],
-            }
-        }
-    )
-    parsed = parse_band_cutoffs_from_policy(policy)
-    assert parsed is not None
-    assert parsed["low"] == [0, 5]
-
-
-def test_parse_band_cutoffs_from_policy_rejects_non_dict() -> None:
-    policy = MissionPolicySnapshot(extras={"significance_band_cutoffs": "x"})
-    with pytest.raises(ValueError, match="must be a dict"):
-        parse_band_cutoffs_from_policy(policy)
-
-
-def test_parse_band_cutoffs_from_policy_rejects_non_int_bounds() -> None:
-    policy = MissionPolicySnapshot(
-        extras={
-            "significance_band_cutoffs": {
-                "low": ["a", "b"],
-                "medium": [6, 10],
-                "high": [11, 18],
-            }
-        }
-    )
-    with pytest.raises(ValueError, match="integers"):
-        parse_band_cutoffs_from_policy(policy)
 
 
 # ---------------------------------------------------------------------------
@@ -1071,48 +569,6 @@ def test_load_mission_template_file_normalizes_shorthand(tmp_path: Path) -> None
     )
     template = load_mission_template_file(bad)
     assert template.mission.key == "Shorthand"
-
-
-def test_resolved_raci_binding_explicit_requires_override_reason() -> None:
-    with pytest.raises(ValidationError, match="source='explicit' requires non-empty override_reason"):
-        ResolvedRaciSnapshot(
-            step_id="s",
-            responsible=RaciRoleBinding(actor_type="llm", actor_id="claude"),
-            accountable=RaciRoleBinding(actor_type="human", actor_id="owner"),
-            source="explicit",
-        )
-
-
-def test_resolved_raci_binding_inferred_requires_rule() -> None:
-    with pytest.raises(ValidationError, match="source='inferred' requires non-empty inferred_rule"):
-        ResolvedRaciSnapshot(
-            step_id="s",
-            responsible=RaciRoleBinding(actor_type="llm", actor_id="claude"),
-            accountable=RaciRoleBinding(actor_type="human", actor_id="owner"),
-            source="inferred",
-        )
-
-
-def test_raci_assignment_p0_invariant() -> None:
-    with pytest.raises(ValidationError):
-        RACIAssignment(
-            responsible=RACIRoleSpec(actor_type="llm"),
-            accountable=RACIRoleSpec(actor_type="llm"),  # not human
-        )
-
-
-def test_prompt_step_raci_override_reason_required() -> None:
-    explicit = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm", actor_id="x"),
-        accountable=RACIRoleSpec(actor_type="human", actor_id="y"),
-    )
-    with pytest.raises(ValidationError):
-        PromptStep(id="p", title="P", raci=explicit)
-
-
-def test_prompt_step_raci_override_reason_orphan_rejected() -> None:
-    with pytest.raises(ValidationError):
-        PromptStep(id="p", title="P", raci_override_reason="orphan")
 
 
 # ---------------------------------------------------------------------------
@@ -1191,12 +647,7 @@ def test_validate_binding_artifact_exists_disabled() -> None:
 
 
 def test_start_mission_run_then_next_step_full_flow(tmp_path: Path) -> None:
-    """Walk a real mission template through the full lifecycle.
-
-    This exercises start_mission_run (engine.py:180-220), next_step's pending
-    decision branch (line 295+), provide_decision_answer's input branch, and
-    next_step's step-issuance branch.
-    """
+    """Walk a real mission template from start to its first issued step."""
     yaml_path = _write_simple_mission(tmp_path / "missions")
     run_store = tmp_path / "runs"
     run_ref = start_mission_run(
@@ -1209,59 +660,9 @@ def test_start_mission_run_then_next_step_full_flow(tmp_path: Path) -> None:
     )
     assert isinstance(run_ref, MissionRunRef)
 
-    # First step: should produce input:topic decision.
     decision = next_step(run_ref, agent_id="cov-agent", emitter=NullEmitter())
-    assert decision.kind == "decision_required"
-    assert decision.decision_id == "input:topic"
-
-    # Answer the decision.
-    actor = ActorIdentity(
-        actor_id="user-1",
-        actor_type="human",
-        provider=None,
-        model=None,
-        tool=None,
-    )
-    provide_decision_answer(
-        run_ref,
-        decision.decision_id,
-        "test-topic",
-        actor,
-        emitter=NullEmitter(),
-    )
-
-    # Next step: now should issue the discover step.
-    decision2 = next_step(run_ref, agent_id="cov-agent", emitter=NullEmitter())
-    assert decision2.kind == "step"
-    assert decision2.step_id == "discover"
-
-
-def test_provide_decision_answer_without_pending_raises(tmp_path: Path) -> None:
-    yaml_path = _write_simple_mission(tmp_path / "missions")
-    run_store = tmp_path / "runs"
-    run_ref = start_mission_run(
-        template=load_mission_template_file(yaml_path),
-        template_path=str(yaml_path),
-        inputs={"topic": "preset"},
-        policy_snapshot=MissionPolicySnapshot(),
-        run_store=run_store,
-        emitter=NullEmitter(),
-    )
-    actor = ActorIdentity(
-        actor_id="u",
-        actor_type="human",
-        provider=None,
-        model=None,
-        tool=None,
-    )
-    with pytest.raises(MissionRuntimeError):
-        provide_decision_answer(
-            run_ref,
-            "input:nonexistent",
-            "value",
-            actor,
-            emitter=NullEmitter(),
-        )
+    assert decision.kind == "step"
+    assert decision.step_id == "discover"
 
 
 def test_next_step_failed_result_blocks_run(tmp_path: Path) -> None:

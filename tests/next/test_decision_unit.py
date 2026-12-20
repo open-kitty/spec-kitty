@@ -288,8 +288,6 @@ class TestDecideNext:
         d = decision.to_dict()
         assert "run_id" in d
         assert "step_id" in d
-        assert "decision_id" in d
-        assert "input_key" in d
 
     def test_implement_state_with_planned_wp(self, feature_with_tasks: Path) -> None:
         """When in implement state with planned WPs, returns implement action."""
@@ -416,45 +414,6 @@ class TestDecideNextOwnedCheckout:
         decide_next("claude", "plain-mission", "success", tmp_path)
 
         assert captured["kwargs"] == {"owned": None}
-
-
-class TestDecisionQuestionOptions:
-    def test_decision_has_question_and_options(self) -> None:
-        """Decision with question/options exposes them in to_dict()."""
-        decision = Decision(
-            kind=DecisionKind.decision_required,
-            agent="test",
-            mission_slug="042-test",
-            mission="software-dev",
-            mission_state="unknown",
-            timestamp="2026-02-18T00:00:00+00:00",
-            reason="Decision required",
-            question="Which approach should we take?",
-            options=["Option A", "Option B", "Option C"],
-            decision_id="test-decision-1",
-        )
-        d = decision.to_dict()
-        assert d["question"] == "Which approach should we take?"
-        assert d["options"] == ["Option A", "Option B", "Option C"]
-        assert d["decision_id"] == "test-decision-1"
-
-    def test_decision_question_options_default_none(self, tmp_path: Path) -> None:
-        """Decision without question/options defaults to None."""
-        # WP02 / #844: kind=step requires a real prompt_file (C1/C2).
-        prompt = tmp_path / "specify.md"
-        prompt.write_text("# specify", encoding="utf-8")
-        decision = Decision(
-            kind=DecisionKind.step,
-            agent="test",
-            mission_slug="042-test",
-            mission="software-dev",
-            mission_state="specify",
-            timestamp="2026-02-18T00:00:00+00:00",
-            prompt_file=str(prompt),
-        )
-        d = decision.to_dict()
-        assert d["question"] is None
-        assert d["options"] is None
 
 
 # ---------------------------------------------------------------------------
@@ -599,7 +558,6 @@ class TestDecisionKindSerialisation:
     def test_decision_kind_members_equal_string_literals(self) -> None:
         """Each DecisionKind member compares equal to its string literal."""
         assert DecisionKind.step == "step"
-        assert DecisionKind.decision_required == "decision_required"
         assert DecisionKind.blocked == "blocked"
         assert DecisionKind.terminal == "terminal"
         assert DecisionKind.query == "query"

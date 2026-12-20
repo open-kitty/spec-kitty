@@ -440,19 +440,6 @@ class TestO8CoordinationWorkspaceUnavailable:
         assert decision.error_code == OwnedRefusalCode.OWNED_COORDINATION_WORKSPACE_UNAVAILABLE.value
 
 
-def _requested_payload() -> Any:
-    from spec_kitty_events.mission_next import DecisionInputRequestedPayload, RuntimeActorIdentity
-
-    return DecisionInputRequestedPayload(
-        run_id="run-001",
-        decision_id="dec-001",
-        step_id="specify",
-        question="Which approach?",
-        options=("A", "B"),
-        actor=RuntimeActorIdentity(actor_id="test-agent", actor_type="llm"),
-    )
-
-
 class TestOwnedDecisionGitLogAnchor:
     """T060 step 4 / NFR-001 (review cycle 1 finding 6): an owned mission's
     ``DecisionGitLog`` is anchored on the owned checkout P (coord-less) or on
@@ -471,10 +458,8 @@ class TestOwnedDecisionGitLogAnchor:
         wrapped = _wrap_with_decision_git_log(NullEmitter(), checkouts.mission_slug, checkouts.repository_root, owned=fact)
         assert wrapped._repo_root == fact.owned_root
         assert wrapped._worktree_root == fact.owned_root
+        assert wrapped._decisions_file == fact.owned_root / "kitty-specs" / checkouts.mission_slug / "decisions.events.jsonl"
 
-        wrapped.emit_decision_input_requested(_requested_payload())
-
-        assert (fact.owned_root / "kitty-specs" / checkouts.mission_slug / "decisions.events.jsonl").is_file()
         assert not (checkouts.repository_root / "kitty-specs" / checkouts.mission_slug / "decisions.events.jsonl").exists()
         snap.assert_unchanged(before, snap.take(), tolerate_status_mutex_for=checkouts.mission_slug)
 
@@ -560,7 +545,7 @@ class TestFr008NoWedge:
 
         decision = decision_mod.decide_next("claude", "control-mission-01M2D900", "success", repo_root)
         assert decision.mission_slug == "control-mission-01M2D900"
-        assert decision.kind in ("step", "terminal", "blocked", "decision_required")
+        assert decision.kind in ("step", "terminal", "blocked")
 
 
 def _walk_to_tasks(checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> OwnedCheckout:

@@ -7,14 +7,11 @@ helpers, per operator ruling SPEC-FRESH2-001
 (``kitty-specs/design-phase-orchestrator-api-01M1HE6M/reviews/spec.ruling.md``)
 and spec constraint C-005.
 
-The ruling requires that BOTH the host CLI (``next_cmd.py``, this WP) and
-orchestrator-api's future ``answer-decision`` verb (WP08, strictly gated on
-this WP) reach the SAME three side effects through one shared seam rather
-than through two independently-maintained copies -- an ``answer-decision``
-verb built only from the two engine calls would look byte-identical to the
-CLI's own response while silently failing to advance the mission's event log
-or lifecycle-record store (a silent behavioural divergence, this
-repository's named dominant failure mode).
+The ruling required that every caller reach the SAME three side effects
+through one shared seam rather than through independently-maintained copies.
+Its second caller, orchestrator-api's ``answer-decision`` verb, was retired
+with the runtime decision-input mechanism (ruling (c), 20 December 2026); the
+host CLI's ``next`` remains.
 
 Placement (plan.md § (a), not re-derived here): top-level under
 ``src/runtime/next/``, a sibling of ``runtime_bridge.py`` and
@@ -85,58 +82,10 @@ _LANDED_CAPABLE_KINDS = frozenset({DecisionKind.terminal.value, DecisionKind.blo
 
 __all__ = [
     "MissionNextInvokedWrite",
-    "AmbiguousPendingDecisionError",
-    "NoPendingDecisionError",
     "emit_mission_next_invoked",
     "pair_previous_lifecycle_record",
-    "resolve_pending_decision_id",
     "write_issuance_lifecycle_record",
 ]
-
-
-class NoPendingDecisionError(Exception):
-    """Raised by :func:`resolve_pending_decision_id` when no decision is pending."""
-
-
-class AmbiguousPendingDecisionError(Exception):
-    """Raised by :func:`resolve_pending_decision_id` when more than one decision
-    is pending -- ``pending_ids`` carries the sorted candidate ids so a
-    caller can surface them without re-reading the snapshot itself."""
-
-    def __init__(self, pending_ids: list[str]) -> None:
-        self.pending_ids = pending_ids
-        super().__init__(f"Multiple pending decisions ({', '.join(pending_ids)}). Use --decision-id to specify which one.")
-
-
-def resolve_pending_decision_id(run_dir: Path, decision_id: str | None) -> str:
-    """Resolve an ``--answer``-flow ``decision_id``, auto-resolving from the
-    run snapshot's pending decisions when omitted (PR-BOUNDARY-001).
-
-    Concentrates the zero/one/many pending-decision auto-resolve branch that
-    ``next_cmd.py``'s ``_handle_answer`` and orchestrator-api's
-    ``answer_decision`` each independently reimplemented verbatim before
-    this extraction -- exactly the "seam one WP invented and the next WP
-    ignored" class the operator ruling (SPEC-FRESH2-001) exists to close.
-    Reads via ``runtime_bridge_engine._read_snapshot`` (the FR-013
-    concentration seam), never ``_internal_runtime.engine`` directly, so
-    this is the ONLY place under either caller that touches the pending
-    snapshot for auto-resolve purposes.
-
-    Returns ``decision_id`` unchanged when it is already provided (a no-op
-    pass-through, so callers can call this unconditionally).
-    """
-    if decision_id is not None:
-        return decision_id
-
-    from runtime.next.runtime_bridge_engine import _read_snapshot
-
-    snapshot = _read_snapshot(run_dir)
-    pending = snapshot.pending_decisions
-    if len(pending) == 0:
-        raise NoPendingDecisionError("No pending decisions to answer")
-    if len(pending) == 1:
-        return next(iter(pending.keys()))
-    raise AmbiguousPendingDecisionError(sorted(pending.keys()))
 
 
 def _store_root(repo_root_path: Path, owned: OwnedCheckout | None) -> Path:
@@ -286,7 +235,7 @@ def write_issuance_lifecycle_record(
     value is read once here and never re-derived at completion time.
 
     No-op when the decision did not issue a public action (e.g. terminal,
-    blocked, decision_required). Failures to write are swallowed: the
+    blocked). Failures to write are swallowed: the
     lifecycle log is observability, not a hard runtime dependency.
     """
     from specify_cli.invocation.lifecycle import (

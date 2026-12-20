@@ -26,8 +26,6 @@ from typing import Any
 # `runtime-standalone-package-retirement-01KQ20Z8` for the upstream
 # public-API inventory.
 from runtime.next._internal_runtime.schema import (
-    AuditStep,
-    DecisionRequest,
     MissionPolicySnapshot,
     MissionRunSnapshot,
     MissionTemplate,
@@ -37,43 +35,25 @@ from runtime.next._internal_runtime.schema import (
 )
 from runtime.next.decision import DecisionKind
 
-def _resolve_next_unified_step(
+def _resolve_next_step(
     template: MissionTemplate,
     snapshot: MissionRunSnapshot,
-) -> PromptStep | AuditStep | None:
+) -> PromptStep | None:
     """Find the next runnable step via deterministic DAG traversal.
-
-    Combined sequence: regular steps first (template order), then audit steps
-    (template order, with depends_on resolved).
 
     1. Skip completed steps (in snapshot.completed_steps)
     2. Skip the currently issued step (snapshot.issued_step_id)
     3. For each remaining step, verify all depends_on are in completed_steps
-    4. Among eligible steps, return the first by combined sequence order
+    4. Among eligible steps, return the first in template order
     5. Return None if no step is eligible (all done or all blocked)
     """
     completed = set(snapshot.completed_steps)
-
     for step in template.steps:
-        if step.id in completed:
+        if step.id in completed or step.id == snapshot.issued_step_id:
             continue
-        if step.id == snapshot.issued_step_id:
-            continue
-        unmet = [dep for dep in step.depends_on if dep not in completed]
-        if unmet:
+        if any(dep not in completed for dep in step.depends_on):
             continue
         return step
-
-    for audit_step in template.audit_steps:
-        if audit_step.id in completed:
-            continue
-        if audit_step.id == snapshot.issued_step_id:
-            continue
-        unmet = [dep for dep in audit_step.depends_on if dep not in completed]
-        if unmet:
-            continue
-        return audit_step
-
     return None
 
 
@@ -81,20 +61,8 @@ def _has_remaining_steps(
     template: MissionTemplate,
     snapshot: MissionRunSnapshot,
 ) -> bool:
-    """Return True if there are uncompleted steps (excluding issued), in both regular and audit lists."""
-    for step in template.steps:
-        if step.id in snapshot.completed_steps:
-            continue
-        if step.id == snapshot.issued_step_id:
-            continue
-        return True
-    for audit_step in template.audit_steps:
-        if audit_step.id in snapshot.completed_steps:
-            continue
-        if audit_step.id == snapshot.issued_step_id:
-            continue
-        return True
-    return False
+    """Return True if there are uncompleted steps (excluding the issued one)."""
+    return any(step.id not in snapshot.completed_steps and step.id != snapshot.issued_step_id for step in template.steps)
 
 
 def _check_template_drift(
@@ -122,7 +90,6 @@ def plan_next(
     """Compute the next deterministic decision for a mission run.
 
     Uses DAG-based resolution instead of linear step_index.
-    Checks pending decisions before DAG traversal.
     Detects template drift if live_template_path is provided.
     """
     actor_context = actor_context or {}
@@ -147,28 +114,8 @@ def plan_next(
                 reason=drift_reason,
             )
 
-    # Pending decisions block before DAG traversal.
-    if snapshot.pending_decisions:
-        first_key = sorted(snapshot.pending_decisions.keys())[0]  # deterministic
-        req = DecisionRequest.model_validate(snapshot.pending_decisions[first_key])
-        # Derive input_key from decision_id prefix for input-keyed decisions.
-        input_key: str | None = None
-        if req.decision_id.startswith("input:"):
-            input_key = req.decision_id[len("input:"):]
-        return NextDecision(
-            kind=DecisionKind.decision_required.value,
-            run_id=snapshot.run_id,
-            mission_key=snapshot.mission_key,
-            step_id=req.step_id,
-            decision_id=req.decision_id,
-            input_key=input_key,
-            question=req.question,
-            options=req.options if req.options else None,
-            reason="pending_decision",
-        )
-
-    # DAG-based step resolution (unified: PromptStep + AuditStep).
-    step = _resolve_next_unified_step(mission_template, snapshot)
+    # DAG-based step resolution.
+    step = _resolve_next_step(mission_template, snapshot)
 
     if step is None:
         # Distinguish true completion from unschedulable DAG.
@@ -184,64 +131,6 @@ def plan_next(
             run_id=snapshot.run_id,
             mission_key=snapshot.mission_key,
             reason="All mission steps completed",
-        )
-
-    # --- AuditStep handling ---
-    if isinstance(step, AuditStep):
-        if step.audit.enforcement == "blocking":
-            # Blocking audit → decision_required; input_key is None for audit decisions.
-            return NextDecision(
-                kind=DecisionKind.decision_required.value,
-                run_id=snapshot.run_id,
-                mission_key=snapshot.mission_key,
-                step_id=step.id,
-                step_title=step.title,
-                decision_id=f"audit:{step.id}",
-                input_key=None,
-                question=f"Audit checkpoint: {step.title}. Approve to continue?",
-                options=["approve", "reject"],
-            )
-        else:
-            # Advisory audit → emit as a regular step; no requires_inputs check.
-            context = StepContextBundle(
-                run_id=snapshot.run_id,
-                mission_key=snapshot.mission_key,
-                step_id=step.id,
-                step_title=step.title,
-                step_description=step.description,
-                expected_output=None,
-                policy_snapshot=policy_snapshot,
-                actor_context=actor_context,
-            )
-            return NextDecision(
-                kind=DecisionKind.step.value,
-                run_id=snapshot.run_id,
-                mission_key=snapshot.mission_key,
-                step_id=step.id,
-                step_title=step.title,
-                prompt=f"Execute audit step '{step.id}': {step.title}",
-                context=context,
-            )
-
-    # --- PromptStep handling ---
-    # Check for missing required inputs -> emit input-keyed decision.
-    missing_inputs = [
-        required
-        for required in step.requires_inputs
-        if required not in snapshot.inputs and required not in snapshot.decisions
-    ]
-    if missing_inputs:
-        missing = missing_inputs[0]
-        decision_id = f"input:{missing}"
-        return NextDecision(
-            kind=DecisionKind.decision_required.value,
-            run_id=snapshot.run_id,
-            mission_key=snapshot.mission_key,
-            step_id=step.id,
-            decision_id=decision_id,
-            input_key=missing,
-            question=f"Input required before step '{step.id}': provide value for '{missing}'.",
-            reason="missing_required_input",
         )
 
     context = StepContextBundle(
