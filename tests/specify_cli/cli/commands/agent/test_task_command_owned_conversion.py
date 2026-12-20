@@ -11,6 +11,8 @@ owned arm in isolation, and pin that no owned arm consults a resolver
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -20,6 +22,7 @@ import pytest
 import typer
 
 from mission_runtime import ActionContextError, OwnedCheckout, OwnedRefusalCode
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from specify_cli.cli.commands import _owned_checkout
 from specify_cli.cli.commands.agent import tasks, tasks_finalize_validation, tasks_mark_status, tasks_move_task, tasks_shared, tasks_verdict_persistence
 from specify_cli.cli.commands.agent import mission_check_prerequisites, tasks_parsing_validation
@@ -28,6 +31,7 @@ from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES
 from specify_cli.status import Lane
 from tests.integration.conftest import OwnedCheckouts, make_owned_checkouts, owned_checkouts
 from tests.integration.test_explicit_checkout_commands import checkouts, invoke
+from tests._support.mission_definition import record_mission_type
 
 __all__ = ["checkouts", "make_owned_checkouts", "owned_checkouts"]
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -245,6 +249,11 @@ class TestSharedReadersTakeTheFact:
         assert result == []
 
     def test_validate_ready_for_review_owned_arm_uses_the_fact_roots(self, fact: OwnedCheckout, monkeypatch: pytest.MonkeyPatch) -> None:
+        # A non-code Mission: its recorded definition, not a mission-type name, decides (R-10).
+        shutil.rmtree(fact.mission_dir / FROZEN_DEFINITION_DIRNAME)
+        record_mission_type(fact.mission_dir, "research")
+        for args in (("add", "-A"), ("commit", "-q", "-m", "record a research definition")):
+            subprocess.run(["git", *args], cwd=fact.owned_root, check=True, capture_output=True)
         _poison_resolvers(monkeypatch)
 
         def _resolver_boom(*_a: object, **_k: object) -> Any:

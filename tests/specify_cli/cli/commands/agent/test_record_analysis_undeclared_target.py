@@ -35,9 +35,6 @@ def git(root: Path, *args: str) -> str:
 
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    from specify_cli.runtime import resolver
-
-    monkeypatch.setattr(resolver, "get_kittify_home", lambda: tmp_path / "runtime-home")
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
