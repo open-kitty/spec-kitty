@@ -379,7 +379,7 @@ def test_a_definition_read_across_a_change_is_not_recorded(established: gp.Estab
 
 @pytest.mark.parametrize(
     "service",
-    [_Service(skeleton_path="templates/../../escaped.md"), _Service(skeleton_path="/tmp/escaped.md"), _Service(step_ids=("specify", "../../escaped"))],
+    [_Service(skeleton_path="templates/../../escaped.md"), _Service(skeleton_path="/srv/charter/escaped.md"), _Service(step_ids=("specify", "../../escaped"))],
     ids=["skeleton-climbs-out", "skeleton-absolute", "step-climbs-out"],
 )
 def test_core_writes_only_inside_the_definition_directory(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, service: _Service) -> None:
