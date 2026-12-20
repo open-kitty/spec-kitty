@@ -10859,6 +10859,46 @@
       "subject": "org-layer Mission Type empty action sequence",
       "test": "test_show_exits_cleanly_for_activated_org_type_with_empty_action_sequence",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/test_template/test_renderer.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the glossary package and with it the renderer's glossary term-surface annotation and its seed memo; render_template no longer reads glossary seeds.",
+      "subject": "renderer glossary term annotation memo",
+      "test": "test_glossary_seeds_are_parsed_once_per_change",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/test_template/test_renderer.py",
+      "kind": "retired",
+      "reason": "FR-001 deleted the glossary package and with it the renderer's glossary term-surface annotation and its seed memo; render_template no longer reads glossary seeds.",
+      "subject": "renderer glossary term annotation memo",
+      "test": "test_glossary_seed_edit_with_identical_size_and_mtime_is_reparsed",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/test_template/test_asset_generator.py",
+      "kind": "retired",
+      "reason": "FR-001 removed the charter-activated SPDD paradigm, and with it the asset generator's conditional spdd:reasons-block rendering (the SPDD skills are retired in specify_cli/skills/retired.py). The block markers now have no meaning to Core.",
+      "subject": "SPDD reasons-block conditional rendering",
+      "test": "test_render_command_template_strips_spdd_block_when_inactive",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/test_template/test_asset_generator.py",
+      "kind": "retired",
+      "reason": "FR-001 removed the charter-activated SPDD paradigm, and with it the asset generator's conditional spdd:reasons-block rendering (the SPDD skills are retired in specify_cli/skills/retired.py). The block markers now have no meaning to Core.",
+      "subject": "SPDD reasons-block conditional rendering",
+      "test": "test_render_command_template_keeps_spdd_block_when_active",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/test_template/test_asset_generator.py",
+      "kind": "retired",
+      "reason": "FR-002: Core ships no Mission Type and no mission-step command templates; the software-dev prompts live in Open Packs, which owns their frontmatter. Core's own rendering of a template's description stays covered by the render_command_template tests.",
+      "subject": "shipped software-dev command-template frontmatter",
+      "test": "test_bundled_software_dev_templates_have_descriptions",
+      "work_package": "WP05"
     }
   ]
 }
