@@ -33,10 +33,10 @@ documented rationale. The allowlist categories are:
    by ``pkgutil.iter_modules`` glob in
    ``src/specify_cli/upgrade/migrations/__init__.py``.
 
-2. Build-script schema generators -- ``doctrine.*.models`` and
-   ``doctrine.*.schema_models`` modules consumed by
-   ``scripts/generate_schemas.py`` via dotted-string
-   ``importlib.import_module``.
+2. Build-script schema generators -- modules consumed only from
+   ``scripts/`` via dotted-string ``importlib.import_module``. Empty since
+   ``scripts/generate_schemas.py`` and the charter models it read were
+   deleted (core-consumes-only-01MA3P9W, FR-001).
 
 3. External CLI entry points -- modules invoked as
    ``python -m specify_cli.<path>`` from outside the import graph
@@ -288,13 +288,9 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
 )
 
 # ---------- 2. Build-script schema generators ----------
-# Loaded by scripts/generate_schemas.py via dotted-string
-# importlib.import_module to derive JSON schemas from Pydantic
-# models. Never imported by runtime code.
-#
-# Also carries constant modules wired from scripts/ rather than src/ —
-# same "consumed from scripts/, not src/" pattern as the schema generators
-# above (scripts/generate_schemas.py).
+# Modules loaded only from scripts/ via dotted-string importlib.import_module.
+# Never imported by runtime code. (scripts/generate_schemas.py, the former
+# consumer, was deleted with the charter models it read: FR-001.)
 _CATEGORY_2_BUILD_SCHEMA_GENERATORS: frozenset[str] = frozenset(
     {
         # charter.offering.{agent_profiles.schema_models,import_candidates.models} removed:

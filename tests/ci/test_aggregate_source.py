@@ -358,7 +358,6 @@ def test_tested_identity_matches_prepare_source(tmp_path: Path) -> None:
 
 CRITICAL_EXAMPLES = (
     "src/kernel/nested/example.py",
-    "src/charter/activation/example.py",
     "src/specify_cli/status/nested/example.py",
     "src/specify_cli/lanes/branch_naming.py",
     "src/specify_cli/consolidation/nested/example.py",
@@ -465,14 +464,14 @@ def test_shipped_gate_scores_all_critical_paths_from_git_trees(tmp_path: Path, f
 @pytest.mark.git_repo
 @pytest.mark.parametrize("new_file", [False, True])
 def test_shipped_gate_accepts_covered_nested_critical_changes(tmp_path: Path, new_file: bool) -> None:
-    result = score_source_change(tmp_path, "src/charter/activation/example.py", new_file=new_file, hits=1)
+    result = score_source_change(tmp_path, "src/mission_runtime/example.py", new_file=new_file, hits=1)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Total:   1 line" in result.stdout
     assert "Coverage: 100%" in result.stdout
 
 
 @pytest.mark.git_repo
-@pytest.mark.parametrize("filename,comment", [("docs/example.py", False), ("src/charter/activation/example.py", True)])
+@pytest.mark.parametrize("filename,comment", [("docs/example.py", False), ("src/mission_runtime/example.py", True)])
 def test_shipped_gate_preserves_genuinely_empty_comparisons(tmp_path: Path, filename: str, comment: bool) -> None:
     result = score_source_change(tmp_path, filename, new_file=False, comment=comment)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -481,7 +480,7 @@ def test_shipped_gate_preserves_genuinely_empty_comparisons(tmp_path: Path, file
 
 @pytest.mark.git_repo
 def test_shipped_gate_rejects_missing_statement_evidence(tmp_path: Path) -> None:
-    result = score_source_change(tmp_path, "src/charter/activation/example.py", new_file=True, omit_statement=True)
+    result = score_source_change(tmp_path, "src/mission_runtime/example.py", new_file=True, omit_statement=True)
     assert result.returncode != 0, result.stdout + result.stderr
     assert "missing coverage evidence" in result.stdout + result.stderr
 
@@ -491,7 +490,7 @@ def test_shipped_gate_rejects_missing_statement_evidence(tmp_path: Path) -> None
 def test_shipped_gate_refuses_incomplete_source_or_report_evidence(tmp_path: Path, failure: str) -> None:
     result = score_source_change(
         tmp_path,
-        "src/charter/activation/example.py",
+        "src/mission_runtime/example.py",
         new_file=False,
         omit_file=failure == "missing-file",
         omit_statement=failure == "missing-statement",
@@ -506,7 +505,7 @@ def test_shipped_gate_refuses_incomplete_source_or_report_evidence(tmp_path: Pat
 def test_shipped_gate_preserves_statement_exclusions(tmp_path: Path, control: str) -> None:
     result = score_source_change(
         tmp_path,
-        "src/charter/activation/example.py",
+        "src/mission_runtime/example.py",
         new_file=False,
         pragma=control == "pragma",
         deletion=control == "deletion",
@@ -520,7 +519,7 @@ def test_shipped_gate_preserves_statement_exclusions(tmp_path: Path, control: st
 def test_shipped_gate_maps_continuation_edits_to_statement_origins(tmp_path: Path, evidence: str, expected: int) -> None:
     result = score_source_change(
         tmp_path,
-        "src/charter/activation/example.py",
+        "src/mission_runtime/example.py",
         new_file=False,
         multiline="code",
         omit_statement=evidence == "missing",
@@ -537,13 +536,13 @@ def test_shipped_gate_maps_continuation_edits_to_statement_origins(tmp_path: Pat
 @pytest.mark.git_repo
 @pytest.mark.parametrize("control", ["comment", "docstring"])
 def test_shipped_gate_keeps_multiline_noncode_edits_empty(tmp_path: Path, control: str) -> None:
-    result = score_source_change(tmp_path, "src/charter/activation/example.py", new_file=False, multiline=control)
+    result = score_source_change(tmp_path, "src/mission_runtime/example.py", new_file=False, multiline=control)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "No lines with coverage information in this diff." in result.stdout
 
 
 @pytest.mark.git_repo
 def test_shipped_gate_preserves_quoted_git_paths(tmp_path: Path) -> None:
-    result = score_source_change(tmp_path, "src/charter/activation/with space.py", new_file=True)
+    result = score_source_change(tmp_path, "src/mission_runtime/with space.py", new_file=True)
     assert result.returncode == 1, result.stdout + result.stderr
     assert "Coverage: 0%" in result.stdout
