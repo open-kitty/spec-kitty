@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 import kernel.repo_root as repo_root_module
-from kernel.git_topology import GitTopologyUnavailableError
+from kernel.git_topology import GitTopologyUnavailableError, clear_caches
 from kernel.repo_root import GitCommonDirUnavailableError, NotInsideRepositoryError, resolve_canonical_repo_root
 from tests._support.git_ceiling import GIT_CEILING_ENV
 
@@ -30,10 +30,10 @@ def _git(cwd: Path, *args: str) -> None:
 @pytest.fixture(autouse=True)
 def _fresh_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv(GIT_CEILING_ENV, str(tmp_path))
-    # cache_clear is attached by attribute assignment in kernel.repo_root, a shape mypy cannot model.
-    resolve_canonical_repo_root.cache_clear()  # type: ignore[attr-defined]
+    # The topology cache the resolver reads; its public `cache_clear` hook is this same function.
+    clear_caches()
     yield
-    resolve_canonical_repo_root.cache_clear()  # type: ignore[attr-defined]
+    clear_caches()
 
 
 @pytest.fixture()
