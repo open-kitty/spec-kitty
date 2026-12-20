@@ -12943,6 +12943,19 @@ pages:
     divio_type: "none"
     abstract: "Set up a project charter, synthesize doctrine, manage the glossary, and run governed missions."
     anchors: []
+  - path: "docs/guides/how-to/governance/connect-to-a-charter-service.md"
+    title: "How to Connect a Project to a Charter Service"
+    divio_type: "how-to"
+    abstract: "Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached."
+    anchors:
+    - {slug: "before-you-begin", text: "Before you begin", level: 2}
+    - {slug: "1-install-spec-kitty-with-the-charter-client", text: "1. Install Spec Kitty with the Charter client", level: 2}
+    - {slug: "2-tell-spec-kitty-where-the-service-is", text: "2. Tell Spec Kitty where the service is", level: 2}
+    - {slug: "3-connect-the-project", text: "3. Connect the project", level: 2}
+    - {slug: "4-check-the-connection", text: "4. Check the connection", level: 2}
+    - {slug: "what-each-command-does", text: "What each command does", level: 2}
+    - {slug: "when-charter-cannot-be-reached", text: "When Charter cannot be reached", level: 3}
+    - {slug: "refusal-codes", text: "Refusal codes", level: 2}
   - path: "docs/guides/how-to/governance/create-an-org-doctrine-pack.md"
     title: "How to Create an Org Charter Pack"
     divio_type: "how-to"

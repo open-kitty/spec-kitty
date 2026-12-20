@@ -4346,6 +4346,12 @@
   owning_workstream: none
   current_target: true
   notes: null
+- path: docs/guides/how-to/governance/connect-to-a-charter-service.md
+  tag: current
+  divio_type: how-to
+  owning_workstream: none
+  current_target: true
+  notes: null
 - path: docs/guides/how-to/governance/create-an-org-doctrine-pack.md
   tag: current
   divio_type: how-to
