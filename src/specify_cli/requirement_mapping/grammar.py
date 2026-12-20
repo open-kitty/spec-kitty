@@ -79,6 +79,9 @@ _RESEARCH_KINDS: tuple[str, ...] = ("DR", "AR", "QR")
 
 def _kinds_for(mission_type: str = "software-dev") -> frozenset[str]:
     """Requirement kinds admitted by this Mission type."""
+    # Interim limitation against FR-014: keyed on the ``research`` id until Core
+    # consumes Charter's requirement system (open-kitty/spec-kitty-charter#826);
+    # related: open-kitty/open-packs#443.
     kinds = frozenset(("FR", "NFR", "SC", "C"))
     return kinds | frozenset(_RESEARCH_KINDS) if mission_type == "research" else kinds
 
