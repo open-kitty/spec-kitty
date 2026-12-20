@@ -132,6 +132,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#7584": {
+      "evidence_ref": "WP06 Planning refresh class 5: archive member refusal and atomic placement",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP06"
+    },
     "#810": {
       "evidence_ref": "open-kitty/spec-kitty-charter#810: Charter supply of graph-linked artefacts; gap routed (Operator round 7); another repository",
       "fr": null,
