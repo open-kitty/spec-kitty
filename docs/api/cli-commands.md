@@ -2082,7 +2082,12 @@ _Event log tailing commands_
 │ --help                   -h        Show this message and exit.               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Selection ──────────────────────────────────────────────────────────────────╮
-│ --ai        <str>  Comma-separated AI assistants (claude,codex,gemini,...)   │
+│ --ai                  <str>   Comma-separated AI assistants                  │
+│                               (claude,codex,gemini,...)                      │
+│ --mission-type        <path>  A Mission Type definition to supply: a         │
+│                               mission-type directory or a .tar.gz / .zip     │
+│                               archive of them. Repeatable. None is supplied  │
+│                               by default.                                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3549,8 +3554,8 @@ _Inspect mission types for this project._
 
  Inspect mission types for this project.
 
- Use 'list' to see activated types (charter-filtered) and 'show <id>' for a
- full resolved definition.
+ Use 'add <path>' to supply a definition, 'list' to see the supplied types and
+ 'show <id>' for a full definition.
 
  Mission types are selected per mission run during /spec-kitty.specify.
 
@@ -3575,6 +3580,31 @@ _Inspect mission types for this project._
 │            (``.kittify/mission-types/<id>/``).                               │
 │ show       Show a Mission Type this project supplies: its                    │
 │            steps, expected artifacts and path conventions.                   │
+│ add        Supply Mission Type definitions to this project                   │
+│            (copied into ``.kittify/mission-types/<id>/``).                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty mission add
+
+```
+ Usage: spec-kitty mission add [OPTIONS] {source}
+
+ Supply Mission Type definitions to this project (copied into
+ ``.kittify/mission-types/<id>/``).
+
+ Validates every definition before anything is placed; an id already supplied
+ is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
+ fetched and there is no default definition.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    source      <path>  A mission-type directory, or a .tar.gz / .zip       │
+│                          archive of mission-type directories.                │
+│                          [required]                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json            Output as JSON.                                            │
+│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3817,8 +3847,8 @@ _Inspect mission types for this project._
 
  Inspect mission types for this project.
 
- Use 'list' to see activated types (charter-filtered) and 'show <id>' for a
- full resolved definition.
+ Use 'add <path>' to supply a definition, 'list' to see the supplied types and
+ 'show <id>' for a full definition.
 
  Mission types are selected per mission run during /spec-kitty.specify.
 
@@ -3843,6 +3873,31 @@ _Inspect mission types for this project._
 │            (``.kittify/mission-types/<id>/``).                               │
 │ show       Show a Mission Type this project supplies: its                    │
 │            steps, expected artifacts and path conventions.                   │
+│ add        Supply Mission Type definitions to this project                   │
+│            (copied into ``.kittify/mission-types/<id>/``).                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty mission-type add
+
+```
+ Usage: spec-kitty mission-type add [OPTIONS] {source}
+
+ Supply Mission Type definitions to this project (copied into
+ ``.kittify/mission-types/<id>/``).
+
+ Validates every definition before anything is placed; an id already supplied
+ is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
+ fetched and there is no default definition.
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    source      <path>  A mission-type directory, or a .tar.gz / .zip       │
+│                          archive of mission-type directories.                │
+│                          [required]                                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json            Output as JSON.                                            │
+│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
