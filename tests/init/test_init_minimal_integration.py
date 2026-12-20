@@ -249,45 +249,6 @@ class TestInitCreatesMinimalProject:
 class TestInitResolvesFromGlobal:
     """Verify that after minimal init, shared assets resolve from ~/.kittify/."""
 
-    def test_override_still_wins_over_global(self, tmp_path, monkeypatch):
-        """Project-level overrides take precedence over global runtime."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        # Create project with an override
-        project = tmp_path / "project"
-        override_dir = project / ".kittify" / "overrides" / "templates"
-        override_dir.mkdir(parents=True)
-        (override_dir / "spec-template.md").write_text("# Override template\n")
-
-        from specify_cli.runtime.resolver import resolve_template, ResolutionTier
-
-        result = resolve_template("spec-template.md", project, mission="software-dev")
-        assert result.tier == ResolutionTier.OVERRIDE
-        assert "Override" in result.path.read_text()
-
-    def test_package_default_fallback(self, tmp_path, monkeypatch):
-        """When global runtime is missing, package defaults are used."""
-        # Point to an empty global home
-        global_home = tmp_path / "global"
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        project = tmp_path / "project"
-        (project / ".kittify").mkdir(parents=True)
-
-        from specify_cli.runtime.resolver import resolve_command, ResolutionTier
-
-        # Package default should exist for standard commands like specify.md
-        try:
-            result = resolve_command("specify.md", project, mission="software-dev")
-            # If found, it should be from package default tier
-            assert result.tier == ResolutionTier.PACKAGE_DEFAULT
-        except FileNotFoundError:
-            # Package default might not be discoverable in test context,
-            # that's OK -- the important thing is global wasn't used.
-            pass
-
     def test_no_global_no_crash(self, tmp_path, monkeypatch):
         """When global runtime is absent, _has_global_runtime returns False cleanly."""
         monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "does-not-exist"))

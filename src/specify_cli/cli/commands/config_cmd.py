@@ -1,8 +1,9 @@
 """Top-level ``spec-kitty config`` command.
 
-``--show-origin`` lists, per template, the file Core reads it from: a project
-override (``.kittify/overrides/...``) or the definition recorded in a Mission
-(``kitty-specs/<mission>/mission-type/...``), and says plainly when there is none.
+``--show-origin`` lists, per template, the file Core reads it from: the definition
+recorded in a Mission (``kitty-specs/<mission>/mission-type/...``), and says plainly
+when there is none. Files under ``.kittify/overrides/`` are not read (Operator
+ruling (b)), so they are never named as a source.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ def config(
     show_origin: bool = typer.Option(
         False,
         "--show-origin",
-        help="Show where each template comes from: a project override or the Mission's recorded definition",
+        help="Show where each template comes from: the Mission's recorded definition",
     ),
     mission: str | None = typer.Option(
         None,
@@ -42,8 +43,8 @@ def config(
 
     from specify_cli.runtime.show_origin import collect_origins
 
-    mission_dir, mission_type = _mission_home(repo_root, mission) if mission else (None, None)
-    entries = collect_origins(repo_root, mission_dir=mission_dir, mission_type=mission_type)
+    mission_dir = _mission_home(repo_root, mission) if mission else None
+    entries = collect_origins(repo_root, mission_dir=mission_dir)
 
     table = Table(title="Template Origins", show_lines=True)
     table.add_column("Type", style="cyan", width=10)
@@ -67,10 +68,9 @@ def config(
     check_version_pin(repo_root)
 
 
-def _mission_home(repo_root: Path, mission: str) -> tuple[Path, str | None]:
-    """The planning directory of ``mission`` (where its definition is recorded) and its Mission Type."""
+def _mission_home(repo_root: Path, mission: str) -> Path:
+    """The planning directory of ``mission``, where its definition is recorded."""
     from mission_runtime import MissionArtifactKind, MissionSelectorAmbiguous, StatusReadPathNotFound, placement_seam
-    from specify_cli.mission import get_mission_type
 
     try:
         mission_dir = placement_seam(repo_root, mission).read_dir(MissionArtifactKind.PRIMARY_METADATA)
@@ -80,13 +80,11 @@ def _mission_home(repo_root: Path, mission: str) -> tuple[Path, str | None]:
     if not (mission_dir / "meta.json").is_file():
         console.print(f"[red]Error:[/red] Mission not found: {mission}")
         raise typer.Exit(1)
-    return mission_dir, get_mission_type(mission_dir) or None
+    return mission_dir
 
 
 def _format_tier(tier: str | None) -> str:
     """Colour a source label for display."""
     if tier is None:
         return "[red]none[/red]"
-    colors = {"override": "green", "recorded": "bright_cyan"}
-    color = colors.get(tier, "white")
-    return f"[{color}]{tier}[/{color}]"
+    return f"[bright_cyan]{tier}[/bright_cyan]"

@@ -12761,6 +12761,62 @@
       "reason": "Retired functionality (ADR-0007 I-2, FR-003): the user-global runtime bootstrap that copied the package's missions, command templates included, into ~/.kittify was deleted (WP02 T007). Operator round 12, 2026-12-19: Core keeps no user-global mission assets, so there is no deploy to check.",
       "test": "TestEnsureRuntimeDeploysCommandTemplates::test_populate_from_package_copies_command_templates",
       "work_package": "WP06"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_config_show_origin_cli.py",
+      "kind": "retired",
+      "subject": "`config --show-origin` naming a project override (.kittify/overrides/templates) as a template's source",
+      "reason": "Operator ruling (b), 2026-12-20: the Core template override tier is retired; the resolver reads only the Mission's recorded definition, and nothing under .kittify/overrides/ is read, deleted or rewritten. Guarantee recovered: the listing names the file a template is read from; no renderer reads an override any more, so naming one would be false. Replaced by test_a_project_override_file_is_not_named_as_a_source (the recorded copy is named, the user's file is left untouched).",
+      "test": "test_a_project_override_is_named_as_the_source",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_template_origins.py",
+      "kind": "retired",
+      "subject": "resolver OVERRIDE tier (a project override shadows the recorded copy)",
+      "reason": "Operator ruling (b), 2026-12-20: the Core template override tier is retired; the resolver reads only the Mission's recorded definition, and nothing under .kittify/overrides/ is read, deleted or rewritten. Replaced by test_a_project_override_file_is_neither_read_nor_touched.",
+      "test": "test_a_project_override_shadows_the_recorded_copy",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_template_origins.py",
+      "kind": "retired",
+      "subject": "resolver lookup by project root and Mission Type with no Mission (project overrides as the only source)",
+      "reason": "Operator ruling (b), 2026-12-20: the Core template override tier is retired; the resolver reads only the Mission's recorded definition, and nothing under .kittify/overrides/ is read, deleted or rewritten. resolve_template now takes the Mission directory only; a name only an override carries is not found (test_a_template_only_an_override_carries_is_not_found).",
+      "test": "test_no_package_or_global_tier_is_consulted",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/specify_cli/runtime/test_template_origins.py",
+      "kind": "retired",
+      "subject": "show-origin listing project override files with no Mission named",
+      "reason": "Operator ruling (b), 2026-12-20: the Core template override tier is retired; the resolver reads only the Mission's recorded definition, and nothing under .kittify/overrides/ is read, deleted or rewritten. Replaced by test_origins_without_a_mission_list_nothing.",
+      "test": "test_origins_without_a_mission_list_only_project_files",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "resolver OVERRIDE tier winning over the user-global tier",
+      "reason": "Operator ruling (b), 2026-12-20: the Core template override tier is retired; the resolver reads only the Mission's recorded definition, and nothing under .kittify/overrides/ is read, deleted or rewritten; the user-global tier was already removed (ADR-0007 I-2, WP02 T007).",
+      "test": "TestInitResolvesFromGlobal::test_override_still_wins_over_global",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/init/test_init_minimal_integration.py",
+      "kind": "retired",
+      "subject": "package-default command tier of the resolution chain",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): the package-default tier was removed with the built-in pack (WP02 T007); the test passed only through its FileNotFoundError branch, and resolve_command now takes the Mission directory (ruling (b), WP07).",
+      "test": "TestInitResolvesFromGlobal::test_package_default_fallback",
+      "work_package": "WP07"
+    },
+    {
+      "file": "tests/agent/test_validators_unit.py",
+      "kind": "retired",
+      "subject": "path-convention failure text offering a mission.yaml copy under .kittify/overrides/missions/<type>/ as a last resort",
+      "reason": "Operator ruling (b), 2026-12-20: the Core template override tier is retired, so a mission.yaml copied there is read by nothing and the advice named a lever that no longer works. The remap and the waivers remain the remedies. Replaced by test_no_remedy_sends_the_operator_to_the_retired_override_tier.",
+      "test": "test_mission_yaml_copy_is_only_a_last_resort",
+      "work_package": "WP07"
     }
   ]
 }

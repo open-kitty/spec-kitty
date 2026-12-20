@@ -1,9 +1,10 @@
-"""Where each template a Mission can use comes from (``spec-kitty config --show-origin``).
+"""Where each template a Mission uses comes from (``spec-kitty config --show-origin``).
 
-Core reads templates from two places only: the project's own override files
-(``.kittify/overrides/...``) and the definition recorded in a Mission at create
-(``kitty-specs/<mission>/mission-type/``). This module lists both, per template,
-and says plainly when there is none. There are no tiers beyond those two.
+Core reads a Mission's templates from one place only: the definition recorded in
+it at create (``kitty-specs/<mission>/mission-type/``). This module lists those,
+per template, and says plainly when there are none. Files under
+``.kittify/overrides/`` are not read (the override tier is retired, Operator
+ruling (b)), so they are not listed as a source.
 """
 
 from __future__ import annotations
@@ -12,13 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
-from specify_cli.runtime.resolver import (
-    COMMAND_TEMPLATES_SUBDIR,
-    TEMPLATES_SUBDIR,
-    ResolutionTier,
-    override_paths,
-    recorded_paths,
-)
+from specify_cli.runtime.resolver import COMMAND_TEMPLATES_SUBDIR, TEMPLATES_SUBDIR, ResolutionTier, recorded_paths
 
 # ``OriginEntry`` is the element type ``collect_origins`` returns; no caller names it.
 __all__ = ["collect_origins"]
@@ -33,32 +28,25 @@ class OriginEntry:
     asset_type: str  # "template" or "command"
     name: str
     resolved_path: Path | None
-    tier: str | None  # "override", "recorded", or None when there is none
+    tier: str | None  # "recorded", or None when there is none
     error: str | None
 
 
-def collect_origins(repo_root: Path, *, mission_dir: Path | None = None, mission_type: str | None = None) -> list[OriginEntry]:
-    """Every template the project overrides and, given a Mission, every template its recorded definition carries.
+def collect_origins(repo_root: Path, *, mission_dir: Path | None = None) -> list[OriginEntry]:
+    """Every template the Mission's recorded definition carries, or, per kind, why there is none.
 
-    A project override shadows the recorded copy of the same name, so the
-    recorded entry is reported only when no override has that name. When
-    neither source holds anything, one entry per kind says so.
+    ``repo_root`` is accepted for the caller's context only: nothing under it
+    other than the Mission's recorded definition is a template source.
     """
+    del repo_root
     entries: list[OriginEntry] = []
     for subdir, kind in _KINDS:
-        overrides = {path.name: path for path in reversed(override_paths(repo_root, subdir, mission_type))}
-        recorded: dict[str, Path] = {}
-        if mission_dir is not None:
-            base = mission_dir / FROZEN_DEFINITION_DIRNAME / subdir
-            recorded = {path.relative_to(base).as_posix(): path for path in recorded_paths(mission_dir, subdir)}
-        for name in sorted(set(overrides) | set(recorded)):
-            path, tier = (overrides[name], ResolutionTier.OVERRIDE) if name in overrides else (recorded[name], ResolutionTier.RECORDED)
-            entries.append(OriginEntry(kind, name, path, tier.value, None))
-        if not overrides and not recorded:
-            reason = (
-                f"no project override and no {subdir} in the recorded definition of {mission_dir.name}"
-                if mission_dir
-                else f"no project override; name a Mission with --mission to list its recorded {subdir}"
-            )
-            entries.append(OriginEntry(kind, "(none)", None, None, reason))
+        if mission_dir is None:
+            entries.append(OriginEntry(kind, "(none)", None, None, f"name a Mission with --mission to list its recorded {subdir}"))
+            continue
+        base = mission_dir / FROZEN_DEFINITION_DIRNAME / subdir
+        recorded = recorded_paths(mission_dir, subdir)
+        entries.extend(OriginEntry(kind, path.relative_to(base).as_posix(), path, ResolutionTier.RECORDED.value, None) for path in recorded)
+        if not recorded:
+            entries.append(OriginEntry(kind, "(none)", None, None, f"no {subdir} in the recorded definition of {mission_dir.name}"))
     return entries

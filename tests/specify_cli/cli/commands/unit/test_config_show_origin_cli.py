@@ -60,7 +60,8 @@ def test_a_mission_lists_the_templates_its_recorded_definition_carries(tmp_path:
     assert f"kitty-specs/{_SLUG}/mission-type/templates/plan-template.md" in output
 
 
-def test_a_project_override_is_named_as_the_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_project_override_file_is_not_named_as_a_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ruling (b): the override tier is retired; the recorded copy is the source and the user's file is left alone."""
     project = _project(tmp_path)
     override = project / ".kittify" / "overrides" / "templates" / "plan-template.md"
     override.parent.mkdir(parents=True)
@@ -69,8 +70,9 @@ def test_a_project_override_is_named_as_the_source(tmp_path: Path, monkeypatch: 
     code, output = _run(project, monkeypatch, "--show-origin", "--mission", _SLUG)
 
     assert code == 0, output
-    assert ".kittify/overrides/templates/plan-template.md" in output
-    assert f"kitty-specs/{_SLUG}/mission-type/templates/plan-template.md" not in output
+    assert ".kittify/overrides" not in output
+    assert f"kitty-specs/{_SLUG}/mission-type/templates/plan-template.md" in output
+    assert override.read_text(encoding="utf-8") == "# ours\n"
 
 
 def test_an_unknown_mission_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

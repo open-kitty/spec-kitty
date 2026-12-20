@@ -558,8 +558,8 @@ _Governance guidance from the project's governance provider_
  Display project configuration and asset resolution information.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --show-origin                 Show where each template comes from: a project │
-│                               override or the Mission's recorded definition  │
+│ --show-origin                 Show where each template comes from: the       │
+│                               Mission's recorded definition                  │
 │ --mission      -m      <str>  Mission handle whose recorded definition to    │
 │                               list (its templates come from                  │
 │                               kitty-specs/<mission>/mission-type/)           │

@@ -28,6 +28,7 @@ import specify_cli
 from kernel.content_digest import sha256_digest
 from specify_cli.mission import Mission
 from specify_cli.runtime.resolver import resolve_template
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.fast]
 
@@ -95,12 +96,13 @@ def test_runtime_resolution_never_serves_a_frozen_template(
 ) -> None:
     monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "empty-global-home"))
     monkeypatch.delenv("SPEC_KITTY_TEMPLATE_ROOT", raising=False)
-    project = tmp_path / "project"
-    (project / ".kittify").mkdir(parents=True)
     mission_type, _, name = rel.partition("/templates/")
+    mission_dir = tmp_path / "project" / "kitty-specs" / "m1"
+    mission_dir.mkdir(parents=True)
+    record_mission_type(mission_dir, mission_type)
 
     try:
-        resolved = resolve_template(name, project, mission_type)
+        resolved = resolve_template(name, mission_dir)
     except FileNotFoundError:
         return  # a fork-only name the packs renamed: nothing serves the fork either
     assert not resolved.path.resolve().is_relative_to(FROZEN_ROOT), resolved
