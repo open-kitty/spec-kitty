@@ -82,6 +82,7 @@ from runtime.next.mission_definition import (
     MissionDefinitionNotFoundError,
     frozen_definition,
     present_patterns,
+    recorded_code_producing,
 )
 from runtime.next._internal_runtime.schema import (
     MissionRuntimeError,
@@ -520,6 +521,17 @@ def _definition_home(repo_root: Path, mission_slug: str, owned: OwnedCheckout | 
     topology reads it from the planning surface, not from the status surface.
     """
     return placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+
+
+def mission_is_code_producing(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> bool:
+    """Whether ``mission_slug``'s recorded definition declares the work-package steps (FR-014).
+
+    The finalized work-package board behaviour of ``next`` (the never-rewind gate, the
+    board front phase, the finished-board command) belongs to those steps, so it
+    follows this capability, never the Mission Type id. A Mission that recorded no
+    definition raises ``MISSION_DEFINITION_NOT_FOUND`` (round 5).
+    """
+    return recorded_code_producing(_definition_home(repo_root, mission_slug, owned))
 
 
 def _recorded_definition(feature_dir: Path) -> MissionDefinition | None:

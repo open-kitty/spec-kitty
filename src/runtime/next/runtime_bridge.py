@@ -91,7 +91,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
 from runtime.next import runtime_bridge_io as _io_seam
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionNotFoundError
 
 # Public names kept for callers outside this package (CLI modules look them up
 # here); they are the very same objects the owning seams define. Runtime-internal
@@ -112,7 +112,6 @@ from runtime.next import runtime_bridge_retrospective as _retrospective_seam
 # owning seam (``_cores`` / ``_retrospective_seam`` / ``_composition``) at each
 # call site below, and a test patches it there.
 
-from specify_cli.core.constants import MISSION_TYPE_SOFTWARE_DEV
 from specify_cli.lanes.persistence import CorruptLanesError, MissingLanesError, is_execution_wedged
 from specify_cli.mission import get_mission_type
 from specify_cli.status import CanonicalStatusNotFoundError, Lane
@@ -784,9 +783,10 @@ def _dn_never_rewind_gate(
     status_read: _mapping.StatusBoardRead | None,
     primary_metadata_dir: Path | None,
 ) -> Decision | None:
-    """Bootstrap's never-rewind gate (IC-02): answer a finalized software-dev board before any run start.
+    """Bootstrap's never-rewind gate (IC-02): answer a finalized work-package board before any run start.
 
-    Applies only to ``software-dev`` (the #3407 precedent), with a finalized board, and a run
+    Applies only to a code-producing Mission (its recorded definition declares the
+    work-package steps, FR-014; the #3407 precedent was ``software-dev``), with a finalized board, and a run
     that is not authoritative (:data:`_GATE_SCOPE`). Answers:
 
     * a finished board -> ``blocked`` ``MISSION_AWAITING_ACCEPTANCE`` or ``terminal``;
@@ -800,7 +800,13 @@ def _dn_never_rewind_gate(
     read-only. ``orchestrator-api`` shares ``decide_next`` and reports a ``blocked`` gate answer
     as ``RUNTIME_NEXT_FAILED`` (its existing mapping, spec Assumptions).
     """
-    if inputs.mission_type != MISSION_TYPE_SOFTWARE_DEV:
+    try:
+        code_producing = _io_seam.mission_is_code_producing(repo_root, inputs.mission_slug, owned)
+    except MissionDefinitionNotFoundError:
+        # Not an answer of this gate: the run start that follows refuses the same Mission
+        # with this code as a ``blocked`` decision (FR-003), so nothing proceeds ungated.
+        return None
+    if not code_producing:
         return None
     resolved = _mapping._resolve_finalized_board_step(mission_slug=inputs.mission_slug, repo_root=repo_root, owned=owned, status_read=status_read)
     if not isinstance(resolved, _mapping._FinalizedBoardStep) or resolved.board_step is None:
@@ -1101,12 +1107,13 @@ def _run_is_untouched(run_dir: Path) -> bool:
 def _front_phase_applies(ctx: DecideNextContext) -> bool:
     """Whether the finalized-board front phase may pre-empt this run (T022, ruling plan.next.authoritative_run_scope).
 
-    Software-dev: any ``--result`` against a run that is not authoritative for the board
+    Code-producing Mission (its recorded definition declares the work-package steps,
+    FR-014): any ``--result`` against a run that is not authoritative for the board
     dispatch (:data:`_BOARD_DISPATCH_SCOPE`: untouched, or issued at a planning step before
     ``tasks``; a run at ``tasks`` advances to ``analyze`` through the engine). Every other
     family keeps the #5310 first-contact rule byte-identical: ``success`` against an untouched run.
     """
-    if ctx.mission_type == MISSION_TYPE_SOFTWARE_DEV:
+    if _io_seam.mission_is_code_producing(ctx.repo_root, ctx.mission_slug, ctx.owned):
         return _run_dir_is_rewindable(ctx.run_dir, _BOARD_DISPATCH_SCOPE)
     return ctx.result == "success" and _run_is_untouched(ctx.run_dir)
 

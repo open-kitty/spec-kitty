@@ -41,6 +41,7 @@ from runtime.invocation_context import OperationalContext
 from specify_cli.status import CanonicalStatusNotFoundError
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from runtime.next import runtime_bridge_decision_log as decision_log
+from tests._support.mission_definition import record_mission_type
 from runtime.next import runtime_bridge_guards as bridge_guards
 from runtime.next import runtime_bridge_identity as identity_seam
 
@@ -249,6 +250,7 @@ def test_bootstrap_returns_blocked_decision_when_feature_dir_missing(tmp_path: P
 def test_bootstrap_returns_blocked_decision_when_run_start_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
     monkeypatch.setattr(identity_seam, "_resolve_runtime_feature_dir", lambda repo_root, slug: feature_dir)
     monkeypatch.setattr(rb, "get_mission_type", lambda fd: "software-dev")
     wrap_calls: list[str] = []
@@ -357,6 +359,7 @@ def test_primary_completed_helper_tolerates_corrupt_meta(tmp_path: Path) -> None
 def test_bootstrap_builds_full_context_on_happy_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     run_ref = _make_run_ref(run_dir)
@@ -392,7 +395,7 @@ def test_bootstrap_builds_full_context_on_happy_path(tmp_path: Path, monkeypatch
     assert ctx.mission_type == "software-dev"
     assert ctx.sync_emitter is fake_emitter
     assert ctx.emitter_for_engine is wrapped_sentinel
-    assert ctx.origin == {"mission_tier": "unknown", "mission_path": "unknown"}
+    assert ctx.origin == {"mission_tier": "recorded", "mission_path": str(feature_dir / "mission-type")}
     assert ctx.run_ref == run_ref
     assert ctx.run_dir == run_dir
     assert ctx.current_step_id == "implement"
@@ -407,6 +410,7 @@ def test_bootstrap_preserves_phase_and_guards_when_optional_seed_unavailable(
 
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
     run_ref = _make_run_ref(tmp_path / "run")
 
     class Producer:
@@ -467,6 +471,7 @@ def test_bootstrap_preserves_phase_and_guards_when_optional_seed_unavailable(
 def test_bootstrap_defaults_current_step_id_to_none_when_snapshot_read_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     feature_dir = tmp_path / "kitty-specs" / "042-mission"
     feature_dir.mkdir(parents=True)
+    record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     run_ref = _make_run_ref(run_dir)

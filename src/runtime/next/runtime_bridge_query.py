@@ -37,7 +37,6 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_io as _io_seam
 from runtime.next._internal_runtime.schema import load_mission_template_file
 from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, _compute_wp_progress
-from specify_cli.core.constants import MISSION_TYPE_SOFTWARE_DEV
 from specify_cli.mission import get_mission_type
 
 if TYPE_CHECKING:
@@ -117,14 +116,15 @@ def _query_next_command(
     agent: str | None,
     mission_slug: str,
     verdict: _cores.FinishedBoardVerdict,
-    family_is_software_dev: bool,
+    code_producing: bool,
     accepted: bool,
 ) -> str | None:
     """The command a read-only envelope names next (FR-008), or ``None``.
 
-    - A finished software-dev board names ``accept`` while acceptance is missing or stale, and
-      ``consolidate`` once it is fresh. Other families get the advance command (decision
-      ``plan.next.gate_scope_family``).
+    - A finished work-package board of a code-producing Mission (its recorded definition
+      declares the work-package steps, FR-014) names ``accept`` while acceptance is missing or
+      stale, and ``consolidate`` once it is fresh. Other Missions get the advance command
+      (decision ``plan.next.gate_scope_family``).
     - A run that completed with no finished board (``mission_state="done"``) names ``accept``,
       or ``consolidate`` once accepted.
     - Everything else (a preview, an in-flight or blocked run) names the advance command.
@@ -133,7 +133,7 @@ def _query_next_command(
     """
     accept = _cores.ACCEPT_COMMAND.format(mission_slug=mission_slug)
     consolidate = _cores.CONSOLIDATE_COMMAND.format(mission_slug=mission_slug)
-    if family_is_software_dev and verdict is not _cores.FinishedBoardVerdict.NONE:
+    if code_producing and verdict is not _cores.FinishedBoardVerdict.NONE:
         return consolidate if verdict is _cores.FinishedBoardVerdict.ACCEPTED else accept
     if verdict is _cores.FinishedBoardVerdict.NONE and decision.mission_state == "done":
         return consolidate if accepted else accept
@@ -497,7 +497,7 @@ def query_current_state(
             agent=agent,
             mission_slug=mission_slug,
             verdict=facts.verdict,
-            family_is_software_dev=mission_type == MISSION_TYPE_SOFTWARE_DEV,
+            code_producing=_io_seam.mission_is_code_producing(repo_root, mission_slug, owned),
             accepted=facts.accepted,
         )
         return decision

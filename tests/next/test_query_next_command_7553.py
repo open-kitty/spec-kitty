@@ -229,7 +229,7 @@ def test_runtime_terminal_row_names_accept_or_consolidate(accepted: bool, expect
         agent="claude",
         mission_slug="m",
         verdict=FinishedBoardVerdict.NONE,
-        family_is_software_dev=False,
+        code_producing=False,
         accepted=accepted,
     )
 
@@ -246,7 +246,7 @@ def test_other_family_finished_board_names_the_advance_command() -> None:
         agent=None,
         mission_slug="m",
         verdict=FinishedBoardVerdict.AWAITING_ACCEPTANCE,
-        family_is_software_dev=False,
+        code_producing=False,
         accepted=False,
     )
 

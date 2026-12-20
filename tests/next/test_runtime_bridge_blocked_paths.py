@@ -31,6 +31,7 @@ import pytest
 
 from runtime.next.decision import DecisionKind
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -181,6 +182,7 @@ class TestDecideNextViaRuntimeGuardFailureBlocked:
             '{"mission_type": "software-dev"}',
             encoding="utf-8",
         )
+        record_mission_type(feature_dir)  # every running Mission has a recorded definition (FR-003)
         return feature_dir
 
     def test_guard_failure_on_non_wp_step_yields_blocked_with_prompt_error(
@@ -325,6 +327,9 @@ class TestDecideNextViaRuntimeGuardFailureBlocked:
                 "_build_prompt_or_error",
                 return_value=(str(prompt_path), None, None),
             ),
+            # Every is_file() reads False here, so the recorded definition cannot be read;
+            # the capability it declares is not what this test is about.
+            patch("runtime.next.runtime_bridge_io.mission_is_code_producing", return_value=True),
             patch("pathlib.Path.is_file", return_value=False),
             patch(
                 "runtime.next._internal_runtime.engine._read_snapshot",
