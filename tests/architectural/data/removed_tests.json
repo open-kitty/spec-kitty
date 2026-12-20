@@ -10085,6 +10085,164 @@
       "subject": "consumer census runtime pack capture",
       "reason": "FR-001/FR-002: Core no longer ships, pins or reads packs/built-in, and the governance package whose resolvers the census replayed under an audit hook is deleted; the census's runtime pack capture was retired with them (scripts/ci/consumer_census.py), so there is no pack consumer to record. The static lifecycle.py pin stays.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_no_census_pack_consumer_is_unrouted",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_historical_pin_is_recorded_and_routed[next]",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_historical_pin_is_recorded_and_routed[dossier]",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_pin_is_red_without_its_routing_glob[next]",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_pin_is_red_without_its_routing_glob[dossier]",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_planted_unrouted_consumer_is_caught",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_every_pack_content_group_is_triggered_by_the_pin_alone",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_every_pack_content_scope_glob_matches_a_synced_pack_file",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_consumer_census_routing.py",
+      "test": "test_dropping_a_content_scope_unroutes_its_consumers",
+      "kind": "retired",
+      "subject": "pack consumer routing (census pack domain, pin re-key)",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in, so no consumed pack path, pack fan-out group or pin trigger remains to route; the gate keeps the lifecycle.py pin and its red-without-glob proof.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_charter_activation_routing.py",
+      "kind": "retired",
+      "subject": "charter activation-store routing to the charter module",
+      "reason": "FR-001: the charter module, its test trees and the charter activation store group are deleted with the governance package (charter_activation, the activation ledger floor and its readers); nothing remains to route.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_workflows_sync_packs.py",
+      "kind": "retired",
+      "subject": "workflows sync packs before reading them",
+      "reason": "FR-002: Core no longer syncs packs; the sync-packs and restore-open-packs composite actions are deleted and every step that used them is removed (T021), so the sync-before-read discipline has no subject.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_gate_selection_authority.py",
+      "test": "test_manifest_edit_cannot_mask_an_unmapped_src_change",
+      "kind": "retired",
+      "subject": "pack content edits select their consumer modules",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in; the pack fan-out groups and the pin trigger these tests routed through are removed (T021), so no diff can change pack content a module test consumes. The lifecycle.py fan-out keeps its pins.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_gate_selection_authority.py",
+      "test": "test_manifest_edit_selects_charter_dossier_and_runtime",
+      "kind": "retired",
+      "subject": "pack content edits select their consumer modules",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in; the pack fan-out groups and the pin trigger these tests routed through are removed (T021), so no diff can change pack content a module test consumes. The lifecycle.py fan-out keeps its pins.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_gate_selection_authority.py",
+      "test": "test_manifest_edit_still_selects_dossier_regression_guard",
+      "kind": "retired",
+      "subject": "pack content edits select their consumer modules",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in; the pack fan-out groups and the pin trigger these tests routed through are removed (T021), so no diff can change pack content a module test consumes. The lifecycle.py fan-out keeps its pins.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_gate_selection_authority.py",
+      "test": "test_mission_step_prompt_edit_selects_next",
+      "kind": "retired",
+      "subject": "pack content edits select their consumer modules",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in; the pack fan-out groups and the pin trigger these tests routed through are removed (T021), so no diff can change pack content a module test consumes. The lifecycle.py fan-out keeps its pins.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_gate_selection_authority.py",
+      "test": "test_consumed_pack_subtree_edit_selects_its_consumer",
+      "kind": "retired",
+      "subject": "pack content edits select their consumer modules",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in; the pack fan-out groups and the pin trigger these tests routed through are removed (T021), so no diff can change pack content a module test consumes. The lifecycle.py fan-out keeps its pins.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_gate_selection_authority.py",
+      "test": "test_non_consumed_pack_readme_still_selects_zero_modules",
+      "kind": "retired",
+      "subject": "pack content edits select their consumer modules",
+      "reason": "FR-002: Core no longer ships, pins or reads packs/built-in; the pack fan-out groups and the pin trigger these tests routed through are removed (T021), so no diff can change pack content a module test consumes. The lifecycle.py fan-out keeps its pins.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_cli_commands_routing.py",
+      "test": "test_mission_step_contracts_tree_is_claimed",
+      "kind": "retired",
+      "subject": "tests/specify_cli/mission_step_contracts is claimed by the missions module",
+      "reason": "FR-001: specify_cli.mission_step_contracts and its test tree are deleted with the governance package; the missions registry row no longer names them.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_cli_commands_routing.py",
+      "test": "test_each_command_module_routes_to_its_test_owning_modules[cli_cmd_charter_pack]",
+      "kind": "retired",
+      "subject": "charter pack command modules route to the charter module",
+      "reason": "FR-001: the charter pack commands (_charter_pack_collect.py, _charter_pack_health.py, profiles_cmd.py) and the charter module are deleted; cli_cmd_charter_pack is removed from the router and CLI_COMMAND_MODULE_FANOUT.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_skill_source_routing.py",
+      "test": "test_a_built_in_pin_bump_runs_the_skill_tests",
+      "kind": "retired",
+      "subject": "a built-in pack pin bump selects the skill-test module",
+      "reason": "FR-002: Core no longer pins or reads packs/built-in, so a pin bump is no longer a change that can alter the rendered command skills; the skill-source edits keep their routing pins.",
+      "work_package": "WP05"
     }
   ]
 }

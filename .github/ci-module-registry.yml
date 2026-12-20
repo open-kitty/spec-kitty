@@ -298,6 +298,7 @@ modules:
   - src/specify_cli/retrospective/**
   - src/specify_cli/shims/**
   - src/specify_cli/skills/**
+  - src/specify_cli/assets/**
   - src/specify_cli/state/**
   - src/specify_cli/task_utils/**
   - src/specify_cli/template/**
@@ -354,6 +355,9 @@ modules:
   - tests/cli
   - tests/init
   - tests/specify_cli/skills
+  # core-consumes-only-01MA3P9W: the asset tests moved here with src/specify_cli/assets (WP01); this row owns
+  # that root, so it runs them per PR (they ran in the retired charter row's tests/charter_offering before).
+  - tests/specify_cli/assets
   - tests/specify_cli/cli/commands/review
   - tests/specify_cli/cli/commands/unit
 - module: dossier
@@ -440,6 +444,7 @@ modules:
   - src/mission_runtime/**
   - src/specify_cli/status/**
   - src/runtime/next/**
+  - src/runtime/invocation_context.py
   - src/specify_cli/cli/commands/agent/**
   - src/specify_cli/acceptance/**
   - src/specify_cli/agent_tasks_ports.py
@@ -871,45 +876,10 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/docs
 
 - reason: >-
-    Lift-invariant (spec-kitty#4374 T006/WP02, #4715 pattern): single-topic registry-
-    completeness invariant extracted to
-    tests/architectural/test_lifted_drg_writers_registry_completeness.py.
-  dirs:
-  - tests/specify_cli/drg_writers
-
-- reason: >-
     Lift-invariant (spec-kitty#4374 T006/WP02, #4715 pattern): single-topic import-hygiene
     invariant extracted to tests/architectural/test_lifted_mission_v1_import_hygiene.py.
   dirs:
   - tests/specify_cli/mission_v1
-
-- reason: >-
-    Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
-    charter (cov_targets charter, specify_cli.charter_runtime; roots src/charter/**,
-    src/specify_cli/charter_runtime/**; import census confirms specify_cli.charter_runtime.*
-    / charter.* as top imports). Not in the Phase-S capped promotion set (merge/status/
-    dashboard/auth only) -- promotion warranted; deferred to a follow-up (#4732)
-    to respect the bounded single-PR cap, never silently absorbed.
-  dirs:
-  - tests/specify_cli/charter
-  - tests/specify_cli/charter_freshness
-  - tests/specify_cli/charter_lint
-  - tests/specify_cli/charter_lint/checks
-  - tests/specify_cli/charter_preflight
-  - tests/specify_cli/charter_runtime
-
-- reason: >-
-    Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
-    cli (cov_targets specify_cli.cli; roots src/specify_cli/cli/**). Each leaf is itself
-    PC1-clean (does not nest the excluded tests/specify_cli/cli/commands dir or the
-    execution_context-claimed commands/agent sibling, which are separate registry
-    entries). A real EG1 coverage-diff capture over commands/charter was started but
-    exceeded a reasonable WP01 analysis budget (aborted after >8min on a 29-test set,
-    heavy CliRunner/project-init fixture overhead) -- no fabricated mirror-equivalence
-    verdict is recorded. Not in the Phase-S capped promotion set -- promotion
-    warranted; deferred to a follow-up (#4732), never silently absorbed. The sibling
-    commands/review, once listed here, has since been promoted into the cli row.
-  dirs:
 
 - reason: >-
     Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
@@ -1143,13 +1113,12 @@ out_of_matrix_test_dirs:
     Lift-invariant (spec-kitty#4374 T006/WP02, #4715 pattern): single-topic
     invariant/regression-freeze checks extracted to always-on architectural gates:
     tests/lint -> test_lifted_lint.py;
-    tests/mission_metadata -> test_lifted_mission_metadata.py; tests/reviews -> test_lifted_reviews.py; tests/state ->
+    tests/mission_metadata -> test_lifted_mission_metadata.py; tests/state ->
     test_lifted_state.py; tests/task_utils -> test_lifted_task_utils.py. Each dir below
     maps 1:1 to its named gate under tests/architectural/.
   dirs:
   - tests/lint
   - tests/mission_metadata
-  - tests/reviews
   - tests/state
   - tests/task_utils
 
@@ -1200,7 +1169,6 @@ out_of_matrix_test_dirs:
   - tests/ast_analysis
   - tests/cli_gate
   - tests/compat
-  - tests/concurrency
   - tests/context
   - tests/contract/spec_kitty_tracker_consumer
   - tests/cross_branch
@@ -1208,9 +1176,7 @@ out_of_matrix_test_dirs:
   - tests/cross_cutting/versioning
   - tests/git_ops
   - tests/invocation
-  - tests/migrate
   - tests/perf
-  - tests/prompts
   - tests/readiness
   - tests/research
   - tests/scripts

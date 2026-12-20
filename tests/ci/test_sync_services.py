@@ -28,7 +28,6 @@ import yaml
 
 from kernel.service_artifacts import cached_path
 from kernel.service_pin import PINS_DIR, ServicePin, ServiceTarget, write_service_pin
-from tests.ci.test_workflows_sync_packs import _commands as workflow_commands
 from tests.kernel.service_release_fixture import build_release, pin_path
 
 pytestmark = pytest.mark.fast
@@ -36,8 +35,6 @@ pytestmark = pytest.mark.fast
 _REPO = Path(__file__).resolve().parents[2]
 _SCRIPT_PATH = _REPO / "scripts" / "sync_services.py"
 _ACTION = _REPO / ".github" / "actions" / "sync-services" / "action.yml"
-_PACKS_ACTION = _REPO / ".github" / "actions" / "sync-packs" / "action.yml"
-_PACKS_RESTORE_ACTION = _REPO / ".github" / "actions" / "restore-open-packs" / "action.yml"
 _WORKFLOWS = _REPO / ".github" / "workflows"
 _ACTION_REF = "./.github/actions/sync-services"
 _CACHE_STEP = "actions/cache@"
@@ -267,7 +264,6 @@ def test_makefile_has_a_sync_services_target_and_dev_setup_fetches_the_extras() 
     recipe = dev_setup.group(1)
     # The pinned extras only (decision 01M6B0JYP9B0CMBWRQ7TR7GBVN): no service binary on a contributor machine.
     assert "$(MAKE) sync-services ARGS=--extras-only" in recipe, recipe
-    assert recipe.index("sync-packs") < recipe.index("sync-services"), recipe
 
 
 # --------------------------------------------------------------------------- #
@@ -332,13 +328,24 @@ def test_the_full_entry_carries_the_host_asset_within_its_platform() -> None:
     assert "runner.arch" in key, "a native build must not be restored on another architecture"
 
 
-def test_action_pins_actions_cache_to_the_same_commit_as_the_packs_restore_helper() -> None:
+def _workflow_cache_pins() -> set[str]:
+    pins: set[str] = set()
+    for workflow in sorted(_WORKFLOWS.glob("*.y*ml")):
+        jobs = (yaml.safe_load(workflow.read_text(encoding="utf-8")) or {}).get("jobs") or {}
+        for job in jobs.values():
+            for step in (job or {}).get("steps") or []:
+                uses = str(step.get("uses", ""))
+                if uses.startswith(_CACHE_STEP):
+                    pins.add(uses)
+    return pins
+
+
+def test_action_pins_actions_cache_to_the_same_commit_as_the_workflows() -> None:
     ours = {step["uses"] for step in _cache_steps(_ACTION)}
     assert len(ours) == 1, ours
     (uses,) = ours
     assert re.fullmatch(r"actions/cache@[0-9a-f]{40}", uses), uses
-    packs = {step["uses"] for step in _cache_steps(_PACKS_RESTORE_ACTION)}
-    assert ours == packs, "one pinned actions/cache revision across the shared cache actions"
+    assert _workflow_cache_pins() == ours, "one pinned actions/cache revision across the repository"
 
 
 def test_action_runs_the_script_for_every_service_after_the_class_restore() -> None:
@@ -363,8 +370,13 @@ def _action_inputs(path: Path) -> dict[str, Any]:
     return {name: spec.get("default") for name, spec in loaded.items()}
 
 
-def test_action_inputs_match_sync_packs_plus_extras_only() -> None:
-    assert _action_inputs(_ACTION) == {**_action_inputs(_PACKS_ACTION), "extras-only": "false"}
+def test_action_inputs_are_the_interpreter_pair_plus_extras_only() -> None:
+    """Callers pass ``python`` (word-split) or ``python-exe`` (quoted, Windows) and opt into ``extras-only``."""
+    assert _action_inputs(_ACTION) == {
+        "python": "uv run --frozen --no-sync python",
+        "python-exe": "",
+        "extras-only": "false",
+    }
 
 
 def test_action_passes_extras_only_to_the_script() -> None:
@@ -422,6 +434,26 @@ def test_ratchet_planted_cases(tmp_path: Path, pinned: bool, wired: bool, violat
         assert violation is not None and "wire it now" in violation
 
 
+_NON_COMMAND = re.compile(r"^\s*(?:echo\b|printf\b|#|(?:python3?\s+-m\s+)?pip3?\s+install\b|uv\s+pip\s+install\b|pipx\s+(?:install|inject)\b)")
+
+
+def workflow_commands(run: str) -> Iterator[str]:
+    """Yield the command lines of a ``run:`` block: comments, ``echo`` and install lines, and heredoc bodies dropped."""
+    lines = run.splitlines()
+    index = 0
+    while index < len(lines):
+        raw = lines[index]
+        index += 1
+        opener = re.search(r"<<-?\s*['\"]?(\w+)['\"]?", raw)
+        if opener:
+            while index < len(lines):
+                index += 1
+                if lines[index - 1].strip() == opener.group(1):
+                    break
+        if not _NON_COMMAND.match(raw):
+            yield raw
+
+
 _RUNS_PYTEST = re.compile(r"(?:^|[\s;&|(\"])pytest(?=\s|$)")
 
 
@@ -432,8 +464,8 @@ def nightly_jobs_running_pytest_unsynced(workflow: Path) -> tuple[list[str], lis
     (``tests/pinned_service_assets.py`` fails closed with ``SERVICE_BINARY_MISSING`` without them). The repo-wide
     ratchet above only needs one wired job anywhere, which left 14 nightly jobs exposed after the #6915 cut-over.
     Per-PR workflows are out of scope: their jobs run named directories that do not collect the extras readers.
-    Command lines are read the way the pack-sync walker reads them (comments, ``echo`` lines and heredoc bodies
-    dropped), so a step that only mentions pytest does not count.
+    Command lines are read by ``workflow_commands`` (comments, ``echo`` lines and heredoc bodies dropped), so a
+    step that only mentions pytest does not count.
     """
     jobs = (yaml.safe_load(workflow.read_text(encoding="utf-8")) or {}).get("jobs") or {}
     running: list[str] = []
