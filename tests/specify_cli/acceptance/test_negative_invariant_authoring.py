@@ -40,6 +40,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
+from tests._support.mission_definition import PINNED_DEFINITIONS
 import typer
 
 from specify_cli.acceptance.matrix import (
@@ -84,7 +86,6 @@ from tests.specify_cli.test_accept_no_commit_readonly import (
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _seed_matrix(feature_dir: Path, slug: str) -> None:
@@ -548,16 +549,13 @@ class TestFreshVerdictPersistPin:
 
 
 class TestAcceptPromptDrivesAcceptanceVerdict:
-    _PROMPT_PATH = (
-        _REPO_ROOT
-        / "packs"
-        / "built-in"
-        / "missions"
-        / "mission-steps"
-        / "software-dev"
-        / "accept"
-        / "prompt.md"
-    )
+    """The accept step of the software-dev definition Core is pinned to drives ``acceptance-verdict``.
+
+    Core ships no mission-step prompt since the cut (FR-002, FR-003): the source is
+    Open Packs, and Core's tests read the revision they are pinned to.
+    """
+
+    _PROMPT_PATH = PINNED_DEFINITIONS / "software-dev" / "steps" / "accept.prompt.md"
 
     def test_prompt_source_exists_at_the_canonical_path(self) -> None:
         assert self._PROMPT_PATH.is_file(), (

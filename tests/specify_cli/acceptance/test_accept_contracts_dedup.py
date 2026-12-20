@@ -39,6 +39,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 from rich.console import Console
 
 import specify_cli.cli.commands.accept as accept_cmd
@@ -99,6 +101,9 @@ def _dual_declared_repo(tmp_path: Path) -> tuple[Path, str]:
     for fname in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
 
+    # FR-003: the Mission records its definition; the base packaged software-dev declared
+    # ``contracts/`` both as a deliverables path and as an optional artifact.
+    record_mission_type(feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",)))
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root, _SLUG
