@@ -16,6 +16,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from tests._support.mission_definition import supply_mission_types
+
 _CLI = [sys.executable, "-m", "specify_cli"]
 
 ANALYSIS_BODY = (
@@ -109,6 +111,9 @@ def init_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     git(repo, "config", "commit.gpgsign", "false")
     git(repo, "commit", "-q", "--allow-empty", "-m", "root")
     run_sk(repo, env, "init", "--ai", "claude", "--non-interactive", check=True)
+    # FR-003: Core defines no Mission Type; the project supplies the definitions
+    # its Missions are created from, committed with the init.
+    supply_mission_types(repo)
     if dirty(repo):
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "init")

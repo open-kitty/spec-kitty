@@ -12020,6 +12020,21 @@
       "subject": "skill docs name only registered agent profile subcommands (FR-018)",
       "test": "test_skill_docs_profile_subcommands_are_registered",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/next/test_workflow_software_dev_default_is_byte_stable.py",
+      "kind": "retired",
+      "reason": "Core ships no workflow: the shipped software-dev-default workflow YAML lived in the deleted governance package and get_workflow was removed with it (WP03, 0edd2b63be). `spec-kitty workflow` stays (Operator round 8) and reads only project-authored workflows under .kittify/overrides/workflows/, covered by its own tests.",
+      "subject": "the shipped software-dev-default workflow reproduces the hardcoded specify..merge sequence (C-008)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/next/test_next_command_integration.py",
+      "kind": "retired",
+      "reason": "FR-003: a Mission runs only from its recorded definition, a linear step list whose first step depends on nothing, so a first step that is never issuable can no longer be authored; the fixture was a runtime-only override mission (.kittify/overrides/missions/<type>/mission-runtime.yaml with depends_on [missing-prereq]), which Core no longer runs. The defensive QueryModeValidationError branch in runtime_bridge_query stays in src, unreachable from a recorded definition (reported to the coordinator).",
+      "subject": "next query mode fails clearly when a runtime mission has no issuable first step",
+      "test": "test_query_mode_invalid_first_step_fails_clearly",
+      "work_package": "WP05"
     }
   ]
 }

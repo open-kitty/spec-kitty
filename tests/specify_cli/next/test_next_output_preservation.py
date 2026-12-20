@@ -26,6 +26,8 @@ from typing import Any
 
 import pytest
 
+from tests._support.mission_definition import record_mission_type
+
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -40,6 +42,8 @@ def _init_fixture_repo(tmp_path: Path) -> Path:
 
     project = tmp_path / "mission"
     shutil.copytree(_FIXTURE, project)
+    # FR-003: a Mission runs only from the definition ``agent mission create`` recorded.
+    record_mission_type(project / "kitty-specs" / _MISSION_SLUG)
     subprocess.run(["git", "init", "-q"], cwd=project, check=True, capture_output=True)
     subprocess.run(["git", "add", "-A"], cwd=project, check=True, capture_output=True)
     subprocess.run(

@@ -479,7 +479,9 @@ def test_stale_marker_with_exact_canonical_body_is_repaired(owner_home: Path) ->
     import re
 
     agent_commands.ensure_global_agent_commands(agent_keys=["claude"])
-    target = owner_home / ".claude/commands/spec-kitty.plan.md"
+    # A command Core still renders; ``spec-kitty.plan.md`` came from the pack's
+    # mission-step prompts and returns with WP09's Core shells.
+    target = owner_home / ".claude/commands/spec-kitty.status.md"
     target.chmod(0o644)
     target.write_bytes(re.sub(rb"spec-kitty-command-version: [^\r\n]+ -->", b"spec-kitty-command-version: 0.0.1 -->", target.read_bytes()))
     inventory = owner_home / ".kittify/cache/slash_commands-assets.json"
@@ -497,7 +499,7 @@ def test_cross_release_upgrade_migrates_changed_command_body(owner_home: Path, c
 
     caplog.set_level(logging.WARNING, logger="specify_cli.runtime.agent_commands")
     agent_commands.ensure_global_agent_commands(agent_keys=["claude"])
-    target = owner_home / ".claude/commands/spec-kitty.plan.md"
+    target = owner_home / ".claude/commands/spec-kitty.status.md"
     target.chmod(0o644)
     stale = b"<!-- spec-kitty-command-version: 3.2.7 -->\n# old release canonical body\n"
     target.write_bytes(stale)
@@ -526,18 +528,18 @@ def test_unmigratable_command_file_is_preserved_and_named(
 
     caplog.set_level(logging.WARNING, logger="specify_cli.runtime.agent_commands")
     agent_commands.ensure_global_agent_commands(agent_keys=["claude"])
-    target = owner_home / ".claude/commands/spec-kitty.plan.md"
+    target = owner_home / ".claude/commands/spec-kitty.status.md"
     target.chmod(0o644)
     drifted = target.read_bytes() + b"\nuser edit below the current marker\n" if drift == "edited-current-marker" else b"user's own file with no managed marker\n"
     target.write_bytes(drifted)
     before = snapshot({"home": owner_home})
     assessment = agent_commands.assess_global_agent_commands(agent_keys=["claude"])
     assert not any(e.destination == target for e in assessment.effects), "Unproven drift must stay preserved"
-    disposition = next(d for d in assessment.dispositions if (d.path or "").endswith("spec-kitty.plan.md"))
+    disposition = next(d for d in assessment.dispositions if (d.path or "").endswith("spec-kitty.status.md"))
     # Inventory-known drift maps to ``consent_required``; unproven files to ``preserve``.
     assert disposition.state in {"preserve", "consent_required"}
     [record] = [r for r in caplog.records if "could not migrate" in r.getMessage()]
-    assert "spec-kitty.plan.md" in record.getMessage()
+    assert "spec-kitty.status.md" in record.getMessage()
     assert_unchanged(before, snapshot({"home": owner_home}))
     assert target.read_bytes() == drifted
 
@@ -1070,7 +1072,10 @@ def test_coordinated_global_observes_healthy_family_locks(owner_home: Path, skil
     assert _global_dispatch((assess_global_assets(agent_keys=["claude"]),))[0].outcome == "applied"
     command = next(agent_commands.get_global_command_dir("claude").glob("spec-kitty.*"))
     command.unlink()
-    lock = owner_home / ".kittify/cache/.update.lock"
+    # The global runtime-asset owner and its ``.update.lock`` left with the bundled
+    # mission assets (core-consumes-only WP02); the command family's own lock is the
+    # healthy family lock this check hijacks now.
+    lock = owner_home / ".kittify/cache/.agent-commands.lock"
     external = owner_home / "external-lock"
     external.write_text("unowned lock target")
     lock.unlink()

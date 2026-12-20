@@ -213,7 +213,7 @@ def test_next_dispatch_surfaces_a_recovery_failure_with_its_stash_ref_on_stderr(
     monkeypatch.setattr(next_cmd, "_write_issuance_lifecycle_record", lambda *a, **k: None)
     monkeypatch.setattr(next_cmd, "_print_decision", lambda *a, **k: None)
 
-    next_cmd._dispatch_advancing_mode("claude", "m", "success", tmp_path, False, None, None, owned=None)
+    next_cmd._dispatch_advancing_mode("claude", "m", "success", tmp_path, False, owned=None)
 
     err = capsys.readouterr().err
     assert "refs/stash-orphan-next" in err

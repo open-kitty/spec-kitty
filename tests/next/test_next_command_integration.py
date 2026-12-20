@@ -114,26 +114,6 @@ def _write_command_templates(repo_root: Path, action_names: list[str]) -> None:
         )
 
 
-def _write_invalid_runtime_mission(repo_root: Path, mission_type: str) -> None:
-    """Create a mission whose first step is unschedulable on a fresh run."""
-    mission_dir = repo_root / ".kittify" / "overrides" / "missions" / mission_type
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    (mission_dir / "mission-runtime.yaml").write_text(
-        (
-            "mission:\n"
-            f"  key: {mission_type}\n"
-            f"  name: {mission_type}\n"
-            "  version: '1.0.0'\n"
-            "steps:\n"
-            "  - id: impossible\n"
-            "    title: Impossible\n"
-            "    description: Never issuable first step\n"
-            "    depends_on: [missing-prereq]\n"
-        ),
-        encoding="utf-8",
-    )
-
-
 def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
     """Seed a WP into a specific lane in the event log."""
     from specify_cli.status.models import Lane, StatusEvent
@@ -819,20 +799,6 @@ class TestNextCommandCLI:
         assert data["run_id"] is None  # ephemeral query run, not persisted
         assert "step_id" in data
         assert "preview_step" in data
-
-    def test_query_mode_invalid_first_step_fails_clearly(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        repo_root = _scaffold_project(tmp_path, mission_type="invalid-query-mission")
-        _write_invalid_runtime_mission(repo_root, mission_type="invalid-query-mission")
-        monkeypatch.chdir(repo_root)
-
-        result = runner.invoke(
-            cli_app,
-            ["next", "--mission", "042-test-feature", "--json"],
-        )
-
-        assert result.exit_code == 1
-        data = json.loads(result.stdout)
-        assert "has no issuable first step" in data["error"]
 
     def test_advancing_mode_still_requires_agent_and_result(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         repo_root = _scaffold_project(tmp_path)

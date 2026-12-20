@@ -84,9 +84,10 @@ def test_runtime_bridge_no_longer_owns_feature_runs_file_constants() -> None:
     assert not hasattr(rb, "MISSION_RUNTIME_YAML")
     assert not hasattr(rb, "MISSION_YAML")
     assert not hasattr(rb, "_FEATURE_RUNS_FILE")
-    # KITTIFY_DIR lives on the I/O seam; the residual no longer defines it.
+    # KITTIFY_DIR lost its last reader with the global runtime-asset tier and was
+    # removed (core-consumes-only WP02); neither module defines it.
     assert not hasattr(rb, "KITTIFY_DIR")
-    assert hasattr(io_seam, "KITTIFY_DIR")
+    assert not hasattr(io_seam, "KITTIFY_DIR")
 
 
 # ---------------------------------------------------------------------------
