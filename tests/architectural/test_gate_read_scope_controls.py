@@ -145,9 +145,10 @@ def test_dropping_a_row_from_the_live_registry_reds_that_gate(tmp_path: Path) ->
     """The live registry minus one row: every read that row covered becomes a named failure."""
     live = yaml.safe_load(_LIVE_REGISTRY.read_text(encoding="utf-8"))
     rows = live["special_tiers"]["architectural"]["scan_scopes"]
-    # core-consumes-only-01MA3P9W (WP05): the former example, test_dead_builtin_doc_paths.py, lost its
-    # packs/built-in read with the pack tree; the dead-path gate B reads the glossary seed instead.
-    dropped = "tests/architectural/test_no_dead_cli_paths.py"
+    # core-consumes-only-01MA3P9W (WP05): the former examples lost their reads with the pack tree
+    # (test_dead_builtin_doc_paths.py) and were retired (test_no_dead_cli_paths.py, Gates A/B);
+    # the pyproject shape gate reads uv.lock, outside its own router lane.
+    dropped = "tests/architectural/test_pyproject_shape.py"
     kept = [row for row in rows if row["gate"] != dropped]
     assert len(kept) == len(rows) - 1
     registry = tmp_path / "registry.yml"
@@ -156,7 +157,7 @@ def test_dropping_a_row_from_the_live_registry_reds_that_gate(tmp_path: Path) ->
     findings = scope.scan(registry_path=registry, router=gs.load_router()).findings
     named = {finding.gate for finding in findings}
     assert dropped in named, f"dropping {dropped}'s row must red it; findings: {sorted(named)}"
-    assert any(finding.target == ".kittify/glossaries" for finding in findings)
+    assert any(finding.target == "uv.lock" for finding in findings)
 
 
 def test_an_exemption_that_is_unexplained_wide_unknown_or_stale_is_a_problem() -> None:

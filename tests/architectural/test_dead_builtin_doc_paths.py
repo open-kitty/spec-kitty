@@ -4,8 +4,9 @@ path.
 Split out of ``test_no_dead_doctrine_paths.py`` (mission
 ``doctrine-consumer-surface-missions-extraction-01KZ6G6H`` WP01, FR-001) --
 Gate D is the only ``docs/``-scoped gate of the three that file used to
-carry (Gate A + Gate B are ``src/``-wide, now in ``test_no_dead_cli_paths.py``;
-Gate C is ``src/charter/offering/``-scoped, still in ``test_no_dead_doctrine_paths.py``).
+carry (Gate A + Gate B were ``src/``-wide, moved to ``test_no_dead_cli_paths.py`` and
+retired by core-consumes-only-01MA3P9W WP05; Gate C is asset-tree-scoped, still in
+``test_no_dead_doctrine_paths.py``).
 ``docs/``-scoping is a third, distinct concern, so it gets its own explicitly
 named home rather than being folded into whichever other module was
 convenient.

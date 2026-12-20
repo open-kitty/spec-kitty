@@ -10347,6 +10347,22 @@
       "reason": "FR-002: no gate reads packs/built-in any more, so the vestigial router glob (ledgered for T020) is removed and Core has no pack path to route.",
       "kind": "retired",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_cli_paths.py",
+      "kind": "retired",
+      "reason": "FR-001/FR-002 (coordinator decision, WP05): Gates A and B guarded src/ against naming the DRG monolith path and the <kind>/shipped/ pack layer; both subjects left Core with the governance package and the built-in pack, the live scans matched nothing, and only planted fixtures remained. Whole file retired.",
+      "subject": "Gate A (dead DRG monolith path) and Gate B (shipped pack layer) over src/",
+      "test": "all remaining tests (live scans, planted-violation and discriminator controls)",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_tmp_path_cache_key_collision_risk.py",
+      "kind": "retired",
+      "reason": "Its only path-keyed cache consumers were scan_graph_monolith_paths and scan_shipped_pack_paths (_dead_path_scan._text_files), retired with Gates A/B; no path-keyed lru_cache consumer is left in tests/. The scan module _tmp_path_cache_key_scan.py and _text_files go with it.",
+      "subject": "planning#88 guard: parametrized tests feeding a bare tmp_path to _text_files consumers",
+      "test": "all",
+      "work_package": "WP05"
     }
   ]
 }

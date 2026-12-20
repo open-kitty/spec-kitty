@@ -4,19 +4,18 @@ Mission ``doctrine-consumer-surface-missions-extraction-01KZ6G6H`` WP01
 (FR-001, NFR-003, NFR-004). Promoted out of the original monolithic
 ``test_no_dead_doctrine_paths.py`` (mission ``doctrine-silence-guards-01KYFV7Q``
 WP07), which mixed three distinct scan scopes behind one shared set of
-helpers. That file is now split by *actual scan scope*:
+helpers. That file was split by *actual scan scope*; the ``src/``-wide Gates A
+and B (``test_no_dead_cli_paths.py``) were retired with the DRG and pack layers
+they guarded (core-consumes-only-01MA3P9W, WP05, FR-001/FR-002). What remains:
 
-``tests/architectural/test_no_dead_cli_paths.py`` -- Gate A + Gate B, both
-``src/``-wide (CLI-wide, not doctrine-scoped).
-
-``tests/architectural/test_no_dead_doctrine_paths.py`` -- Gate C alone, the
-only asset-tree-scoped gate (``src/specify_cli/assets/``, formerly
+``tests/architectural/test_no_dead_doctrine_paths.py`` -- Gate C, the
+asset-tree-scoped gate (``src/specify_cli/assets/``, formerly
 ``src/charter/offering/``).
 
-``tests/architectural/test_dead_builtin_doc_paths.py`` -- Gate D alone, the
-only ``docs/``-scoped gate.
+``tests/architectural/test_dead_builtin_doc_paths.py`` -- Gate D, the
+``docs/``-scoped gate.
 
-This module carries the machinery all three of the above import so nothing is
+This module carries the machinery both of the above import so nothing is
 duplicated: the ``Site`` dataclass, the repo-root constants, the text-file
 reader, and the shared error-message renderer. Mirrors the existing
 convention of underscore-prefixed shared modules in this directory
@@ -28,7 +27,6 @@ classes).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -38,10 +36,6 @@ _SRC_ROOT = _REPO_ROOT / "src"
 #: shipped text root when the governance package was deleted
 #: (core-consumes-only-01MA3P9W, WP01 moved the assets; FR-002 dropped the packs).
 _ASSETS_ROOT = _SRC_ROOT / "specify_cli" / "assets"
-
-#: Text suffixes worth scanning for path-shaped guidance.
-_TEXT_SUFFIXES = frozenset({".py", ".md", ".yaml", ".yml", ".json", ".toml", ".txt"})
-
 
 @dataclass(frozen=True, order=True)
 class Site:
@@ -62,27 +56,6 @@ def _rel(path: Path, root: Path) -> str:
 
 def _read_lines(path: Path) -> list[str]:
     return path.read_text(encoding="utf-8").splitlines()
-
-
-@lru_cache(maxsize=8)
-def _text_files(root: Path) -> tuple[tuple[Path, tuple[str, ...]], ...]:
-    """Read every scannable text file under *root* once per root.
-
-    **Caveat for future consumers: the cache is keyed on the root PATH, not on its contents**
-    (the live incident behind this caveat is planning#88). A caller that materialises a synthetic
-    tree, scans it, then rewrites files under the **same** root within one process gets the
-    first read back. This bites hardest under ``tmp_path_retention_policy = failed``:
-    ``_pytest.tmpdir._mk_tmp`` truncates node names at ``MAXVAL = 30`` chars, so parametrizations
-    of one long test name can share an identical truncated prefix and, once each dir is
-    rmtree'd at its own teardown, ``make_numbered_dir``'s sibling scan can hand two
-    parametrizations the SAME physical directory. Give a parametrized caller a distinct subroot
-    per parametrization (``tmp_path / param``), never a bare ``tmp_path``.
-    """
-    found: list[tuple[Path, tuple[str, ...]]] = []
-    for candidate in sorted(root.rglob("*")):
-        if candidate.is_file() and candidate.suffix in _TEXT_SUFFIXES:
-            found.append((candidate, tuple(_read_lines(candidate))))
-    return tuple(found)
 
 
 def _render(sites: tuple[Site, ...]) -> str:

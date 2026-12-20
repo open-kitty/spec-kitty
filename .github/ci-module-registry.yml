@@ -1333,7 +1333,6 @@ special_tiers:
       - {gate: tests/architectural/test_no_absolute_event_timestamp_mixture.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_absolute_pack_paths.py, globs: ['.kittify/charter/charter.yaml', '.kittify/agent_profiles_manifest.json']}
       - {gate: tests/architectural/test_no_assert_swallowed_by_own_handler.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_no_dead_cli_paths.py, globs: ['.kittify/glossaries/**']}
       - {gate: tests/architectural/test_no_dead_src_path_literals.py, globs: ['docs/**']}
       - {gate: tests/architectural/test_no_deprecated_doctrine_command_in_guidance.py, globs: ['docs/**', 'scripts/**', 'README.md', 'CLAUDE.md', 'AGENTS.md', 'tests/_support/**']}
       - {gate: tests/architectural/test_no_invalid_windows_filenames.py, globs: ['**']}
@@ -1361,7 +1360,6 @@ special_tiers:
       - {gate: tests/architectural/test_shipped_text_path_scoped_commits.py, globs: ['docs/api/**', 'docs/guides/**']}
       - {gate: tests/architectural/test_status_path_ordering_claims.py, globs: ['docs/adr/4.x/**']}
       - {gate: tests/architectural/test_timing_coverage_invariant.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_tmp_path_cache_key_collision_risk.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_tracker_egress_guards_3108.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_transition_guard_shrink_only.py, globs: ['**']}
       - {gate: tests/architectural/test_universe_store.py, globs: ['.gitignore']}

@@ -155,31 +155,24 @@ def coverage_shortfalls(baseline: dict[str, int], current: Counter[str]) -> dict
 
 # ---------------------------------------------------------------------------
 # BASELINE (committed, T016a) -- see module docstring for derivation.
+# core-consumes-only-01MA3P9W (WP05): rows of 13 test files removed with the governance package,
+# the glossary pipeline and the composition dispatch are dropped; each file's removal is recorded
+# in tests/architectural/data/removed_tests.json.
 # ---------------------------------------------------------------------------
 BASELINE_FUNCTIONAL_ASSERTIONS: dict[str, dict[str, int]] = {
-    "tests/agent/glossary/test_extraction.py": {"len(terms) > 0": 1},
-    "tests/agent/glossary/test_middleware.py": {"len(result.extracted_terms) > 0": 1},
     "tests/architectural/test_status_module_boundary.py": {"not violations": 1},
     "tests/audit/test_audit_engine.py": {"len(report.missions) == 204": 1},
-    "tests/charter/evidence/test_code_reader.py": {"signals.primary_language == 'python'": 1},
-    "tests/charter/synthesizer/test_performance_envelopes.py": {"not result.is_noop or True": 1, "result.synthesized_drg.state == 'fresh'": 1},
-    "tests/charter/test_charter_context_spdd_reasons.py": {"is_spdd_reasons_active(tmp_path) is True": 1},
-    "tests/charter/test_chokepoint_overhead.py": {"result is not None": 1, "result.synced is False": 1},
-    "tests/charter/test_resolved_mission_type_context.py": {"'template_set' not in bundle.__dict__": 1, "bundle.action_sequence": 1},
     "tests/cli/commands/test_reconcile.py": {"result.is_parity": 1},
     "tests/core/test_upgrade_probe_and_notifier.py": {"cache_path.exists()": 1},
     "tests/cross_cutting/encoding/test_encoding_validation_functional.py": {"len(results) == 100": 1},
     "tests/cross_cutting/misc/test_performance.py": {"result.success": 2},
     "tests/doctor/test_identity_audit.py": {"all((s.state == 'assigned' for s in states))": 1, "ambiguous == {}": 1, "dupes == {}": 1, "len(states) == 200": 1},
-    "tests/charter_offering/test_charter_pack_health_glossary_pack.py": {"exit_code == 0": 1},
-    "tests/charter_offering/test_shipped_profiles.py": {"len(profiles) == len(EXPECTED_PROFILE_IDS)": 1},
     "tests/git/test_protection_config_honoring.py": {
         "policy.protected_branches == frozenset({'main', 'master'})": 1,
         "result.stdout.strip() == ''": 1,
         "wt_path.exists()": 1,
         "wt_path_2 == wt_path": 1,
     },
-    "tests/glossary/test_entity_pages.py": {"len(written) == 500": 1},
     "tests/integration/test_merge_resume.py": {"set(mark_done_calls) == set(wp_ids)": 1},
     "tests/integration/test_review_durability_matrix.py": {
         "artifact_path.exists()": 1,
@@ -224,7 +217,6 @@ BASELINE_FUNCTIONAL_ASSERTIONS: dict[str, dict[str, int]] = {
         "signal.outcome.reason == 'feature_status_lock_busy'": 1,
         "signal.outcome.verdict_durably_persisted is False": 1,
     },
-    "tests/specify_cli/charter_preflight/test_performance.py": {"result.passed is True": 1},
     "tests/specify_cli/cli/commands/agent/test_move_task_durability.py": {
         "failures == []": 1,
         "first_entered.wait(5)": 1,
@@ -248,7 +240,6 @@ BASELINE_FUNCTIONAL_ASSERTIONS: dict[str, dict[str, int]] = {
         "result.output.count('still running') >= 2": 1,
         "timeline[names.index('launch')][1] - timeline[0][1] <= 1.0": 1,
     },
-    "tests/specify_cli/cli/commands/test_doctor_mission_type.py": {"all((s.state == 'resolved' for s in states))": 1, "len(states) == 200": 1},
     "tests/specify_cli/cli/commands/unit/test_session_start.py": {"result.exit_code == 0": 1},
     "tests/specify_cli/invocation/cli/test_invocations.py": {"len(records) == 100": 1},
     "tests/specify_cli/invocation/test_doctor_ops.py": {"report.swept == 1000": 1, "report.swept == 10000": 1},
@@ -263,7 +254,6 @@ BASELINE_FUNCTIONAL_ASSERTIONS: dict[str, dict[str, int]] = {
         "result.action == 'wrote'": 1,
     },
     "tests/specify_cli/migration/test_runner.py": {"report.success": 1},
-    "tests/specify_cli/next/test_runtime_bridge_dispatch.py": {"result == _SW_DEV_ACTIONS": 1},
     "tests/specify_cli/orchestrator_api/test_check_prerequisites_record_analysis.py": {
         "envelope['error_code'] == 'RECORD_ANALYSIS_WRITE_NOT_CONFIRMED'": 1,
         "envelope['success'] is False": 1,
@@ -328,8 +318,10 @@ def test_baseline_covers_every_canonical_mixed_source_file() -> None:
     # 62 at #4015; the two tests/cross_cutting/dashboard files left with the bundled dashboard (#5530);
     # 11 auth/zeitgeist/charter-widen test files relocated out of open-core with the frozen hosted
     # surfaces (#6164), leaving 49; tests/retrospective/test_gate_decision.py left with the
-    # production-unreachable retrospective gate module it tested, leaving 48.
-    assert len(BASELINE_FUNCTIONAL_ASSERTIONS) == 48, "baseline must cover all 48 surviving #4015 MIXED source files"
+    # production-unreachable retrospective gate module it tested, leaving 48; core-consumes-only-01MA3P9W
+    # removed 13 with the governance package, the glossary pipeline and the composition dispatch
+    # (FR-001, round 7; each recorded in removed_tests.json), leaving 35.
+    assert len(BASELINE_FUNCTIONAL_ASSERTIONS) == 35, "baseline must cover all 35 surviving #4015 MIXED source files"
     empty = [relpath for relpath, counts in BASELINE_FUNCTIONAL_ASSERTIONS.items() if not counts]
     assert not empty, f"every #4015 MIXED file must record >=1 functional assertion: {empty}"
 

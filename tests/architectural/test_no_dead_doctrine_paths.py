@@ -9,7 +9,8 @@ longer part of the in-boundary set because Core no longer ships it (FR-002).
 Narrowed (mission ``doctrine-consumer-surface-missions-extraction-01KZ6G6H``
 WP01, FR-001) to Gate C alone -- the only ``_OFFERING_ROOT``-scoped gate of
 the three this file used to carry. Gate A and Gate B (both ``src/``-wide, not
-doctrine-scoped) moved to ``test_no_dead_cli_paths.py``; Gate D
+doctrine-scoped) moved to ``test_no_dead_cli_paths.py``, since retired with the
+DRG and pack layers they guarded (core-consumes-only-01MA3P9W, WP05); Gate D
 (``docs/``-scoped) moved to ``test_dead_builtin_doc_paths.py``. This file
 keeps its original name because, after the split, the name means what it
 says: doctrine-content-scoped only.
@@ -270,7 +271,7 @@ def test_boundary_escaping_link_would_false_red_without_its_discriminator(tmp_pa
     ``doctrine-consumer-surface-missions-extraction-01KZ6G6H`` WP02, FR-002,
     US2-AS3) rather than a live corpus pin.
 
-    Unlike A2 (see the sibling proof in ``test_no_dead_cli_paths.py``), C3 has
+    Unlike A2 (the sibling proof in the retired ``test_no_dead_cli_paths.py``), C3 has
     no pre-existing live-pinned assertion to redrive: it is added here to
     close the same coupling shape before it becomes a live defect. A doctrine
     markdown file legitimately cross-referencing something outside its own

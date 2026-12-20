@@ -795,7 +795,6 @@ jobs:
               - '.gitignore'
               - '.kittify/agent_profiles_manifest.json'
               - '.kittify/charter/charter.yaml'
-              - '.kittify/glossaries/**'
               - '.kittify/missions/**'
               - '.python-version'
               - 'AGENTS.md'
