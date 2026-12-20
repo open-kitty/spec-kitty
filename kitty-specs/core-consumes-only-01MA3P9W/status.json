@@ -298,6 +298,9 @@
       "last_event_id": "01MAAPCJ9V94G5J2KYT6RH4D1K",
       "last_transition_at": "2026-12-20T21:40:38.332045+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP08: provider seam aligned with #8334 (ported), one consultation per operation, agent profile show via the client, analysis staleness no longer keyed on incumbent charter files, dispatch --dry-run/--brief retired. Owned red: mypy import-not-found for openkitty_charter_client until the closeout rebase (Operator). Attributed: 2 startup tests WP09."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 10209,
