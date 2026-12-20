@@ -142,6 +142,8 @@ Source: Operator/Architect disposition of 20 December 2026 ("Forward Bearings â€
 - **Class 1 recovery guidance.** A short known-issues and recovery section in the user how-to: rc-era tools could overwrite authored governance files; how to recover earlier content from git history and `.kittify/backups/`. Proportionate: no tooling.
 - **Stated losses: interview and synthesis.** One entry saying the incumbent interview/synthesis implementation is retired and where its intellectual capital lives (source history at the base revision, the existing ADRs/records, known limitations), and that the intended successor is an authoring and decision-support capability outside Core (candidate home Open Packs; Charter keeps deterministic establishment). No commitment beyond that.
 
+- **Stated limitation from WP07 (Operator, 20 December 2026):** the research requirement-reference kinds (DR, AR, QR) stay keyed on the `research` Mission Type id in 4.0, against FR-014, because the definition contract cannot declare requirement kinds yet. List it among the stated losses/limitations, citing open-kitty/spec-kitty-charter#826 and open-kitty/open-packs#443.
+
 ## Definition of Done
 
 - [ ] Fragments, guidance and how-to present and consistent with the tree.
