@@ -60,6 +60,18 @@
       "verdict": "verified-already-fixed",
       "wp": "WP02"
     },
+    "#4893": {
+      "evidence_ref": "WP10 Planning refresh class 4: recheck window investigation",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP10"
+    },
     "#4931": {
       "evidence_ref": "#4931's template-preservation fix predates this Mission; WP02 repaired its guarding test against the new asset layout and showed it fails when the preservation step is removed (bac87d72, review cycle 3)",
       "fr": null,
