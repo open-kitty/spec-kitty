@@ -10291,6 +10291,14 @@
       "subject": "scope_trigger_globs mapping untracked pack-tree globs to their pin lockfile",
       "reason": "FR-002: core holds no pack tree and no pin; the mapping was the identity afterwards and was removed from scripts/ci/gate_selection.py with its test.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_mutation_ownership_routing.py",
+      "test": "test_git_source_removal_literals_only_target_ephemeral_temps",
+      "kind": "retired",
+      "subject": "charter_packs/sources/git_source.py carries no raw removal literal",
+      "reason": "FR-001: src/specify_cli/charter_packs (git_source.py included) is deleted; the module left the scanned set.",
+      "work_package": "WP05"
     }
   ]
 }
