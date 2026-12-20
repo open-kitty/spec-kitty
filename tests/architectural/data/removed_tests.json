@@ -10299,6 +10299,14 @@
       "subject": "charter_packs/sources/git_source.py carries no raw removal literal",
       "reason": "FR-001: src/specify_cli/charter_packs (git_source.py included) is deleted; the module left the scanned set.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_ci_corpus_trigger_completeness.py",
+      "test": "test_pack_manifest_guard_fires_on_every_trigger_the_corpus_lane_fires_on",
+      "kind": "retired",
+      "subject": "packs.yml built-in-pack-manifest guard firing with the corpus lane",
+      "reason": "FR-002: the pack-manifest guard job and its test (test_pack_manifest_no_author_edit.py) went with the built-in pack tree.",
+      "work_package": "WP05"
     }
   ]
 }
