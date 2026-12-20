@@ -288,6 +288,7 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> tu
             "activation": recorded.activation,
             "revision": recorded.revision,
             "governance_fingerprint": recorded.governance_fingerprint,
+            "source_fingerprint": recorded.source_fingerprint,
             "pack": recorded.pack_id,
         }
         return load_mission_definition(recorded.directory), provenance

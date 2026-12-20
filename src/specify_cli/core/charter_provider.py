@@ -31,6 +31,7 @@ from typing import Any
 
 import yaml
 
+from runtime.next.mission_definition import DEFINITION_SUFFIX
 from specify_cli.core.governance_provider import (
     Answered,
     Established,
@@ -47,7 +48,12 @@ CREDENTIAL_PATH_ENV = "SPEC_KITTY_CHARTER_TOKEN_FILE"
 REQUEST_TIMEOUT = (3.05, 30.0)
 
 MISSION_TYPE_NOT_IN_FORCE = "CHARTER_MISSION_TYPE_NOT_IN_FORCE"
+DEFINITION_UNRECORDABLE = "CHARTER_DEFINITION_UNRECORDABLE"
 MISSION_TYPE_KIND = "mission_type"
+#: The header every pack read carries: the digest of the source it was answered from.
+SOURCE_FINGERPRINT_HEADER = "Charter-Source-Fingerprint"
+#: The largest page the contract allows for the effective list.
+_PAGE_SIZE = 200
 
 
 # 408 and 429 say the provider cannot answer now; they are not its answer.
@@ -61,6 +67,10 @@ class _NoAnswer(Exception):
         super().__init__(detail)
         self.code = code
         self.detail = detail
+
+
+class _Unrecordable(Exception):
+    """The provider answered a definition Core will not write where it was asked to."""
 
 
 class _Refused(Exception):
@@ -80,7 +90,17 @@ class RecordedDefinition:
     activation: str
     revision: str
     governance_fingerprint: str
+    source_fingerprint: str
     pack_id: str
+
+
+@dataclass(frozen=True)
+class Unrecordable:
+    """Charter answered with a definition Core does not record; ``code`` names why."""
+
+    activation: str
+    code: str
+    detail: str
 
 
 def consult(state: Established, *, mission_type: str | None, action: str | None) -> Guidance:
@@ -98,7 +118,7 @@ def consult(state: Established, *, mission_type: str | None, action: str | None)
         return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
 
 
-def obtain_definition(state: Established, mission_type: str, destination: Path) -> RecordedDefinition | ProviderRefused | Unavailable:
+def obtain_definition(state: Established, mission_type: str, destination: Path) -> RecordedDefinition | ProviderRefused | Unavailable | Unrecordable:
     """Write the definition of ``mission_type`` the activation puts in force into ``destination``.
 
     The files land in the packs-contract layout Core's executor reads, so the
@@ -109,6 +129,8 @@ def obtain_definition(state: Established, mission_type: str, destination: Path) 
     try:
         session = _Session.open()
         return _write_definition(session, activation, mission_type, destination)
+    except _Unrecordable as unsafe:
+        return Unrecordable(activation, DEFINITION_UNRECORDABLE, str(unsafe))
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
@@ -242,27 +264,32 @@ def render_complete(items: Iterable[Any], *, heading: str, inapplicable: int = 0
 
 
 def _write_definition(session: _Session, activation: str, mission_type: str, destination: Path) -> RecordedDefinition:
+    """Read the definition, establish the one revision every read was answered at, then write it.
+
+    The mission-type reads carry no revision of their own; each carries the source
+    fingerprint it was answered at. The in-force list read carries the revision, the
+    governance fingerprint and the source fingerprint together. So the definition is
+    recorded at the revision of that list read only when every definition read
+    carries its source fingerprint and a closing list read finds the activation where
+    the first one did; otherwise the inputs changed while they were read, and Charter
+    is asked again on the next run. Nothing is written before that is established.
+    """
     api = session.module.ActivationApi(session.api_client)
-    # The list read, not the single-artifact read: for a mission type the service answers
-    # .../artifacts/mission_type/{id} with the mission-type envelope, which the client
-    # cannot read as an effective artifact.
-    in_force = session.call(
-        api.list_effective_artifacts,
-        activation,
-        kind=session.module.ActivatableKind(MISSION_TYPE_KIND),
-        state=session.module.EffectiveArtifactState("active"),
-        page_size=200,
-    )
-    if mission_type not in {item.artifact_id for item in in_force.items}:
+    snapshot, in_force = _in_force(session, api, activation, mission_type)
+    if not in_force:
         raise _Refused(MISSION_TYPE_NOT_IN_FORCE, f"mission type {mission_type!r} is not in force under activation {activation}")
     types = session.module.EffectiveMissionTypesApi(session.api_client)
-    envelope = session.call(types.get_effective_mission_type, activation, mission_type)
+    envelope = snapshot.read(session, types.get_effective_mission_type_with_http_info, activation, mission_type)
     definition = envelope.mission_type
-    steps = [session.call(types.get_effective_mission_step, activation, mission_type, summary.id) for summary in definition.steps]
-    skeletons = [session.call(types.get_effective_mission_skeleton, activation, mission_type, _skeleton_name(s.path)) for s in definition.skeletons]
-    context = session.call(api.get_effective_consultation_context, activation)
+    steps = [snapshot.read(session, types.get_effective_mission_step_with_http_info, activation, mission_type, summary.id) for summary in definition.steps]
+    skeletons = [
+        snapshot.read(session, types.get_effective_mission_skeleton_with_http_info, activation, mission_type, _skeleton_name(s.path)) for s in definition.skeletons
+    ]
+    closing, _ = _page(session, api, activation, page_size=1)
+    if closing != snapshot:
+        raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its {mission_type} definition was read; nothing was recorded, ask again")
 
-    destination.mkdir(parents=True, exist_ok=True)
+    files: dict[str, bytes] = {}
     record: dict[str, Any] = {
         "schema_version": definition.schema_version,
         "id": definition.id,
@@ -270,20 +297,87 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         "description": definition.description,
         "requires_substantive_spec": definition.requires_substantive_spec,
         "expected_output_artifacts": [_artifact(a) for a in definition.expected_output_artifacts],
-        "steps": [_step(step, destination) for step in steps if not step.on_demand],
-        "on_demand_steps": [_step(step, destination) for step in steps if step.on_demand],
+        "steps": [_step(step, files) for step in steps if not step.on_demand],
+        "on_demand_steps": [_step(step, files) for step in steps if step.on_demand],
     }
     if definition.content:
         record["content"] = definition.content
     if definition.path_conventions is not None:
         record["path_conventions"] = {k: v for k, v in definition.path_conventions.to_dict().items() if v is not None}
     for skeleton in skeletons:
-        target = destination / skeleton.path
+        files[skeleton.path] = skeleton.content.encode("utf-8") if skeleton.encoding == "text" else base64.b64decode(skeleton.content)
+    files[f"{definition.id}{DEFINITION_SUFFIX}"] = yaml.safe_dump(record, sort_keys=False, allow_unicode=True).encode("utf-8")
+    _write_within(destination, files)
+    return RecordedDefinition(destination, activation, snapshot.revision, snapshot.governance_fingerprint, snapshot.source_fingerprint, envelope.pack_id)
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    """What an activation-scoped list read says the answers were read at."""
+
+    revision: str
+    governance_fingerprint: str
+    source_fingerprint: str
+
+    def read(self, session: _Session, operation: Any, *args: Any) -> Any:
+        """One definition read, accepted only at this snapshot's source fingerprint."""
+        response = session.call(operation, *args)
+        if _source_fingerprint(response) != self.source_fingerprint:
+            raise _NoAnswer(UnavailableCode.NO_ANSWER, "Charter's packs changed while the definition was read; nothing was recorded, ask again")
+        return response.data
+
+
+def _in_force(session: _Session, api: Any, activation: str, mission_type: str) -> tuple[_Snapshot, bool]:
+    """Whether ``mission_type`` is in force, read across every page, and the snapshot it was read at."""
+    snapshot, page = _page(session, api, activation, page_size=_PAGE_SIZE)
+    while True:
+        if any(item.artifact_id == mission_type for item in page.items):
+            return snapshot, True
+        if page.page_info is None or not page.page_info.has_next_page:
+            return snapshot, False
+        following, page = _page(session, api, activation, page_size=_PAGE_SIZE, page_cursor=page.page_info.next_page_cursor)
+        if following != snapshot:
+            raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its mission types were listed; ask again")
+
+
+def _page(session: _Session, api: Any, activation: str, *, page_size: int, page_cursor: str | None = None) -> tuple[_Snapshot, Any]:
+    cursor = {"page_cursor": page_cursor} if page_cursor else {}
+    response = session.call(
+        api.list_effective_artifacts_with_http_info,
+        activation,
+        kind=session.module.ActivatableKind(MISSION_TYPE_KIND),
+        state=session.module.EffectiveArtifactState("active"),
+        page_size=page_size,
+        **cursor,
+    )
+    page = response.data
+    return _Snapshot(page.revision, page.governance_fingerprint, _source_fingerprint(response)), page
+
+
+def _source_fingerprint(response: Any) -> str:
+    for name, value in (getattr(response, "headers", None) or {}).items():
+        if name.lower() == SOURCE_FINGERPRINT_HEADER.lower():
+            return str(value)
+    raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered a definition read without {SOURCE_FINGERPRINT_HEADER}")
+
+
+def _write_within(destination: Path, files: dict[str, bytes]) -> None:
+    """Write ``files`` under ``destination``, and nothing anywhere else.
+
+    The names come from the provider's answer; which names a definition may hold is
+    Charter's to decide, but where Core writes is Core's. A name that would land
+    outside ``destination`` refuses the whole definition before any file is written.
+    """
+    root = destination.resolve()
+    targets: list[tuple[Path, bytes]] = []
+    for relative, data in files.items():
+        target = (root / relative).resolve()
+        if target == root or not target.is_relative_to(root):
+            raise _Unrecordable(f"the definition names the file {relative!r}, which lies outside the directory Core records it in")
+        targets.append((target, data))
+    for target, data in targets:
         target.parent.mkdir(parents=True, exist_ok=True)
-        data = skeleton.content.encode("utf-8") if skeleton.encoding == "text" else base64.b64decode(skeleton.content)
         target.write_bytes(data)
-    (destination / f"{definition.id}.mission-type.yaml").write_text(yaml.safe_dump(record, sort_keys=False, allow_unicode=True), encoding="utf-8")
-    return RecordedDefinition(destination, activation, context.revision, context.governance_fingerprint, envelope.pack_id)
 
 
 def _skeleton_name(path: str) -> str:
@@ -301,19 +395,17 @@ def _artifact(artifact: Any) -> dict[str, Any]:
     return entry
 
 
-def _step(step: Any, destination: Path) -> dict[str, Any]:
+def _step(step: Any, files: dict[str, bytes]) -> dict[str, Any]:
     entry: dict[str, Any] = {"id": step.id, "title": step.title}
     if step.description:
         entry["description"] = step.description
     if step.role:
         entry["role"] = step.role
-    prompt = destination / "steps" / f"{step.id}.prompt.md"
-    prompt.parent.mkdir(parents=True, exist_ok=True)
-    prompt.write_text(step.prompt or "", encoding="utf-8")
     entry["prompt_path"] = f"steps/{step.id}.prompt.md"
+    files[entry["prompt_path"]] = (step.prompt or "").encode("utf-8")
     if step.guidelines is not None:
-        (destination / "steps" / f"{step.id}.guidelines.md").write_text(step.guidelines, encoding="utf-8")
         entry["guidelines_path"] = f"steps/{step.id}.guidelines.md"
+        files[entry["guidelines_path"]] = step.guidelines.encode("utf-8")
     if step.expected_input_artifacts:
         entry["expected_input_artifacts"] = [_artifact(a) for a in step.expected_input_artifacts]
     if step.expected_output_artifacts:

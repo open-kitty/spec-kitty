@@ -99,7 +99,8 @@ spec-kitty agent mission create demo --mission-type software-dev --json
 ```
 
 The new Mission records where its definition came from in `kitty-specs/<mission>/mission-type/provenance.yaml`:
-`source: charter`, with the activation, revision, governance fingerprint and pack. Then run `spec-kitty next`. Each
+`source: charter`, with the activation, the revision and governance fingerprint the definition was read at, the
+source fingerprint of the packs it was read from, and the pack that holds it. Then run `spec-kitty next`. Each
 step's prompt begins its governance section with `Governance from Charter activation <id>`, or states that the
 activation determined that no governance applies to that step.
 
@@ -132,8 +133,9 @@ its meaning may change in a later release.
 | `CHARTER_CLIENT_MISSING` | The `charter` extra is not installed. | Reinstall with `"spec-kitty-cli[charter]"` (step 1). |
 | `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
 | `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, or names an unknown `on_unavailable`. | Fix the file (step 3). |
-| `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. | Start the service or check the URL, then rerun the command. |
+| `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |
 | `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use a service and a Spec Kitty release whose contract versions match (same major and minor). |
+| `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
 | `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. | Choose a Mission Type the activation adopts, or adopt it in Charter. |
 | `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |
 | `CHARTER_<PROBLEM>` | Charter refused the request with its own problem code, for example `CHARTER_ACTIVATION_NOT_FOUND`. | Read the message; correct the activation id or the activation in Charter. |
