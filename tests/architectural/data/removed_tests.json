@@ -12355,6 +12355,110 @@
       "reason": "FR-001 (retired functionality): the global runtime bootstrap (packs and mission seeding into ~/.kittify) was deleted (WP02 0c7d236608); init has nothing to bootstrap.",
       "test": "test_ensure_runtime_success_bootstraps",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_meta_fail_closed_full_census_contract.py",
+      "kind": "retired",
+      "subject": "mission_setup_plan._resolve_plan_template as a meta.json reader",
+      "reason": "FR-003 (obsolete verification assumption): the plan template now comes from the Mission's recorded definition (frozen_definition), not from meta.json's mission_type, so this function no longer reads meta.json and has no fail-closed meta contract to verify; the other routed readers keep their rows.",
+      "test": "test_routed_reader_fails_closed[corrupt-json-...-cli/agent:mission_setup_plan._resolve_plan_template]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_meta_fail_closed_full_census_contract.py",
+      "kind": "retired",
+      "subject": "mission_setup_plan._resolve_plan_template as a meta.json reader",
+      "reason": "FR-003 (obsolete verification assumption): the plan template now comes from the Mission's recorded definition (frozen_definition), not from meta.json's mission_type, so this function no longer reads meta.json and has no fail-closed meta contract to verify; the other routed readers keep their rows.",
+      "test": "test_routed_reader_fails_closed[non-dict-json-...-cli/agent:mission_setup_plan._resolve_plan_template]",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/coordination/test_residual_writer_routing.py",
+      "kind": "retired",
+      "subject": "DecisionGitLog default commit target for decision events",
+      "reason": "Retired functionality: the runtime decision-input mechanism was retired for 4.0.0 (WP05 T048, ruling (c)); DecisionGitLog now writes and commits no decision event, so which branch its decision writes would target is no longer a guarantee.",
+      "test": "TestDecisionLogRoutesThroughPlacementPort::test_default_target_is_classifier_derived_not_ambient_destination_ref",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/coordination/test_residual_writer_routing.py",
+      "kind": "retired",
+      "subject": "DecisionGitLog default commit target for decision events",
+      "reason": "Retired functionality: the runtime decision-input mechanism was retired for 4.0.0 (WP05 T048, ruling (c)); DecisionGitLog now writes and commits no decision event, so which branch its decision writes would target is no longer a guarantee.",
+      "test": "TestDecisionLogRoutesThroughPlacementPort::test_injected_target_still_wins_over_classifier",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/coordination/test_residual_writer_routing.py",
+      "kind": "retired",
+      "subject": "DecisionGitLog default commit target for decision events",
+      "reason": "Retired functionality: the runtime decision-input mechanism was retired for 4.0.0 (WP05 T048, ruling (c)); DecisionGitLog now writes and commits no decision event, so which branch its decision writes would target is no longer a guarantee.",
+      "test": "TestDecisionLogRoutesThroughPlacementPort::test_unresolvable_mission_degrades_to_ambient_destination_ref",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_org_mission_type_resolution.py",
+      "kind": "retired",
+      "subject": "org-pack mission_types/<type>.yaml resolution",
+      "reason": "FR-003 (retired functionality): Core defines no Mission Type; get_mission_for_feature/get_mission_by_name read only the definition recorded in the Mission at create, so the org/override/legacy/package resolution chain and the typeless software-dev default no longer exist. The typed-unknown refusal in this file survives.",
+      "test": "TestOrgActivatedCustomMissionType::test_org_custom_type_resolves_to_its_own_identity",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_org_mission_type_resolution.py",
+      "kind": "retired",
+      "subject": ".kittify/overrides/missions/<type>/ resolution",
+      "reason": "FR-003 (retired functionality): Core defines no Mission Type; get_mission_for_feature/get_mission_by_name read only the definition recorded in the Mission at create, so the org/override/legacy/package resolution chain and the typeless software-dev default no longer exist. The typed-unknown refusal in this file survives.",
+      "test": "TestProjectMissionTypeOverride::test_legacy_override_directory_is_honoured",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_org_mission_type_resolution.py",
+      "kind": "retired",
+      "subject": "the silent software-dev default for a typeless Mission",
+      "reason": "FR-003 (retired functionality): Core defines no Mission Type; get_mission_for_feature/get_mission_by_name read only the definition recorded in the Mission at create, so the org/override/legacy/package resolution chain and the typeless software-dev default no longer exist. The typed-unknown refusal in this file survives.",
+      "test": "TestTypelessMissionLoadsSoftwareDevTemplateSilently::test_typeless_feature_loads_software_dev_with_no_warning",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_org_mission_type_resolution.py",
+      "kind": "retired",
+      "subject": "the packaged built-in Mission Type view",
+      "reason": "FR-003 (retired functionality): Core defines no Mission Type; get_mission_for_feature/get_mission_by_name read only the definition recorded in the Mission at create, so the org/override/legacy/package resolution chain and the typeless software-dev default no longer exist. The typed-unknown refusal in this file survives.",
+      "test": "TestBuiltinNamePinnedToPackageView::test_populated_global_home_does_not_shadow_builtin",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_org_mission_type_resolution.py",
+      "kind": "retired",
+      "subject": "org-pack mission_types/<type>.yaml resolution",
+      "reason": "FR-003 (retired functionality): Core defines no Mission Type; get_mission_for_feature/get_mission_by_name read only the definition recorded in the Mission at create, so the org/override/legacy/package resolution chain and the typeless software-dev default no longer exist. The typed-unknown refusal in this file survives.",
+      "test": "TestBuiltinNamePinnedToPackageView::test_custom_org_type_still_resolves_via_the_chain",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_catalog_miss_cli_visibility.py",
+      "kind": "retired",
+      "subject": "the local charter compile's catalog-miss warning",
+      "reason": "FR-001 (retired functionality): spec-kitty holds no local governance; `charter context` reads the established governance provider and refuses CHARTER_PROVIDER_NOT_ESTABLISHED without one, so the local catalog lookup that warned on a typo'd styleguide no longer exists. The Rich logging bootstrap these tests used as a vehicle stays covered by tests/specify_cli/test_logging_bootstrap.py.",
+      "test": "test_typoed_styleguide_produces_visible_stderr_warning",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_catalog_miss_cli_visibility.py",
+      "kind": "retired",
+      "subject": "the local charter compile's catalog-miss warning",
+      "reason": "FR-001 (retired functionality): spec-kitty holds no local governance; `charter context` reads the established governance provider and refuses CHARTER_PROVIDER_NOT_ESTABLISHED without one, so the local catalog lookup that warned on a typo'd styleguide no longer exists. The Rich logging bootstrap these tests used as a vehicle stays covered by tests/specify_cli/test_logging_bootstrap.py.",
+      "test": "test_typoed_styleguide_prints_one_warning_line_per_miss",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/integration/test_owned_refusal_c2_shape.py",
+      "kind": "retired",
+      "subject": "`charter generate --owned-checkout` refusal shape",
+      "reason": "FR-001 (retired functionality): `charter generate` was removed with Core's local governance (the charter group keeps only `context`); the C2 refusal shape stays verified on every remaining --owned-checkout JSON command.",
+      "test": "test_owned_refusal_is_c2_on_every_json_command[charter generate]",
+      "work_package": "WP05"
     }
   ]
 }
