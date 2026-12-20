@@ -533,8 +533,7 @@ class TestWP01InitCoherence:
         )
 
         # Every canonical command should have a skill package with SKILL.md
-        # The command skills Core renders today (the step-prompt-backed ones are a
-        # declared interim loss until Core's own shells render them, WP09).
+        # The command skills Core renders: every consumer command but charter (FR-011).
         from specify_cli.skills.command_installer import RENDERED_COMMANDS
 
         expected_commands = set(RENDERED_COMMANDS)

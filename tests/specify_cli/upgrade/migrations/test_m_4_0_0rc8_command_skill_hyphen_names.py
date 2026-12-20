@@ -42,7 +42,7 @@ from specify_cli import app as root_app
 from specify_cli.cli.commands import upgrade as upgrade_cmd
 from specify_cli.cli.commands.upgrade import command_skill_rename_notice
 from specify_cli.skills import command_installer, manifest_store
-from specify_cli.skills.command_installer import RENDERED_COMMANDS, collision_warning, legacy_kept_warning
+from specify_cli.skills.command_installer import PROMPT_BACKED_COMMANDS, RENDERED_COMMANDS, collision_warning, legacy_kept_warning
 from specify_cli.skills.command_skill_names import command_skill_rel_path, legacy_command_skill_rel_path
 from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
 from specify_cli.upgrade.ledger import CLONE_LOCAL_LEDGER_RELPATH, TRACKED_LEDGER_RELPATH
@@ -132,8 +132,11 @@ def test_fixture_bytes_are_the_prior_release_rendering(tmp_path: Path) -> None:
         prior = (_FIXTURES / f"spec-kitty.{command}" / "SKILL.md").read_bytes()
         assert prior.startswith(f"---\nname: spec-kitty.{command}\n".encode())
         assert recorded[legacy_command_skill_rel_path(command)] == manifest_store.fingerprint(prior)
-        if command not in RENDERED_COMMANDS:
-            continue  # no render left to compare; its recorded hash is the proof
+        if command not in RENDERED_COMMANDS or command in PROMPT_BACKED_COMMANDS:
+            # No render left equals the prior one: a prompt-backed command renders
+            # from Core's shell now, not the pack prompt it was rendered from then
+            # (FR-011). Its recorded hash is the proof.
+            continue
         today = command_installer._render_command_skill(root, command, "codex", command_installer._get_version())
         assert command_installer.legacy_rendering(today, command) == prior
 

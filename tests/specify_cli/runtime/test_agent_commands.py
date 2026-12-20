@@ -1,7 +1,7 @@
 """Tests for agent_commands.py — shim rendering, stale-file ownership, lock timing.
 
-Global slash commands render only the CLI-driven shims (mission-step prompt
-commands are not rendered until WP09, ADR-0007 I-2):
+Global slash commands render the CLI-driven shims and Core's command shells
+(Mission core-consumes-only-01MA3P9W, FR-011):
 
 * An unproven stale ``spec-kitty.*`` file is preserved (a prefix proves nothing).
 * The version lock is NOT written when a render fails.

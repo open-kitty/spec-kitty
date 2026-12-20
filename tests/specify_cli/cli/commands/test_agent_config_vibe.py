@@ -32,7 +32,7 @@ def _write_config(tmp_path: Path, agents: list[str]) -> None:
 def _expected_command_skill_paths() -> set[str]:
     return {
         f".agents/skills/spec-kitty-{command}/SKILL.md"
-        for command in command_installer.CANONICAL_COMMANDS
+        for command in command_installer.RENDERED_COMMANDS
     }
 
 

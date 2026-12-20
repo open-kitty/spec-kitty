@@ -441,21 +441,18 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
 
     description = _CLI_WRAPPER_DESCRIPTIONS[command]
     cli_command = _CLI_WRAPPER_COMMANDS[command]
+    purpose = _FROZEN_WRAPPER_PURPOSE if command in _FROZEN_WRAPPER_COMMANDS else _WRAPPER_PURPOSE
+    agent_note = _AGENT_KEY_NOTE if "<agent>" in cli_command else ""
     body = (
         f"# /{command_skill_name(command)} - {description}\n\n"
         "## Purpose\n\n"
-        "Run the canonical Spec Kitty CLI command for this workflow and treat "
-        "its output as authoritative for the Mission's state.\n\n"
-        "Do not rediscover mission context from branches, files or prompt "
-        "contents. If mission selection is required, "
-        "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
-        "mission_slug.\n\n"
+        f"{purpose}"
         "## User Input\n\n"
         "The content of the user's message that invoked this skill is the User "
         "Input. Consider it before proceeding. If it contains CLI arguments, "
         "append them to the command below.\n\n"
         "## Steps\n\n"
-        f"Run this command from the repository root{_AGENT_KEY_NOTE if '<agent>' in cli_command else ''}:\n\n"
+        f"Run this command from the repository root{agent_note}:\n\n"
         "```bash\n"
         f"{cli_command}\n"
         "```\n\n"
@@ -467,6 +464,33 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
     skill_md: str = frontmatter + (body if body.startswith("\n") else "\n" + body)
     return skill_md.encode("utf-8")
 
+
+#: The Purpose section of a CLI wrapper skill.
+_WRAPPER_PURPOSE = (
+    "Run the canonical Spec Kitty CLI command for this workflow and treat "
+    "its output as authoritative for the Mission's state.\n\n"
+    "Do not rediscover mission context from branches, files or prompt "
+    "contents. If mission selection is required, "
+    "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
+    "mission_slug.\n\n"
+)
+
+#: Wrappers whose bytes stay exactly as earlier releases rendered them, and their
+#: Purpose text. An unrecorded dotted copy of these is proven Spec Kitty's only by
+#: matching today's render (the 4.0.0rc8 hyphen-name migration, FR-020), so
+#: rewording them would keep such copies instead of retiring them. Their old text
+#: forbids "separate charter loads", which the Operator's 2026-12-19 qualification
+#: (complementary routes) questions: changing it withdraws that proof, so it is
+#: left for the Operator (Mission core-consumes-only-01MA3P9W, WP09).
+_FROZEN_WRAPPER_COMMANDS: frozenset[str] = frozenset({"consolidate", "status"})
+_FROZEN_WRAPPER_PURPOSE = (
+    "Run the canonical Spec Kitty CLI command for this workflow and treat "
+    "its output as authoritative.\n\n"
+    "Do not rediscover mission context from branches, files, prompt "
+    "contents, or separate charter loads. If mission selection is required, "
+    "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
+    "mission_slug.\n\n"
+)
 
 #: Names the ``<agent>`` placeholder of a wrapper whose command takes the agent.
 _AGENT_KEY_NOTE = " (`<agent>` is your agent key, for example `codex`)"

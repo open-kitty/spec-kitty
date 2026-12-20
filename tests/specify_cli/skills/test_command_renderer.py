@@ -1,8 +1,8 @@
 """Tests for the command-skill renderer (WP02 — T011).
 
-Core ships no mission-step prompt templates (the built-in pack pin was removed,
-and mission-step commands are not rendered until WP09), so these tests render a
-template they write themselves and verify the renderer's own contract:
+Core ships no mission-step prompt templates (the built-in pack pin was removed;
+the step commands render from Core's command shells, FR-011), so these tests
+render a template they write themselves and verify the renderer's own contract:
 frontmatter, the user-input block, determinism, command-name rewriting and the
 error cases.
 """

@@ -479,8 +479,7 @@ def test_stale_marker_with_exact_canonical_body_is_repaired(owner_home: Path) ->
     import re
 
     agent_commands.ensure_global_agent_commands(agent_keys=["claude"])
-    # A command Core still renders; ``spec-kitty.plan.md`` came from the pack's
-    # mission-step prompts and returns with WP09's Core shells.
+    # A command Core renders (a CLI-driven shim).
     target = owner_home / ".claude/commands/spec-kitty.status.md"
     target.chmod(0o644)
     target.write_bytes(re.sub(rb"spec-kitty-command-version: [^\r\n]+ -->", b"spec-kitty-command-version: 0.0.1 -->", target.read_bytes()))

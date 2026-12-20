@@ -238,7 +238,7 @@ def test_current_version_lock_does_not_mask_partial_global_commands(
     from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
 
     actual = sorted(path.name for path in claude_commands.glob("spec-kitty.*.md"))
-    # Every command Core renders is (re)written; the prompt-driven ones it no
-    # longer renders are retired (declared interim loss until WP09).
+    # Every command Core renders is (re)written: the CLI-driven shims and the
+    # command shells (``charter`` has none).
     assert actual == sorted(f"spec-kitty.{command}.md" for command in RENDERED_SLASH_COMMANDS)
     assert (cache_dir / "agent-commands.lock").read_text(encoding="utf-8") == cli_version

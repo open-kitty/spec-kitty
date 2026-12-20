@@ -18,8 +18,8 @@ Contracts pinned here:
 * Doctrine skills installed from CRLF sources are byte-identical to
   LF-source installs, with exactly one frontmatter block.
 * Command skills rendered from CRLF command templates are byte-identical to
-  LF-template renders. Core ships no command template (mission-step commands
-  are not rendered until WP09), so the test writes its own LF template.
+  LF-template renders. The test writes its own LF template rather than
+  depend on a command shell's wording.
 * An install corrupted by the pre-fix behaviour, whose files still match the
   manifest-recorded (corrupted) hash, is restored by every repair path:
   ``spec-kitty upgrade`` (via ``upgrade.assessment.prepare_upgrade_repairs``

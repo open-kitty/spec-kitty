@@ -22,9 +22,9 @@ from .model import PreparedBundle, StagedFile
 from .projection import apply_staging, confined_output, json_bytes, prepare_staging, staging_root, write_staged_file
 
 # Minimum number of command skills required in a complete bundle: every one
-# Core renders (the CLI wrappers; the prompt-backed commands are not rendered
-# until Core's own shells replace the retired pack source, WP09).
-MIN_SKILL_COUNT = 2
+# Core renders (``command_installer.RENDERED_COMMANDS``: the 14 consumer
+# commands less ``charter``, which has no shell).
+MIN_SKILL_COUNT = 13
 
 # Semver pattern: MAJOR.MINOR.PATCH (patch may include pre-release suffix).
 _SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+")

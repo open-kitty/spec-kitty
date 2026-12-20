@@ -242,15 +242,3 @@ def test_bundled_theme_matches_canonical_template(filename: str) -> None:
 def test_primary_surfaces_recommend_the_skill(relative_path: str) -> None:
     text = (REPO_ROOT / relative_path).read_text(encoding="utf-8")
     assert "spk-practice-show-me" in text
-
-
-@pytest.mark.parametrize(
-    "relative_path",
-    [
-        "tests/specify_cli/regression/_twelve_agent_baseline/claude/specify.md",
-        "tests/specify_cli/regression/_twelve_agent_baseline/gemini/specify.toml",
-    ],
-)
-def test_rendered_specify_command_preserves_exact_skill_name(relative_path: str) -> None:
-    text = (REPO_ROOT / relative_path).read_text(encoding="utf-8")
-    assert "`spk-practice-show-me`" in text

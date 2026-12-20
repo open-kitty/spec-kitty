@@ -13086,6 +13086,14 @@
       "reason": "Obsolete assumption (red since WP01, attributed in the WP08 Activity Log): the homes the archived manifest records were files of the built-in pack (packs/built-in/...) and the deleted governance package (src/charter/...), which Core no longer carries (FR-001/FR-002); they live in Open Packs. The manifest's links became code spans (no dead links); its cluster, row-count, token and parser checks stay.",
       "test": "test_every_path_bearing_resolution_exists_on_disk",
       "work_package": "WP08"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_show_me_skill.py",
+      "kind": "retired",
+      "subject": "the rendered specify command recommends spk-practice-show-me",
+      "reason": "FR-011: the specify command renders from Core's command shell, which says how to drive Spec Kitty and carries no step guidance; recommending a practice skill was the retired pack prompt's step guidance (the pinned Open Packs specify prompt now owns it). The Core-shipped spk-mission-specify and spk-mission-plan skills keep their recommendation rows in test_primary_surfaces_recommend_the_skill.",
+      "test": "test_rendered_specify_command_preserves_exact_skill_name",
+      "work_package": "WP09"
     }
   ]
 }
