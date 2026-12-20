@@ -4,12 +4,12 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: core-consumes-only-01MA3P9W
 mission_id: 01MA3P9WBX76V126GXP3PZ0XTM
-generated_at: '2026-12-20T15:06:15.937839+00:00'
+generated_at: '2026-12-20T20:51:22.051478+00:00'
 analyzer_agent: claude
 input_artifacts:
   spec.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/spec.md
-    sha256: 1c303f1f4fa9081ed847cfe5feb409c0623110c73ddf891e73166af0915f69c2
+    sha256: 0e3c7524bc622976435358910706bdc3435ecffb3e3c0eceb2c1a1126c6dd2ea
   plan.md:
     path: .worktrees/core-consumes-only-01MA3P9W-coord/kitty-specs/core-consumes-only-01MA3P9W/plan.md
     sha256: 468d5be0735d51cc18e46a16a768f8040e900599ec68f366ddf2b9c1a6cd91e7
@@ -21,25 +21,24 @@ input_artifacts:
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
 verdict: unknown
 issue_counts:
-  medium:
   low:
+  critical:
   high:
   info:
-  critical:
+  medium:
 findings: []
 ---
 
-## Specification Analysis Report (v19, incremental over v18)
+## Specification Analysis Report (v20, incremental over v19)
 
-**Verdict: ready for WP06 rework.** 0 critical, 0 high, 0 medium, 1 low, 1 info.
+**Verdict: ready for WP08 completion.** 0 critical, 0 high, 0 medium, 1 low, 0 info.
 
-**Scope.** Planning commits since v18's record: `54941e9b43` (override residue routed to WP07, already covered by v18 X1) and `09af44df6c` (spec edge case wording, WP09 attributed reds). Status, review and history commits are bookkeeping.
+**Scope.** Planning commits since v19: WP07 and WP11 records of the Operator's 20 Dec answers (step guards keyed on step ids; declared blocking outputs always apply; research requirement kinds interim until Core consumes Charter's requirement system, spec-kitty-charter#826), the WP08 and spec records of the Operator's "Retire both" answer on `dispatch --dry-run`/`--brief`, and coordinator decisions in WP07/WP08. Status, review and history commits are bookkeeping.
 
 | ID | Severity | Finding | Resolution |
 |---|---|---|---|
-| Y1 | low | Spec edge case said refusals use "existing" `MISSION_DEFINITION_*` codes; WP06 adds two family members (unsafe archive member, id/directory mismatch). The contract already allows new family members ("final names are fixed when implemented") | Spec wording aligned: an existing code, or a new member of the family where none names the case |
-| Y2 | info | Five out-of-matrix init tests that pass at base 09c76ee62f fail because step skills are no longer rendered (WP03 narrowed rendering) | Listed in WP09's attributed reds; FR-011 covers them |
+| Z1 | low | Spec line 351 (round 5) still lists `dispatch --dry-run`/`--brief` among `CHARTER_PROVIDER_NOT_ESTABLISHED` users, and line 359 says they are restored through the provider | Superseded by the recorded 20 Dec answer placed after ruling (a); the code family stays for `charter context` and `agent profile show`. WP11 states the retirement among removed behaviours |
 
 ## Next Actions
 
-WP06 may be reclaimed for rework.
+WP08 T047 proceeds as a retirement.
