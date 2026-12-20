@@ -25,6 +25,7 @@ pytestmark = [pytest.mark.non_sandbox, pytest.mark.fast]
 PROFILES = Path(__file__).parents[1] / "specify_cli" / "invocation" / "fixtures" / "profiles"
 SLUG = "demo-mission"
 
+
 @pytest.fixture
 def lane(tmp_path: Path) -> tuple[Path, Path]:
     primary = tmp_path / "primary"
