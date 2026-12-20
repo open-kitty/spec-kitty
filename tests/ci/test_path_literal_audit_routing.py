@@ -60,7 +60,7 @@ UNMAPPED_KEYSTONE_PATH = "src/specify_cli/paths/windows_paths.py"
 NEGATIVE_PATHS = (
     "docs/development/how-to/manage-issue-tracker.md",
     "src/specify_cli/review/pre_review_gate.py",
-    "packs/built-in/missions/software-dev/mission.yaml",
+    "src/specify_cli/assets/templates/README.md",
 )
 
 
@@ -213,11 +213,10 @@ def test_the_scrub_row_is_the_router_group_verbatim() -> None:
 
 
 def test_the_lane_is_cheap_enough_to_ride_a_status_diff() -> None:
-    """NFR-001: one bounded job that installs the locked env and syncs packs, like its siblings."""
+    """NFR-001: one bounded job that installs the locked env, like its siblings (core syncs no packs, FR-002)."""
     job = _jobs()[JOB]
 
     assert int(job["timeout-minutes"]) <= 10
     assert job["needs"] == ["changes", "prose-scan"]
     run_text = "\n".join(str(step.get("run", "")) for step in job["steps"])
     assert "uv sync --frozen" in run_text, "the lane installs the locked environment in its own step"
-    assert any("sync-packs" in str(step.get("uses", "")) for step in job["steps"]), "the guard imports the packs-aware CLI"

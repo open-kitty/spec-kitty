@@ -10275,6 +10275,14 @@
       "subject": "sync-services input parity with the deleted sync-packs action",
       "reason": "FR-002: sync-packs was deleted; replaced by test_action_inputs_are_the_interpreter_pair_plus_extras_only, which states the same inputs directly.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/release/test_release_ci_ownership.py",
+      "test": "test_release_wheel_gate_counts_charter_offering_and_skills",
+      "kind": "retired",
+      "subject": "release wheel gate counting src/charter/offering and its skills",
+      "reason": "FR-001: src/charter is deleted and the skills moved to src/specify_cli/assets (WP01); replaced by test_release_wheel_gate_counts_the_assets_and_skills_and_refuses_a_governance_tree.",
+      "work_package": "WP05"
     }
   ]
 }

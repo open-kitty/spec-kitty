@@ -352,7 +352,7 @@ _ENUMERATION_SURFACES: tuple[tuple[str, str, Path], ...] = tuple(
     for relative, kind in (
         ("docs/api/orchestrator-api.md", "bullets"),
         (
-            "src/charter/offering/skills/spec-kitty-orchestrator-api-operator"
+            "src/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator"
             "/references/orchestrator-api-contract.md",
             "table",
         ),

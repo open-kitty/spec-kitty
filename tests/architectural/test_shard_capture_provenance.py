@@ -41,8 +41,10 @@ _PROVENANCE_KEY = "module_capture_provenance"
 # Literal floor on the registry size, so an empty or truncated registry load cannot
 # pass the completeness check vacuously. Read from `.github/ci-module-registry.yml`
 # on 2026-10-04: 20 module rows. Raise it when a module is added; lowering it needs a
-# reason (a module was removed from the registry).
-_REGISTRY_MODULE_FLOOR = 20
+# reason (a module was removed from the registry). Lowered to 18 when Mission
+# core-consumes-only-01MA3P9W deleted the governance package (`charter` row, FR-001) and the
+# glossary module (`glossary` row, Operator round-7 ruling, WP03).
+_REGISTRY_MODULE_FLOOR = 18
 
 
 def _provenance_records(timings: Mapping[str, Any]) -> Mapping[str, Any]:

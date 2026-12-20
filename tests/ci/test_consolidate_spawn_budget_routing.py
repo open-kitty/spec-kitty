@@ -62,7 +62,7 @@ SELECTING_PATHS: tuple[str, ...] = (
 #: Real, mapped paths that must not select the lane.
 OTHER_PATHS: tuple[str, ...] = (
     "src/specify_cli/release/__init__.py",
-    "src/charter/offering/artifact_kinds.py",
+    "src/specify_cli/assets/templates/README.md",
     "docs/development/how-to/pr-landing.md",
     "tests/integration/test_7689_git_read_cache_call_sites.py",
 )

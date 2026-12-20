@@ -647,16 +647,18 @@ def test_docs_pages_deploys_whenever_an_input_of_the_shared_build_changes() -> N
     assert ".github/workflows/docs-pages.yml" in push_paths
 
 
-def test_release_wheel_gate_counts_charter_offering_and_skills() -> None:
+def test_release_wheel_gate_counts_the_assets_and_skills_and_refuses_a_governance_tree() -> None:
+    """The wheel ships every tracked asset and bundled skill, and no charter/ or packs/ tree (FR-001/FR-002)."""
     workflow = load_workflow("release.yml")
     step = next(step for step in workflow["jobs"]["build-release"]["steps"] if step.get("name") == "Verify wheel contents")
     run = step["run"]
 
-    assert "git ls-files src/charter/offering" in run
-    assert "find " in run
-    assert "wheel_check/charter/offering" in run
-    assert "git ls-files src/charter/offering/skills" in run
-    assert "wheel_check/charter/offering/skills" in run
+    assert "git ls-files src/specify_cli/assets" in run
+    assert "find /tmp/wheel_check/specify_cli/assets" in run
+    assert "git ls-files src/specify_cli/assets/skills" in run
+    assert "/tmp/wheel_check/specify_cli/assets/skills" in run
+    assert "/tmp/wheel_check/charter" in run and "/tmp/wheel_check/packs" in run
+    assert "git ls-files src/charter" not in run
     assert "git ls-files src/doctrine" not in run
 
 
