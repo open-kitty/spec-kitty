@@ -3,7 +3,7 @@
 # Mission ci-pipeline-reinstatement, WP14 (FR-011).
 #
 # Independent from the code CI (ci-router.yml / ci-quality.yml): those
-# workflows exclude packs/** and tests/charter_offering/** from every CODE shard (the
+# workflows exclude packs/** from every CODE shard (the
 # `corpus` group in ci-router.yml is explicitly a non-code, data shard — see
 # that file's "Non-code shards" comment) so a packs-only PR never pays for a
 # code shard and a src-only PR never pays for packs work. This file is the
@@ -18,18 +18,20 @@
 # A src-only PR still spins up this workflow's `changes` job, but every lane
 # job below reports `if: false` (skipped) — zero packs work runs (NFR-002).
 #
-# - **Built-in lane** (`packs/built-in/**`, PUBLIC, ships in the wheel): regen
-#   `--check`, DRG `regenerate-graph --check`, the pack-manifest freshness +
-#   authored-only guard, the `-m corpus` suite, and the Claude Code plugin
+# - **Built-in lane**: the `-m corpus` suite and the Claude Code plugin
 #   build + `claude plugin validate --strict` (zero errors AND warnings). The
 #   corpus suite is the SOLE, ADVISORY owner of `-m corpus` (FR-009; router
 #   `tests (corpus)` retired) EXCEPT the node-ids with no other blocking per-PR
 #   home, which run blocking in router `tests (corpus-blocking)` (D-13/D-22) and
-#   are deselected here: `--cov=charter.offering`, four workers, trigger
+#   are deselected here: four workers, trigger
 #   = `built_in` UNION the router-derived `corpus` selection
 #   (scripts/ci/corpus_select.py -> gate_selection.select_gates, never a
 #   second glob list); advisory = job-level continue-on-error, outside
 #   `packs-gate.needs`.
+# The pack lanes are retired (mission core-consumes-only-01MA3P9W, FR-001/FR-002):
+# core no longer ships, pins or syncs packs/built-in and no longer carries the
+# governance package, so `regen --check`, DRG `regenerate-graph --check`, the
+# pin gate (`sync_packs --check`) and the pack-manifest guard lost their subject.
 # The former internal lane (`packs/internal/**`) is retired: core no longer pins
 # or loads the maintainer-only internal pack. The packaging-safety guard that no
 # internal content ships still runs with the packaging tests.
@@ -125,18 +127,8 @@ jobs:
         with:
           filters: |
             built_in:
-              # The pin lockfile: a lockfile-only edit must re-run the pin gate (#6451).
-              - 'packs/built-in.source.yaml'
-              - 'tests/charter_offering/**'
-              - 'tests/architectural/test_pack_manifest_no_author_edit.py'
               - 'tests/specify_cli/regression/_twelve_agent_baseline/**'
               - 'tests/specify_cli/skills/__snapshots__/**'
-              # Charter-scheme CODE the built-in pack artifacts are generated
-              # from (schemas the pack manifest/DRG/generated schemas validate
-              # against, and the DRG builder). A change here can leave the pack
-              # regen/DRG/manifest stale, so re-run the built-in lane. (#4010)
-              - 'src/charter/offering/schemas/**'
-              - 'src/charter/offering/drg/**'
       - name: Install PyYAML (corpus selection only, no editable install)
         if: steps.green.outputs.skip != 'true'
         shell: bash
@@ -187,97 +179,8 @@ jobs:
           overwrite: true
 
   # ===========================================================================
-  # Built-in lane (PUBLIC, packs/built-in/** — ships in the wheel).
+  # Built-in lane (the corpus suite and the plugin bundle).
   # ===========================================================================
-  built-in-regen-check:
-    name: built-in / regen --check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    needs: [changes]
-    if: ${{ needs.changes.outputs.built_in == 'true' }}
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
-        with:
-          python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
-      - name: Install the locked environment
-        run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
-      - name: Check generated artifacts
-        run: uv run --frozen --no-sync spec-kitty regen --check
-      - name: Surface remediation command on drift
-        if: failure()
-        run: |
-          echo "::error::Generated fixtures are stale. Run: spec-kitty regen (then commit the diff)."
-
-  built-in-drg-check:
-    name: built-in / DRG regenerate-graph --check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    needs: [changes]
-    if: ${{ needs.changes.outputs.built_in == 'true' }}
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
-        with:
-          python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
-      - name: Install the locked environment
-        run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
-      - name: Check the governance graph
-        run: uv run --frozen --no-sync spec-kitty charter pack regenerate-graph --check
-      - name: Surface remediation command on drift
-        if: failure()
-        run: |
-          echo "::error::packs/built-in DRG fragments are stale. Run: spec-kitty charter pack regenerate-graph (then commit the diff)."
-
-  built-in-pin-check:
-    name: built-in / pin gate (sync_packs --check)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    needs: [changes]
-    if: ${{ needs.changes.outputs.built_in == 'true' }}
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
-        with:
-          python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
-      - name: Install the locked Python environment
-        run: uv sync --frozen --all-extras
-      # Fails closed (exit 1, stable PACK_* code) when a pin is unresolvable, a placeholder, or its tree digest
-      # does not match; the sync itself verifies the digest, the --check pass re-verifies the placed tree.
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
-      - name: Verify the placed trees equal their pins
-        run: uv run --frozen --no-sync python scripts/sync_packs.py --pack all --check
-      - name: Surface remediation command on drift
-        if: failure()
-        run: |
-          echo "::error::A pack pin is unresolvable, still a placeholder, or its tree digest does not match. Do not hand-edit packs/. Bump the pin in packs/<pack>.source.yaml to a real spec-kitty-open-packs commit (commit + tree_digest), then run: make sync-packs (see docs for the bump procedure)."
-
-  built-in-pack-manifest:
-    name: built-in / pack-manifest freshness + authored-only guard
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    needs: [changes]
-    # Fires on every trigger the advisory corpus lane fires on, so deselecting
-    # this guard from the corpus run (FR-009) weakens nothing.
-    if: ${{ needs.changes.outputs.built_in == 'true' || needs.changes.outputs.corpus == 'true' }}
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
-        with:
-          python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
-      - name: Install the locked environment
-        run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
-      - name: Check the pack manifest
-        run: uv run --frozen --no-sync pytest tests/architectural/test_pack_manifest_no_author_edit.py -q
-
   built-in-corpus-suite:
     name: built-in / -m corpus suite (advisory)
     runs-on: ubuntu-24.04
@@ -315,10 +218,8 @@ jobs:
         id: pycache-sweep
         run: |
           find . -depth -type d -name '__pycache__' -exec rm -rf {} +
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
       - name: Run the advisory corpus suite
         # Strictly below the job cap so a killed suite still reaches the notice step below: a
         # job-cap expiry runs no further steps, which is why #7206's cancellations ended at a
@@ -329,13 +230,11 @@ jobs:
           # never a silent pass — do not swallow the exit code. Run parallel
           # (--dist loadfile, per-worker HOME isolation via conftest): ~1400
           # corpus tests serial overran the 20-min timeout. Literal `-n 4`, no
-          # `-q`, so the log shows `created: 4/4 workers` (FR-002). The blocking
-          # pack-manifest guard (built-in-pack-manifest) is deselected here: it
-          # fires on every trigger this job fires on. The corpus node-ids with no
+          # `-q`, so the log shows `created: 4/4 workers` (FR-002). The corpus node-ids with no
           # other blocking per-PR home run BLOCKING in the router's
           # `tests (corpus-blocking)` job (D-13/D-22) and are deselected here (its
           # six selections are among the --deselect entries below) so nothing runs twice.
-          uv run --frozen pytest -m "corpus and not windows_ci" -n 4 --dist loadfile --deselect tests/architectural/test_pack_manifest_no_author_edit.py --deselect tests/acceptance/charter_pack_cutover/test_cli_surface.py --deselect tests/acceptance/charter_pack_cutover/test_gates_latency_messaging.py --deselect tests/acceptance/charter_pack_cutover/test_package_split.py --deselect tests/acceptance/charter_pack_cutover/test_presets.py --deselect tests/acceptance/charter_pack_cutover/test_project_pack_root.py --deselect tests/acceptance/charter_pack_cutover/test_rename_skills_glossary.py --deselect tests/acceptance/charter_pack_cutover/test_traceability.py --deselect tests/contract/test_example_round_trip.py --deselect tests/contract/test_mission_status_artifacts.py --deselect tests/contract/test_mission_status_conformance.py --deselect tests/contract/test_mission_status_detail.py --deselect tests/contract/test_mission_status_drift.py --deselect tests/contract/test_mission_status_ops.py --deselect tests/contract/test_mission_status_payloads.py --deselect tests/contract/test_mission_status_project.py --deselect tests/contract/test_mission_status_reality.py --deselect tests/integration/test_mission_review_contract_gate.py --deselect tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py --deselect tests/charter_offering/test_shipped_profiles.py::TestShippedProfilesPerformance --cov=charter.offering --cov-report=term-missing
+          uv run --frozen pytest -m "corpus and not windows_ci" -n 4 --dist loadfile --deselect tests/contract/test_example_round_trip.py --deselect tests/contract/test_mission_status_artifacts.py --deselect tests/contract/test_mission_status_conformance.py --deselect tests/contract/test_mission_status_detail.py --deselect tests/contract/test_mission_status_drift.py --deselect tests/contract/test_mission_status_ops.py --deselect tests/contract/test_mission_status_payloads.py --deselect tests/contract/test_mission_status_project.py --deselect tests/contract/test_mission_status_reality.py --deselect tests/integration/test_mission_review_contract_gate.py --deselect tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py
       - name: Advisory corpus failure notice
         if: failure()
         run: |
@@ -356,10 +255,8 @@ jobs:
           python-version: '3.12'
       - name: Install claude CLI
         run: npm install -g @anthropic-ai/claude-code@2.1.270
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
       - name: Build plugin bundle + claude plugin validate --strict
         run: |
           if ! uv run --frozen spec-kitty plugin build --target claude-code 2>build.log; then
@@ -384,10 +281,6 @@ jobs:
     timeout-minutes: 5
     needs:
       - changes
-      - built-in-regen-check
-      - built-in-drg-check
-      - built-in-pin-check
-      - built-in-pack-manifest
       - built-in-plugin-validate
     if: ${{ (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && always() && !cancelled() }}
     steps:

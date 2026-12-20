@@ -380,9 +380,6 @@ jobs:
           # code runs here; PR coverage remains data, never executable input.
           enable-cache: true
 
-      - name: Restore packs before the editable build hook
-        uses: ./.github/actions/restore-open-packs
-
       - name: Build the gate environment
         shell: bash
         # The diff-cover install and scripts/ci/validate_diff_coverage.py below

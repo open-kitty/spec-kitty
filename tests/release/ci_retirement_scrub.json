@@ -5,7 +5,8 @@
     "Coverage form (C-005): --cov targets are kept in dotted module form (never path form) and pyproject [tool.coverage.run].relative_files=true is preserved -- both are required for multi-<source> coverage resolution by the downstream aggregators.",
     "Re-derivation (moves): the historical standalone 'doctrine' group (src/doctrine/**) and the --cov=doctrine.missions target were re-mapped to their live successor src/charter/offering/** (doctrine absorbed into charter/offering post-convergence); doctrine is a MOVE, not a retirement. The stale core_misc root src/specify_cli/render/** was dropped -- the render package no longer exists (oracle: importer-count:0), so it is not carried by any kept group.",
     "Test-inventory groups (mission sonar-per-pr-coverage-reuse-01M2FR32, WP02): `unit` and `specify_cli_runtime` are rows for live test directories that had no declared home. Their roots are deliberately a SUBSET of globs other kept groups already own (never a new src/** claim), so adding them changes no path's group match and leaves the FR-004 fail-closed `unmatched` union semantics intact. Rationale and the rejected alternative are recorded in kitty-specs/sonar-per-pr-coverage-reuse-01M2FR32/traces/design-decisions.md.",
-    "CI-infrastructure group (spec-kitty#4386): `ci` is the first NON-src row in `groups`. It stays in `groups` (not non_src_router_groups) because the module registry consumes `groups` rows verbatim and tests/ci needs a registry row to gain per-PR execution via the ci-modules.yml matrix, which runs on every PR. Its roots claim CI-infrastructure paths (scripts/ci/**, .github/workflows/**) that no group owned before, so no path's existing match changes; being non-src it is excluded from the FR-004 `unmatched` union exactly like docs/corpus/e2e, by the same contract rule (router-two-authority.md Invariant 2), and no ci-router.yml job gates on it -- the per-PR executor is the module matrix, and a router tests (ci) job would double-run the suite per PR."
+    "CI-infrastructure group (spec-kitty#4386): `ci` is the first NON-src row in `groups`. It stays in `groups` (not non_src_router_groups) because the module registry consumes `groups` rows verbatim and tests/ci needs a registry row to gain per-PR execution via the ci-modules.yml matrix, which runs on every PR. Its roots claim CI-infrastructure paths (scripts/ci/**, .github/workflows/**) that no group owned before, so no path's existing match changes; being non-src it is excluded from the FR-004 `unmatched` union exactly like docs/corpus/e2e, by the same contract rule (router-two-authority.md Invariant 2), and no ci-router.yml job gates on it -- the per-PR executor is the module matrix, and a router tests (ci) job would double-run the suite per PR.",
+    "Retirement (mission core-consumes-only-01MA3P9W, FR-001/FR-002): the `charter` group is retired with the governance package it covered (src/charter/**, src/specify_cli/charter_runtime/**, charter_packs, mission_step_contracts, charter_pack_synthesizer, provisioning and the activation-ledger floor are deleted; tests/charter and tests/charter_offering went with them). Every surviving src root it overlapped is still owned by another group. The other groups' roots and --cov targets naming deleted paths (src/charter/offering/**, charter.offering.missions, mission_step_contracts, charter_packs, charter_pack_synthesizer) are dropped, not re-mapped: their subject left core."
   ],
   "groups": [
     {
@@ -48,13 +49,11 @@
         "src/specify_cli/mission.py",
         "src/specify_cli/mission_metadata.py",
         "src/specify_cli/missions/**",
-        "src/charter/offering/missions/**",
         "src/specify_cli/acceptance/**",
         "src/specify_cli/doc_analysis/**",
         "src/specify_cli/git/**",
         "src/specify_cli/invocation/**",
         "src/specify_cli/migration/**",
-        "src/specify_cli/mission_step_contracts/**",
         "src/specify_cli/mission_v1/**",
         "src/specify_cli/retrospective/**",
         "src/specify_cli/task_utils/**"
@@ -63,13 +62,11 @@
         "specify_cli.mission",
         "specify_cli.mission_metadata",
         "specify_cli.missions",
-        "charter.offering.missions",
         "specify_cli.acceptance",
         "specify_cli.doc_analysis",
         "specify_cli.git",
         "specify_cli.invocation",
         "specify_cli.migration",
-        "specify_cli.mission_step_contracts",
         "specify_cli.mission_v1",
         "specify_cli.retrospective",
         "specify_cli.task_utils"
@@ -147,7 +144,6 @@
         "src/specify_cli/agent_tasks_ports.py",
         "src/specify_cli/git/**",
         "src/specify_cli/migration/**",
-        "src/specify_cli/mission_step_contracts/**",
         "src/specify_cli/requirement_mapping/**",
         "src/specify_cli/workspace/**"
       ],
@@ -156,7 +152,6 @@
         "specify_cli.agent_tasks_ports",
         "specify_cli.git",
         "specify_cli.migration",
-        "specify_cli.mission_step_contracts",
         "specify_cli.requirement_mapping",
         "specify_cli.workspace"
       ],
@@ -253,7 +248,6 @@
       "roots": [
         "src/specify_cli/cli/**",
         "src/specify_cli/agent_tasks_ports.py",
-        "src/specify_cli/charter_packs/**",
         "src/specify_cli/context/**",
         "src/specify_cli/git/**",
         "src/specify_cli/gitignore_manager.py",
@@ -271,7 +265,6 @@
       "cov_targets": [
         "specify_cli.cli",
         "specify_cli.agent_tasks_ports",
-        "specify_cli.charter_packs",
         "specify_cli.context",
         "specify_cli.git",
         "specify_cli.gitignore_manager",
@@ -287,44 +280,6 @@
         "specify_cli.workspace"
       ],
       "census_evidence": "known-live"
-    },
-    {
-      "group": "charter",
-      "roots": [
-        "src/charter/**",
-        "src/specify_cli/charter_runtime/**",
-        "src/kernel/activation_ledger_store.py",
-        "src/specify_cli/analysis_inputs.py",
-        "src/specify_cli/charter_packs/**",
-        "src/specify_cli/doc_analysis/**",
-        "src/specify_cli/frontmatter.py",
-        "src/specify_cli/invocation/**",
-        "src/specify_cli/migration/**",
-        "src/specify_cli/mission_step_contracts/**",
-        "src/specify_cli/ownership/**",
-        "src/specify_cli/provisioning/**",
-        "src/specify_cli/skills/**",
-        "src/specify_cli/task_utils/**",
-        "src/specify_cli/template/**"
-      ],
-      "cov_targets": [
-        "charter",
-        "specify_cli.charter_runtime",
-        "specify_cli.analysis_inputs",
-        "specify_cli.charter_packs",
-        "specify_cli.doc_analysis",
-        "specify_cli.frontmatter",
-        "specify_cli.invocation",
-        "specify_cli.migration",
-        "specify_cli.mission_step_contracts",
-        "specify_cli.ownership",
-        "specify_cli.provisioning",
-        "specify_cli.skills",
-        "specify_cli.task_utils",
-        "specify_cli.template"
-      ],
-      "census_evidence": "known-live",
-      "note": "spec-kitty#6336: src/kernel/activation_ledger_store.py (the activation ledger's kernel-side floor, ADR 2026-10-19-1) is claimed here as an OVERLAP root -- the `kernel` group still owns src/kernel/**. Its readers are tests/charter/activation/** and tests/charter/conformance/test_activation_ledger_conformance.py, which live in this module's test dirs, so a floor edit must select the charter shard (#6336's 2026-10-20 follow-up). Overlapping src ownership is the scrub's existing shape (core_misc/unit/execution_context each also own src/specify_cli/status/**). The activation STORE paths (.kittify/charter/*.yaml) and the internal-pack pin (packs/internal.source.yaml) deliberately do NOT join this group: they are non-src, and the router's `charter` filter must stay the verbatim transcription of this row, so they carry their own non-src router group (`charter_activation`, gate_selection.ACTIVATION_STORE_MODULE_FANOUT)."
     },
     {
       "group": "dossier",
@@ -411,7 +366,6 @@
         "src/specify_cli/meta_keys.py",
         "src/specify_cli/migration/**",
         "src/specify_cli/mission_loader/**",
-        "src/specify_cli/mission_step_contracts/**",
         "src/specify_cli/orchestrator_api/**",
         "src/specify_cli/ownership/**",
         "src/specify_cli/requirement_mapping/**",
@@ -443,7 +397,6 @@
         "specify_cli.meta_keys",
         "specify_cli.migration",
         "specify_cli.mission_loader",
-        "specify_cli.mission_step_contracts",
         "specify_cli.orchestrator_api",
         "specify_cli.ownership",
         "specify_cli.requirement_mapping",
@@ -462,10 +415,8 @@
       "group": "core_misc",
       "roots": [
         "src/kernel/**",
-        "src/charter/offering/**",
         "src/specify_cli/core/**",
         "src/specify_cli/coordination/**",
-        "src/specify_cli/charter_pack_synthesizer/**",
         "src/specify_cli/status/**",
         "src/specify_cli/tool_surface/**",
         "src/specify_cli/services/**",
@@ -546,7 +497,6 @@
       "roots": [
         "src/specify_cli/status/**",
         "src/runtime/next/**",
-        "src/charter/offering/missions/**",
         "src/kernel/**",
         "src/specify_cli/contracts/**",
         "src/specify_cli/frontmatter.py",
@@ -561,7 +511,6 @@
       "cov_targets": [
         "specify_cli.status",
         "runtime.next",
-        "charter.offering.missions",
         "kernel",
         "specify_cli.contracts",
         "specify_cli.frontmatter",
@@ -580,7 +529,6 @@
       "group": "specify_cli_runtime",
       "roots": [
         "src/specify_cli/runtime/**",
-        "src/charter/offering/missions/**",
         "src/specify_cli/core/**",
         "src/specify_cli/acceptance/**",
         "src/specify_cli/analysis_report.py",
@@ -589,7 +537,6 @@
       ],
       "cov_targets": [
         "specify_cli.runtime",
-        "charter.offering.missions",
         "specify_cli.core",
         "specify_cli.acceptance",
         "specify_cli.analysis_report",
@@ -718,7 +665,7 @@
         "**/specify_cli/core/upstream_contract.json",
         "**/specify_cli/core/contract_gate.py",
         "**/specify_cli/missions/_read_path_resolver.py",
-        "**/charter/offering/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+        "**/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
         "docs/api/orchestrator-api.md",
         "tests/contract/test_orchestrator_api.py",
         "tests/contract/conftest.py",

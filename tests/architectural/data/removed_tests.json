@@ -10061,6 +10061,30 @@
       "subject": "retrospective policy read from charter.yaml/charter.md",
       "reason": "FR-001 and research R-11: the retrospective policy is Core's default plus env observation; the incumbent governance files that carried a retrospective block are no longer read (WP03 0edd2b63be), so yaml-first precedence over charter.md has no subject.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_consumer_census.py",
+      "test": "test_next_consumes_the_mission_step_prompt_at_runtime",
+      "kind": "retired",
+      "subject": "consumer census runtime pack capture",
+      "reason": "FR-001/FR-002: Core no longer ships, pins or reads packs/built-in, and the governance package whose resolvers the census replayed under an audit hook is deleted; the census's runtime pack capture was retired with them (scripts/ci/consumer_census.py), so there is no pack consumer to record. The static lifecycle.py pin stays.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_consumer_census.py",
+      "test": "test_dossier_consumes_the_manifest_at_runtime",
+      "kind": "retired",
+      "subject": "consumer census runtime pack capture",
+      "reason": "FR-001/FR-002: Core no longer ships, pins or reads packs/built-in, and the governance package whose resolvers the census replayed under an audit hook is deleted; the census's runtime pack capture was retired with them (scripts/ci/consumer_census.py), so there is no pack consumer to record. The static lifecycle.py pin stays.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_consumer_census.py",
+      "test": "test_runtime_capture_finds_a_grep_invisible_read",
+      "kind": "retired",
+      "subject": "consumer census runtime pack capture",
+      "reason": "FR-001/FR-002: Core no longer ships, pins or reads packs/built-in, and the governance package whose resolvers the census replayed under an audit hook is deleted; the census's runtime pack capture was retired with them (scripts/ci/consumer_census.py), so there is no pack consumer to record. The static lifecycle.py pin stays.",
+      "work_package": "WP05"
     }
   ]
 }

@@ -96,9 +96,6 @@ jobs:
           python -m pip install --upgrade pip pipx
           python -m pipx ensurepath
 
-      - name: Restore packs before the editable build hook
-        uses: ./.github/actions/restore-open-packs
-
       - name: Install spec-kitty-cli (editable) + test deps
         shell: bash
         env:
@@ -128,14 +125,6 @@ jobs:
           fi
           echo "Using pipx venv Python: $VENV_PYTHON"
           echo "venv_python=$VENV_PYTHON" >> "$GITHUB_OUTPUT"
-
-      # #6451: packs/built-in is fetched from the pinned open-packs commit
-      # (NFR-004: the Windows leg must sync too), using the
-      # pipx venv interpreter so the script sees the installed dependencies.
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
-        with:
-          python-exe: ${{ steps.pipx-venv.outputs.venv_python }}
 
       - name: Assert keyring is NOT installed on Windows
         shell: bash

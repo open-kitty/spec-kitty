@@ -27,7 +27,6 @@ if str(_REPO_ROOT) not in sys.path:
 from scripts.ci.gate_selection import (  # noqa: E402 — needs the sys.path bootstrap above
     DEFAULT_REGISTRY_PATH,
     GROUP_MODULE_FANOUT,
-    PACK_PIN_GLOB,
     Router,
     _modules_for_test_paths,
     _registry_module_names,
@@ -45,16 +44,15 @@ __all__ = [
     "shard_count_for",
 ]
 
-# The pack-edit types #6174 recorded: where the census-derived fan-out differs from
-# the hand fan-out. Real recent PR diffs rarely touch these (so the measured delta
-# over recent commits is ~0), so the per-edit-type table is the honest view of what
-# full value-derivation would cost (FR-009). Since #6451 packs/built-in is untracked, so
-# every pack content change reaches a PR as one edit type: a pin-lockfile bump, which
-# triggers every pack fan-out group at once (#6480).
+# The edit types where the census-derived fan-out differs from the hand fan-out (#6174).
+# Real recent PR diffs rarely touch these (so the measured delta over recent commits is
+# ~0), so the per-edit-type table is the honest view of what full value-derivation would
+# cost (FR-009). The pack edit types (the built-in pin bump and the untracked pack README
+# control) left with the pack tree (core-consumes-only-01MA3P9W FR-002); a root README
+# edit is the zero-cost control.
 REPRESENTATIVE_EDITS: tuple[tuple[str, list[str]], ...] = (
-    ("built-in pin bump", [PACK_PIN_GLOB]),
     ("cli/commands/lifecycle.py", ["src/specify_cli/cli/commands/lifecycle.py"]),
-    ("untracked pack README.md (control; never in a PR diff since #6451)", ["packs/built-in/missions/README.md"]),
+    ("README.md (control; consumed by no module)", ["README.md"]),
 )
 
 
