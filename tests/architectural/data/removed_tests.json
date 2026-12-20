@@ -10243,6 +10243,38 @@
       "subject": "a built-in pack pin bump selects the skill-test module",
       "reason": "FR-002: Core no longer pins or reads packs/built-in, so a pin bump is no longer a change that can alter the rendered command skills; the skill-source edits keep their routing pins.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/release/test_warmup_action.py",
+      "test": "test_the_open_packs_cache_is_restored_before_the_environment_sync",
+      "kind": "retired",
+      "subject": "warmup composite's open-packs cache restore before uv sync",
+      "reason": "FR-002: core no longer fetches packs/built-in; the build hook fetches nothing and restore-open-packs was deleted with the warmup's pack steps.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/release/test_warmup_action.py",
+      "test": "test_the_composite_still_places_and_verifies_the_packs_after_the_sync",
+      "kind": "retired",
+      "subject": "warmup composite's sync-packs place-and-verify step",
+      "reason": "FR-002: no pin and no pack sync in core; the sync-packs action was deleted.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/release/test_warmup_action.py",
+      "test": "test_local_composite_uses_are_followed",
+      "kind": "retired",
+      "subject": "pin check following the warmup's local pack composites",
+      "reason": "FR-002: the only local composites the warmup called were sync-packs and restore-open-packs, both deleted; the warmup now calls no local composite. The full-SHA pin check of its remote uses stays (test_every_uses_step_is_pinned_to_a_full_commit_sha).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/ci/test_sync_services.py",
+      "test": "test_action_inputs_match_sync_packs_plus_extras_only",
+      "kind": "retired",
+      "subject": "sync-services input parity with the deleted sync-packs action",
+      "reason": "FR-002: sync-packs was deleted; replaced by test_action_inputs_are_the_interpreter_pair_plus_extras_only, which states the same inputs directly.",
+      "work_package": "WP05"
     }
   ]
 }
