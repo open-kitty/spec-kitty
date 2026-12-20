@@ -32,6 +32,13 @@ Each file records ``base_sha`` and the exact command. ``--check`` regenerates in
 a temporary directory and fails when any committed pin differs; ``--out <dir>``
 writes the same layout under another root (for capturing a later tree).
 
+One field is not captured: an ``edited`` declaration's ``expected_sha256`` pins the
+bytes the cut installs, a fact of the lane, not of the base revision captured here.
+Every capture copies those pins from the committed ``declared_diffs.json`` (same
+selector, files the capture still declares), so a regeneration keeps them and
+``--check`` does not judge them; ``install_diff.compare`` does (T023 and
+``tests/architectural/test_declared_install_diffs.py``).
+
 The interpreter running this script must have the project's dependencies (the
 repository ``.venv``); the captured source is put first on ``PYTHONPATH``.
 """
@@ -57,6 +64,8 @@ import typer._click as click
 __all__ = ["main"]
 
 MISSION = "core-consumes-only-01MA3P9W"
+#: The ``edited`` declaration key pinning the edited bytes (``install_diff.EXPECTED``); carried, never captured.
+EXPECTED_SHA256 = "expected_sha256"
 SCRIPT_RELPATH = "tests/_support/base_capture.py"
 AGENTS: tuple[str, ...] = ("claude", "codex", "opencode")
 
@@ -683,6 +692,7 @@ def capture(sha: str, repo: Path, out_root: Path, python: str) -> list[Path]:
             }
         finally:
             _run(["git", "worktree", "remove", "--force", str(tree)], cwd=repo)
+    _carry_edit_pins(payloads["declared_diffs"], repo / OUTPUTS["declared_diffs"])
     written: list[Path] = []
     for key, rel in OUTPUTS.items():
         target = out_root / rel
@@ -690,6 +700,17 @@ def capture(sha: str, repo: Path, out_root: Path, python: str) -> list[Path]:
         target.write_text(_dump(payloads[key]), encoding="utf-8")
         written.append(target)
     return written
+
+
+def _carry_edit_pins(diffs_payload: dict[str, Any], committed: Path) -> None:
+    """Copy each committed ``edited`` declaration's ``expected_sha256`` onto the fresh capture (see the module doc)."""
+    if not committed.is_file():
+        return
+    pins = {entry["selector"]: entry[EXPECTED_SHA256] for entry in json.loads(committed.read_text(encoding="utf-8"))["diffs"] if EXPECTED_SHA256 in entry}
+    for entry in diffs_payload["diffs"]:
+        kept = {file: digest for file, digest in pins.get(entry["selector"], {}).items() if file in entry["files"]}
+        if entry["kind"] == "edited" and kept:
+            entry[EXPECTED_SHA256] = kept
 
 
 def _check(sha: str, repo: Path, python: str) -> int:
