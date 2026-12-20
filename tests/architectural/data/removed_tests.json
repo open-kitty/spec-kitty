@@ -10619,6 +10619,86 @@
       "subject": "tests.charter_offering.conftest_pack_remote._env, tests.kernel.git.test_remote_fetch_commit_subtree._env, tests.cross_cutting.packaging.test_sdist_offline_wheel._offline_env",
       "test": "test_pack_remote_git_helper_carries_the_ceiling, test_remote_fetch_git_helper_carries_the_ceiling, test_offline_sdist_env_carries_the_ceiling, test_no_ceiling_in_the_harness_means_none_is_invented[pack_remote|remote_fetch]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_bundled_authority_failure_uses_charter_exception",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_declared_authority_and_absent_sentinel",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_declared_authority_symlink_escape_rejected",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_malformed_configuration_refuses_dependency_proof",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_invalid_or_escaping_authority_refuses",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_external_charter_pointer_refuses",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_catalog_source_and_library_content_are_material",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_charter_generated_from_checkout_a_collects_in_checkout_b",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_external_mutable_catalog_source_still_fails_closed",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/test_analysis_inputs.py",
+      "kind": "retired",
+      "reason": "T007 (FR-001) removed the charter, catalog and bundled-authority reading from analysis_inputs: material inputs are the Mission's recorded definition and its own files. The test's subject no longer exists; the surviving symlink-escape and absent-sentinel guarantees are repaired as test_recorded_definition_is_material_and_absent_inputs_keep_a_sentinel and test_recorded_definition_symlink_escape_rejected.",
+      "subject": "specify_cli.analysis_inputs charter/catalog authority reading",
+      "test": "test_external_template_set_with_canonical_suffix_fails_closed_in_material_inputs",
+      "work_package": "WP05"
     }
   ]
 }
