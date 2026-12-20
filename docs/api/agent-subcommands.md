@@ -145,7 +145,7 @@ _Commands for AI agents to execute spec-kitty mission actions programmatically_
 │ status              Canonical status management commands                     │
 │ tests               Test-related commands for AI agents                      │
 │ decision            Decision Moment ledger for interview questions.          │
-│ retrospect          Retrospective synthesis commands                         │
+│ retrospect          Retrospective commands                                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -332,6 +332,13 @@ _Mission action commands that display prompts and instructions for agents_
 │                                              and you want to start from the  │
 │                                              current target branch tip, e.g. │
 │                                              --base main.                    │
+│ --incorporate                        <str>   Merge the named sibling lane,   │
+│                                              at its newest approval stamp,   │
+│                                              into this work package's lane   │
+│                                              checkout. Stops on a conflict   │
+│                                              for hand resolution and exits   │
+│                                              3. Only for a work package that │
+│                                              is claimed or in progress.      │
 │ --help                       -h              Show this message and exit.     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -509,13 +516,17 @@ _Manage project AI agent configuration (add, remove, list agents)_
  Sync filesystem with config.yaml.
 
  By default, removes orphaned directories (present but not configured).
- Use --create-missing to also create directories for configured agents.
+ Use --create-missing to also create directories for configured agents and
+ install their user-global commands and skills (exactly the configured
+ agents; ordinary commands never first-install into an agent's home folder).
  Use --sync-hooks to update harness-specific post-edit hooks.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --create-missing                            Create directories for           │
 │                                             configured agents that are       │
-│                                             missing                          │
+│                                             missing, and install or refresh  │
+│                                             their user-global commands and   │
+│                                             skills                           │
 │ --remove-orphaned      --keep-orphaned      Remove directories for agents    │
 │                                             not in config                    │
 │                                             [default: remove-orphaned]       │
@@ -1192,8 +1203,8 @@ _Mission lifecycle commands for AI agents_
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --mission-type                            <str>            Mission type      │
 │                                                            (e.g.,            │
-│                                                            'documentation',  │
-│                                                            'software-dev')   │
+│                                                            'software-dev',   │
+│                                                            'plan')           │
 │ --json                                                     Output JSON       │
 │                                                            format            │
 │ --target-branch                           <str>            Target branch     │
@@ -1370,8 +1381,11 @@ _Mission lifecycle commands for AI agents_
  unless
  that non-ancestor SHA is a proven ORPHAN (present, just unreachable -- a
  mid-mission
- rebase), in which case add --allow-orphaned to re-point to the live tip
- (#4827).
+ rebase), in which case add --allow-orphaned to re-point it (#4827): a
+ single_branch
+ Mission follows the planning commit to its rebased copy (#7793), other
+ Missions move
+ to the live tip.
 
  Bootstrap Mutation Surface (FR-003 / SC-002)
  =============================================
@@ -1422,23 +1436,26 @@ _Mission lifecycle commands for AI agents_
 │ --refresh-planning-commit                  Force a refresh-ONLY run:         │
 │                                            re-point the recorded             │
 │                                            planning_commit_sha in lanes.json │
-│                                            to the current target-branch tip  │
-│                                            and exit, without running the     │
-│                                            rest of finalize-tasks (#4141).   │
-│                                            By default (no flag needed) a     │
-│                                            normal re-finalize already        │
-│                                            advances the pin automatically    │
-│                                            whenever a PRIMARY planning file  │
-│                                            genuinely changed since it was    │
-│                                            recorded (FR-012); use this flag  │
-│                                            only to force JUST the pin        │
-│                                            refresh for an ADVANCED pin (the  │
-│                                            common case) or to re-point a     │
-│                                            deliberate mid-mission rebase     │
-│                                            with --allow-orphaned (#4827). It │
-│                                            is advance-only and REFUSES when  │
-│                                            the recorded SHA is not an        │
-│                                            ancestor of the tip without       │
+│                                            to the current tip of the branch  │
+│                                            the pin is recorded on (the       │
+│                                            Mission branch for a              │
+│                                            single_branch Mission) and exit,  │
+│                                            without running the rest of       │
+│                                            finalize-tasks (#4141). By        │
+│                                            default (no flag needed) a normal │
+│                                            re-finalize already advances the  │
+│                                            pin automatically whenever a      │
+│                                            PRIMARY planning file genuinely   │
+│                                            changed since it was recorded     │
+│                                            (FR-012); use this flag only to   │
+│                                            force JUST the pin refresh for an │
+│                                            ADVANCED pin (the common case) or │
+│                                            to re-point a deliberate          │
+│                                            mid-mission rebase with           │
+│                                            --allow-orphaned (#4827). It is   │
+│                                            advance-only and REFUSES when the │
+│                                            recorded SHA is not an ancestor   │
+│                                            of the tip without                │
 │                                            --allow-orphaned, and it CANNOT   │
 │                                            help a pin the automatic path     │
 │                                            already warned about and kept     │
@@ -1599,19 +1616,18 @@ _Release packaging commands for AI agents_
 
 ## spec-kitty agent retrospect
 
-_Retrospective synthesis commands_
+_Retrospective commands_
 
 ```
  Usage: spec-kitty agent retrospect [OPTIONS] COMMAND [ARGS]...
 
- Retrospective synthesis commands
+ Retrospective commands
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ synthesize  Apply staged proposals from a mission's retrospective record.    │
-│ summary     Cross-mission retrospective summary.                             │
+│ summary  Cross-mission retrospective summary.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -1647,49 +1663,6 @@ _Cross-mission retrospective summary._
 │                                                      (has_findings|ran_no_f… │
 │ --help               -h                              Show this message and   │
 │                                                      exit.                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty agent retrospect synthesize
-
-_Apply staged proposals from a mission's retrospective record._
-
-```
- Usage: spec-kitty agent retrospect synthesize [OPTIONS]
-
- Apply staged proposals from a mission's retrospective record.
-
- --dry-run is the default; pass --apply to mutate project state.
- flag_not_helpful is the only auto-applied kind (Q2-A).
- Conflict detection is fail-closed: any conflict blocks the whole batch.
-
- When no retrospective.yaml exists, the command errors with
- RETROSPECTIVE_RECORD_MISSING (exit 1) and points to 'spec-kitty retrospect
- create'.
- Pass --fabricate-empty to use the legacy auto-fabrication path instead.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --mission                  <str>   Mission handle (mission_id / mid8 /    │
-│                                       mission_slug)                          │
-│                                       [required]                             │
-│    --apply                            Execute application after checks pass  │
-│                                       (default is dry-run)                   │
-│    --proposal-id              <str>   Restrict the batch to the given        │
-│                                       proposal ids, which must be accepted   │
-│                                       (repeatable). Any id that is pending,  │
-│                                       rejected or not in the record is       │
-│                                       refused (exit 1) before anything is    │
-│                                       applied.                               │
-│    --json-out                 <path>  Write JSON envelope to PATH in         │
-│                                       addition to other output               │
-│    --json                             Emit JSON to stdout (suppresses Rich   │
-│                                       rendering)                             │
-│    --actor-id                 <str>   Override provenance actor id (default: │
-│                                       inferred from environment)             │
-│    --fabricate-empty                  Legacy: auto-fabricate an empty record │
-│                                       when none exists (synthesize_fabricate │
-│                                       provenance)                            │
-│    --help             -h              Show this message and exit.            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

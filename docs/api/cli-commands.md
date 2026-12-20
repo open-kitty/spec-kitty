@@ -512,195 +512,18 @@ _Archive a terminal mission (operator-invoked only)._
 
 ## spec-kitty charter
 
-_Charter management commands_
+_Governance guidance from the project's governance provider_
 
 ```
  Usage: spec-kitty charter [OPTIONS] COMMAND [ARGS]...
 
- Charter management commands
+ Governance guidance from the project's governance provider
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ activate           Activate a doctrine artifact by kind and ID (FR-004), or  │
-│                    apply a pack's preset.                                    │
-│ deactivate         Deactivate a doctrine artifact by kind and ID (FR-005),   │
-│                    with optional cascade.                                    │
-│ consistency-check  Check the active charter for coherence against the        │
-│                    offering (FR-011).                                        │
-│ new                Scaffold a stub doctrine artifact YAML (FR-016).          │
-│ validate           Validate project-layer doctrine artifacts against their   │
-│                    schemas (FR-017).                                         │
-│ fetch              Fetch org Charter Pack(s) from their configured remote    │
-│                    sources.                                                  │
-│ interview          Capture charter interview answers for later generation.   │
-│ generate           Generate charter bundle from interview answers + doctrine │
-│                    references.                                               │
-│ context            Render charter context for a specific workflow action.    │
-│ status             Display charter sync status plus synthesis/operator       │
-│                    state.                                                    │
-│ synthesize         Validate and promote agent-generated project-local        │
-│                    doctrine artifacts.                                       │
-│ resynthesize       Regenerate a bounded set of project-local doctrine        │
-│                    artifacts (partial resynthesis).                          │
-│ lint               Detect decay in charter artifacts via graph-native        │
-│                    checks.                                                   │
-│ preflight          Verify charter-derived state before a governed session    │
-│                    begins.                                                   │
-│ bundle             Charter bundle validation commands.                       │
-│ mission-type       Mission type commands (activated types only).             │
-│ list               List activated charter artifacts by kind.                 │
-│ pack               Charter pack management commands.                         │
-│ org                Manage org Charter Pack authoring (init, validate) and    │
-│                    registration (add, remove).                               │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter activate
-
-```
- Usage: spec-kitty charter activate [OPTIONS] [kind] [artifact_id]
-
- Activate a doctrine artifact by kind and ID (FR-004), or apply a pack's
- preset.
-
- Two forms:
-
-   spec-kitty charter activate KIND ARTIFACT_ID [--cascade SCOPE
- [--include-deactivated]] [--only] [--json]
-
-   spec-kitty charter activate [--pack PACK] --preset PRESET [--force] [--json]
-
- A preset replaces every activation key it governs: keys it lists are
- written (plus the org's required ids), keys it leaves out are removed.
- A change to a customised key is refused without --force. A deactivated
- id the preset lists stays deactivated (and is left out) unless --force,
- which also clears its exclusion.
-
- The cascade stops at a deactivated artifact and reports it;
- --include-deactivated walks through and clears the exclusions.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│   kind             <str>  Activation kind (e.g. directive, agent-profile).   │
-│   artifact_id      <str>  Artifact ID to activate.                           │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --cascade                                <str>  Cascade activation scope:    │
-│                                                 'all' for every referenced   │
-│                                                 kind, or a comma-separated   │
-│                                                 kind list (e.g.              │
-│                                                 'agent-profile,tactic').     │
-│                                                 Omit to skip cascade         │
-│                                                 (referenced artifacts are    │
-│                                                 reported as a warning).      │
-│ --resynthesize      --no-resynthesize           Eagerly refresh the FULL     │
-│                                                 derived bundle/DRG (bundle   │
-│                                                 content hash + project DRG   │
-│                                                 layer, not just the compiled │
-│                                                 catalog) after this          │
-│                                                 activation via the EXISTING  │
-│                                                 synthesize pipeline (the     │
-│                                                 same one `charter generate`  │
-│                                                 + `charter synthesize` use). │
-│                                                 Default activation already   │
-│                                                 recompiles                   │
-│                                                 `catalog.references` on its  │
-│                                                 own via `charter generate`'s │
-│                                                 own compile seam (see        │
-│                                                 --no-compile to opt out of   │
-│                                                 that lightweight recompile); │
-│                                                 --resynthesize goes further  │
-│                                                 and reconciles the freshness │
-│                                                 signal to fresh immediately  │
-│                                                 (NFR-001).                   │
-│                                                 [default: no-resynthesize]   │
-│ --compile           --no-compile                Skip the default             │
-│                                                 post-activation catalog      │
-│                                                 recompile (FR-003): the fast │
-│                                                 config-only write from       │
-│                                                 before issue #4785's fix.    │
-│                                                 `catalog.references` is left │
-│                                                 as-is and may go stale until │
-│                                                 a later `charter generate`   │
-│                                                 or `charter activate         │
-│                                                 --resynthesize`.             │
-│                                                 [default: compile]           │
-│ --preset                                 <str>  Apply this activation preset │
-│                                                 of the pack with replace     │
-│                                                 semantics instead of         │
-│                                                 activating one artifact.     │
-│ --pack                                   <str>  Pack whose preset --preset   │
-│                                                 applies (built-in, an org    │
-│                                                 pack name). Only with        │
-│                                                 --preset.                    │
-│                                                 [default: built-in]          │
-│ --force                                         Apply the preset even when   │
-│                                                 it changes a customised      │
-│                                                 activation key, and clear    │
-│                                                 the exclusion of every       │
-│                                                 deactivated id the preset    │
-│                                                 lists. Only with --preset.   │
-│ --json                                          Output JSON (positional      │
-│                                                 form: change report;         │
-│                                                 --preset: applied preset).   │
-│ --only                                          Replace this kind's          │
-│                                                 activation list with this id │
-│                                                 plus org-required ids        │
-│                                                 (prints what stops being in  │
-│                                                 force).                      │
-│ --help          -h                              Show this message and exit.  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Cascade options ────────────────────────────────────────────────────────────╮
-│ --include-deactivated          Walk through deactivated artifacts during the │
-│                                cascade: activate them and clear their        │
-│                                exclusions. Without it the cascade stops at a │
-│                                deactivated artifact and reports it. Only     │
-│                                with --cascade.                               │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter bundle
-
-_Charter bundle validation commands._
-
-```
- Usage: spec-kitty charter bundle [OPTIONS] COMMAND [ARGS]...
-
- Charter bundle validation commands.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ validate  Validate the charter bundle against CharterBundleManifest v1.0.0.  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter bundle validate
-
-```
- Usage: spec-kitty charter bundle validate [OPTIONS]
-
- Validate the charter bundle against CharterBundleManifest v1.0.0.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Emit structured JSON to stdout instead of a human-readable │
-│                   report.                                                    │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter consistency-check
-
-```
- Usage: spec-kitty charter consistency-check [OPTIONS]
-
- Check the active charter for coherence against the offering (FR-011).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Output as JSON.                                            │
-│ --help  -h        Show this message and exit.                                │
+│ context  Show the governance the project's provider gives for an action.     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -709,948 +532,21 @@ _Charter bundle validation commands._
 ```
  Usage: spec-kitty charter context [OPTIONS]
 
- Render charter context for a specific workflow action.
+ Show the governance the project's provider gives for an action.
+
+ Without an established provider this says so and exits non-zero
+ (CHARTER_PROVIDER_NOT_ESTABLISHED); an unavailable provider is reported with
+ its code. Nothing local is shown in either case.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --owned-checkout                          <path>  Run against an owned       │
-│                                                   checkout: a linked         │
-│                                                   checkout that owns this    │
-│                                                   mission. Refuses the       │
-│                                                   repository root checkout,  │
-│                                                   lane worktrees and         │
-│                                                   coordination worktrees.    │
-│ --mission                                 <str>   Mission handle bound to    │
-│                                                   the explicitly selected    │
-│                                                   owned checkout.            │
-│ --action                                  <str>   Workflow action            │
-│                                                   (specify|plan|implement|r… │
-│ --include                                 <str>   A single fetch selector,   │
-│                                                   e.g. agent-profile:<id>,   │
-│                                                   template:<mission>/<name>, │
-│                                                   directive:<id>,            │
-│                                                   section:<slug>. Repeat     │
-│                                                   --include to fetch         │
-│                                                   several; one <kind>:<id>   │
-│                                                   per occurrence (a comma is │
-│                                                   refused).                  │
-│ --mark-loaded         --no-mark-loaded            Persist first-load state   │
-│                                                   [default: mark-loaded]     │
-│ --profile                                 <str>   Agent profile whose cited  │
-│                                                   directives and tactics are │
-│                                                   added to the rendered text │
-│                                                   (same id `spec-kitty       │
-│                                                   dispatch --profile`        │
-│                                                   accepts). With --include   │
-│                                                   it is ignored; the         │
-│                                                   structured --json blocks   │
-│                                                   stay profile-agnostic.     │
-│ --mission-type                            <str>   Canonical mission type     │
-│                                                   (e.g.                      │
-│                                                   documentation|research|pl… │
-│                                                   for the action doctrine    │
-│                                                   grain. Required when       │
-│                                                   rendering action context   │
-│                                                   from the repo root —       │
-│                                                   without it, and without a  │
-│                                                   mission's meta.json, the   │
-│                                                   action grain is typeless   │
-│                                                   and never inherits         │
-│                                                   software-dev (#883).       │
-│ --json                                            Output JSON.               │
-│                                                   `context_schema_version`   │
-│                                                   stamps the top-level       │
-│                                                   payload shape (#2787,      │
-│                                                   tracking contract -- not   │
-│                                                   yet frozen). `directives`  │
-│                                                   is action-scoped;          │
-│                                                   `all_directives` and       │
-│                                                   `project_charter` describe │
-│                                                   the project-local charter, │
-│                                                   while `org_charter`        │
-│                                                   describes imported org     │
-│                                                   packs.                     │
-│ --include-all                                     Escape hatch: materialise  │
-│                                                   the entire reachable       │
-│                                                   closure inline in the      │
-│                                                   structured (--json)        │
-│                                                   payload instead of the     │
-│                                                   default progressive        │
-│                                                   disclosure (requires       │
-│                                                   eager, suggests linked).   │
-│                                                   Output is a superset of    │
-│                                                   the progressive render for │
-│                                                   the same grain.            │
-│ --help            -h                              Show this message and      │
-│                                                   exit.                      │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter deactivate
-
-```
- Usage: spec-kitty charter deactivate [OPTIONS] [kind] [artifact_id]
-
- Deactivate a doctrine artifact by kind and ID (FR-005), with optional cascade.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│   kind             <str>  Activation kind (e.g. directive, agent-profile).   │
-│   artifact_id      <str>  Artifact ID to deactivate.                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --cascade                                <str>  Cascade deactivation scope:  │
-│                                                 'all' for every              │
-│                                                 exclusively-referenced kind, │
-│                                                 or a comma-separated kind    │
-│                                                 list. Shared artifacts are   │
-│                                                 never removed. Omit to       │
-│                                                 deactivate only the named    │
-│                                                 artifact.                    │
-│ --resynthesize      --no-resynthesize           Eagerly refresh the FULL     │
-│                                                 derived bundle/DRG (bundle   │
-│                                                 content hash + project DRG   │
-│                                                 layer, not just the compiled │
-│                                                 catalog) after this          │
-│                                                 activation via the EXISTING  │
-│                                                 synthesize pipeline (the     │
-│                                                 same one `charter generate`  │
-│                                                 + `charter synthesize` use). │
-│                                                 Default activation already   │
-│                                                 recompiles                   │
-│                                                 `catalog.references` on its  │
-│                                                 own via `charter generate`'s │
-│                                                 own compile seam (see        │
-│                                                 --no-compile to opt out of   │
-│                                                 that lightweight recompile); │
-│                                                 --resynthesize goes further  │
-│                                                 and reconciles the freshness │
-│                                                 signal to fresh immediately  │
-│                                                 (NFR-001).                   │
-│                                                 [default: no-resynthesize]   │
-│ --compile           --no-compile                Skip the default             │
-│                                                 post-activation catalog      │
-│                                                 recompile (FR-003): the fast │
-│                                                 config-only write from       │
-│                                                 before issue #4785's fix.    │
-│                                                 `catalog.references` is left │
-│                                                 as-is and may go stale until │
-│                                                 a later `charter generate`   │
-│                                                 or `charter activate         │
-│                                                 --resynthesize`.             │
-│                                                 [default: compile]           │
-│ --json                                          Output the change report as  │
-│                                                 JSON.                        │
-│ --help          -h                              Show this message and exit.  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter fetch
-
-```
- Usage: spec-kitty charter fetch [OPTIONS]
-
- Fetch org Charter Pack(s) from their configured remote sources.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --pack             <str>  Fetch only the named pack (default: fetch all      │
-│                           configured packs).                                 │
-│ --dry-run                 Show what would be fetched without contacting any  │
-│                           remote.                                            │
-│ --help     -h             Show this message and exit.                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter generate
-
-```
- Usage: spec-kitty charter generate [OPTIONS]
-
- Generate charter bundle from interview answers + doctrine references.
-
- Behavior contract (issue #841 / WP06 T029-T030):
-
- - On success in a git working tree, the produced
- ``.kittify/charter/charter.md``
-   is auto-staged via ``git add`` so a subsequent ``charter bundle validate``
-   finds it tracked without any operator ``git add`` between the two
-   commands. Staging (not committing) matches the parity contract — the
-   ``bundle validate`` tracked-files check keys on ``git ls-files``.
- - When the cwd is not inside a git working tree, ``generate`` exits
-   non-zero before any side effect with an actionable error message that
-   names the remediation (``git init``).
- - When ``.kittify/charter/charter.md`` is a symlink, ``generate`` exits
-   non-zero before interview/default loading, compilation, sync,
-   gitignore updates, or staging. Update the symlink target directly or
-   replace it with a regular runtime charter.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission-type                               <str>   Mission type for        │
-│                                                      template-set defaults   │
-│ --template-set                               <str>   Override charter        │
-│                                                      offering template set   │
-│                                                      (must exist in packaged │
-│                                                      charter offering        │
-│                                                      missions)               │
-│ --from-interview      --no-from-interview            Load interview answers  │
-│                                                      if present              │
-│                                                      [default:               │
-│                                                      from-interview]         │
-│ --profile                                    <str>   Default profile when no │
-│                                                      interview is available  │
-│                                                      [default: minimal]      │
-│ --force           -f                                 Overwrite existing      │
-│                                                      charter bundle          │
-│ --json                                               Output JSON             │
-│ --owned-checkout                             <path>  Run against an owned    │
-│                                                      checkout: a linked      │
-│                                                      checkout that owns this │
-│                                                      mission. Refuses the    │
-│                                                      repository root         │
-│                                                      checkout, lane          │
-│                                                      worktrees and           │
-│                                                      coordination worktrees. │
-│ --mission-handle                             <str>   Mission identity owned  │
-│                                                      by the explicitly       │
-│                                                      selected checkout       │
-│ --help            -h                                 Show this message and   │
-│                                                      exit.                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter interview
-
-```
- Usage: spec-kitty charter interview [OPTIONS]
-
- Capture charter interview answers for later generation.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission-type                 <str>  Mission type for charter defaults      │
-│                                       (default: software-dev)                │
-│ --profile                      <str>  Interview profile: minimal or          │
-│                                       comprehensive                          │
-│                                       [default: minimal]                     │
-│ --defaults                            Use deterministic defaults without     │
-│                                       prompts                                │
-│ --selected-paradigms           <str>  Comma-separated paradigm IDs override  │
-│ --selected-directives          <str>  Comma-separated directive IDs override │
-│ --available-tools              <str>  Comma-separated tool IDs override      │
-│ --narrow-activation                   Replace (not append to) activated      │
-│                                       directives, tactics and paradigms with │
-│                                       the selection plus org-required ids    │
-│ --json                                Output JSON                            │
-│ --mission-slug                 <str>  Mission slug for Decision Moment paper │
-│                                       trail (optional)                       │
-│ --help                 -h             Show this message and exit.            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter lint
-
-```
- Usage: spec-kitty charter lint [OPTIONS]
-
- Detect decay in charter artifacts via graph-native checks.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission                 <str>  Scope lint to a specific mission slug       │
-│ --orphans                        Run only orphan checks                      │
-│ --contradictions                 Run only contradiction checks               │
-│ --stale                          Run only staleness checks                   │
-│ --json                           Output findings as JSON                     │
-│ --severity                <str>  Minimum severity (low/medium/high/critical) │
-│                                  [default: low]                              │
-│ --help            -h             Show this message and exit.                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter list
-
-_List activated charter artifacts by kind._
-
-```
- Usage: spec-kitty charter list [OPTIONS] COMMAND [ARGS]...
-
- List activated charter artifacts by kind.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --show-available            Also show available-but-not-activated artifacts. │
-│ --all                       Show every available artifact per kind across    │
-│                             the built-in, org, and project layers (annotated │
-│                             by source layer), including the template kind.   │
-│                             Supersedes --show-available.                     │
-│ --json                      Output JSON. Every kind row always carries an    │
-│                             'available' key and the payload always carries a │
-│                             top-level 'templates' key — both are null unless │
-│                             requested (available: null without               │
-│                             --show-available/--all; templates: null without  │
-│                             --all) rather than absent, so callers can rely   │
-│                             on key presence and branch on the value instead  │
-│                             of on which flags were passed.                   │
-│ --help            -h        Show this message and exit.                      │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter mission-type
-
-_Mission type commands (activated types only)._
-
-```
- Usage: spec-kitty charter mission-type [OPTIONS] COMMAND [ARGS]...
-
- Mission type commands (activated types only).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ list  List mission types for the current project (FR-016).                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter mission-type list
-
-```
- Usage: spec-kitty charter mission-type list [OPTIONS]
-
- List mission types for the current project (FR-016).
-
- By default, returns only mission types that are explicitly activated in
- this project's charter. Pass ``--include-inactive`` to also see every
- type registered in the built-in/org/project layers regardless of
- activation state (it replaced the removed doctrine-group listing; it is
- not a straight alias: activation state still distinguishes the two row
- classes -- see ACTION SEQUENCE below).
-
- Output columns (table): ID, SOURCE, DISPLAY NAME, ACTION SEQUENCE. A
- non-activated ``--include-inactive`` row shows ``(not activated)`` in
- ACTION SEQUENCE: resolving a real action sequence requires activation
- (the FR-006 gate), so there is nothing to compute for it.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                        Output as JSON.                                │
-│ --include-inactive            Also list mission types registered in the      │
-│                               built-in/org/project layers but NOT activated  │
-│                               for this project (activation-blind).           │
-│ --help              -h        Show this message and exit.                    │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter new
-
-```
- Usage: spec-kitty charter new [OPTIONS] {kind} {ID}
-
- Scaffold a stub doctrine artifact YAML (FR-016).
-
- The scaffolder pre-fills the canonical schema's required fields with
- ``TODO …`` placeholders so the file passes ``charter validate`` on
- first emit.  Refuses to overwrite an existing file.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    kind      <str>  Artifact kind (singular): one of agent_profile, asset, │
-│                       directive, mission_step_contract, paradigm, procedure, │
-│                       styleguide, tactic, toolguide.                         │
-│                       [required]                                             │
-│ *    ID        <str>  Artifact identifier (kebab-case for most kinds;        │
-│                       SCREAMING_SNAKE for directives).                       │
-│                       [required]                                             │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --pack          <path>  Scaffold inside a Charter Pack directory instead of  │
-│                         the project layer. When omitted, the stub lands      │
-│                         under .kittify/charter-packs/.                       │
-│ --help  -h              Show this message and exit.                          │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter org
-
-_Manage org Charter Pack authoring (init, validate) and registration (add, remove)._
-
-```
- Usage: spec-kitty charter org [OPTIONS] COMMAND [ARGS]...
-
- Manage org Charter Pack authoring (init, validate) and registration (add,
- remove).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ init      Scaffold a minimal org pack or render from a template.             │
-│ validate  Validate an org Charter Pack using schema and DRG checks (FR-006). │
-│ add       Register an org Charter Pack with this project (#6267).            │
-│ remove    Retire an org Charter Pack registration (#6267).                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter org add
-
-```
- Usage: spec-kitty charter org add [OPTIONS] {name}
-
- Register an org Charter Pack with this project (#6267).
-
- Validates the pack exactly as ``spec-kitty charter org validate`` does, then
- writes one ``charter_packs.org.packs[]`` entry through the registry's own
- write seam -- the operator never hand-edits ``.kittify/config.yaml``.
-
- Every refusal exits 1 and leaves the config byte-identical. With ``--url``
- the pack root may be absent: it is then registered for
- ``spec-kitty charter fetch`` rather than validated. Nothing here touches the
- network.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    name      <str>  Name to register the pack under. [required]            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --local-path           <str>  Pack root: relative to the project root,    │
-│                                  absolute, ~-prefixed, or a ${VAR} template  │
-│                                  (tokens are never expanded or frozen;       │
-│                                  redundant ./ and trailing separators are    │
-│                                  normalised). May be absent when --url is    │
-│                                  given.                                      │
-│                                  [required]                                  │
-│    --url                  <str>  Remote source URL. Registers the pack for   │
-│                                  `charter fetch` instead of requiring a      │
-│                                  local pack.                                 │
-│    --ref                  <str>  Git ref to fetch (requires --url).          │
-│    --source-type          <str>  Remote source type:                         │
-│                                  git|https|artifactory|api (requires --url;  │
-│                                  defaults to git).                           │
-│    --subdir               <str>  Subdirectory of the pack root that holds    │
-│                                  the doctrine artifacts.                     │
-│    --force                       Replace an existing registration of the     │
-│                                  same name (declaration order is kept).      │
-│    --json                        Output as JSON.                             │
-│    --help         -h             Show this message and exit.                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter org init
-
-```
- Usage: spec-kitty charter org init [OPTIONS] {pack_path}
-
- Scaffold a minimal org pack or render from a template.
-
- Without ``--template``, creates four files under *pack-path*::
-
-     org-charter.yaml     — governance policy stub
-     drg/fragment.yaml    — DRG extension stub (with pydantic_model:
- frontmatter)
-     presets/starter.yaml — example activation preset
-     README.md            — authoring quickstart
-
- With ``--template``, copies the full template tree (minus
- ``.templateignore``),
- substitutes ``{{ORG_NAME}}`` / ``{{LOCAL_PATH}}``, and writes under
- *pack-path*.
-
- Refuses to overwrite an existing directory unless ``--force`` is passed.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    pack_path      <path>  Destination directory for the scaffold or        │
-│                             rendered charter pack tree.                      │
-│                             [required]                                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --force                      Overwrite an existing pack directory.           │
-│ --template            <str>  Local template directory or git URL (HTTPS/SSH; │
-│                              optional #branch). When omitted, scaffolds the  │
-│                              minimal four-file pack.                         │
-│ --org-name            <str>  Validated org/pack identity for {{ORG_NAME}}    │
-│                              (required with --template).                     │
-│ --local-path          <str>  Value for {{LOCAL_PATH}} (default: pack).       │
-│                              Distinct from PACK_PATH.                        │
-│ --branch              <str>  Git ref when --template is a git URL (may also  │
-│                              be encoded in TEMPLATE).                        │
-│ --help        -h             Show this message and exit.                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter org remove
-
-```
- Usage: spec-kitty charter org remove [OPTIONS] {name}
-
- Retire an org Charter Pack registration (#6267).
-
- Deletes exactly that ``charter_packs.org.packs[]`` entry; every other key,
- comment and pack in ``.kittify/config.yaml`` is left alone. The pack
- directory is never deleted -- the command prints where it stays (C-003).
- An unknown name exits 1 listing the configured names; the config is then
- byte-identical.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    name      <str>  Name of the registered pack to retire. [required]      │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Output as JSON.                                            │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter org validate
-
-```
- Usage: spec-kitty charter org validate [OPTIONS] {pack_path}
-
- Validate an org Charter Pack using schema and DRG checks (FR-006).
-
- Calls the WP06 :func:`charter.offering.packs.pack_validator.validate_pack`
- loader.  Prints per-file findings with file paths.  Exits non-zero when
- at least one error is found.
-
- Org fragments use id and plural kind (for example, directives) for nodes.
- Validation uses the runtime loader, which supplies pack provenance fields.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    pack_path      <path>  Path to the org Charter Pack directory to        │
-│                             validate.                                        │
-│                             [required]                                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack
-
-_Charter pack management commands._
-
-```
- Usage: spec-kitty charter pack [OPTIONS] COMMAND [ARGS]...
-
- Charter pack management commands.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ list              List the packs of the project's offering and the presets   │
-│                   each ships (FR-004).                                       │
-│ path              Print a pack's root, or with --preset the preset file      │
-│                   (FR-006).                                                  │
-│ validate          Validate a Charter Pack against schema and DRG             │
-│                   constraints.                                               │
-│ assemble          Assemble multiple Charter Packs into a single              │
-│                   distributable.                                             │
-│ regenerate-graph  Regenerate the shipped DRG graph source deterministically  │
-│                   (FR-009).                                                  │
-│ vendor            Bump (or verify) a pack pin; the pack tree itself is       │
-│                   fetched by ``make sync-packs``.                            │
-│ asset             Resolve shipped and overlay charter pack assets (no        │
-│                   install — C-002).                                          │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack assemble
-
-```
- Usage: spec-kitty charter pack assemble [OPTIONS] {output_path}
-                                         {input_packs}...
-
- Assemble multiple Charter Packs into a single distributable.
-
- Exits 0 on success and 1 when conflicts block the merge or when the
- assembled output fails validation.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    output_path      <path>  Output directory for the assembled             │
-│                               distributable pack.                            │
-│                               [required]                                     │
-│ *    input_packs      <path>  One or more input pack directories to          │
-│                               assemble.                                      │
-│                               [required]                                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --conflicts-out          <path>  Write the conflict report to this path      │
-│                                  (JSON).                                     │
-│ --force                          Resolve artifact-id conflicts by            │
-│                                  last-pack-wins and drop duplicate DRG edges │
-│                                  silently.                                   │
-│ --json                           Emit machine-readable JSON instead of rich  │
-│                                  text.                                       │
-│ --help           -h              Show this message and exit.                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack asset
-
-_Resolve shipped and overlay charter pack assets (no install — C-002)._
-
-```
- Usage: spec-kitty charter pack asset [OPTIONS] COMMAND [ARGS]...
-
- Resolve shipped and overlay charter pack assets (no install — C-002).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ list  List all resolvable charter pack assets and their source tiers.        │
-│ path  Resolve an asset identifier to a filesystem path (fail-closed on       │
-│       miss).                                                                 │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack asset list
-
-```
- Usage: spec-kitty charter pack asset list [OPTIONS]
-
- List all resolvable charter pack assets and their source tiers.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Emit machine-readable JSON instead of rich text.           │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack asset path
-
-```
- Usage: spec-kitty charter pack asset path [OPTIONS] {ASSET_ID}
-
- Resolve an asset identifier to a filesystem path (fail-closed on miss).
-
- Exits ``0`` and prints the path on success. An unknown id or a containment
- refusal exits non-zero with the offending id named (A-7 / NFR-006).
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    ASSET_ID      <str>  Identifier of the asset to resolve (see `charter   │
-│                           pack asset list`).                                 │
-│                           [required]                                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Emit machine-readable JSON instead of rich text.           │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack list
-
-```
- Usage: spec-kitty charter pack list [OPTIONS]
-
- List the packs of the project's offering and the presets each ships (FR-004).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Output as JSON.                                            │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack path
-
-```
- Usage: spec-kitty charter pack path [OPTIONS] {pack}
-
- Print a pack's root, or with --preset the preset file (FR-006).
-
- Fails closed (exit 1) with PACK_NOT_FOUND or PRESET_NOT_FOUND, listing the
- valid names.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    pack      <str>  Pack name (built-in, an org pack name, or project).    │
-│                       [required]                                             │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --preset          <str>  Print this preset's file instead of the pack root.  │
-│ --json                   Output as JSON.                                     │
-│ --help    -h             Show this message and exit.                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack regenerate-graph
-
-```
- Usage: spec-kitty charter pack regenerate-graph [OPTIONS]
-
- Regenerate the shipped DRG graph source deterministically (FR-009).
-
- Composes the DRG extractor + calibrator into per-populated-node-kind
- ``packs/built-in/*.graph.yaml`` fragments (sharded per mission #2680 WP05;
- relocated from ``src/charter/offering/`` by the pack flatten),
- retiring the legacy ``graph.yaml`` monolith in the same write. Running twice
- on unchanged inputs yields byte-identical fragments. With ``--check`` the
- command never writes: it regenerates into a temp directory and compares the
- fragment set against the committed source, exiting non-zero when stale — the
- operator-facing twin of the freshness gate.
-
- Both the write path and ``--check`` merge in the enumerable hand-authored
- overlay (:mod:`charter.offering.drg.migration.hand_authored_overlay`) — the
- ``in_tension_with``/``reconciles_tension``/``rejects`` edges and
- ``anti_pattern`` nodes hand-authored directly in the graph fragments
- (mission doctrine-tension-edges-01KY1WPC). The extractor has no
- frontmatter mechanism that could ever mint these, so a bare pure
- regeneration would (a) silently drop them from the committed source on
- write, and (b) always report "stale" under ``--check`` even when nothing
- is actually stale.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --check                      Do not write; regenerate into a temp directory  │
-│                              and compare the per-kind graph fragments        │
-│                              against the committed packs/built-in source.    │
-│                              Exit 1 when stale (operator-runnable freshness  │
-│                              gate). Exit 0 when fresh.                       │
-│ --pack-root          <path>  Regenerate the DRG fragments and pack manifest  │
-│                              for the BUILT-IN-level pack at this root        │
-│                              instead of the shipped built-in pack (e.g. a    │
-│                              vendored copy). The root must carry a pack.yaml │
-│                              declaring pack_level: built-in; org and project │
-│                              packs are refused. Applies to both the write    │
-│                              path and --check. Defaults to the built-in pack │
-│                              root, leaving the no-flag behaviour             │
-│                              byte-identical.                                 │
-│ --json                       Emit machine-readable JSON instead of rich      │
-│                              text.                                           │
-│ --help       -h              Show this message and exit.                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack validate
-
-```
- Usage: spec-kitty charter pack validate [OPTIONS] {pack_path}
-
- Validate a Charter Pack against schema and DRG constraints.
-
- Exits 0 when the pack passes validation (advisories do not affect the
- exit code) and 1 when at least one error is reported.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    pack_path      <path>  Path to the Charter Pack directory to validate.  │
-│                             [required]                                       │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Emit machine-readable JSON instead of rich text.           │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter pack vendor
-
-```
- Usage: spec-kitty charter pack vendor [OPTIONS]
-
- Bump (or verify) a pack pin; the pack tree itself is fetched by ``make
- sync-packs``.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --check                   Verify only (offline): compare packs/<pack>/ with  │
-│                           its pin lockfile; exit 1 on drift. Mutates         │
-│                           nothing.                                           │
-│ --ref              <str>  Bump the pin to this open-packs commit SHA or      │
-│                           branch (resolved to a SHA; only the SHA is         │
-│                           persisted).                                        │
-│ --pack             <str>  Pack whose packs/<pack>.source.yaml pin to use.    │
-│                           [default: built-in]                                │
-│ --subtree          <str>  Override the pin's subtree (the pack's path inside │
-│                           the open-packs repository).                        │
-│ --help     -h             Show this message and exit.                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter preflight
-
-```
- Usage: spec-kitty charter preflight [OPTIONS]
-
- Verify charter-derived state before a governed session begins.
-
- Pipeline:
-
- 1. Resolve the repo root (same logic as the rest of the ``charter``
-    subcommand group).
- 2. Invoke :func:`run_charter_preflight`.
- 3. Render JSON or a Rich summary, then exit per the contract.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                    Emit the result as JSON (binding shape, see        │
-│                           contracts/charter-preflight-json.md).              │
-│ --auto-refresh            When checks fail and the worktree has no           │
-│                           uncommitted generated artifacts, run the safe      │
-│                           refresh sequence (the charter_source remediation,  │
-│                           when it names one -> synthesize -> bundle          │
-│                           validate).                                         │
-│ --strict                  Exit non-zero on any non-fresh state (default:     │
-│                           exit zero unless a hard error occurs).             │
-│ --help          -h        Show this message and exit.                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter resynthesize
-
-```
- Usage: spec-kitty charter resynthesize [OPTIONS]
-
- Regenerate a bounded set of project-local doctrine artifacts (partial
- resynthesis).
-
- Uses a structured selector to identify the target set:
-
- - ``directive:PROJECT_001`` — regenerate a specific project directive.
- - ``tactic:how-we-apply-directive-003`` — regenerate one tactic.
- - ``directive:DIRECTIVE_003`` — regenerate every artifact whose provenance
-   references the built-in DIRECTIVE_003 URN.
- - ``testing-philosophy`` — regenerate all artifacts from that interview
- section.
-
- Unrelated artifacts are never touched (FR-017).
-
- Examples
- --------
- Resynthesize a single tactic::
-
-     spec-kitty charter resynthesize --topic tactic:how-we-apply-directive-003
-
- Resynthesize all artifacts referencing a built-in directive::
-
-     spec-kitty charter resynthesize --topic directive:DIRECTIVE_003
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --topic                       <str>  Structured topic selector:              │
-│                                      <kind>:<slug> (project-local),          │
-│                                      <drg-urn> (built-in+project graph), or  │
-│                                      <interview-section-label>.              │
-│ --list-topics                        List valid structured topic selectors   │
-│                                      and exit.                               │
-│ --adapter                     <str>  Adapter to use. 'generated' (default)   │
-│                                      validates agent-authored YAML under     │
-│                                      .kittify/charter/generated/. 'fixture'  │
-│                                      is offline/testing only.                │
-│                                      [default: generated]                    │
-│ --skip-code-evidence                 Skip code-reading evidence collection.  │
-│ --skip-corpus                        Skip best-practice corpus loading.      │
-│ --json                               Output JSON                             │
-│ --help                -h             Show this message and exit.             │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter status
-
-```
- Usage: spec-kitty charter status [OPTIONS]
-
- Display charter sync status plus synthesis/operator state.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                  Output JSON                                          │
-│ --provenance            Include per-artifact provenance details.             │
-│ --help        -h        Show this message and exit.                          │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter synthesize
-
-```
- Usage: spec-kitty charter synthesize [OPTIONS]
-
- Validate and promote agent-generated project-local doctrine artifacts.
-
- Reads the charter interview answers, resolves synthesis targets from the
- DRG + doctrine, and writes all artifacts to ``.kittify/charter-packs/``.
-
- Doctrine generation is performed by the LLM harness (Claude Code, Codex,
- Cursor, etc.) via the spk-charter-governance skill. This command
- validates and promotes the artifacts the agent has written.
-
- Fresh-project behavior (issue #839 / WP06 T031-T033)
- ----------------------------------------------------
- On a fresh project where ``.kittify/charter/generated/`` is missing or
- empty (i.e. the LLM harness has not yet written agent artifacts), this
- command short-circuits the adapter pipeline and materializes the
- **minimal artifact set** the runtime requires:
-
- 1. ``.kittify/charter-packs/`` — directory marker. The project-root
-    resolver (``charter.activation._project_root_candidates``) is a
-    presence-only check; an empty directory is a valid project layer.
- 2. ``.kittify/charter-packs/PROVENANCE.md`` — human-readable record of the
-    fresh-project seed path, citing #839.
-
- The runtime falls back to the built-in doctrine (``packs/built-in/``) for
- all artifact lookups until the harness writes per-target YAML and the
- operator re-runs ``synthesize`` (which then takes the normal adapter
- path). The fresh-project path is **idempotent**: re-running produces
- bytewise-identical output (T033). Charter prerequisites are still
- enforced — ``charter.md`` must exist (else ``TaskCliError`` is raised
- via ``_build_synthesis_request``).
-
- Examples
- --------
- Validate + promote generated artifacts written by the harness::
-
-     spec-kitty charter synthesize
-
- Validate + promote with fixture adapter (offline/testing)::
-
-     spec-kitty charter synthesize --adapter fixture
-
- Dry-run (stage + validate, no promote)::
-
-     spec-kitty charter synthesize --dry-run
-
- Preserve-and-warn default (WP03): a plain run never drops backed
- content -- it exits 0 and reports what it retained. Remove divergent
- content explicitly::
-
-     spec-kitty charter synthesize --prune
-
- Only orphaned content (backing artifact deleted) or an unparseable
- on-disk overlay make a plain run refuse (exit 1); backed divergence is
- always preserved and reported, never a refusal.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --adapter                     <str>  Adapter to use. 'generated' (default)   │
-│                                      validates agent-authored YAML under     │
-│                                      .kittify/charter/generated/. 'fixture'  │
-│                                      is offline/testing only.                │
-│                                      [default: generated]                    │
-│ --dry-run                            Stage and validate artifacts but do not │
-│                                      promote to live tree. Also reports the  │
-│                                      reconciliation delta --prune would      │
-│                                      remove. Wins over --prune when both are │
-│                                      given (preview only, no write).         │
-│ --prune                              Remove on-disk content the current run  │
-│                                      no longer targets and list every        │
-│                                      deletion. Without this flag, that       │
-│                                      content is preserved (default) unless   │
-│                                      it is orphaned (backing artifact        │
-│                                      deleted), which refuses instead of      │
-│                                      silently keeping a dangling reference.  │
-│ --json                               Output JSON                             │
-│ --skip-code-evidence                 Skip code-reading evidence collection.  │
-│ --skip-corpus                        Skip best-practice corpus loading.      │
-│ --dry-run-evidence                   Print evidence summary and exit without │
-│                                      running synthesis.                      │
-│ --help                -h             Show this message and exit.             │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty charter validate
-
-```
- Usage: spec-kitty charter validate [OPTIONS] {path}
-
- Validate project-layer doctrine artifacts against their schemas (FR-017).
-
- When *path* is a single file, validates that file.  When *path* is a
- directory, walks the tree for ``*.yaml`` files whose filename suffix
- matches a canonical artifact kind and validates each one.
-
- Exit code: ``0`` if every artifact validates; ``1`` if any artifact
- fails.  A per-file error report is printed for failures.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    path      <path>  Artifact YAML file or a directory containing          │
-│                        project-layer doctrine artifacts (recurses into       │
-│                        per-kind subdirectories).                             │
-│                        [required]                                            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
+│ --action                <str>  Workflow action (e.g.                         │
+│                                specify|plan|implement|review)                │
+│ --include               <str>  A single selector, e.g. directive:<id>;       │
+│                                repeat to ask for several. Answered by the    │
+│                                provider only.                                │
+│ --mission-type          <str>  Mission type the action belongs to.           │
+│ --json                         Output JSON.                                  │
+│ --help          -h             Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -1662,10 +558,11 @@ _Resolve shipped and overlay charter pack assets (no install — C-002)._
  Display project configuration and asset resolution information.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --show-origin                 Show where each resolved asset comes from      │
-│                               (tier label + path)                            │
-│ --mission      -m      <str>  Mission to resolve assets for                  │
-│                               [default: software-dev]                        │
+│ --show-origin                 Show where each template comes from: a project │
+│                               override or the Mission's recorded definition  │
+│ --mission      -m      <str>  Mission handle whose recorded definition to    │
+│                               list (its templates come from                  │
+│                               kitty-specs/<mission>/mission-type/)           │
 │ --help         -h             Show this message and exit.                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
@@ -2186,23 +1083,14 @@ _Dispatch a request to a governed Op (canonical surface)._
  Dispatch a request to a governed Op (canonical surface).
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    request      <str>  Natural language request. The router picks the best │
-│                          profile.                                            │
+│ *    request      <str>  Natural language request, recorded on the Op.       │
 │                          [required]                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --profile                 <str>   Optional profile ID. Bypasses the router — │
-│                                   use when the request is ambiguous.         │
+│ --profile                 <str>   Optional profile ID, recorded as stated on │
+│                                   the Op (profile_verified: false); not      │
+│                                   resolved.                                  │
 │ --json                            Output JSON payload                        │
-│ --brief                           Emit routing and orientation metadata      │
-│                                   only: replace the embedded governance text │
-│                                   with its digest and the exact command that │
-│                                   fetches it. Use after this session has     │
-│                                   already read the full text for the         │
-│                                   resolved profile and action.               │
-│ --dry-run                         Route the request and return the routing   │
-│                                   signal without opening an Op or writing    │
-│                                   anything.                                  │
 │ --owned-checkout          <path>  Keep this Op's record in an owned          │
 │                                   checkout: a linked checkout of this        │
 │                                   repository. Refuses the repository root    │
@@ -2274,8 +1162,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │                         (presence/tier/ignore).                              │
 │ event-logs              Preview, then prune, local run journals, event logs  │
 │                         and caches past retention (#6610, #6739).            │
-│ provenance              Flag committed absolute built-in-pack leaks and      │
-│                         ambiguous template sources (C-PRV-5).                │
 │ run-index               Flag absolute run_dir paths in the run index that    │
 │                         break on copy/move (#5390).                          │
 │ command-files           Check all agent command files for correctness.       │
@@ -2290,8 +1176,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │ identity                Report mission-identity health across kitty-specs/.  │
 │ topology                Report each mission's STORED topology across         │
 │                         kitty-specs/.                                        │
-│ mission-type            Report mission-type resolution health across         │
-│                         kitty-specs/.                                        │
 │ sparse-checkout         Detect and optionally remediate legacy               │
 │                         sparse-checkout state.                               │
 │ contracts               Validate the Contract Registry for well-formedness.  │
@@ -2299,8 +1183,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │ ops                     List orphan Op records; --close-stale closes stale   │
 │                         Ops and lifecycle records as abandoned.              │
 │ mission-state           Audit or repair mission-state shapes.                │
-│ charter-packs           Check org charter pack snapshot status and list      │
-│                         installed pack artifacts.                            │
 │ coordination            Run the WP04 #1348 coordination + sparse-checkout    │
 │                         health checks.                                       │
 │ cutover                 Audit every mission's cut-over status outside CI     │
@@ -2356,45 +1238,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
  Examples:
      spec-kitty doctor channel
      spec-kitty doctor channel --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Machine-readable JSON output                               │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty doctor charter-packs
-
-```
- Usage: spec-kitty doctor charter-packs [OPTIONS]
-
- Check org charter pack snapshot status and list installed pack artifacts.
-
- Exit code reflects health (WP01, operator directive: loud over hidden): the
- command exits **1 when the report is unhealthy** and 0 only when healthy
- (``report.healthy`` drives the code on every output path). A clear RC=1 with
- a surfaced error is preferred over an RC=0 that hides a defect.  It
- enumerates each configured org pack (from ``.kittify/config.yaml``), prints
- its on-disk version (``git describe`` for git-managed packs, otherwise the
- ``pack-manifest.yaml`` ``pack_version``), per-artifact YAML counts, and
- ``org-charter.yaml`` policy status when present.
-
- Override governance (FR-010 / FR-012): when org packs are configured, any
- ``org:``-provenance override of a built-in DRG node that is NOT sanctioned
- by ``.kittify/charter-packs/replaceable-builtins.yaml`` or by the overriding
- pack's own pack-root ``replaceable-builtins.yaml`` is reported as an
- ``unsanctioned_overrides`` finding and flips the report unhealthy (RC=1).
- A pack sanction applies only to overrides that same pack contributes, and
- the consumer file can withdraw it with ``revoked_pack_sanctions``. Sanctioned
- overrides and their source are listed as ``sanctioned_overrides``.
- Project-tier (``.kittify/charter-packs/``) overrides of built-ins are
- intentionally **ungoverned** — the project layer is the trusted operator tier
- and is not gated by the consumer-facing allowlist; only org-tier overrides
- are adjudicated.
-
- Examples:
-     spec-kitty doctor charter-packs
-     spec-kitty doctor charter-packs --json
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --json            Machine-readable JSON output                               │
@@ -2775,40 +1618,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-## spec-kitty doctor mission-type
-
-```
- Usage: spec-kitty doctor mission-type [OPTIONS]
-
- Report mission-type resolution health across kitty-specs/.
-
- Classifies every mission into one of six states (FR-008):
-
- \b
- - resolved: mission_type present, activated, and loadable
- - activated-unresolvable: activated but has no loadable profile on disk
- - unknown: mission_type present but not activated/registered anywhere
- - typeless: no mission_type key (or a blank/null/non-string value)
- - legacy-key-only: only the retired `mission` key is present
- - error: meta.json unreadable or malformed
-
- Examples:
-     spec-kitty doctor mission-type
-     spec-kitty doctor mission-type --json
-     spec-kitty doctor mission-type --mission 083-foo
-     spec-kitty doctor mission-type --fail-on unknown,activated-unresolvable
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                    Emit structured JSON output (suitable for CI)      │
-│ --mission          <str>  Scope report to a single mission slug              │
-│ --fail-on          <str>  Exit non-zero if any mission is in the given       │
-│                           state(s). Comma-separated list of: resolved,       │
-│                           activated-unresolvable, unknown, typeless,         │
-│                           legacy-key-only, error.                            │
-│ --help     -h             Show this message and exit.                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
 ## spec-kitty doctor ops
 
 ```
@@ -2825,29 +1634,6 @@ _Project health diagnostics; a bare invocation runs the default check set_
 │ --threshold            <float>  Staleness threshold in hours (default 24; 0  │
 │                                 closes all). Requires --close-stale.         │
 │ --help         -h               Show this message and exit.                  │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty doctor provenance
-
-```
- Usage: spec-kitty doctor provenance [OPTIONS]
-
- Flag committed absolute built-in-pack leaks and ambiguous template sources
- (C-PRV-5).
-
- Scans .kittify/charter/charter.yaml's catalog and
- .kittify/agent_profiles_manifest.json for source_path values that
- should be portable pack tokens. Read-only -- never mutates state;
- ambiguous former-checkout paths are reported without a heal hint.
-
- Examples:
-     spec-kitty doctor provenance
-     spec-kitty doctor provenance --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Machine-readable JSON output                               │
-│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3153,112 +1939,6 @@ _Event log tailing commands_
 │                                                      a usage error.          │
 │    --help            -h                              Show this message and   │
 │                                                      exit.                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty glossary
-
-_Glossary management commands_
-
-```
- Usage: spec-kitty glossary [OPTIONS] COMMAND [ARGS]...
-
- Glossary management commands
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ list       List all terms in glossary.                                       │
-│ conflicts  Display conflict history from event log.                          │
-│ resolve    Resolve a conflict asynchronously.                                │
-│ show       Render the entity page for a glossary term.                       │
-│ validate   Validate glossary seed file(s) against the schema.                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty glossary conflicts
-
-```
- Usage: spec-kitty glossary conflicts [OPTIONS]
-
- Display conflict history from event log.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission             <str>  Filter conflicts by mission ID                  │
-│ --unresolved                 Show only unresolved conflicts                  │
-│ --strictness          <str>  Filter by effective strictness level (off,      │
-│                              medium, max)                                    │
-│ --json                       Output as JSON (machine-parseable)              │
-│ --help        -h             Show this message and exit.                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty glossary list
-
-```
- Usage: spec-kitty glossary list [OPTIONS]
-
- List all terms in glossary.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --scope           <str>  Filter by scope (mission_local, team_domain,        │
-│                          audience_domain, spec_kitty_core)                   │
-│ --status          <str>  Filter by status (active, deprecated, draft)        │
-│ --json                   Output as JSON (machine-parseable)                  │
-│ --help    -h             Show this message and exit.                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty glossary resolve
-
-```
- Usage: spec-kitty glossary resolve [OPTIONS] {conflict_id}
-
- Resolve a conflict asynchronously.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    conflict_id      <str>  Conflict ID to resolve [required]               │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission          <str>  Mission ID for event log (auto-detected if         │
-│                           omitted)                                           │
-│ --help     -h             Show this message and exit.                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty glossary show
-
-```
- Usage: spec-kitty glossary show [OPTIONS] {term}
-
- Render the entity page for a glossary term.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    term      <str>  Term surface name or glossary URN (e.g.                │
-│                       'deployment-target' or 'glossary:deployment-target')   │
-│                       [required]                                             │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty glossary validate
-
-```
- Usage: spec-kitty glossary validate [OPTIONS] {path}
-
- Validate glossary seed file(s) against the schema.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    path      <path>  Path to a glossary seed file (.yaml) or directory of  │
-│                        seed files                                            │
-│                        [required]                                            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Output validation results as JSON                          │
-│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3577,13 +2257,13 @@ _Issue-matrix commands (structured issue-matrix.json)._
 
 ## spec-kitty migrate
 
-_Migration commands: update .kittify/ layout and backfill identity fields in legacy missions._
+_Migration commands: backfill and repair state in legacy projects and Missions, and read the migration ledger._
 
 ```
  Usage: spec-kitty migrate [OPTIONS] COMMAND [ARGS]...
 
- Migration commands: update .kittify/ layout and backfill identity fields in
- legacy missions.
+ Migration commands: backfill and repair state in legacy projects and Missions,
+ and read the migration ledger.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --dry-run            Show what would change without modifying the            │
@@ -3605,16 +2285,12 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │                              mission's review baseline (#4231).              │
 │ backfill-topology            Persist each legacy mission's MissionTopology   │
 │                              into its meta.json.                             │
-│ backfill-mission-type        Mint a profile-resolving ``mission_type`` into  │
-│                              legacy ``meta.json`` (rc3 M0).                  │
-│ charter-encoding             Scan charter content for non-UTF-8 encodings;   │
-│                              normalize-or-fail-loud.                         │
+│ backfill-mission-type        Mint a ``mission_type`` a recorded definition   │
+│                              backs into legacy ``meta.json`` (rc3 M0).       │
 │ backfill-provenance          FR-014: backfill provenance onto legacy         │
 │                              acceptance-matrix.json invariants.              │
 │ normalize-lifecycle          Normalize legacy ``kitty-specs`` missions for   │
 │                              the MVP lifecycle model.                        │
-│ rewrite-opposed-by           Rewrite a pack's legacy ``opposed_by`` entries  │
-│                              into DRG edges.                                 │
 │ backfill-runtime-state       Seed legacy runtime state as events, verify     │
 │                              fail-closed, and flip status_phase.             │
 │ backfill-wp-status           Seed the lane events a Mission's WP files lack, │
@@ -3627,56 +2303,53 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │                              current interpreter (#254).                     │
 │ ledger                       Report the migration ledger: which setup steps  │
 │                              have run, and their state.                      │
-│ activation-ledger            Move charter activation keys into the           │
-│                              activation ledger, and nothing else.            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty migrate activation-ledger
-
-```
- Usage: spec-kitty migrate activation-ledger [OPTIONS]
-
- Move charter activation keys into the activation ledger, and nothing else.
-
- Runs exactly the move of the ``4.0.0rc8_activation_ledger`` upgrade
- migration: the ``activated_<kind>``, ``activated_kinds`` and
- ``mission_type_activations`` keys leave the ``charter.yaml`` that
- ``.kittify/config.yaml`` points to (or ``config.yaml`` itself, and any
- leftover copy there) for ``.kittify/charter/activation.yaml``, verbatim,
- and the synthesis manifest is re-stamped. Use it on a project that an
- older CLI wrote activation keys into again, without a full upgrade.
-
- * It refuses, writing nothing (exit 1), when the files disagree about a
-   key, or when a legacy file holds a ``deactivated_<kind>`` key.
- * It is idempotent: a re-run reports nothing to do and writes nothing.
- * When ``.kittify/migration-ledger.jsonl`` exists it records the
-   migration as applied (``ledger_record: written``); otherwise it records
-   nothing (``not_recorded``) and a later upgrade finds nothing to move.
-
- Exit codes: 0 moved or nothing to do, 1 refused (nothing written), 2 usage
- error.
-
- Examples:
-
-     spec-kitty migrate activation-ledger --dry-run
-
-     spec-kitty migrate activation-ledger
-
-     spec-kitty migrate activation-ledger --json
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run            List the moves (key, from-file, to-file) and write      │
-│                      nothing.                                                │
-│ --json               Emit the result, the moves, any refusal and the         │
-│                      migration-ledger record as JSON.                        │
-│ --help     -h        Show this message and exit.                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 ## spec-kitty migrate backfill-identity
 
 ```
+ Usage: spec-kitty migrate backfill-identity [OPTIONS]
+
+ Write a ULID mission_id into any meta.json that lacks one.
+
+ This command is **idempotent** — running it twice produces identical
+ state.  Existing ``mission_id`` values are never overwritten.  The
+ command also coerces legacy string-typed ``mission_number`` values
+ (e.g. ``"042"`` → ``42``) while walking each mission.
+
+ After writing, the dossier parity hash is recomputed for every mission
+ that was modified.  Individual dossier failures are logged as warnings
+ and do not abort the run.
+
+ **When to run:**
+
+ - After upgrading from a spec-kitty version that predates ``mission_id``
+ - After pulling a clone that has legacy missions (no ``mission_id``)
+ - As part of CI checks on legacy repositories
+
+ Exit codes:
+
+ - ``0`` — all results are ``wrote`` or ``skip``
+ - ``1`` — one or more ``error`` results (corrupt JSON, sentinel strings, …)
+
+ Examples:
+
+     spec-kitty migrate backfill-identity --dry-run --json
+
+     spec-kitty migrate backfill-identity --mission 083-foo-bar
+
+     spec-kitty migrate backfill-identity
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json                   Emit per-mission result list as structured JSON     │
+│ --dry-run                Report what would change without writing any files. │
+│                          The JSON shape is identical to a live run.          │
+│ --mission          SLUG  Scope to a single mission slug (e.g. 083-foo-bar).  │
+│                          Omit to process all.                                │
+│ --help     -h            Show this message and exit.                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
  Usage: spec-kitty migrate backfill-identity [OPTIONS]
 
  Write a ULID mission_id into any meta.json that lacks one.
@@ -3843,6 +2516,128 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │                                                 structured JSON.             │
 │    --help                       -h              Show this message and exit.  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+
+ Usage: spec-kitty migrate backfill-merge-commit [OPTIONS]
+
+ Record a GitHub PR's real merge commit as a mission's review baseline (#4231).
+
+ A Mission that lands through its pull-request merge
+ (``acceptance_mode: pr``) never passes through ``spec-kitty consolidate``,
+ so its ``meta.json`` never carried
+ ``baseline_merge_commit`` — leaving ``spec-kitty review --mode post-merge``
+ unreachable (``MISSION_REVIEW_MODE_MISMATCH``) and the lightweight
+ dead-code gate failing a cleanly merged mission. This command repairs
+ that state from REAL evidence: the merge commit you supply is verified
+ against git (it must resolve in this repository, carry the mission's
+ ``kitty-specs/<slug>/meta.json``, its first parent must not — proving it
+ is the commit that introduced the mission corpus — and it must have
+ landed on the target branch, so an unmerged mission-branch commit is
+ refused) before ``baseline_merge_commit`` (the first parent) and the
+ provenance pair ``pr_merge_commit`` (the landing commit itself) /
+ ``pr_merge_evidence`` (what the anchor's completeness rests on) are
+ written through the same canonical seam ``spec-kitty consolidate`` and
+ ``accept --mode pr --merge-commit`` use.
+
+ **What the anchor proves depends on the landing shape — and on your
+ attestation, never on git.** Checks 1–6 prove the commit landed on the
+ target branch and introduced the mission corpus; they cannot prove its
+ first parent is the PRE-LANDING TARGET TIP for any shape. A two-parent
+ merge commit's first parent is the tip only if the merge was performed
+ on the target branch — an internal merge (the corpus branch merged into
+ the implementation branch, the target then fast-forwarded to the
+ result) is graph-identical and its first parent is an implementation
+ commit. A single-parent landing commit (squash, or a corpus-first stack)
+ has the tip as its parent only if it was the first commit of the
+ landing. Both shapes therefore require ``--attest-first-landing-commit``
+ — your explicit attestation — and record it as the anchor's evidence
+ class (``pr_merge_evidence: merge-commit-parent-attested`` /
+ ``corpus-parent-attested``), so the anchor's completeness rests on a
+ recorded operator attestation, never on a claim git did not make.
+ Anchoring at the wrong tip would silently under-scan the dead-code
+ gate. Full forge commit-list evidence, which would prove the tip
+ outright, is tracked in #4277.
+
+ **Idempotent**: a mission whose ``meta.json`` already carries a
+ ``baseline_merge_commit`` is skipped and never overwritten.
+
+ Exit codes:
+
+ - ``0`` — recorded, skipped (already recorded), or ``--dry-run``
+ - ``1`` — the merge evidence could not be verified, or the mission handle
+   is unknown
+
+ Examples:
+
+     spec-kitty migrate backfill-merge-commit --mission 321-mission
+ --merge-commit <sha> --dry-run
+
+     spec-kitty migrate backfill-merge-commit --mission 321-mission
+ --merge-commit <sha>
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ *  --mission                            HANDLE  Mission to repair            │
+│                                                 (mission_id / mid8 / slug).  │
+│                                                 [required]                   │
+│ *  --merge-commit                       SHA     The PR merge commit that     │
+│                                                 landed the mission on its    │
+│                                                 target branch. Read it off   │
+│                                                 the merged PR, then supply   │
+│                                                 it here; the migration       │
+│                                                 verifies it against git      │
+│                                                 before writing anything — it │
+│                                                 must carry the mission's     │
+│                                                 kitty-specs/<slug>/meta.jso… │
+│                                                 its first parent must not,   │
+│                                                 and it must have landed on   │
+│                                                 the target branch. Every     │
+│                                                 landing shape additionally   │
+│                                                 needs                        │
+│                                                 --attest-first-landing-comm… │
+│                                                 [required]                   │
+│    --target-branch                      <str>   The branch the PR merged     │
+│                                                 into (the PR's base branch), │
+│                                                 for the landing check.       │
+│                                                 Defaults to the mission's    │
+│                                                 declared target_branch, else │
+│                                                 the repository's primary     │
+│                                                 branch.                      │
+│    --attest-first-landing-com…                  Attest that the supplied     │
+│                                                 --merge-commit's first       │
+│                                                 parent is the pre-landing    │
+│                                                 target tip. Required for     │
+│                                                 every landing shape: for a   │
+│                                                 two-parent merge commit,     │
+│                                                 attest the merge was         │
+│                                                 performed ON the target      │
+│                                                 branch (a merge performed on │
+│                                                 a mission or sibling branch  │
+│                                                 and then fast-forwarded onto │
+│                                                 the target is                │
+│                                                 graph-identical, and its     │
+│                                                 first parent is an           │
+│                                                 implementation commit, not   │
+│                                                 the tip); for a              │
+│                                                 single-parent landing        │
+│                                                 (squash or corpus-first      │
+│                                                 stack), attest the supplied  │
+│                                                 commit was the FIRST commit  │
+│                                                 of the landing. Git cannot   │
+│                                                 prove either — and a wrong   │
+│                                                 anchor silently under-scans  │
+│                                                 the dead-code gate. The      │
+│                                                 attestation is recorded in   │
+│                                                 pr_merge_evidence, never     │
+│                                                 presented as a git proof.    │
+│    --dry-run                                    Verify the merge evidence    │
+│                                                 and report what would be     │
+│                                                 written without writing any  │
+│                                                 files. The JSON shape is     │
+│                                                 identical to a live run.     │
+│    --json                                       Emit the per-mission         │
+│                                                 backfill result row as       │
+│                                                 structured JSON.             │
+│    --help                       -h              Show this message and exit.  │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 ## spec-kitty migrate backfill-mission-type
@@ -3850,24 +2645,73 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 ```
  Usage: spec-kitty migrate backfill-mission-type [OPTIONS]
 
- Mint a profile-resolving ``mission_type`` into legacy ``meta.json`` (rc3 M0).
+ Mint a ``mission_type`` a recorded definition backs into legacy ``meta.json``
+ (rc3 M0).
 
  Legacy missions store their type only in the deprecated ``mission`` field.
  This command writes a canonical ``mission_type`` for every candidate whose
- legacy value resolves a governance profile at *any* layer (built-in / org
- / project) — activation-independent, per the M3 tolerance authority.  A
- mission that already has a ``mission_type`` key is always skipped and
- left byte-for-byte unchanged.
+ legacy value names a Mission Type a recorded definition backs: the
+ Mission's own ``mission-type/`` copy or the project's
+ ``.kittify/mission-types/<id>/``. A mission that already has a
+ ``mission_type`` key is always skipped and left byte-for-byte unchanged.
 
  This command is **idempotent** — running it twice reports ``wrote=0`` on
  the second pass.
 
- A candidate whose legacy value resolves **no** governance profile is
- never written; it is reported ``needs_manual_resolution`` instead. This
- does **not** by itself fail the command — see the exit codes below — but
- a distinct, actionable diagnostic is printed naming the affected
- mission(s): the fix is to assign a valid mission type whose governance
- profile resolves at some layer, or to author/activate that type. It is
+ A candidate no recorded definition backs is never written; it is reported
+ ``needs_manual_resolution`` instead. This does **not** by itself fail the
+ command — see the exit codes below — but a distinct, actionable diagnostic
+ is printed naming the affected mission(s): the fix is to supply that
+ type's definition, or to assign a type a recorded definition backs. It is
+ not necessarily a typo.
+
+ Exit codes:
+
+ - ``0`` — ``--dry-run`` (always, regardless of findings), or a live run
+   with zero ``error`` results (``needs_manual_resolution`` alone does not
+   fail the command)
+ - ``1`` — a live run with one or more ``error`` results (corrupt /
+   unreadable ``meta.json``), or ``--mission`` naming a slug that has no
+   matching directory under ``kitty-specs/``
+
+ Examples:
+
+     spec-kitty migrate backfill-mission-type --dry-run --json
+
+     spec-kitty migrate backfill-mission-type --mission 083-foo-bar
+
+     spec-kitty migrate backfill-mission-type
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json                   Emit the per-mission backfill result list as        │
+│                          structured JSON.                                    │
+│ --dry-run                Report what would change without writing any files. │
+│                          The JSON shape is identical to a live run.          │
+│ --mission          SLUG  Scope to a single mission slug (e.g. 083-foo). Omit │
+│                          to process all missions.                            │
+│ --help     -h            Show this message and exit.                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+ Usage: spec-kitty migrate backfill-mission-type [OPTIONS]
+
+ Mint a ``mission_type`` a recorded definition backs into legacy ``meta.json``
+ (rc3 M0).
+
+ Legacy missions store their type only in the deprecated ``mission`` field.
+ This command writes a canonical ``mission_type`` for every candidate whose
+ legacy value names a Mission Type a recorded definition backs: the
+ Mission's own ``mission-type/`` copy or the project's
+ ``.kittify/mission-types/<id>/``. A mission that already has a
+ ``mission_type`` key is always skipped and left byte-for-byte unchanged.
+
+ This command is **idempotent** — running it twice reports ``wrote=0`` on
+ the second pass.
+
+ A candidate no recorded definition backs is never written; it is reported
+ ``needs_manual_resolution`` instead. This does **not** by itself fail the
+ command — see the exit codes below — but a distinct, actionable diagnostic
+ is printed naming the affected mission(s): the fix is to supply that
+ type's definition, or to assign a type a recorded definition backs. It is
  not necessarily a typo.
 
  Exit codes:
@@ -3901,6 +2745,65 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 ## spec-kitty migrate backfill-provenance
 
 ```
+ Usage: spec-kitty migrate backfill-provenance [OPTIONS]
+
+ FR-014: backfill provenance onto legacy acceptance-matrix.json invariants.
+
+ Walks every ``kitty-specs/*/acceptance-matrix.json`` and, for each negative
+ invariant whose ``result`` is not ``pending`` and lacks ``provenance_origin``,
+ stamps the ``legacy_unrecorded`` sentinel (data-model.md NI-1 / contract
+ ``negative-invariant-provenance.md`` C1). ``verified_ref`` and
+ ``verified_surface_kind`` are left null for those rows — the sentinel means
+ the surface a pre-schema judgement was established against is genuinely
+ unknowable, not empty by omission.
+
+ This migration is **idempotent** (NI-2 / C3): re-running it on an
+ already-migrated corpus is a no-op — a row already carrying
+ ``provenance_origin`` (``recorded`` or ``legacy_unrecorded``) is never
+ re-stamped.
+
+ The whole-corpus write is enrolled in a commit-or-revert transaction: on
+ any failure partway through, every file already written in that run is
+ restored to its pre-migration bytes — no partial migration state is left
+ on disk.
+
+ AM-4: this migration never auto-archives. A matrix it cannot parse is
+ reported as an error and skipped; it never routes into an archive
+ operation.
+
+ ``--mission`` (#6347) narrows the walk to that one Mission's acceptance
+ matrix; omitting it keeps the whole-corpus walk exactly as before.
+
+ Exit codes:
+
+ - ``0`` — every matrix migrated cleanly (or needed no change)
+ - ``1`` — one or more matrices could not be parsed (see the reported errors)
+ - ``2`` — the ``--mission`` handle does not resolve (human mode)
+ - ``1`` — the ``--mission`` handle does not resolve (``--json`` mode)
+
+ Examples:
+
+     spec-kitty migrate backfill-provenance --dry-run
+
+     spec-kitty migrate backfill-provenance --json
+
+     spec-kitty migrate backfill-provenance --mission 042-my-mission --dry-run
+
+     spec-kitty migrate backfill-provenance
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --dry-run                       Report what would be stamped without writing │
+│                                 any files. The JSON shape is identical to a  │
+│                                 live run.                                    │
+│ --json                          Emit a JSON-stable summary report on stdout. │
+│ --mission               HANDLE  Scope to a single mission (mission_id / mid8 │
+│                                 / slug). Omit to process the whole corpus.   │
+│ --project-root          DIR     Root of the Spec Kitty project (default:     │
+│                                 current working directory).                  │
+│                                 [default: .]                                 │
+│ --help          -h              Show this message and exit.                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
  Usage: spec-kitty migrate backfill-provenance [OPTIONS]
 
  FR-014: backfill provenance onto legacy acceptance-matrix.json invariants.
@@ -4011,6 +2914,54 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │                            structured JSON.                                  │
 │ --help     -h              Show this message and exit.                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
+
+ Usage: spec-kitty migrate backfill-runtime-state [OPTIONS]
+
+ Seed legacy runtime state as events, verify fail-closed, and flip
+ status_phase.
+
+ Drives the shared
+ :func:`~specify_cli.migration.runtime_state_cutover.cutover_mission`
+ helper over the corpus (or a single ``--mission``). For every mission it seeds
+ the frontmatter/checkbox runtime state into the event log, verifies the
+ reduced
+ snapshot equals the OLD reader by **count + value**, and flips ``meta.json``
+ ``status_phase`` to snapshot-authority **only** for missions that verify.
+
+ Per-mission best-effort (research D-03): a mission whose verify fails is left
+ un-flipped (``status_phase`` untouched) and named in the summary; other
+ missions
+ still flip. Use ``--dry-run`` to preview would-seed and would-flip counts
+ without writing. The summary's ``Flipped`` counter names the missions this
+ run actually flipped — a mission with event-log evidence but no legacy
+ frontmatter state to seed still flips and is counted there, never as
+ "Skipped (already migrated)" (#3212).
+
+ Exit codes:
+
+ - ``0`` — every visited mission flipped or is already migrated (verify ok, no
+ error)
+ - ``1`` — one or more missions failed verify / errored, or ``--mission`` named
+ an
+   unknown handle
+
+ Examples:
+
+     spec-kitty migrate backfill-runtime-state --dry-run
+
+     spec-kitty migrate backfill-runtime-state --mission my-mission-01ABCD
+
+     spec-kitty migrate backfill-runtime-state --json
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --dry-run                  Seed nothing and flip nothing; report per-mission │
+│                            would-seed counts and would-flip.                 │
+│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
+│                            slug). Omit to process the whole corpus.          │
+│ --json                     Emit the per-mission cutover result list as       │
+│                            structured JSON.                                  │
+│ --help     -h              Show this message and exit.                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 ## spec-kitty migrate backfill-topology
@@ -4057,6 +3008,123 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │                                        command otherwise runs; combine with  │
 │                                        --dry-run to preview.                 │
 │ --help                   -h            Show this message and exit.           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+ Usage: spec-kitty migrate backfill-topology [OPTIONS]
+
+ Persist each legacy mission's MissionTopology into its meta.json.
+
+ Computes every mission's topology (the coordination × lanes grid cell) from
+ its current on-disk signals via the single WP01 classifier and writes it to
+ ``meta.json`` as the authoritative ``topology`` value. This command is
+ **idempotent** — a mission that already has a valid ``topology`` is skipped
+ and its value is never overwritten.
+
+ Exit codes:
+
+ - ``0`` — all results are ``wrote`` or ``skip``
+ - ``1`` — one or more ``error`` results (corrupt / unreadable meta.json)
+
+ Examples:
+
+     spec-kitty migrate backfill-topology --dry-run --json
+
+     spec-kitty migrate backfill-topology --mission 083-foo-bar
+
+     spec-kitty migrate backfill-topology
+
+     spec-kitty migrate backfill-topology --restamp-single-branch --dry-run
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json                                 Emit per-mission result list as       │
+│                                        structured JSON                       │
+│ --dry-run                              Report what would change without      │
+│                                        writing any files. The JSON shape is  │
+│                                        identical to a live run.              │
+│ --mission                        SLUG  Scope to a single mission slug (e.g.  │
+│                                        083-foo-bar). Omit to process all.    │
+│ --restamp-single-branch                Re-stamp every single_branch mission  │
+│                                        whose lanes.json has a code lane to   │
+│                                        topology: lanes (Invariant T-1        │
+│                                        repair, #5100). Mutually exclusive    │
+│                                        with the ordinary backfill this       │
+│                                        command otherwise runs; combine with  │
+│                                        --dry-run to preview.                 │
+│ --help                   -h            Show this message and exit.           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty migrate backfill-verdict-provenance
+
+```
+ Usage: spec-kitty migrate backfill-verdict-provenance [OPTIONS]
+
+ Backfill stranded review verdicts into the event log (#8098).
+
+ A work package whose terminal ``review-cycle-N.md`` carries a legacy
+ frontmatter verdict, while ``status.events.jsonl`` has no ``review_result``
+ for it, is *stranded*: the event log is the only verdict authority, so the
+ verdict is invisible. ``spec-kitty accept`` reports it. This command appends
+ the historical ``review_result`` event (timestamped with the artifact's own
+ ``reviewed_at``) to the Mission's event log. It is idempotent: a re-run
+ appends nothing. Nothing is committed; commit the changed event logs.
+
+ A Mission whose status log lives on a live coordination surface is refused
+ (``COORD_SURFACE_LIVE``, nothing written): consolidate it first.
+
+ Exit codes: ``0`` when every visited Mission was repaired, needed nothing or
+ was refused as ``COORD_SURFACE_LIVE``; ``1`` on a per-Mission error or a
+ refused selector; ``2`` for an unknown or ambiguous ``--mission`` handle
+ (human output; ``1`` under ``--json``).
+
+ Examples:
+
+     spec-kitty migrate backfill-verdict-provenance --dry-run
+
+     spec-kitty migrate backfill-verdict-provenance --mission my-mission
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --dry-run                  Report the work packages that would be            │
+│                            backfilled; write nothing.                        │
+│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
+│                            slug). Omit to process the whole corpus.          │
+│ --json                     Emit the per-Mission result as structured JSON.   │
+│ --help     -h              Show this message and exit.                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+ Usage: spec-kitty migrate backfill-verdict-provenance [OPTIONS]
+
+ Backfill stranded review verdicts into the event log (#8098).
+
+ A work package whose terminal ``review-cycle-N.md`` carries a legacy
+ frontmatter verdict, while ``status.events.jsonl`` has no ``review_result``
+ for it, is *stranded*: the event log is the only verdict authority, so the
+ verdict is invisible. ``spec-kitty accept`` reports it. This command appends
+ the historical ``review_result`` event (timestamped with the artifact's own
+ ``reviewed_at``) to the Mission's event log. It is idempotent: a re-run
+ appends nothing. Nothing is committed; commit the changed event logs.
+
+ A Mission whose status log lives on a live coordination surface is refused
+ (``COORD_SURFACE_LIVE``, nothing written): consolidate it first.
+
+ Exit codes: ``0`` when every visited Mission was repaired, needed nothing or
+ was refused as ``COORD_SURFACE_LIVE``; ``1`` on a per-Mission error or a
+ refused selector; ``2`` for an unknown or ambiguous ``--mission`` handle
+ (human output; ``1`` under ``--json``).
+
+ Examples:
+
+     spec-kitty migrate backfill-verdict-provenance --dry-run
+
+     spec-kitty migrate backfill-verdict-provenance --mission my-mission
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --dry-run                  Report the work packages that would be            │
+│                            backfilled; write nothing.                        │
+│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
+│                            slug). Omit to process the whole corpus.          │
+│ --json                     Emit the per-Mission result as structured JSON.   │
+│ --help     -h              Show this message and exit.                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4132,72 +3200,75 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │                                      summary as structured JSON.             │
 │ --help               -h              Show this message and exit.             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-```
 
-## spec-kitty migrate charter-encoding
+ Usage: spec-kitty migrate backfill-wp-status [OPTIONS]
 
-```
- Usage: spec-kitty migrate charter-encoding [OPTIONS]
+ Seed the lane events a Mission's WP files lack, so the status snapshot counts
+ every WP (#5579).
 
- Scan charter content for non-UTF-8 encodings; normalize-or-fail-loud.
+ The reduced status snapshot omits any WP with no lane event, so a Mission
+ whose event log never seeded some ``tasks/WP*.md`` file under-counts on
+ every read surface that lists WPs from the files. This command appends one
+ deterministic ``planned`` seed per missing WP (actor
+ ``migration:backfill_wp_status``)
+ through the existing migration writer, on the Mission's resolved
+ PRIMARY-partition status surface. It is idempotent: a re-run appends
+ nothing. WPs the snapshot carries without a WP file are reported, never
+ repaired. A Mission whose status log lives on a live coordination surface
+ is refused (``COORD_SURFACE_LIVE``, counted as refused rather than skipped,
+ nothing written):
+ consolidate it first and rerun once the coordination branch is gone.
 
- Walks every existing mission's charter content
- (``kitty-specs/*/charter/*.{yaml,md,txt}``) and the global charter store
- (``.kittify/charter/*.{yaml,md,txt}``), detects the encoding of each file
- via the WP06 chokepoint, and either:
+ A Mission with terminal evidence (``meta.json`` ``merged_at`` /
+ ``accepted_at``, or an entry in ``--evidence-manifest``) has its freshly
+ seeded WPs driven on to ``done`` with a forced, evidence-citing event, so
+ its progress reads 100%. Nothing else counts as evidence.
 
- \b
- * **skips** the file (already pure UTF-8; idempotency pre-check passes)
- * **normalizes** the file to UTF-8 in-place with a provenance record
- * **surfaces** the file as ambiguous (exits non-zero; manual repair required)
+ The evidence manifest must be complete on the first live run. Terminal
+ evidence applies only to WPs seeded in that same run: a WP an earlier run
+ already seeded ``planned`` is no longer a gap, so evidence supplied later
+ is a silent no-op (the summary warns for every manifest entry that had
+ nothing to seed). Run ``--dry-run`` with the full manifest first.
 
- This migration is **idempotent** (NFR-006): running it twice on an
- already-normalized corpus is a near-instant no-op — no new provenance
- records are written for already-UTF-8 files.
+ The manifest is YAML, keyed by exact ``kitty-specs/`` directory name:
 
- Implements FR-026, FR-027, NFR-006.
+     missions:
+       my-mission-01ABCDEF:
+         reason: "PR #1234 merged 2026-09-01; dossier landed on main"
 
- ``--mission`` (#6347) narrows the walk to one Mission's charter content and
- **excludes the global charter store**, which is reported in both the human
- summary and the ``--json`` payload (``global_store_excluded``) and left
- byte-for-byte untouched. Omitting ``--mission`` keeps the corpus-wide walk,
- global store included, exactly as before.
+ A missing/empty reason or a slug that does not resolve is refused up front
+ (exit 1, nothing written).
 
  Exit codes:
 
- - ``0`` — the walked corpus (the scoped Mission, or the whole corpus when
-   ``--mission`` is omitted) is fully UTF-8 compliant (all files
-   already-UTF-8 or successfully normalized)
- - ``1`` — one or more walked files are ambiguous (manual repair required)
- - ``2`` — the ``--mission`` handle does not resolve (human mode)
- - ``1`` — the ``--mission`` handle does not resolve (``--json`` mode)
+ - ``0`` — every visited Mission was repaired, needed nothing, or was refused
+   as ``COORD_SURFACE_LIVE``
+ - ``1`` — a per-Mission error, an invalid evidence manifest, or (with
+   ``--json``) an unknown or ambiguous ``--mission`` handle
+ - ``2`` — an unknown or ambiguous ``--mission`` handle (human output)
 
  Examples:
 
-     spec-kitty migrate charter-encoding --dry-run
+     spec-kitty migrate backfill-wp-status --dry-run
 
-     spec-kitty migrate charter-encoding --yes --json
+     spec-kitty migrate backfill-wp-status --mission my-mission-01ABCDEF --json
 
-     spec-kitty migrate charter-encoding --mission 042-my-mission --yes
-
-     spec-kitty migrate charter-encoding
+     spec-kitty migrate backfill-wp-status --evidence-manifest evidence.yaml
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                       Show what would change without writing any   │
-│                                 files.  Returns exit 0 unless ambiguous      │
-│                                 files are found.                             │
-│ --yes           -y              Apply normalizations without prompting.      │
-│                                 Exits non-zero if any file is ambiguous      │
-│                                 (CI-safe).  Do NOT pass --yes to silently    │
-│                                 bypass ambiguous files — manual repair is    │
-│                                 required for those.                          │
-│ --json                          Emit a JSON-stable summary report on stdout. │
-│ --mission               HANDLE  Scope to a single mission (mission_id / mid8 │
-│                                 / slug). Omit to process the whole corpus.   │
-│ --project-root          DIR     Root of the Spec Kitty project (default:     │
-│                                 current working directory).                  │
-│                                 [default: .]                                 │
-│ --help          -h              Show this message and exit.                  │
+│ --dry-run                            Report per-Mission would-seed plans;    │
+│                                      write nothing.                          │
+│ --mission                    HANDLE  Scope to a single mission (mission_id / │
+│                                      mid8 / slug). Omit to process the whole │
+│                                      corpus.                                 │
+│ --evidence-manifest          FILE    YAML file marking Missions finished:    │
+│                                      missions: {<slug>: {reason: <text>}}.   │
+│                                      Applies only to WPs seeded in the same  │
+│                                      run, so it must be complete on the      │
+│                                      first live run.                         │
+│ --json                               Emit the per-Mission repair result and  │
+│                                      summary as structured JSON.             │
+│ --help               -h              Show this message and exit.             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4217,6 +3288,45 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
    but whose effect is absent on this checkout — e.g. a freshly pulled clone),
  * **not yet applied**, and
  * whether its source **content changed since it ran** (drift).
+
+ Records of steps this release no longer ships (migrations removed below the
+ upgrade floor, or retired with the code they needed) are listed separately as
+ retired; their history is kept.
+
+ Drift is **audit-only**: it is reported, never re-applied. This command never
+ commits and never writes a file.
+
+ ``--json`` emits the one structured shape the human summary renders from.
+
+ Examples:
+
+     spec-kitty migrate ledger
+
+     spec-kitty migrate ledger --json
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json            Emit the recorded setup steps and summary as structured    │
+│                   JSON (the same shape the human summary renders).           │
+│ --help  -h        Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+ Usage: spec-kitty migrate ledger [OPTIONS]
+
+ Report the migration ledger: which setup steps have run, and their state.
+
+ A **read-only** view of the two-partition migration ledger. It lists every
+ declared setup step in declared (manifest) order and, for each, shows:
+
+ \b
+ * whether it is **already in place** (recorded, effect present here),
+ * **recorded elsewhere but not here** (a per-clone step the ledger records
+   but whose effect is absent on this checkout — e.g. a freshly pulled clone),
+ * **not yet applied**, and
+ * whether its source **content changed since it ran** (drift).
+
+ Records of steps this release no longer ships (migrations removed below the
+ upgrade floor, or retired with the code they needed) are listed separately as
+ retired; their history is kept.
 
  Drift is **audit-only**: it is reported, never re-applied. This command never
  commits and never writes a file.
@@ -4261,51 +3371,69 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │                          Omit to process all.                                │
 │ --help     -h            Show this message and exit.                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-```
 
-## spec-kitty migrate backfill-verdict-provenance
+ Usage: spec-kitty migrate normalize-lifecycle [OPTIONS]
 
-```
- Usage: spec-kitty migrate backfill-verdict-provenance
-            [OPTIONS]
+ Normalize legacy ``kitty-specs`` missions for the MVP lifecycle model.
 
- Backfill stranded review verdicts into the event log (#8098).
+ This command repairs enough historical mission state to make the canonical
+ lifecycle model reliable across old repositories. It backfills identity
+ where needed, rebuilds missing event logs from legacy state, and regenerates
+ status/progress/lifecycle projections used by the CLI and Teamspace.
 
- A work package whose terminal ``review-cycle-N.md`` carries a legacy
- frontmatter verdict, while ``status.events.jsonl`` has no ``review_result``
- for it, is *stranded*: the event log is the only verdict authority, so the
- verdict is invisible. ``spec-kitty accept`` reports it. This command appends
- the historical ``review_result`` event (timestamped with the artifact's own
- ``reviewed_at``) to the Mission's event log. It is idempotent: a re-run
- appends nothing. Nothing is committed; commit the changed event logs.
+ Exit codes:
 
- A Mission whose status log lives on a live coordination surface is refused
- (``COORD_SURFACE_LIVE``, nothing written): consolidate it first.
-
- Exit codes: ``0`` when every visited Mission was repaired, needed nothing or
- was refused as ``COORD_SURFACE_LIVE``; ``1`` on a per-Mission error or a
- refused selector; ``2`` for an unknown or ambiguous ``--mission`` handle
- (human output; ``1`` under ``--json``).
-
- Examples:
-
-     spec-kitty migrate backfill-verdict-provenance --dry-run
-
-     spec-kitty migrate backfill-verdict-provenance --mission my-mission
+ - ``0`` — all targeted missions normalized or skipped cleanly
+ - ``1`` — one or more missions hit an unrecoverable error
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --dry-run                  Report the work packages that would be            │
-│                            backfilled; write nothing.                        │
-│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
-│                            slug). Omit to process the whole corpus.          │
-│ --json                     Emit the per-Mission result as structured JSON.   │
-│ --help     -h              Show this message and exit.                       │
+│ --json                   Emit a structured per-mission normalization report  │
+│ --dry-run                Preview lifecycle normalization without modifying   │
+│                          the filesystem                                      │
+│ --mission          SLUG  Scope to a single mission slug (e.g. 083-foo-bar).  │
+│                          Omit to process all.                                │
+│ --help     -h            Show this message and exit.                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
 ## spec-kitty migrate rebaseline-dossier-hashes
 
 ```
+ Usage: spec-kitty migrate rebaseline-dossier-hashes [OPTIONS]
+
+ One-time re-baseline of recorded dossier snapshot hashes (FR-009, WP05).
+
+ Recomputes every recorded ``.kittify/dossiers/<slug>/snapshot-latest.json``
+ hash under the canonical definition (WP01/WP02) so content that did not
+ change is not flagged divergent after the cutover. Idempotent (snapshots
+ already in canonical ``sha256:`` form are skipped) and read-only over source
+ artifacts — only the recorded snapshot cache files are written (#2263).
+
+ ``--mission`` (#6347) narrows the sweep to that one Mission's recorded
+ snapshot(s); omitting it keeps the whole-backlog sweep exactly as before.
+
+ Exit codes:
+
+ - ``0`` — completed (some snapshots may be reported as errors and skipped)
+ - ``1`` — project root could not be located
+ - ``2`` — the ``--mission`` handle does not resolve (human mode)
+ - ``1`` — the ``--mission`` handle does not resolve (``--json`` mode)
+
+ Examples:
+
+     spec-kitty migrate rebaseline-dossier-hashes --dry-run
+
+     spec-kitty migrate rebaseline-dossier-hashes --mission 042-my-mission
+
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json                     Emit a structured per-mission re-baseline report  │
+│ --dry-run                  Preview which recorded snapshot hashes would be   │
+│                            re-baselined, without writing                     │
+│ --mission          HANDLE  Scope to a single mission (mission_id / mid8 /    │
+│                            slug). Omit to process the whole corpus.          │
+│ --help     -h              Show this message and exit.                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
  Usage: spec-kitty migrate rebaseline-dossier-hashes [OPTIONS]
 
  One-time re-baseline of recorded dossier snapshot hashes (FR-009, WP05).
@@ -4377,54 +3505,38 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
 │ --json            Emit a JSON-stable summary report on stdout.               │
 │ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-```
 
-## spec-kitty migrate rewrite-opposed-by
+ Usage: spec-kitty migrate repin-hooks [OPTIONS]
 
-```
- Usage: spec-kitty migrate rewrite-opposed-by [OPTIONS]
+ Re-pin this repository's pre-commit hook to the current interpreter (#254).
 
- Rewrite a pack's legacy ``opposed_by`` entries into DRG edges.
+ ``policy/hook_installer.py`` pins the absolute Python interpreter path
+ into the pre-commit hook at install time. An install-method migration
+ (e.g. pipx -> uv) moves that interpreter, and the OLD hook keeps pointing
+ at a path that no longer exists. This command re-runs the same install
+ the ``implement`` lane calls internally, but without requiring a mission
+ or workspace — the repair does not depend on the very thing it is
+ repairing (the ability to commit).
 
- Scans every ``*.directive.yaml``/``*.tactic.yaml``/``*.paradigm.yaml``
- file under ``--pack`` for ``opposed_by`` entries, classifies each as
- tension-style (rewritten to an ``in_tension_with`` edge) or
- anti-pattern-rejection-style (rewritten to a ``rejects`` edge, creating
- the target ``anti_pattern`` node if absent), writes the new edges into
- the pack's ``<kind>.graph.yaml`` fragments, and removes the migrated
- ``opposed_by`` key from the source YAML.
-
- This command is **idempotent** — once a pack has no remaining
- ``opposed_by`` entries, running it again is a no-op.
-
- **When to run:**
-
- - Before upgrading to a spec-kitty release that drops ``opposed_by``
-   from the ``directive``/``tactic``/``paradigm`` schemas
- - As part of CI checks on an org pack that still authors ``opposed_by``
+ Idempotent: safe to re-run; a hook already pinned to the current
+ interpreter is re-written to the same effective hook (only the
+ ``# Installed:`` timestamp comment differs).
 
  Exit codes:
 
- - ``0`` — every entry was rewritten (or, in ``--dry-run``, would be)
- - ``1`` — one or more entries could not be unambiguously classified
+ - ``0`` — the hook was (re-)installed
+ - ``1`` — project root could not be located, or the current
+   ``sys.executable`` does not refer to an existing file
 
  Examples:
 
-     spec-kitty migrate rewrite-opposed-by --pack ./org-packs/acme --dry-run
+     spec-kitty migrate repin-hooks
 
-     spec-kitty migrate rewrite-opposed-by --pack ./org-packs/acme --json
-
-     spec-kitty migrate rewrite-opposed-by --pack ./org-packs/acme
+     spec-kitty migrate repin-hooks --json
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --pack             PATH  Root directory of the target pack to migrate (org   │
-│                          pack or any directory shaped like the built-in      │
-│                          charter pack tree).                                 │
-│                          [default: .]                                        │
-│ --dry-run                Report planned rewrites without writing any files.  │
-│                          The JSON shape is identical to a live run.          │
-│ --json                   Emit a structured JSON report on stdout.            │
-│ --help     -h            Show this message and exit.                         │
+│ --json            Emit a JSON-stable summary report on stdout.               │
+│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4450,8 +3562,8 @@ _Inspect mission types for this project._
 │            (auto-detects mission from cwd).                                  │
 │ info       Show details for a specific mission without                       │
 │            switching.                                                        │
-│ run        Start (or attach to) a runtime for a                              │
-│            project-authored custom mission definition.                       │
+│ run        Start (or attach to) a Mission's run from the                     │
+│            definition recorded in it at create.                              │
 │ close      Close a mission. Wraps FR-016 lifecycle teardown.                 │
 │ reopen     Re-open a merged/closed mission, returning it to                  │
 │            an actionable state (FR-002).                                     │
@@ -4459,10 +3571,10 @@ _Inspect mission types for this project._
 │            (FR-001).                                                         │
 │ switch     [REMOVED] Switch active mission - this command was  (deprecated)  │
 │            removed in v0.8.0.                                                │
-│ list       List activated mission types for the current                      │
-│            project (FR-016).                                                 │
-│ show       Show the fully resolved MissionType definition for                │
-│            this project (FR-017).                                            │
+│ list       List the Mission Types this project supplies                      │
+│            (``.kittify/mission-types/<id>/``).                               │
+│ show       Show a Mission Type this project supplies: its                    │
+│            steps, expected artifacts and path conventions.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4593,14 +3705,11 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission list [OPTIONS]
 
- List activated mission types for the current project (FR-016).
+ List the Mission Types this project supplies
+ (``.kittify/mission-types/<id>/``).
 
- Alias for ``spec-kitty charter mission-type list``.
-
- Returns only mission types that are explicitly activated in this
- project's charter (activation-filtered).  For all doctrine-layer
- types regardless of activation, use ``spec-kitty charter mission-type list
- --include-inactive``.
+ A Mission can be created only from a supplied definition (FR-003); this
+ lists every one that reads cleanly and names any that does not.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --json            Output as JSON.                                            │
@@ -4644,8 +3753,8 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission run [OPTIONS] {mission_key}
 
- Start (or attach to) a runtime for a project-authored custom mission
- definition.
+ Start (or attach to) a Mission's run from the definition recorded in it at
+ create.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    mission_key      <str>  The reusable custom mission key. [required]     │
@@ -4664,14 +3773,11 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission show [OPTIONS] {mission_type_id}
 
- Show the fully resolved MissionType definition for this project (FR-017).
+ Show a Mission Type this project supplies: its steps, expected artifacts and
+ path conventions.
 
- Displays all fields of the activated mission type:
- id, display_name, action_sequence, template_set,
- source_layer, extends.
-
- Exits with code 1 and lists registered IDs when ``mission_type_id``
- is not an activated type.
+ Exits with code 1 when ``mission_type_id`` is not supplied in
+ ``.kittify/mission-types/`` or its definition cannot be read.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    mission_type_id      <str>  Mission type ID (e.g. software-dev).        │
@@ -4724,8 +3830,8 @@ _Inspect mission types for this project._
 │            (auto-detects mission from cwd).                                  │
 │ info       Show details for a specific mission without                       │
 │            switching.                                                        │
-│ run        Start (or attach to) a runtime for a                              │
-│            project-authored custom mission definition.                       │
+│ run        Start (or attach to) a Mission's run from the                     │
+│            definition recorded in it at create.                              │
 │ close      Close a mission. Wraps FR-016 lifecycle teardown.                 │
 │ reopen     Re-open a merged/closed mission, returning it to                  │
 │            an actionable state (FR-002).                                     │
@@ -4733,10 +3839,10 @@ _Inspect mission types for this project._
 │            (FR-001).                                                         │
 │ switch     [REMOVED] Switch active mission - this command was  (deprecated)  │
 │            removed in v0.8.0.                                                │
-│ list       List activated mission types for the current                      │
-│            project (FR-016).                                                 │
-│ show       Show the fully resolved MissionType definition for                │
-│            this project (FR-017).                                            │
+│ list       List the Mission Types this project supplies                      │
+│            (``.kittify/mission-types/<id>/``).                               │
+│ show       Show a Mission Type this project supplies: its                    │
+│            steps, expected artifacts and path conventions.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4867,14 +3973,11 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission-type list [OPTIONS]
 
- List activated mission types for the current project (FR-016).
+ List the Mission Types this project supplies
+ (``.kittify/mission-types/<id>/``).
 
- Alias for ``spec-kitty charter mission-type list``.
-
- Returns only mission types that are explicitly activated in this
- project's charter (activation-filtered).  For all doctrine-layer
- types regardless of activation, use ``spec-kitty charter mission-type list
- --include-inactive``.
+ A Mission can be created only from a supplied definition (FR-003); this
+ lists every one that reads cleanly and names any that does not.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --json            Output as JSON.                                            │
@@ -4918,8 +4021,8 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission-type run [OPTIONS] {mission_key}
 
- Start (or attach to) a runtime for a project-authored custom mission
- definition.
+ Start (or attach to) a Mission's run from the definition recorded in it at
+ create.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    mission_key      <str>  The reusable custom mission key. [required]     │
@@ -4938,14 +4041,11 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission-type show [OPTIONS] {mission_type_id}
 
- Show the fully resolved MissionType definition for this project (FR-017).
+ Show a Mission Type this project supplies: its steps, expected artifacts and
+ path conventions.
 
- Displays all fields of the activated mission type:
- id, display_name, action_sequence, template_set,
- source_layer, extends.
-
- Exits with code 1 and lists registered IDs when ``mission_type_id``
- is not an activated type.
+ Exits with code 1 when ``mission_type_id`` is not supplied in
+ ``.kittify/mission-types/`` or its definition cannot be read.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    mission_type_id      <str>  Mission type ID (e.g. software-dev).        │
@@ -5457,11 +4557,11 @@ _Machine-contract API for external orchestrators (JSON-first)_
  Query or advance exactly the same authority and lifecycle as native next.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ *  --mission              <str>  Mission handle [required]                   │
-│    --agent                <str>  Agent required for advancement              │
-│    --result               <str>  Prior result; omit for read-only query      │
-│    --policy               <str>  Policy JSON required for advancement        │
-│    --help         -h             Show this message and exit.                 │
+│ *  --mission          <str>  Mission handle [required]                       │
+│    --agent            <str>  Agent required for advancement                  │
+│    --result           <str>  Prior result; omit for read-only query          │
+│    --policy           <str>  Policy JSON required for advancement            │
+│    --help     -h             Show this message and exit.                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -5882,63 +4982,6 @@ _Manage invocation records._
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
-## spec-kitty profiles
-
-_Manage and list agent profiles._
-
-```
- Usage: spec-kitty profiles [OPTIONS] COMMAND [ARGS]...
-
- Manage and list agent profiles.
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ list  List agent profiles (activated-only by default; --all for the full     │
-│       catalog).                                                              │
-│ show  Show the full resolved definition of an agent profile                  │
-│       (FR-013/014/015).                                                      │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty profiles list
-
-```
- Usage: spec-kitty profiles list [OPTIONS]
-
- List agent profiles (activated-only by default; --all for the full catalog).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                      Output JSON array.                               │
-│ --all                       Show every profile across all source layers      │
-│                             (annotated by source layer and                   │
-│                             activated|available state). Supersedes the       │
-│                             activated-only default and --show-available.     │
-│ --show-available            Also show available-but-not-activated profiles   │
-│                             (annotated by state).                            │
-│ --help            -h        Show this message and exit.                      │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty profiles show
-
-```
- Usage: spec-kitty profiles show [OPTIONS] {profile_id}
-
- Show the full resolved definition of an agent profile (FR-013/014/015).
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    profile_id      <str>  Profile ID to show. [required]                   │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Output JSON object.                                        │
-│ --all             Bypass the activation gate for inspection (show            │
-│                   non-activated profiles).                                   │
-│ --help  -h        Show this message and exit.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
 ## spec-kitty reconcile
 
 _Reconcile a mission dossier against its recorded snapshot (exit 0=parity, non-zero=divergence)._
@@ -5955,28 +4998,6 @@ _Reconcile a mission dossier against its recorded snapshot (exit 0=parity, non-z
 │                              [required]                                      │
 │    --json                    Emit a machine-readable JSON result             │
 │    --help     -h             Show this message and exit.                     │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty regen
-
-_Regenerate the committed generated agent-command + skill fixtures from source (#3447)._
-
-```
- Usage: spec-kitty regen [OPTIONS]
-
- Regenerate the committed generated agent-command + skill fixtures from source
- (#3447).
-
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --check            Do not write; render into memory and byte-compare against │
-│                    the committed fixtures. Exit 1 when stale (prints the     │
-│                    diff + the exact regen command), 0 when fresh. This is    │
-│                    the fork-PR-safe freshness gate — a read-only token       │
-│                    cannot commit back, so contributors run `spec-kitty       │
-│                    regen` locally and push the result.                       │
-│ --json             Emit a machine-readable JSON result instead of text.      │
-│ --help   -h        Show this message and exit.                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -6576,11 +5597,11 @@ _Tracker synchronization commands_
 │ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
-│ pull     Pull tracker updates into the local cache via the direct connector. │
-│ push     Push local mutations to the upstream provider via the direct        │
-│          connector.                                                          │
-│ run      Run pull+push synchronization in one operation via the direct       │
-│          connector.                                                          │
+│ pull  Pull tracker updates into the local cache via the direct connector.    │
+│ push  Push local mutations to the upstream provider via the direct           │
+│       connector.                                                             │
+│ run   Run pull+push synchronization in one operation via the direct          │
+│       connector.                                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -6669,10 +5690,13 @@ _Tracker synchronization commands_
    4  Project migration required (BLOCK_PROJECT_MIGRATION)
    5  Project is too new for this CLI (BLOCK_CLI_UPGRADE) — not bypassable
    6  Project metadata corrupt (BLOCK_PROJECT_CORRUPT)
-   1  General error; a run in a worktree under ``.worktrees/``, on a Mission
+   1  General error; a project below the upgrade floor (UPGRADE_FLOOR_REFUSED),
+      previews included; a run in a worktree under ``.worktrees/``, on a
+ Mission
       branch where the upgrade commit would escape review, or a writing run on
       a detached HEAD (UPGRADE_IN_WORKTREE / UPGRADE_ON_MISSION_BRANCH /
-      UPGRADE_ON_DETACHED_HEAD); a managed file left for your review, or a ``--dry-run``
+      UPGRADE_ON_DETACHED_HEAD); a managed file left for your review, or a
+ ``--dry-run``
       preview that could not be completed
 
  See also: ``docs/guides/how-to/installation/install-and-upgrade.md``
