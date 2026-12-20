@@ -32,13 +32,15 @@ from typing import NoReturn
 
 import pytest
 import typer
-import yaml
 
 from runtime.next.mission_definition import MissionDefinitionNotFoundError
+from specify_cli.agent_tasks_ports import TasksPorts
+from specify_cli.cli.commands.agent.tasks_move_task import _do_move_task, _MoveTaskArgs
 from specify_cli.review import gate_registry
 from specify_cli.review.gate_bindings import GateCoverage, resolve_gate_bindings_for_transition
-from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+from tests._support.mission_definition import PINNED_DEFINITIONS, pinned_as, record_mission_type
 from tests.lane_test_utils import write_mission_meta
+from tests.mocked_env import setup_mocked_env
 from tests.review.test_pre_review_gate_integration import (
     _CONSUMER_TEST_BODY,
     _MISSION,
@@ -62,25 +64,12 @@ _WP_STEPS = {"implement", "review"}
 Definition = Callable[[Path], Path | None]
 
 
-def _pinned_as(tmp_path: Path, mission_type: str, *, as_id: str, drop: set[str] | None = None) -> Path:
-    """The pinned ``mission_type`` written as ``as_id``, without the steps in ``drop``."""
-    directory = tmp_path / "definitions" / as_id
-    shutil.copytree(PINNED_DEFINITIONS / mission_type, directory)
-    source = directory / f"{mission_type}.mission-type.yaml"
-    data = yaml.safe_load(source.read_text(encoding="utf-8"))
-    data["id"] = as_id
-    data["steps"] = [step for step in data["steps"] if step["id"] not in (drop or set())]
-    source.unlink()
-    (directory / f"{as_id}.mission-type.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
-    return directory
-
-
 def _new_id_with_wp_steps(tmp_path: Path) -> Path | None:
-    return _pinned_as(tmp_path, "software-dev", as_id="my-dev")
+    return pinned_as(tmp_path / "definitions" / "my-dev", "software-dev", as_id="my-dev")
 
 
 def _software_dev_without_wp_steps(tmp_path: Path) -> Path | None:
-    return _pinned_as(tmp_path, "software-dev", as_id="software-dev", drop=_WP_STEPS)
+    return pinned_as(tmp_path / "definitions" / "software-dev", "software-dev", as_id="software-dev", drop=_WP_STEPS)
 
 
 def _software_dev(tmp_path: Path) -> Path | None:
@@ -201,3 +190,65 @@ def test_a_mission_with_no_recorded_definition_is_refused_not_ungated(tmp_path: 
     assert router.status_calls == []
     captured = capsys.readouterr()
     assert "MISSION_DEFINITION_NOT_FOUND" in captured.out + captured.err
+
+
+def _move_with_readiness(repo: Path, ports: TasksPorts) -> None:
+    """``move-task WP01 --to for_review`` with review readiness running for real (only the subtask roster is stubbed)."""
+    with setup_mocked_env(
+        repo,
+        mission_slug=_MISSION,
+        target_branch="main",
+        workspace_resolution=_fixture_workspace(repo),
+        extra_patches={"_check_unchecked_subtasks": []},
+    ):
+        _do_move_task(
+            _MoveTaskArgs(
+                task_id="WP01",
+                to="for_review",
+                mission=_MISSION,
+                agent=None,
+                assignee=None,
+                shell_pid=None,
+                note=None,
+                review_feedback_file=None,
+                approval_ref=None,
+                reviewer=None,
+                self_review_fallback=False,
+                intended_reviewer=None,
+                reviewer_failure_reason=None,
+                done_override_reason=None,
+                force=False,
+                tracker_ref=None,
+                skip_review_artifact_check=False,
+                auto_commit=False,
+                json_output=True,
+            ),
+            ports=ports,
+        )
+
+
+def test_a_malformed_recorded_definition_is_refused_by_review_readiness(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The gate stays fail-open for a definition it cannot read (WP03), because review
+    readiness, on the same ``in_progress -> for_review`` move, refuses that Mission:
+    the move is refused naming the unreadable definition and nothing is recorded.
+
+    Control: with readiness stubbed to pass, the same move IS recorded (the gate alone
+    degrades to an unverified warning), so readiness is the protection that refuses it.
+    """
+    repo, feature_dir, _failing = _mission_with_failing_work(tmp_path, _software_dev)
+    definition = feature_dir / "mission-type" / "software-dev.mission-type.yaml"
+    definition.write_text("{broken", encoding="utf-8")
+
+    ports, router = _fake_ports(feature_dir)
+    with pytest.raises(typer.Exit) as exited:
+        _move_with_readiness(repo, ports)
+
+    assert exited.value.exit_code == 1
+    assert router.status_calls == []
+    error = json.loads(capsys.readouterr().out)["error"]
+    assert definition.name in error and "{broken" in error
+
+    control_ports, control_router = _fake_ports(feature_dir)
+    _run_move(repo, ports=control_ports, workspace_resolution=_fixture_workspace(repo))
+    assert len(control_router.status_calls) == 1
+    assert _gate_metadata(control_router.status_calls[0])["outcome"] == "no_coverage"

@@ -38,6 +38,7 @@ __all__ = [
     "OPEN_PACKS_SHA",
     "PINNED_DEFINITIONS",
     "PINNED_MISSION_TYPES",
+    "pinned_as",
     "record_mission_type",
     "pinned_with_outputs",
     "supply_mission_types",
@@ -110,4 +111,22 @@ def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[s
         key = pattern.strip("/").replace("/", "-")
         outputs.append({"artifact_key": f"evidence.{key}", "artifact_class": "evidence", "path_pattern": pattern, "blocking": False})
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return directory
+
+
+def pinned_as(directory: Path, mission_type: str, *, as_id: str, drop: Iterable[str] = ()) -> Path:
+    """Copy the pinned ``mission_type`` into ``directory`` as the type ``as_id``, without the steps in ``drop``.
+
+    For FR-014 tests: a capability follows the steps a definition declares, so a new
+    id declaring the same steps must behave the same, and the same id without them
+    must not. Returns ``directory``.
+    """
+    dropped = set(drop)
+    shutil.copytree(PINNED_DEFINITIONS / mission_type, directory)
+    source = directory / f"{mission_type}.mission-type.yaml"
+    data = yaml.safe_load(source.read_text(encoding="utf-8"))
+    data["id"] = as_id
+    data["steps"] = [step for step in data["steps"] if step["id"] not in dropped]
+    source.unlink()
+    (directory / f"{as_id}.mission-type.yaml").write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return directory
