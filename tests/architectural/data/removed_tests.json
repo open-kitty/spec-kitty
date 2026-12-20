@@ -10963,6 +10963,14 @@
       "subject": "built-in pack step prompt recommends spk-practice-show-me",
       "test": "test_primary_surfaces_recommend_the_skill[packs/built-in/missions/mission-steps/plan/plan/prompt.md]",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/cli/test_mission_agnostic_flag.py",
+      "kind": "retired",
+      "reason": "Its real-tree case, 'charter list' (a callback-only sub-app), was deleted with the governance package (FR-001), and no callback-only sub-app remains in the CLI. MissionAgnosticGroup itself survives and stays covered by test_walker_targets_sub_app_leaf_commands_as_groups on a synthetic sub-app; the tree-wide invariant stays in test_every_leaf_command_accepts_mission.",
+      "subject": "charter list accepts --mission as a MissionAgnosticGroup",
+      "test": "test_sub_app_used_as_leaf_command_accepts_mission",
+      "work_package": "WP05"
     }
   ]
 }

@@ -31,7 +31,6 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.migrate_cmd import CorpusWideCommand
 from specify_cli.cli.helpers import (
     MissionAgnosticCommand,
-    MissionAgnosticGroup,
     _ignored_mission_option,
     make_leaf_commands_mission_agnostic,
 )
@@ -57,30 +56,20 @@ def _resolve(argv: list[str]) -> typer_click.Command:
     return node
 
 
+# ``agent profile list`` (the observed case of #3953) left with the governance
+# package (FR-001); ``agent config list`` is a surviving mission-agnostic leaf.
 def test_observed_command_accepts_and_ignores_mission() -> None:
-    """``agent profile list --mission <handle>`` parses instead of exiting 2 (#3953)."""
-    leaf = _resolve(["agent", "profile", "list"])
+    """A mission-agnostic leaf (``agent config list --mission <handle>``) parses instead of exiting 2 (#3953)."""
+    leaf = _resolve(["agent", "config", "list"])
     ctx = leaf.make_context(leaf.name, ["--mission", "057-some-mission"])
     ctx.close()
 
 
 def test_observed_command_accepts_equals_form() -> None:
     """``--mission=<handle>`` parses identically on a mission-agnostic command."""
-    leaf = _resolve(["agent", "profile", "list"])
+    leaf = _resolve(["agent", "config", "list"])
+    assert isinstance(leaf, MissionAgnosticCommand)
     ctx = leaf.make_context(leaf.name, ["--mission=057-some-mission"])
-    ctx.close()
-
-
-def test_sub_app_used_as_leaf_command_accepts_mission() -> None:
-    """A sub-app whose callback owns the options (``charter list``) accepts ``--mission``.
-
-    That shape is a leaf *group* at click level — found by the tree-wide guard
-    below on the first run of this suite — so it is covered by
-    ``MissionAgnosticGroup``, not ``MissionAgnosticCommand``.
-    """
-    leaf = _resolve(["charter", "list"])
-    assert isinstance(leaf, MissionAgnosticGroup)
-    ctx = leaf.make_context(leaf.name, ["--mission", "057-some-mission"])
     ctx.close()
 
 
