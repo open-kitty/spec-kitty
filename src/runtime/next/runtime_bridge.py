@@ -74,6 +74,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import re
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -1525,31 +1526,32 @@ def _dn_preresolve_wp_workspace(ctx: DecideNextContext) -> tuple[Any, _mapping._
 def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
     """Ask an established governance provider about the step ``plan`` will issue, before it is persisted.
 
-    The one step-scoped consultation of this ``next`` (NFR-002): the question
-    carries the Mission's type and the step's action, and its answer is the one
-    the step's prompt later renders (``one_consultation_per_operation``). A
-    refusal, or unavailability the project does not state ``report`` for (an
-    absent statement is ``refuse``), becomes a ``blocked`` Decision carrying the
-    provider's code, and the run is not advanced. A project with no provider
-    established is asked nothing. With no plan (the engine could not preview the
-    advance) there is no step to ask about here; the prompt's own consultation
-    then refuses the step it would issue.
+    The question carries the Mission's type and the step's action, so the consequence
+    of the answer is decided for the work actually handed on: a refusal, or an
+    unavailability the project's ``on_unavailable: refuse`` covers, becomes a
+    ``blocked`` Decision with nothing written; under ``report`` the step is issued
+    and the operator is told on stderr (the prompt states the gap). A project with
+    no provider established is asked nothing. With no plan (the engine could not
+    preview the advance) there is no step to ask about here; the prompt's own
+    consultation then refuses the step it would issue. Within the operation
+    (``one_consultation_per_operation``) the prompt renders this same answer.
     """
     step_id = getattr(getattr(plan, "decision", None), "step_id", None)
     if not step_id:
         return None
-    from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, preflight, provider_state  # noqa: PLC0415
+    from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, gap_notice, preflight, provider_state  # noqa: PLC0415
 
     governance_root = ctx.owned.owned_root if ctx.owned is not None else ctx.repo_root
     if isinstance(provider_state(governance_root), NotEstablished):
         return None
     action, _wp_id, _workspace = _state_to_action(step_id, ctx.mission_slug, ctx.feature_dir, ctx.repo_root, owned=ctx.owned)
+    operation = f"spec-kitty next for {ctx.mission_slug} (step {step_id})"
     try:
-        preflight(
+        guidance = preflight(
             governance_root,
             mission_type=ctx.mission_type,
             action=action or step_id,
-            operation=f"spec-kitty next for {ctx.mission_slug} (step {step_id})",
+            operation=operation,
             outcome="The run was not advanced; this invocation of next is recorded, as every one is.",
         )
     except GovernanceRefusal as exc:
@@ -1569,6 +1571,9 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
                 error_code=exc.error_code,
             )
         )
+    notice = gap_notice(guidance, operation)
+    if notice:
+        print(notice, file=sys.stderr)
     return None
 
 

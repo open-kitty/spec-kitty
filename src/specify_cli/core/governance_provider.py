@@ -319,10 +319,10 @@ def preflight(project_root: Path, *, mission_type: str | None, action: str | Non
     """Consult before an operation hands work to a performer; refuse before its work moves.
 
     Refuses when the provider explicitly refuses, and when it is unavailable and the
-    project's statement is ``refuse`` (an absent statement is ``refuse``). Otherwise
-    returns the guidance for the caller to deliver. ``outcome`` is what the refusal
-    tells the operator was left as it was; the caller states it, because only the
-    caller knows what it records about a refused invocation.
+    project's statement is ``refuse``. Otherwise returns the guidance for the caller
+    to deliver, including a stated gap under ``report``. ``outcome`` is what the
+    refusal tells the operator was left as it was; the caller states it, because
+    only the caller knows what it records about a refused invocation.
     """
     guidance = consult(project_root, mission_type=mission_type, action=action)
     if isinstance(guidance, ProviderRefused):

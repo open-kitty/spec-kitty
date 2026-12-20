@@ -134,12 +134,54 @@ def test_an_unavailable_provider_under_refuse_stops_hand_offs_before_any_change(
     assert implement.returncode == 1
     assert any(code in implement.stdout for code in _UNAVAILABLE)
     assert advance.returncode == 1
-    assert _json(advance)["reason"] in _UNAVAILABLE
-    # Nothing moved: no claim, no commit.
-    assert _git(project.repo, "rev-parse", "HEAD") == head
+    assert _json(advance)["error_code"] in _UNAVAILABLE
+    # Nothing moved: no claim, and the only commit is next's record of its own invocation.
+    assert _git(project.repo, "diff", "--name-only", head, "HEAD").splitlines() == [f"kitty-specs/{slug}/mission-events.jsonl"]
     assert '"planned"' in project.wp01_lane(slug)
     # Operations that hand nothing to a performer never ask.
     assert project.sk("next", "--agent", "claude", "--mission", slug, "--json").returncode == 0
+
+
+def _query_state(project: _Project, slug: str) -> str:
+    return str(_json(project.sk("next", "--agent", "claude", "--mission", slug, "--json", check=True))["mission_state"])
+
+
+def _created(project: _Project) -> str:
+    created = project.create("steps")
+    assert created.returncode == 0, created.stdout + created.stderr
+    _commit_all(project.repo, "create")
+    return str(_json(created)["mission_slug"])
+
+
+def test_next_asks_about_the_step_it_would_issue_before_advancing_to_it(tmp_path: Path) -> None:
+    project = _Project(tmp_path)
+    slug = _created(project)
+    before = _query_state(project, slug)
+    project.govern()
+
+    advance = project.sk("next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
+
+    assert advance.returncode == 1
+    assert _query_state(project, slug) == before
+    refusal = _json(advance)
+    assert refusal["kind"] == "blocked"
+    assert refusal["error_code"] in _UNAVAILABLE
+    assert "The run was not advanced" in refusal["reason"]
+
+
+def test_next_under_report_advances_and_says_the_governance_is_missing(tmp_path: Path) -> None:
+    project = _Project(tmp_path)
+    slug = _created(project)
+    before = _query_state(project, slug)
+    project.govern(on_unavailable="report")
+
+    advance = project.sk("next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
+
+    assert advance.returncode == 0, advance.stdout + advance.stderr
+    assert _json(advance)["kind"] == "step"
+    assert _query_state(project, slug) != before
+    assert "continues WITHOUT the governance of Charter activation proj" in advance.stderr
+    assert "Governance: UNAVAILABLE" in Path(_json(advance)["prompt_file"]).read_text(encoding="utf-8")
 
 
 def test_an_unavailable_provider_under_report_proceeds_with_the_gap_stated(tmp_path: Path) -> None:
