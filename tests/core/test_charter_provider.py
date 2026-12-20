@@ -221,6 +221,21 @@ def test_guidance_is_delivered_complete_with_its_provenance(established: gp.Esta
     ]
 
 
+def test_an_item_marked_inapplicable_stays_listed_and_is_marked(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Charter's index of inapplicable items points into artifacts: they stay in force and in the list (D4).
+    context = _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)], inapplicable=[_Ref("tactic", "tdd")])
+    _install(monkeypatch, _Service(context=context))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Answered)
+    assert guidance.text.splitlines() == [
+        "2 item(s) in force for software-dev/implement, 1 of them marked inapplicable in this environment:",
+        "- directive DIRECTIVE_010 [required] (foundation, through action)",
+        "- tactic tdd (foundation, through action) - inapplicable in this environment",
+    ]
+
+
 def test_nothing_in_force_is_an_authoritative_nothing_applies(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, _Service(context=_Context([_Item("x", state=_State.INACTIVE)])))
 

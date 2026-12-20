@@ -245,22 +245,36 @@ def _guidance(context: Any, *, heading: str) -> Guidance:
     if not in_force:
         return NothingApplies(context.activation_id, context.revision, context.governance_fingerprint)
     return Answered(
-        context.activation_id, context.revision, context.governance_fingerprint, render_complete(in_force, heading=heading, inapplicable=len(context.inapplicable))
+        context.activation_id, context.revision, context.governance_fingerprint, render_complete(in_force, heading=heading, inapplicable=context.inapplicable)
     )
 
 
-def render_complete(items: Iterable[Any], *, heading: str, inapplicable: int = 0) -> str:
-    """Every item in force, one line each, and how many there are: nothing is cut silently."""
+def render_complete(items: Iterable[Any], *, heading: str, inapplicable: Iterable[Any] = ()) -> str:
+    """Every item in force, one line each, and how many there are: nothing is cut silently.
+
+    ``inapplicable`` is Charter's index of the items it marks inapplicable in the
+    stated environment. Such an item is still in force (Charter's D4), so it stays in
+    the list, marked.
+    """
     listed = list(items)
-    lines = [f"{len(listed)} item(s) in force for {heading}:"]
+    marked = {(_value(ref.kind), ref.artifact_id) for ref in inapplicable}
+    lines = []
+    count = 0
     for item in listed:
-        kind = str(getattr(item.kind, "value", item.kind))
+        kind = _value(item.kind)
         force = f" [{item.enforcement}]" if getattr(item, "enforcement", None) else ""
         through = f", through {item.applies_through}" if getattr(item, "applies_through", None) else ""
-        lines.append(f"- {kind} {item.artifact_id}{force} ({item.pack_id}{through})")
-    if inapplicable:
-        lines.append(f"{inapplicable} further item(s) are marked inapplicable in this environment; they are not listed.")
-    return "\n".join(lines)
+        note = ""
+        if (kind, item.artifact_id) in marked:
+            note = " - inapplicable in this environment"
+            count += 1
+        lines.append(f"- {kind} {item.artifact_id}{force} ({item.pack_id}{through}){note}")
+    of_them = f", {count} of them marked inapplicable in this environment" if count else ""
+    return "\n".join([f"{len(listed)} item(s) in force for {heading}{of_them}:", *lines])
+
+
+def _value(kind: Any) -> str:
+    return str(getattr(kind, "value", kind))
 
 
 def _write_definition(session: _Session, activation: str, mission_type: str, destination: Path) -> RecordedDefinition:
