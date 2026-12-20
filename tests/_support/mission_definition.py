@@ -90,6 +90,11 @@ def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[s
     ``contracts/`` resolved on the Mission's surface): the base revision's packaged
     software-dev declared ``contracts/`` optional; the pinned Open Packs revision does
     not, so such a test declares the artifact it is about. Returns ``directory``.
+
+    The gap is filed upstream as open-kitty/open-packs#436 (the pinned ``software-dev``
+    definition declares no ``contracts/`` output). Once Core's pack pin moves past that
+    fix, the tests using this helper switch to the real pinned definition
+    (``supply_mission_types``) and this helper is removed.
     """
     shutil.copytree(PINNED_DEFINITIONS / mission_type, directory)
     path = directory / f"{mission_type}.mission-type.yaml"

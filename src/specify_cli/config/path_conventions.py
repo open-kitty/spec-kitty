@@ -43,7 +43,8 @@ __all__ = ["ProjectPathConventions", "load_project_path_conventions"]
 # ``feature_dir`` rather than the repo root). Overriding one would flip its resolution surface and drop
 # the mission-surface artifact check — ``validators.paths`` decides routing from ``declared[key]`` — so
 # they are excluded from the override vocabulary (C-010). ``deliverables`` (default value ``contracts/``)
-# is the sole such key across the four built-in mission types.
+# is the one such key: Core carries no built-in Mission Types any more (ADR-0007 I-2), so the set names the
+# key a supplied definition's ``paths`` routes to a Mission artifact, not a census of bundled types.
 ARTIFACT_ROUTED_KEYS: frozenset[str] = frozenset({"deliverables"})
 
 # The section key, hoisted so the error/warning f-strings below don't repeat the literal (Sonar S1192).
