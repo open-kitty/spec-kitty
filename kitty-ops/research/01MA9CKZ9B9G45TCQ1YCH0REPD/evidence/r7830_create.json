@@ -1,0 +1,1 @@
+{"error": "meta.json commit failed: safe_commit: git commit failed in <scratch>/r7830/repo for destination_ref='kitty/mission-crash-loop-01MA9CQJ': pre-commit: rejected by test hook", "spec_kitty_version": "4.0.0rc9"}

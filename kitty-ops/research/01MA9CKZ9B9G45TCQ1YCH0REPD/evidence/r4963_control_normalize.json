@@ -1,0 +1,25 @@
+{
+  "dry_run": false,
+  "summary": {
+    "total": 1,
+    "normalized": 1,
+    "skipped": 0,
+    "error": 0,
+    "warnings": 0
+  },
+  "results": [
+    {
+      "slug": "007-legacy-widget",
+      "status": "normalized",
+      "lifecycle_state": "abandoned",
+      "actions": [
+        "Backfilled mission identity metadata",
+        "Backfilled missing WP identity fields",
+        "Rebuilt status.events.jsonl (7 synthetic events, 0 corrected)",
+        "Regenerated canonical status/progress/lifecycle views"
+      ],
+      "warnings": [],
+      "error": null
+    }
+  ]
+}

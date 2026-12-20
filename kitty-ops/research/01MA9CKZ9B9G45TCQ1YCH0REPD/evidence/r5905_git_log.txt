@@ -1,0 +1,20 @@
+65c7296 Finalize acceptance artifacts for hello-01MA9CSV
+
+M	kitty-specs/hello-01MA9CSV/meta.json
+M	kitty-specs/hello-01MA9CSV/status.events.jsonl
+74d6921 Record acceptance commit for hello-01MA9CSV
+
+M	kitty-specs/hello-01MA9CSV/meta.json
+f104e52 Accept hello-01MA9CSV
+
+M	kitty-specs/hello-01MA9CSV/meta.json
+61082fa chore(acceptance): record FR-001=pass for hello-01MA9CSV
+
+M	kitty-specs/hello-01MA9CSV/acceptance-matrix.json
+b579479 chore(spec-kitty): inner-state annotation WP01 (kitty-specs/hello-01MA9CSV)
+
+M	kitty-specs/hello-01MA9CSV/status.events.jsonl
+e4de9ef chore(spec-kitty): status transition WP01 (kitty-specs/hello-01MA9CSV)
+
+M	kitty-specs/hello-01MA9CSV/status.events.jsonl
+M	kitty-specs/hello-01MA9CSV/status.json

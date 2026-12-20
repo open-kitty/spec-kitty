@@ -1,0 +1,27 @@
+{
+  "dry_run": false,
+  "summary": {
+    "total": 1,
+    "flipped": 1,
+    "already_migrated": 0,
+    "would_seed": 1,
+    "would_flip": 0,
+    "seeded": 6,
+    "failed": 0
+  },
+  "results": [
+    {
+      "slug": "007-legacy-widget",
+      "flipped": true,
+      "already_migrated": false,
+      "would_flip": false,
+      "would_seed": true,
+      "seeded_count": 6,
+      "verify_ok": true,
+      "failed": false,
+      "residue": false,
+      "mismatches": [],
+      "error": null
+    }
+  ]
+}

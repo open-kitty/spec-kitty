@@ -1,0 +1,14 @@
+│ ❱ 1948 │   outcome = _perform_and_finalize(run, summary, actor=actor,        │
+│ ❱ 1577 │   │   _perform_acceptance_step(run, summary, actor_name,            │
+│ ❱ 1595 │   │   result = perform_acceptance(                                  │
+│ ❱ 2391 │   │   record_commit = _record_and_commit_acceptance(summary,        │
+│ ❱ 1982 │   _stamp_acceptance_record(summary, actor_name, mode,               │
+│ ❱ 1838 │   │   │   record_acceptance(                                        │
+│ ❱ 1154 │   return locked_update_meta(feature_dir, mutate)                    │
+│ ❱ 1099 │   │   │   write_meta(feature_dir, meta, validate=validate)          │
+│ ❱  955 │   │   │   raise ValueError(f"Invalid meta.json for                  │
+ValueError: Invalid meta.json for hello-01MA9CSV: Missing or empty required 
+be630b9 Finalize acceptance artifacts for hello-01MA9CSV
+67145c6 chore(acceptance): record FR-001=pass for hello-01MA9CSV
+97ab818 hand edit: drop target_branch (8238 repro)
+b579479 chore(spec-kitty): inner-state annotation WP01 (kitty-specs/hello-01MA9CSV)
