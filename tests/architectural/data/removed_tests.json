@@ -12753,6 +12753,14 @@
       "subject": "guard of the charter-activation promise proposal (BINDINGS.md / PROMISES.md completeness)",
       "reason": "FR-001 (retired functionality): the suite and proposal it guards are retired with charter activation (records above); with no suite there is nothing to keep complete.",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_init_hybrid.py",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.bootstrap.populate_from_package (user-global runtime deploy of command templates)",
+      "reason": "Retired functionality (ADR-0007 I-2, FR-003): the user-global runtime bootstrap that copied the package's missions, command templates included, into ~/.kittify was deleted (WP02 T007). Operator round 12, 2026-12-19: Core keeps no user-global mission assets, so there is no deploy to check.",
+      "test": "TestEnsureRuntimeDeploysCommandTemplates::test_populate_from_package_copies_command_templates",
+      "work_package": "WP06"
     }
   ]
 }
