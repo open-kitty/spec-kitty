@@ -278,7 +278,7 @@ def test_a_recorded_provenance_file_is_accepted(tmp_path: Path) -> None:
     """A provenance record beside a recorded definition (#8334, C-002) is not a definition field."""
     definition = load_mission_definition(PINNED_DEFINITIONS / "software-dev")
     feature_dir = tmp_path / "kitty-specs" / "demo"
-    freeze_definition(definition, feature_dir)
+    freeze_definition(definition, feature_dir, {"source": "provider"})
     (feature_dir / FROZEN_DEFINITION_DIRNAME / "provenance.yaml").write_text(
         f"id: software-dev\nsha256: {definition.digest}\nsource: provider\nrecorded_after_creation: false\n", encoding="utf-8"
     )

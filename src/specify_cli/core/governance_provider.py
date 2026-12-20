@@ -298,17 +298,11 @@ def _ask(state: Established, *, mission_type: str | None, action: str | None) ->
 
 
 def _read_profile(state: Established, profile_id: str) -> ProfileRead:
-    """The profile read itself (Charter ``GET /api/v1/activations/{activation}/artifacts/agent_profile/{id}``).
+    """The profile read itself, through the Charter client."""
+    from specify_cli.core import charter_provider
 
-    Core carries no Charter client yet, so the provider cannot be asked.
-    """
-    del profile_id
-    return Unavailable(
-        state.activation,
-        UnavailableCode.CLIENT_MISSING,
-        "this installation of spec-kitty carries no Charter client, so the provider cannot be asked",
-        state.on_unavailable,
-    )
+    read: ProfileRead = charter_provider.read_profile(state, profile_id)
+    return read
 
 
 #: What a refusal leaves behind, for an operation that refuses before it writes anything.

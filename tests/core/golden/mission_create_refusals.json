@@ -1,5 +1,5 @@
 {
-  "base_commit": "0c7d2366085722abb37bda8a019dd9f566cd4a02",
+  "base_commit": "49c17b42b9673cecbfc07ec92e7eca5c5cfa50ae",
   "cells": {
     "commit_to_target_without_single_branch": {
       "outcome": {
@@ -301,6 +301,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -337,6 +338,7 @@
         "porcelain": {
           "repo": [
             "?? kitty-specs/ref-restore-mint-<MID8#1>/meta.json",
+            "?? kitty-specs/ref-restore-mint-<MID8#1>/mission-type/provenance.yaml",
             "?? kitty-specs/ref-restore-mint-<MID8#1>/mission-type/software-dev.mission-type.yaml",
             "?? kitty-specs/ref-restore-mint-<MID8#1>/mission-type/steps/accept.prompt.md",
             "?? kitty-specs/ref-restore-mint-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -497,6 +499,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -590,6 +593,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1096,6 +1100,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1195,6 +1200,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1387,6 +1393,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1427,6 +1434,7 @@
               ],
               "paths": [
                 "kitty-specs/ref-orphan-retry-<MID8#1>/meta.json",
+                "kitty-specs/ref-orphan-retry-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/ref-orphan-retry-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/ref-orphan-retry-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/ref-orphan-retry-<MID8#1>/mission-type/steps/analyze.prompt.md",

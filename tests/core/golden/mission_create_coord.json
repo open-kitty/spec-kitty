@@ -1,5 +1,5 @@
 {
-  "base_commit": "6cdc119be0c75d42b5d5a1693ed64ccb91b3f037",
+  "base_commit": "49c17b42b9673cecbfc07ec92e7eca5c5cfa50ae",
   "cells": {
     "coord/documentation": {
       "outcome": {
@@ -149,6 +149,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -200,6 +201,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-force-recreate-<MID8#1>/meta.json",
+                "kitty-specs/coord-force-recreate-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-force-recreate-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-force-recreate-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-force-recreate-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -372,6 +374,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -423,6 +426,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-coord-plain-<MID8#1>/meta.json",
+                "kitty-specs/coord-coord-plain-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-coord-plain-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-coord-plain-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-coord-plain-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -598,6 +602,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -649,6 +654,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-coord-pr-bound-<MID8#1>/meta.json",
+                "kitty-specs/coord-coord-pr-bound-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-coord-pr-bound-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-coord-pr-bound-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-coord-pr-bound-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -827,6 +833,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -878,6 +885,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-coord-retention-<MID8#1>/meta.json",
+                "kitty-specs/coord-coord-retention-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-coord-retention-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-coord-retention-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-coord-retention-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1050,6 +1058,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1101,6 +1110,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-coord-summary-<MID8#1>/meta.json",
+                "kitty-specs/coord-coord-summary-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-coord-summary-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-coord-summary-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-coord-summary-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1322,6 +1332,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1373,6 +1384,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-lanes-with-coord-plain-<MID8#1>/meta.json",
+                "kitty-specs/coord-lanes-with-coord-plain-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-lanes-with-coord-plain-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-lanes-with-coord-plain-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-lanes-with-coord-plain-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1548,6 +1560,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1599,6 +1612,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-lanes-with-coord-pr-bound-<MID8#1>/meta.json",
+                "kitty-specs/coord-lanes-with-coord-pr-bound-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-lanes-with-coord-pr-bound-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-lanes-with-coord-pr-bound-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-lanes-with-coord-pr-bound-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1777,6 +1791,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1828,6 +1843,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-lanes-with-coord-retention-<MID8#1>/meta.json",
+                "kitty-specs/coord-lanes-with-coord-retention-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-lanes-with-coord-retention-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-lanes-with-coord-retention-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-lanes-with-coord-retention-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -2000,6 +2016,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -2051,6 +2068,7 @@
               ],
               "paths": [
                 "kitty-specs/coord-lanes-with-coord-summary-<MID8#1>/meta.json",
+                "kitty-specs/coord-lanes-with-coord-summary-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/coord-lanes-with-coord-summary-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/coord-lanes-with-coord-summary-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/coord-lanes-with-coord-summary-<MID8#1>/mission-type/steps/analyze.prompt.md",

@@ -87,7 +87,9 @@ def record_mission_type(feature_dir: Path, mission_type: str = "software-dev", *
     """
     from runtime.next.mission_definition import freeze_definition, load_mission_definition
 
-    freeze_definition(load_mission_definition(source or PINNED_DEFINITIONS / mission_type), feature_dir)
+    # The provenance ``agent mission create`` records for a project-supplied definition (#8334).
+    provenance = {"source": "project", "location": f".kittify/mission-types/{mission_type}"}
+    freeze_definition(load_mission_definition(source or PINNED_DEFINITIONS / mission_type), feature_dir, provenance)
 
 
 def pinned_with_outputs(directory: Path, mission_type: str, optional: Iterable[str]) -> Path:

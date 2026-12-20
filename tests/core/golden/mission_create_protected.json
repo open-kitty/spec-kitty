@@ -1,5 +1,5 @@
 {
-  "base_commit": "0c7d2366085722abb37bda8a019dd9f566cd4a02",
+  "base_commit": "49c17b42b9673cecbfc07ec92e7eca5c5cfa50ae",
   "cells": {
     "configured_non_primary/single_branch": {
       "outcome": {
@@ -94,6 +94,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -134,6 +135,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-configured-non-primary-<MID8#1>/meta.json",
+                "kitty-specs/prot-configured-non-primary-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-configured-non-primary-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-configured-non-primary-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-configured-non-primary-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -300,6 +302,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -341,6 +344,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-owned-coord-<MID8#1>/meta.json",
+                "kitty-specs/prot-owned-coord-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-owned-coord-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-owned-coord-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-owned-coord-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -511,6 +515,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -551,6 +556,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-owned-lanes-<MID8#1>/meta.json",
+                "kitty-specs/prot-owned-lanes-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-owned-lanes-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-owned-lanes-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-owned-lanes-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -728,6 +734,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -769,6 +776,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-owned-lanes-with-coord-<MID8#1>/meta.json",
+                "kitty-specs/prot-owned-lanes-with-coord-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-owned-lanes-with-coord-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-owned-lanes-with-coord-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-owned-lanes-with-coord-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -939,6 +947,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -979,6 +988,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-owned-single-branch-<MID8#1>/meta.json",
+                "kitty-specs/prot-owned-single-branch-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-owned-single-branch-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-owned-single-branch-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-owned-single-branch-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1150,6 +1160,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1190,6 +1201,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-primary-no-origin-head-<MID8#1>/meta.json",
+                "kitty-specs/prot-primary-no-origin-head-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-primary-no-origin-head-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-primary-no-origin-head-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-primary-no-origin-head-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1348,6 +1360,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1388,6 +1401,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-primary-unconfigured-<MID8#1>/meta.json",
+                "kitty-specs/prot-primary-unconfigured-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-primary-unconfigured-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-primary-unconfigured-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-primary-unconfigured-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1557,6 +1571,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1606,6 +1621,7 @@
           "repo": [
             "?? .worktrees/prot-coord-plain-<MID8#1>-coord/",
             "?? kitty-specs/prot-coord-plain-<MID8#1>/meta.json",
+            "?? kitty-specs/prot-coord-plain-<MID8#1>/mission-type/provenance.yaml",
             "?? kitty-specs/prot-coord-plain-<MID8#1>/mission-type/software-dev.mission-type.yaml",
             "?? kitty-specs/prot-coord-plain-<MID8#1>/mission-type/steps/accept.prompt.md",
             "?? kitty-specs/prot-coord-plain-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -1779,6 +1795,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -1828,6 +1845,7 @@
           "repo": [
             "?? .worktrees/prot-coord-retention-<MID8#1>-coord/",
             "?? kitty-specs/prot-coord-retention-<MID8#1>/meta.json",
+            "?? kitty-specs/prot-coord-retention-<MID8#1>/mission-type/provenance.yaml",
             "?? kitty-specs/prot-coord-retention-<MID8#1>/mission-type/software-dev.mission-type.yaml",
             "?? kitty-specs/prot-coord-retention-<MID8#1>/mission-type/steps/accept.prompt.md",
             "?? kitty-specs/prot-coord-retention-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -2042,6 +2060,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -2091,6 +2110,7 @@
           "repo": [
             "?? .worktrees/prot-lanes-with-coord-plain-<MID8#1>-coord/",
             "?? kitty-specs/prot-lanes-with-coord-plain-<MID8#1>/meta.json",
+            "?? kitty-specs/prot-lanes-with-coord-plain-<MID8#1>/mission-type/provenance.yaml",
             "?? kitty-specs/prot-lanes-with-coord-plain-<MID8#1>/mission-type/software-dev.mission-type.yaml",
             "?? kitty-specs/prot-lanes-with-coord-plain-<MID8#1>/mission-type/steps/accept.prompt.md",
             "?? kitty-specs/prot-lanes-with-coord-plain-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -2243,6 +2263,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -2283,6 +2304,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-single-branch-commit-to-target-<MID8#1>/meta.json",
+                "kitty-specs/prot-single-branch-commit-to-target-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-single-branch-commit-to-target-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-single-branch-commit-to-target-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-single-branch-commit-to-target-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -2441,6 +2463,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -2481,6 +2504,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-single-branch-plain-<MID8#1>/meta.json",
+                "kitty-specs/prot-single-branch-plain-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-single-branch-plain-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-single-branch-plain-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-single-branch-plain-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -2642,6 +2666,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -2682,6 +2707,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-single-branch-pr-bound-<MID8#1>/meta.json",
+                "kitty-specs/prot-single-branch-pr-bound-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-single-branch-pr-bound-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-single-branch-pr-bound-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-single-branch-pr-bound-<MID8#1>/mission-type/steps/analyze.prompt.md",
@@ -2846,6 +2872,7 @@
               "checklists/",
               "meta.json",
               "mission-type/",
+              "mission-type/provenance.yaml",
               "mission-type/software-dev.mission-type.yaml",
               "mission-type/steps/",
               "mission-type/steps/accept.prompt.md",
@@ -2886,6 +2913,7 @@
               ],
               "paths": [
                 "kitty-specs/prot-single-branch-retention-<MID8#1>/meta.json",
+                "kitty-specs/prot-single-branch-retention-<MID8#1>/mission-type/provenance.yaml",
                 "kitty-specs/prot-single-branch-retention-<MID8#1>/mission-type/software-dev.mission-type.yaml",
                 "kitty-specs/prot-single-branch-retention-<MID8#1>/mission-type/steps/accept.prompt.md",
                 "kitty-specs/prot-single-branch-retention-<MID8#1>/mission-type/steps/analyze.prompt.md",

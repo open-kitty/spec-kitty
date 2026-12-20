@@ -6,10 +6,11 @@ one-consultation rule, refusal and rendering are Core's own code.
 
 Verified here:
 
-* ``next`` asks the provider one step-scoped question before the run advances;
-  a refusal of that question leaves the run where it was (T043). On the base
-  revision ``next`` asked a project question, advanced, then asked the step's
-  question while building the prompt, so the refusal reached only the prompt.
+* ``next`` asks the provider one step-scoped question before the run advances,
+  and the prompt carries that same answer. The refusal of that question, and
+  the run left as it was, are #8334's tests
+  (``tests/runtime/test_governance_gate_composition.py``,
+  ``tests/integration/test_governance_provider_journey.py``).
 * ``agent action implement`` and ``review`` ask once, and the prompt carries
   that answer.
 * An unavailable provider with ``on_unavailable`` absent refuses exactly as with
@@ -35,8 +36,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
-from tests.core.provider_double import ProviderDouble, Question, answers, establish, refuses, unavailable
-from specify_cli.core import governance_provider as gp
+from tests.core.provider_double import ProviderDouble, answers, establish, refuses, unavailable
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -88,29 +88,6 @@ def _issued_step(repo: Path) -> str | None:
     return _read_snapshot(Path(run_ref.run_dir)).issued_step_id
 
 
-def _refuse_step_questions_only(state: gp.Established, question: Question) -> gp.Guidance:
-    _mission_type, action = question
-    if action is None:
-        return gp.Answered(state.activation, "r1", "fp", "project guidance")
-    return gp.ProviderRefused(state.activation, "CHARTER_REFUSED", f"{action} is not in force")
-
-
-def test_a_refused_step_question_stops_next_before_the_run_advances(at_specify: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo = at_specify
-    establish(repo)
-    _commit(repo, "govern")
-    double = ProviderDouble(_refuse_step_questions_only).install(monkeypatch)
-
-    result = _cli(repo, "next", "--agent", "codex", "--mission", _SLUG, "--result", "success", "--json")
-
-    payload = _json(result.output)
-    # The behavioural point first: the run stays on the step it had issued.
-    assert (_issued_step(repo), payload["kind"]) == ("specify", "blocked"), payload
-    assert payload["error_code"] == "CHARTER_REFUSED"
-    assert "The run was not advanced" in payload["reason"]
-    assert double.questions == [("software-dev", "plan")]
-
-
 def test_an_answered_step_question_is_asked_once_and_reaches_the_prompt(at_specify: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = at_specify
     establish(repo)
@@ -124,22 +101,6 @@ def test_an_answered_step_question_is_asked_once_and_reaches_the_prompt(at_speci
     assert _issued_step(repo) == "plan"
     assert "D-STEP" in Path(payload["prompt_file"]).read_text(encoding="utf-8")
     assert double.questions == [("software-dev", "plan")]
-
-
-@pytest.mark.parametrize("statement", [{}, {"on_unavailable": "refuse"}], ids=["absent", "refuse"])
-def test_next_refuses_an_unavailable_provider_the_same_whether_the_statement_is_absent_or_refuse(
-    at_specify: Path, monkeypatch: pytest.MonkeyPatch, statement: dict[str, str]
-) -> None:
-    repo = at_specify
-    establish(repo, **statement)
-    _commit(repo, "govern")
-    ProviderDouble(unavailable()).install(monkeypatch)
-
-    result = _cli(repo, "next", "--agent", "codex", "--mission", _SLUG, "--result", "success", "--json")
-
-    payload = _json(result.output)
-    assert (payload["kind"], payload["error_code"]) == ("blocked", "CHARTER_NO_ANSWER"), payload
-    assert _issued_step(repo) == "specify"
 
 
 # ---------------------------------------------------------------------------

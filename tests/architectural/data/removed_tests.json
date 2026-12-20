@@ -13039,6 +13039,22 @@
       "reason": "FR-001 same-output rule (WP08 T046): an incumbent charter file (.kittify/charter/charter.{yaml,md}) is no longer an analysis-report input, so it neither stales a report nor blocks its recording; incumbent material changes nothing an agent sees. Generalised to both checkouts as test_incumbent_charter_dirt_is_not_an_analysis_input.",
       "test": "test_repository_root_charter_dirt_is_unrelated",
       "work_package": "WP08"
+    },
+    {
+      "file": "tests/integration/test_governed_seam.py",
+      "kind": "retired",
+      "subject": "a refused step question stops next before the run advances",
+      "reason": "Operator ruling, 21 Dec (\"Align with #8334 now\"): main's #8334 tests cover the same guarantee and are kept instead of the lane's parallel version. Guarantee: next asks the provider about the step it will issue before the run advances, and a refusal (or unavailability under an absent or refuse statement) leaves the run where it was. Consumers: next's governance gate (runtime_bridge._dn_governance_gate, ported from main). Consequence: none; covered by tests/runtime/test_governance_gate_composition.py::test_a_refusal_for_the_next_step_leaves_nothing_behind (stricter: the whole working tree is unchanged and the one question asked is (software-dev, plan)).",
+      "test": "test_a_refused_step_question_stops_next_before_the_run_advances",
+      "work_package": "WP08"
+    },
+    {
+      "file": "tests/integration/test_governed_seam.py",
+      "kind": "retired",
+      "subject": "next refusing an unavailable provider alike under an absent or refuse statement",
+      "reason": "Operator ruling, 21 Dec (\"Align with #8334 now\"): main's #8334 tests cover the same guarantee and are kept instead of the lane's parallel version. Guarantee: next asks the provider about the step it will issue before the run advances, and a refusal (or unavailability under an absent or refuse statement) leaves the run where it was. Consumers: next's governance gate (runtime_bridge._dn_governance_gate, ported from main). Consequence: none; covered by tests/integration/test_governance_provider_journey.py::test_next_asks_about_the_step_it_would_issue_before_advancing_to_it (absent statement) and, for the absent/refuse equivalence, tests/core/test_governance_provider.py::test_an_absent_statement_refuses_exactly_as_refuse.",
+      "test": "test_next_refuses_an_unavailable_provider_the_same_whether_the_statement_is_absent_or_refuse",
+      "work_package": "WP08"
     }
   ]
 }

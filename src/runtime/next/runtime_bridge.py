@@ -1550,7 +1550,7 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | N
 
     governance_root = ctx.owned.owned_root if ctx.owned is not None else ctx.repo_root
     if isinstance(provider_state(governance_root), NotEstablished):
-        return None
+        return None, None
     action, _wp_id, _workspace = _state_to_action(step_id, ctx.mission_slug, ctx.feature_dir, ctx.repo_root, owned=ctx.owned)
     operation = f"spec-kitty next for {ctx.mission_slug} (step {step_id})"
     try:
