@@ -103,12 +103,26 @@ python scripts/release/check_exact_install.py \
   --console-arg=--version
 ```
 
+The check installs the exact release: the built wheel, or `spec-kitty-cli==X.Y.Z`
+with `--from-index`. That is not the resolution the install docs show, which is
+unpinned with `--pre` (pip) or `--prerelease=allow` (uv) and picks whatever newest
+version the indexes offer; a pass here says this version installs, not which version
+a user's command would pick.
+
 `--extra <name>` (repeatable) installs the package with that extra and then
 checks that the installed package declares it and that every requirement it
 declares for it is installed; pip and uv accept an undeclared extra with only a
-warning. `--installer uv` installs with `uv tool install` instead of pip, as a
+warning. Extra names are compared normalized (PEP 685: `Charter` and `charter`
+are one extra), and each requirement's marker is evaluated in the installed
+environment with `packaging` (a runtime dependency of spec-kitty-cli; without it
+the check fails), so a requirement whose marker excludes that environment is not
+required. `--import-module <name>` (repeatable) imports the module in the
+installed environment and fails when the import fails: Spec Kitty reports an
+installed but unimportable `openkitty_charter_client` as `CHARTER_CLIENT_MISSING`.
+`--installer uv` installs with `uv tool install` instead of pip, as a
 user installs the CLI with uv: `--extra-index-url` becomes uv's `--index`. The
-release workflow runs both for the `charter` extra:
+release workflow runs both for the `charter` extra, on the built wheel before
+publication and from the index after it:
 
 ```bash
 python scripts/release/check_exact_install.py \
@@ -118,6 +132,7 @@ python scripts/release/check_exact_install.py \
   --from-index \
   --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ \
   --extra charter \
+  --import-module openkitty_charter_client \
   --console-script spec-kitty \
   --console-arg=--version
 ```
