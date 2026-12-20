@@ -847,6 +847,8 @@ def _build_prompt_or_error(
     prompt naming the step and the exact next command. Any other unresolvable
     prompt makes the caller emit a blocked decision with the failure reason.
     """
+    from specify_cli.core.governance_provider import GovernanceRefusal  # noqa: PLC0415
+
     try:
         from runtime.next.prompt_builder import build_prompt
 
@@ -887,6 +889,10 @@ def _build_prompt_or_error(
         # renders without a Python traceback or a raw exception class name.
         # ``str(exc)`` would yield only the machine code, so use ``exc.body``.
         return None, exc.body, None
+    except GovernanceRefusal as exc:
+        # The governance provider refused the step, or could not be asked and the
+        # project refuses on that: the step is not handed on, and its code rides out.
+        return None, str(exc), exc.error_code
     except ActionContextError as exc:
         # T067 item 4: build_prompt's owned-aware resolution path (WP12)
         # raises the typed ActionContextError contract. Carry its code on

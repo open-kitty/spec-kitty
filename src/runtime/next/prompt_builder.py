@@ -569,17 +569,21 @@ def _governance_context(
     always the root-project charter.
     """
     from specify_cli.core.agent_config import load_agent_config  # noqa: PLC0415
-    from specify_cli.core.governance_provider import consult, render  # noqa: PLC0415
+    from specify_cli.core.governance_provider import preflight, render  # noqa: PLC0415
 
     # The project's own configuration must be readable before work is handed on,
     # whoever provides governance: a corrupt config.yaml blocks the step loudly.
     load_agent_config(repo_root)
     # An established provider's answer, or its stated unavailability, is the
-    # governance; nothing local is consulted in its place.
+    # governance; nothing local is consulted in its place. A refusal, or an
+    # unavailability the project refuses on, raises GovernanceRefusal: the step is
+    # not handed on, and the caller reports it with its code.
     from specify_cli.mission import get_mission_type  # noqa: PLC0415
 
     mission_type = get_mission_type(feature_dir) if feature_dir is not None and (feature_dir / "meta.json").exists() else None
-    provided: str | None = render(consult(repo_root, mission_type=mission_type, action=action))
+    operation = f"the {action or 'next'} step's prompt"
+    guidance = preflight(repo_root, mission_type=mission_type, action=action, operation=operation, outcome="The step was not handed on.")
+    provided: str | None = render(guidance)
     if provided is not None:
         return provided
     # OwnedCheckout was validated at command admission; project it into the
