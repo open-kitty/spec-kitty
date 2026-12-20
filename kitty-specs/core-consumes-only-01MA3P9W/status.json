@@ -1,7 +1,7 @@
 {
-  "event_count": 115,
-  "last_event_id": "01MAAQRT6WX1JSDPX9V9G13YXP",
-  "materialized_at": "2026-12-20T22:04:48.220923+00:00",
+  "event_count": 117,
+  "last_event_id": "01MAARGQ3GDWC5GG7GN6XNHRGY",
+  "materialized_at": "2026-12-20T22:17:50.460125+00:00",
   "mission_number": "",
   "mission_slug": "core-consumes-only-01MA3P9W",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 4
+    "planned": 3
   },
   "work_packages": {
     "WP01": {
@@ -289,14 +289,14 @@
     },
     "WP08": {
       "actor": "claude",
-      "agent": null,
+      "agent": "claude::python-pedro",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude::python-pedro",
-      "lane": "planned",
-      "last_event_id": "01MAAQRT6WX1JSDPX9V9G13YXP",
-      "last_transition_at": "2026-12-20T22:04:48.220923+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAARGQ3GDWC5GG7GN6XNHRGY",
+      "last_transition_at": "2026-12-20T22:17:50.460125+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP08: provider seam aligned with #8334 (ported), one consultation per operation, agent profile show via the client, analysis staleness no longer keyed on incumbent charter files, dispatch --dry-run/--brief retired. Owned red: mypy import-not-found for openkitty_charter_client until the closeout rebase (Operator). Attributed: 2 startup tests WP09.",
@@ -310,9 +310,9 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 25665,
+      "shell_pid_created_at": "1797805053.86",
       "subtasks": {
         "T032": "done",
         "T033": "done",
