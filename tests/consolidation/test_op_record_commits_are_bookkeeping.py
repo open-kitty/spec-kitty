@@ -12,7 +12,6 @@ from __future__ import annotations
 import functools
 import shutil
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -25,11 +24,6 @@ pytestmark = [pytest.mark.non_sandbox, pytest.mark.fast]
 
 PROFILES = Path(__file__).parents[1] / "specify_cli" / "invocation" / "fixtures" / "profiles"
 SLUG = "demo-mission"
-
-_COMPACT_CTX = MagicMock()
-_COMPACT_CTX.mode = "compact"
-_COMPACT_CTX.text = "compact governance context"
-
 
 @pytest.fixture
 def lane(tmp_path: Path) -> tuple[Path, Path]:
@@ -57,8 +51,7 @@ def test_op_record_commit_on_a_lane_is_not_content(lane: tuple[Path, Path]) -> N
     primary, lane_root = lane
     stamp = run_git(lane_root, "rev-parse", "HEAD")
     executor = ProfileInvocationExecutor(primary, record_root=lane_root)
-    with patch("specify_cli.invocation.executor.build_charter_context", return_value=_COMPACT_CTX):
-        invocation_id = executor.invoke("review the work package", profile_hint="implementer-fixture").invocation_id
+    invocation_id = executor.invoke("review the work package", profile_hint="implementer-fixture").invocation_id
     executor.complete_invocation(invocation_id=invocation_id, outcome="done", closed_by="agent")
     assert executor.last_op_commit is not None and executor.last_op_commit.committed
 

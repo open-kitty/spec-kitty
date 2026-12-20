@@ -162,9 +162,8 @@ def test_research_with_no_template_does_not_fabricate_artifacts(monkeypatch, tmp
     must NOT fabricate 0-byte "ready" artifacts (mission
     ownership-boundary-overwrite-hardening-01M35ER3/#4926, FR-002). Formerly
     named ``test_research_creates_artifacts`` and asserted the opposite (the
-    exact fabrication bug #4926 fixes) — the canonical resolver
-    (``specify_cli.runtime.resolver.resolve_template``, #5254) raising
-    ``FileNotFoundError`` for every asset is precisely the "no template
+    exact fabrication bug #4926 fixes) — a recorded definition (FR-003) that
+    supplies none of the research templates is precisely the "no template
     resolves" case the guard now refuses, even under `--force` (never
     truncates/fabricates to empty, regardless of authorization, per
     `guard_destructive_overwrite`'s truth table)."""
@@ -192,11 +191,12 @@ def test_research_with_no_template_does_not_fabricate_artifacts(monkeypatch, tmp
         def read_dir(self, *_a: object, **_k: object) -> Path:
             return feature_dir
 
-    def _raise_not_found(*_args: object, **_kwargs: object) -> None:
-        raise FileNotFoundError("no template resolves for this fixture")
+    # The Mission's recorded definition (FR-003) supplies no research template.
+    from tests._support.mission_definition import record_mission_type, write_definition
+
+    record_mission_type(feature_dir, source=write_definition(tmp_path / "definition", "software-dev", ["specify"]))
 
     monkeypatch.setattr(research_module, "placement_seam", lambda *_a, **_k: _SeamStub())
-    monkeypatch.setattr(research_module, "resolve_template", _raise_not_found)
 
     result = runner.invoke(cli_app, ["research", "--mission", "001-demo-feature", "--force"])
     # FR-008: a refusal never fails the command — it exits 0 and reports the
@@ -207,7 +207,7 @@ def test_research_with_no_template_does_not_fabricate_artifacts(monkeypatch, tmp
     assert not (feature_dir / "data-model.md").exists()
     assert not (feature_dir / "research" / "evidence-log.csv").exists()
     assert not (feature_dir / "research" / "source-register.csv").exists()
-    assert "no research template" in result.output.lower()
+    assert "none of the research templates" in " ".join(result.output.split())
 
 
 def test_accept_checklist_json_output(monkeypatch, tmp_path: Path) -> None:

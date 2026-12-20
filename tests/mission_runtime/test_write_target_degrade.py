@@ -1,12 +1,13 @@
 """Tests for the shared write-target degrade helper (FR-005, WP04).
 
-This module tests the public entry points (decision_log and bookkeeping_commit)
-to verify observable behavior through their call sites, confirming that each
-preserves its distinct degrade policy (fail-open vs. fail-closed).
+This module tests the helper and the public entry point that uses it
+(bookkeeping_commit) to verify observable behavior, confirming that the
+fail-open (a supplied ``degrade_ref``) and fail-closed policies stay distinct.
+decision_log's fail-open caller was retired with the runtime decision-input
+mechanism (WP05 T048); the helper's fail-open arm is still tested directly.
 
-Red-first assertion: in the no-``meta.json`` bootstrap window:
-- decision_log's resolve returns ``CommitTarget(ref=destination_ref)`` (fail-open)
-- bookkeeping_commit's resolve **raises** when its branch is None (fail-closed)
+Red-first assertion: in the no-``meta.json`` bootstrap window,
+bookkeeping_commit's resolve **raises** when its branch is None (fail-closed).
 
 See spec: FR-005, C-004; plan IC-06a.
 """
@@ -20,7 +21,6 @@ from unittest import mock
 import pytest
 
 from mission_runtime import CommitTarget, MissionArtifactKind, resolve_write_target_or_degrade
-from specify_cli.events.decision_log import DecisionGitLog
 from specify_cli.git.bookkeeping_commit import commit_merge_bookkeeping
 from mission_runtime import ActionContextError
 
@@ -214,24 +214,6 @@ class TestFailClosedPreservesCause:
         # The chain is preserved -- not a fresh, cause-less exception.
         assert raised.__cause__ is concrete_exc
         assert isinstance(raised.__cause__, ActionContextError)
-
-
-class TestDecisionLogFailOpen:
-    """Test decision_log preserves fail-open behavior through the helper."""
-
-    def test_decision_log_returns_degrade_ref_on_missing_meta(
-        self, tmp_path: Path
-    ) -> None:
-        """decision_log._resolve_default_target returns degrade_ref when mission missing."""
-        destination_ref = "coord-branch"
-        target = DecisionGitLog._resolve_default_target(
-            repo_root=tmp_path,
-            mission_slug="bootstrap-mission-no-meta",
-            destination_ref=destination_ref,
-        )
-        # Fail-open: returns the caller's degrade_ref
-        assert isinstance(target, CommitTarget)
-        assert target.ref == destination_ref
 
 
 class TestBookkeepingCommitFailClosed:

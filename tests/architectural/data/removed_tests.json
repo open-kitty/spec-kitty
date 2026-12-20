@@ -12643,6 +12643,14 @@
       "reason": "FR-003/FR-004 (retired functionality): the typeless default it guarded was removed with the built-in Mission Types; there is no fallback to warn about.",
       "test": "TestGetMissionForFeatureLegacy::test_legacy_feature_no_type_fallback_warning",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/mission_runtime/test_write_target_degrade.py",
+      "kind": "retired",
+      "subject": "DecisionGitLog._resolve_default_target fail-open target",
+      "reason": "Retired functionality (WP05 T048, ruling: runtime decision-input mechanism retired): DecisionGitLog writes and commits no decision event, so it has no default commit target to resolve; the shared helper's fail-open arm stays verified by TestResolveWriteTargetOrDegrade::test_helper_returns_degrade_ref_when_mission_missing.",
+      "test": "TestDecisionLogFailOpen::test_decision_log_returns_degrade_ref_on_missing_meta",
+      "work_package": "WP05"
     }
   ]
 }
