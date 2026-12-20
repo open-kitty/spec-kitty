@@ -285,7 +285,8 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> Mi
         raise MissionDefinitionNotFoundError(
             f"No definition of Mission Type {mission_type!r} is supplied: "
             f"{(SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}/ is absent. "
-            "Supply the definition explicitly; no Mission Type is defined by default. Nothing was written."
+            "Supply it with `spec-kitty mission-type add <path>` (a mission-type directory or archive); "
+            "no Mission Type is defined by default. Nothing was written."
         )
     return definition
 

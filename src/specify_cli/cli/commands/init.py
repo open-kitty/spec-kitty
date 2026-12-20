@@ -20,6 +20,8 @@ from rich.live import Live
 from rich.panel import Panel
 from ruamel.yaml import YAML
 
+from runtime.next.mission_definition import MissionDefinitionError, check_supply, supply_definitions
+
 from specify_cli.asset_preservation import ManagedPathProver, guard_destructive_removal
 from specify_cli.cli import StepTracker, multi_select_with_arrows
 from specify_cli.core import (
@@ -1134,6 +1136,49 @@ def _save_vcs_config(config_path: Path, _detected_vcs: VCSBackend) -> None:
         yaml.dump(config, f)
 
 
+_SUPPLY_COMMAND = "spec-kitty mission-type add <path>"
+
+
+def _check_requested_mission_types(mission_types: list[Path] | None, *, initialized: bool) -> None:
+    """Refuse, before init writes anything, ``--mission-type`` sources that would not be supplied (FR-004).
+
+    On an initialized project init does not re-run, so the operator is pointed at
+    ``mission-type add`` instead of having the request ignored.
+    """
+    if not mission_types:
+        return
+    assert _console is not None
+    if initialized:
+        _console.print(f"[red]Refused:[/red] this project is already initialized; supply a Mission Type with [cyan]{_SUPPLY_COMMAND}[/cyan]. Nothing was written.")
+        raise typer.Exit(1)
+    try:
+        check_supply([path.expanduser() for path in mission_types])
+    except MissionDefinitionError as exc:
+        _console.print(f"[red]Refused ({exc.error_code}):[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+
+
+def _supply_requested_mission_types(project_path: Path, mission_types: list[Path] | None) -> tuple[str, ...]:
+    """Place the ``--mission-type`` definitions into ``.kittify/mission-types/``; return the supplied ids."""
+    if not mission_types:
+        return ()
+    assert _console is not None
+    try:
+        placed = supply_definitions(project_path, [path.expanduser() for path in mission_types])
+    except MissionDefinitionError as exc:
+        _console.print(f"[red]Mission Types not supplied ({exc.error_code}):[/red] {escape(str(exc))}")
+        _console.print(f"Supply them with [cyan]{_SUPPLY_COMMAND}[/cyan].")
+        raise typer.Exit(1) from exc
+    return tuple(definition.id for definition in placed)
+
+
+def _mission_type_step(supplied: tuple[str, ...]) -> str:
+    """The Next Steps line about Mission Types: what was supplied, or how to supply one (no default exists)."""
+    if supplied:
+        return f"Mission Types supplied: [cyan]{', '.join(supplied)}[/cyan] (.kittify/mission-types/)"
+    return f"[yellow]Required before creating a Mission:[/yellow] supply a Mission Type with [cyan]{_SUPPLY_COMMAND}[/cyan] (none is defined by default)"
+
+
 def init(  # noqa: C901
     project_name: str | None = typer.Argument(
         None,
@@ -1145,6 +1190,12 @@ def init(  # noqa: C901
         False,
         "--no-commit",
         help="Do not commit the files init writes (by default, inside a git repository init commits them in one commit)",
+    ),
+    mission_types: list[Path] | None = typer.Option(
+        None,
+        "--mission-type",
+        help="A Mission Type definition to supply: a mission-type directory or a .tar.gz / .zip archive of them. Repeatable. None is supplied by default.",
+        rich_help_panel="Selection",
     ),
 ) -> None:
     """Initialize a new Spec Kitty project."""
@@ -1216,6 +1267,7 @@ def init(  # noqa: C901
     # does not show the floor. Not closed: a .kittify/ with no metadata.yaml at all (the
     # FR-007 case) is not refused here; `spec-kitty upgrade` still refuses it.
     _refuse_project_below_upgrade_floor(project_path)
+    _check_requested_mission_types(mission_types, initialized=(project_path / ".kittify" / "config.yaml").exists())
 
     # T004 — Idempotency check: exit 0 cleanly if already initialized.
     # This prevents silent re-init and makes CI-driven init safe to re-run.
@@ -1588,6 +1640,8 @@ def init(  # noqa: C901
             # Force final render
             pass
 
+    supplied_mission_types = _supply_requested_mission_types(project_path, mission_types)
+
     # Final static tree (ensures finished state visible after Live context ends)
     _console.print(tracker.render())
     _console.print("\n[bold green]Project ready.[/bold green]")
@@ -1657,6 +1711,9 @@ def init(  # noqa: C901
     if not inside_git:
         steps_lines.append(f"{step_num}. [yellow]Required:[/yellow] run [cyan]git init[/cyan] here before agent, dispatch, next, and implement commands")
         step_num += 1
+
+    steps_lines.append(f"{step_num}. {_mission_type_step(supplied_mission_types)}")
+    step_num += 1
 
     primary_agent = _primary_next_step_agent(selected_agents)
     workflow_heading, workflow_lines = _workflow_lines_for_agent(primary_agent)
