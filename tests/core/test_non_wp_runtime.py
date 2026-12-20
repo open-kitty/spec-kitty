@@ -1,6 +1,7 @@
 """Non-WP acceptance is vouched for by a completed real runtime, not empty lanes."""
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from runtime.next._internal_runtime import next_step
 from runtime.next.runtime_bridge import get_or_start_run
 from specify_cli import app
 from specify_cli.acceptance import collect_feature_summary
+from tests._support.mission_definition import pinned_as, record_mission_type
 from tests.next.test_plan_composition_cli import _scaffold_mission
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -22,20 +24,45 @@ def _commit(root: Path) -> None:
     subprocess.run(["git", "commit", "--allow-empty", "-qm", "acceptance fixture"], cwd=root, check=True)
 
 
-def _plan(tmp_path: Path, *, complete: bool = True) -> tuple[Path, Path, str]:
+def _plan(tmp_path: Path, *, complete: bool = True, as_id: str = "plan") -> tuple[Path, Path, str]:
     slug = "non-wp-plan"
     root = _scaffold_mission(tmp_path, slug, mission_type="plan", filled_plan=True)
+    if as_id != "plan":
+        _retype(root / "kitty-specs" / slug, tmp_path / "definitions" / as_id, as_id)
     (root / "docs").mkdir()
     (root / "docs" / "decision.md").write_text("# Decision workspace\n", encoding="utf-8")
     mission_dir = root / "kitty-specs" / slug
     (mission_dir / "spec.md").write_text("# Scope\n\n- **FR-001**: Decide an integration order.\n", encoding="utf-8")
     (mission_dir / "research.md").write_text("# Research\n\nCompared verified alternatives.\n", encoding="utf-8")
     _commit(root)
-    run = get_or_start_run(slug, root, "plan")
+    run = get_or_start_run(slug, root, as_id)
     for _ in range(5 if complete else 4):
         next_step(run, result="success", agent_id="fixture")
     _commit(root)
     return root, mission_dir, slug
+
+
+def _retype(mission_dir: Path, directory: Path, as_id: str) -> None:
+    """Record the pinned plan definition as the Mission Type ``as_id``: the same steps, a new id."""
+    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
+    meta["mission_type"] = as_id
+    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    shutil.rmtree(mission_dir / "mission-type")
+    record_mission_type(mission_dir, source=pinned_as(directory, "plan", as_id=as_id))
+
+
+def test_a_new_id_declaring_no_work_package_steps_accepts_like_plan(tmp_path: Path) -> None:
+    """Artifact-only acceptance follows the declared steps (FR-014), not the ``plan`` id.
+
+    On the base revision only ``mission_type == "plan"`` could take this path, so
+    ``my-plan`` was sent to the WP path and refused for having no tasks directory.
+    """
+    root, _, slug = _plan(tmp_path, as_id="my-plan")
+
+    summary = collect_feature_summary(root, slug, mutate_matrix=False)
+
+    assert summary.ok, summary.to_dict()
+    assert summary.work_packages == []
 
 
 def test_completed_plan_accepts_without_fabricated_wp_artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,7 +161,8 @@ def test_retyped_metadata_cannot_borrow_plan_runtime_acceptance(tmp_path: Path) 
     metadata["mission_type"] = "software-dev"
     (mission_dir / "meta.json").write_text(json.dumps(metadata), encoding="utf-8")
     _commit(root)
-    with pytest.raises(AcceptanceError, match="no tasks directory"):
+    # The definition (not the id) selects the path; the identity check then refuses the mismatch.
+    with pytest.raises(AcceptanceError, match="does not match its recorded runtime"):
         collect_feature_summary(root, slug, mutate_matrix=False)
 
 
