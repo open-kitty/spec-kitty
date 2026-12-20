@@ -11,12 +11,6 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
-from kernel.paths import CHARTER_MD, CHARTER_YAML
-from kernel.repo_root import (
-    NotInsideRepositoryError,
-    resolve_canonical_repo_root,
-)
-
 from specify_cli.core.atomic import atomic_write
 from kernel.clock import now_utc_iso
 from kernel.resolution import resolve_rejecting_loops
@@ -208,7 +202,7 @@ def _relativize_or_raise(path: Path, governing_root: Path) -> str:
     public as a committed artifact. The basename of the artifact plus the
     basename of its governing root is enough to diagnose *which* artifact
     failed against *which* root (the two are always one of the small, known
-    hash-input names -- spec.md/plan.md/tasks.md/charter.yaml/charter.md --
+    hash-input names -- spec.md/plan.md/tasks.md --
     so the basename alone identifies it) without disclosing the operator's
     directory layout. The underlying stdlib ``ValueError`` from
     ``Path.relative_to`` is intentionally suppressed: its own text embeds both
@@ -241,65 +235,17 @@ def _artifact_hash_entry(path: Path, governing_root: Path) -> dict[str, str | No
     return {"path": relative_path, "sha256": _sha256_file(path)}
 
 
-def _charter_path(repo_root: Path) -> tuple[Path | None, Path]:
-    # #1823: resolve through the canonical-root resolver so a worktree-local
-    # charter copy is never hashed in place of the main checkout's charter.
-    # This is a read-only hashing probe over arbitrary roots, so non-git roots
-    # degrade to the passed root. Resolver infrastructure failures still
-    # propagate; otherwise we would synthesize a local charter hash when the
-    # canonical root is unknowable.
-    # FR-004: Key staleness input on charter.yaml (the canonical resolving
-    # authority) when it exists. Landing-fold fix: fall back to charter.md
-    # when charter.yaml has not been compiled yet -- a project that authored
-    # a charter but has not run `charter generate` yet must still get a
-    # staleness input keyed on its actual charter content, matching the
-    # yaml-or-md presence gate in charter.activation.context (C-003). Only when NEITHER file exists is staleness
-    # input absent.
-    #
-    # FR-007: returns (charter_path, canonical_root) instead of a bare
-    # Path | None so the caller can relativize the recorded path against the
-    # SAME canonical_root this function already resolved -- never a second,
-    # potentially-duplicated resolve_canonical_repo_root call.
-    canonical_root: Path
-    try:
-        canonical_root = resolve_canonical_repo_root(repo_root)
-    except NotInsideRepositoryError:
-        canonical_root = repo_root
-    return _charter_candidate(canonical_root), canonical_root
+def collect_input_artifact_hashes(feature_dir: Path, repo_root: Path) -> dict[str, dict[str, str | None]]:
+    """Return current hashes for analyzer source artifacts: the Mission's own planning files."""
+
+    return {name: _artifact_hash_entry(feature_dir / name, repo_root) for name in _hash_inputs()}
 
 
-def _charter_candidate(root: Path) -> Path | None:
-    """The charter file that keys staleness under *root*: ``charter.yaml``, else ``charter.md``, else ``None``.
-
-    One owner for the candidate order, so the canonical and the explicitly
-    owned charter root can never disagree about which file is the input.
-    """
-    for name in (CHARTER_YAML, CHARTER_MD):
-        candidate = root / name
-        if candidate.exists():
-            return candidate
-    return None
-
-
-def collect_input_artifact_hashes(feature_dir: Path, repo_root: Path, *, charter_root: Path | None = None) -> dict[str, dict[str, str | None]]:
-    """Return current hashes for analyzer source artifacts."""
-
-    inputs = {name: _artifact_hash_entry(feature_dir / name, repo_root) for name in _hash_inputs()}
-    # Explicit root is supplied only after the command validates OwnedCheckout.
-    # Ordinary lane callers retain the canonical-primary default.
-    if charter_root is None:
-        charter_path, canonical_root = _charter_path(repo_root)
-    else:
-        canonical_root = charter_root
-        charter_path = _charter_candidate(charter_root)
-    if charter_path is None:
-        inputs["charter"] = {"path": None, "sha256": None}
-    else:
-        inputs["charter"] = {
-            "path": _relativize_or_raise(charter_path, canonical_root),
-            "sha256": _sha256_file(charter_path),
-        }
-    return inputs
+#: Inputs a report recorded by an earlier release may carry that no longer key its
+#: currency. ``charter`` hashed the incumbent ``.kittify/charter/charter.{yaml,md}``,
+#: which Core no longer reads (FR-001: incumbent governance material changes nothing
+#: an agent sees); governance reaches the analyze step through the provider's answer.
+_RETIRED_INPUTS = frozenset({"charter"})
 
 
 @dataclass(frozen=True)
@@ -467,7 +413,6 @@ def render_analysis_report(
     analyzer_agent: str | None = None,
     material_inputs: dict[str, dict[str, str | None]] | None = None,
     transaction_id: str | None = None,
-    charter_root: Path | None = None,
 ) -> tuple[AnalysisReportResult, str]:
     """Render a report and its result without writing its destination."""
 
@@ -477,7 +422,7 @@ def render_analysis_report(
             raise AnalysisReportError(f"Required artifact missing: {required_path}")
 
     identity = resolve_mission_identity(feature_dir)
-    input_artifacts = collect_input_artifact_hashes(feature_dir, repo_root, charter_root=charter_root)
+    input_artifacts = collect_input_artifact_hashes(feature_dir, repo_root)
     if material_inputs is not None:
         input_artifacts.update(material_inputs)
 
@@ -537,7 +482,6 @@ def write_analysis_report(
     analyzer_agent: str | None = None,
     material_inputs: dict[str, dict[str, str | None]] | None = None,
     transaction_id: str | None = None,
-    charter_root: Path | None = None,
 ) -> AnalysisReportResult:
     """Persist `analysis-report.md` using the canonical report renderer."""
     result, content = render_analysis_report(
@@ -547,7 +491,6 @@ def write_analysis_report(
         analyzer_agent=analyzer_agent,
         material_inputs=material_inputs,
         transaction_id=transaction_id,
-        charter_root=charter_root,
     )
     atomic_write(result.path, content)
     return result
@@ -561,7 +504,7 @@ def report_semantics(content: str) -> tuple[dict[str, Any], str] | None:
     return ({key: value for key, value in metadata.items() if key not in {"generated_at", "report_transaction"}}, body)
 
 
-def check_analysis_report_current(feature_dir: Path, repo_root: Path, *, charter_root: Path | None = None) -> AnalysisFreshness:
+def check_analysis_report_current(feature_dir: Path, repo_root: Path) -> AnalysisFreshness:
     """Return whether `analysis-report.md` exists and matches current inputs."""
 
     # An explicit Mission held in another checkout is hashed relative to that checkout (#7980).
@@ -636,7 +579,7 @@ def check_analysis_report_current(feature_dir: Path, repo_root: Path, *, charter
     # map to a typed ok=False result instead of letting it propagate into this
     # function's caller, _require_current_analysis_report.
     try:
-        current = collect_input_artifact_hashes(feature_dir, repo_root, charter_root=charter_root)
+        current = collect_input_artifact_hashes(feature_dir, repo_root)
     except PathRelativizationError as exc:
         return AnalysisFreshness(
             ok=False,
@@ -656,7 +599,7 @@ def check_analysis_report_current(feature_dir: Path, repo_root: Path, *, charter
         except (MaterialInputError, OSError, ValueError) as exc:
             return AnalysisFreshness(False, path, True, False, f"invalid_material_inputs: {exc}", {})
     mismatches: dict[str, dict[str, str | None]] = {}
-    keys = set(current) | set(saved_inputs) if "material_manifest_version" in frontmatter else (*_hash_inputs(), "charter")
+    keys = set(current) | (set(saved_inputs) - _RETIRED_INPUTS) if "material_manifest_version" in frontmatter else _hash_inputs()
     for key in keys:
         saved_entry = saved_inputs.get(key)
         saved_hash = saved_entry.get("sha256") if isinstance(saved_entry, dict) else None

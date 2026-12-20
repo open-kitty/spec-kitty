@@ -12,10 +12,8 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 from uuid import uuid4
 
-from kernel.paths import CHARTER_MD, CHARTER_YAML
 from kernel.git import GitPath, IndexEntry, commit_paths, index_entries, status_entries, tracked_paths
 from mission_runtime import ActionContextError, MissionArtifactKind, OwnedCheckout, placement_seam
 from specify_cli.analysis_inputs import collect_material_inputs
@@ -135,7 +133,6 @@ def _guard_unchanged_inputs(
     working: dict[str, tuple[str, int]],
     inputs: dict[str, dict[str, str | None]],
     canonical_inputs: dict[str, dict[str, str | None]] | None = None,
-    charter_root: Path | None = None,
 ) -> None:
     """Re-check the concurrency guard right before the commit.
 
@@ -148,7 +145,7 @@ def _guard_unchanged_inputs(
         or _index(repo_root, relative) != index
         or _working(repo_root, relative) != working
         or collect_material_inputs(feature_dir, repo_root) != inputs
-        or _canonical_inputs_changed(feature_dir, repo_root, canonical_inputs, charter_root=charter_root)
+        or _canonical_inputs_changed(feature_dir, repo_root, canonical_inputs)
     ):
         raise ValueError("Repository changed before report commit; retained report is unqualified")
 
@@ -242,42 +239,21 @@ def _owned_canonical_inputs(
     repo_root: Path,
     owned: OwnedCheckout | None,
 ) -> dict[str, dict[str, str | None]] | None:
-    """Snapshot the renderer's actual input hashes, including the owned checkout's charter.
-
-    The charter is hashed from the validated owned checkout, as the full recorder
-    and ``next`` do (#6846, #7434): an owned recording binds its own charter.
-    """
+    """Snapshot the renderer's actual input hashes, read in the validated owned checkout."""
     if owned is None:
         return None
     if repo_root.resolve() != owned.owned_root:
         raise ValueError("Owned report transactions must operate in the validated checkout")
     owned.files([feature_dir / ANALYSIS_REPORT_FILENAME])
-    return cast(dict[str, dict[str, str | None]], collect_input_artifact_hashes(feature_dir, repo_root, charter_root=owned.owned_root))
+    return collect_input_artifact_hashes(feature_dir, repo_root)
 
 
 def _canonical_inputs_changed(
     feature_dir: Path,
     repo_root: Path,
     expected: dict[str, dict[str, str | None]] | None,
-    *,
-    charter_root: Path | None,
 ) -> bool:
-    return expected is not None and collect_input_artifact_hashes(feature_dir, repo_root, charter_root=charter_root) != expected
-
-
-def _canonical_charter_dirt(owned: OwnedCheckout | None, inputs: dict[str, dict[str, str | None]] | None) -> set[str]:
-    """Gate only the charter actually hashed by the owned renderer: the owned checkout's."""
-    if owned is None or inputs is None:
-        return set()
-    path = inputs["charter"]["path"]
-    candidates = {Path(path).as_posix()} if path is not None else set()
-    # Missing higher-priority authority is still an input: a dirty deletion
-    # must not become a clean fallback to Markdown or to no charter.
-    if path != CHARTER_YAML.as_posix():
-        candidates.add(CHARTER_YAML.as_posix())
-    if path is None:
-        candidates.add(CHARTER_MD.as_posix())
-    return candidates & _dirty_paths(owned.owned_root)
+    return expected is not None and collect_input_artifact_hashes(feature_dir, repo_root) != expected
 
 
 def _dirty_material_inputs(
@@ -285,20 +261,16 @@ def _dirty_material_inputs(
     repo_root: Path,
     inputs: dict[str, dict[str, str | None]],
     relative: str,
-    owned: OwnedCheckout | None,
-    canonical_inputs: dict[str, dict[str, str | None]] | None,
 ) -> set[str]:
     """Material inputs whose committed state this recording commit cannot establish.
 
-    Four sources: index/worktree dirt on a material path (or on the report), a
-    dirty charter of the owned checkout (the one the owned renderer hashes), and a material path that exists on disk but is not
-    in the index. Material inputs are the project's own files and the
-    recorded definition, so none of them has committed state outside this
+    Two sources: index/worktree dirt on a material path (or on the report), and
+    a material path that exists on disk but is not in the index. Material inputs
+    are the project's own files and the recorded definition, so none of them has committed state outside this
     repository: every untracked or ignored material input refuses.
     """
     material_paths = {entry["path"] for entry in inputs.values()}
     relevant = _dirty_paths(repo_root) & (material_paths | {relative})
-    relevant.update(_canonical_charter_dirt(owned, canonical_inputs))
     tracked = {str(path) for path in tracked_paths(repo_root)}
     untracked_material = {path for path in material_paths if isinstance(path, str) and (repo_root / path).is_file() and path not in tracked}
     relevant.update(untracked_material)
@@ -325,8 +297,6 @@ def record_report_transaction(
     committed: str | None = None
     head: bytes | None = None
     token = uuid4().hex
-    # The charter an owned recording binds and checks: the validated owned checkout's (#7434).
-    charter_root = owned.owned_root if owned is not None else None
     try:
         canonical_inputs = _owned_canonical_inputs(feature_dir, repo_root, owned)
         relative = report.relative_to(repo_root).as_posix()
@@ -342,7 +312,7 @@ def record_report_transaction(
             raise ValueError("Analysis report placement changed before preflight")
         preflight_commit(repo_root=repo_root, worktree_root=repo_root, target=target, message=message, paths=(report,), owned=owned)
         inputs = collect_material_inputs(feature_dir, repo_root)
-        relevant = _dirty_material_inputs(repo_root=repo_root, inputs=inputs, relative=relative, owned=owned, canonical_inputs=canonical_inputs)
+        relevant = _dirty_material_inputs(repo_root=repo_root, inputs=inputs, relative=relative)
         if relevant:
             return ReportTransactionOutcome(
                 {"success": False, "commit_status": "failed_before_write", "error_code": "DIRTY_ANALYSIS_INPUT", "dirty_paths": sorted(relevant)}
@@ -357,7 +327,6 @@ def record_report_transaction(
             analyzer_agent=analyzer_agent,
             material_inputs=inputs,
             transaction_id=token,
-            charter_root=charter_root,
         )
         existing = _matching_qualified_report(repo_root, report, rendered)
         if existing is not None:
@@ -366,7 +335,7 @@ def record_report_transaction(
                 or _index(repo_root, relative) != index
                 or _working(repo_root, relative) != working
                 or collect_material_inputs(feature_dir, repo_root) != inputs
-                or _canonical_inputs_changed(feature_dir, repo_root, canonical_inputs, charter_root=charter_root)
+                or _canonical_inputs_changed(feature_dir, repo_root, canonical_inputs)
                 or report.read_text(encoding="utf-8") != existing
             ):
                 raise ValueError("Repository changed during unchanged-report verification")
@@ -381,7 +350,6 @@ def record_report_transaction(
             analyzer_agent=analyzer_agent,
             material_inputs=inputs,
             transaction_id=token,
-            charter_root=charter_root,
         )
         wrote = True
         report_hash = result.content_sha256
@@ -397,7 +365,6 @@ def record_report_transaction(
             working=working,
             inputs=inputs,
             canonical_inputs=canonical_inputs,
-            charter_root=charter_root,
         )
         outcome = _commit_report(
             repo_root=repo_root,
@@ -417,7 +384,7 @@ def record_report_transaction(
             or _index(repo_root, relative) != index
             or _working(repo_root, relative) != working
             or collect_material_inputs(feature_dir, repo_root) != inputs
-            or _canonical_inputs_changed(feature_dir, repo_root, canonical_inputs, charter_root=charter_root)
+            or _canonical_inputs_changed(feature_dir, repo_root, canonical_inputs)
             or _sha256_file(report) != report_hash
             or _git(repo_root, "show", f"{committed}:{relative}") != report.read_bytes()
         ):

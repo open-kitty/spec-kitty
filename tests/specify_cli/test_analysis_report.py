@@ -4,7 +4,6 @@ from pathlib import Path
 import subprocess
 import traceback
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 import typer
@@ -216,87 +215,72 @@ def test_analysis_report_stales_on_pipe_table_description_change(tmp_path):
     assert "tasks.md" in freshness.mismatches
 
 
-def test_charter_hash_resolves_canonical_root_from_worktree(tmp_path):
-    """#1823: analysis reports read from a linked worktree must hash the
-    canonical (main checkout) charter, not the worktree-local copy."""
-    from kernel.paths import CHARTER_YAML
-    from kernel.repo_root import resolve_canonical_repo_root
-
-    from specify_cli.analysis_report import _sha256_file, collect_input_artifact_hashes
-
-    main = tmp_path / "main"
-    charter_file = main / CHARTER_YAML
-    charter_file.parent.mkdir(parents=True)
-    charter_file.write_text("charter_version: 1\n", encoding="utf-8")
-    _init_committed_git_project(main)
-
-    worktree = tmp_path / "wt"
-    subprocess.run(
-        ["git", "worktree", "add", "-b", "lane", str(worktree)],
-        cwd=main, check=True, capture_output=True,
-    )
-    # Diverge the worktree-local copy: hashing it instead of the canonical
-    # charter is exactly the #1823 bug.
-    worktree_charter = worktree / CHARTER_YAML
-    worktree_charter.parent.mkdir(parents=True, exist_ok=True)
-    worktree_charter.write_text("charter_version: 2\nmodified: true\n", encoding="utf-8")
-
-    feature_dir = worktree / "kitty-specs" / "sample-01KS"
-    _write_required_artifacts(feature_dir)
-
-    resolve_canonical_repo_root.cache_clear()
-    hashes = collect_input_artifact_hashes(feature_dir, worktree)
-
-    # FR-007/NFR-001: recorded path is repo-relative (relative to the resolved
-    # canonical root -- the MAIN checkout here, not the worktree), never absolute.
-    assert hashes["charter"]["path"] == str(charter_file.resolve().relative_to(main.resolve()))
-    assert hashes["charter"]["sha256"] == _sha256_file(charter_file)
-    assert hashes["charter"]["sha256"] != _sha256_file(worktree_charter)
+_INCUMBENT_CHARTER = (".kittify/charter/charter.yaml", ".kittify/charter/charter.md")
 
 
-def test_charter_hash_falls_back_to_repo_root_outside_git(tmp_path):
-    """Outside any git repo the resolver cannot run; the charter probe must
-    degrade to the passed repo_root instead of raising."""
-    from kernel.paths import CHARTER_YAML
-    from kernel.repo_root import resolve_canonical_repo_root
+def _plant_incumbent_charter(root: Path, text: str) -> None:
+    for rel in _INCUMBENT_CHARTER:
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
 
-    from specify_cli.analysis_report import collect_input_artifact_hashes
 
-    charter_file = tmp_path / CHARTER_YAML
-    charter_file.parent.mkdir(parents=True)
-    charter_file.write_text("charter_version: 1\n", encoding="utf-8")
+def test_incumbent_charter_files_do_not_key_report_currency(tmp_path):
+    """FR-001 same-output rule: the incumbent charter files are not an analysis input.
+
+    A report recorded beside them names no charter input, and editing them leaves it
+    current; editing a planning file still makes it stale (the control).
+    """
     feature_dir = tmp_path / "kitty-specs" / "sample-01KS"
     _write_required_artifacts(feature_dir)
+    _plant_incumbent_charter(tmp_path, "policy: before\n")
 
-    resolve_canonical_repo_root.cache_clear()
-    hashes = collect_input_artifact_hashes(feature_dir, tmp_path)
+    result = write_analysis_report(feature_dir=feature_dir, repo_root=tmp_path, body=_CARRIER_READY)
+    assert set(result.input_artifacts) == {"spec.md", "plan.md", "tasks.md"}
 
-    # FR-007/NFR-001: outside git, canonical_root falls back to repo_root
-    # (tmp_path here), so the recorded path is relative to tmp_path.
-    assert hashes["charter"]["path"] == str(charter_file.relative_to(tmp_path))
-    assert hashes["charter"]["sha256"] is not None
+    _plant_incumbent_charter(tmp_path, "policy: after\n")
+    assert check_analysis_report_current(feature_dir, tmp_path).ok
+
+    (feature_dir / "plan.md").write_text("# Plan\n\nChanged.\n", encoding="utf-8")
+    freshness = check_analysis_report_current(feature_dir, tmp_path)
+    assert not freshness.ok
+    assert set(freshness.mismatches) == {"plan.md"}
 
 
-def test_charter_hash_propagates_git_common_dir_unavailable(tmp_path):
-    """If git/common-dir resolution is unavailable, do not synthesize a local
-    charter hash that pretends canonical evidence was available."""
-    from kernel.paths import CHARTER_YAML
-    from kernel.repo_root import GitCommonDirUnavailableError, resolve_canonical_repo_root
+def _add_saved_charter_input(report: Path) -> None:
+    metadata, body = FrontmatterManager().read(report)
+    metadata["input_artifacts"]["charter"] = {"path": ".kittify/charter/charter.yaml", "sha256": "0" * 64}
+    FrontmatterManager().write(report, metadata, body)
 
-    from specify_cli.analysis_report import collect_input_artifact_hashes
 
-    charter_file = tmp_path / CHARTER_YAML
-    charter_file.parent.mkdir(parents=True)
-    charter_file.write_text("charter_version: 1\n", encoding="utf-8")
+@pytest.mark.parametrize("manifest", [False, True])
+def test_a_report_recorded_with_a_charter_input_stays_current(tmp_path, monkeypatch, manifest):
+    """A report an earlier release recorded carries a ``charter`` input; it no longer keys currency.
+
+    Covers both currency rules: the fixed planning inputs of a legacy report, and the
+    recorded input set of a material-manifest report (whose qualification is stubbed
+    here; it is the report transaction's own concern).
+    """
+    from specify_cli.analysis_inputs import collect_material_inputs
+
     feature_dir = tmp_path / "kitty-specs" / "sample-01KS"
     _write_required_artifacts(feature_dir)
+    if manifest:
+        monkeypatch.setattr("specify_cli.git.report_transaction.report_is_qualified", lambda *_args: True)
+        write_analysis_report(
+            feature_dir=feature_dir,
+            repo_root=tmp_path,
+            body=_CARRIER_READY,
+            material_inputs=collect_material_inputs(feature_dir, tmp_path),
+            transaction_id="t-1",
+        )
+    else:
+        write_analysis_report(feature_dir=feature_dir, repo_root=tmp_path, body=_CARRIER_READY)
+    _add_saved_charter_input(feature_dir / ANALYSIS_REPORT_FILENAME)
 
-    resolve_canonical_repo_root.cache_clear()
-    with (
-        patch("kernel.git_topology.subprocess.run", side_effect=FileNotFoundError("git")),
-        pytest.raises(GitCommonDirUnavailableError),
-    ):
-        collect_input_artifact_hashes(feature_dir, tmp_path)
+    assert check_analysis_report_current(feature_dir, tmp_path).ok
+
+    (feature_dir / "spec.md").write_text("# Spec\n\nFR-002.\n", encoding="utf-8")
+    assert "spec.md" in check_analysis_report_current(feature_dir, tmp_path).mismatches
 
 
 def test_implement_gate_blocks_missing_analysis_report(tmp_path, capsys):
