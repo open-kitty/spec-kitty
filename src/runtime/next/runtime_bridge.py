@@ -1523,14 +1523,21 @@ def _dn_preresolve_wp_workspace(ctx: DecideNextContext) -> tuple[Any, _mapping._
     return plan, resolution
 
 
-def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
+def _announce(notice: str | None) -> None:
+    """Tell the operator, on stderr, that a step goes on without the governance it is subject to."""
+    if notice:
+        print(notice, file=sys.stderr)
+
+
+def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, str | None]:
     """Ask an established governance provider about the step ``plan`` will issue, before it is persisted.
 
     The question carries the Mission's type and the step's action, so the consequence
     of the answer is decided for the work actually handed on: a refusal, or an
     unavailability the project's ``on_unavailable: refuse`` covers, becomes a
     ``blocked`` Decision with nothing written; under ``report`` the step is issued
-    and the operator is told on stderr (the prompt states the gap). A project with
+    and the returned notice is for the caller to announce once it goes on (the
+    prompt states the gap). Returns ``(refusal, notice)``. A project with
     no provider established is asked nothing. With no plan (the engine could not
     preview the advance) there is no step to ask about here; the prompt's own
     consultation then refuses the step it would issue. Within the operation
@@ -1538,7 +1545,7 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
     """
     step_id = getattr(getattr(plan, "decision", None), "step_id", None)
     if not step_id:
-        return None
+        return None, None
     from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, gap_notice, preflight, provider_state  # noqa: PLC0415
 
     governance_root = ctx.owned.owned_root if ctx.owned is not None else ctx.repo_root
@@ -1555,7 +1562,7 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
             outcome="The run was not advanced; this invocation of next is recorded, as every one is.",
         )
     except GovernanceRefusal as exc:
-        return _mapping._materialize_decision(
+        refusal = _mapping._materialize_decision(
             _cores.DecisionEnvelope(
                 kind=DecisionKind.blocked,
                 agent=ctx.agent,
@@ -1571,10 +1578,8 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> Decision | None:
                 error_code=exc.error_code,
             )
         )
-    notice = gap_notice(guidance, operation)
-    if notice:
-        print(notice, file=sys.stderr)
-    return None
+        return refusal, None
+    return None, gap_notice(guidance, operation)
 
 
 def _engine_advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
@@ -1669,9 +1674,10 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     # persisted; a failure propagates here with the run directory untouched.
     preview_plan, preresolved = _dn_preresolve_wp_workspace(ctx)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
-    refused = _dn_governance_gate(ctx, preview_plan)
+    refused, notice = _dn_governance_gate(ctx, preview_plan)
     if refused is not None:
         return refused
+    _announce(notice)
 
     # Decision-log emitter disposition (ADR 2026-09-06-2 (c)): the engine emits
     # into a buffer during the advance and we replay it into the
