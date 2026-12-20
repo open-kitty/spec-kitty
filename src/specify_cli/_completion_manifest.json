@@ -719,7 +719,7 @@
    }
   },
   "mission": {
-   "help": "Inspect mission types for this project.\n\nUse 'list' to see activated types (charter-filtered) and 'show <id>' for a full resolved definition.\n\nMission types are selected per mission run during /spec-kitty.specify.",
+   "help": "Inspect mission types for this project.\n\nUse 'add <path>' to supply a definition, 'list' to see the supplied types and 'show <id>' for a full definition.\n\nMission types are selected per mission run during /spec-kitty.specify.",
    "hidden": false,
    "deprecated": false,
    "commands": {
@@ -765,13 +765,18 @@
     },
     "show": {
      "help": "Show a Mission Type this project supplies: its steps, expected artifacts and path conventions.\n\nExits with code 1 when ``mission_type_id`` is not supplied in\n``.kittify/mission-types/`` or its definition cannot be read.",
+     "hidden": false,
+     "deprecated": false
+    },
+    "add": {
+     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.",
      "hidden": false,
      "deprecated": false
     }
    }
   },
   "mission-type": {
-   "help": "Inspect mission types for this project.\n\nUse 'list' to see activated types (charter-filtered) and 'show <id>' for a full resolved definition.\n\nMission types are selected per mission run during /spec-kitty.specify.",
+   "help": "Inspect mission types for this project.\n\nUse 'add <path>' to supply a definition, 'list' to see the supplied types and 'show <id>' for a full definition.\n\nMission types are selected per mission run during /spec-kitty.specify.",
    "hidden": false,
    "deprecated": false,
    "commands": {
@@ -817,6 +822,11 @@
     },
     "show": {
      "help": "Show a Mission Type this project supplies: its steps, expected artifacts and path conventions.\n\nExits with code 1 when ``mission_type_id`` is not supplied in\n``.kittify/mission-types/`` or its definition cannot be read.",
+     "hidden": false,
+     "deprecated": false
+    },
+    "add": {
+     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.",
      "hidden": false,
      "deprecated": false
     }
