@@ -231,7 +231,8 @@
         "Changes requested: B1 four mission-create golden cells red from the NOT_FOUND message change; non-blocking N1-N6",
         "Review cycle 1 fixed: goldens regenerated (tests/core 1063 pass); refusals name the supply; traversal test can fail; symlinked .kittify/mission-types refused; rename race recorded as residual; retired user-global assets test retired; CLI reference updated for WP06 commands.",
         "Changes requested: B2 completion manifest stale for WP06 commands",
-        "Review cycle 2 B2 fixed: completion manifest regenerated (only WP06's add commands and group help); freshness gate passes. Fix made by the coordinator under the python-pedro profile."
+        "Review cycle 2 B2 fixed: completion manifest regenerated (only WP06's add commands and group help); freshness gate passes. Fix made by the coordinator under the python-pedro profile.",
+        "Approved (cycle 3). Explicit supply (dir/.tar.gz/.zip) refuses traversal, absolute, link, device/FIFO/socket members, escaping or dir symlinks and a symlinked .kittify/mission-types with SUPPLY_UNSAFE; staged atomic placement, rollback on rename failure; duplicates never overwrite; refusals name the supply. Cycle-1 B1 (goldens) and cycle-2 B2 (completion manifest, 7428ef38af: only mission/mission-type add + group help) fixed and verified. Attributed reds unchanged: T022(c) WP08; 2 startup + 5 init rendering tests WP09. Residual: POSIX rename race onto a concurrently created empty dir (recorded)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
