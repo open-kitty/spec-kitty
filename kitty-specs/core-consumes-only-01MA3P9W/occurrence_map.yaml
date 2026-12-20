@@ -100,6 +100,33 @@ exceptions:
   - path: "Makefile"
     action: manual_review
     reason: "sync-packs target and dev-setup call removed (FR-002)"
+  # WP05 review cycle 1 (finding 5): files the qualification edits that the path heuristic reads as
+  # serialized keys or generated data. Each edit removes a reference to deleted code or follows a
+  # retired surface; none rewrites a user-project key.
+  - path: "scripts/ci/bandit-baseline.json"
+    action: manual_review
+    reason: "Baseline rows whose files were deleted with the governance package (src/charter, charter_packs sources) are dropped; the reviewer checks that no surviving file's row changed (FR-001, WP05)"
+  - path: "scripts/dev/cloud-session-setup.sh"
+    action: manual_review
+    reason: "Dev setup stops running the retired sync_packs.py: Core holds no packs/built-in tree or pin (FR-002, WP05 T021)"
+  - path: "scripts/prepare-mutmut-env.sh"
+    action: manual_review
+    reason: "The mutation-test environment stops requiring the deleted src/charter/offering tree (FR-001, WP05)"
+  - path: "src/specify_cli/.contextive/execution.yml"
+    action: manual_review
+    reason: "Generated glossary (scripts/generate_contextive_glossaries.py): the Pack skill entry stops naming the removed `charter activate skill` command (FR-001, WP05 T022)"
+  - path: "src/specify_cli/.contextive/orchestration.yml"
+    action: manual_review
+    reason: "Generated glossary: the decision-input entries record their retirement (Operator ruling (c), WP05 T048)"
+  - path: "src/specify_cli/_completion_manifest.json"
+    action: manual_review
+    reason: "Generated from the live CLI tree: entries of the removed commands and of the retired --answer/--decision-id and answer-decision surfaces drop out (FR-001; Operator ruling (c), WP05 T020/T048)"
+  - path: "src/specify_cli/core/upstream_contract.json"
+    action: manual_review
+    reason: "orchestrator-api contract snapshot: the withdrawn answer-decision verb and its five error codes are removed with the contract's 2.0.0 bump (Operator ruling (c), WP05 T048)"
+  - path: "uv.lock"
+    action: manual_review
+    reason: "Lockfile follows pyproject.toml: requests and types-requests dropped, no importer left after the pack sources were deleted (FR-002, WP05)"
 
 moves:
   - from: ["src/charter/hasher.py"]
