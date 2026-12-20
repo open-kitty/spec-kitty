@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#412": {
+      "evidence_ref": "open-kitty/open-packs#412, related to open-packs#433; cross-repository context for ruling (c), listed in the PR hand-off; no Core work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#427": {
       "evidence_ref": "open-kitty/open-packs#427: research templates not linked in the pack graph; gap routed (Operator round 7); another repository",
       "fr": null,
