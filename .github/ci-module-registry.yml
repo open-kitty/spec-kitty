@@ -82,13 +82,11 @@ modules:
   - src/specify_cli/mission.py
   - src/specify_cli/mission_metadata.py
   - src/specify_cli/missions/**
-  - src/charter/offering/missions/**
   - src/specify_cli/acceptance/**
   - src/specify_cli/doc_analysis/**
   - src/specify_cli/git/**
   - src/specify_cli/invocation/**
   - src/specify_cli/migration/**
-  - src/specify_cli/mission_step_contracts/**
   - src/specify_cli/mission_v1/**
   - src/specify_cli/retrospective/**
   - src/specify_cli/task_utils/**
@@ -96,13 +94,11 @@ modules:
   - specify_cli.mission
   - specify_cli.mission_metadata
   - specify_cli.missions
-  - charter.offering.missions
   - specify_cli.acceptance
   - specify_cli.doc_analysis
   - specify_cli.git
   - specify_cli.invocation
   - specify_cli.migration
-  - specify_cli.mission_step_contracts
   - specify_cli.mission_v1
   - specify_cli.retrospective
   - specify_cli.task_utils
@@ -116,7 +112,6 @@ modules:
   # named explicitly alongside it or the coverage guard reds.
   test_dirs:
   - tests/missions
-  - tests/specify_cli/mission_step_contracts
 - module: post_merge
   roots:
   - src/specify_cli/post_merge/**
@@ -188,7 +183,6 @@ modules:
   - src/specify_cli/agent_tasks_ports.py
   - src/specify_cli/git/**
   - src/specify_cli/migration/**
-  - src/specify_cli/mission_step_contracts/**
   - src/specify_cli/requirement_mapping/**
   - src/specify_cli/workspace/**
   cov_targets:
@@ -196,7 +190,6 @@ modules:
   - specify_cli.agent_tasks_ports
   - specify_cli.git
   - specify_cli.migration
-  - specify_cli.mission_step_contracts
   - specify_cli.requirement_mapping
   - specify_cli.workspace
   tier: standard
@@ -296,7 +289,6 @@ modules:
   roots:
   - src/specify_cli/cli/**
   - src/specify_cli/agent_tasks_ports.py
-  - src/specify_cli/charter_packs/**
   - src/specify_cli/context/**
   - src/specify_cli/git/**
   - src/specify_cli/gitignore_manager.py
@@ -313,7 +305,6 @@ modules:
   cov_targets:
   - specify_cli.cli
   - specify_cli.agent_tasks_ports
-  - specify_cli.charter_packs
   - specify_cli.context
   - specify_cli.git
   - specify_cli.gitignore_manager
@@ -365,97 +356,6 @@ modules:
   - tests/specify_cli/skills
   - tests/specify_cli/cli/commands/review
   - tests/specify_cli/cli/commands/unit
-- module: charter
-  roots:
-  - src/charter/**
-  - src/specify_cli/charter_runtime/**
-  # spec-kitty#6336: the activation ledger's kernel-side floor (ADR 2026-10-19-1). Its readers are
-  # tests/charter/activation/** + tests/charter/conformance/, i.e. this row's own test dirs, so the
-  # floor edit must select this shard. Transcribed verbatim from the scrub `charter` row (the kernel
-  # group still owns src/kernel/**; overlapping src roots are the scrub's existing shape). test_dirs,
-  # cov_targets, tier and shard_count are unchanged by that addition.
-  - src/kernel/activation_ledger_store.py
-  - src/specify_cli/analysis_inputs.py
-  - src/specify_cli/charter_packs/**
-  - src/specify_cli/doc_analysis/**
-  - src/specify_cli/frontmatter.py
-  - src/specify_cli/invocation/**
-  - src/specify_cli/migration/**
-  - src/specify_cli/mission_step_contracts/**
-  - src/specify_cli/ownership/**
-  - src/specify_cli/provisioning/**
-  - src/specify_cli/skills/**
-  - src/specify_cli/task_utils/**
-  - src/specify_cli/template/**
-  cov_targets:
-  - charter
-  - specify_cli.charter_runtime
-  - specify_cli.analysis_inputs
-  - specify_cli.charter_packs
-  - specify_cli.doc_analysis
-  - specify_cli.frontmatter
-  - specify_cli.invocation
-  - specify_cli.migration
-  - specify_cli.mission_step_contracts
-  - specify_cli.ownership
-  - specify_cli.provisioning
-  - specify_cli.skills
-  - specify_cli.task_utils
-  - specify_cli.template
-  tier: standard
-  # shard_count=5 (WP05 T024, spec-kitty#4865; corrected per operator ruling,
-  # Decision Moment 01M3584PY5A6F79DWX1QFDHW87 -- see mission decisions/):
-  # durations recaptured 2026-09-22 via scripts/ci/capture_shard_timings.py
-  # --module charter --write (run-id wp02-durations-20260922T174952Z; 6156
-  # collected/passed, 1134.188s summed per-test durations -- ci-shard-timings.json),
-  # then RE-CAPTURED 2026-09-23 during the PR #4948 landing pass (run-id
-  # landing-pr4948; 6161 collected) because rebasing onto current main pulled in
-  # 5 new charter tests, so the anchor was recaptured to keep committed == collected.
-  # The committed list length (now 6161) equals what
-  # the consumer actually collects (pytest tests/charter tests/charter_offering -m
-  # "not performance and not stress" --collect-only -q -> 6161), so
-  # module-tests.yml's positional nodeid/duration pairing now weights this
-  # module's shards by MEASURED time instead of silently falling back to
-  # uniform weights (its length-mismatch fallback) -- that fallback, not
-  # skew, is what #4864's observed 31m13s long pole (run 35756657364)
-  # needed fixed. LPT bin-packing (_lpt_bin_pack/_skew_of,
-  # test_module_shard_registry.py) of these durations gives skew=0.000% at
-  # shard_count=5; skew does not discriminate a good shard_count here (it
-  # stays ~0% across the whole practical range on both the pre- and
-  # post-recapture data), so it is NOT the basis for the value below.
-  # shard_count=5 is chosen as the smallest value whose worst shard,
-  # projected onto real GitHub Actions wall-clock via the empirical
-  # CI/local ratio measured in dispatch run 35756657364 (7624s CI /
-  # 1134.188s local ~= 6.72x), lands safely under module-tests.yml's
-  # 40-minute per-shard timeout (~25m vs ~32m projected at shard_count=4,
-  # which leaves almost no margin) -- not the manual wall-clock/test-count
-  # heuristic C-002 rejects as a precedent.
-  #
-  # shard_count=7 (#5378 per-PR half): at 5 shards the suite outgrew the 40m
-  # cap. Per-PR runs measured on GitHub Actions put the slowest shard at
-  # >=38:03 (PR #5383, cancelled at the cap), with a whole-suite serial total
-  # of up to ~176m across 43 complete 5-shard charter runs
-  # (2026-09-28..29). All of those runs used the uniform-weight fallback,
-  # because the committed durations (6235) no longer matched collection
-  # (6641). Measured the same way, 7 shards gives a mean of ~25m per shard.
-  # Even stacking the worst total on the worst per-run max/mean imbalance
-  # seen (1.51x) gives ~38m. That is the pessimistic bound, and it still
-  # fits under module-tests.yml's re-derived 58m cap, which is sized from
-  # the 5-shard maximum. The extra shards add margin under the cap and
-  # shorten the PR critical path. Durations were recaptured in the same change
-  # (run-id landing-5378-per-pr-charter-headroom; 6641 collected, 6629
-  # passed, 12 skipped, exit 0; 1233.204s summed). Committed now equals
-  # collected, so main's shards are weighted by measured time again.
-  shard_count: 7
-  # DUAL test tree: `charter` is covered by tests/charter/ and by
-  # tests/charter_offering/ (the offering's test tree, renamed by mission
-  # charter-pack-cutover-01M491G6), so both dirs cover `charter`. This pair
-  # was previously hardcoded inside module-tests.yml's selection step as an extra_dirs special case;
-  # promoted into the registry (spec-kitty#4369) so the registry alone
-  # determines every module's test directories.
-  test_dirs:
-  - tests/charter
-  - tests/charter_offering
 - module: dossier
   roots:
   - src/specify_cli/dossier/**
@@ -556,7 +456,6 @@ modules:
   - src/specify_cli/meta_keys.py
   - src/specify_cli/migration/**
   - src/specify_cli/mission_loader/**
-  - src/specify_cli/mission_step_contracts/**
   - src/specify_cli/orchestrator_api/**
   - src/specify_cli/ownership/**
   - src/specify_cli/requirement_mapping/**
@@ -587,7 +486,6 @@ modules:
   - specify_cli.meta_keys
   - specify_cli.migration
   - specify_cli.mission_loader
-  - specify_cli.mission_step_contracts
   - specify_cli.orchestrator_api
   - specify_cli.ownership
   - specify_cli.requirement_mapping
@@ -636,10 +534,8 @@ modules:
 - module: core_misc
   roots:
   - src/kernel/**
-  - src/charter/offering/**
   - src/specify_cli/core/**
   - src/specify_cli/coordination/**
-  - src/specify_cli/charter_pack_synthesizer/**
   - src/specify_cli/status/**
   - src/specify_cli/tool_surface/**
   # pinned-service-binaries-01M64N66 (#6590, research R-8): the service launcher,
@@ -735,7 +631,6 @@ modules:
   - tests/coordination
   - tests/specify_cli/coordination
   - tests/decisions
-  - tests/charter_pack_synthesizer
   - tests/specify_cli/tool_surface
   # ownership-boundary-preservation-01M32KEN: the new asset-preservation guard's
   # unit tests, claimed alongside its tool_surface sibling so they run per-PR.
@@ -782,7 +677,6 @@ modules:
   roots:
   - src/specify_cli/status/**
   - src/runtime/next/**
-  - src/charter/offering/missions/**
   - src/kernel/**
   - src/specify_cli/contracts/**
   - src/specify_cli/frontmatter.py
@@ -796,7 +690,6 @@ modules:
   cov_targets:
   - specify_cli.status
   - runtime.next
-  - charter.offering.missions
   - kernel
   - specify_cli.contracts
   - specify_cli.frontmatter
@@ -824,7 +717,6 @@ modules:
 - module: specify_cli_runtime
   roots:
   - src/specify_cli/runtime/**
-  - src/charter/offering/missions/**
   - src/specify_cli/core/**
   - src/specify_cli/acceptance/**
   - src/specify_cli/analysis_report.py
@@ -832,7 +724,6 @@ modules:
   - src/specify_cli/skills/**
   cov_targets:
   - specify_cli.runtime
-  - charter.offering.missions
   - specify_cli.core
   - specify_cli.acceptance
   - specify_cli.analysis_report
@@ -1019,7 +910,6 @@ out_of_matrix_test_dirs:
     warranted; deferred to a follow-up (#4732), never silently absorbed. The sibling
     commands/review, once listed here, has since been promoted into the cli row.
   dirs:
-  - tests/specify_cli/cli/commands/charter
 
 - reason: >-
     Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
@@ -1092,7 +982,6 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/acceptance
   - tests/specify_cli/audit
   - tests/specify_cli/bulk_edit
-  - tests/specify_cli/charter_packs
   - tests/specify_cli/compat
   - tests/specify_cli/context
   - tests/specify_cli/contracts
@@ -1307,7 +1196,6 @@ out_of_matrix_test_dirs:
   - tests/_support/coverage_safety
   - tests/_support/git_template
   - tests/acceptance
-  - tests/acceptance/charter_pack_cutover
   - tests/adversarial
   - tests/ast_analysis
   - tests/cli_gate

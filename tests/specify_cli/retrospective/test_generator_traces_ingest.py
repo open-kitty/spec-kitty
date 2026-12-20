@@ -40,7 +40,7 @@ _MISSION_ID_NOENT = "01KW4V6CXNOENTITYGOVWIRE0AA"[:26]
 _MISSION_ID_ENT = "01KW4V6CXHASENTITYDATAMOD0B"[:26]
 _MISSION_ID_BAD = "01KW4V6CXMALFORMEDTRACER0CC"[:26]
 _TRACER_TEMPLATES = (
-    Path(__file__).parents[3] / "src/charter/offering/templates/mission-tracer-files"
+    Path(__file__).parents[3] / "src/specify_cli/assets/templates/mission-tracer-files"
 )
 
 
