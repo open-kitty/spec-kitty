@@ -51,11 +51,10 @@ out of scope here by construction, same as the charter gate this mirrors.
 Exemptions are content-addressed (DIR-041): ``_PRE_EXISTING_EXEMPTIONS`` holds
 :class:`~tests.architectural._ratchet_keys.ContentDescriptor` values resolved
 and matched through :mod:`tests.architectural._content_identity` (the single
-matching authority), keyed by ``(rel_path, qualname, token_line)``. Line drift
-above or around an exempted site changes nothing the gate sees
-(``test_kernel_exemptions_survive_line_drift``); a descriptor that stops
-resolving, or resolves to a site with no live finding, fails
-``test_pre_existing_exemption_is_still_a_real_violation`` (FR-007).
+matching authority), keyed by ``(rel_path, qualname, token_line)``. It is
+empty since ``kernel/schema_utils.py`` was deleted (Mission
+core-consumes-only-01MA3P9W); the drift and stale-descriptor proofs left with
+it.
 """
 
 from __future__ import annotations
@@ -72,8 +71,6 @@ import pytest
 from tests.architectural._content_identity import (
     partition_findings,
     resolve_allowlist,
-    with_blank_line_at_top,
-    with_probe_above_statement,
 )
 from tests.architectural._ratchet_keys import CompositeKey, ContentDescriptor, composite_key
 
@@ -109,47 +106,12 @@ _FORBIDDEN_STRINGS = frozenset(
 #: ``"charter"`` string node, but is exactly as much of a violation).
 _FORBIDDEN_IMPORT_ROOTS = frozenset({"charter", "specify_cli"})
 
-_ISSUE_3206_EXIT = "Follow-up #3206 exit: delete this descriptor once the schemas are relocated out of charter or the root is injected from above kernel."
-
-#: Pre-existing violations this gate discovers but that are OUT OF SCOPE for
-#: FR-004 (mission doctrine-consumer-surface-missions-extraction-01KZ6G6H).
-#: ``schema_utils.py`` was promoted to kernel by an unrelated, already-merged
-#: mission (charter-mediated-doctrine-selection-01KRTZCA, WP07); its
-#: ``_resolve_schema_path`` helper names ``"charter"`` at two sites. Each is a
-#: :class:`~tests.architectural._ratchet_keys.ContentDescriptor` (DIR-041
-#: content anchoring): ``rel_path`` is src-relative, the form
-#: :func:`collect_forbidden_vocabulary` reports, and the descriptor resolves
-#: to exactly one finding by ``(qualname, token_substring)``, so the entry
-#: survives line drift and a stale entry fails the gate instead of silently
-#: re-blessing whatever lands on its old line. Matching is
-#: :func:`tests.architectural._content_identity.partition_findings` (multiset).
-#: Retire both by deleting the descriptors (#3206); never widen this tuple for
-#: a file a later WP owns.
-_PRE_EXISTING_EXEMPTIONS: tuple[ContentDescriptor, ...] = (
-    ContentDescriptor(
-        rel_path="kernel/schema_utils.py",
-        qualname="_resolve_schema_path",
-        token_substring="files (",
-        occurrence=None,
-        rationale=(
-            'files("charter.offering.schemas") -- the installed-wheel resource lookup. A dotted-module-path '
-            "string literal (the string-literal equivalent of import charter.offering.schemas), which the "
-            "gate's segment-aware matcher catches. A kernel schema-loading utility loads charter-owned schema "
-            "files: a real, disclosed, pre-existing coupling; full decoupling is a deferred design decision. " + _ISSUE_3206_EXIT
-        ),
-    ),
-    ContentDescriptor(
-        rel_path="kernel/schema_utils.py",
-        qualname="_resolve_schema_path",
-        token_substring="parent . parent / / /",
-        occurrence=None,
-        rationale=(
-            'Path(__file__).resolve().parent.parent / "charter" / "offering" / "schemas" -- the dev-checkout '
-            'fallback, an exact "charter" literal on the first path segment. Same pre-existing coupling as the '
-            "installed-wheel lookup above. " + _ISSUE_3206_EXIT
-        ),
-    ),
-)
+#: Content-addressed exemptions (DIR-041), matched by
+#: :func:`tests.architectural._content_identity.partition_findings`. Empty: the
+#: two ``kernel/schema_utils.py`` descriptors met their #3206 exit when the
+#: module was deleted with the governance package (Mission
+#: core-consumes-only-01MA3P9W, FR-001). Never add one for a file a later WP owns.
+_PRE_EXISTING_EXEMPTIONS: tuple[ContentDescriptor, ...] = ()
 
 
 def _matches_forbidden_vocabulary(value: str) -> bool:
@@ -163,7 +125,7 @@ def _matches_forbidden_vocabulary(value: str) -> bool:
     by the ``ast.Import``/``ast.ImportFrom`` branches below via
     ``_module_root``. A bare exact-equality check (``value in
     _FORBIDDEN_STRINGS``) misses this dotted form entirely -- exactly the
-    escape this gate exists to close (see ``src/kernel/schema_utils.py:88``).
+    escape this gate exists to close.
     """
     return any(value == root or value.startswith(f"{root}.") for root in _FORBIDDEN_STRINGS)
 
@@ -266,25 +228,6 @@ def test_kernel_holds_no_charter_or_specify_cli_vocabulary() -> None:
     )
 
 
-def test_pre_existing_exemption_is_still_a_real_violation() -> None:
-    """Anti-vacuity for the exemption itself: every descriptor must suppress a REAL finding.
-
-    FR-007 (hand-curated policy): a descriptor that no longer resolves to
-    exactly one site, or resolves to a site that holds no live finding, fails
-    this test -- delete the descriptor (the #3206 exit) rather than leave a
-    stale, vacuous entry.
-    """
-    allowed, errors = _resolved_kernel_allowlist()
-    _unexpected, _suppressed, unused = _split_kernel_findings(_kernel_sources(), allowed)
-    checked = len(errors) + sum(allowed.values())
-
-    assert errors == [], "Kernel exemption descriptors that no longer resolve:\n" + "\n".join(
-        f"  {descriptor.rel_path}::{descriptor.qualname}: {reason}" for descriptor, reason in errors
-    )
-    assert unused == Counter(), f"Kernel exemption descriptors that suppress no live finding: {sorted(unused)}"
-    assert checked == len(_PRE_EXISTING_EXEMPTIONS) >= _KERNEL_EXEMPTION_FLOOR
-
-
 def test_walker_catches_in_function_call_argument(tmp_path: Path) -> None:
     """Non-vacuity (NFR-002/NFR-004): a call-argument string literal IS detected.
 
@@ -370,86 +313,9 @@ def _resolved_kernel_allowlist() -> tuple[Counter[CompositeKey], list[tuple[Cont
     return resolve_allowlist(_PRE_EXISTING_EXEMPTIONS, _source_under_src)
 
 
-def _resolve_from(sources: Mapping[str, str]) -> tuple[Counter[CompositeKey], list[tuple[ContentDescriptor, str]]]:
-    """Resolve ``_PRE_EXISTING_EXEMPTIONS`` against *sources* (possibly mutated), not the disk."""
-    return resolve_allowlist(_PRE_EXISTING_EXEMPTIONS, sources.__getitem__)
-
-
 def _split_kernel_findings(sources: Mapping[str, str], allowed: Counter[CompositeKey]) -> tuple[list[_KernelFinding], list[_KernelFinding], Counter[CompositeKey]]:
     """Split the findings in *sources* into ``(unexpected, suppressed, unused)`` via :func:`partition_findings`."""
     findings = _kernel_findings(sources)
     unexpected, unused = partition_findings(((finding.key, finding) for finding in findings), allowed)
     reported = set(unexpected)
     return unexpected, [finding for finding in findings if finding not in reported], unused
-
-
-def _kernel_partition(sources: Mapping[str, str]) -> tuple[Counter[tuple[CompositeKey, str]], Counter[tuple[CompositeKey, str]]]:
-    """The gate's detection path as content identities (line numbers dropped).
-
-    The descriptors are resolved from the SAME *sources* mapping the scan
-    reads, so a drift mutation that stops a descriptor resolving shows up as a
-    changed partition rather than being masked by the cached real-tree result.
-    """
-    unexpected, suppressed, _unused = _split_kernel_findings(sources, _resolve_from(sources)[0])
-    return Counter((f.key, f.detail) for f in unexpected), Counter((f.key, f.detail) for f in suppressed)
-
-
-#: The distinct files the kernel exemptions name -- the drift test's parameters.
-_DRIFT_FILES: tuple[str, ...] = tuple(sorted({descriptor.rel_path for descriptor in _PRE_EXISTING_EXEMPTIONS}))
-
-#: Floor on ``_DRIFT_FILES`` so the drift proof cannot pass over a shrunken set.
-_DRIFT_FILES_FLOOR = 1
-
-#: Floor on the exemption count so the stale test cannot pass over an emptied tuple.
-_KERNEL_EXEMPTION_FLOOR = 2
-
-
-def _exemption_count_for(rel: str) -> int:
-    return sum(1 for descriptor in _PRE_EXISTING_EXEMPTIONS if descriptor.rel_path == rel)
-
-
-def _count_for(identities: Counter[tuple[CompositeKey, str]], rel: str) -> int:
-    return sum(count for (key, _detail), count in identities.items() if key[0] == rel)
-
-
-def _probe_every_site(source: str, linenos: list[int]) -> str:
-    """Insert a drift probe above each site's statement, bottom-up so lines stay valid."""
-    for lineno in sorted(set(linenos), reverse=True):
-        source = with_probe_above_statement(source, lineno)
-    return source
-
-
-def test_kernel_drift_files_meet_floor() -> None:
-    """NFR-002: the drift parameter set is non-trivial and every file in it is live."""
-    assert len(_DRIFT_FILES) >= _DRIFT_FILES_FLOOR
-    _, suppressed = _kernel_partition(_kernel_sources())
-    empty = [rel for rel in _DRIFT_FILES if _count_for(suppressed, rel) < 1]
-    assert not empty, f"Drift files with no suppressed finding on the unmutated tree: {empty}"
-
-
-@pytest.mark.parametrize("rel", _DRIFT_FILES)
-def test_kernel_exemptions_survive_line_drift(rel: str) -> None:
-    """NFR-001: line drift above or around the exempted sites changes nothing the gate sees.
-
-    Two mutations of *rel*, each rescanned: (i) a blank line at the top of the
-    file, (ii) a ``# drift-probe`` / ``pass`` pair above every exempted site's
-    statement. The ``(unexpected, suppressed)`` identities must be unchanged
-    and the per-file suppressed count must equal the per-file exemption count.
-    """
-    sources = _kernel_sources()
-    baseline = _kernel_partition(sources)
-    expected = _exemption_count_for(rel)
-    assert _count_for(baseline[1], rel) == expected, f"{rel}: {_count_for(baseline[1], rel)} suppressed finding(s) unmutated, expected {expected}"
-
-    site_lines = [f.lineno for f in _split_kernel_findings(sources, _resolve_from(sources)[0])[1] if f.key[0] == rel]
-    mutations = {
-        "blank line at top": with_blank_line_at_top(sources[rel]),
-        "probe above each site": _probe_every_site(sources[rel], site_lines),
-    }
-    for label, mutated_source in mutations.items():
-        mutated = dict(sources)
-        mutated[rel] = mutated_source
-        assert _resolve_from(mutated)[1] == [], f"{rel} ({label}): an exemption descriptor stopped resolving"
-        drifted = _kernel_partition(mutated)
-        assert drifted == baseline, f"{rel} ({label}): drift changed the gate's partition.\nbefore: {baseline}\nafter:  {drifted}"
-        assert _count_for(drifted[1], rel) == expected

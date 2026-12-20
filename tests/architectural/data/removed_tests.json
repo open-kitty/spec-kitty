@@ -9807,6 +9807,245 @@
       "subject": "org-layer provenance and charter lint",
       "reason": "Its subject is the charter runtime (preflight, freshness, lint) deleted with the governance package by WP01/WP02 (FR-001).",
       "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_kernel_no_charter_offering_import.py",
+      "test": "test_pre_existing_exemption_is_still_a_real_violation",
+      "kind": "retired",
+      "subject": "kernel exemption descriptors for kernel/schema_utils.py",
+      "reason": "FR-001: src/kernel/schema_utils.py was deleted with the governance package (WP02 14bb05b3db), meeting the #3206 exit; the exemption it held is gone, so the exemption-specific proofs have no subject. The vocabulary gate itself stays, now with no exemption.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_kernel_no_charter_offering_import.py",
+      "test": "test_kernel_drift_files_meet_floor",
+      "kind": "retired",
+      "subject": "kernel exemption descriptors for kernel/schema_utils.py",
+      "reason": "FR-001: src/kernel/schema_utils.py was deleted with the governance package (WP02 14bb05b3db), meeting the #3206 exit; the exemption it held is gone, so the exemption-specific proofs have no subject. The vocabulary gate itself stays, now with no exemption.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_kernel_no_charter_offering_import.py",
+      "test": "test_kernel_exemptions_survive_line_drift",
+      "kind": "retired",
+      "subject": "kernel exemption descriptors for kernel/schema_utils.py",
+      "reason": "FR-001: src/kernel/schema_utils.py was deleted with the governance package (WP02 14bb05b3db), meeting the #3206 exit; the exemption it held is gone, so the exemption-specific proofs have no subject. The vocabulary gate itself stays, now with no exemption.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_mission_type_reader_invariants.py",
+      "test": "test_file_reader_parity_with_shared_seam[charter.mission_type_profiles.resolve_mission_type_key-*]",
+      "kind": "retired",
+      "subject": "charter mission-type reader",
+      "reason": "FR-001: charter.activation.mission_type_profiles was deleted with the governance package; the parity case and source-scan entry for that reader have no subject. The remaining readers keep both invariants.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_mission_type_reader_invariants.py",
+      "test": "test_no_legacy_read_or_software_dev_fallback[src/charter/activation/mission_type_profiles.py]",
+      "kind": "retired",
+      "subject": "charter mission-type reader",
+      "reason": "FR-001: charter.activation.mission_type_profiles was deleted with the governance package; the parity case and source-scan entry for that reader have no subject. The remaining readers keep both invariants.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_expected_artifacts_loader_gate.py",
+      "test": "test_model_module_carries_no_matching_calls_today",
+      "kind": "retired",
+      "subject": "the separate model module of ExpectedArtifactManifest",
+      "reason": "FR-001/FR-003: charter/offering/missions/expected_artifact_manifest.py was deleted with the governance package; the model and its one constructor now share src/specify_cli/dossier/manifest.py (WP02 0c7d236608), so a separate 'model module has no calls' floor has no subject. The gate is re-pointed at that module.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_activation_api_reexport.py",
+      "kind": "retired",
+      "subject": "charter.activation.api re-export surface",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was charter.activation.api.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_facades_reexport_offering.py",
+      "kind": "retired",
+      "subject": "charter facade re-exports of charter.offering",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was the charter facade modules re-exporting charter.offering.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_offering_does_not_import_activation.py",
+      "kind": "retired",
+      "subject": "charter.offering -> charter.activation import boundary",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was the boundary between two charter subpackages.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_offering_public_surface.py",
+      "kind": "retired",
+      "subject": "charter.offering public API surface",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was charter.offering.api.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_pack_path_authority.py",
+      "kind": "retired",
+      "subject": "charter pack path authority (kernel.charter_pack_paths)",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was kernel.charter_pack_paths and charter-pack layout, both in the deletion set.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_sole_door_agent_profile_repository.py",
+      "kind": "retired",
+      "subject": "charter sole door for AgentProfileRepository",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was the charter-owned AgentProfileRepository door.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_sole_door_offering_service.py",
+      "kind": "retired",
+      "subject": "charter sole door for the offering service",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was the charter offering-service door.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_sole_door_resolver_imports.py",
+      "kind": "retired",
+      "subject": "charter sole door for resolver imports",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was the charter resolver door.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_org_activation_seam.py",
+      "kind": "retired",
+      "subject": "org-pack activation seam",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was charter.activation's org-profile filter (activation is removed, FR-001).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_org_pack_chain_single_authority.py",
+      "kind": "retired",
+      "subject": "org-pack chain authority",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was charter.activation.layer_roots.resolve_pack_chain.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_runtime_charter_doctrine_boundary.py",
+      "kind": "retired",
+      "subject": "runtime -> charter doctrine boundary",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was runtime reaching doctrine through charter; runtime now has no charter to reach (the import ban is kept by the layer rules and test_governance_package_absent).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_stale_charter_path_literals.py",
+      "kind": "retired",
+      "subject": "stale charter module path literals (#3818)",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was path literals naming moved charter modules; no charter module remains.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_drg_writer_discovery.py",
+      "kind": "retired",
+      "subject": "DRG graph-document emitters",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was DRG writers (specify_cli.drg_writers and charter DRG), all in the deletion set.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_doctrine_regenerate_graph_roundtrip.py",
+      "kind": "retired",
+      "subject": "charter pack regenerate-graph round trip",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was the 'charter pack regenerate-graph' command and the DRG, both removed (removed_commands.json).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_pack_lineage_no_parallel_resolver.py",
+      "kind": "retired",
+      "subject": "charter pack lineage resolver",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was charter.offering.packs lineage resolution.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_doctrine_census.py",
+      "kind": "retired",
+      "subject": "doctrine public-API disposition census",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was the disposition of charter.offering/doctrine reach-through imports.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_built_in_location_authority.py",
+      "kind": "retired",
+      "subject": "built-in pack location authority",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was charter.offering.pack_paths built_in_dir/built_in_root; packs/built-in no longer exists in core.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_charter_path_literal_authority.py",
+      "kind": "retired",
+      "subject": "charter.bundle path literal authority",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was charter.bundle's ownership of charter.yaml/charter.md path literals.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/status/test_status_import_needs_no_charter_activation.py",
+      "kind": "retired",
+      "subject": "status import independence from charter.activation",
+      "reason": "FR-001: the charter package was deleted by this Mission (core consumes Open Packs only); this gate's only subject was status importing without charter.activation; there is no charter.activation (absence is gated by test_governance_package_absent).",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/cross_cutting/test_mypy_strict_mission_step_contracts.py",
+      "kind": "retired",
+      "subject": "mypy --strict on mission_step_contracts/executor.py",
+      "reason": "FR-001: specify_cli.mission_step_contracts is in the deletion set; its strict-typing lock has no subject.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/research/test_research_plan_missions_integration.py",
+      "kind": "retired",
+      "subject": "shipped research/plan mission artifacts in packs/built-in",
+      "reason": "FR-002: Core no longer carries packs/built-in; the shipped Mission Type content this checked now lives in, and is tested by, spec-kitty-open-packs.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_plan_mission_yaml_validates.py",
+      "kind": "retired",
+      "subject": "shipped mission-runtime.yaml validation",
+      "reason": "FR-002: Core no longer carries packs/built-in; the shipped Mission Type content this checked now lives in, and is tested by, spec-kitty-open-packs.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/missions/test_command_templates_canonical_path.py",
+      "kind": "retired",
+      "subject": "packs/built-in software-dev step prompts (canonical implement command)",
+      "reason": "FR-002: Core no longer carries packs/built-in; the shipped Mission Type content this checked now lives in, and is tested by, spec-kitty-open-packs.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/contract/test_tasks_packages_prompt_guards.py",
+      "kind": "retired",
+      "subject": "packs/built-in tasks-packages prompt frontmatter guard",
+      "reason": "FR-002: Core no longer carries packs/built-in; the shipped Mission Type content this checked now lives in, and is tested by, spec-kitty-open-packs.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_pack_mission_config_parity.py",
+      "kind": "retired",
+      "subject": "packs/built-in mission.yaml parity with the src copy",
+      "reason": "FR-002: Core no longer carries packs/built-in; the shipped Mission Type content this checked now lives in, and is tested by, spec-kitty-open-packs.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/git_ops/test_mark_status_pipe_table.py",
+      "test": "TestTasksTemplateCheckboxFormat",
+      "kind": "retired",
+      "subject": "packs/built-in tasks step prompt checkbox wording",
+      "reason": "FR-002: Core no longer carries packs/built-in; the shipped Mission Type content this checked now lives in, and is tested by, spec-kitty-open-packs.",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_analyze_surface_agreement.py",
+      "test": "test_canonical_analyze_prompt_source_names_record_analysis",
+      "kind": "retired",
+      "subject": "packs/built-in analyze step prompt names record-analysis",
+      "reason": "FR-002: Core no longer carries packs/built-in; the shipped Mission Type content this checked now lives in, and is tested by, spec-kitty-open-packs.",
+      "work_package": "WP05"
     }
   ]
 }

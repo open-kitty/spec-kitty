@@ -139,23 +139,6 @@ def test_no_bare_spec_kitty_analyze_cli_reference_in_canonical_surfaces() -> Non
         )
 
 
-def test_canonical_analyze_prompt_source_names_record_analysis() -> None:
-    """The doctrine source (rendered into every agent's skill/command file)
-
-    must positively name the canonical ``agent mission record-analysis``
-    command as the persistence step, not merely avoid the bad pattern.
-    """
-    root = _repo_root()
-    text = (root / _CANONICAL_PROMPT).read_text(encoding="utf-8")
-    assert _CANONICAL_COMMAND in text, (
-        f"{_CANONICAL_PROMPT} must direct users to `spec-kitty {_CANONICAL_COMMAND}` "
-        "(the supported, staleness-gated persistence flow)."
-    )
-    assert not _BARE_ANALYZE_COMMAND_RE.search(text), (
-        f"{_CANONICAL_PROMPT} must not advertise a bare `spec-kitty analyze` "
-        "CLI invocation — only the dotted skill form or "
-        f"`spec-kitty {_CANONICAL_COMMAND}`."
-    )
 
 
 @pytest.mark.parametrize("agent_key", _SKILL_RENDER_AGENTS)

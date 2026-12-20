@@ -1,86 +1,32 @@
 """Non-vacuous arch-gate (FR-011, DIRECTIVE_043): bare ``ExpectedArtifactManifest``
-construction/validation is forbidden outside the canonical loader.
+construction is forbidden outside the one module that owns it.
 
 Mission ``expected-artifacts-loader-unification-01M1C9VQ`` (#3770/#3412, epic
-#3410) relocated the org->built-in-precedence + ``model_validate`` + error-wrap
-logic for ``ExpectedArtifactManifest`` into ONE cached authority
-(``charter/activation/manifest_loader.py``) and deleted the orphan
-``ExpectedArtifactManifest.from_yaml_file`` (which constructed via
-``cls(**data)``, invisible to a ``model_validate``-only gate). This gate keeps
-both defect classes dead by construction:
+#3410) gave ``ExpectedArtifactManifest`` ONE loading authority and deleted the
+orphan ``ExpectedArtifactManifest.from_yaml_file`` (which constructed via
+``cls(**data)``). Mission core-consumes-only-01MA3P9W deleted the governance
+package that held that authority: the manifest is now projected from a
+Mission's recorded definition, and the model, its one constructor
+(``manifest_from_definition``) and its loader (``ManifestRegistry``) share
+``specify_cli/dossier/manifest.py``. This gate keeps both defect classes dead:
 
-- a bare ``ExpectedArtifactManifest.model_validate(`` call outside the
-  authority would regrow one of the three retired mirror loaders (WP02/WP03/
-  WP04 all deleted their own copy of this call).
-- a bare ``ExpectedArtifactManifest(`` construction call outside the
-  authority/model/tests would reopen the ``from_yaml_file`` class of bug
-  (``cls(**data)`` bypasses ``model_validate`` entirely).
+- a bare ``ExpectedArtifactManifest.model_validate(`` call anywhere would
+  regrow a mirror loader;
+- a bare ``ExpectedArtifactManifest(`` construction outside the owning module
+  would reopen the ``from_yaml_file`` class of bug (a second way to build a
+  manifest that bypasses the recorded definition).
 
-**AST, not regex (this is load-bearing, not stylistic).** A regex for
-``ExpectedArtifactManifest(`` would false-match the class *definition* line at
-``src/charter/offering/missions/expected_artifact_manifest.py:86``
-(``class ExpectedArtifactManifest(BaseModel):``) -- regex has no notion of
-"this parenthesis is a base-class list, not a call". This module's detector
-walks the AST and only ever visits ``ast.Call`` nodes; a ``class Foo(Bar):``
-statement parses to an ``ast.ClassDef`` with ``bases=[ast.Name(id="Bar")]`` --
-no ``ast.Call`` node is produced for it at all, so the model's own class
-statement is structurally invisible to this detector without needing a
-special-cased path exemption. ``test_model_class_definition_is_not_flagged``
-below is the committed proof.
+**AST, not regex (load-bearing).** A regex for ``ExpectedArtifactManifest(``
+would false-match a class statement; the detector only visits ``ast.Call``
+nodes, so ``class ExpectedArtifactManifest:`` is structurally invisible to it
+(``test_model_class_definition_is_not_flagged``).
 
-**Allowlist (the only two permitted modules, T018/contracts/arch-gate.md):**
+**Allowlist:** exactly ``specify_cli/dossier/manifest.py``, holding exactly one
+construction call (in ``manifest_from_definition``) and no ``model_validate``.
 
-- ``charter/activation/manifest_loader.py`` -- the canonical loader. Contains
-  exactly 2 ``ExpectedArtifactManifest.model_validate(`` calls (the org-tier
-  and built-in-tier branches inside ``load_manifest``/
-  ``_validate_and_cache_org_manifest``) and 0 bare-construction calls.
-- ``charter/offering/missions/expected_artifact_manifest.py`` -- the model's
-  own definition module, allowlisted defensively for any future internal
-  construction; today it contains 0 matching calls (only the ``ClassDef``
-  the AST approach above already ignores).
-
-Non-vacuity (charter DIRECTIVE_043), one leg per test below:
-
-1. **Concrete floor** -- ``test_allowlist_is_exactly_the_expected_two_modules``
-   and ``test_allowlist_helper_contains_the_two_expected_calls`` assert
-   equality/exact counts, never ">= 0".
-2. **Self-mutation** -- ``test_forbidden_model_validate_call_is_flagged_via_self_mutation``
-   and ``test_forbidden_bare_construction_call_is_flagged_via_self_mutation``
-   plant a real forbidden call into an unexempted ``tmp_path`` file and prove
-   the SAME detector used by the gate flags it.
-3. **Refactor-stable** -- keyed by module path + AST call shape, never a line
-   number; ``test_scanned_file_floor_is_met`` guards against the detector
-   silently scanning zero files.
-4. **Shrink-only** -- ``test_allowlist_is_exactly_the_expected_two_modules``
-   pins the allowlist to a frozen count of 2; widening it requires editing
-   this test file's own constant, which is itself the code-review signal.
-
-**T021 grep proof (SC-001: one load *module*, not one call).** Two
-independent claims, both mechanically re-checked below
-(``test_single_module_owns_all_model_validate_calls``,
-``test_from_yaml_file_is_fully_retired``) and reproducible by hand::
-
-    $ grep -rn "ExpectedArtifactManifest\\.model_validate(\\|ExpectedArtifactManifest(" src/ \\
-        | grep -v "class ExpectedArtifactManifest"
-    src/charter/activation/manifest_loader.py:282:  ...model_validate(config.parsed)
-    src/charter/activation/manifest_loader.py:312:  ...model_validate(org_parsed)
-
-    $ grep -rn "from_yaml_file" src/
-    (empty)
-
-The first command's two hits are BOTH inside the one allowlisted module (the
-org branch and the built-in branch of the same authority) -- the SC-001 claim
-is "one module", not "one call"; conflating the two would make the proof
-either fail on legitimate authority-internal duplication or miss a real
-second mirror. The second command is WP01/T003's deletion proof for the
-orphan ``from_yaml_file`` (FR-013): ``cls(**data)`` construction is gone from
-production code entirely, not merely routed.
-
-**Sequencing (contracts/arch-gate.md):** this gate is only valid to enable
-after WP01 (relocates the canonical calls into the allowlisted module),
-WP02/WP03/WP04 (delete the three mirror ``model_validate`` calls), and WP01's
-FR-013 (deletes ``from_yaml_file``) have all landed -- confirmed above by the
-grep proof finding exactly the 2 expected calls in exactly 1 module.
+Non-vacuity (DIRECTIVE_043): equality floors on the allowlist and on the owning
+module's call count, self-mutation tests that plant a forbidden call in an
+unexempted file, a scanned-file floor, and negative controls.
 """
 
 from __future__ import annotations
@@ -102,8 +48,7 @@ SRC_ROOT = REPO_ROOT / "src"
 #: off one literal, never a duplicated string.
 _TARGET_CLASS = "ExpectedArtifactManifest"
 
-#: The ONLY two modules (repo-relative, POSIX) permitted to call
-#: ``ExpectedArtifactManifest.model_validate(`` or construct
+#: The ONLY module (``src/``-relative, POSIX) permitted to construct
 #: ``ExpectedArtifactManifest(`` directly. Frozen: DIRECTIVE_043's
 #: shrink-only rule means this set may only shrink in a future mission
 #: (e.g. if the authority itself is further split) -- never silently grow.
@@ -111,8 +56,7 @@ _TARGET_CLASS = "ExpectedArtifactManifest"
 #: code-review checkpoint.
 ALLOWLIST_MODULES: frozenset[str] = frozenset(
     {
-        "charter/activation/manifest_loader.py",
-        "charter/offering/missions/expected_artifact_manifest.py",
+        "specify_cli/dossier/manifest.py",
     }
 )
 
@@ -139,7 +83,7 @@ class _ManifestConstructionVisitor(ast.NodeVisitor):
     same file. A qualified attribute chain (``module.ExpectedArtifactManifest``,
     ``module.ExpectedArtifactManifest.model_validate``) is matched via its
     right-most attribute name, so an aliased module import
-    (``import charter.offering.missions.expected_artifact_manifest as em``)
+    (``import specify_cli.dossier.manifest as em``)
     does not evade detection either -- only the FINAL path segment has to
     read ``ExpectedArtifactManifest`` (or a same-file import alias of it).
     """
@@ -226,7 +170,7 @@ def test_scanned_file_floor_is_met() -> None:
 
 
 def test_no_forbidden_construction_outside_allowlist() -> None:
-    """FR-011: no bare ``model_validate(``/``ExpectedArtifactManifest(`` outside the 2 allowlisted modules."""
+    """FR-011: no bare ``model_validate(``/``ExpectedArtifactManifest(`` outside the owning module."""
     by_module = collect_violations_by_module()
 
     offenders = {module: violations for module, violations in by_module.items() if module not in ALLOWLIST_MODULES}
@@ -235,7 +179,7 @@ def test_no_forbidden_construction_outside_allowlist() -> None:
         "Bare `ExpectedArtifactManifest.model_validate(`/`ExpectedArtifactManifest(` "
         "construction is forbidden outside the canonical loader "
         f"({sorted(ALLOWLIST_MODULES)}). Route through "
-        "`charter.activation.manifest_loader.load_manifest` instead. Offenders:\n"
+        "`specify_cli.dossier.manifest.ManifestRegistry.load_manifest` instead. Offenders:\n"
         + "\n".join(f"  {module}:{violation.line} ({violation.kind})" for module, violations in sorted(offenders.items()) for violation in violations)
     )
 
@@ -245,62 +189,27 @@ def test_no_forbidden_construction_outside_allowlist() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_allowlist_is_exactly_the_expected_two_modules() -> None:
-    """Concrete floor + shrink-only: the allowlist is an equality check, pinned at exactly 2 entries.
+def test_allowlist_is_exactly_the_owning_module() -> None:
+    """Concrete floor + shrink-only: the allowlist is an equality check.
 
-    Widening this set requires editing the ``ALLOWLIST_MODULES`` constant
-    above -- a diff to THIS file -- which is DIRECTIVE_043's intended
-    code-review checkpoint for "never silently grow".
+    Widening it requires editing ``ALLOWLIST_MODULES`` -- a diff to THIS file --
+    which is DIRECTIVE_043's code-review checkpoint for "never silently grow".
     """
-    # NOTE: no separate `len(ALLOWLIST_MODULES) == 2` assertion -- the frozenset
-    # equality above already pins exact membership (and therefore exact size);
-    # a bare-count assertion here would only duplicate that stronger contract
-    # A bare-count assertion is strictly weaker than the set equality above:
-    # adding, removing or renaming a member should force a *content* edit, not
-    # silently pass at an unchanged count. (The `test_golden_count_ban.py` gate
-    # that used to police this was retired by #4315; the reasoning stands on its
-    # own and does not depend on it.)
-    assert (
-        frozenset(
-            {
-                "charter/activation/manifest_loader.py",
-                "charter/offering/missions/expected_artifact_manifest.py",
-            }
-        )
-        == ALLOWLIST_MODULES
-    )
+    assert frozenset({"specify_cli/dossier/manifest.py"}) == ALLOWLIST_MODULES
 
 
-def test_allowlist_helper_contains_the_two_expected_calls() -> None:
-    """Concrete floor: the canonical loader actually contains its 2 expected calls.
+def test_owning_module_contains_its_one_construction() -> None:
+    """Concrete floor: the owning module actually builds the manifest, once.
 
     Guards against the gate passing vacuously because its target moved or
-    disappeared out from under it (e.g. a future refactor that deletes
-    ``load_manifest`` without updating this gate).
+    disappeared out from under it.
     """
-    loader = SRC_ROOT / "charter" / "activation" / "manifest_loader.py"
-    assert loader.is_file(), "the canonical loader module is missing"
+    owner = SRC_ROOT / "specify_cli" / "dossier" / "manifest.py"
+    assert owner.is_file(), "the owning module is missing"
 
-    violations = find_violations_in_file(loader)
+    violations = find_violations_in_file(owner)
 
-    assert len(violations) == 2, f"expected exactly 2 calls in the canonical loader, found {violations}"
-    assert {v.kind for v in violations} == {"model_validate"}, (
-        f"the canonical loader's own calls are expected to be `model_validate(` -- got kinds {sorted({v.kind for v in violations})}"
-    )
-
-
-def test_model_module_carries_no_matching_calls_today() -> None:
-    """Concrete floor: the model's own module is allowlisted defensively but has 0 hits today.
-
-    If a future change adds internal construction inside the model module
-    itself, this assertion (not the gate) is the one that goes red first --
-    a deliberate, narrow signal distinct from the gate's "outside the
-    allowlist" check.
-    """
-    model_module = SRC_ROOT / "charter" / "offering" / "missions" / "expected_artifact_manifest.py"
-    assert model_module.is_file(), "the model's own definition module is missing"
-
-    assert find_violations_in_file(model_module) == []
+    assert [v.kind for v in violations] == ["construction"], f"expected exactly 1 construction in the owning module, found {violations}"
 
 
 # ---------------------------------------------------------------------------
@@ -312,7 +221,7 @@ def test_forbidden_model_validate_call_is_flagged_via_self_mutation(tmp_path: Pa
     """A planted `ExpectedArtifactManifest.model_validate(` in an unexempted file IS caught."""
     module = tmp_path / "offender.py"
     module.write_text(
-        "from charter.offering.missions.expected_artifact_manifest import ExpectedArtifactManifest\n\n"
+        "from specify_cli.dossier.manifest import ExpectedArtifactManifest\n\n"
         "def offending_loader(raw):\n"
         "    return ExpectedArtifactManifest.model_validate(raw)\n",
         encoding="utf-8",
@@ -332,9 +241,7 @@ def test_forbidden_bare_construction_call_is_flagged_via_self_mutation(tmp_path:
     """
     module = tmp_path / "offender.py"
     module.write_text(
-        "from charter.offering.missions.expected_artifact_manifest import ExpectedArtifactManifest\n\n"
-        "def offending_constructor(**data):\n"
-        "    return ExpectedArtifactManifest(**data)\n",
+        "from specify_cli.dossier.manifest import ExpectedArtifactManifest\n\ndef offending_constructor(**data):\n    return ExpectedArtifactManifest(**data)\n",
         encoding="utf-8",
     )
 
@@ -348,7 +255,7 @@ def test_aliased_import_construction_is_flagged_via_self_mutation(tmp_path: Path
     """`from ... import ExpectedArtifactManifest as EAM; EAM(...)` is caught too (alias-of-name form)."""
     module = tmp_path / "offender.py"
     module.write_text(
-        "from charter.offering.missions.expected_artifact_manifest import ExpectedArtifactManifest as EAM\n\ndef offending(**data):\n    return EAM(**data)\n",
+        "from specify_cli.dossier.manifest import ExpectedArtifactManifest as EAM\n\ndef offending(**data):\n    return EAM(**data)\n",
         encoding="utf-8",
     )
 
@@ -361,7 +268,7 @@ def test_qualified_module_attribute_construction_is_flagged(tmp_path: Path) -> N
     """`module.ExpectedArtifactManifest(...)` (qualified attribute form) is caught (no import-tracking needed)."""
     module = tmp_path / "offender.py"
     module.write_text(
-        "import charter.offering.missions.expected_artifact_manifest as em\n\ndef offending(**data):\n    return em.ExpectedArtifactManifest(**data)\n",
+        "import specify_cli.dossier.manifest as em\n\ndef offending(**data):\n    return em.ExpectedArtifactManifest(**data)\n",
         encoding="utf-8",
     )
 
@@ -433,17 +340,11 @@ def test_locally_shadowed_bare_name_is_still_flagged_conservatively(tmp_path: Pa
 # ---------------------------------------------------------------------------
 
 
-def test_single_module_owns_all_model_validate_calls() -> None:
-    """SC-001: exactly ONE production module contains any matching call -- the proof is "one module", not "one call".
-
-    The allowlisted loader legitimately contains 2 `model_validate(` calls
-    (org branch + built-in branch); conflating "one module" with "one call"
-    would make this assertion fail on the authority's own legitimate
-    duplication.
-    """
+def test_single_module_owns_all_matching_calls() -> None:
+    """SC-001: exactly ONE production module contains any matching call."""
     by_module = collect_violations_by_module()
 
-    assert set(by_module) == {"charter/activation/manifest_loader.py"}, f"expected exactly one module with matching calls, found: {sorted(by_module)}"
+    assert set(by_module) == {"specify_cli/dossier/manifest.py"}, f"expected exactly one module with matching calls, found: {sorted(by_module)}"
 
 
 def test_from_yaml_file_is_fully_retired() -> None:
