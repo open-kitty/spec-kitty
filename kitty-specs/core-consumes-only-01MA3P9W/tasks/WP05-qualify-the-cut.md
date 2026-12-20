@@ -97,7 +97,7 @@ Purpose: plan Charter Check. `tests/architectural/test_layer_rules.py` and `conf
 
 ### Subtask T021 – CI and scripts
 
-Purpose: the pipeline runs. `.github/ci-module-registry.yml` (charter rows and gates), `.github/workflows/ci-router.yml`, `ci-nightly.yml`, `packs.yml` (retire), `release.yml`, `.github/ci-shard-timings.json`, `ci-foreign-coverage-baseline.json`, `scripts/ci/packaging_scope.py`, `scripts/ci/consumer_census.py`, `scripts/dev/cloud-session-setup.sh`, `scripts/doctrine/inline_reference_inventory.py`, `src/specify_cli/.contextive/governance.yml`.
+Purpose: the pipeline runs. `.github/ci-module-registry.yml` (charter rows and gates), `.github/workflows/ci-router.yml`, `ci-nightly.yml`, `packs.yml` (reduce, not retire: coordinator correction 2026-12-20, agreed by the dispatcher; its corpus-suite and plugin-validate lanes are not pack work, so only the pack jobs go; the name is a misnomer, a follow-up, not renamed here), `release.yml`, `.github/ci-shard-timings.json`, `ci-foreign-coverage-baseline.json`, `scripts/ci/packaging_scope.py`, `scripts/ci/consumer_census.py`, `scripts/dev/cloud-session-setup.sh`, `scripts/doctrine/inline_reference_inventory.py`, `src/specify_cli/.contextive/governance.yml`.
 
 ### Subtask T022 – Capability evidence
 
