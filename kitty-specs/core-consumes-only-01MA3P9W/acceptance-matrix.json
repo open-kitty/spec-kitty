@@ -76,13 +76,13 @@
     },
     {
       "criterion_id": "FR-008",
-      "description": "Verify FR-008 is satisfied",
+      "description": "upgrade reports which incumbent governance paths exist (existence only), says they are no longer consumed and points to the re-authoring route, in human and --json output, leaving files unchanged, with no stop, confirmation or stored acknowledgement; no work command refuses or warns because of them.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_incumbent_notice.py 2 passed (exact list human+--json, byte-identical, exit 0, second run lists again; control without the paths lists nothing); tests/architectural/test_governance_package_absent.py::test_incumbent_governance_material_changes_nothing_an_agent_sees passed (work commands unaffected by the paths).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:32.922669+00:00",
+      "notes": "Judged against FR-008 as rewritten by the round-4 ruling (informational notice, not refusal). Ruling (b) extends the notice to override files; covered by the same test."
     },
     {
       "criterion_id": "FR-009",
