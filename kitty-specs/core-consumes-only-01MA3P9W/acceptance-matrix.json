@@ -126,13 +126,13 @@
     },
     {
       "criterion_id": "FR-013",
-      "description": "Verify FR-013 is satisfied",
+      "description": "A definition carrying a field the executor does not act on is refused naming the field (top and step level, closed world); carried fields (substeps) and the recorded provenance file are accepted; every current Open Packs Mission Type loads.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "lane-b 91b740f88f: tests/next/test_mission_definition.py 54 passed (every pinned Open Packs type loads; work_package_lifecycle, zz_unrecognised, requires_inputs, audit_steps, raci refused at top and step level with MISSION_DEFINITION_UNSUPPORTED_FIELD; substeps carried; provenance file accepted); tests/specify_cli/cli/commands/test_mission_type_supply.py::test_an_unexecuted_field_is_refused_with_its_stable_code (human and --json).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:22.797603+00:00",
+      "notes": "Stated limit (WP07): keys inside expected_*_artifacts entries are not closed-world; FR-013's scope is top and step level. Ruling (c) adds the retired decision-input keys to the refused set."
     },
     {
       "criterion_id": "FR-014",
