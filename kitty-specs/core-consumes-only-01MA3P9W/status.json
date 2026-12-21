@@ -394,7 +394,7 @@
     },
     "WP11": {
       "actor": "claude",
-      "agent": "claude::reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -406,7 +406,8 @@
       "notes": [
         "WP11: upgrade how-to, changelog fragments (two earlier fragments corrected), AGENTS/README/packs docs, retired pages marked in place, stated losses and interim limitations, notice wording corrected.",
         "Changes requested: live pages still send users/agents to removed commands (upgrade-floor, retrospective loop, make sync-packs in maintainer pages)",
-        "Review cycle 1 fixed: live pages no longer send users to removed commands; changelog gaps filled; implementation map and how-to corrected; notice GUIDE is the published URL; mission-type-flag-deprecation kept active (a live warning links to it), removed-command lines dropped."
+        "Review cycle 1 fixed: live pages no longer send users to removed commands; changelog gaps filled; implementation map and how-to corrected; notice GUIDE is the published URL; mission-type-flag-deprecation kept active (a live warning links to it), removed-command lines dropped.",
+        "Changes requested: notice GUIDE .html URL will 404; site serves directory URLs"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -417,12 +418,12 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 22568,
-      "shell_pid_created_at": "1797843672.5",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T040": "done",
-        "T041": "done",
-        "T042": "done"
+        "T040": "planned",
+        "T041": "planned",
+        "T042": "planned"
       }
     }
   }
