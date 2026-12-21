@@ -32,6 +32,7 @@ from tests._support.mission_definition import pinned_with_outputs, record_missio
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
+
 def _recorded(tmp_path: Path, mission_type: str, *, optional: tuple[str, ...] = ()) -> RecordedMission:
     """The ``mission_type`` definition as a Mission records it, read the way acceptance reads it."""
     mission_dir = tmp_path / "recorded" / mission_type
