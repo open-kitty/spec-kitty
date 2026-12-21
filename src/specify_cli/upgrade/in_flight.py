@@ -77,16 +77,22 @@ class InFlightMission:
         return {"mission": self.slug, "reason": self.reason}
 
 
-def stop_applies(current_version: str) -> bool:
-    """Whether an upgrade from ``current_version`` crosses into recorded-definition-only execution.
+def stop_applies(current_version: str, target_version: str) -> bool:
+    """Whether an upgrade from ``current_version`` to ``target_version`` crosses into recorded-definition-only execution.
 
-    An unparseable or unknown version is treated as an earlier release (the safe
-    direction: the operator is asked rather than the work stranded).
+    It crosses when the project is recorded below 4.0.0 and the run's target is 4.0.0 or
+    later. An unparseable or unknown current version is treated as an earlier release,
+    and an unparseable target as reaching it (the safe direction: the operator is asked
+    rather than the work stranded).
     """
+    return _below_release(current_version) and not _below_release(target_version)
+
+
+def _below_release(version: str) -> bool:
     try:
-        return Version(current_version) < RECORDED_DEFINITION_RELEASE
+        return Version(version) < RECORDED_DEFINITION_RELEASE
     except InvalidVersion:
-        return True
+        return version == "unknown" or not version
 
 
 def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:

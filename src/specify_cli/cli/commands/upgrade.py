@@ -1418,8 +1418,12 @@ def _render_text_report(
     left_uncommitted: bool,
     surface_repair_summary: DriftPolicySummary | None = None,
     command_skills_renamed: bool = False,
+    incumbent_notice: IncumbentNotice | None = None,
 ) -> None:
-    """Render a completed run in text mode, for both the migrations and no-migrations paths."""
+    """Render a completed run in text mode, for both the migrations and no-migrations paths.
+
+    The informational notice (FR-008) prints before the outcome tail, so the closing line stays last.
+    """
     if outcome.had_migrations:
         _display_upgrade_results(outcome.result)
     for notice in outcome.notices():
@@ -1433,6 +1437,8 @@ def _render_text_report(
 
         for regenerated_line in render_regenerated_surface_lines(surface_repair_summary.regenerated):
             console.print(regenerated_line, markup=False, highlight=False)
+    if incumbent_notice is not None:
+        _print_incumbent_notice(incumbent_notice)
     _render_outcome_tail(
         outcome,
         manual_review_paths=manual_review_paths,
@@ -2833,7 +2839,7 @@ def upgrade(
     )
     _reject_unreadable_metadata(project_path, current_version=current_version, target_version=target_version, json_output=json_output)
     _validate_in_flight_choice(in_flight, json_output=json_output)
-    crosses_release = stop_applies(current_version)
+    crosses_release = stop_applies(current_version, target_version)
     in_flight_missions = _in_flight_gate(
         project_path,
         choice=in_flight,
@@ -3016,8 +3022,8 @@ def upgrade(
             left_uncommitted=left_uncommitted,
             surface_repair_summary=surface_repair_summary,
             command_skills_renamed=render_ctx.command_skills_renamed,
+            incumbent_notice=collect_notice(project_path, crosses_release=crosses_release),
         )
-        _print_incumbent_notice(collect_notice(project_path, crosses_release=crosses_release))
 
     # D-5 — the exit code is derived exactly once, here, from the finalized
     # outcome. No other site in the tail may raise typer.Exit. A successful

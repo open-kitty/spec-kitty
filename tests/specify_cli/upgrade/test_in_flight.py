@@ -206,9 +206,19 @@ def test_finished_unfinished_and_recorded_missions_are_told_apart(tmp_path: Path
     assert [mission.slug for mission in find_in_flight_missions(project)] == ["a-open", "e-empty"]
 
 
-@pytest.mark.parametrize(("version", "applies"), [("3.2.7", True), ("4.0.0rc9", True), ("unknown", True), ("4.0.0", False), ("4.0.1", False)])
-def test_the_stop_applies_only_across_4_0_0(version: str, applies: bool) -> None:
-    assert stop_applies(version) is applies
+@pytest.mark.parametrize(
+    ("current", "target", "applies"),
+    [
+        ("3.2.7", "4.0.0", True),
+        ("4.0.0rc9", "4.0.0", True),
+        ("unknown", "4.0.0", True),
+        ("4.0.0", "4.0.0", False),
+        ("4.0.0", "4.0.1", False),
+        ("4.0.0a1", "4.0.0a4", False),
+    ],
+)
+def test_the_stop_applies_only_across_4_0_0(current: str, target: str, applies: bool) -> None:
+    assert stop_applies(current, target) is applies
 
 
 # --------------------------------------------------------------------------- salvage (FR-010)

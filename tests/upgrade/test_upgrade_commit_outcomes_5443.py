@@ -34,6 +34,10 @@ from tests.upgrade._legacy_upgrade_fixture import (
     status_z,
 )
 
+#: The fixture's Mission is unfinished and records no definition, so a writing upgrade to 4.0.0 needs the operator's choice (FR-009).
+_SALVAGE = ("--in-flight", "salvage")
+
+
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
 _TOKEN = "tok-5443-secret"
@@ -141,7 +145,7 @@ def test_failed_upgrade_commits_nothing_and_cleans_up(tmp_path: Path, ignore_set
     _plant_migration(tmp_path, env, apply_fails=True)
     gitignore_before = (project / ".gitignore").read_bytes() if gitignore is not None else None
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     assert _TOKEN not in all_history_blob_text(project, env), "the ignored token reached history"
     assert "token.json" not in {path.rsplit("/", 1)[-1] for _status, path in new_commit_files(project, env, head0)}
@@ -171,7 +175,7 @@ def test_ignored_operator_file_is_never_committed(tmp_path: Path) -> None:
     token.write_text(f'{{"token": "{_TOKEN}"}}\n', encoding="utf-8")
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     committed = new_commit_files(project, env, head0)
     assert committed, "the upgrade's own work is still committed"
@@ -197,7 +201,7 @@ def test_clean_legacy_upgrade_commits(tmp_path: Path, agents: list[str], home: H
     project, env = build_legacy(tmp_path, agents=agents, gitignore="*.pyc\n", home=home, extra_files={_IMPLEMENT: MARKED_COMMAND_FILE})
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     revs = new_commits(project, env, head0)
     assert len(revs) == 1
@@ -227,7 +231,7 @@ def test_customised_command_file_is_held_and_named(tmp_path: Path) -> None:
     )
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     revs = new_commits(project, env, head0)
     assert len(revs) == 1, "the upgrade commits the rest even though one file is held"
@@ -265,7 +269,7 @@ def test_upgraded_worktree_follows_main_rules(tmp_path: Path) -> None:
     head0 = head(project, env)
 
     # The worktree is not a Mission worktree: opt it in explicitly (#7173).
-    result = run_upgrade(project, env, "--all-worktrees")
+    result = run_upgrade(project, env, "--all-worktrees", *_SALVAGE)
     output = flat(result.stdout + result.stderr)
 
     revs = git(project, env, "rev-list", "--reverse", f"{tip0}..lane-a").stdout.split()
@@ -293,7 +297,7 @@ def test_worktree_migration_error_commits_nothing_and_reports_reason(tmp_path: P
     head0 = head(project, env)
 
     # The worktree is not a Mission worktree: opt it in explicitly (#7173).
-    result = run_upgrade(project, env, "--all-worktrees")
+    result = run_upgrade(project, env, "--all-worktrees", *_SALVAGE)
     output = flat(result.stdout + result.stderr)
 
     assert "Cannot safely detect" in output, "the symlinked ignore file must make a worktree migration raise"
@@ -392,7 +396,7 @@ def test_metadata_dirty_at_baseline_is_left_out_with_reason(tmp_path: Path) -> N
     metadata.write_text(metadata.read_text(encoding="utf-8") + "# operator note\n", encoding="utf-8")
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     committed_paths = {path for _status, path in new_commit_files(project, env, head0)}
     assert committed_paths, "the rest of the upgrade is still committed"
