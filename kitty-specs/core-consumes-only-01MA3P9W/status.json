@@ -1,7 +1,7 @@
 {
-  "event_count": 147,
-  "last_event_id": "01MABXGNYS2HBK0VYNY5C6P5HY",
-  "materialized_at": "2026-12-21T09:04:27.609219+00:00",
+  "event_count": 149,
+  "last_event_id": "01MABXHHBDRQYEVPP45MY7H75S",
+  "materialized_at": "2026-12-21T09:04:54.654373+00:00",
   "mission_number": "",
   "mission_slug": "core-consumes-only-01MA3P9W",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 1
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -394,14 +394,14 @@
     },
     "WP11": {
       "actor": "claude",
-      "agent": null,
+      "agent": "claude::python-pedro",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
       "implementer_of_record": "claude::python-pedro",
-      "lane": "planned",
-      "last_event_id": "01MABXGNYS2HBK0VYNY5C6P5HY",
-      "last_transition_at": "2026-12-21T09:04:27.609219+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MABXHHBDRQYEVPP45MY7H75S",
+      "last_transition_at": "2026-12-21T09:04:54.654373+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP11: upgrade how-to, changelog fragments (two earlier fragments corrected), AGENTS/README/packs docs, retired pages marked in place, stated losses and interim limitations, notice wording corrected.",
@@ -417,9 +417,9 @@
         "reviewer": "claude::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 29627,
+      "shell_pid_created_at": "1797843876.21",
       "subtasks": {
         "T040": "planned",
         "T041": "planned",
