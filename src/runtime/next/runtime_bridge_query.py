@@ -1,4 +1,4 @@
-"""Query (read) and answer (write) entry points of ``spec-kitty next`` (#2560).
+"""Query (read) entry point of ``spec-kitty next`` (#2560).
 
 Mission ``runtime-bridge-query-seam-01M490EQ`` moved this cluster out of
 ``runtime_bridge.py`` verbatim:
@@ -6,20 +6,15 @@ Mission ``runtime-bridge-query-seam-01M490EQ`` moved this cluster out of
 * ``query_current_state`` — returns the mission's current state without
   advancing the run, with its decision builders
   (``_build_finalized_override_query_decision``,
-  ``_build_initial_query_decision``, ``_build_decision_required_query``,
-  ``_build_runtime_query_decision``) and helpers
+  ``_build_initial_query_decision``, ``_build_runtime_query_decision``) and helpers
   (``_query_resolve_mission_context``, ``_query_read_runtime_plan``,
   ``_query_dispatch_decision``, ``_is_read_path_error``);
-* ``answer_decision_via_runtime`` — the one write entry point: starts a run if
-  needed, records the answer to a pending decision through the runtime engine,
-  and commits it to the decision log through the decision-log wrapper;
-* their exceptions ``QueryModeValidationError`` and ``MissionNotFoundError``.
+* its exceptions ``QueryModeValidationError`` and ``MissionNotFoundError``.
 
-``query_current_state``, ``answer_decision_via_runtime``,
-``QueryModeValidationError`` and ``MissionNotFoundError`` stay importable from
+``query_current_state``, ``QueryModeValidationError`` and ``MissionNotFoundError`` stay importable from
 ``runtime.next.runtime_bridge`` as the same objects (plain re-exports): the CLI
 reads them there. Code in this module calls its collaborators on their owning
-modules (``_mapping``, ``_decision_log``, ``_engine_adapter``, ``_io_seam``,
+modules (``_mapping``, ``_engine_adapter``, ``_io_seam``,
 ``_cores``) or through the names imported below, so a test that steers the read
 path patches the collaborator here or on its owning module, never on the bridge.
 
@@ -35,18 +30,13 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from kernel.clock import now_utc_iso
 from kernel.tree_removal import remove_tool_owned_tree
-from kernel.locks import LockAcquireTimeout
 from mission_runtime import OwnedCheckout
 from runtime.next import runtime_bridge_cores as _cores
-from runtime.next import runtime_bridge_decision_log as _decision_log
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_io as _io_seam
-from runtime.next._internal_runtime import provide_decision_answer as runtime_provide_decision_answer
-from runtime.next._internal_runtime.events import runtime_emitter_for_mission, seed_runtime_emitter
-from runtime.next._internal_runtime.schema import ActorIdentity, MissionRuntimeError, load_mission_template_file
-from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, PendingDecisionPrompt, _compute_wp_progress
-from specify_cli.core.constants import MISSION_TYPE_SOFTWARE_DEV
+from runtime.next._internal_runtime.schema import load_mission_template_file
+from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, _compute_wp_progress
 from specify_cli.mission import get_mission_type
 
 if TYPE_CHECKING:
@@ -126,42 +116,28 @@ def _query_next_command(
     agent: str | None,
     mission_slug: str,
     verdict: _cores.FinishedBoardVerdict,
-    family_is_software_dev: bool,
+    code_producing: bool,
     accepted: bool,
 ) -> str | None:
     """The command a read-only envelope names next (FR-008), or ``None``.
 
-    - A pending, answerable decision (a decision on a touched run) gets none: it is answered
-      with ``--answer``. A first decision on an untouched run (``not_started``) is not pending
-      yet, so it gets the advance command.
-    - A finished software-dev board names ``accept`` while acceptance is missing or stale, and
-      ``consolidate`` once it is fresh. Other families get the advance command (decision
-      ``plan.next.gate_scope_family``).
+    - A finished work-package board of a code-producing Mission (its recorded definition
+      declares the work-package steps, FR-014) names ``accept`` while acceptance is missing or
+      stale, and ``consolidate`` once it is fresh. Other Missions get the advance command
+      (decision ``plan.next.gate_scope_family``).
     - A run that completed with no finished board (``mission_state="done"``) names ``accept``,
       or ``consolidate`` once accepted.
     - Everything else (a preview, an in-flight or blocked run) names the advance command.
 
     A landed Mission never reaches here: the merged short-circuit returns first.
     """
-    if decision.decision_id is not None and decision.mission_state != _NOT_STARTED:
-        return None
     accept = _cores.ACCEPT_COMMAND.format(mission_slug=mission_slug)
     consolidate = _cores.CONSOLIDATE_COMMAND.format(mission_slug=mission_slug)
-    if family_is_software_dev and verdict is not _cores.FinishedBoardVerdict.NONE:
+    if code_producing and verdict is not _cores.FinishedBoardVerdict.NONE:
         return consolidate if verdict is _cores.FinishedBoardVerdict.ACCEPTED else accept
     if verdict is _cores.FinishedBoardVerdict.NONE and decision.mission_state == "done":
         return consolidate if accepted else accept
     return _advance_command(agent, mission_slug)
-
-
-def _runtime_prompt(runtime_decision: Any) -> PendingDecisionPrompt:
-    """The validated prompt of a runtime ``decision_required`` (FR-010: whole and answerable)."""
-    return PendingDecisionPrompt(
-        decision_id=runtime_decision.decision_id,
-        question=runtime_decision.question,
-        input_key=runtime_decision.input_key,
-        options=runtime_decision.options,
-    )
 
 
 def _is_read_path_error(exc: object) -> bool:
@@ -324,12 +300,8 @@ def _build_initial_query_decision(
     """The preview of an untouched run: ``mission_state="not_started"`` and the first step.
 
     ``kind``, ``mission_state`` and ``preview_step`` stay as they were, so the built-in specify
-    prompt's replay guard is unchanged. A first ``decision_required`` keeps its prompt fields
-    (FR-009), built through :class:`PendingDecisionPrompt`. It is not pending yet (nothing is
-    pending on an untouched run, and an answer to an id outside ``pending_decisions`` is
-    refused), so ``query_current_state`` also names the advance command for it.
+    prompt's replay guard is unchanged.
     """
-    prompt = _runtime_prompt(runtime_decision) if runtime_decision.kind == DecisionKind.decision_required else None
     return _mapping._materialize_decision(
         _cores.DecisionEnvelope(
             kind=DecisionKind.query,
@@ -342,34 +314,7 @@ def _build_initial_query_decision(
             progress=progress,
             run_id=emitted_run_id,
             preview_step=runtime_decision.step_id,
-        ).with_prompt(prompt)
-    )
-
-
-def _build_decision_required_query(
-    *,
-    runtime_decision: Any,
-    snapshot: Any,
-    agent: str | None,
-    mission_slug: str,
-    mission_type: str,
-    now: str,
-    progress: dict[str, Any] | None,
-    emitted_run_id: str | None,
-) -> Decision:
-    return _mapping._materialize_decision(
-        _cores.DecisionEnvelope(
-            kind=DecisionKind.query,
-            agent=agent,
-            mission_slug=mission_slug,
-            mission=mission_type,
-            mission_state=snapshot.issued_step_id or runtime_decision.step_id or "unknown",
-            timestamp=now,
-            reason=None,
-            progress=progress,
-            run_id=emitted_run_id,
-            step_id=snapshot.issued_step_id or runtime_decision.step_id,
-        ).with_prompt(_runtime_prompt(runtime_decision))
+        )
     )
 
 
@@ -518,12 +463,7 @@ def query_current_state(
     # The try/finally below guarantees the ephemeral run store is cleaned up
     # on every return path (success, raise, or early exit).
     try:
-        run_ref, ephemeral_run_store, snapshot, runtime_decision = _query_read_runtime_plan(
-            run_ref,
-            mission_slug,
-            mission_type,
-            config_root,
-        )
+        run_ref, ephemeral_run_store, snapshot, runtime_decision = _query_read_runtime_plan(run_ref, mission_slug, config_root, owned)
 
         # Query mode never persists the ephemeral run it bootstraps for a
         # not-yet-started mission. Returning that run's id in the JSON would
@@ -557,7 +497,7 @@ def query_current_state(
             agent=agent,
             mission_slug=mission_slug,
             verdict=facts.verdict,
-            family_is_software_dev=mission_type == MISSION_TYPE_SOFTWARE_DEV,
+            code_producing=_io_seam.mission_is_code_producing(repo_root, mission_slug, owned),
             accepted=facts.accepted,
         )
         return decision
@@ -671,8 +611,8 @@ def _raise_context_error(exc: Exception, mission_slug: str) -> NoReturn:
 def _query_read_runtime_plan(
     run_ref: Any,
     mission_slug: str,
-    mission_type: str,
     repo_root: Path,
+    owned: OwnedCheckout | None = None,
 ) -> tuple[Any, Path | None, Any, Any]:
     """Campsite extraction (T058) of ``query_current_state``'s nested
     ephemeral-run-and-planner try/except. Returns
@@ -681,11 +621,7 @@ def _query_read_runtime_plan(
     ephemeral_run_store: Path | None = None
     try:
         if run_ref is None:
-            run_ref, ephemeral_run_store = _io_seam._start_ephemeral_query_run(
-                mission_slug,
-                mission_type,
-                repo_root,
-            )
+            run_ref, ephemeral_run_store = _io_seam._start_ephemeral_query_run(mission_slug, repo_root, owned)
             snapshot = _engine_adapter._read_snapshot(Path(run_ref.run_dir))
             live_template_path = Path(run_ref.run_dir) / "mission_template_frozen.yaml"
         else:
@@ -726,7 +662,7 @@ def _query_dispatch_decision(
     run_dir: Path | None = None,
 ) -> Decision:
     """Campsite extraction (T058) of ``query_current_state``'s
-    finalized-override / initial / decision-required / runtime branch
+    finalized-override / initial / runtime branch
     ladder. ``finalized_override`` is computed once by ``query_current_state``
     (:func:`_query_lifecycle_facts`), which also judges the acceptance."""
     if finalized_override is not None:
@@ -746,8 +682,8 @@ def _query_dispatch_decision(
             board=board,
         )
 
-    if not snapshot.completed_steps and not snapshot.pending_decisions and not snapshot.decisions:
-        if runtime_decision.kind in {DecisionKind.step, DecisionKind.decision_required} and runtime_decision.step_id:
+    if snapshot.untouched:
+        if runtime_decision.kind == DecisionKind.step and runtime_decision.step_id:
             return _build_initial_query_decision(
                 runtime_decision=runtime_decision,
                 agent=agent,
@@ -759,18 +695,6 @@ def _query_dispatch_decision(
             )
         raise QueryModeValidationError(f"Mission '{mission_type}' has no issuable first step for run '{mission_slug}'")
 
-    if runtime_decision.kind == DecisionKind.decision_required:
-        return _build_decision_required_query(
-            runtime_decision=runtime_decision,
-            snapshot=snapshot,
-            agent=agent,
-            mission_slug=mission_slug,
-            mission_type=mission_type,
-            now=now,
-            progress=progress,
-            emitted_run_id=emitted_run_id,
-        )
-
     return _build_runtime_query_decision(
         runtime_decision=runtime_decision,
         snapshot=snapshot,
@@ -781,94 +705,3 @@ def _query_dispatch_decision(
         progress=progress,
         emitted_run_id=emitted_run_id,
     )
-
-
-def answer_decision_via_runtime(
-    mission_slug: str,
-    decision_id: str,
-    answer: str,
-    agent: str,
-    repo_root: Path,
-    *,
-    actor_type: str = "human",
-    owned: OwnedCheckout | None = None,
-) -> None:
-    """Answer a pending decision.
-
-    CLI answers are human-authored by default even though the command still
-    carries an ``--agent`` identity for the surrounding mission loop.
-    """
-    import logging
-
-    logger = logging.getLogger(__name__)
-
-    from mission_runtime import ActionContextError, resolve_action_context
-
-    try:
-        _ctx = resolve_action_context(
-            repo_root,
-            action="tasks",
-            feature=mission_slug,
-            owned=owned,
-        )
-        feature_dir = Path(_ctx.feature_dir)
-    except ActionContextError as exc:
-        # FR-001 / C-IC02: preserve the typed read-path error IDENTICALLY on the
-        # decision-answer path (the same fidelity obligation as the query path).
-        # Collapsing it into a generic "not found" MissionRuntimeError would drop
-        # ``exc.code`` (e.g. COORDINATION_BRANCH_DELETED) and the read-path
-        # remediation, mis-routing the operator. Log the context, then re-raise
-        # the typed ActionContextError so the command layer surfaces its code.
-        logger.warning(
-            "answer_decision_via_runtime: read-path error (%s) for mission %r in repo %s — cannot answer decision %r",
-            exc.code,
-            mission_slug,
-            repo_root,
-            decision_id,
-        )
-        raise
-    if not feature_dir.is_dir():
-        logger.warning(
-            "answer_decision_via_runtime: mission %r resolved to missing dir %s — cannot answer decision %r",
-            mission_slug,
-            feature_dir,
-            decision_id,
-        )
-        raise MissionRuntimeError(f"Mission {mission_slug!r} not found; cannot answer decision {decision_id!r}")
-    mission_type = get_mission_type(feature_dir)
-    config_root = owned.owned_root if owned is not None else repo_root
-    run_ref = _io_seam.get_or_start_run(mission_slug, config_root, mission_type, owned=owned)
-    sync_emitter = runtime_emitter_for_mission(
-        feature_dir=feature_dir,
-        mission_slug=mission_slug,
-        mission_type=mission_type,
-    )
-    try:
-        snapshot = _engine_adapter._read_snapshot(Path(run_ref.run_dir))
-    except Exception as exc:
-        logger.warning(
-            "answer_decision_via_runtime: failed to seed emitter from snapshot for run %r: %s",
-            run_ref.run_dir,
-            exc,
-        )
-    else:
-        seed_runtime_emitter(sync_emitter, snapshot)
-    # Wrap with DecisionGitLog so the answered decision is committed to the
-    # coordination branch (spec-kitty #1546, FR-001–FR-005).
-    answer_emitter: Any = _decision_log._wrap_with_decision_git_log(sync_emitter, mission_slug, repo_root, owned=owned)
-    actor = ActorIdentity(actor_id=agent, actor_type=actor_type, provider=None, model=None, tool=None)
-    try:
-        runtime_provide_decision_answer(
-            run_ref,
-            decision_id,
-            answer,
-            actor,
-            emitter=answer_emitter,
-        )
-    except LockAcquireTimeout as exc:
-        # A peer holds the run-cursor lock past its bounded wait: surface the
-        # existing answer-error type (not a raw lock traceback). Nothing was
-        # written; the answer can simply be retried.
-        raise MissionRuntimeError(
-            f"Run for mission {mission_slug!r} is busy (another advance holds the run cursor); decision {decision_id!r} was not answered, retry shortly."
-        ) from exc

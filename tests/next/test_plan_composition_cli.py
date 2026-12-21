@@ -8,9 +8,27 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli import app
-from tests.next.test_discovery_step_contract import _scaffold_mission
+from tests.next.test_next_command_integration import _scaffold_project
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+
+
+_FILLED_PLAN = """\
+# Implementation Plan
+
+## Technical Context
+Language/Version: Python 3.11
+Primary Dependencies: typer, rich
+Storage: filesystem
+"""
+
+
+def _scaffold_mission(tmp_path: Path, slug: str, *, mission_type: str = "software-dev", filled_plan: bool = False) -> Path:
+    """A project with one Mission recording its pinned definition (FR-003), optionally with a filled plan."""
+    root = _scaffold_project(tmp_path, mission_slug=slug, mission_type=mission_type)
+    if filled_plan:
+        (root / "kitty-specs" / slug / "plan.md").write_text(_FILLED_PLAN, encoding="utf-8")
+    return root
 
 
 def test_populated_plan_advances_without_profile_overrides(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

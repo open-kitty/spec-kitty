@@ -28,7 +28,6 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.core.paths import MissionMetaReadError
 
 pytestmark = [pytest.mark.integration]
 
@@ -54,34 +53,3 @@ def _seed(root: Path, meta_text: str) -> Path:
 # ---------------------------------------------------------------------------
 # runtime/next — route-unwrapped sites now surface the typed error.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("meta_text", _CASES, ids=_CASE_IDS)
-def test_planner_resolve_workflow_raises_typed(tmp_path: Path, meta_text: str) -> None:
-    """``planner._resolve_workflow_for_mission`` raises MissionMetaReadError.
-
-    A raw ``ValueError`` would also satisfy ``pytest.raises(Exception)``;
-    ``MissionMetaReadError`` is a ``RuntimeError`` subclass, NOT a
-    ``ValueError``, so this genuinely fails on a regression to the unwrapped
-    ``load_meta(...)`` call.
-    """
-    from runtime.next._internal_runtime.planner import _resolve_workflow_for_mission
-
-    mission_dir = _seed(tmp_path, meta_text)
-    with pytest.raises(MissionMetaReadError, match="fail-closed"):
-        _resolve_workflow_for_mission(mission_dir)
-
-
-@pytest.mark.parametrize("meta_text", _CASES, ids=_CASE_IDS)
-def test_runtime_bridge_workflow_template_raises_typed(tmp_path: Path, meta_text: str) -> None:
-    """``runtime_bridge_io._workflow_runtime_template`` raises MissionMetaReadError.
-
-    The corrupt meta is hit either at this module's own routed read or at the
-    read-side seam it resolves through (``read_primary_meta``, routed in the
-    same pass) — both raise the same typed error, never a raw ``ValueError``.
-    """
-    from runtime.next.runtime_bridge_io import _workflow_runtime_template
-
-    _seed(tmp_path, meta_text)
-    with pytest.raises(MissionMetaReadError, match="fail-closed"):
-        _workflow_runtime_template(_SLUG, "software-dev", tmp_path, "software-dev")

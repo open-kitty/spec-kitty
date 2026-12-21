@@ -1,7 +1,8 @@
 """Unit tests for the single boundary-safe mission-type canonicalizer.
 
-Covers WP02 / FR-012 / FR-001 / FR-003a: the one canonicalizer that both the
-``charter`` and ``specify_cli`` layers consume. It normalizes a raw mission-type
+Covers WP02 / FR-012 / FR-001 / FR-003a: the one canonicalizer ``specify_cli`` consumes
+(moved here from ``tests/charter/`` when that package was deleted; the subject is
+``kernel.mission_type_key``). It normalizes a raw mission-type
 string to its canonical key and returns ``None`` for a typeless value — it never
 bakes in a ``software-dev`` default.
 """

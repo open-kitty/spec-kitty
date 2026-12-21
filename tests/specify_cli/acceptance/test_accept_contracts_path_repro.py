@@ -60,7 +60,8 @@ from typer.testing import CliRunner
 
 from specify_cli import app as root_app
 from specify_cli.acceptance import collect_feature_summary
-from specify_cli.mission import get_mission_for_feature
+from specify_cli.acceptance.recorded_conventions import recorded_mission
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 from specify_cli.validators.paths import normalize_path_token, validate_mission_paths
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -119,6 +120,9 @@ def _dual_declared_repro_repo(tmp_path: Path) -> tuple[Path, str, Path]:
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     for fname in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
+    record_mission_type(
+        feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",))
+    )  # FR-003; the artifact under test is declared
 
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
@@ -143,7 +147,7 @@ def test_assertion1_reported_path_is_the_resolved_location_not_the_bare_token(
     ``kitty-specs/<slug>/contracts/``.
     """
     repo_root, slug, feature_dir = _dual_declared_repro_repo(tmp_path)
-    mission = get_mission_for_feature(feature_dir, project_root=repo_root)
+    mission = recorded_mission(feature_dir)
 
     result = validate_mission_paths(mission, repo_root, feature_dir=feature_dir)
 

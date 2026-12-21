@@ -32,7 +32,7 @@ import pytest
 
 from runtime.next import runtime_bridge_io as io_seam
 from runtime.next._internal_runtime import MissionRunRef
-from runtime.next._internal_runtime.engine import MissionRunSnapshot, _append_event, _write_snapshot
+from runtime.next._internal_runtime.engine import MissionRunSnapshot, _append_event, _read_snapshot, _write_snapshot
 from runtime.next._internal_runtime.schema import MissionRuntimeError
 from runtime.next.runtime_bridge_io import RunStateMissing, run_index_key
 
@@ -97,7 +97,7 @@ class _FakeEngine:
         self.repo_root = repo_root
         self.started: list[str] = []
 
-    def __call__(self, **kwargs: Any) -> MissionRunRef:
+    def __call__(self, *args: Any, **kwargs: Any) -> MissionRunRef:
         run_id = f"fresh-run-{len(self.started) + 1}"
         self.started.append(run_id)
         run_dir = _make_run_dir(self.repo_root, run_id)
@@ -106,11 +106,10 @@ class _FakeEngine:
 
 @pytest.fixture
 def fake_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _FakeEngine:
-    """Stub template discovery + engine start so ``get_or_start_run`` exercises only the store."""
+    """Stub the recorded-definition read + engine start so ``get_or_start_run`` exercises only the store."""
     engine = _FakeEngine(tmp_path)
     monkeypatch.setattr(io_seam, "start_mission_run", engine)
-    monkeypatch.setattr(io_seam, "_runtime_template_key", lambda mission_type, repo_root: mission_type)
-    monkeypatch.setattr(io_seam, "_workflow_runtime_template", lambda *a, **k: (None, None))
+    monkeypatch.setattr(io_seam, "_recorded_run_template", lambda *a, **k: (None, "template.yaml"))
     return engine
 
 
@@ -507,3 +506,48 @@ def test_verified_legacy_identity_binding_resumes_original_run(tmp_path: Path, f
 
     assert ref.run_id == "run-legacy"
     assert fake_engine.started == []
+
+
+# ---------------------------------------------------------------------------
+# A run persisted before ruling (c) retired decision inputs (mission core-consumes-only-01MA3P9W)
+# ---------------------------------------------------------------------------
+
+#: The RACI binding the pre-4.0 engine recorded in ``decisions`` each time it issued a step; it was
+#: the "a step was ever issued" marker until ``MissionRunSnapshot.untouched`` replaced it.
+_LEGACY_RACI = {"step_id": "specify", "responsible": "llm", "accountable": "human", "consulted": [], "informed": []}
+
+
+def _legacy_state(run_dir: Path, **fields: Any) -> Path:
+    """Write a ``state.json`` in the pre-4.0 shape: it still carries ``decisions`` / ``pending_decisions``."""
+    payload = {
+        "run_id": "run-legacy",
+        "mission_key": "software-dev",
+        "template_path": "mission.yaml",
+        "template_hash": "0" * 64,
+        "completed_steps": [],
+        "issued_step_id": None,
+        "inputs": {},
+        "decisions": {},
+        "pending_decisions": {},
+        "blocked_reason": None,
+        **fields,
+    }
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "state.json").write_text(json.dumps(payload), encoding="utf-8")
+    return run_dir
+
+
+def test_a_legacy_run_issued_at_a_step_loads_and_is_not_untouched(tmp_path: Path) -> None:
+    """An in-flight pre-4.0 run (a step issued, its RACI marker recorded) still loads after the
+    upgrade and is not mistaken for a fresh run, so query mode does not restart it."""
+    run_dir = _legacy_state(tmp_path / "run", issued_step_id="specify", decisions={"raci:specify": _LEGACY_RACI})
+
+    snapshot = _read_snapshot(run_dir)
+
+    assert snapshot.issued_step_id == "specify"
+    assert snapshot.untouched is False
+
+
+def test_a_legacy_run_that_never_advanced_is_untouched(tmp_path: Path) -> None:
+    """Control: the same pre-4.0 shape with nothing issued, completed or blocked reads as untouched."""
+    assert _read_snapshot(_legacy_state(tmp_path / "run")).untouched is True

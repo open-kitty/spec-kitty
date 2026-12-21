@@ -19,7 +19,7 @@ Mission ``runtime-bridge-query-seam-01M490EQ`` moved this cluster out of
 * ``_is_owned_coordination_unavailable`` recognises the typed owned refusal
   an owned caller maps to a ``blocked`` decision.
 
-Callers: the bridge's advance path (``_dn_bootstrap``) and the answer path.
+Callers: the bridge's advance path (``_dn_bootstrap``).
 Each calls these names on this module, so a test that steers one patches it
 here. ``DecisionGitLogUnavailable`` stays importable from
 ``runtime.next.runtime_bridge`` as the same class.

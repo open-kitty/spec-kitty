@@ -280,47 +280,32 @@ def test_a_published_status_write_location_resolves_from_a_checkout_off_the_prim
 
 
 def _record_one_decision(slug: str, repo: Path) -> None:
-    """Record one answered decision through the runtime's decision-log writer, as ``next`` does."""
-    from spec_kitty_events.mission_next import DecisionInputAnsweredPayload, RuntimeActorIdentity
+    """Open the runtime's decision-log wrap for ``slug``, as ``next`` does before an advance.
 
+    The wrap no longer writes decision events (the runtime decision-input mechanism was
+    retired by ruling (c), 20 December 2026); building it still resolves, or refuses, the
+    surface the Mission's decision log lives on.
+    """
     from runtime.next._internal_runtime.events import NullEmitter
     from runtime.next.runtime_bridge_decision_log import _wrap_with_decision_git_log
 
-    actor = RuntimeActorIdentity(actor_id="test-agent", actor_type="llm")
-    wrapped = _wrap_with_decision_git_log(NullEmitter(), slug, repo)
-    wrapped.emit_decision_input_answered(DecisionInputAnsweredPayload(run_id="run-001", decision_id="dec-001", answer="A", actor=actor))
+    _wrap_with_decision_git_log(NullEmitter(), slug, repo)
 
 
-@pytest.mark.parametrize("publish", [False, True], ids=["consolidated", "published"])
-def test_a_decision_recorded_after_close_is_committed_on_the_invoking_branch(repo: Path, publish: bool) -> None:
-    """The DECISION_LOG ruling, end to end through the one decision-log writer (the runtime bridge).
-
-    After close a recorded decision is appended in the invoking checkout and committed on its
-    branch, never on the coordination branch. Published and run on protected ``main``, the writer
-    refuses before any event is appended, and a topic branch made from ``main`` takes the log.
-    """
+def test_the_decision_log_surface_is_refused_on_protected_main_after_close(repo: Path) -> None:
+    """The DECISION_LOG ruling: published and run on protected ``main``, the writer refuses before any event is appended."""
     from runtime.next.runtime_bridge_decision_log import DecisionGitLogUnavailable
 
     slug, _mission_id, target = _landed_coord_mission(repo, mid8="01KZQ5AA")
     relative = f"kitty-specs/{slug}/decisions.events.jsonl"
-    branch = target
-    if publish:
-        _merge_into_main(repo, target)
-        with pytest.raises(DecisionGitLogUnavailable, match="PROTECTED_BRANCH_REFUSED"):
-            _record_one_decision(slug, repo)
-        assert not (repo / relative).exists()
-        branch = "decisions/topic"
-        _git(repo, "switch", "-q", "-c", branch)
-    others_before = _git(repo, "for-each-ref", "--format=%(refname) %(objectname)", "--exclude", f"refs/heads/{branch}").stdout
-    tip_before = _git(repo, "rev-parse", branch).stdout.strip()
+    _merge_into_main(repo, target)
+    refs_before = _git(repo, "for-each-ref", "--format=%(refname) %(objectname)").stdout
 
-    _record_one_decision(slug, repo)
+    with pytest.raises(DecisionGitLogUnavailable, match="PROTECTED_BRANCH_REFUSED"):
+        _record_one_decision(slug, repo)
 
-    assert _git(repo, "rev-parse", f"{branch}~1").stdout.strip() == tip_before
-    assert _git(repo, "show", "--name-only", "--format=", branch).stdout.split() == [relative]
-    assert '"DecisionInputAnswered"' in _git(repo, "show", f"{branch}:{relative}").stdout
-    assert _git(repo, "status", "--porcelain", "--untracked-files=all").stdout.strip() == ""
-    assert _git(repo, "for-each-ref", "--format=%(refname) %(objectname)", "--exclude", f"refs/heads/{branch}").stdout == others_before
+    assert not (repo / relative).exists()
+    assert _git(repo, "for-each-ref", "--format=%(refname) %(objectname)").stdout == refs_before
 
 
 def test_a_decision_from_a_checkout_without_the_landing_is_refused_and_nothing_is_appended(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

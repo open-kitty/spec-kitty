@@ -1,4 +1,4 @@
-"""Residue pins for the ``mission_runtime`` / ``kernel.paths`` public surfaces.
+"""Residue pins for the ``mission_runtime`` public surface.
 
 Mission ``dead-port-disposition-01M1TZVN`` WP03 (FR-014, contract
 ``contracts/residue-and-emitter-shrunk.md`` §1 R-3 / R-4):
@@ -21,7 +21,6 @@ import importlib
 
 import pytest
 
-import kernel.paths
 import mission_runtime
 import mission_runtime.context
 import mission_runtime.lifecycle_phase
@@ -82,12 +81,8 @@ class TestFacadeExportsDemoted:
 
 
 class TestModuleLevelExportsDemoted:
-    """R-4 (the two module-level names with in-package callers)."""
+    """R-4 (the module-level name with an in-package caller; ``kernel.paths.get_packs_root_default`` was deleted with the pack machinery, FR-002)."""
 
     def test_content_present_at_primary_tip_demoted_not_deleted(self) -> None:
         assert "content_present_at_primary_tip" not in mission_runtime.lifecycle_phase.__all__
         assert callable(mission_runtime.lifecycle_phase.content_present_at_primary_tip)
-
-    def test_get_packs_root_default_demoted_not_deleted(self) -> None:
-        assert "get_packs_root_default" not in kernel.paths.__all__
-        assert callable(kernel.paths.get_packs_root_default)

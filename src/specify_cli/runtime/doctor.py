@@ -12,20 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from charter.activation.api import GovernanceDiagnosticCode
-from charter.activation.resolver import (
-    GovernanceResolutionError,
-    resolve_project_governance,
-)
 from specify_cli.runtime.home import get_kittify_home
-
-# Managed mission directories expected under ~/.kittify/missions/.
-# These correspond to the bundled missions shipped with the package.
-MANAGED_MISSION_DIRS: tuple[str, ...] = (
-    "missions/software-dev",
-    "missions/research",
-    "missions/documentation",
-)
 
 
 @dataclass
@@ -36,78 +23,6 @@ class DoctorCheck:
     passed: bool
     message: str
     severity: str  # "error", "warning", "info"
-
-
-def check_global_runtime_exists() -> DoctorCheck:
-    """Check if ~/.kittify/ exists (1A-11)."""
-    home = get_kittify_home()
-    if home.is_dir():
-        return DoctorCheck("global_runtime_exists", True, f"{home} exists", "info")
-    return DoctorCheck(
-        "global_runtime_exists",
-        False,
-        f"Missing global runtime: {home}",
-        "error",
-    )
-
-
-def check_version_lock() -> DoctorCheck:
-    """Check if version.lock matches CLI version (1A-12)."""
-    home = get_kittify_home()
-    version_file = home / "cache" / "version.lock"
-    if not version_file.exists():
-        return DoctorCheck(
-            "version_lock",
-            False,
-            "version.lock missing (incomplete update?)",
-            "warning",
-        )
-    from specify_cli import __version__
-
-    try:
-        stored = version_file.read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError) as exc:
-        return DoctorCheck(
-            "version_lock",
-            False,
-            f"Cannot read version lock {version_file}: {exc}",
-            "warning",
-        )
-    if stored == __version__:
-        return DoctorCheck(
-            "version_lock",
-            True,
-            f"Version lock: {stored} (matches CLI)",
-            "info",
-        )
-    return DoctorCheck(
-        "version_lock",
-        False,
-        f"Version mismatch: lock={stored}, CLI={__version__}",
-        "warning",
-    )
-
-
-def check_mission_integrity() -> DoctorCheck:
-    """Check if all expected managed mission directories exist (1A-13)."""
-    home = get_kittify_home()
-    missing = []
-    for managed_dir in MANAGED_MISSION_DIRS:
-        if not (home / managed_dir).is_dir():
-            missing.append(managed_dir)
-    if not missing:
-        return DoctorCheck(
-            "mission_integrity",
-            True,
-            f"{len(MANAGED_MISSION_DIRS)} mission dirs present",
-            "info",
-        )
-    return DoctorCheck(
-        "mission_integrity",
-        False,
-        f"Missing: {', '.join(missing)}",
-        "error",
-    )
 
 
 def check_stale_legacy_assets(project_dir: Path) -> DoctorCheck:
@@ -133,59 +48,6 @@ def check_stale_legacy_assets(project_dir: Path) -> DoctorCheck:
         False,
         f"{stale_count} shared assets could be migrated. Run 'spec-kitty migrate'.",
         "warning",
-    )
-
-
-def check_governance_resolution(project_dir: Path) -> DoctorCheck:
-    """Validate charter-centric governance resolution for this project."""
-    try:
-        resolution = resolve_project_governance(project_dir)
-    except GovernanceResolutionError as exc:
-        return DoctorCheck(
-            "governance_resolution",
-            False,
-            str(exc),
-            "error",
-        )
-    except Exception as exc:
-        return DoctorCheck(
-            "governance_resolution",
-            False,
-            f"Could not resolve governance: {exc}",
-            "warning",
-        )
-
-    unknown = [d.message for d in resolution.diagnostics if d.code is GovernanceDiagnosticCode.UNKNOWN_SELECTION_DROPPED]
-    if unknown:
-        # #6407/#6460: a selected id that exists in no layer is dropped; a green line would hide the typo,
-        # so the check fails (warning severity) and `agent status doctor` reports the project unhealthy.
-        return DoctorCheck(
-            "governance_resolution",
-            False,
-            "Governance resolved, but selected artifact(s) were dropped: " + " | ".join(unknown),
-            "warning",
-        )
-
-    if resolution.metadata.get("template_set_source") == "fallback":
-        return DoctorCheck(
-            "governance_resolution",
-            True,
-            (
-                f"Resolved governance with template fallback '{resolution.template_set}'. "
-                "Set governance.charter.template_set in .kittify/charter/charter.yaml to make this explicit."
-            ),
-            "warning",
-        )
-
-    return DoctorCheck(
-        "governance_resolution",
-        True,
-        (
-            f"Resolved governance: {len(resolution.paradigms)} paradigm(s), "
-            f"{len(resolution.directives)} directive(s), "
-            f"{len(resolution.tools)} tool(s), template_set={resolution.template_set}"
-        ),
-        "info",
     )
 
 
@@ -217,8 +79,9 @@ def resolve_command_file_dirs(project_path: Path) -> dict[str, Path]:
 def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
     """Check all agent command files for correctness.
 
-    For each agent configured in the project and each of the 15 consumer
-    commands, this function verifies the file at that agent's user-global
+    For each agent configured in the project and each command Core renders
+    there (the CLI-driven shims and Core's command shells), this function
+    verifies the file at that agent's user-global
     command directory (see ``get_global_command_dir``, canonical since the
     ``3.1.2_globalize_commands`` migration):
 
@@ -227,8 +90,8 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
       marker (stale or missing marker indicates a file that needs regeneration).
       The marker may sit on line 1 (legacy layout) or just after the YAML
       frontmatter that carries the slash-command picker description.
-    - The file type is correct: prompt-driven commands should be long (>50 non-empty
-      lines) and CLI-driven commands should be short (<15 non-empty lines).
+    - A CLI-driven command file is a thin shim (<15 non-empty lines). A command
+      shell carries the agent upgrade-check block and has no length rule.
 
     Args:
         project_path: Root directory of the project, used only to determine
@@ -242,7 +105,7 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
     try:
         from specify_cli import __version__
         from specify_cli.agent_utils.directories import AGENT_DIR_TO_KEY, get_agent_dirs_for_project
-        from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, PROMPT_DRIVEN_COMMANDS
+        from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, RENDERED_SLASH_COMMANDS
         from specify_cli.core.config import AGENT_COMMAND_CONFIG
         from specify_cli.runtime.agent_commands import get_global_command_dir
     except ImportError:
@@ -279,11 +142,10 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
         # 3.1.2_globalize_commands migration, not under the project root.
         agent_dir = get_global_command_dir(agent_key)
 
-        for command in sorted(PROMPT_DRIVEN_COMMANDS | CLI_DRIVEN_COMMANDS):
+        for command in sorted(RENDERED_SLASH_COMMANDS):
             filename = _compute_filename(command, agent_key)
             file_path = agent_dir / filename
             file_display = str(file_path)
-            is_prompt_driven = command in PROMPT_DRIVEN_COMMANDS
 
             if not file_path.exists():
                 issues.append(
@@ -327,21 +189,11 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
                     }
                 )
 
-            # Type check: prompt-driven should be long, CLI-driven should be short.
-            # Threshold accounts for the new YAML frontmatter (~3 extra lines).
+            # Type check: a CLI-driven shim is short.
+            # Threshold accounts for the YAML frontmatter (~3 extra lines).
             non_empty_lines = [line for line in content.splitlines() if line.strip()]
             line_count = len(non_empty_lines)
-            if is_prompt_driven and line_count < 50:
-                issues.append(
-                    {
-                        "agent": agent_key,
-                        "command": command,
-                        "file": file_display,
-                        "issue": f"prompt-driven command has only {line_count} non-empty lines (expected >50)",
-                        "severity": "warning",
-                    }
-                )
-            elif not is_prompt_driven and line_count >= 15:
+            if command in CLI_DRIVEN_COMMANDS and line_count >= 15:
                 issues.append(
                     {
                         "agent": agent_key,
@@ -366,14 +218,11 @@ def run_global_checks(
     Returns:
         List of DoctorCheck results.
     """
-    checks = [
-        check_global_runtime_exists(),
-        check_version_lock(),
-        check_mission_integrity(),
-    ]
+    # The global runtime-asset bootstrap is gone (ADR-0007 I-2): ``~/.kittify`` holds no
+    # mission assets and no ``cache/version.lock``, so there is no global runtime to check.
+    checks: list[DoctorCheck] = []
     if project_dir:
         checks.append(check_stale_legacy_assets(project_dir))
-        checks.append(check_governance_resolution(project_dir))
     return checks
 
 
@@ -473,17 +322,17 @@ def _command_leftovers(agent: str) -> list[LeftoverFile]:
 
 def _current_command_renders(agent: str) -> dict[str, bytes]:
     """Today's ``{filename: bytes}`` for *agent*; empty (nothing proven) when rendering fails."""
-    from specify_cli.runtime.agent_commands import _get_command_templates_dir, _render_agent_commands, _resolve_script_type
+    from specify_cli.runtime.agent_commands import _render_agent_commands
 
     try:
-        return dict(_render_agent_commands(agent, _get_command_templates_dir(), _resolve_script_type()))
+        return dict(_render_agent_commands(agent))
     except (OSError, ValueError, KeyError):
         return {}
 
 
 def _command_proof(existing: bytes, desired: bytes) -> str | None:
     from specify_cli.runtime.agent_commands import _is_canonical_predecessor
-    from specify_cli.runtime.bootstrap import _get_cli_version
+    from specify_cli.runtime.cli_version import get_cli_version as _get_cli_version
 
     if existing == desired:
         return PROOF_CURRENT_RENDER

@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import json
 import subprocess
+from typing import Any
 from pathlib import Path
 
 from mission_runtime import MissionTopology as _MissionTopology
 from runtime.next.decision import AnalysisVerdict
-from tests._support.org_pack_config import write_org_packs
+from tests._support.mission_definition import record_mission_type, write_definition
 from tests.integration.test_placement_partition_golden_path import (
     _create_mission as _golden_create_mission,
 )
@@ -33,7 +34,6 @@ __all__ = [
     "analysis_is_current",
     "commit_all",
     "init_git_repo",
-    "provision_mission_type_activations",
     "reject_wp_on_status_surface",
     "scaffold_coord_software_dev",
     "scaffold_custom_analyze_mission",
@@ -139,18 +139,6 @@ def write_spec_md(feature_dir: Path, requirement_ids: list[str]) -> None:
     )
 
 
-def provision_mission_type_activations(repo_root: Path, mission_type: str) -> None:
-    """Provision ``.kittify/config.yaml`` with ``mission_type`` activated.
-
-    WP04 fail-closed (C-A1): composition (``_dispatch_via_composition``) calls
-    ``resolve_mission_type_context`` for real, so every scaffold's mission
-    type must be activated for that resolution to succeed.
-    """
-    kittify_dir = repo_root / ".kittify"
-    kittify_dir.mkdir(exist_ok=True)
-    (kittify_dir / "config.yaml").write_text(f"mission_type_activations:\n  - {mission_type}\n", encoding="utf-8")
-
-
 def scaffold_software_dev(
     repo_root: Path,
     mission_slug: str = "042-parity-oracle",
@@ -163,10 +151,10 @@ def scaffold_software_dev(
     wp_deps: bool = True,
 ) -> Path:
     init_git_repo(repo_root)
-    provision_mission_type_activations(repo_root, "software-dev")
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     if with_spec:
         write_spec_md(feature_dir, requirement_ids or ["FR-001"])
     if with_plan:
@@ -191,36 +179,16 @@ def scaffold_custom_analyze_mission(
     steps: tuple[str, ...] = _CUSTOM_ANALYZE_STEPS,
     wps: dict[str, str] | None = None,
 ) -> str:
-    """A finalized-board mission of an activated NON-software-dev custom family.
+    """A finalized-board mission of a NON-software-dev custom family.
 
-    The family is shipped by an org pack (``mission_types/<id>.yaml`` plus a flat-``steps:``
-    ``mission-runtime.yaml``) whose DAG is ``steps``; pass a ``steps`` without
-    ``analyze`` for the no-analyze control. Returns the mission slug.
+    The Mission records a definition whose steps run in ``steps`` order; pass a
+    ``steps`` without ``analyze`` for the no-analyze control. Returns the mission slug.
     """
     init_git_repo(repo_root)
-    provision_mission_type_activations(repo_root, family)
-    org_root = repo_root / "org-packs" / "acme-doctrine"
-    (org_root / "mission_types").mkdir(parents=True)
-    (org_root / "mission_types" / f"{family}.yaml").write_text(f"schema_version: 1\nid: {family}\ndisplay_name: {family}\n", encoding="utf-8")
-    write_org_packs(repo_root, [{"name": "acme-doctrine", "local_path": "org-packs/acme-doctrine"}])
-    runtime_dir = org_root / "missions" / family
-    runtime_dir.mkdir(parents=True)
-    lines = [f"mission:\n  key: {family}\n  name: {family}\n  version: '1.0.0'\nsteps:\n"]
-    previous: str | None = None
-    for step in steps:
-        lines.append(f"  - id: {step}\n    title: {step}\n")
-        if previous is not None:
-            lines.append(f"    depends_on: [{previous}]\n")
-        previous = step
-    (runtime_dir / "mission-runtime.yaml").write_text("".join(lines), encoding="utf-8")
-    if "analyze" in steps:
-        # The reissued ``analyze`` step needs a resolvable command template (software-dev ships its own).
-        template_dir = repo_root / ".kittify" / "overrides" / "command-templates"
-        template_dir.mkdir(parents=True, exist_ok=True)
-        (template_dir / "analyze.md").write_text("# analyze\n\nRecord a current analysis report.\n", encoding="utf-8")
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_type": family}), encoding="utf-8")
+    record_mission_type(feature_dir, family, source=write_definition(repo_root.parent / f"{family}-definition", family, steps))
     write_spec_md(feature_dir, ["FR-001"])
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -229,20 +197,29 @@ def scaffold_custom_analyze_mission(
     return mission_slug
 
 
-def advance_to_step(repo_root: Path, mission_slug: str, mission_type: str, target_step_id: str, *, max_steps: int = 12) -> None:
+def advance_to_step(
+    repo_root: Path,
+    mission_slug: str,
+    mission_type: str,
+    target_step_id: str,
+    *,
+    max_steps: int = 12,
+    owned: Any | None = None,
+) -> None:
     """Drive the REAL engine forward (never stubbed) until ``target_step_id`` is issued.
 
     Uses ``runtime_next_step``/``NullEmitter`` directly — the same pattern
     proven in ``tests/next/test_runtime_bridge_unit.py::TestWPIteration`` —
     so the run's state.json genuinely reflects having walked the DAG, rather
-    than being hand-crafted.
+    than being hand-crafted. ``owned`` names an owned checkout whose copy of
+    the Mission (and so of its recorded definition) the run reads.
     """
     from runtime.next._internal_runtime import NullEmitter
     from runtime.next._internal_runtime import next_step as runtime_next_step
     from runtime.next._internal_runtime.engine import _read_snapshot
     from runtime.next.runtime_bridge import get_or_start_run
 
-    run_ref = get_or_start_run(mission_slug, repo_root, mission_type)
+    run_ref = get_or_start_run(mission_slug, repo_root, mission_type, owned=owned)
     for _ in range(max_steps):
         snapshot = _read_snapshot(Path(run_ref.run_dir))
         if snapshot.issued_step_id == target_step_id:

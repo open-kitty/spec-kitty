@@ -31,8 +31,6 @@ from typing import TYPE_CHECKING, Any
 from specify_cli.mission_metadata import load_meta_or_empty
 
 if TYPE_CHECKING:
-    from spec_kitty_events import DecisionTimeoutExpiredPayload, SignificanceEvaluatedPayload
-
     from specify_cli.retrospective.schema import ProvenanceKind
 
 logger = logging.getLogger(__name__)
@@ -56,13 +54,13 @@ class _BufferingRuntimeEmitter:
     """Records runtime emit calls in order and replays them on a one-shot flush.
 
     The decision-log emitter disposition (ADR ``2026-09-06-2`` (c)): the engine
-    emits every runtime event -- decision requests, lane/state moments,
+    emits every runtime event -- lane/state moments,
     ``MissionRunCompleted`` and its sync side-effects -- into this buffer during
     the advance, and :func:`runtime_bridge._dn_decision_materialize` flushes the
     buffer into the ``DecisionGitLog``-wrapped engine emitter
     (``ctx.emitter_for_engine``) only once the advance has returned a result and
-    the abort-only ``before_run_completed`` gate has passed. So decision events
-    are durably recorded through the wrap in original order, and an advance that
+    the abort-only ``before_run_completed`` gate has passed. So events are
+    replayed through the wrap in original order, and an advance that
     the engine refuses (a stale/lock-contended plan) or the gate aborts emits
     nothing: the buffer is discarded, never flushed.
 
@@ -91,20 +89,8 @@ class _BufferingRuntimeEmitter:
     def emit_next_step_auto_completed(self, payload: Any) -> None:
         self._record("emit_next_step_auto_completed", payload)
 
-    def emit_decision_input_requested(self, payload: Any) -> None:
-        self._record("emit_decision_input_requested", payload)
-
-    def emit_decision_input_answered(self, payload: Any) -> None:
-        self._record("emit_decision_input_answered", payload)
-
     def emit_mission_run_completed(self, payload: Any) -> None:
         self._record("emit_mission_run_completed", payload)
-
-    def emit_significance_evaluated(self, payload: SignificanceEvaluatedPayload) -> None:
-        self._record("emit_significance_evaluated", payload)
-
-    def emit_decision_timeout_expired(self, payload: DecisionTimeoutExpiredPayload) -> None:
-        self._record("emit_decision_timeout_expired", payload)
 
     def seed_from_snapshot(self, snapshot: Any) -> None:
         # Pass-through for SyncRuntimeEventEmitter compatibility; not buffered

@@ -1,9 +1,10 @@
 """Issue #6473: a read-only home folder must not stop the CLI before it runs.
 
 Every CLI invocation (except the ``next``/hook fast paths, ``upgrade`` and
-``migrate``) first prepares three global asset owners in the home folder:
-``bootstrap.ensure_runtime``, ``agent_skills.ensure_global_agent_skills`` and
-``agent_commands.ensure_global_agent_commands``. In a sandbox that can only
+``migrate``) first prepares the global asset owners in the home folder:
+``agent_skills.ensure_global_agent_skills`` and
+``agent_commands.ensure_global_agent_commands`` (the runtime-asset bootstrap
+was removed with the package mission assets, ADR-0007 I-2). In a sandbox that can only
 write to the workspace (agent harnesses, plain CI containers) those writes
 fail. Before the fix an empty read-only home died with a raw ``OSError``
 traceback on the cold-install sentinel, and a set-up home with something to
@@ -36,7 +37,6 @@ import specify_cli
 import specify_cli.runtime.agent_commands as agent_commands
 import specify_cli.runtime.agent_skills as agent_skills
 import specify_cli.runtime.asset_preparation as asset_preparation
-import specify_cli.runtime.bootstrap as bootstrap
 from specify_cli.runtime.asset_preparation import UNWRITABLE_HOME_CODE, StartupAssetError, is_unwritable_home_error
 from specify_cli.runtime.startup_assets import prepare_startup_assets
 from specify_cli.skills.registry import SkillRegistry
@@ -45,14 +45,12 @@ from specify_cli.tool_surface.operations import Diagnostic, FileState, OwnerAsse
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _ENTRY_POINTS: dict[str, Callable[[], None]] = {
-    "runtime": bootstrap.ensure_runtime,
     "commands": lambda: agent_commands.ensure_global_agent_commands(agent_keys=["claude"]),
     "skills": agent_skills.ensure_global_agent_skills,
 }
 _ASSESSMENTS: dict[str, Callable[[], OwnerAssessment]] = {
-    "runtime": bootstrap.assess_runtime,
     "commands": lambda: agent_commands.assess_global_agent_commands(agent_keys=["claude"]),
-    "skills": lambda: asset_preparation.assess_global_assets(runtime=False, commands=False),
+    "skills": lambda: asset_preparation.assess_global_assets(commands=False),
 }
 
 
@@ -71,7 +69,6 @@ def fake_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture()
 def fake_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Small deterministic sources for all three owners (no ``packs/built-in`` reads)."""
-    from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
 
     missions = tmp_path / "package" / "missions"
     (missions / "software-dev" / "templates").mkdir(parents=True)
@@ -81,12 +78,6 @@ def fake_assets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "package" / "scripts" / "validate.py").write_text("# validate")
     (tmp_path / "package" / "AGENTS.md").write_text("# Agents")
     monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(missions))
-
-    templates_dir = tmp_path / "command-templates"
-    for command in PROMPT_DRIVEN_COMMANDS:
-        (templates_dir / command).mkdir(parents=True)
-        (templates_dir / command / "prompt.md").write_text(f"---\ndescription: {command}\n---\n# {command}\n", encoding="utf-8")
-    monkeypatch.setattr(agent_commands, "_get_command_templates_dir", lambda: templates_dir)
 
     skill_dir = tmp_path / "doctrine_skills" / "spec-kitty-test-skill"
     skill_dir.mkdir(parents=True)
@@ -272,11 +263,23 @@ class TestCliRunsWithReadOnlyHome:
         argv: list[str],
         fake_home: Path,
         fake_assets: None,
-        no_project: Path,
+        tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
         caplog: pytest.LogCaptureFixture,
     ) -> None:
+        # Startup writes to the home folder only to refresh what Spec Kitty already
+        # installed for the agents the project configures (DL6); the runtime-asset
+        # bootstrap that wrote on every run is gone (ADR-0007 I-2). So the home holds
+        # an installed claude skill that needs refreshing, in a project naming claude.
+        agent_skills.ensure_global_agent_skills()
+        installed = sorted((fake_home / ".claude" / "skills").rglob("SKILL.md"))
+        assert installed, "fixture: a claude skill is installed while the home is writable"
+        installed[0].unlink()
+        project = tmp_path / "proj"
+        (project / ".kittify").mkdir(parents=True)
+        (project / ".kittify" / "config.yaml").write_text("agents:\n  available:\n    - claude\n", encoding="utf-8")
+        monkeypatch.chdir(project)
         _make_home_read_only(fake_home, monkeypatch)
         monkeypatch.setattr(sys, "argv", ["spec-kitty", *argv])
         caplog.set_level(logging.WARNING)
