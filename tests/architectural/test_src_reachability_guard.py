@@ -27,6 +27,7 @@ execution; the whole-corpus parse is memoized once (NFR-002 5 s budget).
 from __future__ import annotations
 
 import importlib.util
+import tomllib
 from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
@@ -103,14 +104,31 @@ def test_data_only_packages_are_excluded(lib: ModuleType) -> None:
 
 
 def test_enumeration_includes_real_packages_and_loose_modules(lib: ModuleType) -> None:
-    """Enumeration is non-vacuous: real packages AND loose top-level modules."""
+    """Enumeration is non-vacuous: it walks every wheel root and reaches named packages.
+
+    The walk's roots must be exactly the wheel's packages, so a root added to
+    or dropped from the wheel cannot fall out of the scan unnoticed, and named
+    anchors (one per root, plus a loose top-level module) must be enumerated.
+    No package count: a count floor went red on legitimate deletions and said
+    nothing about which package went missing.
+    """
+    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    wheel_packages = pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
+    assert sorted(f"src/{root}" for root in lib.WHEEL_ROOTS) == sorted(wheel_packages)
+    for root in lib.WHEEL_ROOTS:
+        assert (lib.SRC_ROOT / root / "__init__.py").is_file(), f"wheel root {root} has no package to walk"
+
     packages = set(lib.enumerate_src_packages())
-    assert "specify_cli.consolidation" in packages  # a real subpackage
-    assert "specify_cli.mission" in packages  # a loose top-level *.py module
-    # Floor lowered from > 200 to the measured count after the cut
-    # (core-consumes-only-01MA3P9W, WP05): deleting charter and glossary left
-    # 156 enumerated packages under the four wheel roots.
-    assert len(packages) >= 156, "enumeration collapsed — too few packages found"
+    anchors = {
+        "kernel",
+        "mission_runtime",
+        "runtime",
+        "specify_cli.status",
+        "specify_cli.consolidation",
+        "specify_cli.mission",  # a loose top-level *.py module
+    }
+    missing = sorted(anchors - packages)
+    assert not missing, f"enumeration lost named packages: {missing}"
 
 
 def test_baselines_are_not_vacuous(baseline: dict[str, Any]) -> None:
