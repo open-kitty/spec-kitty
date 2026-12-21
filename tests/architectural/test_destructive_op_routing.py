@@ -145,8 +145,10 @@ _SCAN_ROOTS: tuple[Path, ...] = tuple(SRC_ROOT / name for name in ("specify_cli"
 #: covers 975 after core-consumes-only-01MA3P9W deleted src/charter, src/glossary and
 #: the specify_cli governance packages (FR-001), and 969 after WP05 retired the decision-input
 #: mechanism (ruling (c): raci.py, significance.py) and four dead writers (kernel hasher and
-#: sibling_paths, two retrospective modules). A scan that silently shrinks below it is vacuous.
-_FILES_SCANNED_FLOOR = 965
+#: sibling_paths, two retrospective modules), and 964 after the 4.0.0 migration consolidation
+#: retired the charter-era migrations and their helpers (ruling (b)) and the retrospective event
+#: module. A scan that silently shrinks below it is vacuous.
+_FILES_SCANNED_FLOOR = 960
 
 
 def _is_forced_clean(tokens: list[str | None]) -> bool:
