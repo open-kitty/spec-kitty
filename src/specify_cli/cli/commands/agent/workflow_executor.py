@@ -886,6 +886,9 @@ def implement_resolve_mission_type(repo_root: Path, mission_slug: str) -> tuple[
     mission_type_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
     mission_type = get_mission_type(mission_type_dir)
     deliverables_path = None
+    # Transitional limitation (4.0.0): only the research Mission Type gets a
+    # deliverables path (``mission.get_deliverables_path``'s default); a
+    # definition cannot yet declare where its deliverables go.
     if mission_type == MISSION_TYPE_RESEARCH:
         deliverables_path = get_deliverables_path(mission_type_dir, mission_slug)
     return mission_type, deliverables_path
@@ -1806,25 +1809,11 @@ def build_implement_prompt_lines(
             lines.append("   Ask reviewer to re-run move-task with --review-feedback-file.")
         lines.append("")
 
-    # Research mission: Show deliverables path prominently
-    if mission_type == MISSION_TYPE_RESEARCH and deliverables_path:
-        lines.append("╔" + "=" * 78 + "╗")
-        lines.append("║  🔬 RESEARCH MISSION - TWO ARTIFACT TYPES                                 ║")
-        lines.append("╠" + "=" * 78 + "╣")
-        lines.append("║                                                                          ║")
-        lines.append("║  📁 RESEARCH DELIVERABLES (your output):                                 ║")
-        deliv_line = f"║     {deliverables_path:<69} ║"
-        lines.append(deliv_line)
-        lines.append("║     ↳ Create findings, reports, data here                                ║")
-        lines.append("║     ↳ Commit to worktree branch                                          ║")
-        lines.append(f"║     ↳ Will merge to {target_branch:<62} ║")
-        lines.append("║                                                                          ║")
-        lines.append("║  📋 PLANNING ARTIFACTS (kitty-specs/):                                   ║")
-        lines.append("║     ↳ evidence-log.csv, source-register.csv                              ║")
-        lines.append("║     ↳ Edit in planning repo (rare during implementation)                 ║")
-        lines.append("║                                                                          ║")
-        lines.append("║  ⚠️  DO NOT put research deliverables in kitty-specs/!                   ║")
-        lines.append("╚" + "=" * 78 + "╝")
+    # A deliverables path, when the Mission has one, is where the work's output goes.
+    if deliverables_path:
+        lines.append(f"Deliverables (your output): {deliverables_path}")
+        lines.append(f"   Commit them to the work package's branch; they land on {target_branch}.")
+        lines.append("   Do not put deliverables in kitty-specs/: that holds the Mission's planning artifacts.")
         lines.append("")
 
     # WP content marker and content
@@ -1867,7 +1856,6 @@ def implement_finalize_and_print(
     workspace_path: Path,
     has_feedback: bool,
     review_feedback_ref: str | None,
-    mission_type: str,
     deliverables_path: str | None,
     subtask_cmd: str,
 ) -> None:
@@ -1892,9 +1880,9 @@ def implement_finalize_and_print(
                 print("   Warning: legacy feedback:// reference detected; readable but deprecated.")
         else:
             print("⚠️  Has review feedback - but no review_feedback reference is set")
-    if mission_type == MISSION_TYPE_RESEARCH and deliverables_path:
-        print(f"🔬 Research deliverables: {deliverables_path}")
-        print("   (NOT in kitty-specs/ - those are planning artifacts)")
+    if deliverables_path:
+        print(f"Deliverables: {deliverables_path}")
+        print("   (not in kitty-specs/: that holds the planning artifacts)")
     print()
     print("▶▶▶ NEXT STEP: Read the full prompt file now:")
     print(f"    cat {prompt_file}")

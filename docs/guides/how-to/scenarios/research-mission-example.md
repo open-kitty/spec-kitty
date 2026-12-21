@@ -13,9 +13,8 @@ audience:
 
 Conduct systematic research investigations using Spec Kitty's research mission template.
 
-> **Experimental.** The `research` and `documentation` Mission types are experimental: a
-> Mission of either type may not reach the end of its workflow, and no fix is planned on the
-> 4.x line. See [Mission Types](../../../context/mission-types.md) for the known gaps.
+> **Known gaps.** A Mission of the `research` or `documentation` Mission Type may not reach
+> the end of its workflow today. See [Mission Types](../../../context/mission-types.md) for the gaps and their tracking issues.
 
 ## When to Use Research Mission
 

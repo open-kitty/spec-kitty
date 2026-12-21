@@ -13212,6 +13212,196 @@
       "subject": "src/specify_cli/skills/pack_skill_renderer.py (the gate's one exemption)",
       "reason": "The neutral pack skill renderer was deleted with pack skills (FR-001); the gate has no exemption left, so the check that the exemption is still needed iterated over nothing. Removed with the exemption list (closeout review LOW).",
       "work_package": "closeout"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_bulleted_technical_context_is_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_star_bulleted_technical_context_is_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_bulleted_placeholders_remain_non_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_plain_technical_context_still_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_describe_gap_none_when_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_describe_gap_names_peer_field_format",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_describe_gap_names_language_version_when_missing",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_describe_gap_missing_section",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_documentation_build_commands_only_peer_is_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_research_real_data_sources_is_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_plan_real_all_peers_is_substantive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_qa_has_no_core_declaration",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "test_plan_primary_only_shape_dispatch_message_names_the_real_peer_failure",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestNonVacuityFixtureMatrix::test_software_dev_positive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestNonVacuityFixtureMatrix::test_software_dev_negative_unfilled_scaffold",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestNonVacuityFixtureMatrix::test_documentation_positive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestNonVacuityFixtureMatrix::test_research_positive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestNonVacuityFixtureMatrix::test_research_negative_unfilled_scaffold",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestNonVacuityFixtureMatrix::test_plan_positive",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestNonVacuityFixtureMatrix::test_plan_negative_unfilled_scaffold",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestFailClosedEdgeCases::test_malformed_missing_template_fails_closed",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/missions/test_substantive_gate_formats.py",
+      "test": "TestFailClosedEdgeCases::test_undeclared_mission_type_fails_closed",
+      "kind": "retired",
+      "subject": "specify_cli.missions._substantive per-Mission-Type plan field declarations (_PLAN_FIELD_DECLARATIONS, describe_technical_context_gap)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core's plan-filled-in check no longer depends on Mission Type ids. Guarantee: these pinned the per-type field table (_PLAN_FIELD_DECLARATIONS: Language/Version plus a peer for software-dev, Research Question/Data Sources for research, and so on) and its gap messages. Consumers: setup-plan and design validation now judge plan.md from what the recorded definition declares (describe_plan_gap). Consequence: the table and its messages are deleted; the NFR-005 positive/negative obligation is kept by the retargeted TestNonVacuityFixtureMatrix over the pinned definitions, and tests/specify_cli/missions/test_unfamiliar_mission_type.py qualifies an unfamiliar type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cross_cutting/misc/test_plan_validation.py",
+      "kind": "retired",
+      "subject": "src/specify_cli/plan_validation.py (plan-filled-in check by the software-dev plan template's marker text)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): the plan-filled-in check is derived from what the recorded definition declares, not from one Mission Type's template. Guarantee: these pinned a count of software-dev template markers ([FEATURE], [Gates determined based on charter file], ...) left in plan.md. Consumers: only `spec-kitty research`, which now refuses with describe_plan_gap, the same judgement setup-plan uses. Consequence: the module is deleted; the judgement's positive and negative cases are covered in tests/specify_cli/missions/test_unfamiliar_mission_type.py and test_substantive_gate_formats.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_experimental_mission_type_notice.py",
+      "kind": "retired",
+      "subject": "specify_cli.core.experimental_mission_types and specify_cli.cli.experimental_notice (the experimental label for research and documentation)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): Core has no authority to judge a definition as experimental or inferior by its id. Guarantee: these pinned the notice on agent mission create (human and --json experimental_notice key), next and mission-type info/show. Consumers: none remain; the label is removed from those surfaces and from Core's skills. Consequence: the modules are deleted; tests/specify_cli/missions/test_unfamiliar_mission_type.py::test_mission_type_show_labels_no_definition_experimental checks research, documentation and an unfamiliar type print no label.",
+      "work_package": "pre-PR review"
     }
   ]
 }

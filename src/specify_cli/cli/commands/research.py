@@ -22,7 +22,7 @@ from specify_cli.context.mission_resolver import mission_not_found_message
 from specify_cli.core import MISSION_CHOICES
 from specify_cli.core.paths import UnsafePathSegmentError
 from specify_cli.mission import get_mission_type
-from specify_cli.plan_validation import PlanValidationError, validate_plan_filled
+from specify_cli.missions._substantive import describe_plan_gap
 from specify_cli.task_utils import TaskCliError, find_repo_root
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from runtime.next.mission_definition import frozen_definition
@@ -301,18 +301,17 @@ def research(
     # `coord/plan.md`.
     plan_read_dir = _read_mission_dir_or_exit(repo_root, mission_slug, MissionArtifactKind.FINALIZED_EXECUTION_PLAN, owned=owned)
     plan_path = plan_read_dir / "plan.md"
-    try:
-        validate_plan_filled(plan_path, mission_slug=mission_slug, strict=True)
-    except PlanValidationError as exc:
+    # A plan that exists must be filled in; a missing one is not judged here (as before).
+    plan_gap = describe_plan_gap(plan_path, frozen_definition(plan_read_dir)) if plan_path.exists() else None
+    if plan_gap is not None:
         console.print(tracker.render())
         console.print()
-        console.print(f"[red]Error:[/red] {exc}")
+        console.print(f"[red]Error:[/red] {plan_gap}")
         console.print()
         console.print("[yellow]Next steps:[/yellow]")
-        console.print("  1. Run [cyan]/spec-kitty.plan[/cyan] inside your coding agent (Claude Code, Codex, Cursor) to fill in the technical architecture")
-        console.print("  2. Complete all [FEATURE], [DATE], and technical context placeholders")
-        console.print("  3. Remove [REMOVE IF UNUSED] sections and choose your project structure")
-        console.print(f"  4. Then run [cyan]spec-kitty research --mission {mission_slug}[/cyan] again")
+        console.print("  1. Run [cyan]/spec-kitty.plan[/cyan] inside your coding agent (Claude Code, Codex, Cursor) to fill in plan.md")
+        console.print("  2. Replace every placeholder its template left, so the plan carries content of its own")
+        console.print(f"  3. Then run [cyan]spec-kitty research --mission {mission_slug}[/cyan] again")
         raise typer.Exit(1)
 
     created_paths: list[Path] = []

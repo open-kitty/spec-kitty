@@ -1,38 +1,15 @@
-"""Pinning tests for the substantive-plan gate's tolerance of source formats.
+"""Pinning tests for the substantive spec gate and the plan judgement over real templates.
 
-WP01 / FR-013 (#1896): ``_has_substantive_technical_context`` must accept a
-Technical Context section whose fields are rendered as Markdown bullets
-(``- **Language/Version**: ...``) — the exact shape the canonical plan
-template emits — not only the un-bulleted ``**Field**: value`` form. A real,
-populated bulleted section was previously rejected as non-substantive,
-falsely blocking ``setup-plan``.
+The spec gate reads requirement rows (FR rows, or the research DR/AR/QR rows
+the transitional research gate asks for). The plan judgement reads only what
+the Mission's recorded definition declares about ``plan.md``
+(``_substantive.describe_plan_gap``; Operator answer, 21 December 2026): the
+per-Mission-Type field table that once judged plans by id is retired, with its
+tests (``tests/architectural/data/removed_tests.json``).
 
-These tests pin the FIXED behaviour: mutate the peer-field regex back to the
-bullet-intolerant form and ``test_bulleted_technical_context_is_substantive``
-fails — proving the pin genuinely reproduces #1896.
-
-WP03 / #3832 (FR-006/FR-008, NFR-003/004/005): the classes below extend this
-file with the template-derived, per-mission-type generalization of the same
-gate. ``TestNonVacuityFixtureMatrix`` is the NFR-005 proof obligation —  a
-positive (must PASS) and negative (must FAIL) fixture for every mission type
-the gate applies to (``software-dev``, ``research`` and ``plan``; the
-scaffolds are the pinned Open Packs templates, since Core ships none, and the
-pinned revision carries no ``documentation`` type, so that type keeps only its
-positive case). ``software-dev``'s own
-positive/negative coverage already exists above and in
-``tests/integration/test_specify_plan_commit_boundary.py`` (NFR-003: unchanged
-behaviour) — the matrix below adds a same-shape direct-call pair for
-self-containment of the table plan.md documents.
-
-#3830 (fix round, severity 3+4): the ``qa`` mission-type name was removed
-from core's hardcoded ``_PLAN_FIELD_DECLARATIONS`` — core must not carry a
-field declaration for an org-tier pack it has never seen (a real
-``qa`` pack's shipped template uses numbered headings and has no bold
-``Primary Item`` field at all, so the old core entry matched on name and
-then failed permanently with misleading guidance). The pack-provided
-declaration seam that once let a custom type's own pack register its plan
-fields was cut with the governance package (WP02, core-consumes-only): a type
-Core registers no declaration for fails closed.
+``TestNonVacuityFixtureMatrix`` keeps the NFR-005 obligation over the pinned
+Open Packs definitions: a real plan passes and the unfilled scaffold fails for
+every Mission Type whose definition declares ``plan.md``.
 """
 
 from __future__ import annotations
@@ -41,12 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.missions._substantive import (
-    _is_plan_substantive_for_type,
-    _PLAN_FIELD_DECLARATIONS,
-    describe_technical_context_gap,
-    is_substantive,
-)
+from specify_cli.missions._substantive import is_substantive
 from specify_cli.requirement_mapping import parse_requirement_ids_from_spec_md
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 
@@ -112,7 +84,7 @@ def test_research_spec_compares_against_the_recorded_template_only(tmp_path: Pat
     assert is_substantive(recorded, "spec", mission_type="research")
 
 
-# Canonical bulleted Technical Context (real values) — the plan-template shape.
+# Real plans, one per pinned Mission Type's plan template.
 _BULLETED_REAL = """# Implementation Plan
 
 ## Technical Context
@@ -123,107 +95,6 @@ _BULLETED_REAL = """# Implementation Plan
 ## Constitution Check
 """
 
-# Bulleted form but every value is still a placeholder → NOT substantive.
-_BULLETED_PLACEHOLDERS = """# Implementation Plan
-
-## Technical Context
-- **Language/Version**: [e.g., Python 3.12]
-- **Primary Dependencies**: [e.g., typer]
-- **Testing**: [NEEDS CLARIFICATION]
-
-## Constitution Check
-"""
-
-# Real Language/Version but every PEER field is a placeholder → not substantive,
-# and the gap reason should name the peer-field shape.
-_BULLETED_PEERS_PLACEHOLDER = """# Implementation Plan
-
-## Technical Context
-- **Language/Version**: Python 3.12
-- **Primary Dependencies**: [e.g., typer]
-- **Testing**: [NEEDS CLARIFICATION]
-
-## Constitution Check
-"""
-
-# Un-bulleted form (already worked before #1896) — guard against regressing it.
-_PLAIN_REAL = """# Implementation Plan
-
-## Technical Context
-**Language/Version**: Python 3.12
-**Primary Dependencies**: typer, rich
-
-## Constitution Check
-"""
-
-# Asterisk-bullet variant (``* **Field**: value``).
-_STAR_BULLETED_REAL = """# Implementation Plan
-
-## Technical Context
-* **Language/Version**: Python 3.12
-* **Primary Dependencies**: typer, rich
-
-## Constitution Check
-"""
-
-
-def test_bulleted_technical_context_is_substantive() -> None:
-    """#1896 pin: a real, dash-bulleted Technical Context is substantive."""
-    assert _is_plan_substantive_for_type(_BULLETED_REAL, "software-dev") is True
-
-
-def test_star_bulleted_technical_context_is_substantive() -> None:
-    """The asterisk-bullet rendering is equally tolerated."""
-    assert _is_plan_substantive_for_type(_STAR_BULLETED_REAL, "software-dev") is True
-
-
-def test_bulleted_placeholders_remain_non_substantive() -> None:
-    """Bulleting MUST NOT relax the placeholder filter (no false positives)."""
-    assert _is_plan_substantive_for_type(_BULLETED_PLACEHOLDERS, "software-dev") is False
-
-
-def test_plain_technical_context_still_substantive() -> None:
-    """The pre-#1896 un-bulleted shape keeps passing (no regression)."""
-    assert _is_plan_substantive_for_type(_PLAIN_REAL, "software-dev") is True
-
-
-def test_describe_gap_none_when_substantive() -> None:
-    """No gap is reported for a real bulleted section."""
-    assert describe_technical_context_gap(_BULLETED_REAL) is None
-
-
-def test_describe_gap_names_peer_field_format() -> None:
-    """FR-013: real Language/Version but placeholder peers → name the format."""
-    reason = describe_technical_context_gap(_BULLETED_PEERS_PLACEHOLDER)
-    assert reason is not None
-    # The diagnostic must mention the offending peer-field shape.
-    assert "peer field" in reason
-    assert "bulleted" in reason
-
-
-def test_describe_gap_names_language_version_when_missing() -> None:
-    """A placeholder Language/Version is reported with field-level precision."""
-    reason = describe_technical_context_gap(_BULLETED_PLACEHOLDERS)
-    assert reason is not None
-    assert "Language/Version" in reason
-
-
-def test_describe_gap_missing_section() -> None:
-    """An absent Technical Context section is named explicitly."""
-    reason = describe_technical_context_gap("# Plan\n\n## Other\n")
-    assert reason is not None
-    assert "missing" in reason
-
-
-# ---------------------------------------------------------------------------
-# WP03 / #3832: per-type shape detectors (T003-T006)
-# ---------------------------------------------------------------------------
-
-# documentation: real Documentation Framework, and Build Commands (sub-list
-# -valued, Decision 3(a)'s value-capture extension) is the ONLY populated
-# peer — the other three declared peers are placeholder-only, so this fixture
-# would falsely read as non-substantive if the sub-list-value-capture
-# extension regressed (plan.md §Architectural Gate Non-Vacuity).
 _DOCUMENTATION_BUILD_COMMANDS_ONLY = """# Implementation Plan: Docs
 
 ## Technical Context
@@ -237,8 +108,6 @@ _DOCUMENTATION_BUILD_COMMANDS_ONLY = """# Implementation Plan: Docs
 - sphinx-build -b html docs/ docs/_build/html/
 """
 
-# research: real Research Question (primary) plus real Data Sources content
-# (peer, sub-shape c-ii — Decision 3(c)).
 _RESEARCH_REAL = """# Research Plan
 
 ## Research Context
@@ -262,9 +131,6 @@ _RESEARCH_REAL = """# Research Plan
 **Coding Scheme**: thematic
 """
 
-# plan: real Problem Decomposition (primary, shape (b)) plus real content in
-# every peer (Scope-MoSCoW shape (a), Sequencing shape (b), Decisions shape
-# (c-i)).
 _PLAN_REAL = """# Plan
 
 ## Problem Decomposition
@@ -294,12 +160,6 @@ _PLAN_REAL = """# Plan
 - **Decision**: Route new traffic through a facade
 """
 
-# plan: shape-dispatch fixture (TASKS-FRESH2-001) — the PRIMARY field
-# (Problem Decomposition, shape (b)) is genuinely populated, but every
-# declared PEER (Scope-MoSCoW shape (a), Sequencing shape (b), Decisions
-# shape (c-i)) is placeholder-only. A naive label-only relabeling of the
-# pre-#3832 shape-(a)-only diagnosis would misreport this as "primary field
-# missing" even though the primary is real — the real failure is the peer.
 _PLAN_PRIMARY_ONLY = """# Plan
 
 ## Problem Decomposition
@@ -333,57 +193,10 @@ _PLAN_PRIMARY_ONLY = """# Plan
 - **Consequences**: [Accepted trade-offs, positive and negative]
 """
 
-# A well-formed plan of a type Core registers no field declaration for: the
-# gate must fail it closed (no pack can supply a declaration any more).
-_EXAMPLE_CUSTOM_REAL = """# Test Plan: Checkout flow
 
-## Summary
-
-Verify the checkout flow end to end.
-
-## Test Items
-
-**Primary Item**: Checkout API happy path
-**Secondary Item**: Payment retries
-
-## Environments
-
-**Target OS**: Ubuntu 22.04, macOS 14
-
-## Test-Data Strategy
-
-Use synthetic card numbers from the sandbox test suite.
-
-## Suite Breakdown
-
-Smoke, regression, load.
-
-## Tooling
-
-pytest, k6
-
-## Schedule
-
-Sprint 42
-
-## Responsibilities
-
-QA guild owns execution.
-
-## Traceability-Matrix Skeleton
-
-Linked to REQ-118.
-"""
-
-
-def test_documentation_build_commands_only_peer_is_substantive() -> None:
-    """Decision 3(a) value-capture extension: a sub-list-valued peer counts."""
-    assert _is_plan_substantive_for_type(_DOCUMENTATION_BUILD_COMMANDS_ONLY, "documentation") is True
-
-
-def test_research_real_data_sources_is_substantive() -> None:
-    """Decision 3(c-ii): the named-sibling nested-heading detector."""
-    assert _is_plan_substantive_for_type(_RESEARCH_REAL, "research") is True
+def _read_template(relative_path: str) -> str:
+    """A template of the pinned Open Packs definitions (Core ships none)."""
+    return (PINNED_DEFINITIONS / relative_path).read_text(encoding="utf-8")
 
 
 def test_research_spec_requires_question_scope_and_native_requirements(tmp_path: Path) -> None:
@@ -407,96 +220,53 @@ def test_research_spec_requires_question_scope_and_native_requirements(tmp_path:
     assert not is_substantive(spec, "spec", mission_type="research")
 
 
-def test_plan_real_all_peers_is_substantive() -> None:
-    """Decision 3(b)/(c-i): table primary plus every peer shape populated."""
-    assert _is_plan_substantive_for_type(_PLAN_REAL, "plan") is True
+_PLAN_TEMPLATES = {
+    "software-dev": "software-dev/templates/plan-template.md",
+    "research": "research/templates/research-plan-template.md",
+    "plan": "plan/templates/plan-plan-skeleton.md",
+    "documentation": "documentation/templates/documentation-plan-template.md",
+}
 
 
-def test_qa_has_no_core_declaration() -> None:
-    """#3830 FIX-2: core must not carry a field declaration for an org-tier
-    pack it has never seen. Removing this entry is the operator-ruled fix —
-    a real ``qa`` pack's shipped template (numbered headings, no bold
-    ``Primary Item`` field) would otherwise match on name and fail
-    permanently with misleading "missing peer field" guidance instead of an
-    honest "unregistered type" diagnosis."""
-    assert "qa" not in _PLAN_FIELD_DECLARATIONS
-
-
-def test_plan_primary_only_shape_dispatch_message_names_the_real_peer_failure() -> None:
-    """TASKS-FRESH2-001: primary real, peers placeholder -> peer diagnosis, not primary."""
-    assert _is_plan_substantive_for_type(_PLAN_PRIMARY_ONLY, "plan") is False
-    reason = describe_technical_context_gap(_PLAN_PRIMARY_ONLY, "plan")
-    assert reason is not None
-    assert "no peer field" in reason
-    assert "Problem Decomposition" in reason
-    assert "Technical Context" not in reason
-    assert "Language/Version" not in reason
-
-
-# ---------------------------------------------------------------------------
-# WP03 / #3832 / NFR-005: non-vacuity fixture matrix — a positive (must PASS)
-# and negative (must FAIL) fixture for every mission type the gate applies
-# to, read from the REAL, live template files (not a hand-copied excerpt) so
-# a future template edit that drifts from its declaration shows up here as a
-# newly-failing fixture (plan.md Decision 1's non-vacuity justification).
-# ---------------------------------------------------------------------------
-
-
-def _read_template(relative_path: str) -> str:
-    """A template of the pinned Open Packs definitions (Core ships none)."""
-    return (PINNED_DEFINITIONS / relative_path).read_text(encoding="utf-8")
+def _judged(tmp_path: Path, mission_type: str, body: str) -> bool:
+    mission_dir = tmp_path / "kitty-specs" / mission_type
+    mission_dir.mkdir(parents=True)
+    record_mission_type(mission_dir, mission_type)
+    plan = mission_dir / "plan.md"
+    plan.write_text(body, encoding="utf-8")
+    return is_substantive(plan, "plan", mission_dir=mission_dir)
 
 
 class TestNonVacuityFixtureMatrix:
-    """NFR-005: the gate must be able to PASS and FAIL for every mission type."""
+    """NFR-005: the plan judgement can PASS and FAIL for every pinned definition that declares plan.md."""
 
-    def test_software_dev_positive(self) -> None:
-        assert _is_plan_substantive_for_type(_BULLETED_REAL, "software-dev") is True
+    @pytest.mark.parametrize(
+        ("mission_type", "body"),
+        [
+            ("software-dev", _BULLETED_REAL),
+            ("research", _RESEARCH_REAL),
+            ("plan", _PLAN_REAL),
+            ("documentation", _DOCUMENTATION_BUILD_COMMANDS_ONLY),
+        ],
+    )
+    def test_a_real_plan_passes(self, tmp_path: Path, mission_type: str, body: str) -> None:
+        assert _judged(tmp_path, mission_type, body) is True
 
-    def test_software_dev_negative_unfilled_scaffold(self) -> None:
-        scaffold = _read_template("software-dev/templates/plan-template.md")
-        assert _is_plan_substantive_for_type(scaffold, "software-dev") is False
+    @pytest.mark.parametrize("mission_type", sorted(_PLAN_TEMPLATES))
+    def test_the_unfilled_scaffold_fails(self, tmp_path: Path, mission_type: str) -> None:
+        assert _judged(tmp_path, mission_type, _read_template(_PLAN_TEMPLATES[mission_type])) is False
 
-    def test_documentation_positive(self) -> None:
-        assert _is_plan_substantive_for_type(_DOCUMENTATION_BUILD_COMMANDS_ONLY, "documentation") is True
+    def test_a_plan_keeping_template_placeholders_fails(self, tmp_path: Path) -> None:
+        """A real first table but the template's placeholder lines kept elsewhere is incomplete."""
+        assert _judged(tmp_path, "plan", _PLAN_PRIMARY_ONLY) is False
 
-    def test_research_positive(self) -> None:
-        assert _is_plan_substantive_for_type(_RESEARCH_REAL, "research") is True
-
-    def test_research_negative_unfilled_scaffold(self) -> None:
-        scaffold = _read_template("research/templates/research-plan-template.md")
-        assert _is_plan_substantive_for_type(scaffold, "research") is False
-
-    def test_plan_positive(self) -> None:
-        assert _is_plan_substantive_for_type(_PLAN_REAL, "plan") is True
-
-    def test_plan_negative_unfilled_scaffold(self) -> None:
-        scaffold = _read_template("plan/templates/plan-plan-skeleton.md")
-        assert _is_plan_substantive_for_type(scaffold, "plan") is False
-
-
-class TestFailClosedEdgeCases:
-    """T008: two DISTINCT fail-closed edge cases — neither substitutes for the other."""
-
-    def test_malformed_missing_template_fails_closed(self, tmp_path: Path) -> None:
-        """A plan.md that cannot even be read must not crash or silently pass."""
-        missing = tmp_path / "plan.md"
-        with pytest.raises(OSError):
-            is_substantive(missing, "plan", mission_type="software-dev")
-
-    def test_undeclared_mission_type_fails_closed(self) -> None:
-        """T002(b): a RESOLVABLE template whose type has NO declaration entry.
-
-        Different code path from the malformed-template case above (there,
-        resolution/reading itself fails; here, the content is real and
-        well-formed but the declaration lookup has nothing to check it
-        against).
-        """
-        assert _is_plan_substantive_for_type(_EXAMPLE_CUSTOM_REAL, "unlisted") is False
-        reason = describe_technical_context_gap(_EXAMPLE_CUSTOM_REAL, "unlisted")
-        assert reason is not None
-        assert "no field declaration is registered" in reason.lower()
-        assert "unlisted" in reason
+    def test_a_plan_that_is_not_a_file_is_not_accepted(self, tmp_path: Path) -> None:
+        """A required plan that cannot be read as a file is never silently accepted."""
+        mission_dir = tmp_path / "kitty-specs" / "m"
+        mission_dir.mkdir(parents=True)
+        record_mission_type(mission_dir, "software-dev")
+        (mission_dir / "plan.md").mkdir()
+        assert is_substantive(mission_dir / "plan.md", "plan", mission_dir=mission_dir) is False
 
 
 # ---------------------------------------------------------------------------

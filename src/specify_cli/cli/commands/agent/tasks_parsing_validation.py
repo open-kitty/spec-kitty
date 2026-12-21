@@ -419,6 +419,8 @@ def _validate_research_artifacts(
     guidance.append("")
     guidance.append(f"Commit these files before moving to {target_lane}.")
     guidance.append(f"  cd {main_repo_root}")
+    # Transitional limitation (4.0.0): the suggested commit message is chosen by the
+    # Mission Type id; its injected ``get_mission_type`` seam is patched by many tests.
     _research_message = f"research({wp_id}): <describe your research outputs>"
     _docs_message = f"docs({wp_id}): <describe your changes>"
     _commit_message = _research_message if mission_type == MISSION_TYPE_RESEARCH else _docs_message

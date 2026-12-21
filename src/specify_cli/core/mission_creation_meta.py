@@ -259,6 +259,8 @@ def _write_create_meta(
     with mission_write_lock(feature_dir, repo_root=write_root, fallback_to_dir_name=True, birth=True):
         write_meta(feature_dir, meta)
 
+        # Transitional limitation (4.0.0): a documentation_state default is seeded
+        # for the id ``documentation``; a definition cannot yet declare its own state.
         if mission == "documentation":
             meta.setdefault(_META_KEY_MISSION_TYPE, "documentation")
             if "documentation_state" not in meta:

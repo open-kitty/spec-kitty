@@ -367,7 +367,6 @@ def test_a_resumed_claim_resolves_to_and_prints_the_mission_branch_checkout(tmp_
         workspace_path=resolved.worktree_path,
         has_feedback=False,
         review_feedback_ref=None,
-        mission_type="software-dev",
         deliverables_path=None,
         subtask_cmd="T001",
     )

@@ -2132,7 +2132,6 @@ def implement(
             workspace_path=workspace_path,
             has_feedback=has_feedback,
             review_feedback_ref=review_feedback_ref,
-            mission_type=mission_type,
             deliverables_path=deliverables_path,
             subtask_cmd=subtask_cmd,
         )

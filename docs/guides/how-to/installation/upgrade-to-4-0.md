@@ -110,6 +110,22 @@ message names the supply command.
 - **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,
   and says which it could not. Open Packs' `research` type does not yet link its templates
   (open-kitty/open-packs#427).
+- **How `plan.md` is judged filled in.** When the recorded definition declares `plan.md` a blocking output of a
+  step, `setup-plan` commits the plan once it exists, keeps none of the placeholder lines of the template the
+  definition names, and carries content of its own. A definition that declares no such output sets no
+  requirement on the plan.
+- **Transitional, type-specific behaviour (4.0).** A definition cannot yet declare these, so they still follow
+  the Mission Type id or project configuration:
+  - `agent mission create` seeds a `documentation_state` in `meta.json` for a `documentation` Mission;
+  - `setup-plan` runs documentation gap analysis and generator detection for a `documentation` Mission;
+  - the spec gate at `setup-plan` asks a `research` spec for a populated `Research Question & Scope` section and
+    one `DR`, `AR` and `QR` requirement each, and every other spec for an `FR` row with real content;
+  - a `research` Mission gets the default deliverables path `docs/research/<slug>/`, shown by `implement` and
+    used by the path check at acceptance;
+  - the commit message `move-task` suggests for uncommitted planning artifacts starts `research(...)` for a
+    `research` Mission and `docs(...)` otherwise;
+  - `.kittify/config.yaml` `project.path_conventions`, including a per-type section, takes precedence over the
+    path conventions the Mission's recorded definition declares at acceptance.
 - **Steps named like a guarded step get its guard.** Guards are keyed on the step id, whatever Mission Type
   declares the step. For example, a step named `validate` waits for `audit-report.md`, `publish` for
   `release.md`, `audit` for `gap-analysis.md` and `design` for `plan.md`.

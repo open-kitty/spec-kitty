@@ -424,6 +424,9 @@ def _evaluate_spec_gate(
     if spec_is_committed and spec_is_substantive:
         return _evaluate_requirement_id_gate(spec_file, feature_dir, mission_slug)
 
+    # Transitional limitation (4.0.0): the spec gate is chosen by the Mission
+    # Type id (``_substantive.is_substantive``), so its message is too; both go
+    # when a definition can declare what makes its spec filled in.
     if mission_type == "research":
         blocked_reason = (
             "spec.md must be committed AND substantive before setup-plan can run. "
@@ -912,13 +915,14 @@ def _commit_plan_if_substantive(
     target_branch: str,
     json_output: bool,
     plan_template: Path | None,
-    mission_type: str | None,
+    planning_dir: Path,
     owned: OwnedCheckout | None = None,
 ) -> tuple[CommitToBranchResult | None, str | None, bool]:
-    """Commit plan.md when substantive; otherwise resolve blocked vs. scaffold_only.
+    """Commit plan.md when it meets its declared requirement; otherwise resolve blocked vs. scaffold_only.
 
-    ``mission_type`` is the one the caller read from the Mission's PRIMARY planning dir;
-    it is threaded here, never re-read from ``plan_file.parent`` (a coord-aware dir).
+    ``planning_dir`` is the Mission's PRIMARY planning dir, whose recorded
+    definition says what plan.md must hold; it is threaded here, never re-read
+    from ``plan_file.parent`` (a coord-aware dir).
 
     Returns ``(commit_result, blocked_reason, scaffold_only)``. Routes
     ``_commit_to_branch`` through the ``mission`` module so the
@@ -930,9 +934,10 @@ def _commit_plan_if_substantive(
     :func:`_resolve_plan_result_state`.
     """
     from specify_cli.cli.commands.agent import mission as _mission
-    from specify_cli.missions._substantive import is_committed, is_substantive
+    from specify_cli.missions._substantive import describe_plan_gap, is_committed
 
-    if plan_file.exists() and is_substantive(plan_file, "plan", mission_type=mission_type):
+    plan_gap = describe_plan_gap(plan_file, frozen_definition(planning_dir))
+    if plan_file.exists() and plan_gap is None:
         # #3933: record PlanCompleted BEFORE the commit so the plan and every lifecycle
         # event this command appended (SpecifyCompleted, PlanStarted, PlanCompleted)
         # land in one commit instead of leaving the log dirty for the next gate.
@@ -958,48 +963,12 @@ def _commit_plan_if_substantive(
         is_pristine=_is_plan_pristine(plan_file, plan_template),
         committed=is_committed(plan_file, repo_root),
     )
-    # T007 (#3832): the scaffold/blocked-reason messages below read their
-    # container heading / primary field / example peer field from the SAME
-    # Decision 1/2 declaration ``is_substantive`` uses, instead of carrying
-    # their own independently-maintained "Technical Context"/"Language/Version"
-    # literals (TASKS-FRESH-001) — so a research/plan/pack-declared-type
-    # operator sees guidance naming their own type's real fields.
-    from specify_cli.missions._substantive import (
-        describe_plan_field_requirements,
-        describe_technical_context_gap,
-    )
-
-    _field_info = describe_plan_field_requirements(mission_type)
-    # FR-013 (#1896): name the offending Technical Context format.
-    _plan_gap = describe_technical_context_gap(plan_file.read_text(encoding="utf-8") if plan_file.exists() else "", mission_type)
-
-    if _field_info is None:
-        # #3830 severity-4 compounding-diagnostic fix: no field declaration
-        # exists anywhere (built-in or pack-provided) for this mission
-        # type — the REAL cause (``_plan_gap``, always non-None here — see
-        # ``describe_technical_context_gap``) leads the message, instead of
-        # being demoted to a trailing "Detail:" clause behind a hardcoded
-        # "Technical Context"/"Language/Version" literal naming fields this
-        # mission type's template may not even contain.
-        blocked_reason = _plan_gap or f"No field declaration is registered for mission type {mission_type!r}."
-        if not json_output:
-            console.print(f"[yellow]Plan not committed:[/yellow] {blocked_reason}")
-        return None, blocked_reason, False
-
-    _heading, _primary_field, _example_peer = _field_info
-
     if scaffold_only:
         if not json_output:
-            console.print(f"[cyan]→[/cyan] Plan scaffolded at {plan_file}; populate {_heading} and re-run setup-plan.")
+            console.print(f"[cyan]→[/cyan] Plan scaffolded at {plan_file}; fill in its template and re-run setup-plan.")
         return None, None, True
 
-    blocked_reason = (
-        f"plan.md content is not substantive yet; populate {_heading} with real "
-        f"values ({_primary_field} plus at least one peer field, such as {_example_peer}) — "
-        "not template placeholders — and re-run setup-plan to commit."
-    )
-    if _plan_gap is not None:
-        blocked_reason = f"{blocked_reason} Detail: {_plan_gap}"
+    blocked_reason = f"plan.md does not yet meet what the Mission's recorded definition requires of it: {plan_gap} Fill it in and re-run setup-plan to commit."
     if not json_output:
         console.print(f"[yellow]Plan not committed:[/yellow] {blocked_reason}")
     return None, blocked_reason, False
@@ -1166,6 +1135,8 @@ def _run_documentation_wiring(
     honest bound) -- it simply anchors on this resolved directory.
     """
     primary_dir = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    # Transitional limitation (4.0.0): gap analysis and generator detection run
+    # for the id ``documentation``; a definition cannot yet declare them.
     if get_mission_type(primary_dir) != MISSION_TYPE_DOCUMENTATION:
         return None, []
     meta_file = primary_dir / "meta.json"
@@ -1560,8 +1531,7 @@ def setup_plan(
 
         from specify_cli.missions._substantive import is_substantive
 
-        plan_mission_type = get_mission_type(plan_read_dir)
-        plan_is_substantive = plan_file.exists() and is_substantive(plan_file, "plan", mission_type=plan_mission_type)
+        plan_is_substantive = plan_file.exists() and is_substantive(plan_file, "plan", mission_dir=plan_read_dir)
         plan_commit_result, plan_blocked_reason, plan_scaffold_only = _commit_plan_if_substantive(
             plan_file,
             status_dir,
@@ -1570,7 +1540,7 @@ def setup_plan(
             target_branch=target_branch,
             json_output=json_output,
             plan_template=plan_template,
-            mission_type=plan_mission_type,
+            planning_dir=plan_read_dir,
             owned=owned,
         )
 

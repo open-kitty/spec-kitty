@@ -40,9 +40,12 @@ __all__ = [
     "PINNED_MISSION_TYPES",
     "pinned_as",
     "record_mission_type",
+    "record_without_path_conventions",
     "pinned_with_outputs",
     "supply_mission_types",
+    "UNFAMILIAR_MISSION_TYPE",
     "write_definition",
+    "write_unfamiliar_definition",
 ]
 
 
@@ -132,3 +135,97 @@ def pinned_as(directory: Path, mission_type: str, *, as_id: str, drop: Iterable[
     source.unlink()
     (directory / f"{as_id}.mission-type.yaml").write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return directory
+
+
+#: The unfamiliar Mission Type: an id no Core rule names, with steps and outputs of its own.
+UNFAMILIAR_MISSION_TYPE = "field-survey"
+
+_UNFAMILIAR_SPEC_TEMPLATE = """\
+# Survey Brief: [Survey name]
+
+## Functional Requirements
+
+- **FR-001**: [What the survey must establish]
+"""
+
+_UNFAMILIAR_PLAN_TEMPLATE = """\
+# Survey Design: [Survey name]
+
+## Sites
+
+**Site Count**: [How many sites will be visited]
+**Selection Rule**: [How sites are chosen]
+
+## Instruments
+
+| Instrument | Purpose |
+|------------|---------|
+| [Instrument name] | [What it measures] |
+"""
+
+
+def write_unfamiliar_definition(directory: Path) -> Path:
+    """Write a contract-valid definition of :data:`UNFAMILIAR_MISSION_TYPE` into ``directory``.
+
+    Not a renamed copy of an Open Packs definition: its own step ids (``brief``,
+    ``design``, ``fieldwork``, ``report``), prompts, templates and declared outputs.
+    ``design`` declares ``plan.md`` a blocking output scaffolded from its own
+    template, so the plan judgement has a declared requirement to read. Returns
+    ``directory``.
+    """
+    steps = directory / "steps"
+    templates = directory / "templates"
+    steps.mkdir(parents=True, exist_ok=True)
+    templates.mkdir(parents=True, exist_ok=True)
+    (templates / "brief.md").write_text(_UNFAMILIAR_SPEC_TEMPLATE, encoding="utf-8")
+    (templates / "design.md").write_text(_UNFAMILIAR_PLAN_TEMPLATE, encoding="utf-8")
+    outputs = {
+        "brief": ("survey.brief", "spec.md", "templates/brief.md"),
+        "design": ("survey.design", "plan.md", "templates/design.md"),
+        "fieldwork": ("survey.observations", "observations.md", None),
+        "report": ("survey.report", "report.md", None),
+    }
+    step_entries = []
+    for step_id, (key, pattern, template) in outputs.items():
+        (steps / f"{step_id}.prompt.md").write_text(f"# {step_id.title()}\n\nCarry out the survey's {step_id} step.\n", encoding="utf-8")
+        artifact: dict[str, object] = {"artifact_key": key, "artifact_class": "output", "path_pattern": pattern, "blocking": True}
+        if template is not None:
+            artifact["template_path"] = template
+        step_entries.append(
+            {
+                "id": step_id,
+                "title": step_id.title(),
+                "description": f"The survey's {step_id} step",
+                "prompt_path": f"steps/{step_id}.prompt.md",
+                "expected_output_artifacts": [artifact],
+            }
+        )
+    data = {
+        "schema_version": "1.0",
+        "id": UNFAMILIAR_MISSION_TYPE,
+        "title": "Field Survey",
+        "description": "Plan, run and report a field survey",
+        "steps": step_entries,
+    }
+    (directory / f"{UNFAMILIAR_MISSION_TYPE}.mission-type.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return directory
+
+
+def record_without_path_conventions(feature_dir: Path, mission_type: str = "software-dev") -> None:
+    """Record the pinned ``mission_type`` in ``feature_dir`` with its ``path_conventions`` removed.
+
+    For fixtures whose subject is not path conventions and whose repository lays out
+    no ``src/``, ``tests/`` or ``contracts/``: the Mission still records a real
+    definition (acceptance refuses one without), and the layout checks the fixture
+    does not model stay out of its verdict.
+    """
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        source = Path(staging) / mission_type
+        shutil.copytree(PINNED_DEFINITIONS / mission_type, source)
+        path = source / f"{mission_type}.mission-type.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data.pop("path_conventions", None)
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        record_mission_type(feature_dir, mission_type, source=source)

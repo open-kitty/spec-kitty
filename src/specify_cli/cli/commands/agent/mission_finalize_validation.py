@@ -78,6 +78,8 @@ def _read_spec_requirement_ids(planning_dir: Path, *, json_output: bool, mission
     spec_content = spec_md.read_text(encoding="utf-8")
     spec_requirement_ids = _parse_requirement_ids_from_spec_md(spec_content, mission_type=mission_type)
     extraction_warnings = _find_undeclared_requirement_citations(spec_content)
+    # Interim limitation (4.0.0): research requirement kinds count as native for
+    # the id ``research`` (see ``requirement_mapping.grammar._kinds_for``).
     if mission_type == "research":
         native_ids = set(spec_requirement_ids.get("data_collection", []) + spec_requirement_ids.get("analysis", []) + spec_requirement_ids.get("quality", []))
         return set(spec_requirement_ids["all"]), native_ids, extraction_warnings, spec_content

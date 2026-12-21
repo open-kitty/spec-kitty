@@ -14,9 +14,8 @@ related:
 
 This guide covers the Documentation Kitty mission, which helps you create and maintain high-quality software documentation following Write the Docs and Divio principles.
 
-> **Experimental.** The `research` and `documentation` Mission types are experimental: a
-> Mission of either type may not reach the end of its workflow, and no fix is planned on the
-> 4.x line. See [Mission Types](../context/mission-types.md) for the known gaps.
+> **Known gaps.** A Mission of the `research` or `documentation` Mission Type may not reach
+> the end of its workflow today. See [Mission Types](../context/mission-types.md) for the gaps and their tracking issues.
 
 ## Overview
 

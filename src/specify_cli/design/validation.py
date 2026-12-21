@@ -137,7 +137,7 @@ def _validate_source(mission_dir: Path, item: ArtifactInput) -> None:
     with TemporaryDirectory(prefix="spec-kitty-design-") as temporary:
         path = Path(temporary) / f"{kind}.md"
         path.write_text(item.content, encoding="utf-8")
-        substantive = is_substantive(path, kind, mission_type=get_mission_type(mission_dir))
+        substantive = is_substantive(path, kind, mission_type=get_mission_type(mission_dir), mission_dir=mission_dir)
     if not substantive:
         raise DesignError("DESIGN_PREREQUISITES_FAILED", "The authored source is still a placeholder scaffold")
     if kind == "spec" and lint_spec_requirement_ids(item.content, mission_type=get_mission_type(mission_dir)).blocking:
