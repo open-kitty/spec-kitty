@@ -438,10 +438,13 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
     if command not in CLI_WRAPPER_COMMANDS:
         raise InstallerError("unknown_command", command=command)
     del repo_root, agent_key, version  # a wrapper renders the same for every project, agent and version
+    return _render_wrapper_skill(command, _WRAPPER_PURPOSE)
 
+
+def _render_wrapper_skill(command: str, purpose: str) -> bytes:
+    """Return the SKILL.md bytes of the CLI wrapper *command* with the Purpose text *purpose*."""
     description = _CLI_WRAPPER_DESCRIPTIONS[command]
     cli_command = _CLI_WRAPPER_COMMANDS[command]
-    purpose = _FROZEN_WRAPPER_PURPOSE if command in _FROZEN_WRAPPER_COMMANDS else _WRAPPER_PURPOSE
     agent_note = _AGENT_KEY_NOTE if "<agent>" in cli_command else ""
     body = (
         f"# /{command_skill_name(command)} - {description}\n\n"
@@ -475,15 +478,15 @@ _WRAPPER_PURPOSE = (
     "mission_slug.\n\n"
 )
 
-#: Wrappers whose bytes stay exactly as earlier releases rendered them, and their
-#: Purpose text. An unrecorded dotted copy of these is proven Spec Kitty's only by
-#: matching today's render (the 4.0.0rc8 hyphen-name migration, FR-020), so
-#: rewording them would keep such copies instead of retiring them. Their old text
-#: forbids "separate charter loads", which the Operator's 2026-12-19 qualification
-#: (complementary routes) questions: changing it withdraws that proof, so it is
-#: left for the Operator (Mission core-consumes-only-01MA3P9W, WP09).
-_FROZEN_WRAPPER_COMMANDS: frozenset[str] = frozenset({"consolidate", "status"})
-_FROZEN_WRAPPER_PURPOSE = (
+#: The Purpose text of the ``consolidate`` and ``status`` wrappers as every release
+#: that installed them wrote it: 3.2.0rc44 to 4.0.0rc9 (``status``; ``consolidate``
+#: from 4.0.0rc1, ``merge`` before it). The releases that wrote dotted
+#: ``spec-kitty.<command>`` skills (3.2.0rc44 to 4.0.0rc7) are among them, so an
+#: unrecorded dotted copy with these words is still proven Spec Kitty's after the
+#: wording changed (:func:`legacy_renderings`, the 4.0.0rc8 hyphen-name migration,
+#: FR-020). Known prior text only: nothing renders it any more (Operator answer
+#: "Reword, migration knows old text", Mission core-consumes-only-01MA3P9W, WP09).
+_RELEASED_WRAPPER_PURPOSE = (
     "Run the canonical Spec Kitty CLI command for this workflow and treat "
     "its output as authoritative.\n\n"
     "Do not rediscover mission context from branches, files, prompt "
@@ -491,6 +494,26 @@ _FROZEN_WRAPPER_PURPOSE = (
     "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
     "mission_slug.\n\n"
 )
+#: The wrappers an earlier release rendered with :data:`_RELEASED_WRAPPER_PURPOSE`.
+_RELEASED_WRAPPER_COMMANDS: frozenset[str] = frozenset({"consolidate", "status"})
+
+
+def _prior_renders(command: str) -> tuple[bytes, ...]:
+    """Earlier releases' renders of *command* that differ from today's, rebuilt from their known text."""
+    if command not in _RELEASED_WRAPPER_COMMANDS:
+        return ()
+    return (_render_wrapper_skill(command, _RELEASED_WRAPPER_PURPOSE),)
+
+
+def legacy_digests(content: bytes, command: str) -> frozenset[str]:
+    """SHA-256 of every dotted rendering Spec Kitty wrote for *command* (*content* is today's render).
+
+    :func:`legacy_rendering` of today's render, plus that of each earlier release's
+    render a later wording replaced (:func:`_prior_renders`): an unedited dotted copy
+    of either is Spec Kitty's.
+    """
+    return frozenset(manifest_store.fingerprint(legacy_rendering(render, command)) for render in (content, *_prior_renders(command)))
+
 
 #: Names the ``<agent>`` placeholder of a wrapper whose command takes the agent.
 _AGENT_KEY_NOTE = " (`<agent>` is your agent key, for example `codex`)"
@@ -975,7 +998,7 @@ class _CommandBatch:
         return True
 
     def owned_legacy_bytes(self, entry: ManifestEntry, before: FileState) -> bool:
-        """Whether a legacy file holds the recorded bytes, or today's render under the legacy name (A-M1)."""
+        """Whether a legacy file holds the recorded bytes, or a known render under the legacy name (A-M1, :func:`legacy_digests`)."""
         if before.sha256 == entry.content_hash:
             return True
         command = parse_legacy_command_skill_rel_path(entry.path, CANONICAL_COMMANDS)
@@ -986,7 +1009,7 @@ class _CommandBatch:
             rendered = _render_command_skill(self.root, command, agents[0], self.version)
         except (OSError, ValueError, InstallerError, command_renderer.SkillRenderError):
             return False  # No proof of ownership: keep the file (the safe direction).
-        return bool(manifest_store.fingerprint(legacy_rendering(rendered, command)) == before.sha256)
+        return before.sha256 in legacy_digests(rendered, command)
 
     def release_legacy_entry(self, entry: ManifestEntry, remove_agents: tuple[str, ...]) -> None:
         """Release *remove_agents* from a legacy entry in a remove-only preparation (FR-020).
@@ -1055,7 +1078,8 @@ class _CommandBatch:
         """Apply the legacy rule to a dotted skill the manifest does not record (operator ruling 2026-10-21).
 
         Spec Kitty owns such a file only when it is a regular file, not behind a link, whose bytes
-        are exactly :func:`legacy_rendering` of today's render *content*: it is deleted (its folder
+        are exactly a legacy rendering of today's render *content* or of an earlier release's
+        (:func:`legacy_digests`): it is deleted (its folder
         only when then empty). Anything else -- other bytes, a link, a directory, a symlinked
         parent -- stays on disk with an unrecorded-legacy warning. Every input is observed, so the
         apply-time recheck refuses if any of them changed.
@@ -1074,12 +1098,11 @@ class _CommandBatch:
         if before is not None and before.kind == "absent":
             self.legacy_folder_left(folder)
             return
-        legacy_digest = manifest_store.fingerprint(legacy_rendering(content, command))
-        if before is None or before.kind != "file" or before.sha256 != legacy_digest:
+        if before is None or before.kind != "file" or before.sha256 not in legacy_digests(content, command):
             self.commands.append(PreparedCommand(rel, None, None, _LEGACY_UNRECORDED))
             self.disposition(rel, LEGACY_KEPT, _LEGACY_UNRECORDED_REASON)
             return
-        self.retire_legacy_file(rel, self.agents, OwnershipProof("canonical_content", f"legacy_rendering:{command}:{legacy_digest}"))
+        self.retire_legacy_file(rel, self.agents, OwnershipProof("canonical_content", f"legacy_rendering:{command}:{before.sha256}"))
 
     def remove_entry(self, entry: ManifestEntry, remaining: tuple[str, ...], *, retired: bool = False) -> None:
         before = self.observe_destination(entry.path)
@@ -1173,13 +1196,13 @@ def canonical_digest(project_root: Path, command: str) -> str | None:
     return None if rendered is None else manifest_store.fingerprint(rendered)
 
 
-def legacy_digest(project_root: Path, command: str) -> str | None:
-    """Return the SHA-256 of :func:`legacy_rendering` of today's canonical render, read-only.
+def canonical_legacy_digests(project_root: Path, command: str) -> frozenset[str]:
+    """Return :func:`legacy_digests` of today's canonical render, read-only.
 
-    ``None`` exactly when :func:`canonical_digest` is ``None``.
+    Empty exactly when :func:`canonical_digest` is ``None``.
     """
     rendered = _canonical_render(project_root, command)
-    return None if rendered is None else manifest_store.fingerprint(legacy_rendering(rendered, command))
+    return frozenset() if rendered is None else legacy_digests(rendered, command)
 
 
 def _canonical_render(project_root: Path, command: str) -> bytes | None:
@@ -1540,7 +1563,7 @@ def _verify_legacy_folders(repo_root: Path, manifest_paths: set[str], report: Ve
 
     The ``SKILL.md`` path when it still exists; otherwise the folder itself
     (``.agents/skills/spec-kitty.<command>/``) when only other files remain in it.
-    An unrecorded ``SKILL.md`` the installer would retire (exact legacy rendering,
+    An unrecorded ``SKILL.md`` the installer would retire (an exact legacy rendering,
     regular file, no linked parent) is also listed in ``legacy_owned``.
     """
     for command in CANONICAL_COMMANDS:
@@ -1584,7 +1607,7 @@ def _is_unrecorded_legacy_render(repo_root: Path, command: str, rel: str) -> boo
     chain = [path, *(parent for parent in path.parents if parent.is_relative_to(repo_root) and parent != repo_root)]
     if any(node.is_symlink() for node in chain) or not path.is_file():
         return False
-    return bool(manifest_store.fingerprint_file(path) == legacy_digest(repo_root, command))
+    return manifest_store.fingerprint_file(path) in canonical_legacy_digests(repo_root, command)
 
 
 def _is_collision(repo_root: Path, command: str, skill_md: Path, folder: Path) -> bool:

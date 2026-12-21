@@ -138,7 +138,11 @@ def test_fixture_bytes_are_the_prior_release_rendering(tmp_path: Path) -> None:
             # (FR-011). Its recorded hash is the proof.
             continue
         today = command_installer._render_command_skill(root, command, "codex", command_installer._get_version())
-        assert command_installer.legacy_rendering(today, command) == prior
+        # The wrapper's words changed since (WP09, Operator answer "Reword, migration
+        # knows old text"): today's render no longer reproduces the prior bytes, and the
+        # ownership proof still knows them.
+        assert command_installer.legacy_rendering(today, command) != prior
+        assert manifest_store.fingerprint(prior) in command_installer.legacy_digests(today, command)
 
 
 def test_declaration() -> None:
@@ -264,6 +268,55 @@ def test_unrecorded_exact_legacy_render_is_retired(project: Path) -> None:
     assert not (project / rel).parent.exists()
     assert f"Removed legacy dotted command skill {rel}" in result.changes_made
     assert result.warnings == result.preserved_paths == []
+
+
+def _unrecord(project: Path, rel: str) -> None:
+    manifest = manifest_store.load(project)
+    manifest.remove_path(rel)
+    manifest_store.save(project, manifest)
+
+
+def _released_status() -> bytes:
+    return (_FIXTURES / "spec-kitty.status" / "SKILL.md").read_bytes()
+
+
+def _today_status(project: Path) -> bytes:
+    today = command_installer._render_command_skill(project, "status", "codex", command_installer._get_version())
+    return command_installer.legacy_rendering(today, "status")
+
+
+@pytest.mark.parametrize(
+    "content",
+    [pytest.param(lambda _p: _released_status(), id="released-text"), pytest.param(_today_status, id="todays-text")],
+)
+def test_unrecorded_dotted_status_with_a_released_or_todays_text_is_retired(project: Path, content: Any) -> None:
+    """An unrecorded dotted copy is ours when its bytes are a rendering Spec Kitty wrote, old words or new."""
+    rel = legacy_command_skill_rel_path("status")
+    _unrecord(project, rel)
+    (project / rel).write_bytes(content(project))
+
+    result = CommandSkillHyphenNamesMigration().apply(project)
+
+    assert result.success
+    assert not (project / rel).parent.exists()
+    assert f"Removed legacy dotted command skill {rel}" in result.changes_made
+    assert result.warnings == result.preserved_paths == []
+
+
+def test_unrecorded_dotted_status_with_edited_released_text_is_kept(project: Path) -> None:
+    """Control: one edited word in the released text is the user's, kept with the warning."""
+    rel = legacy_command_skill_rel_path("status")
+    _unrecord(project, rel)
+    edited = _released_status().replace(b"separate charter loads", b"separate charter reads")
+    assert edited != _released_status()
+    (project / rel).write_bytes(edited)
+
+    result = CommandSkillHyphenNamesMigration().apply(project)
+
+    assert result.success
+    assert (project / rel).read_bytes() == edited
+    assert result.warnings == [unrecorded_legacy_warning(rel)]
+    assert result.preserved_paths == [rel]
 
 
 def test_leftover_dotted_folder_with_other_files_is_named(project: Path) -> None:

@@ -278,16 +278,10 @@ def exclusivity_claims(texts: Mapping[str, str]) -> list[str]:
 
 
 def test_no_shell_presents_core_guidance_as_the_only_route() -> None:
-    from specify_cli.skills.command_installer import _FROZEN_WRAPPER_COMMANDS
-
+    # Every rendered command, the CLI wrappers included: no hold list exempts one.
     texts = _rendered_texts()
-    # Held for the Operator: these two wrappers keep the bytes earlier releases
-    # rendered (they prove unrecorded dotted copies), wording included. The hold
-    # is visible here and fails if it grows.
-    held = {f"skill:{command}" for command in _FROZEN_WRAPPER_COMMANDS}
-    assert held == {"skill:consolidate", "skill:status"}
-    assert exclusivity_claims({name: text for name, text in texts.items() if name not in held}) == []
-    assert exclusivity_claims({name: texts[name] for name in held}) != [], "control: the held wording is the one the scan names"
+    assert {"skill:consolidate", "skill:status"} <= set(texts)
+    assert exclusivity_claims(texts) == []
     for command in SHELL_COMMANDS:
         assert "charter context" in texts[f"skill:{command}"], f"{command}: the shell names direct consultation as a route"
 
