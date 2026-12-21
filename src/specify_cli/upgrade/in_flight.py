@@ -161,7 +161,7 @@ class BranchMission:
             return self.problem
         if self.records_definition:
             return None
-        from specify_cli.status.lifecycle import merge_marker_at
+        from specify_cli.status import merge_marker_at
 
         if merge_marker_at(dict(self.meta)) is not None:
             return None
@@ -171,8 +171,7 @@ class BranchMission:
         from mission_runtime import MissionTopology
 
         from mission_runtime.refusals import StatusReadPathNotFound
-        from specify_cli.status.read_surface import StatusReadSource, StatusReadSurface, materialize_status
-        from specify_cli.status.store import StoreError
+        from specify_cli.status import StatusReadSource, StatusReadSurface, StoreError, materialize_status
 
         try:
             topology = MissionTopology(str(self.meta.get("topology") or MissionTopology.SINGLE_BRANCH.value))
@@ -238,7 +237,7 @@ def _primary_dir(repo_root: Path, slug: str) -> Path:
     """The directory holding ``slug``'s ``meta.json`` (a default Mission's topic-branch copy before it lands)."""
     from specify_cli.core.paths import MissionMetaReadError
     from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
-    from specify_cli.status.read_surface import resolve_primary_partition_dir
+    from specify_cli.status import resolve_primary_partition_dir
 
     held: Path | None
     try:
@@ -304,8 +303,7 @@ def _runtime_reason(repo_root: Path, slug: str) -> str | None:
 def _work_package_lanes(repo_root: Path, slug: str) -> Mapping[str, str] | str:
     """Each work package's lane from the status read door, or why it could not be read."""
     from mission_runtime.refusals import StatusReadPathNotFound
-    from specify_cli.status.read_surface import materialize_status, resolve_status_read
-    from specify_cli.status.store import StoreError
+    from specify_cli.status import StoreError, materialize_status, resolve_status_read
 
     # The status read door refuses a Mission whose status surface is gone (for example
     # ``CoordinationBranchDeleted``); that Mission cannot be read, so it counts as in flight.
