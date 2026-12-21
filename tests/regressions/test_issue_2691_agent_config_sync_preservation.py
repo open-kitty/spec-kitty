@@ -165,6 +165,6 @@ class TestIssue2691CreateMissingStillInstallsGenuinelyMissingAgent:
 
         assert result.exit_code == 0, result.output
         manifest = manifest_store.load(project)
-        assert len(manifest.entries) == len(command_installer.CANONICAL_COMMANDS)
+        assert len(manifest.entries) == len(command_installer.RENDERED_COMMANDS)
         for entry in manifest.entries:
             assert entry.agents == ("codex",)
