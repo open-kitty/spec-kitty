@@ -1065,10 +1065,10 @@
     {
       "retired": "tests/e2e/test_charter_epic_golden_path.py",
       "replaced_by": [
-        "tests/e2e/test_operator_golden_path.py::test_operator_golden_path"
+        "tests/e2e/test_operator_cli_chain.py::test_operator_cli_chain"
       ],
       "issue": 8393,
-      "note": "Renamed when Core 4.0.0 removed the charter commands its first steps drove (recorded in tests/architectural/data/removed_tests.json). The surviving chain (init, mission-type add, mission create, setup-plan, branch-context --json, finalize-tasks, next with lifecycle records, retrospect) is carried unchanged by the renamed test."
+      "note": "Renamed when Core 4.0.0 removed the charter commands its first steps drove (recorded in tests/architectural/data/removed_tests.json). The surviving chain (init, mission-type add, mission create, setup-plan, branch-context --json, finalize-tasks, next with lifecycle records, retrospect) is carried unchanged by the renamed test, since renamed again to test_operator_cli_chain because it stops at retrospect (the full lifecycle is tests/integration/test_coord_single_home_workflow.py)."
     }
   ]
 }
