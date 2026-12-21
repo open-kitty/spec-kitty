@@ -578,19 +578,19 @@
         "claude:home/.claude/commands/spec-kitty.tasks.md"
       ],
       "expected_sha256": {
-        "claude:home/.claude/commands/spec-kitty.accept.md": "6c9459b8dc0fd391b9ea440a24608653b0650cf40feb81476f9bc10c2e7af712",
-        "claude:home/.claude/commands/spec-kitty.analyze.md": "54510ac2760f877260c40ee0ec2429e528f05498f501bf3b676bd0c1b30f8c04",
-        "claude:home/.claude/commands/spec-kitty.consolidate.md": "5def2804b169cd901a4b3c0e58501ba912f0ede12238824579ad8f918daee652",
-        "claude:home/.claude/commands/spec-kitty.implement.md": "cf8bdebf9199e6e563e4a91ab1caf8f799408a925799b1d319a73d4821cd5dd0",
-        "claude:home/.claude/commands/spec-kitty.plan.md": "9a2bae998722259a16ea482457205a55308598761feb2556379f622241552550",
-        "claude:home/.claude/commands/spec-kitty.research.md": "aa295a43880e52c852a1ec092c97c8f8da8d17cfc44b5770913769fe3cc7dcc9",
-        "claude:home/.claude/commands/spec-kitty.review.md": "92a593535ebcf031d9f07faab19dee779f5a431c5b6e940c26c9a72886f936cf",
-        "claude:home/.claude/commands/spec-kitty.specify.md": "eb51509d5cf51eca6d79e97b2e44f46f8d2658a830b8ec02c46e7b99031b839e",
-        "claude:home/.claude/commands/spec-kitty.status.md": "0c74cb9507823235fb2aed18314c586db9e2b51c9dec7b5955d5b9d1b9382aed",
-        "claude:home/.claude/commands/spec-kitty.tasks-finalize.md": "6cc44add55be0cf5b2a396ab76bfa853628303825164230281ad78558fdb1244",
-        "claude:home/.claude/commands/spec-kitty.tasks-outline.md": "dca723c2b6881f3a8777afe45b7401645511dbc80511d2fb4af4e170445b95ba",
-        "claude:home/.claude/commands/spec-kitty.tasks-packages.md": "1755f940f7fc2eaa79359b542366f395d2fa20c960e3b4aa0f68701e07d2c238",
-        "claude:home/.claude/commands/spec-kitty.tasks.md": "b7c479b6e67575449ff431ac63cc3413c626a2faf5cde28df98f18138d9e033b"
+        "claude:home/.claude/commands/spec-kitty.accept.md": "04c85556feb1a97f6414bec4d1e37475b7360235d7a2252a69fb58ef6c355c36",
+        "claude:home/.claude/commands/spec-kitty.analyze.md": "49934bb269da84b0bebfde88bc508d9abe1715e83345ce62c7a16b39d633c378",
+        "claude:home/.claude/commands/spec-kitty.consolidate.md": "27737e553fbe5eca8ebb60db8a1e096ac4eed7dc0eee04546b249fe7f2c42e2d",
+        "claude:home/.claude/commands/spec-kitty.implement.md": "4c9a33df4b4af7e3fbfcc9aad25f36cba6c02e2522979e443a5fc2830ac2b766",
+        "claude:home/.claude/commands/spec-kitty.plan.md": "a342748d5051240d2c26a1747746389fd760a3ba8a60f2016efd196b87934f04",
+        "claude:home/.claude/commands/spec-kitty.research.md": "3787037b901fcd4c28bd69929b4795ab041d8e9d217f9a28e312483146f2766d",
+        "claude:home/.claude/commands/spec-kitty.review.md": "b4a0055259a0a8733bf9347471bffe1d81e20b87f3047f14942f0b6ecb0c1e9b",
+        "claude:home/.claude/commands/spec-kitty.specify.md": "d4023e0a1e7cd3b5704c8740e0847358703f68b423dab8988da06d5f0bc1bc19",
+        "claude:home/.claude/commands/spec-kitty.status.md": "ae4ca6e1c109ad81512fadbd4e0bfe1afdf3a485c269e8f74f50dd78f034c834",
+        "claude:home/.claude/commands/spec-kitty.tasks-finalize.md": "abab5dda7183bc823e6815855ce16b926ea7ddc06c4847ed5de31f84959cc679",
+        "claude:home/.claude/commands/spec-kitty.tasks-outline.md": "1002ba7046c98cc35f53e5cce7fdc0330fdb385810cafeb6006266ab50ec19a3",
+        "claude:home/.claude/commands/spec-kitty.tasks-packages.md": "22825ffff2a24024d6044fa9777cd556cf8421e4fbfdd596872aee4fc1ff02cc",
+        "claude:home/.claude/commands/spec-kitty.tasks.md": "66f22585896b40e6d02041a433fbf2f1026ffa0ee0079b73ca73ef382544dc15"
       }
     },
     {
@@ -613,19 +613,19 @@
         "opencode:home/.config/opencode/commands/spec-kitty.tasks.md"
       ],
       "expected_sha256": {
-        "opencode:home/.config/opencode/commands/spec-kitty.accept.md": "6c9459b8dc0fd391b9ea440a24608653b0650cf40feb81476f9bc10c2e7af712",
-        "opencode:home/.config/opencode/commands/spec-kitty.analyze.md": "54510ac2760f877260c40ee0ec2429e528f05498f501bf3b676bd0c1b30f8c04",
-        "opencode:home/.config/opencode/commands/spec-kitty.consolidate.md": "5def2804b169cd901a4b3c0e58501ba912f0ede12238824579ad8f918daee652",
-        "opencode:home/.config/opencode/commands/spec-kitty.implement.md": "28f0ce7f235fb4bbcf7325f976d0270cb293d66cecf52c798699b7fb6755bcfa",
-        "opencode:home/.config/opencode/commands/spec-kitty.plan.md": "9a2bae998722259a16ea482457205a55308598761feb2556379f622241552550",
-        "opencode:home/.config/opencode/commands/spec-kitty.research.md": "aa295a43880e52c852a1ec092c97c8f8da8d17cfc44b5770913769fe3cc7dcc9",
-        "opencode:home/.config/opencode/commands/spec-kitty.review.md": "5dc96765374b1d64c8ac5306d68dda0432816a3c6abd272a84b65e372a1f3c98",
-        "opencode:home/.config/opencode/commands/spec-kitty.specify.md": "eb51509d5cf51eca6d79e97b2e44f46f8d2658a830b8ec02c46e7b99031b839e",
-        "opencode:home/.config/opencode/commands/spec-kitty.status.md": "0c74cb9507823235fb2aed18314c586db9e2b51c9dec7b5955d5b9d1b9382aed",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks-finalize.md": "6cc44add55be0cf5b2a396ab76bfa853628303825164230281ad78558fdb1244",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks-outline.md": "dca723c2b6881f3a8777afe45b7401645511dbc80511d2fb4af4e170445b95ba",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks-packages.md": "1755f940f7fc2eaa79359b542366f395d2fa20c960e3b4aa0f68701e07d2c238",
-        "opencode:home/.config/opencode/commands/spec-kitty.tasks.md": "b7c479b6e67575449ff431ac63cc3413c626a2faf5cde28df98f18138d9e033b"
+        "opencode:home/.config/opencode/commands/spec-kitty.accept.md": "04c85556feb1a97f6414bec4d1e37475b7360235d7a2252a69fb58ef6c355c36",
+        "opencode:home/.config/opencode/commands/spec-kitty.analyze.md": "49934bb269da84b0bebfde88bc508d9abe1715e83345ce62c7a16b39d633c378",
+        "opencode:home/.config/opencode/commands/spec-kitty.consolidate.md": "27737e553fbe5eca8ebb60db8a1e096ac4eed7dc0eee04546b249fe7f2c42e2d",
+        "opencode:home/.config/opencode/commands/spec-kitty.implement.md": "ecc367fd3cbbd946372184bfa7f986637725983633d429d37023e56655bd8dd7",
+        "opencode:home/.config/opencode/commands/spec-kitty.plan.md": "a342748d5051240d2c26a1747746389fd760a3ba8a60f2016efd196b87934f04",
+        "opencode:home/.config/opencode/commands/spec-kitty.research.md": "3787037b901fcd4c28bd69929b4795ab041d8e9d217f9a28e312483146f2766d",
+        "opencode:home/.config/opencode/commands/spec-kitty.review.md": "202ddd93a1fbdbb30666a7993cf955a69f28dc3b3720d4630ebf232cc2f663ea",
+        "opencode:home/.config/opencode/commands/spec-kitty.specify.md": "d4023e0a1e7cd3b5704c8740e0847358703f68b423dab8988da06d5f0bc1bc19",
+        "opencode:home/.config/opencode/commands/spec-kitty.status.md": "ae4ca6e1c109ad81512fadbd4e0bfe1afdf3a485c269e8f74f50dd78f034c834",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-finalize.md": "abab5dda7183bc823e6815855ce16b926ea7ddc06c4847ed5de31f84959cc679",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-outline.md": "1002ba7046c98cc35f53e5cce7fdc0330fdb385810cafeb6006266ab50ec19a3",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks-packages.md": "22825ffff2a24024d6044fa9777cd556cf8421e4fbfdd596872aee4fc1ff02cc",
+        "opencode:home/.config/opencode/commands/spec-kitty.tasks.md": "66f22585896b40e6d02041a433fbf2f1026ffa0ee0079b73ca73ef382544dc15"
       }
     },
     {
@@ -636,7 +636,7 @@
         "claude:project/.claude/CLAUDE.md"
       ],
       "expected_sha256": {
-        "claude:project/.claude/CLAUDE.md": "d6bba0f889afbdd98b5f2736c9f929ab887a1f347a0ec21690e239909271aef7"
+        "claude:project/.claude/CLAUDE.md": "700827028da73363322a6745b256ba5158accff60b513afdf4d9251540f64c0f"
       }
     },
     {
@@ -663,8 +663,8 @@
         "opencode:project/AGENTS.md"
       ],
       "expected_sha256": {
-        "codex:project/AGENTS.md": "d6bba0f889afbdd98b5f2736c9f929ab887a1f347a0ec21690e239909271aef7",
-        "opencode:project/AGENTS.md": "d6bba0f889afbdd98b5f2736c9f929ab887a1f347a0ec21690e239909271aef7"
+        "codex:project/AGENTS.md": "700827028da73363322a6745b256ba5158accff60b513afdf4d9251540f64c0f",
+        "opencode:project/AGENTS.md": "700827028da73363322a6745b256ba5158accff60b513afdf4d9251540f64c0f"
       }
     },
     {

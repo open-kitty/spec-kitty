@@ -413,7 +413,6 @@ def ensure_executable_scripts(project_path: Path, tracker: "StepTracker | None" 
 
 _JSON_VALUE_OPTIONS = {
     "--agent",
-    "--answer",
     "--decision-id",
     "--feature",
     "--kind",
