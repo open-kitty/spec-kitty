@@ -38,12 +38,16 @@ SUBSTANTIVE_SPEC = """# E2E Smoke Spec
 class TestFullCLIWorkflow:
     """Exercise the complete spec-kitty CLI workflow end-to-end."""
 
-    def test_configured_spec_and_plan_project_overrides(
+    def test_spec_and_plan_come_from_the_recorded_definition_not_a_project_override(
         self,
         e2e_project: Path,
         run_cli,
     ) -> None:
-        """Both live readers honor the configured mapping and override tier."""
+        """Both live readers take their template from the Mission's recorded definition.
+
+        Core 4.0.0 retired the template override tier: a file under
+        ``.kittify/overrides/templates/`` is kept but never read.
+        """
         override_dir = e2e_project / ".kittify" / "overrides" / "templates"
         override_dir.mkdir(parents=True, exist_ok=True)
         spec_bytes = b"# Configured specification override\n\n<!-- exact bytes -->\n"
@@ -74,7 +78,9 @@ class TestFullCLIWorkflow:
         assert result.returncode == 0, result.stderr
         output = json.loads(result.stdout)
         feature_dir = Path(output["feature_dir"])
-        assert (feature_dir / "spec.md").read_bytes() == spec_bytes
+        recorded_templates = feature_dir / "mission-type" / "templates"
+        assert (feature_dir / "spec.md").read_bytes() == (recorded_templates / "spec-template.md").read_bytes()
+        assert (feature_dir / "spec.md").read_bytes() != spec_bytes
 
         (feature_dir / "spec.md").write_text(SUBSTANTIVE_SPEC, encoding="utf-8")
         subprocess.run(
@@ -100,4 +106,6 @@ class TestFullCLIWorkflow:
             "--json",
         )
         assert result.returncode == 0, result.stderr
-        assert (feature_dir / "plan.md").read_bytes() == plan_bytes
+        assert (feature_dir / "plan.md").read_bytes() == (recorded_templates / "plan-template.md").read_bytes()
+        assert (feature_dir / "plan.md").read_bytes() != plan_bytes
+        assert (override_dir / "spec-template.md").read_bytes() == spec_bytes  # the user's file is left alone

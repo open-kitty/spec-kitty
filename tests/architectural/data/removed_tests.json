@@ -13528,6 +13528,22 @@
       "subject": "specify_cli.mission.MissionConfig schema validation",
       "reason": "Operator answer 21 December 2026: the old Mission/MissionConfig loader in specify_cli.mission is removed in closeout. Guarantee: retired v1 DSL keys in a mission.yaml were tolerated (MISSION_COMPAT_IGNORED_FIELDS). Consumers: none in Core; nothing constructed the class (validators.paths only annotated with it, now typed by the recorded definition). Consequence: the schema and loader are deleted; a definition's contract is the closed-world reader's (runtime.next.mission_definition), tested in tests/next/test_mission_definition.py.",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/e2e/test_charter_epic_golden_path.py",
+      "test": "test_charter_epic_golden_path",
+      "kind": "retired",
+      "subject": "charter interview / generate / bundle validate / synthesize / status CLI chain",
+      "reason": "Core 4.0.0 removed the charter commands. Guarantee: on a fresh project the public charter chain ran without hand seeding (#839, #841) and its --json envelopes signalled success. Consumers: none in Core; governance is the Charter provider's. Consequence: the charter steps are retired; the rest of the chain (init, mission-type add, mission create, setup-plan, branch-context --json, finalize-tasks, next query/advance with lifecycle records, retrospect) is kept as tests/e2e/test_operator_golden_path.py::test_operator_golden_path.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/e2e/test_cli_smoke.py",
+      "test": "TestFullCLIWorkflow::test_configured_spec_and_plan_project_overrides",
+      "kind": "retired",
+      "subject": "template override tier (.kittify/overrides/templates/)",
+      "reason": "Core 4.0.0 retired the template override tier (breaking changelog entry). Guarantee: a project override of spec-template.md / plan-template.md replaced the Mission Type's template at create and setup-plan. Consumers: none; templates come only from the recorded definition. Consequence: retargeted in place as TestFullCLIWorkflow::test_spec_and_plan_come_from_the_recorded_definition_not_a_project_override, which plants the same override and asserts spec.md and plan.md are the recorded definition's templates and the override file is left alone.",
+      "work_package": "pre-PR review"
     }
   ]
 }

@@ -1,33 +1,26 @@
-"""End-to-end golden-path test for the Charter epic (consolidated tranche-2).
+"""End-to-end golden path of the operator's public CLI chain from a fresh project.
 
-WP07 capstone: this test drives the entire fresh-project operator path
-through PUBLIC CLI commands only. It exists to certify that the rest of
-the 3.2.0a6 tranche-2 fixes work together (#840, #842, #833, #676,
-#843, #841, #839).
-
-Tranche-2 invariants this test enforces:
+Formerly the Charter epic golden path (3.2.0a6 tranche-2 capstone, WP07). Core
+4.0.0 removed the charter commands it opened with (``charter interview``,
+``generate``, ``bundle validate``, ``synthesize``, ``status``; Mission
+core-consumes-only-01MA3P9W), so that part is retired and recorded in
+``tests/architectural/data/removed_tests.json``. The rest of the chain still
+ships and is kept:
 
 - **#840 / FR-001** — `spec-kitty init` stamps `schema_version` and
   `schema_capabilities` so downstream commands work without hand edits
-  to `.kittify/metadata.yaml`.
-- **#841 / FR-013/FR-014** — `charter generate` auto-tracks the
-  produced `charter.md` so `charter bundle validate` immediately
-  succeeds, with no `git add` between the two commands.
-- **#839 / FR-015** — `charter synthesize` succeeds on a fresh project
-  via the public CLI without hand-seeding `.kittify/charter-packs/`.
+  to `.kittify/metadata.yaml` (relied on by the ``fresh_e2e_project`` fixture).
+- **4.0.0** — the project supplies its Mission Type with the public
+  `spec-kitty mission-type add`; no definition exists by default.
 - **#842 / FR-003/FR-004** — covered `--json` commands emit a strict
-  JSON envelope on stdout (`json.loads(stdout)` succeeds) under any
-  SaaS state.
+  JSON envelope on stdout (`json.loads(stdout)` succeeds).
 - **#843 / FR-011/FR-012** — `spec-kitty next` writes paired
   profile-invocation lifecycle records keyed to the canonical action
   identifier it issued.
 
 Hard rules (always-true, NFR-007):
 
-- The test never touches `.kittify/charter-packs/` directly.
 - The test never edits `.kittify/metadata.yaml` by hand.
-- The test never runs `git add charter.md` (or any `.kittify/charter/`
-  artifact) between `charter generate` and `charter bundle validate`.
 - The test completes in under 120 seconds on CI (NFR-007).
 
 It does not call any private helper (decide_next_via_runtime,
@@ -51,6 +44,7 @@ from typing import Any
 import pytest
 
 from specify_cli.invocation.lifecycle import lifecycle_records_dir
+from tests._support.mission_definition import PINNED_DEFINITIONS
 from tests.e2e.conftest import (
     REPO_ROOT,
     SourcePollutionBaseline,
@@ -84,11 +78,6 @@ RunCli = Callable[..., subprocess.CompletedProcess[str]]
 #   - "workspace_path": <path> | null
 #   - "progress": { total_wps, done_wps, ... }
 #   - "decision_id" / "question" / "options" (when input is pending)
-#
-# Charter command envelopes (observed):
-#   - top-level "result": "success" | "failure" | "dry_run"
-#   - "success": bool (often duplicated alongside "result")
-#   - "errors": list  (empty list means success in lint output)
 #
 # `kitty-ops/lifecycle.jsonl` records carry top-level "phase" with values
 # "started"/"completed", plus a "canonical_action_id" that pairs each started
@@ -159,52 +148,6 @@ def _expect_success(
 
 # ---------------------------------------------------------------------------
 # Soft success / no-error helpers (lock against the actual live envelope shape)
-# ---------------------------------------------------------------------------
-
-
-def _is_truthy_state(value: Any) -> bool:
-    """Treat common 'success' state-like values as success."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.lower() in {"success", "ok", "valid", "passed", "clean", "pass"}
-    return False
-
-
-def _assert_signals_success(payload: dict[str, Any], *, fr_id: str) -> None:
-    """Assert the payload signals success in some explicit field."""
-    candidates: list[Any] = []
-    for key in ("result", "status", "ok", "valid", "passed"):
-        if key in payload:
-            candidates.append(payload[key])
-    summary = payload.get("summary")
-    if isinstance(summary, dict):
-        for key in ("result", "status", "ok", "valid", "passed"):
-            if key in summary:
-                candidates.append(summary[key])
-    if not any(_is_truthy_state(c) for c in candidates):
-        # Errors-list of length 0 is also a success signal in some envelopes.
-        errors = payload.get("errors")
-        if isinstance(errors, list) and len(errors) == 0:
-            return
-        raise AssertionError(f"{fr_id}: payload did not signal success.\n  payload: {json.dumps(payload, indent=2, default=str)}")
-
-
-def _assert_no_error_state(payload: dict[str, Any], *, fr_id: str) -> None:
-    """Assert payload does not declare an error-state in any documented field."""
-    for key in ("error", "errors"):
-        value = payload.get(key)
-        if isinstance(value, list) and value:
-            raise AssertionError(f"{fr_id}: payload reports {key}: {value!r}\n  full payload: {json.dumps(payload, indent=2, default=str)}")
-        if isinstance(value, str) and value.strip():
-            raise AssertionError(f"{fr_id}: payload reports {key}: {value!r}\n  full payload: {json.dumps(payload, indent=2, default=str)}")
-    state = payload.get("state") or payload.get("status")
-    if isinstance(state, str) and state.lower() in {"error", "failed", "broken"}:
-        raise AssertionError(f"{fr_id}: payload state is {state!r}\n  full payload: {json.dumps(payload, indent=2, default=str)}")
-
-
-# ---------------------------------------------------------------------------
-# `next` envelope extractors (lock the live field names here)
 # ---------------------------------------------------------------------------
 
 
@@ -428,81 +371,19 @@ Create a hello module.
 # ---------------------------------------------------------------------------
 
 
-def _run_charter_flow(project: Path, run_cli: RunCli) -> None:
-    """Drive interview -> generate -> bundle validate -> synthesize.
+def _supply_mission_type(project: Path, run_cli: RunCli) -> None:
+    """Supply the software-dev definition through the public CLI, then commit it.
 
-    Tranche-2 invariants exercised here:
-
-    - **#840 / FR-001**: relies on `init` (run by the `fresh_e2e_project`
-      fixture) having stamped `schema_version`/`schema_capabilities`.
-      No `_bootstrap_schema_version` helper is needed any more.
-    - **#841 / FR-013/FR-014**: `charter generate` auto-tracks
-      `charter.md`; the very next `charter bundle validate` MUST succeed
-      with NO intervening `git add`.
-    - **#839 / FR-015**: `charter synthesize` succeeds on a fresh
-      project using the default adapter, without hand-seeding
-      `.kittify/charter-packs/`.
-
-    All subcommands run with `SPEC_KITTY_TEST_MODE=1`; hosted sync/auth
-    behavior is covered in the dedicated SaaS and sync suites. This golden
-    path stays focused on local CLI workflow composition.
+    Core 4.0.0 defines no Mission Type by default: a project supplies each
+    definition (``spec-kitty mission-type add``) before a Mission can be created.
+    The source is the test suite's pinned Open Packs copy.
     """
-    # FR-004 Step 1: charter interview (the "setup" phase — non-interactive
-    # via --profile minimal --defaults). No public `charter setup`
-    # subcommand exists today; `interview` IS the setup surface.
-    cmd = ["charter", "interview", "--profile", "minimal", "--defaults", "--json"]
-    payload = _expect_success(command=cmd, cwd=project, completed=run_cli(project, *cmd))
-    _maybe_dump_envelope("charter interview", payload)
-
-    # FR-013 / #841: charter generate. WP06 made this auto-track the
-    # produced charter.md.
-    cmd = ["charter", "generate", "--from-interview", "--json"]
-    payload = _expect_success(command=cmd, cwd=project, completed=run_cli(project, *cmd))
-    _maybe_dump_envelope("charter generate", payload)
-    assert (project / ".kittify" / "charter" / "charter.md").is_file(), "FR-009: .kittify/charter/charter.md missing after charter generate"
-
-    # IMPORTANT (#841 / WP06 / FR-014): we do NOT run `git add` here.
-    # `charter generate` is required to auto-track `charter.md`; the
-    # next `bundle validate` must accept it without operator git
-    # operations. This is the bug-only fix's whole point — any code
-    # path that re-introduces a `git add charter.md` step here is a
-    # regression.
-
-    # FR-013 / #841: bundle validate succeeds without intervening git.
-    cmd = ["charter", "bundle", "validate", "--json"]
-    payload = _expect_success(command=cmd, cwd=project, completed=run_cli(project, *cmd))
-    _maybe_dump_envelope("charter bundle validate", payload)
-    assert payload is not None
-    _assert_signals_success(payload, fr_id="FR-013")
-
-    # FR-015 / #839: synthesize on a fresh project via the public CLI.
-    # WP06 made this work end-to-end: a fresh project with no
-    # LLM-authored YAML under `.kittify/charter/generated/` falls back
-    # to the documented "fresh_project_seed" mode that materialises a
-    # minimal `.kittify/charter-packs/` tree (T031). We do NOT hand-seed
-    # `.kittify/charter-packs/` anywhere in this test.
-    doctrine_path = project / ".kittify" / "charter-packs"
-    assert not doctrine_path.exists(), "Test pre-condition: .kittify/charter-packs/ must not exist before `charter synthesize` runs (we do not hand-seed it)."
-
-    cmd = ["charter", "synthesize", "--json"]
+    cmd = ["mission-type", "add", str(PINNED_DEFINITIONS / "software-dev"), "--json"]
     completed = run_cli(project, *cmd)
-    payload = _expect_success(command=cmd, cwd=project, completed=completed)
-    _maybe_dump_envelope("charter synthesize", payload)
-    assert payload is not None
-    _assert_signals_success(payload, fr_id="FR-015")
-
-    assert doctrine_path.is_dir(), (
-        "FR-015 / #839: .kittify/charter-packs/ must exist after `charter synthesize` "
-        "on a fresh project (no hand seeding allowed). If this fires, the "
-        "WP06 fresh-project synthesize fix has regressed."
-    )
-
-    # FR-013: status reports non-error state.
-    cmd = ["charter", "status", "--json"]
-    payload = _expect_success(command=cmd, cwd=project, completed=run_cli(project, *cmd))
-    _maybe_dump_envelope("charter status", payload)
-    assert payload is not None
-    _assert_no_error_state(payload, fr_id="FR-013 status")
+    assert completed.returncode == 0, format_subprocess_failure(command=cmd, cwd=project, completed=completed)
+    assert (project / ".kittify" / "mission-types" / "software-dev").is_dir()
+    subprocess.run(["git", "add", "."], cwd=project, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "Supply the software-dev Mission Type"], cwd=project, check=True, capture_output=True)
 
 
 def _scaffold_minimal_mission(project: Path, run_cli: RunCli) -> tuple[str, Path]:
@@ -754,7 +635,7 @@ def _run_next_and_assert_lifecycle(project: Path, run_cli: RunCli, mission_handl
 
     # Tight regression-sensitive assertion: at least one record for this
     # issued step must exist. The lifecycle log is project-wide, so earlier
-    # charter/profile records can be present and must not be treated as drift
+    # profile records can be present and must not be treated as drift
     # for this `next` issuance.
     matching_started: list[dict[str, Any]] = []
     matching_records: list[dict[str, Any]] = []
@@ -789,25 +670,22 @@ def _run_retrospect(project: Path, run_cli: RunCli) -> None:
 
 def _run_golden_path(project: Path, run_cli: RunCli) -> None:
     """Body of the golden path. Public CLI only, no hand seeding."""
-    _run_charter_flow(project, run_cli)
+    _supply_mission_type(project, run_cli)
     mission_handle, _feature_dir = _scaffold_minimal_mission(project, run_cli)
     _run_next_and_assert_lifecycle(project, run_cli, mission_handle)
     _run_retrospect(project, run_cli)
 
 
 @pytest.mark.timeout(120)
-def test_charter_epic_golden_path(
+def test_operator_golden_path(
     fresh_e2e_project: Path,
     run_cli: RunCli,
 ) -> None:
-    """Drive the Charter epic operator path through public CLI from a fresh project.
+    """Drive the operator path through public CLI from a fresh project.
 
-    Consolidated tranche-2 acceptance test (WP07 capstone). Exercises the
-    full operator chain `init -> charter interview -> charter generate ->
-    charter bundle validate -> charter synthesize -> next` against a
-    fresh project, with NO hand seeding of `.kittify/charter-packs/`, NO
-    edits to `.kittify/metadata.yaml`, and NO `git add` of charter
-    artifacts between generate and validate.
+    Exercises `init -> mission-type add -> agent mission create ->
+    setup-plan -> finalize-tasks -> next (query, advance) -> retrospect`
+    against a fresh project.
 
     Cross-WP coverage spots:
 
@@ -817,16 +695,9 @@ def test_charter_epic_golden_path(
       JSON parsability via `json.loads(stdout)`.
     - WP05 / #843: asserts at least one `started` profile-invocation
       lifecycle record exists after `next` issues an action.
-    - WP06 / #841: relies on `charter generate` auto-tracking `charter.md`
-      (no `git add` allowed between generate and bundle validate).
-    - WP06 / #839: relies on `charter synthesize` succeeding on a
-      fresh project via the public CLI (default adapter, no hand
-      seeding of `.kittify/charter-packs/`).
 
     NFR-007 budget: this whole test must complete in under 120 seconds
-    on CI. The `@pytest.mark.timeout(120)` marker enforces that. If
-    `pytest-timeout` is unavailable the budget is documented here and
-    enforced via the CI step timeout.
+    on CI. The `@pytest.mark.timeout(120)` marker enforces that.
     """
     baseline: SourcePollutionBaseline = capture_source_pollution_baseline(REPO_ROOT)
     try:
