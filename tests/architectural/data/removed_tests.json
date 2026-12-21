@@ -13534,7 +13534,7 @@
       "test": "test_charter_epic_golden_path",
       "kind": "retired",
       "subject": "charter interview / generate / bundle validate / synthesize / status CLI chain",
-      "reason": "Core 4.0.0 removed the charter commands. Guarantee: on a fresh project the public charter chain ran without hand seeding (#839, #841) and its --json envelopes signalled success. Consumers: none in Core; governance is the Charter provider's. Consequence: the charter steps are retired; the rest of the chain (init, mission-type add, mission create, setup-plan, branch-context --json, finalize-tasks, next query/advance with lifecycle records, retrospect) is kept as tests/e2e/test_operator_golden_path.py::test_operator_golden_path.",
+      "reason": "Core 4.0.0 removed the charter commands. Guarantee: on a fresh project the public charter chain ran without hand seeding (#839, #841) and its --json envelopes signalled success. Consumers: none in Core; governance is the Charter provider's. Consequence: the charter steps are retired; the rest of the chain (init, mission-type add, mission create, setup-plan, branch-context --json, finalize-tasks, next query/advance with lifecycle records, retrospect) is kept as tests/e2e/test_operator_cli_chain.py::test_operator_cli_chain.",
       "work_package": "pre-PR review"
     },
     {
