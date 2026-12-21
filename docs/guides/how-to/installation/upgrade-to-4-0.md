@@ -108,7 +108,7 @@ message names the supply command.
 - **Decision inputs are withdrawn.** A definition that declares `requires_inputs`, `audit_steps` or a per-step
   `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
   being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.
-- **Research requirement references (interim).** The `DR`, `AR` and `QR` requirement-reference kinds apply
+- **Research requirement references (transitional).** The `DR`, `AR` and `QR` requirement-reference kinds apply
   only to a Mission Type whose id is `research`, until Spec Kitty consumes the requirement kinds a
   Mission Type declares (Charter ADR-0092, `requirementKinds`, first served by Charter rc.7; tracked in
   open-kitty/spec-kitty#8389; related: open-kitty/open-packs#443).

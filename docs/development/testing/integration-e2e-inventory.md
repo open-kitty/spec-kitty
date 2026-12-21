@@ -33,7 +33,7 @@ A dated snapshot of the 184 test files under `tests/integration` (177) and `test
 
 | File | Verdict | Wave | Reason |
 |---|---|---|---|
-| `test_charter_epic_golden_path.py` | keep | 2 (decided) | One chained run whose distinctive checks read the internal lifecycle log and guard the source tree against pollution, which means nothing against a wheel; its charter, planning and status steps are covered by `charter/charter.feature` and `mission/lifecycle.feature`. It is the only test of `charter bundle validate`. |
+| `test_operator_cli_chain.py` | keep | 2 (decided) | Formerly `test_charter_epic_golden_path.py`; its charter steps were retired with the charter commands in 4.0.0. One chained run of init, `mission-type add`, create, setup-plan, finalize-tasks, `next` and retrospect, whose distinctive checks read the internal lifecycle log and guard the source tree against pollution, which means nothing against a wheel. The full lifecycle is covered by `tests/integration/test_coord_single_home_workflow.py`. |
 | `test_cli_smoke.py` | partly | 1, 2 (done) | Create, documentation create, the refusals, `setup-plan` and the full flow to review moved to `mission/mission-create.feature` and `mission/lifecycle.feature`. The template-override test writes `.kittify/overrides/` (CLI-managed) and stays. |
 | `test_coord_status_off_target_lifecycle.py` | scenario | 2 (done) | Moved to `mission/lifecycle.feature`: status stays off the target branch and on the coordination branch. |
 | `test_feature_alias_smoke.py` | scenario | 1 (done) | The retired Mission alias option is refused with exit 2 ([migration note](../../migrations/feature-flag-deprecation.md)). Retired into `mission-create.feature`. |
