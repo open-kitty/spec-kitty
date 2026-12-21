@@ -316,6 +316,36 @@ def test_a_service_on_another_contract_is_not_read(established: gp.Established, 
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
 
 
+def test_a_newer_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Charter rc.7 adds fields the rc.6 client drops silently; major.minor alone cannot tell them apart.
+    _install(monkeypatch, _Service(contract="0.2.0-rc.7", context=AssertionError("read after a failed handshake")))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
+    assert "0.2.0-rc.7" in guidance.detail
+    assert "0.2.0rc6" in guidance.detail
+
+
+def test_the_contract_the_client_was_generated_for_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(contract="0.2.0-rc.6"))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert not isinstance(guidance, gp.Unavailable)
+
+
+@pytest.mark.parametrize("served", ["0.2.0-rc.5", "0.2.0", "0.2.1", "not-a-version"])
+def test_only_the_qualified_contract_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
+    _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
+
+
 def test_no_endpoint_is_unavailability_not_absence(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
     _install(monkeypatch, _Service())
     monkeypatch.delenv(cp.URL_ENV)

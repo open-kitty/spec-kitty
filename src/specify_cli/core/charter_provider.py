@@ -8,8 +8,9 @@ imported lazily, so a Core without it reports the provider as unavailable
 Every read here is bounded: an explicit timeout per request and no transport
 retries, so an unreachable provider becomes a named unavailability quickly
 instead of a hang. Before the first read of a session, the service's contract is
-checked against the one the client was generated from (``major.minor``); a
-mismatch is unavailability with its own code, never an attempt to read anyway.
+checked against the one the client was generated from, which must match it
+exactly; a mismatch is unavailability with its own code, never
+an attempt to read anyway.
 
 The provider's answers are mapped to Core's three situations without
 interpretation: guidance it gives is delivered complete, with its provenance; an
@@ -30,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from packaging.version import InvalidVersion, Version
 
 from runtime.next.mission_definition import DEFINITION_SUFFIX
 from specify_cli.core.governance_provider import (
@@ -186,12 +188,12 @@ class _Session:
 
     def handshake(self) -> None:
         info = self.call(self.module.ServiceApi(self.api_client).get_service_info)
-        expected = _major_minor(self.module.__version__)
-        served = _major_minor(info.contract_version)
-        if served != expected:
+        client_contract = self.module.__version__
+        if not _contract_compatible(client_contract, info.contract_version):
             raise _NoAnswer(
                 UnavailableCode.CONTRACT_MISMATCH,
-                f"the service answers contract {info.contract_version}; this Core's client speaks {'.'.join(expected)}.x",
+                f"the service answers contract {info.contract_version}; this Core is qualified on contract {client_contract} "
+                "(client openkitty-charter-client) and reads no other version",
             )
 
     def call(self, operation: Any, *args: Any, **kwargs: Any) -> Any:
@@ -230,10 +232,22 @@ def _token() -> str | None:
         raise _NoAnswer(UnavailableCode.NOT_CONFIGURED, f"{CREDENTIAL_PATH_ENV} names {path}, which cannot be read: {exc}") from exc
 
 
-def _major_minor(version: str) -> tuple[str, str]:
-    parts = version.replace("-", ".").split(".")
-    minor = "".join(ch for ch in (parts[1] if len(parts) > 1 else "0") if ch.isdigit()) or "0"
-    return parts[0], minor
+def _contract_compatible(client_contract: str, served_contract: str) -> bool:
+    """Whether a service on ``served_contract`` is the contract this Core is qualified on.
+
+    The client is generated from one contract document and versioned after it (its
+    ``__version__`` is that document's version in PEP 440 form), so it names the
+    contract this build is qualified on. Only that exact version is read,
+    prerelease included (operator ruling 2026-12-21: land on rc.6, then adopt
+    rc.7). A major.minor match is not enough: Charter's contract 0.2.0-rc.7 added
+    fields (``requirementKinds``, a profile's ``excluding``) that the 0.2.0rc6
+    client drops without error, so reading it would record incomplete
+    definitions silently. An unreadable version is never compatible.
+    """
+    try:
+        return Version(client_contract) == Version(served_contract)
+    except InvalidVersion:
+        return False
 
 
 def _problem(exc: Any) -> tuple[str | None, str]:
