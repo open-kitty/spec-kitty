@@ -1,23 +1,10 @@
-# packs/
+# packs/ (no longer used)
 
-The built-in pack for Spec Kitty doctrine. Its content is authored in the
-`spec-kitty-open-packs` repository; this directory holds its pin and the fetched tree.
-Core no longer pins or loads the maintainer-only `internal` pack.
+Spec Kitty Core 4.0.0 no longer pins, fetches or ships a pack. The `built-in.source.yaml` pin
+and `make sync-packs` are gone, and a `built-in/` tree left here by an older checkout is not read
+and can be deleted.
 
-| Path | Tracked in core | Ships in the wheel |
-|------|-----------------|--------------------|
-| `built-in.source.yaml` | yes (pin lockfile) | n/a |
-| `built-in/` | no (fetched) | yes, for every consumer |
-
-Do not edit `built-in/`: `make sync-packs` regenerates it from the pin.
-
-To change pack content, author it upstream in `spec-kitty-open-packs`, then bump the pin:
-
-```bash
-spec-kitty charter pack vendor --pack built-in --ref <sha>
-make sync-packs
-```
-
-See [`docs/development/how-to/sync-packs.md`](../docs/development/how-to/sync-packs.md) and
-ADR `2026-08-16-2` (Amendment 2026-10-19). The packaging invariant of ADR `2026-08-16-3` is
-unchanged.
+Mission Type definitions come from Open Packs (`open-kitty/open-packs`) or a project's Charter
+provider; see
+[`docs/guides/how-to/installation/upgrade-to-4-0.md`](../docs/guides/how-to/installation/upgrade-to-4-0.md)
+and [`docs/development/how-to/sync-packs.md`](../docs/development/how-to/sync-packs.md).
