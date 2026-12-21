@@ -95,6 +95,8 @@ from specify_cli.upgrade.outcome import (
     UpgradeOutcomeKind,
 )
 from specify_cli.upgrade.checkout_guard import upgrade_checkout_refusal
+from specify_cli.upgrade.in_flight import InFlightMission, in_flight_payload, stop_applies
+from specify_cli.upgrade.incumbent_notice import IncumbentNotice, collect_notice
 from specify_cli.upgrade.ledger import MigrationLedgerLockTimeoutError
 from specify_cli.upgrade.runner import RepositoryProbe, UpgradeResult, migration_skipped_outside_repository, sequenced_predecessors
 from specify_cli.upgrade.version_stamp_boundary import version_stamp_boundary
@@ -2038,6 +2040,118 @@ def _reject_unreadable_metadata(project_path: Path, *, current_version: str, tar
     raise typer.Exit(6)
 
 
+# ---------------------------------------------------------------------------
+# In-flight Missions (FR-009) and the incumbent-paths notice (FR-008, ruling (b))
+# ---------------------------------------------------------------------------
+
+
+def _print_incumbent_notice(notice: IncumbentNotice) -> None:
+    """Print the informational notice (existence only; it never stops or asks anything)."""
+    lines = notice.lines()
+    if not lines:
+        return
+    console.print()
+    console.print("[bold]Upgrade notice[/bold]")
+    for line in lines:
+        console.print(line, markup=False, highlight=False)
+
+
+def _validate_in_flight_choice(choice: str | None, *, json_output: bool) -> None:
+    from specify_cli.upgrade.in_flight import IN_FLIGHT_CHOICES
+
+    if choice is None or choice in IN_FLIGHT_CHOICES:
+        return
+    message = f"--in-flight must be one of: {', '.join(IN_FLIGHT_CHOICES)} (got {choice!r})"
+    if json_output:
+        print(json.dumps({"status": "failed", "success": False, "errors": [message]}))
+    else:
+        console.print(f"[red]Error:[/red] {escape(message)}")
+    raise typer.Exit(2)
+
+
+def _in_flight_gate(
+    project_path: Path,
+    *,
+    choice: str | None,
+    crosses_release: bool,
+    dry_run: bool,
+    json_output: bool,
+    versions: tuple[str, str],
+) -> tuple[InFlightMission, ...]:
+    """Stop a writing upgrade that would strand in-flight Missions until the operator chooses (FR-009).
+
+    Returns the in-flight Missions the run proceeds with (``salvage``, or a dry run, which
+    changes nothing and only names them). Without a choice the run stops with
+    ``UPGRADE_IN_FLIGHT_MISSIONS`` (exit 1); ``wait`` stops with nothing changed (exit 0).
+    Either stop prints the incumbent notice first: the notice itself never stops anything.
+    """
+    from specify_cli.upgrade.in_flight import IN_FLIGHT_SALVAGE, find_in_flight_missions
+
+    if not crosses_release:
+        return ()
+    missions = find_in_flight_missions(project_path)
+    if not missions or dry_run or choice == IN_FLIGHT_SALVAGE:
+        if missions and not json_output:
+            _announce_in_flight(missions, dry_run=dry_run)
+        return missions
+    _stop_for_in_flight(project_path, missions, choice=choice, json_output=json_output, versions=versions, crosses_release=crosses_release)
+    return missions  # unreachable: _stop_for_in_flight always raises
+
+
+_RECORD_COMMAND = "spec-kitty mission-type record <mission> <definition>"
+
+
+def _announce_in_flight(missions: tuple[InFlightMission, ...], *, dry_run: bool) -> None:
+    names = escape(", ".join(mission.slug for mission in missions))
+    if dry_run:
+        console.print(f"[yellow]In-flight Missions ({names}):[/yellow] a real run stops until you choose `--in-flight wait` or `--in-flight salvage`.")
+    else:
+        console.print(
+            f"[yellow]Salvage chosen for in-flight Missions ({names}).[/yellow] Continue each with `spec-kitty mission-type record <mission> <definition>`."
+        )
+
+
+def _stop_for_in_flight(
+    project_path: Path,
+    missions: tuple[InFlightMission, ...],
+    *,
+    choice: str | None,
+    json_output: bool,
+    versions: tuple[str, str],
+    crosses_release: bool,
+) -> None:
+    from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, in_flight_payload, in_flight_stop_message
+
+    notice = collect_notice(project_path, crosses_release=crosses_release, include_generated=False)
+    waited = choice is not None
+    message = (
+        "Waiting, as chosen: nothing was changed. Finish these Missions with the release that created them, then upgrade: "
+        + ", ".join(mission.slug for mission in missions)
+        if waited
+        else in_flight_stop_message(missions)
+    )
+    if json_output:
+        payload: dict[str, object] = {
+            "status": "waited" if waited else "failed",
+            "success": waited,
+            "current_version": versions[0],
+            "target_version": versions[1],
+            "error_code": None if waited else UPGRADE_IN_FLIGHT_MISSIONS,
+            "errors": [] if waited else [message],
+            "warnings": [message] if waited else [],
+            "auto_committed": False,
+            "auto_commit_paths": [],
+            **in_flight_payload(missions, choice=choice),
+            **notice.to_json(),
+        }
+        print(json.dumps(payload))
+    else:
+        _print_incumbent_notice(notice)
+        console.print()
+        console.print(message if waited else f"[red]Error:[/red] {escape(message)}", markup=not waited, highlight=False)
+    raise typer.Exit(0 if waited else 1)
+
+
 #: ``schema_version`` of the compat-planner envelope inside the frozen ``upgrade-plan``
 #: contract, which references compat-planner version 1 by ``$id`` (#8143).
 _FULL_PLAN_COMPAT_SCHEMA_VERSION = 1
@@ -2508,6 +2622,16 @@ def upgrade(
     agent_check: bool = typer.Option(False, "--agent-check", help="Emit agent-host upgrade prompt JSON", hidden=True),
     agent_choice: str | None = typer.Option(None, "--agent-choice", help="Record an agent-host upgrade choice", hidden=True),
     agent_latest: str | None = typer.Option(None, "--agent-latest", help="Latest version for --agent-choice", hidden=True),
+    in_flight: Annotated[
+        str | None,
+        typer.Option(
+            "--in-flight",
+            help=(
+                "Required when unfinished Missions without a recorded definition exist: 'wait' stops with nothing "
+                "changed; 'salvage' upgrades, then continue each with `spec-kitty mission-type record`."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Upgrade a Spec Kitty project to the current version.
 
@@ -2539,7 +2663,9 @@ def upgrade(
          branch where the upgrade commit would escape review, or a writing run on
          a detached HEAD (UPGRADE_IN_WORKTREE / UPGRADE_ON_MISSION_BRANCH /
          UPGRADE_ON_DETACHED_HEAD); a managed file left for your review, or a ``--dry-run``
-         preview that could not be completed
+         preview that could not be completed; unfinished Missions with no recorded
+         definition and no ``--in-flight`` choice (UPGRADE_IN_FLIGHT_MISSIONS; ``--in-flight
+         wait`` exits 0 with nothing changed)
 
     See also: ``docs/guides/how-to/installation/install-and-upgrade.md``
 
@@ -2706,6 +2832,16 @@ def upgrade(
         json_output=json_output,
     )
     _reject_unreadable_metadata(project_path, current_version=current_version, target_version=target_version, json_output=json_output)
+    _validate_in_flight_choice(in_flight, json_output=json_output)
+    crosses_release = stop_applies(current_version)
+    in_flight_missions = _in_flight_gate(
+        project_path,
+        choice=in_flight,
+        crosses_release=crosses_release,
+        dry_run=dry_run,
+        json_output=json_output,
+        versions=(current_version, target_version),
+    )
 
     if not json_output:
         console.print(f"[cyan]Current version:[/cyan] {current_version}")
@@ -2868,6 +3004,8 @@ def upgrade(
                 surface_repair_summary=surface_repair_summary,
             )
         )
+        json_payload.update(in_flight_payload(in_flight_missions, choice=in_flight))
+        json_payload.update(collect_notice(project_path, crosses_release=crosses_release).to_json())
         print(json.dumps(json_payload))
     else:
         _report_worktree_dispositions(outcome, project_path=project_path, no_worktrees=no_worktrees, json_output=json_output, dry_run=dry_run)
@@ -2879,6 +3017,7 @@ def upgrade(
             surface_repair_summary=surface_repair_summary,
             command_skills_renamed=render_ctx.command_skills_renamed,
         )
+        _print_incumbent_notice(collect_notice(project_path, crosses_release=crosses_release))
 
     # D-5 — the exit code is derived exactly once, here, from the finalized
     # outcome. No other site in the tail may raise typer.Exit. A successful
