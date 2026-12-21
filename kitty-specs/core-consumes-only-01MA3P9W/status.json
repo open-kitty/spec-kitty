@@ -394,7 +394,7 @@
     },
     "WP11": {
       "actor": "claude",
-      "agent": "claude::python-pedro",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -404,9 +404,11 @@
       "last_transition_at": "2026-12-21T08:54:09.491718+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP11: upgrade how-to, changelog fragments (two earlier fragments corrected), AGENTS/README/packs docs, retired pages marked in place, stated losses and interim limitations, notice wording corrected."
+        "WP11: upgrade how-to, changelog fragments (two earlier fragments corrected), AGENTS/README/packs docs, retired pages marked in place, stated losses and interim limitations, notice wording corrected.",
+        "Changes requested: live pages still send users/agents to removed commands (upgrade-floor, retrospective loop, make sync-packs in maintainer pages)"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP11-documentation-and-stated-losses/review-cycle-1.md",
         "reference": "review-cycle://core-consumes-only-01MA3P9W/WP11-documentation-and-stated-losses/review-cycle-1.md",
@@ -414,12 +416,12 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 1532,
-      "shell_pid_created_at": "1797840376.35",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T040": "done",
-        "T041": "done",
-        "T042": "done"
+        "T040": "planned",
+        "T041": "planned",
+        "T042": "planned"
       }
     }
   }
