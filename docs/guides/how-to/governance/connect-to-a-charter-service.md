@@ -3,7 +3,7 @@ title: How to Connect a Project to a Charter Service
 description: Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached.
 doc_status: active
 kind: How-To
-updated: '2026-12-19T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -90,7 +90,7 @@ Create `.kittify/charter/charter-service.json` in the project and commit it:
 |---|---|
 | `activation_id` | The Charter activation whose governance the project runs on. Required. |
 | `revision` | Required text. Spec Kitty records the revision Charter reports with each answer, not this value. |
-| `on_unavailable` | `refuse` (the default when the key is absent) or `report`. See [When Charter cannot be reached](#when-charter-cannot-be-reached). |
+| `on_unavailable` | `refuse` (the default when the key is absent) or `report`, which is transitional for 4.0.0. See [When Charter cannot be reached](#when-charter-cannot-be-reached). |
 
 This file is what makes the project governed through Charter. Delete it to disconnect the project.
 
@@ -132,8 +132,17 @@ first `next` starts its run.
 
 `on_unavailable` is the project's statement about what work handed to a performer does when Charter gives no usable
 answer. With `refuse`, nothing changes and the command says why. With `report`, the hand-off goes on without the
-governance it is subject to, and both the performer's prompt and the operator are told. `report` is provisional:
-its meaning may change in a later release.
+governance it is subject to, and both the performer's prompt and the operator are told.
+
+`report` is a transitional arrangement for 4.0.0, kept as #8334 ships it. Work that goes on under `report` is not
+shown to adhere to the project's governance: the governance information it required could not be obtained, so no
+one checked the work against it. Read the warning and the prompt's `Governance: UNAVAILABLE` section as a record of
+that gap, not as evidence of governed work.
+
+`report` departs from Keystone decision D7 as recorded in Wayfinder (handover open-kitty/wayfinder#119). What
+should happen to governed work when Charter cannot answer is an open decision, open-kitty/wayfinder#83, for Charter
+and First Contact to settle; Spec Kitty adds no fallback governance of its own. Expect `report` to change or go
+in a later release.
 
 ---
 
