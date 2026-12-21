@@ -1,0 +1,432 @@
+{
+  "event_count": 163,
+  "last_event_id": "01MABZJGRN1XYA4182G9Z0B8C2",
+  "materialized_at": "2026-12-21T09:40:24.981944+00:00",
+  "mission_number": "271",
+  "mission_slug": "core-consumes-only-01MA3P9W",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 11,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude::implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01MABZFW2NW20G7F1M2RDDWJ7W",
+      "last_transition_at": "2026-12-21T09:38:58.261329+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Pins committed first (b8deb0bc, base 37ebc756, extractor --check reproduces them); moves by git mv (072545f4, 139 renames); deletion set removed (bf01d585), kernel imports with charter absent, get_package_asset_root raises PackageAssetRootRetiredError; hook/pin/sync-packs gone (91fa1221); 782 tests of deleted code removed with removed_tests.json (f991ba12); 7 retired skills absent and declared; lane has no packs/built-in or src/charter leftovers. Tree red by design until WP02-WP04.",
+        "Changes requested: restore test_generic_artifact_language_bias (surviving subject); doctor mission-type removal pending coordinator ruling; review gate blocked by occurrence_map classification",
+        "Review fixes in 76a6197a: doctor mission-type removed (command, _mission_type_audit.py, its test; pinned in removed_commands.json with deleted backend); language-bias guard restored to tests/specify_cli/assets (7 passed with --noconftest; conftest charter seams are WP05); retired-ids reason corrected; backend_module names deleted backends; pins record .venv/bin/python command; --check at 37ebc756 exits 0; all 1132 deleted files accounted.",
+        "Review passed (cycle 2)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP01-delete-the-governance-package/review-cycle-2.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP01-delete-the-governance-package/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 16205,
+      "shell_pid_created_at": "1797584202.65",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 4,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZG4WVT5218AV6S5RGMV8S",
+      "last_transition_at": "2026-12-21T09:39:07.291105+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-18T10:03:11Z – claude::implementer-ivan – shell_pid=28812 – Partial: T006/T008/T010 done; T007 and T009 incomplete (dossier, mission_loader, lane_checkout, specify_cli/runtime resolver+show_origin+asset bootstrap remain; ~250 failing / 127 erroring tests in tests/next+runtime+specify_cli/next, mostly unit tests of deleted composition/discovery internals, full-app CLI build blocked on charter command registration (WP03), and migration discovery (WP04)). spec-kitty init fails at migration discovery until WP04. Commits 2d1fa015..4f43d26f on lane-a; not moved to for_review.",
+        "- 2026-12-18T10:55:17Z – claude::python-pedro – shell_pid=28812 – WP02 implementation history (python-pedro). Commits on kitty/mission-core-consumes-only-01MA3P9W-lane-a: 2d1fa015, 14bb05b3, ad8029bd, dc22a4b5, 4f43d26f, 0c7d2366, a4b9da93, 8bd425c5, 0625bf72.\n\nSequence: implementation first (T006-T008, T010), then the coordinator's rulings (resolver tiers cut, bootstrap deleted, show-origin kept with no tiers), then test repair and retirement (T009). Not test-first.\n\nWP03-flavoured work done here (accepted by coordinator ruling):\n- agent profiles cut; skills catalogue and provisioning removed; gate binding; the agent-profile alias.\n- `agent retrospect synthesize` removed; retrospect prompts updated; group callback added so `agent retrospect summary` keeps its subcommand.\n- doctor console.\n- cli_version import repoints in agent_commands, agent_skills, slash_commands and _command_surface_doctor.\n- assess_global_assets lost its bootstrap family. assess_skill_installation and upgrade/assessment.py lost only the `runtime=` argument.\n\nResolver overlap with WP07: runtime/resolver.py resolves only from the recorded definition and project-local files. The governance and pack tiers are cut.\n\nconfig --show-origin:\n- `--mission` now names a Mission handle, no longer a mission type.\n- For each template it reports the recorded-definition path or the project-local file.\n- When there is neither, it says so; with no Mission named, it asks for `--mission`.\n\nmission_tier: the runtime_bridge field takes \"recorded\" or \"unknown\"; the values are documented where the field is defined.\n\nAcceptance path conventions:\n- They are read from the recorded definition.\n- With no definition recorded, the check output says \"path conventions not checked: the Mission recorded no mission-type definition\". It does not vanish silently.\n\nHiC status marker:\n- `agent tasks status` showed 👤 beside an in-progress work package whose agent_profile was a profile marked `sentinel` (a human-run profile). The marker was read from the charter profile repository.\n- The repository went with the governance package (research R-11), so no work package is marked any more. Users saw the marker only on Missions that claimed a sentinel profile.\n- _get_hic_marker and SentinelMap remain, always fed None. That dead code is left for WP03/WP07 to remove.\n\nDead code left in place: the shipped-workflow registry has no caller now.\n\nGoldens: tests/core/golden/mission_create_*.json were regenerated.\n- Trees now include mission-type/.\n- Documentation cells refuse MISSION_DEFINITION_NOT_FOUND, because the pinned Open Packs revision carries no documentation type.\n- The malformed-config cell now reports ProtectionConfigError.\n\nRemaining reds, owned elsewhere:\n- WP03: CLI app build (charter command registration; doctor's _profile_health_render; invocation executor; design context), and the command/skill template source behind agent config add/sync and upgrade_preview_bootstrap.\n- WP04: migration discovery (MigrationDiscoveryError, kernel.activation_ledger_store) and init. This includes the journey test, which fails at `spec-kitty init`, and the init tests that still import the deleted bootstrap/provisioning (test_init_integration, test_init_hybrid, test_init_writes_ledger, test_init_provisioning).\n- WP04/WP05: charter_pack_cutover acceptance tests.\n- Outside WP02:\n  - test_harness_child_env imports test modules that WP01 deleted.\n  - test_status_import_needs_no_charter_activation: packs/built-in sibling not found.\n\nOpen decision: a Mission with no recorded definition is treated as not code-producing, so review readiness does not check its lane for implementation commits. This affects Missions created before this cut.",
+        "WP02 is ready for review. Lane: kitty/mission-core-consumes-only-01MA3P9W-lane-a, at 0625bf72. Not pushed.\n\nTests run (lane .venv, SPEC_KITTY_TEST_DB_NAME=test_core_consumes_only_01MA3P9W_lane_a):\n\n| Command | Passed | Failed | Errors | Reds |\n|---|---|---|---|---|\n| tests/next/test_recorded_definition_only.py (T010) | 1 | 0 | 0 | none |\n| tests/integration/test_recorded_mission_definition_journey.py | 0 | 2 | 0 | `spec-kitty init` (WP04) |\n| make test-fast | 2790 | 33 | 182 | charter import in the CLI app or doctor (WP03); migration discovery / init (WP04); test_harness_child_env (WP01 deleted the modules it imports); test_status_import_needs_no_charter_activation (packs/built-in sibling) |\n| pytest tests/runtime tests/next | 2251 | 56 | 9 | upgrade_preview_bootstrap and asset owners (command template source, WP03); materialization_report and CLI-importing next tests (CLI app, WP03) |\n| touched modules: tests/dossier, unit/mission_loader, acceptance, core, agent create/feature/review-validation/slug tests, cli reconcile, cli retrospect | 1634 | 152 | 22 | charter_pack_cutover acceptance (WP04/WP05); first-run/init (WP04); CLI app (WP03) |\n| tests/architectural/test_layer_rules.py, RuntimeSpecifyCliLedger | 39 | 0 | 0 | none |\n\nRepaired: about 60 test files. Their fixtures now supply or record a definition, or they no longer stub deleted seams.\n\nNew tests:\n- runtime/test_template_origins.py (5)\n- unit/mission_loader/test_command.py (4)\n- dossier/test_manifest_from_definition.py (3)\n- runtime/test_cli_version_fallback.py (renamed, 3)\n\nRetired: entries with kind \"retired\" and work_package WP02 in tests/architectural/data/removed_tests.json, with a reason for each.\n\nLint and types:\n- ruff and `ruff format --check --force-exclude` are clean on every touched file.\n- mypy is clean on touched source files, except upgrade/assessment.py: it imports the deleted charter.activation.compiler. That error is pre-existing and belongs to WP04.\n\nDeviations:\n- pyproject.toml: mypy follow_imports override for specify_cli.core.constants.\n- WP03/WP04 files touched for imports and for the `runtime=` argument removal.\n- Resolver overlap with WP07.\n- Regenerated create goldens.",
+        "- 2026-12-18T15:08:25Z – claude::python-pedro – shell_pid=28812 – Operator ruling applied in de2c2e9b: review readiness now refuses a Mission with no recorded definition with MISSION_DEFINITION_NOT_FOUND, with the remedy `spec-kitty mission-type record <mission> <definition-path>`. It no longer treats such a Mission as not code-producing; the fail-open is closed. Test: tests/agent/test_review_validation_unit.py, 11 passed. That includes the refusal and a positive control in which a recorded code-producing Mission still gets its lane check. Per operator ruling, WP03 removes _get_hic_marker, SentinelMap and the shipped-workflow registry. The HiC marker is dropped as a stated loss.",
+        "Restamp to include de2c2e9b",
+        "Re-submitted so the review stamp covers de2c2e9b. That commit makes review readiness refuse a Mission with no recorded definition with MISSION_DEFINITION_NOT_FOUND, with the remedy spec-kitty mission-type record. tests/agent/test_review_validation_unit.py: 11 passed, including the refusal and a positive control. The rest of the evidence is unchanged from the earlier for_review note at 0625bf72.",
+        "- 2026-12-19T06:16:46Z – claude::python-pedro – shell_pid=2686 – Review cycle 1, Issue 3: runtime/migrate.py no longer calls get_package_asset_root; its report states there is no package target (global home only). Remaining callers handed on: runtime/agent_commands.py (command delivery) to WP03; the rc8 migrations m_4_0_0rc8_retire_stale_mission_template_forks and m_4_0_0rc8_repair_historical_sweep_overrides to WP04, which retires or consolidates shipped migrations. kernel/paths.py names both handoffs; the door is deleted with its last caller.",
+        "WP02 review cycle 1 rework is ready for review. Lane kitty/mission-core-consumes-only-01MA3P9W-lane-a; rework commits ef295285, 0a7c8ab3, ddeb2193 and the implement-test fixture commit on top. Not pushed.\n\nIssues:\n- Issue 1 (HIGH): fixtures record or supply a definition through the shared T008 helpers (conftest owned mission, explicit-checkout fixture, coord_topology_fixture, lane_test_utils.write_mission_meta, review-range lanes_with_coord bootstrap, default-mission repo, and single fixtures). Stale get_kittify_home patches removed. Stale _wp_iteration_action_and_state calls updated. advance_to_step takes the owned fact. 30 removed_tests.json entries (kind retired, WP02) for tests of deleted subjects, each with a reason.\n- dc22a4b5 proof: tests/integration/test_owned_next_runtime.py::TestRecordedDefinitionIsReadFromP. An owned query runs when only P records the definition, and refuses naming P's path when only R records it. 2 passed.\n- Issue 2 (MEDIUM): the research spec gate reads the spec template named by the recorded definition, and skips the comparison when the definition names none. New tests: test_research_template_with_only_question_and_scope_filled_is_not_substantive and test_research_spec_compares_against_the_recorded_template_only.\n- Issue 3 (LOW): runtime/migrate.py no longer calls the package door. The report and `migrate` output say there is no package target. Handoffs are recorded in the WP history and the kernel/paths.py docstring: agent_commands goes to WP03, the two rc8 migrations to WP04. New test: tests/runtime/test_migrate_without_package_target.py (2 tests, with a positive control).\n- Issue 4 (LOW): acceptance refuses an unreadable recorded definition with the runtime's MISSION_DEFINITION_* code. New test: tests/acceptance/test_recorded_definition_refusal.py (3 tests: read, absent, unreadable).\n- Note: every new `# noqa: PLC0415` (13) carries an inline reason.\n\nTests (lane .venv, SPEC_KITTY_TEST_DB_NAME=test_core_consumes_only_01MA3P9W_lane_a):\n\n| Command | Passed | Failed | Errors |\n|---|---|---|---|\n| reviewer reproduction (integration next runtime specify_cli/next core dossier agent cli, -n 8 loadfile), before rework | 6288 | 428 | 261 |\n| same, after rework (ddeb2193) | 6480 | 275 | 182 |\n| make test-fast | 2790 | 33 | 180 (unchanged vs cycle 0; WP03/WP04) |\n| tests/next/test_recorded_definition_only.py + tests/runtime/test_migrate_without_package_target.py + tests/acceptance/test_recorded_definition_refusal.py | all pass | 0 | 0 |\n| tests/specify_cli/missions/test_substantive_gate_formats.py + test_analysis_report_transaction.py (--noconftest: the tests/specify_cli conftest is blocked on WP04 migration discovery) | 73 | 0 | 0 |\n| tests/integration/test_recorded_mission_definition_journey.py | 0 | 2 | 0 (fails at `spec-kitty init`, WP04) |\n\nRemaining reds in the reproduction (457), classified by first error:\n- WP04, migration discovery: 240 (the tests/specify_cli conftest and the migrate_cmd import).\n- WP03, CLI app build / command delivery: 139 (charter command registration, doctor profile health, invocation, design context; includes orchestrator-api subprocesses).\n- WP04, `spec-kitty init`: 34 (including the review-range single_branch template cascade).\n- WP03, command/skill template source: 29 (upgrade_preview_bootstrap, check_assets_membership, agent config, generic_asset_scope).\n- WP03, invocation registry `--profile` (kernel.pack_tiers): 4.\n- WP03, charter command surface: 2 (test_charter_status_freshness, test_charter_json_error_contract).\n- Open question, not attributed: 4, the glossary suite. Its context type PrimitiveExecutionContext was deleted with charter.\n- WP02 open decision: 3, owned research placement. `research` scaffolds templates the definition does not name, so they are never frozen.\n- WP02 open decision: 1, retrospective opt-out. The config.yaml retrospective block is no longer read.",
+        "- 2026-12-19T06:57:17Z – claude::python-pedro – shell_pid=2686 – Round-7 rulings applied. (1) research scaffolds only templates the recorded definition supplies and names each missing one (open-packs#427 tracks the unlinked foundation templates). (2) retrospective.enabled opt-out dropped; retrospective/test_opt_out retired; WP11 states the loss. (3) Glossary retired from Core: tests/agent/glossary/* (4 red, PrimitiveExecutionContext deleted) are left unrepaired for WP03, which removes src/glossary, the glossary command group and kernel/glossary_runner.py.",
+        "Applying round-7 rulings after for_review (commit 0d811401)",
+        "WP02 review cycle 1 rework, plus the round-7 rulings (commit 0d811401), is ready for review. Lane kitty/mission-core-consumes-only-01MA3P9W-lane-a; rework commits ef295285, 0a7c8ab3, ddeb2193 and the implement-test fixture commit on top. Not pushed.\n\nIssues:\n- Issue 1 (HIGH): fixtures record or supply a definition through the shared T008 helpers (conftest owned mission, explicit-checkout fixture, coord_topology_fixture, lane_test_utils.write_mission_meta, review-range lanes_with_coord bootstrap, default-mission repo, and single fixtures). Stale get_kittify_home patches removed. Stale _wp_iteration_action_and_state calls updated. advance_to_step takes the owned fact. 30 removed_tests.json entries (kind retired, WP02) for tests of deleted subjects, each with a reason.\n- dc22a4b5 proof: tests/integration/test_owned_next_runtime.py::TestRecordedDefinitionIsReadFromP. An owned query runs when only P records the definition, and refuses naming P's path when only R records it. 2 passed.\n- Issue 2 (MEDIUM): the research spec gate reads the spec template named by the recorded definition, and skips the comparison when the definition names none. New tests: test_research_template_with_only_question_and_scope_filled_is_not_substantive and test_research_spec_compares_against_the_recorded_template_only.\n- Issue 3 (LOW): runtime/migrate.py no longer calls the package door. The report and `migrate` output say there is no package target. Handoffs are recorded in the WP history and the kernel/paths.py docstring: agent_commands goes to WP03, the two rc8 migrations to WP04. New test: tests/runtime/test_migrate_without_package_target.py (2 tests, with a positive control).\n- Issue 4 (LOW): acceptance refuses an unreadable recorded definition with the runtime's MISSION_DEFINITION_* code. New test: tests/acceptance/test_recorded_definition_refusal.py (3 tests: read, absent, unreadable).\n- Note: every new `# noqa: PLC0415` (13) carries an inline reason.\n\nTests (lane .venv, SPEC_KITTY_TEST_DB_NAME=test_core_consumes_only_01MA3P9W_lane_a):\n\n| Command | Passed | Failed | Errors |\n|---|---|---|---|\n| reviewer reproduction (integration next runtime specify_cli/next core dossier agent cli, -n 8 loadfile), before rework | 6288 | 428 | 261 |\n| same, after rework (ddeb2193) | 6480 | 275 | 182 |\n| affected suites after round 7 (0d811401) | 31 | 0 | 0 |\n| make test-fast | 2790 | 33 | 180 (unchanged vs cycle 0; WP03/WP04) |\n| tests/next/test_recorded_definition_only.py + tests/runtime/test_migrate_without_package_target.py + tests/acceptance/test_recorded_definition_refusal.py | all pass | 0 | 0 |\n| tests/specify_cli/missions/test_substantive_gate_formats.py + test_analysis_report_transaction.py (--noconftest: the tests/specify_cli conftest is blocked on WP04 migration discovery) | 73 | 0 | 0 |\n| tests/integration/test_recorded_mission_definition_journey.py | 0 | 2 | 0 (fails at `spec-kitty init`, WP04) |\n\nRemaining reds in the reproduction (457), classified by first error:\n- WP04, migration discovery: 240 (the tests/specify_cli conftest and the migrate_cmd import).\n- WP03, CLI app build / command delivery: 139 (charter command registration, doctor profile health, invocation, design context; includes orchestrator-api subprocesses).\n- WP04, `spec-kitty init`: 34 (including the review-range single_branch template cascade).\n- WP03, command/skill template source: 29 (upgrade_preview_bootstrap, check_assets_membership, agent config, generic_asset_scope).\n- WP03, invocation registry `--profile` (kernel.pack_tiers): 4.\n- WP03, charter command surface: 2 (test_charter_status_freshness, test_charter_json_error_contract).\n- WP03: 4, tests/agent/glossary/*. Glossary is retired from Core (round 7), so these are left for WP03.\n- Resolved by round 7 (0d811401): the 3 owned-research reds now pass and the opt-out test is retired. That makes 453 remaining (457 - 3 - 1), derived from the run at ddeb2193 plus the targeted runs below. The full reproduction was not re-run.\n\nRound 7:\n- `research` scaffolds only the templates the recorded definition supplies. When one is absent it names the template (templates/<name>) and says the recorded definition does not supply it; it is not a silent no-op. Each rewritten test has a control where the fixture supplies the templates.\n- tests/integration/retrospective + tests/integration/test_owned_research_placement.py: 8 passed.\n- test_research_templates + test_research_read_surface + test_research_preservation (--noconftest): 23 passed.\n- Retired: retrospective/test_opt_out (operator ruling) and the research override-tier test.",
+        "WP02 review cycle 1 rework, plus the round-7 rulings (commit 0d811401), is ready for review. Lane kitty/mission-core-consumes-only-01MA3P9W-lane-a; rework commits ef295285, 0a7c8ab3, ddeb2193 and the implement-test fixture commit on top. Not pushed.\n\nIssues:\n- Issue 1 (HIGH): fixtures record or supply a definition through the shared T008 helpers (conftest owned mission, explicit-checkout fixture, coord_topology_fixture, lane_test_utils.write_mission_meta, review-range lanes_with_coord bootstrap, default-mission repo, and single fixtures). Stale get_kittify_home patches removed. Stale _wp_iteration_action_and_state calls updated. advance_to_step takes the owned fact. 30 removed_tests.json entries (kind retired, WP02) for tests of deleted subjects, each with a reason.\n- dc22a4b5 proof: tests/integration/test_owned_next_runtime.py::TestRecordedDefinitionIsReadFromP. An owned query runs when only P records the definition, and refuses naming P's path when only R records it. 2 passed.\n- Issue 2 (MEDIUM): the research spec gate reads the spec template named by the recorded definition, and skips the comparison when the definition names none. New tests: test_research_template_with_only_question_and_scope_filled_is_not_substantive and test_research_spec_compares_against_the_recorded_template_only.\n- Issue 3 (LOW): runtime/migrate.py no longer calls the package door. The report and `migrate` output say there is no package target. Handoffs are recorded in the WP history and the kernel/paths.py docstring: agent_commands goes to WP03, the two rc8 migrations to WP04. New test: tests/runtime/test_migrate_without_package_target.py (2 tests, with a positive control).\n- Issue 4 (LOW): acceptance refuses an unreadable recorded definition with the runtime's MISSION_DEFINITION_* code. New test: tests/acceptance/test_recorded_definition_refusal.py (3 tests: read, absent, unreadable).\n- Note: every new `# noqa: PLC0415` (13) carries an inline reason.\n\nTests (lane .venv, SPEC_KITTY_TEST_DB_NAME=test_core_consumes_only_01MA3P9W_lane_a):\n\n| Command | Passed | Failed | Errors |\n|---|---|---|---|\n| reviewer reproduction (integration next runtime specify_cli/next core dossier agent cli, -n 8 loadfile), before rework | 6288 | 428 | 261 |\n| same, after rework (ddeb2193) | 6480 | 275 | 182 |\n| affected suites after round 7 (0d811401) | 31 | 0 | 0 |\n| make test-fast | 2790 | 33 | 180 (unchanged vs cycle 0; WP03/WP04) |\n| tests/next/test_recorded_definition_only.py + tests/runtime/test_migrate_without_package_target.py + tests/acceptance/test_recorded_definition_refusal.py | all pass | 0 | 0 |\n| tests/specify_cli/missions/test_substantive_gate_formats.py + test_analysis_report_transaction.py (--noconftest: the tests/specify_cli conftest is blocked on WP04 migration discovery) | 73 | 0 | 0 |\n| tests/integration/test_recorded_mission_definition_journey.py | 0 | 2 | 0 (fails at `spec-kitty init`, WP04) |\n\nRemaining reds in the reproduction (457), classified by first error:\n- WP04, migration discovery: 240 (the tests/specify_cli conftest and the migrate_cmd import).\n- WP03, CLI app build / command delivery: 139 (charter command registration, doctor profile health, invocation, design context; includes orchestrator-api subprocesses).\n- WP04, `spec-kitty init`: 34 (including the review-range single_branch template cascade).\n- WP03, command/skill template source: 29 (upgrade_preview_bootstrap, check_assets_membership, agent config, generic_asset_scope).\n- WP03, invocation registry `--profile` (kernel.pack_tiers): 4.\n- WP03, charter command surface: 2 (test_charter_status_freshness, test_charter_json_error_contract).\n- WP03: 4, tests/agent/glossary/*. Glossary is retired from Core (round 7), so these are left for WP03.\n- Resolved by round 7 (0d811401): the 3 owned-research reds now pass and the opt-out test is retired. That makes 453 remaining (457 - 3 - 1), derived from the run at ddeb2193 plus the targeted runs below. The full reproduction was not re-run.\n\nRound 7:\n- `research` scaffolds only the templates the recorded definition supplies. When one is absent it names the template (templates/<name>) and says the recorded definition does not supply it; it is not a silent no-op. Each rewritten test has a control where the fixture supplies the templates.\n- tests/integration/retrospective + tests/integration/test_owned_research_placement.py: 8 passed.\n- test_research_templates + test_research_read_surface + test_research_preservation (--noconftest): 23 passed.\n- Retired: retrospective/test_opt_out (operator ruling) and the research override-tier test.\n\nReview cycle 2 (commit bac87d72):\n- Issue A: two guards repaired against the #4931/#4759 preservation guarantee.\n  - test_package_full_copy_backs_up_pre_existing_operator_templates: the fake package lays its scaffold at assets/templates.\n  - test_copy_specify_base_from_local_preserves_existing_missions_and_memory: operator missions are kept in place, operator memory is backed up. The dropped assertion that built-in missions are copied is recorded as a partial retirement in removed_tests.json.\n  - Negative check (local, reverted): with `preserve_existing=False` on the package templates copy, the package test fails (\"expected a .kittify/.backup-<ts>/ directory ...\"). With the memory backup replaced by an rmtree, the local test fails (\"expected at least one .kittify/.backup-<ts>/ directory\").\n- Issue B: prompt_builder._governance_context returns a typed local. mypy on src/runtime/next/prompt_builder.py: no issues.\n- The optional documentation negative case stays retired. The documentation plan template is not in git (packs/built-in was a fetched tree), so a faithful test-local scaffold would not fit in a few lines.\n- Tests:\n  - tests/cli/test_init_templates_preservation.py + tests/cli/test_init_backup_then_proceed.py + T010: 15 passed, 6 failed. All 6 failures are the `init` CLI paths of test_init_templates_preservation, which fail with MigrationDiscoveryError (WP04). Both repaired direct-call tests pass.\n  - T010 (tests/next/test_recorded_definition_only.py): 1 passed.\n  - ruff and format are clean on the touched files.",
+        "Review passed (cycle 3): cycle-1 issues 1-4 and cycle-2 items A/B resolved and verified first-hand (bac87d72: both #4931/#4759 preservation guards pass and fail with the backup step disabled; prompt_builder mypy clean). Remaining reds in the WP02 reproduction are WP03 (CLI build/delivery, charter imports) and WP04 (migration discovery, init) causes. Shared-file note: lane-a is shared by WP01-WP10; WP02 touched WP03/WP04 files only for imports and the runtime= argument (recorded handoffs in kernel/paths.py and the WP history)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP02-restore-the-execution-path/review-cycle-3.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP02-restore-the-execution-path/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 30652,
+      "shell_pid_created_at": "1797665903.64",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 5,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZGDK0TZR6WS71G0486W01",
+      "last_transition_at": "2026-12-21T09:39:16.192360+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP03 done in b4be9ea4 (on 0edd2b63). FR-015: tests/invocation/test_record_only_dispatch.py, 3 passed; it fails on 37ebc756 because the CLI cannot start once charter is blocked. FR-016: tests/review/test_interim_gate_binding_fr016.py, 2 passed (fail then pass on code-producing; research not gated). Help walk: 220 command paths, 0 failures; only migrate (WP04) is absent. Triage: 348 retirement entries over 212 files, recorded in removed_tests.json as WP03. make test-fast: 25 failed, 2819 passed, 161 errors; WP02 head had 32 failed, 2791 passed, 180 errors. None of the remaining reds is new versus WP02 head; they come from WP04 migration discovery or WP05 harness. Open decisions are recorded in the report: doctor provenance, the workflow and regen commands, and kernel.hasher.",
+        "Round-8 rulings: regen removal (Operator round 8, 2026-12-19) in cdcb124e. Restamping so the review range covers it.",
+        "Lane head cdcb124e: regen removed per Operator round 8 (backend, registrar, regen-check CI job and its always-on enumerations; test_regen retired; recorded in removed_commands_post_t001.json). The help walk covers 219 paths with 0 failures. The tree matches base minus the removed commands except the migrate subtree (WP04). The CI router, oracle and wiring tests touched pass, 143 tests. No other change. doctor provenance, workflow and kernel.hasher are left unchanged per the ruling.",
+        "Review cycle 1 fixed in af9459e1: Contextive map drops src/glossary (check exit 0); workflow_sequence_runtime retired; control commands retargeted to status/consolidate; safety_modes drops doctor charter-packs/mission-type, golden/shim/skills/seam tests follow; ruff.toml WP03 entries removed, command_installer typed local (mypy clean); spk-charter-glossary retired (round 9), shipped skills name no removed command. Broad Run B: 0 new reds vs WP02 head 45b00bd3 in files that collected there; make test-fast 25F/2818P/161E vs WP02 head 33F/2790P/180E.",
+        "Review cycle 2 rework at a97afa02: unknown-workflow negative case repaired (non-vacuity checked by a temporary fallback); unit/test_charter.py and test_doctor_charter_packs_integrity.py retired, plus two more doctor charter-packs files (override_diagnostics, charter_pack_hard_fail_surfacing) found red on both trees; round 10: spk-charter-spdd-reasons retired, runtime-review and README/start-here/show-me/bulk-edit text no longer names deleted modules (6 digests appended). Touched-area comparison vs 45b00bd3: 0 new reds in files that collected there; 14 reds + 1 collection error in files that only collect now (WP02 mission_type output shape 13, removed mission_type attribute 1, WP04 kernel.activation_ledger_store 1). make test-fast unchanged (25 failed, 161 errors, all red on WP02 head). Open: the byte-pinned show-me MERMAID/PLANTUML guides still name src/charter/offering paths (upstream Open Packs toolguides). Notes: wp03_history.md, wp03_evidence.md.",
+        "Round 11: drop bundled diagram guides",
+        "Round 11 (857ab9fc): bundled MERMAID/PLANTUML guide copies dropped from spk-practice-show-me; skill points to the Open Packs diagramming toolguides; parity test retired (removed_tests.json); declared_diffs + historical digests updated. skills/ + assets/: 642 passed, 6 failed + 3 errors all pre-existing at a97afa02",
+        "Coordinator follow-up: retired-skill test expectations, diagram README links",
+        "Follow-up committed: test_retired_charter_skills now checks the round 9/10 retired successor names (absent from registry and global root, in the retired set); diagram READMEs name the Open Packs toolguides. skills/ + assets/: 645 passed, 4 failed + 3 errors, all failing before at a97afa02",
+        "Review passed (cycle 3): cycle-2 items verified (unknown-workflow negative case repaired and red under a silent-fallback mutant; 4 retirements correct); rounds 10-11 and deleted-module rescan verified; render digests append-only; targeted isolated comparison vs 45b00bd3: 0 base-pass->lane-red, every red in files that only collect now attributed to WP02/WP04/WP05/WP07"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP03-restore-delivery-and-tooling/review-cycle-3.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP03-restore-delivery-and-tooling/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3300,
+      "shell_pid_created_at": "1797695291.32",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZGNVXW3BV2BV2Q1VF5D1H",
+      "last_transition_at": "2026-12-21T09:39:24.669397+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "T015-T019 done. Commits 937a51ab (12 migrations retired by census incl. charter_pack_cutover runs-first and 2 below-floor; helpers + doctor provenance + 3 migrate commands' backends removed; backfill-mission-type repaired to recorded definitions; upgrade provisioning step removed) and fe19ce02 (ADR 2026-10-17-1 Amendment 2026-12-19 with census table and helper-behaviour list; released 3.2.7/rc8/rc9 upgrade fixtures: governance byte-identical, retired history listed, floor refusal, rc9 skills surface; FR-007 and FR-019 negative controls). Registry imports with charter blocked; init seeds the ledger. Owned dirs: 1523 passed / 8 failed (test_migrate_integration: runtime/migrate global-home question escalated). Open questions in report.",
+        "Round 12 follow-up",
+        "Round 12 follow-up (43e26313): bare 'spec-kitty migrate' shows help, exit 0 (Windows legacy state move kept), runtime/migrate.py deleted, 3 tests retired, removal recorded under removed_behaviours in removed_commands_post_t001.json; edited retired skill/dropped guide kept with a warning on upgrade, exit 0 (rc9 retirement case updated, re-run checked). Owned-dir suite before->after 73F/4508P -> 63F/4439P, no new failures; ruff/format/mypy clean.",
+        "Review passed (cycle 1); findings handed to WP05/WP11 per pending-planning-notes",
+        "Re-record approval with lane-head stamp; no rework",
+        "Unchanged since the cycle-1 review (lane tip d4fc3a86); resubmitted only to re-record the approval with a lane-head stamp",
+        "Review passed (cycle 1); findings handed to WP05/WP11 per pending-planning-notes"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "auto-approval:WP04:20261219",
+        "reviewer": "Claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1929,
+      "shell_pid_created_at": "1797711193.89",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZH05TN70QPREBRXWB3F2J",
+      "last_transition_at": "2026-12-21T09:39:35.226640+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-20T05:52:33Z – claude::python-pedro – shell_pid=23938 – T022/T023/NFR-004/diff-cover evidence (lane 26c15858d1). T022: tests/architectural/test_governance_package_absent.py 6 passed, 1 failed ((c): analysis_report keys staleness on .kittify/charter/charter.{yaml,md}; WP08 owns dropping it). Base 37ebc756: (a) 4717 violations on the base wheel; (b) tree 56 undeclared additions, skills/shell scan 112 removed-command references; (c) control: sentinel appears in base 'charter context' (fixed-list material; with governance/directives/references.yaml present base refuses LEGACY_CHARTER_STATE). T023 fresh clone (git clone --branch lane): wheel builds, 0 charter/ and 0 packs/ members, no build hook; installed in fresh venv: 229/229 '--help' rc=0; init claude/codex/opencode rc=0, golden identical 74/69/73, 49 undeclared lost-or-changed per agent (7 .kittify/memory files absent from a wheel install, CLAUDE.md, .gitignore, 40 edited skill files) -> escalated. Oracle tests/ci tests/release tests/contract -n6: 5825 passed, 13 skipped. make test-fast: 3042 passed, 5 failed (WP09 startup), 7 skipped. NFR-004: ruff C901 over every touched .py: clean; 26 added noqa/type-ignore lines, net new suppressions in WP02 src files (PLC0415 lazy imports, 2 BLE001) and WP01 tests/_support/base_capture.py; WP05's 2 type-ignores removed. Module tests with coverage (tests/runtime next specify_cli kernel unit cli status integration, -n8): 26771 passed, 653 failed, 38 errors (194 twelve_agent_parity WP09; most of the rest MISSION_DEFINITION_NOT_FOUND fixture reds and their cascades). diff-cover vs merge-base 09c76ee62f: 962 lines, 144 missing, 85%.",
+        "- 2026-12-20T09:52:12Z – claude::python-pedro – shell_pid=23938 – Triage round 3 (lane 971beb179a). Module tests with coverage (tests/runtime next specify_cli kernel unit cli status integration, -n8, no perf/e2e/stress/timing): 27164 passed, 221 failed, 10 errors (was 26771/653/38). Remaining reds: WP09 (twelve_agent_parity 194, plugin_bundle 8 errors, agent_config/pi_letta/vibe 7, init_command_skills 2, startup 4, rewrite_shims 2, init_pi_letta/manifest_coexistence/vibe/hybrid 6, analyze_surface_agreement 2, doctor_slash_commands 1, claude_config_dir 1, rc44 heal 1); in-flight Mission artifact (corpus_wp_snapshot_parity 1); load timeout (default_mission_consolidate_lands_primary 2 setup errors >240s under -n8+cov; 7 passed alone). diff-cover vs 09c76ee62f: 87% (117 missing) from the module run; 93% (63 missing) with the new entry-point tests (tests/runtime/test_config_show_origin_cli.py, tests/core/test_charter_context_cli.py, mission-type list/info) and tests/core added. Class 3 fixes: mission-type show --json envelope (c7c188e651), dossier skips the recorded definition (f3aa551095), planning upstream contract copy (e2443af911). Open, escalated: tests/architectural/test_scenario_contract.py red (21 UNLEDGERED_REMOVAL, 10 REPLACEMENT_MISSING): the absorption ledger requires a non-empty replaced_by, so a retired subject cannot be ledgered.",
+        "WP05 done: 102 in-matrix reds triaged (27 retired, 73 setup fixes, 0 regressions); ledger subject_retired; golden edited kind; diff-cover 94% at CI breadth. Known reds: T022(c) until WP08 (coordinator decision), 2 startup tests until WP09.",
+        "Changes requested: HIGH-1 gating charter acceptance scenarios drive removed commands; MEDIUM-2 format gate red (3 files)",
+        "Review cycle 1 fixed: charter acceptance features retired (FR-001) with JVM steps; format clean; edited declarations pinned by sha256; T023 re-run from fresh clone (0 undeclared); occurrence_map exceptions; ledger retired_by tightened; RACI legacy state test. Attributed reds: T022(c) to WP08 T046, 2 startup tests to WP09.",
+        "Cycle-2 approve. Every cycle-1 finding verified first-hand and fixed. T022(c) red only on 'Analysis report is stale: charter' (WP08). Two startup tests red (WP09). Non-blocking: base_capture --check no longer reproduces declared_diffs.json; RACI test marker is not load-bearing; JVM not compile-checked. (Recorded by the coordinator after the reviewer's move was refused on unresolved issue-matrix rows, now given verdicts.)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP05-qualify-the-cut/review-cycle-2.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP05-qualify-the-cut/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 23564,
+      "shell_pid_created_at": "1797775891.11",
+      "subtasks": {
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T048": "done"
+      }
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZH8W92394XB6MH753MFQ4",
+      "last_transition_at": "2026-12-21T09:39:44.137139+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP06: read_supply (dir/tar.gz/zip) with unsafe-member refusal and atomic staged placement; mission-type add; init --mission-type; journey test. Attributed reds: T022(c) WP08; 2 startup tests WP09; 6 out-of-matrix init rendering tests (attribution to be confirmed in review).",
+        "Changes requested: B1 four mission-create golden cells red from the NOT_FOUND message change; non-blocking N1-N6",
+        "Review cycle 1 fixed: goldens regenerated (tests/core 1063 pass); refusals name the supply; traversal test can fail; symlinked .kittify/mission-types refused; rename race recorded as residual; retired user-global assets test retired; CLI reference updated for WP06 commands.",
+        "Changes requested: B2 completion manifest stale for WP06 commands",
+        "Review cycle 2 B2 fixed: completion manifest regenerated (only WP06's add commands and group help); freshness gate passes. Fix made by the coordinator under the python-pedro profile.",
+        "Approved (cycle 3). Explicit supply (dir/.tar.gz/.zip) refuses traversal, absolute, link, device/FIFO/socket members, escaping or dir symlinks and a symlinked .kittify/mission-types with SUPPLY_UNSAFE; staged atomic placement, rollback on rename failure; duplicates never overwrite; refusals name the supply. Cycle-1 B1 (goldens) and cycle-2 B2 (completion manifest, 7428ef38af: only mission/mission-type add + group help) fixed and verified. Attributed reds unchanged: T022(c) WP08; 2 startup + 5 init rendering tests WP09. Residual: POSIX rename race onto a concurrently created empty dir (recorded)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP06-explicit-supply-of-mission-types/review-cycle-3.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP06-explicit-supply-of-mission-types/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3360,
+      "shell_pid_created_at": "1797782054.01",
+      "subtasks": {
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
+      }
+    },
+    "WP07": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZHGT500EEWV3T1SBVYW9A",
+      "last_transition_at": "2026-12-21T09:39:52.261844+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP07: closed-world reader (UNSUPPORTED_FIELD); capabilities, step guards (declared-blocking-outputs default) and artifact-only acceptance from declared steps; override tier retired under (b); research requirement kinds interim-keyed until #826; first-run acceptance tests fixed (WP06/WP03-caused). Attributed reds: T022(c) WP08, 2 startup tests WP09.",
+        "Changes requested: HIGH next --result crashes on an unreadable recorded definition; MEDIUM-HIGH declared blocking outputs on implement/review no longer checked for WP Missions",
+        "Review cycle 1 fixed: next refuses unreadable definitions with their code; declared blocking outputs checked in addition to guards (software-dev unchanged, 2048-case comparison); interim gate refuses any definition error even with --force.",
+        "Changes requested: GUARD_COVERS claims more than the tasks-family guards check, hiding declared blocking outputs",
+        "Review cycle 2 fixed: per-step cover sets match each guard exactly, with per-pattern tests; research gathering regression (from the switch to recorded definitions) fixed to the declared register path.",
+        "Review cycle 3 approved (lane d45d7586eb). Verified: closed-world reader (top/step/on-demand refusals, substeps carried, provenance accepted, six pinned definitions load); FR-014 capabilities from declared steps; step-keyed guards with declared blocking outputs additive, GUARD_COVERS now exactly what each guard checks (cover test fails per absent pattern; reviewer probes report missing declared outputs); qa review outputs checked; research gathering reads the declared research/source-register.csv; next renders unreadable/unsupported definitions as blocked with the definition code (json+human, before/after run); interim gate refuses any MissionDefinitionError even with --force, fail-open only for gate tooling; override tier retired with records, nothing under .kittify/overrides touched. Tests: owning dirs+touched 5355 passed/17 skipped; 10 gate files 278 passed, 1 failed (test_governance_package_absent::test_incumbent_governance_material_changes_nothing_an_agent_sees, red at WP07 base); make test-fast 3053 passed, 2 failed (WP09-attributed startup tests, red at WP07 base); ruff/format/mypy clean."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP07-closed-world-definitions-and-declared-capabilities/review-cycle-3.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP07-closed-world-definitions-and-declared-capabilities/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 10892,
+      "shell_pid_created_at": "1797796392.05",
+      "subtasks": {
+        "T027": "done",
+        "T028": "done",
+        "T029": "done"
+      }
+    },
+    "WP08": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZHRK3ZWVE9T8P3YKYQ232",
+      "last_transition_at": "2026-12-21T09:40:00.227657+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP08: provider seam aligned with #8334 (ported), one consultation per operation, agent profile show via the client, analysis staleness no longer keyed on incumbent charter files, dispatch --dry-run/--brief retired. Owned red: mypy import-not-found for openkitty_charter_client until the closeout rebase (Operator). Attributed: 2 startup tests WP09.",
+        "Changes requested: B1 two new tests depend on the Charter client being absent",
+        "Review cycle 1 fixed: client-missing tests no longer depend on the environment; claim-binding tests now exercise the claim; fmt: skip removed; six tests/docs reds from WP01/WP03 fixed or retired. Disclosure: the rework commits (6999bd2e18..b040a6c0b3) were made while WP08 was in planned, because the reclaim refused on a stale analysis report after the coordinator's FR-017 spec amendment; reclaimed after analysis v22.",
+        "Changes requested: B2 ADR text edited (do_not_change)",
+        "Review cycle 2 B2 fixed by the coordinator: ADR hunks reverted (do_not_change), the three dead links recorded in site/link-debt.json; manifest test docstring corrected.",
+        "Approved after 3 review cycles (reviewer-renata). #8334 port is faithful: 16 cherry-picks with -x; differences from main are only this Mission's removals plus three kept additions (one consultation per operation, the analyze no-provider line, read_profile via getEffectiveAgentProfile). Main's #8334 tests are present and green. T046: the same-output test fails at 7606416a9e on 'Analysis report is stale: charter' and passes at the tip; spec/plan/tasks still stale a report. FR-020: profile show covers served, not established, client missing, not in force and unavailable, with no local reads. Retired tests are fairly recorded. B1 fixed: 93/93 pass with and without a stub client. N2 fixed: the claim tests check the Op byte-identity and the mismatched-profile refusal. B2 fixed: ADRs show no diff against 09c76ee62f, and the 3 dead links are recorded in site/link-debt.json (occurrence-map exception d95eda2183). The six tests/docs reds came from WP01/WP03 and are now retired or recorded. Runs: owning dirs 4758 passed; gates 290 passed; tests/docs and the link-debt tests 2170 passed; blast radius 1727 passed; make test-fast 3053 passed with 2 WP09 reds; ruff and format clean. mypy shows only the recorded openkitty_charter_client import-not-found, which the closeout rebase owns. Independence: the B2 fix commit 4fd03c1510 was made by the coordinator under python-pedro. I did not author it and reviewed it as code; I am not independent of the coordinator's direction of this Mission. Unverified: a real Charter service or client 0.2.0rc6, and real-network timeout timing."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP08-governed-seam-and-incumbent-governance-refusal/review-cycle-3.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP08-governed-seam-and-incumbent-governance-refusal/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 27943,
+      "shell_pid_created_at": "1797805880.23",
+      "subtasks": {
+        "T032": "done",
+        "T033": "done",
+        "T043": "done",
+        "T045": "done",
+        "T046": "done",
+        "T047": "done"
+      }
+    },
+    "WP09": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZJ1FJ19VFSR4N6JT3MNWG",
+      "last_transition_at": "2026-12-21T09:40:09.330519+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP09: Core's seven step shells rendered for every agent, startup refresh restored, status/consolidate reworded with the rc8 ownership proof accepting the released text (Operator); all WP09-attributed reds green; three further reds from WP01/WP03/WP08 fixed. Known: corpus snapshot parity reads this Mission's live coordination surface and clears at consolidation.",
+        "Approved: 7 shells parse, no step-prompt prose, complementary routes consistent with 19 Dec; no charter shell (R-6). Rendering/startup refresh restored to base semantics. Released wrapper text verified against v3.2.0rc44 (byte-identical render) and rc5-rc9 source; rc8 migration module untouched; edited control kept. rc9 fixtures byte-identical to a real rc9 install; real rc9 project upgrades cleanly (exit 0, shells installed, doctor healthy). 8219+1428 passed, test-fast 3056 passed; only red test_corpus_wp_snapshot_parity (live coord surface, clears at consolidation). LOW nits: consolidate wrapper dated rc1 (actually rc5); wrapper strings duplicated from shims.generator."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP09-core-command-shells/review-cycle-1.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP09-core-command-shells/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 11463,
+      "shell_pid_created_at": "1797832761.8",
+      "subtasks": {
+        "T034": "done",
+        "T035": "done",
+        "T036": "done"
+      }
+    },
+    "WP10": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZJ8T5C4D76CGV2WCAK61W",
+      "last_transition_at": "2026-12-21T09:40:16.837047+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP10: 4.0.0 with re-pinned install diffs; consolidated migration removing only manifest-proven unchanged copies; in-flight gate with wait/salvage and mission-type record; existence-only notice; salvage fixed for coordination topology; frozen template trees retired. Real upgrades from 3.2.7, rc5, rc9.",
+        "Changes requested: in-flight stop misses Missions on their own branch; profile removal not limited to profile paths; dropping the charter skill record strands other clones",
+        "Review cycle 1 fixed: in-flight stop finds Missions on their own branch; profile removal limited to profile locations; charter skill record kept for other clones; LOWs; WP02's live-identity scan red fixed.",
+        "Cycle 2 approved (92e9dd828f). HIGH fixed: the in-flight stop scans refs/heads/kitty/mission-* from branch tips without a checkout. A real rc9 topic-branch Mission now exits 1 with UPGRADE_IN_FLIGHT_MISSIONS, and record from main names the branch. Profile removal is limited to <agent root>/agents/<name><suffix> of configured agents, which matches the base capability matrix (claude/copilot/codex/auggie; q was user-global). Governance/README are kept and warned. The charter skill record is kept: a real two-clone run removes clone B's copy, doctor skills is healthy, and a rerun prints no warning. LOWs 4-6 fixed; the fr007 scan is green. Targeted: 558 passed. ruff/format/C901 clean. Remaining mypy no-any-return at command_installer.py:526 is WP09's 5b0133d8c9, for closeout."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP10-in-flight-missions-and-consolidated-migration/review-cycle-2.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP10-in-flight-missions-and-consolidated-migration/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 16882,
+      "shell_pid_created_at": "1797840005.89",
+      "subtasks": {
+        "T037": "done",
+        "T038": "done",
+        "T039": "done",
+        "T044": "done"
+      }
+    },
+    "WP11": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "done",
+      "last_event_id": "01MABZJGRN1XYA4182G9Z0B8C2",
+      "last_transition_at": "2026-12-21T09:40:24.981944+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP11: upgrade how-to, changelog fragments (two earlier fragments corrected), AGENTS/README/packs docs, retired pages marked in place, stated losses and interim limitations, notice wording corrected.",
+        "Changes requested: live pages still send users/agents to removed commands (upgrade-floor, retrospective loop, make sync-packs in maintainer pages)",
+        "Review cycle 1 fixed: live pages no longer send users to removed commands; changelog gaps filled; implementation map and how-to corrected; notice GUIDE is the published URL; mission-type-flag-deprecation kept active (a live warning links to it), removed-command lines dropped.",
+        "Changes requested: notice GUIDE .html URL will 404; site serves directory URLs",
+        "Review cycle 2 fixed by the coordinator: notice GUIDE uses the published directory URL (572090f1b5).",
+        "Cycle 3 approved by reviewer-renata. The cycle-2 blocker is fixed: incumbent_notice.GUIDE is now the directory URL /spec-kitty/guides/how-to/installation/upgrade-to-4-0/; the site publishes directory routes, and .html routes are only redirect stubs for pages in url-baseline. I checked it against site/astro.config.mjs and legacy-redirects.json; the site was not built. Fix commit 572090f1b5 changes only incumbent_notice.py. Ran test_incumbent_notice plus test_module_docstring_doc_refs (4 passed); ruff check and format are clean. Cycles 1-2 verified first-hand every docs and changelog claim against the lane code and CLI, and the 11 targeted docs/changelog/notice test files passed (434 passed, 1 skipped). Independence: I did not write 572090f1b5; the coordinator made it under the python-pedro profile. That is the only sense in which I am independent of it: I am a sub-agent of the same coordinating session, not an independent party. Optional nits left, all older than WP11: mission-type-flag-deprecation.md names spec-kitty lifecycle specify, which is not in the CLI, and its banner says 3.2."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP11-documentation-and-stated-losses/review-cycle-3.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP11-documentation-and-stated-losses/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 17689,
+      "shell_pid_created_at": "1797844093.25",
+      "subtasks": {
+        "T040": "done",
+        "T041": "done",
+        "T042": "done"
+      }
+    }
+  }
+}

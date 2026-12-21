@@ -1,0 +1,209 @@
+{
+  "mission_slug": "core-consumes-only-01MA3P9W",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "The incumbent governance capabilities are gone: the CLI command tree equals the base tree minus the declared removals plus the declared additions; no shipped module brings back or imports a deleted governance module; a project holding every incumbent governance path (with a sentinel) and no provider gives the same next / charter context / agent action implement output as one without them.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/architectural/test_governance_package_absent.py 7 passed (command-tree rule + its planted-loss control; wheel name tripwire + planted control; removed-command scan + planted control; incumbent-material capability check). Symbol census done by hand at acceptance: src/ holds no charter package, no 'import charter', and no def of plan_activation/commit_plan/plan_deactivation/promote_activations/DRG build/merge, synthesize, register/vendor pack. Fresh wheel built from lane-b HEAD (4.0.0): 0 charter/ members; installed CLI 'charter' group has only 'context'.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:25:29.477911+00:00",
+      "notes": "The spec's 'symbol census' is delivered as WP05 check (c), capability evidence by sentinel (WP05 review: (a) is a name tripwire, not FR-001 evidence); the residual (a capability re-added under a new name that reads none of these paths) is stated in the test docstring. Base-revision failure of the checks is recorded in the WP05 history, not re-run here."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "The wheel builds with no build hook in pyproject.toml, carries no packs/built-in/ and no governance package, and the installed CLI starts.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/cross_cutting/packaging/test_packaging_safety.py 25 passed (incl. test_packaging_config_ships_no_packs_and_registers_no_build_hook, test_wheel_and_sdist_ship_no_packs_and_no_governance_package). Acceptance CLI check: wheel built from a clean export of lane-b HEAD (python -m build --no-isolation) = spec_kitty_cli-4.0.0, 0 charter/ and 0 packs/ members; installed into a fresh venv: spec-kitty --help rc 0, --version 4.0.0, 'import charter' ModuleNotFoundError; hatch_build.py absent, no [tool.hatch.build.hooks] key.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:26:30.451695+00:00",
+      "notes": "Base-revision failure of the config/wheel assertions is recorded in WP05's history, not re-run here."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "A Mission runs only from the definition recorded at its creation: editing or deleting the project's supplied copy afterwards does not change the running Mission's steps.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/next/test_recorded_definition_only.py 1 passed (sentinel kept after the supplied copy is edited, then deleted); tests/integration/test_recorded_mission_definition_journey.py 2 passed; tests/core/test_recorded_definition_refusal.py 3 passed; tests/next/test_unreadable_definition_next.py 5 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:26:40.340854+00:00",
+      "notes": "Per the spec this check is a regression guard (no-op passable alone); its non-vacuity is FR-001's capability evidence. RESIDUAL FLAGGED: src/specify_cli/missions/{software-dev,research,plan,documentation}/mission.yaml still ship in the 4.0.0 wheel and core/worktree.py::_feature_writer_artifacts reads them via mission.get_mission_for_feature / get_mission_by_name (falling back to the packaged software-dev) to list artifacts in validate_feature_structure (check-prerequisites). It does not drive step execution, so FR-003 is judged met, but it is a Core-held per-type table with a default (C-004 / FR-014 wording); disposition is the coordinator's."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "An operator supplies a Mission Type definition (directory or archive) at init or later; it is copied and validated into .kittify/mission-types/; there is no bundled default and no fetching; create with nothing supplied refuses.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/cli/commands/test_mission_type_supply.py 32 passed; tests/integration/test_explicit_supply_journey.py 3 passed (init->consolidate from a supplied software-dev; control: no supply, create refuses writing nothing; invalid supply refused before writing). CLI check on the installed 4.0.0 wheel, isolated HOME: init --ai claude prints 'supply a Mission Type with spec-kitty mission-type add <path> (none is defined by default)'; agent mission create demo --mission-type software-dev --json returns MISSION_DEFINITION_NOT_FOUND, 'Nothing was written'.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:26:50.834853+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Supplying a Mission Type id that is already present is refused and leaves the first copy intact; a first supply of that id succeeds.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/cli/commands/test_mission_type_supply.py::test_a_second_supply_of_the_same_id_is_refused_and_leaves_the_first_intact, ::test_one_request_supplying_an_id_twice_is_refused, ::test_a_duplicate_is_refused_with_its_stable_code_in_human_output, ::test_a_duplicate_archive_member_is_refused_naming_the_member_in_the_archive (all in the 32 passed); positive control ::test_a_supplied_directory_is_copied_and_validated_into_the_project.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:01.171494+00:00",
+      "notes": "Known residual (WP06 N5): an empty directory created at the destination between the duplicate check and os.rename is replaced (POSIX rename onto an empty dir)."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Projects last upgraded by 3.2.7 (incl. partial records), rc8 and rc9 upgrade; the production registry imports with the deleted package blocked; retired migrations follow the scope rule; the consolidated 4.0.0 migration carries only needed effects and never rewrites incumbent governance paths.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_retirement_upgrade.py 8 passed (3.2.7, 3.2.7-partial, rc8, rc9 upgrade; incumbent paths byte-identical; below-floor refused UPGRADE_FLOOR_REFUSED); tests/specify_cli/upgrade/test_migration_discovery_without_retired_modules.py 2 passed (registry imports with charter/kernel ring blocked by a meta_path hook, plus its control); tests/specify_cli/upgrade/test_consolidated_migration.py 6 passed (4.0.0_remove_pack_rendered_commands: removes proven copies only, idempotent, never writes config or governance paths).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:11.794943+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "migrate ledger lists the retired migrations' recorded history as retired and does not fail.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_migrate_ledger_cmd.py 13 passed; tests/specify_cli/upgrade/test_retirement_upgrade.py lists exactly the census ids each fixture recorded as retired. Control re-run at acceptance: with specify_cli.upgrade.ledger.retired_records patched to return [] (scratch pytest plugin, no code edit) 3 tests fail (test_json_reports_a_removed_migration_as_retired x2, test_human_summary_lists_a_removed_migration_as_retired); unpatched 13 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:21.743779+00:00",
+      "notes": "[ratchet] requirement; detection shown."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "upgrade reports which incumbent governance paths exist (existence only), says they are no longer consumed and points to the re-authoring route, in human and --json output, leaving files unchanged, with no stop, confirmation or stored acknowledgement; no work command refuses or warns because of them.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_incumbent_notice.py 2 passed (exact list human+--json, byte-identical, exit 0, second run lists again; control without the paths lists nothing); tests/architectural/test_governance_package_absent.py::test_incumbent_governance_material_changes_nothing_an_agent_sees passed (work commands unaffected by the paths).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:32.922669+00:00",
+      "notes": "Judged against FR-008 as rewritten by the round-4 ruling (informational notice, not refusal). Ruling (b) extends the notice to override files; covered by the same test."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "upgrade across 4.0.0 names in-flight Missions (unfinished, no recorded definition) and changes nothing until the operator chooses wait or salvage; finished Missions never stop it.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_in_flight.py 23 passed (stop changes nothing, JSON names the Missions, wait exits 0 unchanged, salvage upgrades, control: finished Missions upgrade without asking, Missions on their own branch with or without a worktree stop, finished-on-branch control does not stop, unknown choice refused).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:42.742402+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "An in-flight Mission continues after the operator records an explicitly supplied definition, marked recorded_after_creation, or is named as not salvageable; next refuses it before salvage.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_in_flight.py 23 passed, incl. ::test_next_refuses_before_salvage_and_continues_after (next refuses before salvage; after mission-type record, output and provenance assert recorded_after_creation is True and source supplied, and next continues), ::test_a_definition_without_the_current_step_is_refused_by_name, ::test_a_second_record_is_refused, ::test_a_definition_of_another_mission_type_is_refused, ::test_a_coordination_topology_mission_continues_after_salvage, ::test_record_from_main_names_the_mission_branch.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:29:51.802443+00:00",
+      "notes": "Recording onto a Mission branch with no checkout stays a refusal with guidance (WP10 review)."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Every harness's commands and command skills are Core's own shells (each invokes a real spec-kitty subcommand that parses), name no removed command, carry no step guidance, and step guidance reaches the agent from the recorded definition at runtime; rc9 generated copies of removed commands are left with none.",
+      "proof_type": "automated_test",
+      "evidence": "tests/specify_cli/skills/test_core_shells.py 17 passed (run on a clean git-archive export of lane-b HEAD; in the lane-b worktree 2 fail only on the precondition 'no pack is present' because an ignored packs/built-in/ leftover dated 19 Dec sits there: environmental). tests/specify_cli/regression/test_twelve_agent_parity.py, test_init_vibe.py, test_init_pi_letta.py, test_init_manifest_coexistence.py, test_init_command_skills.py, tests/specify_cli/runtime/test_startup_no_silent_agent_install.py: all passed (179 passed in that batch excl. the 2 env failures); tests/specify_cli/upgrade/test_consolidated_migration.py 6 passed (rc9 orphan copies removed).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:01.881925+00:00",
+      "notes": "Recommend removing the ignored packs/built-in/ directory from the lane-b worktree; it is not tracked and does not reach the wheel."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "spec-kitty charter context --action/--include returns the provider's answer, its named unavailability, or 'no provider established', and nothing local.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/core/test_charter_context_cli.py 5 passed; tests/architectural/test_governance_package_absent.py capability check (sentinel in incumbent paths never appears in charter context). CLI check on the installed 4.0.0 wheel with a sentinel in .kittify/charter/charter.md: charter context --action implement --json -> CHARTER_PROVIDER_NOT_ESTABLISHED, sentinel absent.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:12.679625+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "A definition carrying a field the executor does not act on is refused naming the field (top and step level, closed world); carried fields (substeps) and the recorded provenance file are accepted; every current Open Packs Mission Type loads.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/next/test_mission_definition.py 54 passed (every pinned Open Packs type loads; work_package_lifecycle, zz_unrecognised, requires_inputs, audit_steps, raci refused at top and step level with MISSION_DEFINITION_UNSUPPORTED_FIELD; substeps carried; provenance file accepted); tests/specify_cli/cli/commands/test_mission_type_supply.py::test_an_unexecuted_field_is_refused_with_its_stable_code (human and --json).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:22.797603+00:00",
+      "notes": "Stated limit (WP07): keys inside expected_*_artifacts entries are not closed-world; FR-013's scope is top and step level. Ruling (c) adds the retired decision-input keys to the refused set."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Executor capabilities derive from what the definition declares (code-producing from a declared work-package step; requires_substantive_spec when declared), not from a table of type ids or a Core default.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/next/test_mission_definition.py (software-dev code-producing and substantive-spec; a new id declaring the same steps behaves the same; software-dev id without work-package steps is not code-producing; research is not); tests/runtime/test_step_keyed_guards.py 48 passed; tests/next/test_board_follows_declared_steps.py 3 passed; tests/specify_cli/cli/commands/agent/test_ready_for_review_code_producing_gate.py 10 passed; test_mission_check_prerequisites.py 32 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:33.242393+00:00",
+      "notes": "Judged against FR-014 as narrowed by rulings: step guards are keyed on step ids (Operator answer, WP07); the analyze 'no governance alignment checked' line is keyed on the analyze step id (round 6, tension with FR-014 accepted); the research requirement-reference kinds (DR/AR/QR) stay keyed on the 'research' id as a recorded interim limitation until spec-kitty-charter#826 (open-packs#443). RESIDUAL FLAGGED (not covered by any ruling): packaged src/specify_cli/missions/*/mission.yaml, keyed by type id with a software-dev fallback, still feed core/worktree.py's artifact inventory (see FR-003 notes)."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "dispatch then profile-invocation complete run through the CLI with the governance package unimportable; a stated --profile is recorded as stated and profile_verified false; no guidance is loaded.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/invocation/test_record_only_dispatch.py 3 passed (real CLI processes with an import hook refusing charter; control: no profile records none); tests/specify_cli/invocation/cli/test_dispatch.py 6 passed; tests/integration/test_governed_seam.py claim-binding tests passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:43.831408+00:00",
+      "notes": "dispatch --dry-run/--brief retired (Operator, 'Retire both', 20 Dec), recorded as removed behaviours; judged against FR-015 with that retirement."
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "The one bound gate (in_progress->for_review -> pre-review gate, fail-open when the gate cannot run) still runs for code-producing Missions as an interim constant; research Missions are not gated; no new lifecycle rule.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/review/test_interim_gate_binding_fr016.py 2 passed (failing then passing gate on one fixture; research not gated); tests/review/test_interim_gate_binding.py 8 passed (gate follows declared steps not type id; gate that cannot run lets the move proceed; no recorded definition refused, not ungated; unreadable definition refused even with --force); tests/review/test_pre_review_gate_integration.py 28 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:53.870634+00:00",
+      "notes": "Refusal of a missing/unreadable recorded definition is the round-5 readiness ruling, distinct from the gate's fail-open."
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "In a governed project, operations needing the provider (create; next, implement, review) refuse while it is unavailable, the same with on_unavailable absent or refuse; an unreadable pointer counts as unavailable; an explicit refusal refuses; on_unavailable: report continues with the gap stated (as #8334 on main); status and doctor stay usable; one step-scoped consultation before the run advances.",
+      "proof_type": "automated_test",
+      "evidence": "tests/integration/test_governed_seam.py 12 passed; tests/integration/test_governance_provider_journey.py 5 passed; tests/core/test_governance_provider.py 31 passed; tests/core/test_charter_provider.py 37 passed (needs urllib3: ran after uv sync --frozen --all-extras of the lane venv); tests/runtime/test_governance_gate_composition.py 2 passed; tests/core/test_governed_mission_create.py 1 passed (all on a clean export of lane-b 91b740f88f).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:29:04.283638+00:00",
+      "notes": "Judged against FR-017 as amended 20 Dec ('Align with #8334 now': report mode continues with the gap stated). NFR-002 amended: provider reads bounded by charter_provider.REQUEST_TIMEOUT = (3.05, 30.0), asserted on every request in test_charter_provider.py. Known owned red (WP08): mypy import-not-found for openkitty_charter_client until the closeout rebase brings main's charter extra pin; not re-checked here."
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Core's own operating skills, scaffold templates, occurrence-map schema and utilities moved into Core before the package went: init installs the same Core skills and scaffold as the base revision, less the declared retirements and edits.",
+      "proof_type": "automated_test",
+      "evidence": "Acceptance re-run of the T023 install comparison on lane-b 91b740f88f (init --ai claude/codex/opencode from source in isolated HOMEs, hashed, judged by tests._support.install_diff.compare against golden install_hashes.json at base 37ebc75699 and declared_diffs.json): claude installed 124, identical 68, undeclared 0, stale edits 0, added [project/.claudeignore]; codex 123/67/0/0; opencode 123/67/0/0; all ok. tests/architectural/test_declared_install_diffs.py passed (declaration well-formedness and its negative controls).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:29:14.635829+00:00",
+      "notes": "Ran from the source checkout, not a wheel install (T023 used a wheel from a fresh clone); source-checkout-only memory files are excluded by the golden header. The added .claudeignore is reported, not judged, by compare()."
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "Core's migration-ledger ADR (2026-10-17-1) is amended to allow retiring shipped migrations above the floor when their code is retired, history kept by the ledger, with the order-manifest rules adjusted.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md has 'Amendment 2026-12-19 (Mission core-consumes-only-01MA3P9W, FR-019 ...)'; tests/architectural/test_migration_order_manifest.py 25 passed incl. test_a_retired_id_left_in_the_manifest_fails_the_gate (negative case) and test_real_manifest_passes_every_rule.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:29:24.847809+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "spec-kitty agent profile show <id> returns the profile in force from the provider, 'no provider established', or the provider's named unavailability, and nothing local.",
+      "proof_type": "automated_test",
+      "evidence": "lane-b 91b740f88f: tests/integration/test_governed_seam.py::test_profile_show_without_a_provider_shows_nothing_local, ::test_profile_show_passes_the_providers_profile_through, ::test_profile_show_names_an_unavailable_or_refusing_provider (in 12 passed); tests/core/test_charter_provider.py profile-read tests. CLI check on the installed 4.0.0 wheel: agent profile show implementer-ivan --json -> CHARTER_PROVIDER_NOT_ESTABLISHED.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:29:34.530460+00:00",
+      "notes": "Retained under ruling (a)."
+    }
+  ],
+  "negative_invariants": []
+}
