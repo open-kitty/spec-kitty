@@ -15,6 +15,7 @@ through the module entry point, the salvage cases on a real git project through 
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 import subprocess
@@ -125,7 +126,7 @@ def test_an_in_flight_mission_stops_the_upgrade_and_changes_nothing(tmp_path: Pa
 
 def test_the_stop_in_json_names_the_missions(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
-    _write_mission(project, _MISSION, {})
+    _write_mission(project, _MISSION, {"WP01": "in_review"})
     _commit(project, env)
 
     result = run_upgrade(project, env, "--json")
@@ -172,6 +173,8 @@ def test_control_finished_missions_upgrade_without_asking(tmp_path: Path) -> Non
     project, env = _project(tmp_path)
     _write_mission(project, "landed-mission", {"WP01": "in_progress"}, merged=True)
     _write_mission(project, "all-terminal", {"WP01": "done", "WP02": "canceled"})
+    _write_mission(project, "all-approved", {"WP01": "approved", "WP02": "approved"})
+    _write_mission(project, "no-work-packages", {})
     _commit(project, env)
 
     result = run_upgrade(project, env)
@@ -202,8 +205,69 @@ def test_finished_unfinished_and_recorded_missions_are_told_apart(tmp_path: Path
     recorded = _write_mission(project, "d-recorded", {"WP01": "planned"})
     shutil.copytree(PINNED_DEFINITIONS / "software-dev", recorded / "mission-type")
     _write_mission(project, "e-empty", {})
+    _write_mission(project, "f-approved", {"WP01": "approved", "WP02": "done", "WP03": "canceled"})
+    _write_mission(project, "g-mixed", {"WP01": "approved", "WP02": "blocked"})
 
-    assert [mission.slug for mission in find_in_flight_missions(project)] == ["a-open", "e-empty"]
+    found = {mission.slug: mission.reason for mission in find_in_flight_missions(project)}
+
+    assert sorted(found) == ["a-open", "g-mixed"]
+    assert "1 of 2 work packages not approved, done or canceled (WP02)" in found["g-mixed"]
+
+
+@pytest.mark.parametrize("lane", ["planned", "claimed", "in_progress", "for_review", "in_review", "blocked"])
+def test_every_unsettled_lane_is_unfinished_activity(tmp_path: Path, lane: str) -> None:
+    project = tmp_path / "p"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
+    _write_mission(project, "m", {"WP01": "approved", "WP02": lane})
+
+    assert [mission.slug for mission in find_in_flight_missions(project)] == ["m"]
+
+
+@pytest.mark.parametrize(
+    ("facts", "stops"),
+    [
+        (None, False),
+        ({"issued_step_id": "plan"}, True),
+        ({"blocked_reason": "needs input"}, True),
+        ({"completed_step_ids": ("specify",)}, True),
+        ({"completed_step_ids": ("specify", "plan")}, False),
+        (RuntimeError("run index unreadable"), True),
+    ],
+    ids=["no-run", "issued", "blocked", "steps-left", "run-complete", "run-unreadable"],
+)
+def test_a_mission_without_work_packages_stops_only_on_unfinished_runtime_activity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, facts: object, stops: bool
+) -> None:
+    """No work packages is no outstanding implementation; a runtime run can still show unfinished activity."""
+    from runtime.next import runtime_bridge_io
+    from runtime.next.runtime_bridge_io import RuntimeAcceptanceFacts
+
+    def _facts(_root: Path, _slug: str) -> RuntimeAcceptanceFacts | None:
+        if isinstance(facts, Exception):
+            raise facts
+        if facts is None:
+            return None
+        complete = RuntimeAcceptanceFacts(
+            mission_family="research",
+            wp_driven=False,
+            step_ids=("specify", "plan"),
+            completed_step_ids=("specify", "plan"),
+            issued_step_id=None,
+            blocked_reason=None,
+        )
+        assert isinstance(facts, dict)
+        return dataclasses.replace(complete, **facts)
+
+    monkeypatch.setattr(runtime_bridge_io, "read_runtime_acceptance_facts", _facts)
+    project = tmp_path / "p"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
+    _write_mission(project, "no-wps", {})
+
+    found = find_in_flight_missions(project)
+
+    assert [mission.slug for mission in found] == (["no-wps"] if stops else [])
+    if stops:
+        assert found[0].reason.startswith("no work packages, and its runtime run")
 
 
 @pytest.mark.parametrize(
@@ -395,3 +459,56 @@ def test_record_from_main_names_the_mission_branch(tmp_path: Path, monkeypatch: 
     error = json.loads(output)["error"]
     assert error["code"] == "MISSION_NOT_FOUND" and f"git switch {_BRANCH}" in error["message"], error
     assert not (project / "kitty-specs").exists(), "a refused record wrote something"
+
+
+# --------------------------------------------------------------------------- an unreadable status surface (B1)
+
+
+def _coordination_mission_without_its_branch(project: Path) -> None:
+    """A pre-4.0 ``lanes_with_coord`` Mission whose coordination branch is gone."""
+    mission_dir = _write_mission(project, _MISSION, {"WP01": "planned"})
+    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
+    meta.update({"topology": "lanes_with_coord", "coordination_branch": f"kitty/mission-{_MISSION}"})
+    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+def test_a_mission_whose_coordination_branch_is_gone_is_reported_as_unreadable(tmp_path: Path) -> None:
+    project = tmp_path / "p"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
+    _coordination_mission_without_its_branch(project)
+
+    found = find_in_flight_missions(project)
+
+    assert [mission.slug for mission in found] == [_MISSION]
+    assert found[0].reason.startswith("its status cannot be read")
+
+
+@pytest.mark.parametrize("extra", [(), ("--json",), ("--dry-run",)], ids=["human", "json", "dry-run"])
+def test_the_upgrade_names_an_unreadable_mission_without_a_traceback(tmp_path: Path, extra: tuple[str, ...]) -> None:
+    project, env = _project(tmp_path)
+    _coordination_mission_without_its_branch(project)
+    _commit(project, env)
+
+    result = run_upgrade(project, env, *extra)
+
+    output = result.stdout + result.stderr
+    assert "Traceback" not in output, output
+    assert _MISSION in output and "cannot be read" in output, output
+    assert result.returncode == (0 if extra == ("--dry-run",) else 1), output
+
+
+# --------------------------------------------------------------------------- the JSON previews carry the result (S1)
+
+
+@pytest.mark.parametrize("extra", [("--dry-run", "--json"), ("--project", "--json")], ids=["dry-run", "project"])
+def test_the_json_previews_name_the_in_flight_missions(tmp_path: Path, extra: tuple[str, ...]) -> None:
+    project, env = _project(tmp_path)
+    _write_mission(project, _MISSION, {"WP01": "in_progress"})
+    _write_mission(project, "all-approved", {"WP01": "approved"})
+    _commit(project, env)
+
+    result = run_upgrade(project, env, *extra)
+
+    payload = json.loads(result.stdout)
+    assert [row["mission"] for row in payload["in_flight_missions"]] == [_MISSION], payload
+    assert payload["in_flight_stop_code"] == UPGRADE_IN_FLIGHT_MISSIONS
