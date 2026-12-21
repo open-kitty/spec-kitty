@@ -16,21 +16,6 @@
 
 # --- Scanned-module exemptions (consumed by the FR-010 source-scan) ---
 exemptions:
-  - path: src/specify_cli/mission.py
-    kinds: [default]
-    issue: "#3598 / C-006"
-    rationale: >-
-      The `"software-dev"` literals in mission.py are the deliberate
-      TEMPLATE-selection default in `get_mission_for_feature` (line ~776
-      coalesce) and the `get_mission_by_name`/`kittify_dir/missions/software-dev`
-      path fallback (C-006), NOT a mission-type resolution default. The reader
-      itself (`get_mission_type` / `_canonical_meta_mission_type`) already
-      returns the neutral typeless value (FR-003) — the template boundary
-      coalesces AFTER the reader, per the caller-handles-typeless design. The
-      reader's correctness is guarded separately by the Part-A parity registry,
-      so exempting the literal scan here does not weaken the reader invariant.
-
-
   - path: src/specify_cli/cli/commands/agent/mission_check_prerequisites.py
     kinds: [default]
     issue: "#3598 / #3410"

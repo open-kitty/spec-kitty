@@ -866,32 +866,11 @@ Documentation state is persisted in `kitty-specs/<feature>/meta.json` under the 
 
 ## Mission Configuration
 
-The Documentation Mission is defined in `src/specify_cli/missions/documentation/mission.yaml`:
-
-```yaml
-name: "Documentation Kitty"
-domain: "other"
-workflow:
-  phases:
-    - discover
-    - audit
-    - design
-    - generate
-    - validate
-    - publish
-
-artifacts:
-  required:
-    - spec.md
-    - plan.md
-    - tasks.md
-    - gap-analysis.md
-  optional:
-    - divio-templates/
-    - generator-configs/
-    - audit-report.md
-    - research.md
-```
+Core ships no Mission Type configuration. The documentation Mission Type is a definition
+(`documentation.mission-type.yaml`) that a project supplies in `.kittify/mission-types/documentation/`,
+for example from the Open Packs writing pack; `agent mission create` records it in the Mission
+(`kitty-specs/<mission>/mission-type/`), and the Mission runs from that recorded copy. Its steps,
+path conventions and expected artifacts are whatever that definition declares.
 
 Mission-specific commands customize behavior:
 - `/spec-kitty.specify` prompts for iteration mode, Divio types, generators
@@ -903,7 +882,7 @@ Mission-specific commands customize behavior:
 
 For contributors interested in the implementation:
 
-- **Mission configuration**: `src/specify_cli/missions/documentation/mission.yaml`
+- **Mission configuration**: the recorded definition, `kitty-specs/<mission>/mission-type/documentation.mission-type.yaml`
 - **Gap analysis**: `src/specify_cli/doc_analysis/gap_analysis.py`
 - **Generator detection**: `src/specify_cli/doc_analysis/doc_generators.py`
 - **State management**: `src/specify_cli/doc_analysis/doc_state.py`

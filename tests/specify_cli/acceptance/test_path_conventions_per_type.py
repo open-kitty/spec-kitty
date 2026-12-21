@@ -2,7 +2,7 @@
 
 Mission path-conventions-per-type-01M7VRQM, WP02. Drives the single caller of
 ``validate_mission_paths`` -- ``summary_core.evaluate_path_conventions`` -- with the
-real packaged missions and an on-disk fixture shaped like spec-kitty-open-packs: a
+definitions a Mission records at create (the pinned Open Packs copies) and an on-disk fixture shaped like spec-kitty-open-packs: a
 content repository with ``packs/`` and ``docs/`` and no ``src/``. Precedence per key
 is the Mission type's section, then the flat value, then the mission default
 (contracts/precedence-contract.md).
@@ -15,16 +15,13 @@ from pathlib import Path
 
 import pytest
 
-import specify_cli
 from specify_cli.acceptance import summary_core
 from specify_cli.acceptance.summary_core import evaluate_path_conventions
+from specify_cli.acceptance.recorded_conventions import recorded_mission
 from specify_cli.config.path_conventions import ProjectPathConventions
-from specify_cli.mission import Mission
-from tests._support.mission_definition import PINNED_MISSION_TYPES, supply_mission_types
+from tests._support.mission_definition import PINNED_MISSION_TYPES, pinned_with_outputs, record_mission_type, supply_mission_types
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
-
-_PACKAGED_MISSIONS_DIR = Path(specify_cli.__file__).resolve().parent / "missions"
 
 _OPEN_PACKS_CONFIG = """\
 project:
@@ -55,6 +52,11 @@ def _mission_dir(repo_root: Path, mission_type: str, meta_extra: dict[str, objec
     feature_dir = repo_root / "kitty-specs" / f"{mission_type}-mission-01M7VRQM"
     meta: dict[str, object] = {"mission_type": mission_type, **(meta_extra or {})}
     _write(feature_dir / "meta.json", json.dumps(meta) + "\n")
+    # The base revision's software-dev declared ``contracts/`` (which the contracts waiver
+    # reads); the pinned definition does not (open-kitty/open-packs#436), so it is declared here.
+    declared = ("contracts/",) if mission_type == "software-dev" else ()
+    source = pinned_with_outputs(repo_root.parent / "definitions" / mission_type, mission_type, declared) if declared else None
+    record_mission_type(feature_dir, mission_type, source=source)
     return feature_dir
 
 
@@ -67,7 +69,7 @@ def _evaluate(
     reason: str | None = None,
 ) -> tuple[list[str], str | None, frozenset[str]]:
     feature_dir = _mission_dir(repo_root, mission_type, meta_extra)
-    mission = Mission(_PACKAGED_MISSIONS_DIR / mission_type)
+    mission = recorded_mission(feature_dir)
     return evaluate_path_conventions(
         mission,
         repo_root,

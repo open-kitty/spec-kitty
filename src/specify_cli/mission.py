@@ -69,21 +69,6 @@ MISSION_COMPAT_IGNORED_FIELDS: tuple[str, ...] = (
 )
 
 
-def _packaged_missions_dir() -> Path:
-    return Path(__file__).resolve().parent / "missions"
-
-
-def _mission_dir_if_valid(path: Path) -> Path | None:
-    return path if path.is_dir() and (path / "mission.yaml").exists() else None
-
-
-def _mission_path_by_name(mission_name: str, kittify_dir: Path) -> Path | None:
-    project_path = _mission_dir_if_valid(kittify_dir / "missions" / mission_name)
-    if project_path is not None:
-        return project_path
-    return _mission_dir_if_valid(_packaged_missions_dir() / mission_name)
-
-
 class PhaseConfig(BaseModel):
     """Workflow phase definition."""
 
@@ -391,45 +376,6 @@ class Mission:
         return f"Mission(name='{self.name}', domain='{self.domain}', version='{self.version}')"
 
 
-def list_available_missions(kittify_dir: Path | None = None) -> list[str]:
-    """List all available missions in a project.
-
-    Args:
-        kittify_dir: Path to .kittify directory (defaults to current project)
-
-    Returns:
-        List of mission names (directory names)
-    """
-    if kittify_dir is None:
-        kittify_dir = Path.cwd() / ".kittify"
-
-    missions = set()
-    for missions_dir in (kittify_dir / "missions", _packaged_missions_dir()):
-        if not missions_dir.exists():
-            continue
-        for mission_dir in missions_dir.iterdir():
-            if _mission_dir_if_valid(mission_dir) is not None:
-                missions.add(mission_dir.name)
-
-    return sorted(missions)
-
-
-def get_mission_by_name(mission_name: str, kittify_dir: Path | None = None) -> Mission:
-    """Refuse: Core resolves no Mission Type configuration by name (FR-003).
-
-    A Mission runs only from the definition recorded in it at create
-    (``kitty-specs/<mission>/mission-type/``); no packaged, project, org or
-    global ``mission.yaml`` is looked up in its place.
-
-    Raises:
-        MissionNotFoundError: always, naming the Mission Type asked for.
-    """
-    del kittify_dir  # nothing is looked up
-    raise MissionNotFoundError(
-        f"Mission Type {mission_name!r} has no local configuration: a Mission runs only from the definition recorded in it at create."
-    )
-
-
 # =============================================================================
 # Per-Feature Mission Functions (v0.8.0+)
 # =============================================================================
@@ -643,55 +589,3 @@ def validate_deliverables_path(deliverables_path: str) -> tuple[bool, str]:
         )
 
     return True, ""
-
-
-def get_mission_for_feature(feature_dir: Path, project_root: Path | None = None) -> Mission:
-    """Refuse: a Mission's configuration is its recorded definition, not a looked-up ``mission.yaml`` (FR-003).
-
-    Callers that need what a Mission declares read its recorded definition
-    (``runtime.next.mission_definition.frozen_definition``).
-
-    Raises:
-        MissionNotFoundError: always.
-    """
-    del project_root  # nothing is looked up
-    return get_mission_by_name(get_mission_type(feature_dir) or "(typeless)")
-
-
-def discover_missions(project_root: Path | None = None) -> dict[str, tuple[Mission, str]]:
-    """Discover all available missions with their sources.
-
-    Scans the project's .kittify/missions/ directory for valid mission
-    configurations and returns them with source indicators.
-
-    Args:
-        project_root: Path to project root (defaults to current directory)
-
-    Returns:
-        Dict mapping mission key to (Mission, source) tuple.
-        Source is one of: "project", "built-in"
-        (Currently both are in the same location, but conceptually distinct)
-    """
-    if project_root is None:
-        project_root = Path.cwd()
-
-    kittify_dir = project_root / ".kittify"
-
-    missions: dict[str, tuple[Mission, str]] = {}
-
-    for missions_dir, source in (
-        (_packaged_missions_dir(), "built-in"),
-        (kittify_dir / "missions", "project"),
-    ):
-        if not missions_dir.exists():
-            continue
-        for mission_dir in missions_dir.iterdir():
-            if _mission_dir_if_valid(mission_dir) is None:
-                continue
-            try:
-                mission = Mission(mission_dir)
-                missions[mission_dir.name] = (mission, source)
-            except MissionError as e:
-                warnings.warn(f"Skipping invalid mission '{mission_dir.name}': {e}", stacklevel=2)
-
-    return missions

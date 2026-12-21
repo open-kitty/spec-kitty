@@ -60,6 +60,19 @@ def test_wheel_contains_templates(build_artifacts: dict[str, Path]) -> None:
 
 
 @pytest.mark.slow
+def test_wheel_ships_no_mission_type_configuration(build_artifacts: dict[str, Path]) -> None:
+    """Core carries no Mission Type configuration (C-004 / FR-014).
+
+    A Mission runs from the definition recorded in it at create; a ``mission.yaml``
+    in the wheel would be a type-id-keyed table Core could fall back to.
+    """
+    with zipfile.ZipFile(build_artifacts["wheel"]) as zf:
+        shipped = [name for name in zf.namelist() if name.rsplit("/", 1)[-1] in {"mission.yaml", "mission-runtime.yaml"}]
+
+    assert shipped == [], f"Wheel ships Mission Type configuration: {shipped}"
+
+
+@pytest.mark.slow
 def test_wheel_contains_only_known_packages(build_artifacts: dict[str, Path]) -> None:
     """Verify wheel only contains known package directories."""
     wheel_path = build_artifacts["wheel"]
