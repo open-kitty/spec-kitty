@@ -98,10 +98,10 @@
       "criterion_id": "FR-010",
       "description": "An in-flight Mission continues after the operator records an explicitly supplied definition, marked recorded_after_creation, or is named as not salvageable; next refuses it before salvage.",
       "proof_type": "automated_test",
-      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_in_flight.py::test_next_refuses_before_salvage_and_continues_after, ::test_a_definition_without_the_current_step_is_refused_by_name, ::test_a_second_record_is_refused, ::test_a_definition_of_another_mission_type_is_refused, ::test_a_coordination_topology_mission_continues_after_salvage, ::test_record_from_main_names_the_mission_branch (in the 23 passed); tests/next/test_mission_definition.py covers the recorded_after_creation marker.",
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_in_flight.py 23 passed, incl. ::test_next_refuses_before_salvage_and_continues_after (next refuses before salvage; after mission-type record, output and provenance assert recorded_after_creation is True and source supplied, and next continues), ::test_a_definition_without_the_current_step_is_refused_by_name, ::test_a_second_record_is_refused, ::test_a_definition_of_another_mission_type_is_refused, ::test_a_coordination_topology_mission_continues_after_salvage, ::test_record_from_main_names_the_mission_branch.",
       "pass_fail": "pass",
       "verified_by": "claude::reviewer-renata",
-      "verified_at": "2026-12-21T09:27:52.420010+00:00",
+      "verified_at": "2026-12-21T09:29:51.802443+00:00",
       "notes": "Recording onto a Mission branch with no checkout stays a refusal with guidance (WP10 review)."
     },
     {
