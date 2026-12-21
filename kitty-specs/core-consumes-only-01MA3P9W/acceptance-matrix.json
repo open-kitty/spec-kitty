@@ -116,12 +116,12 @@
     },
     {
       "criterion_id": "FR-012",
-      "description": "Verify FR-012 is satisfied",
+      "description": "spec-kitty charter context --action/--include returns the provider's answer, its named unavailability, or 'no provider established', and nothing local.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "lane-b 91b740f88f: tests/core/test_charter_context_cli.py 5 passed; tests/architectural/test_governance_package_absent.py capability check (sentinel in incumbent paths never appears in charter context). CLI check on the installed 4.0.0 wheel with a sentinel in .kittify/charter/charter.md: charter context --action implement --json -> CHARTER_PROVIDER_NOT_ESTABLISHED, sentinel absent.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:12.679625+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
