@@ -1,0 +1,2 @@
+{"event": "started", "invocation_id": "01MAD4YENWAVHSA04M96WPNVJQ", "profile_id": "planner-priti", "action": "plan", "request_text": "Apply Operator disposition on milestone M12 Maintainable core and escalate 8397 and 7905 to P1", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "fbdced485197f41a", "governance_context_available": true, "started_at": "2026-12-21T20:33:37.297543+00:00"}
+{"event": "completed", "invocation_id": "01MAD4YENWAVHSA04M96WPNVJQ", "completed_at": "2026-12-21T20:42:07.959705+00:00", "outcome": "done", "closed_by": "agent"}
