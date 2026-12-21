@@ -13600,6 +13600,44 @@
       "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
       "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/architectural/test_no_inert_schema_slots.py",
+      "kind": "subject_deleted",
+      "subject": "charter.offering (doctrine schemas/models and built-in artefacts)",
+      "reason": "guarded that every doctrine schema/model slot had a producer; the doctrine tree it walked is deleted, so the live scan has no corpus (support files _inert_slots.py and _inert_slots_baseline.yaml go with it)",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/architectural/test_catalog_mission_single_reader.py",
+      "kind": "subject_deleted",
+      "subject": "charter.activation.charter_yaml_io (catalog.mission)",
+      "reason": "pinned one reader of charter.yaml catalog.mission (#4908/#4993); the charter catalog and its accessor are deleted and src/ has no catalog reader",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/architectural/test_no_op_stable_writes.py",
+      "test": "test_charter_synthesis_is_no_op_stable",
+      "kind": "subject_deleted",
+      "subject": "charter.activation.synthesizer",
+      "reason": "re-synthesis of the deleted charter pack (#1912/#1914); the status.json no-op surface in the same file stays",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/architectural/test_encoding_recovery_unification.py",
+      "test": "test_charter_io_detection_funnels_through_recover",
+      "kind": "subject_deleted",
+      "subject": "charter.activation._io",
+      "reason": "the module is deleted; test_charset_normalizer_has_a_single_importer_repo_wide still holds the single-detector guarantee",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/architectural/test_mode_equality_authority.py",
+      "test": "test_the_charter_writer_is_scanned",
+      "kind": "subject_deleted",
+      "subject": "charter.activation.charter_yaml_io",
+      "reason": "pinned that the deleted charter YAML writer was in scan scope; the gate's remaining roots stay",
+      "work_package": "pre-PR review"
     }
   ]
 }
