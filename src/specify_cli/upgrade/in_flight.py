@@ -18,7 +18,7 @@ fulfilment or delivery (Operator answer, 21 December 2026):
   blocked, or a declared step not completed) or cannot be read; with no run, or a
   completed one, nothing demonstrates unfinished work.
 
-So a writing ``upgrade`` from a release before 4.0.0 stops while in-flight Missions
+So a writing ``upgrade`` from a release before 4.0.0rc10 stops while in-flight Missions
 exist (:data:`UPGRADE_IN_FLIGHT_MISSIONS`), names them, and changes nothing until
 the operator chooses (``--in-flight``):
 
@@ -74,10 +74,12 @@ _IN_FLIGHT_WAIT = "wait"
 IN_FLIGHT_SALVAGE = "salvage"
 IN_FLIGHT_CHOICES: tuple[str, ...] = (_IN_FLIGHT_WAIT, IN_FLIGHT_SALVAGE)
 
-#: The first release that runs a Mission only from its recorded definition. A project
-#: recorded at this version or later was already upgraded past the change, so the
-#: earlier release that could finish its in-flight work is no longer the project's.
-_RECORDED_DEFINITION_RELEASE = Version("4.0.0")
+#: The first release that runs a Mission only from its recorded definition: the release
+#: this change ships in (the working version stays 4.0.0rc10 until it is qualified,
+#: Operator ruling 21 December 2026). A project recorded at this version or later was
+#: already upgraded past the change, so the earlier release that could finish its
+#: in-flight work is no longer the project's.
+_RECORDED_DEFINITION_RELEASE = Version("4.0.0rc10")
 
 #: Lanes whose work package needs no further implementation (not a delivery verdict).
 _SETTLED_LANES = frozenset({"approved", "done", "canceled"})
@@ -97,8 +99,8 @@ class InFlightMission:
 def stop_applies(current_version: str, target_version: str) -> bool:
     """Whether an upgrade from ``current_version`` to ``target_version`` crosses into recorded-definition-only execution.
 
-    It crosses when the project is recorded below 4.0.0 and the run's target is 4.0.0 or
-    later. An unparseable or unknown current version is treated as an earlier release,
+    It crosses when the project is recorded below 4.0.0rc10 and the run's target is
+    4.0.0rc10 or later. An unparseable or unknown current version is treated as an earlier release,
     and an unparseable target as reaching it (the safe direction: the operator is asked
     rather than the work stranded).
     """

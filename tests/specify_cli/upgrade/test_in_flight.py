@@ -2,7 +2,7 @@
 
 Mission core-consumes-only-01MA3P9W, WP10 (T037, T038).
 
-``upgrade`` from a release before 4.0.0 names every unfinished Mission that records no
+``upgrade`` from a release before 4.0.0rc10 names every unfinished Mission that records no
 Mission Type definition and changes nothing until ``--in-flight wait`` (exit 0, nothing
 changed) or ``--in-flight salvage`` (upgrade, then record a supplied definition per
 Mission). A project whose earlier Missions are all finished upgrades without asking.
@@ -30,6 +30,7 @@ from typer.testing import CliRunner
 from specify_cli import app as cli_app
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, find_in_flight_missions, stop_applies
+from specify_cli.version_utils import get_version
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, write_definition
 from tests._support.status_seed import seed_status_events
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
@@ -162,8 +163,8 @@ def test_salvage_upgrades_and_names_the_route(tmp_path: Path) -> None:
     output = result.stdout + result.stderr
     assert result.returncode == 0, output
     assert "spec-kitty mission-type record" in output
-    assert _version(project) == "4.0.0"
-    # Once at 4.0.0, a later upgrade does not ask again: the earlier release is no longer the project's.
+    assert _version(project) == get_version()
+    # Once at 4.0.0rc10 or later, a later upgrade does not ask again: the earlier release is no longer the project's.
     again = run_upgrade(project, env)
     assert again.returncode == 0, again.stdout + again.stderr
     assert UPGRADE_IN_FLIGHT_MISSIONS not in again.stdout + again.stderr
@@ -181,7 +182,7 @@ def test_control_finished_missions_upgrade_without_asking(tmp_path: Path) -> Non
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert UPGRADE_IN_FLIGHT_MISSIONS not in result.stdout + result.stderr
-    assert _version(project) == "4.0.0"
+    assert _version(project) == get_version()
 
 
 def test_an_unknown_choice_is_refused(tmp_path: Path) -> None:
@@ -273,15 +274,19 @@ def test_a_mission_without_work_packages_stops_only_on_unfinished_runtime_activi
 @pytest.mark.parametrize(
     ("current", "target", "applies"),
     [
-        ("3.2.7", "4.0.0", True),
+        ("3.2.7", "4.0.0rc10", True),
+        ("4.0.0rc9", "4.0.0rc10", True),
         ("4.0.0rc9", "4.0.0", True),
-        ("unknown", "4.0.0", True),
-        ("4.0.0", "4.0.0", False),
+        ("unknown", "4.0.0rc10", True),
+        ("4.0.0rc8", "4.0.0rc9", False),
+        ("4.0.0rc9", "4.0.0rc9", False),
+        ("4.0.0rc10", "4.0.0rc10", False),
+        ("4.0.0rc10", "4.0.0", False),
         ("4.0.0", "4.0.1", False),
         ("4.0.0a1", "4.0.0a4", False),
     ],
 )
-def test_the_stop_applies_only_across_4_0_0(current: str, target: str, applies: bool) -> None:
+def test_the_stop_applies_only_across_4_0_0rc10(current: str, target: str, applies: bool) -> None:
     assert stop_applies(current, target) is applies
 
 
@@ -393,7 +398,6 @@ def test_a_coordination_topology_mission_continues_after_salvage(tmp_path: Path,
     second copy in the coordination worktree for ``next`` to issue the step.
     """
     from mission_runtime import MissionTopology
-
     from tests.runtime._next_mission_scaffold import scaffold_coord_software_dev
 
     repo = tmp_path / "repo"

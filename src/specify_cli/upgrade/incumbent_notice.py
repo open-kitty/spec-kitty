@@ -24,7 +24,7 @@ The notice has three lists:
   consolidated migration could not prove unchanged, so kept);
 
 and fixed text: :data:`_CAVEAT` (RC9 integrity class 1) and, for a run that crosses
-into 4.0.0, :data:`_RELEASE_NOTES` (ruling (c): the withdrawn decision-input mechanism).
+into 4.0.0rc10, :data:`_RELEASE_NOTES` (ruling (c): the withdrawn decision-input mechanism).
 """
 
 from __future__ import annotations
