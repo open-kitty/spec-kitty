@@ -139,10 +139,13 @@ shown to adhere to the project's governance: the governance information it requi
 one checked the work against it. Read the warning and the prompt's `Governance: UNAVAILABLE` section as a record of
 that gap, not as evidence of governed work.
 
-`report` departs from Keystone decision D7 as recorded in Wayfinder (handover open-kitty/wayfinder#119). What
-should happen to governed work when Charter cannot answer is an open decision, open-kitty/wayfinder#83, for Charter
-and First Contact to settle; Spec Kitty adds no fallback governance of its own. Expect `report` to change or go
-in a later release.
+`report` departs from Keystone decision D7, a discrepancy the Architect recorded in the disposition of
+21 December 2026 (Wayfinder `docs/context/architect-disposition-2026-12-21-unavailable-provider-transitional.md`).
+Under D7, Core owns the handling of operational failures and Charter owns what governance means, so Core may not
+treat missing governance as an exemption. Spec Kitty adds no fallback governance of its own. Under Keystone ruling Q5
+a temporary adaptation is retired when a corrected release is adopted: `report` goes when Wayfinder open decision
+open-kitty/wayfinder#83 is decided, or when Charter publishes a policy for continuing without an answer, whichever
+comes first.
 
 ---
 
