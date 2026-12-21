@@ -45,6 +45,7 @@ from specify_cli.cli.console import console
 from specify_cli.cli.experimental_notice import print_experimental_notice
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
+from specify_cli.cli.commands.mission_type_record import record_mission_type
 from runtime.next.mission_definition import MissionDefinition, MissionDefinitionError, frozen_definition, supplied_definition, supply_definitions
 
 if TYPE_CHECKING:
@@ -1883,3 +1884,7 @@ def add_mission_type(
         return
     for row in rows:
         console.print(f"Supplied Mission Type [cyan]{escape(row['id'])}[/cyan] – {escape(row['title'])} ({row['path']}/)")
+
+
+# spec-kitty mission-type record <mission> <path>: salvage an in-flight Mission (FR-010, WP10)
+app.command("record")(record_mission_type)
