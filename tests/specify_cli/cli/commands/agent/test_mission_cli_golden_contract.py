@@ -24,6 +24,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app as mission_app
 from tests import _click_universe as typer_click
+from tests._support.mission_definition import record_mission_type
 
 
 def _resolve_subcommand(command_name: str) -> typer_click.Command:
@@ -438,6 +439,7 @@ def test_check_prerequisites_success_envelope_carries_paths_and_version(runner: 
         json.dumps({"mission_slug": feature_dir.name, "mission_id": "01KXFXTR000000000000000000", "target_branch": branch, "topology": "single_branch"}),
         encoding="utf-8",
     )  # recorded: placement refuses a planning write for a Mission folder nothing records (#8176)
+    record_mission_type(feature_dir)  # check-prerequisites refuses a Mission that recorded no definition
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-m", "fixture mission")
     monkeypatch.chdir(tmp_path)
@@ -454,6 +456,63 @@ def test_check_prerequisites_success_envelope_carries_paths_and_version(runner: 
     # Version injection and a representative path alias key are present.
     for key in ("spec_kitty_version", "FEATURE_DIR"):
         assert key in envelope, f"check-prerequisites paths-only envelope missing {key!r}; keys={sorted(envelope)}"
+
+
+def _definition_fixture(tmp_path: Path, definition_state: str) -> None:
+    _init_repo(tmp_path)
+    feature_dir = tmp_path / "kitty-specs" / "001-golden-fixture"
+    feature_dir.mkdir(parents=True, exist_ok=True)
+    (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
+    branch = _git(tmp_path, "branch", "--show-current").stdout.strip()
+    (feature_dir / "meta.json").write_text(
+        json.dumps({"mission_slug": feature_dir.name, "mission_id": "01KXFXTR000000000000000000", "target_branch": branch, "topology": "single_branch"}),
+        encoding="utf-8",
+    )
+    if definition_state != "absent":
+        record_mission_type(feature_dir)
+        (recorded,) = (feature_dir / "mission-type").glob("*.mission-type.yaml")
+        text = recorded.read_text(encoding="utf-8")
+        recorded.write_text("id: [unterminated\n" if definition_state == "malformed" else text + "zz_unrecognised: true\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-m", "fixture mission")
+
+
+@pytest.mark.parametrize(
+    ("definition_state", "code"),
+    [
+        ("absent", "MISSION_DEFINITION_NOT_FOUND"),
+        ("malformed", "MISSION_DEFINITION_MALFORMED"),
+        ("unsupported", "MISSION_DEFINITION_UNSUPPORTED_FIELD"),
+    ],
+)
+def test_check_prerequisites_names_the_definition_code(
+    runner: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, definition_state: str, code: str
+) -> None:
+    """S3: the ``--json`` refusal carries ``error_code``, the definition's own, not only ``error``."""
+    _definition_fixture(tmp_path, definition_state)
+    monkeypatch.chdir(tmp_path)
+
+    result = runner.invoke(mission_app, ["check-prerequisites", "--mission", "001-golden-fixture", "--json"])
+
+    assert result.exit_code == 1, result.output
+    envelope = json.loads(result.stdout)
+    assert envelope["error_code"] == code, envelope
+    assert envelope["error"].startswith(f"{code}:"), envelope
+
+
+def test_orchestrator_check_prerequisites_carries_the_definition_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """S3: orchestrator-api keeps its own failure code and passes the definition's through."""
+    from specify_cli.orchestrator_api.commands import app as orchestrator_app
+
+    _definition_fixture(tmp_path, "absent")
+    monkeypatch.chdir(tmp_path)
+
+    result = CliRunner().invoke(orchestrator_app, ["check-prerequisites", "--mission", "001-golden-fixture"])
+
+    envelope = json.loads(result.output[result.output.index("{") :])
+    assert envelope["success"] is False
+    assert envelope["error_code"] == "CHECK_PREREQUISITES_FAILED", envelope
+    assert envelope["data"]["definition_error_code"] == "MISSION_DEFINITION_NOT_FOUND", envelope
 
 
 # ---------------------------------------------------------------------------

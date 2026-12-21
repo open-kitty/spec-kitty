@@ -18,6 +18,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.status.read_surface import resolve_primary_partition_dir
+from tests._support.mission_definition import record_mission_type
 from tests.status.test_status_read_matrix import (
     KITTY_SPECS,
     LANES_WITH_COORD,
@@ -45,6 +46,8 @@ def _json_payload(stdout: str) -> dict[str, object]:
 def _add_planning_docs(mission: MatrixMission) -> None:
     (mission.root_mission_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (mission.root_mission_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
+    # The definition ``agent mission create`` records: check-prerequisites refuses a Mission without one.
+    record_mission_type(mission.root_mission_dir)
 
 
 def _default_mission_on_topic_branch(tmp_path: Path) -> MatrixMission:

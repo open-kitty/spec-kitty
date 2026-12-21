@@ -80,3 +80,16 @@ def test_control_the_pinned_definition_is_not_refused(tmp_path: Path, monkeypatc
 
     assert exception is None and code == 0, output
     assert _CODE not in output
+
+
+def test_query_mode_reports_the_definition_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``next`` with no ``--result`` (query mode) names the definition's own code, not a generic one (S3)."""
+    repo = scaffold_software_dev(tmp_path / "repo", _SLUG)
+    _add_unsupported_field(repo)
+    monkeypatch.chdir(repo)
+
+    outcome = CliRunner().invoke(cli_app, ["next", "--agent", "claude", "--mission", _SLUG, "--json"])
+
+    assert outcome.exit_code == 1, outcome.output
+    payload = json.loads(outcome.output)
+    assert payload["error_code"] == _CODE, payload

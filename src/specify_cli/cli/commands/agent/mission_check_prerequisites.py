@@ -37,7 +37,9 @@ from specify_cli.cli.commands._owned_checkout import (
 )
 from specify_cli.core.checkout_identity import Intent, resolve_checkout_identity
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES
-from runtime.next.mission_definition import frozen_definition
+from rich.markup import escape
+
+from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
     _inject_branch_contract,
@@ -765,6 +767,14 @@ def check_prerequisites(
         # this generic handler today is ``OWNED_OPTION_UNSUPPORTED`` (raised by
         # ``_refuse_resume_probe_with_owned``), which is registered.
         emit_owned_refusal(e, json_output=json_output, stamp_version=True)
+    except MissionDefinitionError as e:
+        # The recorded definition's own code (S3): NOT_FOUND, MALFORMED, UNSUPPORTED_FIELD, ...
+        message = str(e) if str(e).startswith(f"{e.error_code}:") else f"{e.error_code}: {e}"
+        if json_output:
+            _emit_json({"error": message, "error_code": e.error_code})
+        else:
+            console.print(f"[red]Error:[/red] {escape(message)}", highlight=False)
+        raise typer.Exit(1) from None
     except Exception as e:
         if json_output:
             _emit_json({"error": str(e)})
