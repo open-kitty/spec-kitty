@@ -3,7 +3,7 @@ title: Build a Custom Orchestrator
 description: Implement your own external orchestration runtime against spec-kitty orchestrator-api.
 doc_status: active
 kind: How-To
-updated: '2026-06-03T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/architect-evaluator
   guidance_text: Written for the External Architect Evaluator reader.
@@ -141,9 +141,15 @@ accept-mission(mission)
 merge-mission(mission)
 ```
 
-## Reference Implementation
+## Example provider
 
-Use [`spec-kitty-orchestrator`](https://github.com/spec-kitty/spec-kitty-orchestrator) as a concrete provider example.
+[`spec-kitty-orchestrator`](https://github.com/spec-kitty/spec-kitty-orchestrator) shows one way
+to call the contract, but it is experimental and unqualified for 4.0.0: its runs are refused at
+acceptance with `REVIEW_NOT_INDEPENDENT` (see
+[Run the External Orchestrator](run-external-orchestrator.md#status-for-400-experimental-and-unqualified)).
+Do not copy its review step. A provider whose Missions are to be accepted records a move into
+`approved` for each reviewed work package, by a reviewer whose recorded identity differs from the
+implementer's (`<tool>:<model>:<profile>`).
 
 ## See Also
 

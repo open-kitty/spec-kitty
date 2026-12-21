@@ -3,7 +3,7 @@ title: Multi-Agent Orchestration
 description: Coordination model for multi-agent delivery with a host-owned workflow state and external orchestration providers.
 doc_status: active
 kind: Explanation
-updated: '2026-09-30T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -51,10 +51,15 @@ spec-kitty agent tasks move-task WP01 --to done
 
 ### 2) External automated orchestration
 
-Automated coordination is run by external providers such as `spec-kitty-orchestrator`.
-Use a provider build that explicitly supports the current host API. The PyPI
-`spec-kitty-orchestrator` `0.1.0` release appends `--json` to host API calls
-and is not compatible with current hosts.
+Automated coordination is run by external providers that call the host contract.
+`spec-kitty-orchestrator` is one such provider, and it is **experimental and
+unqualified for Spec Kitty 4.0.0**: no release of it is verified as compatible. On
+4.0.0rc9 with 0.1.3, acceptance refuses its Missions with `REVIEW_NOT_INDEPENDENT`,
+because it moves work packages from `in_review` to `done` without `approved` and
+records one identity for implementer and reviewer. The review-independence
+requirement is not relaxed for it. The PyPI `0.1.0` release also appends `--json`
+to host API calls and is not compatible with current hosts. The commands below
+record the earlier workflow.
 
 ```bash
 spec-kitty orchestrator-api contract-version

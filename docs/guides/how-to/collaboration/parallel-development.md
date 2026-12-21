@@ -119,4 +119,4 @@ Re-run it (or add `--json` for tooling) to follow lane movement as agents progre
 ## Getting Started
 
 - [Multi-Agent Workflow](../../tutorials/multi-agent-workflow.md) - Hands-on parallel tutorial
-- [Run External Orchestrator](run-external-orchestrator.md) - Automate lane transitions with `spec-kitty-orchestrator`
+- [Run External Orchestrator](run-external-orchestrator.md) - The experimental `spec-kitty-orchestrator` integration (unqualified for 4.0.0)

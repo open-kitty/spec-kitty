@@ -1,9 +1,9 @@
 ---
 title: Orchestrator Quickstart
-description: Learn how Spec Kitty and spec-kitty-orchestrator work together to run a small mission through implementation and review.
+description: Walk through the experimental spec-kitty-orchestrator integration with a small Mission; on 4.0.0 it cannot complete acceptance.
 doc_status: active
 kind: Tutorial
-updated: '2026-08-11T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -11,6 +11,13 @@ related:
 - guides/tutorials/your-first-mission
 ---
 # Orchestrator Quickstart
+
+> **Experimental and unqualified for Spec Kitty 4.0.0.** No `spec-kitty-orchestrator`
+> release is verified as compatible with 4.0.0. On 4.0.0rc9 with 0.1.3, acceptance
+> refuses the Mission with `REVIEW_NOT_INDEPENDENT`: the Orchestrator moves work
+> packages from `in_review` to `done` without `approved`, and records one identity for
+> implementer and reviewer. This tutorial records the earlier workflow; see
+> [the status section of Run the External Orchestrator](../how-to/collaboration/run-external-orchestrator.md#status-for-400-experimental-and-unqualified).
 
 This tutorial shows the external orchestration model end to end:
 
@@ -167,7 +174,7 @@ spec-kitty-orchestrator orchestrate \
   --max-concurrent 1
 ```
 
-With a host-compatible provider build, the orchestrator loop will:
+Historically, the orchestrator loop ran these steps:
 
 1. call `list-ready`
 2. call `start-implementation` for a ready WP
@@ -177,6 +184,9 @@ With a host-compatible provider build, the orchestrator loop will:
 6. claim `in_review` before completing approved review
 7. transition to `done` with the required review evidence when the review passes
 8. move rejected work back to `in_progress` for rework
+
+Step 7 is why acceptance refuses on 4.0.0: the move skips `approved`, and the
+implementer and reviewer are recorded as the same identity.
 
 The orchestrator writes its local run state under `.kittify/` and agent logs
 under `.kittify/logs/`.
