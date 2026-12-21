@@ -1776,7 +1776,7 @@ def list_mission_types(
     A Mission can be created only from a supplied definition (FR-003); this
     lists every one that reads cleanly and names any that does not.
     """
-    project_root = get_project_root_or_exit()
+    project_root = get_project_root_or_exit(json_output=json_output)
     supplied_root = project_root / ".kittify" / "mission-types"
     rows: list[dict[str, Any]] = []
     for directory in sorted(d for d in supplied_root.iterdir() if d.is_dir()) if supplied_root.is_dir() else []:
@@ -1821,7 +1821,7 @@ def show_mission_type(
     Exits with code 1 when ``mission_type_id`` is not supplied in
     ``.kittify/mission-types/`` or its definition cannot be read.
     """
-    project_root = get_project_root_or_exit()
+    project_root = get_project_root_or_exit(json_output=json_output)
     try:
         definition = supplied_definition(project_root, mission_type_id)
     except MissionDefinitionError as exc:

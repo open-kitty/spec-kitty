@@ -111,12 +111,6 @@ ADOPTED: dict[str, tuple[tuple[str, ...], int, str]] = {
     "archive create": (("missing", "--by", "missing", "--reason", "missing"), 2, "outside"),
     "archive list": ((), 2, "outside"),
     "archive reclaim": (("missing",), 2, "outside"),
-    "charter activate": (("--preset", "missing"), 1, "outside"),
-    "charter deactivate": (("nonsense", "x"), 1, "outside"),
-    "charter status": ((), 1, "outside"),
-    "charter mission-type list": ((), 1, "badconfig"),
-    "charter org add": (("missing", "--local-path", "missing"), 1, "outside"),
-    "charter org remove": (("missing",), 1, "outside"),
     "context info": ((), 1, "outside"),
     "context list": ((), 1, "outside"),
     "context mission-resolve": (("--wp", "missing"), 1, "outside"),
@@ -125,13 +119,11 @@ ADOPTED: dict[str, tuple[tuple[str, ...], int, str]] = {
     "doctor contracts": ((), 2, "outside"),
     "doctor coordination": ((), 1, "outside"),
     "doctor cutover": ((), 1, "outside"),
-    "doctor charter-packs": ((), 1, "outside"),
     "doctor env-file": ((), 1, "outside"),
     "doctor event-logs": ((), 2, "outside"),
     "doctor identity": ((), 1, "outside"),
     "doctor invocation-pairing": ((), 1, "outside"),
     "doctor mission-state": (("--audit",), 1, "outside"),
-    "doctor mission-type": ((), 1, "outside"),
     "doctor ops": ((), 1, "outside"),
     "doctor review-cycle-reconcile": ((), 1, "outside"),
     "doctor run-index": ((), 1, "outside"),
@@ -140,19 +132,20 @@ ADOPTED: dict[str, tuple[tuple[str, ...], int, str]] = {
     "doctor tool-surfaces": ((), 2, "outside"),
     "doctor topology": ((), 1, "outside"),
     "doctor workspaces": ((), 1, "outside"),
-    "glossary conflicts": (("--strictness", "invalid"), 1, "outside"),
-    "glossary list": ((), 1, "outside"),
-    "glossary validate": (("missing",), 2, "outside"),
     "materialize": ((), 1, "outside"),
     "mission close": ((), 1, "outside"),
     "mission follow-up": (("missing", "--pr", "1"), 1, "outside"),
-    "mission list": ((), 1, "badconfig"),
+    "mission add": (("missing",), 1, "outside"),
+    "mission list": ((), 1, "outside"),
+    "mission record": (("missing", "missing"), 1, "outside"),
     "mission reopen": (("missing", "--reason", "missing"), 1, "outside"),
     "mission run": (("missing", "--mission", "missing"), 1, "outside"),
     "mission show": (("missing",), 1, "outside"),
     "mission-type close": ((), 1, "outside"),
     "mission-type follow-up": (("missing", "--pr", "1"), 1, "outside"),
-    "mission-type list": ((), 1, "badconfig"),
+    "mission-type add": (("missing",), 1, "outside"),
+    "mission-type list": ((), 1, "outside"),
+    "mission-type record": (("missing", "missing"), 1, "outside"),
     "mission-type reopen": (("missing", "--reason", "missing"), 1, "outside"),
     "mission-type run": (("missing", "--mission", "missing"), 1, "outside"),
     "mission-type show": (("missing",), 1, "outside"),
@@ -187,20 +180,7 @@ PARSEABLE: dict[str, tuple[tuple[str, ...], int, str]] = {
     "agent tasks move-task": (("missing", "--to", "missing"), 1, "outside"),
     "agent tasks validate-workflow": (("missing",), 1, "outside"),
     "agent tracer-append": (("--mission", "missing", "--category", "missing", "--entry", "missing", "--actor", "missing"), 1, "outside"),
-    "charter bundle validate": ((), 2, "outside"),
     "charter context": ((), 1, "outside"),
-    "charter generate": ((), 1, "outside"),
-    "charter interview": ((), 1, "outside"),
-    "charter lint": ((), 1, "outside"),
-    "charter list": ((), 1, "badconfig"),
-    "charter pack asset list": ((), 0, "total"),
-    "charter pack asset path": (("missing",), 1, "outside"),
-    "charter pack assemble": (("missing", "missing"), 1, "outside"),
-    "charter pack list": ((), 0, "total"),
-    "charter pack path": (("missing",), 1, "outside"),
-    "charter pack validate": (("missing",), 1, "outside"),
-    "charter resynthesize": ((), 1, "outside"),
-    "charter synthesize": ((), 1, "outside"),
     "doctor bytecode": ((), 1, "corrupt-bytecode"),
     "doctor channel": ((), 0, "total"),
     "doctor decisions": (("--mission", "missing"), 1, "outside"),
@@ -225,8 +205,6 @@ PARSEABLE: dict[str, tuple[tuple[str, ...], int, str]] = {
 # G0 clarification: total/read-only result commands exercise real result arms.
 # Do not invent a domain error or label them nonparseable merely for lacking one.
 TOTAL_RESULT_EVIDENCE: dict[str, str] = {
-    "charter pack asset list": "charter/pack_asset.py:127; read-only catalog enumeration; empty catalog is a result",
-    "charter pack list": "charter/pack.py:103; offering pack listing (built-in, org packs); zero org packs is a result",
     "doctor channel": "_channel_doctor.py:63; total environment-channel report; no modeled error arm",
     "service fetch": "service.py fetch; no service is pinned in this core version yet (C-003): the no-pin report is a result, exit 0",
     "service status": "service.py status; read-only report of pin, cache and instance; no pin is a result, exit 0",
@@ -267,16 +245,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         "outside",
         "decision.py:449; empty stdout; error JSON on stderr; Follow-up: #4664",
     ),
-    "agent profile get": (
-        ("missing",),
-        "outside",
-        "profiles_cmd.py:316; empty stdout; unhandled TaskCliError; Follow-up: #4664",
-    ),
-    "agent profile list": (
-        (),
-        "outside",
-        "profiles_cmd.py:130; empty stdout; unhandled TaskCliError; Follow-up: #4664",
-    ),
     "agent profile show": (
         ("missing",),
         "outside",
@@ -291,11 +259,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         (),
         "outside",
         "agent_retrospect.py:684; empty stdout; human diagnostic on stderr; Follow-up: #4664",
-    ),
-    "agent retrospect synthesize": (
-        ("--mission", "missing"),
-        "outside",
-        "agent_retrospect.py:349; empty stdout; human diagnostic on stderr; Follow-up: #4664",
     ),
     "agent status doctor": (
         (),
@@ -316,21 +279,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         ("--base", "missing"),
         "outside",
         "agent/tests.py:44; empty stdout; unhandled RuntimeError; Follow-up: #4664",
-    ),
-    "charter consistency-check": (
-        (),
-        "badconfig",
-        "charter/consistency_check.py:21; empty stdout; unhandled ActiveCharterConfigError; Follow-up: #4664",
-    ),
-    "charter pack regenerate-graph": (
-        ("--check",),
-        "emptydoctrine",
-        "charter/pack_tooling.py:65; human diagnostic on stdout; Follow-up: #4664",
-    ),
-    "charter preflight": (
-        (),
-        "outside",
-        "charter_runtime/preflight/cli.py:40; empty stdout; human diagnostic on stderr; Follow-up: #4664",
     ),
     "cutover-guard": (
         ("--base-ref", "missing"),
@@ -412,21 +360,6 @@ DEFERRED: dict[str, tuple[tuple[str, ...], str, str]] = {
         "outside",
         "profile_invocation.py:100; empty stdout; unhandled TaskCliError; Follow-up: #4664",
     ),
-    "profiles get": (
-        ("missing",),
-        "outside",
-        "profiles_cmd.py:316; empty stdout; unhandled TaskCliError; Follow-up: #4664",
-    ),
-    "profiles list": (
-        (),
-        "outside",
-        "profiles_cmd.py:130; empty stdout; unhandled TaskCliError; Follow-up: #4664",
-    ),
-    "profiles show": (
-        ("missing",),
-        "outside",
-        "profiles_cmd.py:316; empty stdout; unhandled TaskCliError; Follow-up: #4664",
-    ),
     "retrospect backfill": (
         (),
         "outside",
@@ -460,7 +393,7 @@ def test_all_json_registrations_are_classified(graph: typer_click.Command) -> No
 
 
 def prepare_case(kind: str, directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert kind in {"outside", "total", "badconfig", "badmatrix", "badencoding", "emptydoctrine", "loopback-refused", "corrupt-bytecode"}, kind
+    assert kind in {"outside", "total", "badmatrix", "loopback-refused", "corrupt-bytecode"}, kind
     if kind == "corrupt-bytecode":
         # Trusted hash header + invalid marshal body: a real diagnostic finding,
         # independent of this interpreter's installed package cache condition.
@@ -470,20 +403,10 @@ def prepare_case(kind: str, directory: Path, monkeypatch: pytest.MonkeyPatch) ->
         cache.parent.mkdir()
         cache.write_bytes(importlib.util.MAGIC_NUMBER + (1).to_bytes(4, "little") + bytes(8) + b"invalid marshal")
         monkeypatch.setattr("specify_cli.cli.commands._bytecode_doctor.package_root", lambda: directory)
-    elif kind == "badconfig":
-        (directory / ".kittify").mkdir()
-        (directory / ".kittify/config.yaml").write_text("- invalid-root\n", encoding="utf-8")
     elif kind == "badmatrix":
         mission = directory / "kitty-specs/broken"
         mission.mkdir(parents=True)
         (mission / "acceptance-matrix.json").write_text("{broken", encoding="utf-8")
-    elif kind == "badencoding":
-        charter = directory / ".kittify/charter"
-        charter.mkdir(parents=True)
-        (charter / "charter.yaml").write_bytes(bytes(range(256)))
-    elif kind == "emptydoctrine":
-        # A real invalid pack; only its location is redirected, not validation.
-        monkeypatch.setattr("specify_cli.cli.commands.charter.pack_tooling._built_in_pack_root", lambda: directory)
     elif kind == "loopback-refused":
         # The command is itself an offline failure drill. Keep its production
         # transport/error handling but avoid opening even a loopback connection.
@@ -507,23 +430,21 @@ def test_parse_allowlist(graph: typer_click.Command, outside: Path, monkeypatch:
 
 
 @pytest.mark.parametrize(
-    "path,args",
+    "path,args,empty",
     [
-        ("context list", ()),
-        ("context list", ("--orphaned",)),
-        ("glossary list", ()),
-        ("glossary conflicts", ()),
-        ("mission list", ()),
-        ("mission-type list", ()),
-        ("charter mission-type list", ()),
+        ("context list", (), []),
+        ("context list", ("--orphaned",), []),
+        # A project that supplies no Mission Type (.kittify/mission-types/ absent) lists none.
+        ("mission list", (), {"mission_types": []}),
+        ("mission-type list", (), {"mission_types": []}),
     ],
 )
-def test_real_empty_list_results(graph: typer_click.Command, outside: Path, path: str, args: tuple[str, ...]) -> None:
+def test_real_empty_list_results(graph: typer_click.Command, outside: Path, path: str, args: tuple[str, ...], empty: object) -> None:
     subprocess.run(["git", "init", "-q", str(outside)], check=True)
-    (outside / ".kittify/glossaries").mkdir(parents=True)
-    (outside / ".kittify/config.yaml").write_text("mission_type_activations: []\n", encoding="utf-8")
+    (outside / ".kittify").mkdir()
+    (outside / ".kittify/config.yaml").write_text("{}\n", encoding="utf-8")
     result = CliRunner().invoke(json_commands(graph)[path], [*args, "--json"])
-    assert assert_json_result(result, adopted=False, exit_code=0) == []
+    assert assert_json_result(result, adopted=False, exit_code=0) == empty
 
 
 def test_root_preserves_json_stream(graph: typer_click.Command, outside: Path, monkeypatch: pytest.MonkeyPatch) -> None:
