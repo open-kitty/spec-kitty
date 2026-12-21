@@ -30,7 +30,7 @@ from typer.testing import CliRunner
 from specify_cli import app as cli_app
 from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, find_in_flight_missions, stop_applies
-from tests._support.mission_definition import PINNED_DEFINITIONS, write_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, write_definition
 from tests._support.status_seed import seed_status_events
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
@@ -203,7 +203,7 @@ def test_finished_unfinished_and_recorded_missions_are_told_apart(tmp_path: Path
     _write_mission(project, "b-landed", {"WP01": "planned"}, merged=True)
     _write_mission(project, "c-terminal", {"WP01": "done", "WP02": "canceled"})
     recorded = _write_mission(project, "d-recorded", {"WP01": "planned"})
-    shutil.copytree(PINNED_DEFINITIONS / "software-dev", recorded / "mission-type")
+    record_mission_type(recorded)
     _write_mission(project, "e-empty", {})
     _write_mission(project, "f-approved", {"WP01": "approved", "WP02": "done", "WP03": "canceled"})
     _write_mission(project, "g-mixed", {"WP01": "approved", "WP02": "blocked"})
@@ -512,3 +512,54 @@ def test_the_json_previews_name_the_in_flight_missions(tmp_path: Path, extra: tu
     payload = json.loads(result.stdout)
     assert [row["mission"] for row in payload["in_flight_missions"]] == [_MISSION], payload
     assert payload["in_flight_stop_code"] == UPGRADE_IN_FLIGHT_MISSIONS
+
+
+# --------------------------------------------------------------------------- a record is written whole or not at all (S5)
+
+
+def test_a_failed_write_leaves_no_partial_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from runtime.next import mission_definition
+
+    repo, mission_dir = _legacy_mission(tmp_path)
+    real_freeze = mission_definition.freeze_definition
+
+    def _fail_after_the_first_file(definition: object, feature_dir: Path, provenance: object) -> tuple[Path, ...]:
+        target = feature_dir / "mission-type"
+        target.mkdir(parents=True)
+        (target / "partial.md").write_text("half a record", encoding="utf-8")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(mission_definition, "freeze_definition", _fail_after_the_first_file)
+    code, output = _cli(repo, monkeypatch, "mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--json")
+
+    assert code == 1, output
+    error = json.loads(output)["error"]
+    assert error["code"] == "MISSION_RECORD_WRITE_FAILED" and "disk full" in error["message"], error
+    assert not (mission_dir / "mission-type").exists(), "a failed write left a partial record"
+    assert [path.name for path in mission_dir.iterdir() if path.name.startswith(".mission-type-record-")] == []
+    # Control: once the write works, the record is made.
+    monkeypatch.setattr(mission_definition, "freeze_definition", real_freeze)
+    assert _cli(repo, monkeypatch, "mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"))[0] == 0
+    assert (mission_dir / "mission-type" / "provenance.yaml").is_file()
+
+
+def test_an_incomplete_record_does_not_read_as_recorded(tmp_path: Path) -> None:
+    project = tmp_path / "p"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
+    partial = _write_mission(project, "partial-record", {"WP01": "planned"})
+    (partial / "mission-type").mkdir()
+    (partial / "mission-type" / "partial.md").write_text("half a record", encoding="utf-8")
+
+    assert [mission.slug for mission in find_in_flight_missions(project)] == ["partial-record"]
+
+
+def test_an_incomplete_record_is_named_not_overwritten(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo, mission_dir = _legacy_mission(tmp_path)
+    (mission_dir / "mission-type").mkdir()
+    (mission_dir / "mission-type" / "partial.md").write_text("half a record", encoding="utf-8")
+
+    code, output = _cli(repo, monkeypatch, "mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--json")
+
+    assert code == 1, output
+    assert json.loads(output)["error"]["code"] == "MISSION_RECORD_INCOMPLETE", output
+    assert [path.name for path in (mission_dir / "mission-type").iterdir()] == ["partial.md"]

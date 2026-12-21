@@ -12,6 +12,11 @@ Refusals, each before anything is written:
 
 * ``MISSION_ALREADY_RECORDED``: the Mission records a definition already (a recorded
   definition is immutable);
+* ``MISSION_RECORD_INCOMPLETE``: the Mission holds a ``mission-type/`` directory that is
+  not a complete record (no single definition file with its ``provenance.yaml``), for
+  example one an earlier failed write left; it is named, never overwritten;
+* ``MISSION_RECORD_WRITE_FAILED``: the record could not be written; it is staged beside
+  the Mission and renamed into place, so a failure leaves no ``mission-type/`` behind;
 * ``SALVAGE_STEP_NOT_IN_DEFINITION``: the Mission's run has issued a step the supplied
   definition does not declare, so it cannot be resumed from that definition; it is
   named, never resumed silently;
@@ -23,9 +28,10 @@ Nothing is fetched and nothing is made up: the definition is the one the operato
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich.markup import escape
@@ -34,9 +40,14 @@ from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
 
+if TYPE_CHECKING:
+    from runtime.next.mission_definition import MissionDefinition
+
 __all__ = [
     "MISSION_ALREADY_RECORDED",
     "MISSION_NOT_FOUND",
+    "MISSION_RECORD_INCOMPLETE",
+    "MISSION_RECORD_WRITE_FAILED",
     "SALVAGE_STEP_NOT_IN_DEFINITION",
     "SalvageRefused",
     "record_mission_type",
@@ -44,6 +55,8 @@ __all__ = [
 ]
 
 MISSION_ALREADY_RECORDED = "MISSION_ALREADY_RECORDED"
+MISSION_RECORD_INCOMPLETE = "MISSION_RECORD_INCOMPLETE"
+MISSION_RECORD_WRITE_FAILED = "MISSION_RECORD_WRITE_FAILED"
 SALVAGE_STEP_NOT_IN_DEFINITION = "SALVAGE_STEP_NOT_IN_DEFINITION"
 MISSION_NOT_FOUND = "MISSION_NOT_FOUND"
 
@@ -117,20 +130,14 @@ def record_supplied_definition(repo_root: Path, mission: str, source: Path, *, r
             Mission's Mission Type.
     """
     from runtime.next.mission_definition import (
-        FROZEN_DEFINITION_DIRNAME,
         MissionDefinitionIdMismatchError,
         MissionDefinitionMalformedError,
-        freeze_definition,
         read_supply,
     )
 
     mission_dir = _mission_dir(repo_root, mission)
     slug = mission_dir.name
-    if (mission_dir / FROZEN_DEFINITION_DIRNAME).exists():
-        raise SalvageRefused(
-            MISSION_ALREADY_RECORDED,
-            f"Mission {slug!r} already records a Mission Type definition ({FROZEN_DEFINITION_DIRNAME}/); a recorded definition is never replaced",
-        )
+    _refuse_present_record(mission_dir, slug)
     with tempfile.TemporaryDirectory(prefix=".mission-type-record-") as staging:
         definitions = read_supply(source, Path(staging))
         if len(definitions) != 1:
@@ -147,8 +154,49 @@ def record_supplied_definition(repo_root: Path, mission: str, source: Path, *, r
                 f"Mission {slug!r} is at step {issued!r}, which {source} does not declare; it cannot be resumed from that definition",
             )
         provenance: dict[str, object] = {"source": "supplied", "location": str(source), "recorded_after_creation": True, "recorded_at": recorded_at}
-        written = freeze_definition(definition, mission_dir, provenance)
+        written = _write_record(definition, mission_dir, provenance)
     return slug, definition.id, written
+
+
+def _refuse_present_record(mission_dir: Path, slug: str) -> None:
+    """Refuse a Mission that records a definition already, or holds an incomplete ``mission-type/``."""
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, record_is_complete
+
+    record = mission_dir / FROZEN_DEFINITION_DIRNAME
+    if record_is_complete(mission_dir):
+        raise SalvageRefused(
+            MISSION_ALREADY_RECORDED,
+            f"Mission {slug!r} already records a Mission Type definition ({FROZEN_DEFINITION_DIRNAME}/); a recorded definition is never replaced",
+        )
+    if record.exists() or record.is_symlink():
+        raise SalvageRefused(
+            MISSION_RECORD_INCOMPLETE,
+            f"Mission {slug!r} holds {FROZEN_DEFINITION_DIRNAME}/ without a complete record (one definition file and its provenance); "
+            "it is not overwritten. Check what it holds, remove it, then record again",
+        )
+
+
+def _write_record(definition: MissionDefinition, mission_dir: Path, provenance: dict[str, object]) -> tuple[Path, ...]:
+    """Write the record into a staging directory beside the Mission, then rename it into place.
+
+    A failure (refused as ``MISSION_RECORD_WRITE_FAILED``) leaves no ``mission-type/``
+    behind, so the Mission still reads as recording no definition.
+    """
+    from kernel.tree_removal import remove_tool_owned_tree
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, freeze_definition
+
+    try:
+        staging = Path(tempfile.mkdtemp(prefix=".mission-type-record-", dir=mission_dir))
+    except OSError as exc:
+        raise SalvageRefused(MISSION_RECORD_WRITE_FAILED, f"the record could not be staged in {mission_dir} ({exc})") from exc
+    try:
+        staged = freeze_definition(definition, staging, provenance)
+        os.rename(staging / FROZEN_DEFINITION_DIRNAME, mission_dir / FROZEN_DEFINITION_DIRNAME)
+    except OSError as exc:
+        raise SalvageRefused(MISSION_RECORD_WRITE_FAILED, f"the record could not be written into {mission_dir} ({exc})") from exc
+    finally:
+        remove_tool_owned_tree(staging, tool_root=mission_dir, reason="mission-type record staging", best_effort=True)
+    return tuple(mission_dir / path.relative_to(staging) for path in staged)
 
 
 def record_mission_type(
