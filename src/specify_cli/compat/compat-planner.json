@@ -213,6 +213,28 @@
       "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
       "description": "Stable machine code of the refusal behind a BLOCK decision when one exists (UPGRADE_FLOOR_REFUSED for BLOCK_UPGRADE_FLOOR); null otherwise. rendered_human starts with the same code."
     },
+    "in_flight_missions": {
+      "type": "array",
+      "description": "Missions with outstanding work that record no Mission Type definition, which a real upgrade across 4.0.0 stops on (an upgrade-safety judgement, not a delivery verdict). Present when the target is not refused; empty when the upgrade does not cross 4.0.0.",
+      "items": {
+        "type": "object",
+        "required": ["mission", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "mission": {"type": "string"},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "in_flight_choice": {
+      "type": "null",
+      "description": "The --in-flight choice; always null in the preview, which makes none."
+    },
+    "in_flight_stop_code": {
+      "type": ["string", "null"],
+      "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+      "description": "UPGRADE_IN_FLIGHT_MISSIONS when a real run without --in-flight would stop on in_flight_missions; null otherwise."
+    },
     "rendered_human": {
       "type": "string",
       "maxLength": 1024,
