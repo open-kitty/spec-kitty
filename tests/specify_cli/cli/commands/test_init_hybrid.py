@@ -20,22 +20,6 @@ pytestmark = pytest.mark.fast
 # ---------------------------------------------------------------------------
 
 
-def _make_fake_global_runtime(global_home: Path) -> None:
-    """Create a minimal global runtime structure for testing.
-
-    Mimics what ensure_runtime() produces at ~/.kittify/.
-    Includes command-templates/ so the 4-tier resolver can find them.
-    """
-    for mission in ("software-dev", "research"):
-        mission_yaml = global_home / "missions" / mission / "mission.yaml"
-        mission_yaml.parent.mkdir(parents=True, exist_ok=True)
-        mission_yaml.write_text(f"name: {mission}\n")
-
-    cache = global_home / "cache"
-    cache.mkdir(parents=True, exist_ok=True)
-    (cache / "version.lock").write_text("0.99.0")
-
-
 def _make_package_asset_root_with_templates(pkg_root: Path) -> Path:
     """Create a fake package mission root with 9 command-template files.
 
@@ -267,35 +251,3 @@ class TestHybridInstallOutputShape:
         assert lines[0] == "---"
         assert lines[1].startswith("description:")
         assert lines[2] == "---"
-
-
-# ---------------------------------------------------------------------------
-# T014: ensure_runtime() deploys command-templates to ~/.kittify/
-# ---------------------------------------------------------------------------
-
-
-class TestEnsureRuntimeDeploysCommandTemplates:
-    """Verify ensure_runtime() copies command-templates/ to ~/.kittify/missions/."""
-
-    def test_populate_from_package_copies_command_templates(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """populate_from_package() includes command-templates/ in the missions copy.
-
-        ensure_runtime() is already handles command-templates/ via recursive
-        shutil.copytree of the missions/ directory — no explicit glob needed.
-        This test verifies that assumption holds.
-        """
-        pkg_root = tmp_path / "pkg"
-        _make_package_asset_root_with_templates(pkg_root)
-        monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(pkg_root))
-
-        target = tmp_path / "runtime"
-
-        from specify_cli.runtime.bootstrap import populate_from_package
-
-        populate_from_package(target)
-
-        deployed_cmd_tmpl = target / "missions" / "software-dev" / "command-templates"
-        assert deployed_cmd_tmpl.is_dir(), "populate_from_package() must copy command-templates/ to the runtime directory"
-
-        deployed_files = list(deployed_cmd_tmpl.glob("*.md"))
-        assert len(deployed_files) == 9, f"Expected 9 command-template files deployed, got {len(deployed_files)}: {[f.name for f in deployed_files]}"

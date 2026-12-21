@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import record_mission_type
 from kernel.clock import UTC, datetime, now_epoch, timedelta
 from kernel.event_log_append import event_log_lock_path
 from kernel.locks import LockNotAcquired, machine_file_lock
@@ -93,6 +94,7 @@ def _mission(repo: Path, slug: str, mission_id: str, *, merged: bool) -> Path:
         meta["merged_at"] = "2026-09-01T00:00:00+00:00"
     feature_dir = repo / "kitty-specs" / slug
     _write(feature_dir / "meta.json", json.dumps(meta, indent=2))
+    record_mission_type(feature_dir)
     return feature_dir
 
 
@@ -547,31 +549,20 @@ def test_an_op_log_of_an_open_op_is_kept(project: Path) -> None:
 @pytest.mark.unit
 @pytest.mark.fast
 def test_an_op_log_with_a_live_checkpoint_is_kept_while_its_op_is_open(project: Path) -> None:
-    """C-006: a ``StepCheckpointed`` row is a resume point; an open Op keeps it."""
-    from glossary.checkpoint import checkpoint_to_dict, create_checkpoint
-    from glossary.strictness import Strictness
+    """C-006: a ``StepCheckpointed`` row is a resume point; an open Op keeps it.
 
-    checkpoint = create_checkpoint(
-        mission_id=f"profile-invocation-{OP_OPEN_ID}",
-        run_id=OP_OPEN_ID,
-        step_id=f"profile-invocation:{OP_OPEN_ID}",
-        strictness=Strictness.MEDIUM,
-        scope_refs=[],
-        inputs={"request": "fixture"},
-        cursor="pre_generation_gate",
-    )
+    Nothing writes these logs since the glossary pipeline left Core; an upgraded
+    project still carries them, so the row is written in the shape it had.
+    """
     _op_record(project, OP_OPEN_ID, completed=False)
     log = _glossary_log(project, f"profile-invocation-{OP_OPEN_ID}", 400)
-    log.write_text(json.dumps({"event_type": "StepCheckpointed", **checkpoint_to_dict(checkpoint)}) + "\n", encoding="utf-8")
+    row = {"event_type": "StepCheckpointed", "mission_id": f"profile-invocation-{OP_OPEN_ID}", "run_id": OP_OPEN_ID, "cursor": "pre_generation_gate"}
+    log.write_text(json.dumps(row) + "\n", encoding="utf-8")
     _set_age(log, 400)
 
     item = _by_path(scan_retention(project, LIMITS_NO_KEEP, now=NOW).items, project)[_rel(log, project)]
     assert (item.verdict, item.reason) == ("kept", REASON_OP_OPEN)
     assert log.exists()
-
-    from glossary.checkpoint import load_checkpoint
-
-    assert load_checkpoint(project, f"profile-invocation:{OP_OPEN_ID}") is not None
 
 
 @pytest.mark.unit
@@ -981,15 +972,6 @@ def test_a_guard_refusal_is_recorded_as_a_failure(project: Path) -> None:
     result = apply_retention(project, RetentionPlan(limits=RetentionLimits(), items=[rogue]))
     assert [f.item for f in result.failed] == [rogue]
     assert tracked.exists()
-
-
-@pytest.mark.unit
-@pytest.mark.fast
-def test_glossary_log_stems_come_from_the_glossary_writer() -> None:
-    """AR-M2: the engine calls glossary's own sanitiser, never a copy of it."""
-    from glossary import events as glossary_events
-
-    assert retention.sanitize_mission_id is glossary_events.sanitize_mission_id
 
 
 # ---------------------------------------------------------------------------

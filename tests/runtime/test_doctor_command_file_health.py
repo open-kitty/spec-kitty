@@ -282,16 +282,19 @@ def test_globalized_project_with_empty_local_dir_is_healthy(tmp_path: Path, monk
     assert not list(local_dir.glob("spec-kitty.*"))
 
 
-def test_short_prompt_emits_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A prompt-driven file under 50 non-empty lines raises a length warning."""
+def test_rendered_command_shells_are_healthy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Core's command shells carry the agent upgrade-check block, so the thin-shim length rule is not theirs.
+
+    The exact bytes the renderer installs (CLI-driven shims and shells) report no
+    issue; ``test_oversized_shim_emits_warning`` keeps the rule for a CLI-driven file.
+    """
+    from specify_cli.runtime.agent_commands import _render_agent_commands
+
     _patch_global_command_dir(monkeypatch, tmp_path)
     project = _bootstrap_project(tmp_path)
-    short_prompt = f"---\ndescription: Tiny prompt\n---\n{_current_marker()}\nJust a few lines.\n"
+    target_dir = _global_dir(tmp_path)
+    target_dir.mkdir(parents=True)
+    for name, content in _render_agent_commands("claude"):
+        (target_dir / name).write_bytes(content)
 
-    def factory(command: str, is_prompt: bool) -> str:
-        return short_prompt if is_prompt else _new_layout_shim()
-
-    _write_full_consumer_file_set(tmp_path, factory=factory)
-    issues = check_command_file_health(project)
-    length_issues = [i for i in issues if "prompt-driven" in i["issue"]]
-    assert length_issues, "expected length warning for tiny prompt"
+    assert check_command_file_health(project) == []

@@ -101,13 +101,11 @@ jobs:
       lanes: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.lanes }}
       upgrade: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.upgrade }}
       cli: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli }}
-      charter: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.charter }}
       # issue #6125: dossier is src-backed (src/specify_cli/dossier/**) -- same fold shape as the
       # rows above; it is in the unmatched union and the heavy battery's `if:` below.
       dossier: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dossier }}
       agent: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.agent }}
       kernel: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.kernel }}
-      glossary: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.glossary }}
       execution_context: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.execution_context }}
       core_misc: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.core_misc }}
       # Test-inventory groups (mission sonar-per-pr-coverage-reuse-01M2FR32,
@@ -158,25 +156,13 @@ jobs:
       # Dependency-audit group (#8022): non-src, like mission_state above; gates only `pip-audit`.
       # Never in the unmatched loop.
       dependency_audit: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.dependency_audit }}
-      # Mission-manifest group (#6125): non-src, like mission_state above; gates no job BY DESIGN
-      # (select_modules fans it out to the charter/dossier/specify_cli_runtime modules). Never in the unmatched loop.
-      mission_manifest: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.mission_manifest }}
-      # Mission-pack-content group (#6166): non-src, like mission_manifest above; gates no job BY DESIGN
-      # (select_modules fans it out to the modules whose tests read mission pack content). Never in the unmatched loop.
-      mission_pack_content: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.mission_pack_content }}
-      # Mission-type-definitions group (#6166 landing review): non-src, like mission_pack_content above;
-      # gates no job BY DESIGN (fanned out to charter/core_misc/upgrade). Never in the unmatched loop.
-      mission_type_definitions: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.mission_type_definitions }}
-      # Reducer-lock group (#6238): non-src, like mission_type_definitions above. Fanned out via
+      # Reducer-lock group (#6238): non-src, like mission_state above. Fanned out via
       # gate_selection.DEPENDENCY_MODULE_FANOUT to every module the spec_kitty_events import census routes,
       # and gates `tests (events consumers)` (#6605). Never in the unmatched loop.
       reducer_lock: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.reducer_lock }}
       # Lifecycle-command group (#6166): non-src (the glob is **/-prefixed, not src/..., so it is not
-      # src-backed), like mission_pack_content above; gates no job BY DESIGN (fanned out to agent + core_misc). Never in the unmatched loop.
+      # src-backed), like mission_state above; gates no job BY DESIGN (fanned out to agent + core_misc). Never in the unmatched loop.
       cli_lifecycle: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_lifecycle }}
-      # Activation-store group (#6336): NON-src, like mission_manifest above; gates no job BY DESIGN
-      # (fanned out to the charter module via gate_selection.ACTIVATION_STORE_MODULE_FANOUT). Never in the unmatched loop.
-      charter_activation: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.charter_activation }}
       # Per-command fan-out groups (#6221): non-src, like cli_lifecycle above; each gates no job BY DESIGN
       # (fanned out to its command's test-owning modules via gate_selection.CLI_COMMAND_MODULE_FANOUT). Never in the unmatched loop.
       cli_cmd_charter: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_charter }}
@@ -189,7 +175,6 @@ jobs:
       cli_cmd_next: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_next }}
       cli_cmd_mission_type: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_mission_type }}
       cli_cmd_merge_driver: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_merge_driver }}
-      cli_cmd_charter_pack: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_charter_pack }}
       cli_cmd_status: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_status }}
       cli_cmd_plugin: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_plugin }}
       cli_cmd_service: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.cli_cmd_service }}
@@ -259,13 +244,11 @@ jobs:
               - 'src/specify_cli/mission.py'
               - 'src/specify_cli/mission_metadata.py'
               - 'src/specify_cli/missions/**'
-              - 'src/charter/offering/missions/**'
               - 'src/specify_cli/acceptance/**'
               - 'src/specify_cli/doc_analysis/**'
               - 'src/specify_cli/git/**'
               - 'src/specify_cli/invocation/**'
               - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/mission_step_contracts/**'
               - 'src/specify_cli/mission_v1/**'
               - 'src/specify_cli/retrospective/**'
               - 'src/specify_cli/task_utils/**'
@@ -334,7 +317,7 @@ jobs:
               - '**/specify_cli/core/upstream_contract.json'
               - '**/specify_cli/core/contract_gate.py'
               - '**/specify_cli/missions/_read_path_resolver.py'
-              - '**/charter/offering/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md'
+              - '**/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md'
               - 'docs/api/orchestrator-api.md'
               - 'tests/contract/test_orchestrator_api.py'
               - 'tests/contract/conftest.py'
@@ -382,7 +365,6 @@ jobs:
               - 'src/specify_cli/agent_tasks_ports.py'
               - 'src/specify_cli/git/**'
               - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/mission_step_contracts/**'
               - 'src/specify_cli/requirement_mapping/**'
               - 'src/specify_cli/workspace/**'
             next:
@@ -422,8 +404,6 @@ jobs:
             cli:
               - 'src/specify_cli/cli/**'
               - 'src/specify_cli/agent_tasks_ports.py'
-              - 'src/specify_cli/charter_activate.py'
-              - 'src/specify_cli/charter_packs/**'
               - 'src/specify_cli/context/**'
               - 'src/specify_cli/git/**'
               - 'src/specify_cli/gitignore_manager.py'
@@ -433,90 +413,15 @@ jobs:
               - 'src/specify_cli/retrospective/**'
               - 'src/specify_cli/shims/**'
               - 'src/specify_cli/skills/**'
+              - 'src/specify_cli/assets/**'
               - 'src/specify_cli/state/**'
-              - 'src/specify_cli/task_utils/**'
               - 'src/specify_cli/template/**'
               - 'src/specify_cli/workspace/**'
-            charter:
-              - 'src/charter/**'
-              - 'src/specify_cli/charter_runtime/**'
-              # issue #6336: the activation ledger's kernel-side floor. Verbatim from the scrub
-              # `charter` roots; its readers are tests/charter/activation/**, this group's test dirs.
-              - 'src/kernel/activation_ledger_store.py'
-              - 'src/specify_cli/analysis_inputs.py'
-              - 'src/specify_cli/charter_packs/**'
-              - 'src/specify_cli/doc_analysis/**'
-              - 'src/specify_cli/frontmatter.py'
-              - 'src/specify_cli/invocation/**'
-              - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/mission_step_contracts/**'
-              - 'src/specify_cli/ownership/**'
-              - 'src/specify_cli/provisioning/**'
-              - 'src/specify_cli/skills/**'
-              - 'src/specify_cli/task_utils/**'
-              - 'src/specify_cli/template/**'
-            # issue #6336: activation-store group, NON-src (not in the unmatched loop, so it can
-            # never mask an unmapped src/** change, FR-004). An edit to the charter activation store
-            # (.kittify/charter/charter.yaml -- the charter read authority -- and
-            # .kittify/charter/activation.yaml, ADR 2026-10-19-1) changes what the charter module's
-            # config-parity tests assert, but it matches no src group, so before this group the diff
-            # selected ZERO modules and the charter shard never ran (how #6333 reached main unchecked).
-            # Core no longer pins the internal pack, so its former pin lockfile is gone from this
-            # list. It cannot ride on the `charter`
-            # group above: that group's globs are a verbatim transcription of the scrub's `charter`
-            # roots (the charter SOURCE subsystem), which is why #6334 refused that edit. Not a module:
-            # select_modules fans it out to `charter` (gate_selection.ACTIVATION_STORE_MODULE_FANOUT).
-            # Gates no router job BY DESIGN; the module matrix is its per-PR executor.
-            charter_activation:
-              - '.kittify/charter/charter.yaml'
-              - '.kittify/charter/activation.yaml'
             # issue #6125: dossier is a src-backed module (minted so tests/dossier runs per-PR);
             # globs verbatim the scrub `dossier` roots; src-backed, so it joins the unmatched
             # union and the heavy-battery `if:` below.
             dossier:
               - 'src/specify_cli/dossier/**'
-            # issue #6125: mission-manifest group, NON-src (not in the unmatched loop, so a
-            # pin bump can never mask an unmapped src/** change). Census scope: the
-            # expected-artifacts.yaml manifests. Not a module: select_modules fans it out
-            # to charter + dossier + specify_cli_runtime (gate_selection.GROUP_MODULE_FANOUT).
-            # Gates no router job BY DESIGN; the module matrix is its per-PR executor.
-            mission_manifest:
-              # Pin lockfile (#6451): packs/built-in is fetched from the commit pinned here and is not
-              # tracked, so a pin bump is the only in-repo signal that pack content changed. The pin is
-              # the group's sole trigger; its content scope (census-only) is
-              # gate_selection.PACK_CONTENT_SCOPES (#6480).
-              - 'packs/built-in.source.yaml'
-            # Mission-pack-content group (#6166): NON-src (not in the unmatched loop, so a pin bump
-            # can never mask an unmapped src/** change, FR-004). Census scope: the CONSUMED mission
-            # pack content beyond expected-artifacts.yaml (which mission_manifest above owns) and
-            # mission_types/** (which mission_type_definitions below owns): the mission-step
-            # prompt/step contracts, the per-type templates, mission.yaml, mission-runtime.yaml,
-            # actions/** (action indexes), governance-profile.yaml and built_in_step_contracts/**.
-            # Three regressions reached main (#6166) because such edits matched only the non-module
-            # `corpus` group and selected zero modules. Not a module: select_modules fans it out to the
-            # modules whose tests read that content (charter, next, missions, dossier,
-            # specify_cli_runtime, execution_context, review, upgrade, cli --
-            # gate_selection.GROUP_MODULE_FANOUT). Gates no
-            # router job BY DESIGN; the module matrix is its per-PR executor. The scope is
-            # sub-tree-specific (not a blanket packs/built-in/missions/**): it leaves out the READMEs,
-            # which no module test reads.
-            mission_pack_content:
-              # Pin lockfile (#6451): packs/built-in is fetched from the commit pinned here and is not
-              # tracked, so a pin bump is the only in-repo signal that pack content changed. The pin is
-              # the group's sole trigger; its content scope (census-only) is
-              # gate_selection.PACK_CONTENT_SCOPES (#6480).
-              - 'packs/built-in.source.yaml'
-            # Mission-type-definitions group (#6166 landing review): NON-src, like mission_pack_content
-            # above. The built-in mission-type YAMLs have a wider consumer set than the rest of the pack
-            # (core_misc + upgrade read them; next/missions/dossier do not), so they get their own group
-            # instead of widening every prompt.md edit by 9 shards. Fanned out to charter, core_misc and
-            # upgrade by gate_selection.GROUP_MODULE_FANOUT; gates no router job BY DESIGN.
-            mission_type_definitions:
-              # Pin lockfile (#6451): packs/built-in is fetched from the commit pinned here and is not
-              # tracked, so a pin bump is the only in-repo signal that pack content changed. The pin is
-              # the group's sole trigger; its content scope (census-only) is
-              # gate_selection.PACK_CONTENT_SCOPES (#6480).
-              - 'packs/built-in.source.yaml'
             # Reducer-lock group (#6238): NON-src, so it can never mask an unmapped src/** change. A
             # uv.lock-only bump (the spec-kitty-events 10.4.6 bump, #6205) changes the reducer yet
             # selected neither the upgrade nor the status shard. Fanned out by
@@ -542,14 +447,13 @@ jobs:
             # each out to the command's test-owning modules (the #6166/#6174 maintainer inventory), and the
             # module matrix is its per-PR executor. Pinned by tests/architectural/test_cli_commands_routing.py.
             cli_cmd_charter:
-              - '**/specify_cli/cli/commands/charter/**'
+              - '**/specify_cli/cli/commands/charter.py'
             cli_cmd_consolidate:
               - '**/specify_cli/cli/commands/consolidate.py'
             cli_cmd_agent:
               - '**/specify_cli/cli/commands/tracker.py'
               - '**/specify_cli/cli/commands/accept.py'
               - '**/specify_cli/cli/commands/research.py'
-              - '**/specify_cli/cli/commands/glossary.py'
               - '**/specify_cli/cli/commands/verify.py'
             cli_cmd_implement:
               - '**/specify_cli/cli/commands/implement.py'
@@ -571,10 +475,6 @@ jobs:
               - '**/specify_cli/cli/commands/mission_type.py'
             cli_cmd_merge_driver:
               - '**/specify_cli/cli/commands/merge_driver.py'
-            cli_cmd_charter_pack:
-              - '**/specify_cli/cli/commands/_charter_pack_collect.py'
-              - '**/specify_cli/cli/commands/_charter_pack_health.py'
-              - '**/specify_cli/cli/commands/profiles_cmd.py'
             cli_cmd_status:
               - '**/specify_cli/cli/commands/materialize.py'
               - '**/specify_cli/cli/commands/_decisions_doctor.py'
@@ -599,7 +499,7 @@ jobs:
             # tests/specify_cli/skills; gate_selection.ASSET_SURFACE_MODULE_FANOUT fans it out to cli, the
             # module that claims that directory. Pinned by tests/ci/test_skill_source_routing.py.
             skill_sources:
-              - '**/charter/offering/skills/**'
+              - '**/specify_cli/assets/skills/**'
               - 'scripts/skills/**'
             agent:
               - 'src/specify_cli/agent_utils/**'
@@ -621,15 +521,11 @@ jobs:
               - 'src/specify_cli/skills/**'
               - 'src/specify_cli/task_utils/**'
               - 'src/specify_cli/tracker/**'
-            glossary:
-              - 'src/glossary/**'
-              # Not a src file: the pins name the torn-tail repair goldens (the pinned conformance-fixtures of spec-kitty-events,
-              # #6915) that tests/glossary re-checks Python against, so a pin bump re-runs them.
-              - 'pins/**'
             execution_context:
               - 'src/mission_runtime/**'
               - 'src/specify_cli/status/**'
               - 'src/runtime/next/**'
+              - 'src/runtime/invocation_context.py'
               - 'src/specify_cli/cli/commands/agent/**'
               - 'src/specify_cli/acceptance/**'
               - 'src/specify_cli/agent_tasks_ports.py'
@@ -646,7 +542,6 @@ jobs:
               - 'src/specify_cli/meta_keys.py'
               - 'src/specify_cli/migration/**'
               - 'src/specify_cli/mission_loader/**'
-              - 'src/specify_cli/mission_step_contracts/**'
               - 'src/specify_cli/orchestrator_api/**'
               - 'src/specify_cli/ownership/**'
               - 'src/specify_cli/requirement_mapping/**'
@@ -660,10 +555,8 @@ jobs:
               - 'src/specify_cli/workspace/**'
             core_misc:
               - 'src/kernel/**'
-              - 'src/charter/offering/**'
               - 'src/specify_cli/core/**'
               - 'src/specify_cli/coordination/**'
-              - 'src/specify_cli/charter_pack_synthesizer/**'
               - 'src/specify_cli/status/**'
               - 'src/specify_cli/tool_surface/**'
               - 'src/specify_cli/services/**'
@@ -674,7 +567,6 @@ jobs:
               - 'src/specify_cli/analysis_report.py'
               - 'src/specify_cli/asset_preservation/**'
               - 'src/specify_cli/bootstrap/**'
-              - 'src/specify_cli/calibration/**'
               - 'src/specify_cli/compat/**'
               - 'src/specify_cli/config/**'
               - 'src/specify_cli/context/**'
@@ -709,7 +601,6 @@ jobs:
             unit:
               - 'src/specify_cli/status/**'
               - 'src/runtime/next/**'
-              - 'src/charter/offering/missions/**'
               - 'src/kernel/**'
               - 'src/specify_cli/contracts/**'
               - 'src/specify_cli/frontmatter.py'
@@ -722,7 +613,6 @@ jobs:
               - 'src/specify_cli/workspace/**'
             specify_cli_runtime:
               - 'src/specify_cli/runtime/**'
-              - 'src/charter/offering/missions/**'
               - 'src/specify_cli/core/**'
               - 'src/specify_cli/acceptance/**'
               - 'src/specify_cli/analysis_report.py'
@@ -905,7 +795,6 @@ jobs:
               - '.gitignore'
               - '.kittify/agent_profiles_manifest.json'
               - '.kittify/charter/charter.yaml'
-              - '.kittify/glossaries/**'
               - '.kittify/missions/**'
               - '.python-version'
               - 'AGENTS.md'
@@ -914,7 +803,6 @@ jobs:
               - 'docs/**'
               - 'kitty-ops/**'
               - 'kitty-specs/**'
-              - 'packs/**'
               - 'ruff.toml'
               - 'scripts/**'
               - 'tests/**'
@@ -1028,11 +916,9 @@ jobs:
           SRC_GROUP_FILES_lanes: ${{ steps.filter.outputs.lanes_files }}
           SRC_GROUP_FILES_upgrade: ${{ steps.filter.outputs.upgrade_files }}
           SRC_GROUP_FILES_cli: ${{ steps.filter.outputs.cli_files }}
-          SRC_GROUP_FILES_charter: ${{ steps.filter.outputs.charter_files }}
           SRC_GROUP_FILES_dossier: ${{ steps.filter.outputs.dossier_files }}
           SRC_GROUP_FILES_agent: ${{ steps.filter.outputs.agent_files }}
           SRC_GROUP_FILES_kernel: ${{ steps.filter.outputs.kernel_files }}
-          SRC_GROUP_FILES_glossary: ${{ steps.filter.outputs.glossary_files }}
           SRC_GROUP_FILES_execution_context: ${{ steps.filter.outputs.execution_context_files }}
           SRC_GROUP_FILES_core_misc: ${{ steps.filter.outputs.core_misc_files }}
           SRC_GROUP_FILES_unit: ${{ steps.filter.outputs.unit_files }}
@@ -1320,23 +1206,6 @@ jobs:
         continue-on-error: true
         run: npx --yes markdownlint-cli2@0.18.1 "**/*.md"
 
-  regen-check:
-    if: (github.repository == 'open-kitty/spec-kitty' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && ((github.event.label.name == 'pr:pause-ci' && github.event.pull_request.state == 'open') || (github.event.action != 'labeled' && github.event.action != 'unlabeled')) && !contains(github.event.pull_request.labels.*.name, 'pr:pause-ci')
-    name: regen --check
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
-        with:
-          python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
-      - name: Install the locked environment
-        run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
-      - name: Check generated artifacts
-        run: uv run --frozen --no-sync spec-kitty regen --check
-
   # ---------------------------------------------------------------------------
   # FAST always-on architectural gates (FR-008 / NFR-002): terminology + the
   # layer-rule / import-direction pole. They run UNCONDITIONALLY and carry NO
@@ -1353,17 +1222,15 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
       - name: Run terminology guards
         run: uv run --frozen --no-sync pytest tests/architectural/test_no_legacy_terminology.py -q
 
   # Docs prose lint (#5426): codespell (typos + scoped US spelling) and the
   # changelog [Unreleased] style guard, plus the retired-surface gate (#7520: a published
   # living page must not newly name a retired surface). Always-on because its inputs span
-  # docs/**, README.md, packs/built-in/**/*.md, pyproject.toml and uv.lock,
+  # docs/**, README.md, pyproject.toml and uv.lock,
   # which no single path group covers. Runs no pytest (duplicate-suite ledger).
   # Also the Contextive glossary gate (#5289): `generate_contextive_glossaries.py
   # check` fails when a committed generated glossary drifts from docs/context/ or a
@@ -1385,10 +1252,8 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Install documentation-check dependencies
         run: uv sync --frozen
-      - uses: ./.github/actions/sync-packs
       - name: Check documentation contracts
         run: |
           uv run --frozen --no-sync python -m scripts.docs.check_spelling
@@ -1416,10 +1281,8 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked environment
         run: uv sync --frozen
-      - uses: ./.github/actions/sync-packs
       - name: Validate shipped skills
         run: uv run --frozen --no-sync python scripts/ci/validate_agent_skills.py
 
@@ -1433,10 +1296,8 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
       - name: Run layer and package guards
         run: uv run --frozen --no-sync pytest tests/architectural/test_layer_rules.py tests/architectural/test_pyproject_shape.py -q
 
@@ -1461,10 +1322,8 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
       - name: Run archive freeze guard
         run: uv run --frozen --no-sync pytest tests/architectural/test_archive_root_byte_identical.py -q
 
@@ -1493,10 +1352,8 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked environment
         run: uv sync --frozen --all-extras
-      - uses: ./.github/actions/sync-packs
       # The pinned contract tools remain verified; no implicit install in this step.
       - name: Sync the pinned service extras
         uses: ./.github/actions/sync-services
@@ -1582,11 +1439,9 @@ jobs:
       needs.changes.outputs.lanes == 'true' ||
       needs.changes.outputs.upgrade == 'true' ||
       needs.changes.outputs.cli == 'true' ||
-      needs.changes.outputs.charter == 'true' ||
       needs.changes.outputs.dossier == 'true' ||
       needs.changes.outputs.agent == 'true' ||
       needs.changes.outputs.kernel == 'true' ||
-      needs.changes.outputs.glossary == 'true' ||
       needs.changes.outputs.execution_context == 'true' ||
       needs.changes.outputs.core_misc == 'true' ||
       needs.changes.outputs.unit == 'true' ||
@@ -1617,7 +1472,6 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Sync dev environment
         run: uv sync --frozen --all-extras
       # Scan-scope selection (#6994, #6999): a diff that matches only the arch_scan_scope group runs, in this
@@ -1655,9 +1509,6 @@ jobs:
           fi
           echo "$answer"
           echo "$answer" >> "$GITHUB_OUTPUT"
-      - name: Sync packs
-        if: steps.scope.outputs.run != 'false'
-        uses: ./.github/actions/sync-packs
       # #6915: tests/architectural/test_scenario_contract.py runs the pinned contract-tools' codeowners_check.py
       # (tests/pinned_service_assets.py fails closed without it); ~230 KB, cached on the pin hash.
       - name: Sync the pinned service extras
@@ -1802,11 +1653,8 @@ jobs:
           enable-cache: true
       # #6191: install in its own step. A multi-line run block is named after its first
       # line, so a test failure in a combined step was reported as a "uv sync" failure.
-      - uses: ./.github/actions/restore-open-packs
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Run tests
         run: |
           uv run --frozen --no-sync pytest tests/docs -q
@@ -1830,23 +1678,18 @@ jobs:
           enable-cache: true
       # #6191: install in its own step. A multi-line run block is named after its first
       # line, so a test failure in a combined step was reported as a "uv sync" failure.
-      - uses: ./.github/actions/restore-open-packs
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Run tests
         run: |
           uv run --frozen --no-sync pytest tests/e2e tests/acceptance/test_first_run_path.py -q
 
-  # The corpus-marked node-ids that no other required job runs (D-13/D-22). Thirty-six of them: the
+  # The corpus-marked node-ids that no other required job runs (D-13/D-22): the
   # whole of tests/contract/test_example_round_trip.py (34) and
   # tests/integration/test_mission_review_contract_gate.py (1) -- both trees are
-  # outside the module matrix -- plus the single performance-marked class
-  # TestShippedProfilesPerformance (1; the other 363 corpus tests of that file already
-  # run in the `charter` module row). tests/conftest.py skips that class per-PR unless
-  # SPEC_KITTY_RUN_PERFORMANCE=1; its executing home is the nightly `performance` job.
-  # Keeping it in this selection preserves "selected by exactly one required job".
+  # outside the module matrix. The charter_pack_cutover acceptance files and the
+  # TestShippedProfilesPerformance class left with the governance package
+  # (mission core-consumes-only-01MA3P9W, FR-001).
   # Two contract modules (#5558) read the committed corpus and are listed too:
   # tests/contract/test_mission_status_reality.py (the reality check over every Mission under
   # kitty-specs/) and tests/contract/test_mission_status_payloads.py (its payload helper).
@@ -1860,7 +1703,7 @@ jobs:
   # neither this job nor the tool-test job runs fails tests/ci/test_contracts_routing.py.
   # Wall-clock bounds (#5838): the four timing cases of tests/contract/test_mission_status_reality.py
   # (BOUND_SECONDS, LISTING_BOUND_SECONDS) are `performance`-marked, so tests/conftest.py skips them here
-  # like TestShippedProfilesPerformance; the nightly `performance` job (ci-nightly.yml) runs them.
+  # unless SPEC_KITTY_RUN_PERFORMANCE=1; the nightly `performance` job (ci-nightly.yml) runs them.
   # Their correctness halves stay in this job.
   # Budget (2026-10-06, #5838): 20 minutes. On 25c03e3549 the job passed 877 tests in 5m47s
   # and was still cancelled at the old 10-minute cap: setup took ~3.7 min, collection
@@ -1883,11 +1726,8 @@ jobs:
           enable-cache: true
       # #6191: install in its own step. A multi-line run block is named after its first
       # line, so a test failure in a combined step was reported as a "uv sync" failure.
-      - uses: ./.github/actions/restore-open-packs
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       # #6915: the reality check and its payload helper read the pinned contract bundle and tools of
       # spec-kitty-events (tests/pinned_service_assets.py fails closed without them); ~230 KB, cached on the pin hash.
       - name: Sync the pinned service extras
@@ -1897,19 +1737,11 @@ jobs:
       - name: Run tests
         run: |
           uv run --frozen pytest -rs -m "corpus and not windows_ci" \
-            tests/acceptance/charter_pack_cutover/test_cli_surface.py \
-            tests/acceptance/charter_pack_cutover/test_gates_latency_messaging.py \
-            tests/acceptance/charter_pack_cutover/test_package_split.py \
-            tests/acceptance/charter_pack_cutover/test_presets.py \
-            tests/acceptance/charter_pack_cutover/test_project_pack_root.py \
-            tests/acceptance/charter_pack_cutover/test_rename_skills_glossary.py \
-            tests/acceptance/charter_pack_cutover/test_traceability.py \
             tests/contract/test_example_round_trip.py \
             tests/contract/test_mission_status_payloads.py \
             tests/contract/test_mission_status_reality.py \
             tests/integration/test_mission_review_contract_gate.py \
-            tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py \
-            "tests/charter_offering/test_shipped_profiles.py::TestShippedProfilesPerformance"
+            tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py
 
   # The contract tests (#5558): every corpus-marked module of tests/contract except the three that
   # `tests-corpus-blocking` owns (the directory minus those three, so a new module is picked up without an
@@ -1938,8 +1770,6 @@ jobs:
           python-version: '3.12'
       - name: Install the locked Python environment
         run: uv sync --frozen --no-install-project
-      - name: Sync packs from the pinned open-packs commits
-        uses: ./.github/actions/sync-packs
       # #6915: the contract tests read the pinned extras of spec-kitty-events (contract bundles, contract tools,
       # conformance fixtures; ~230 KB, cached on the pin hash).
       - name: Sync the pinned service extras
@@ -1979,11 +1809,8 @@ jobs:
         with:
           python-version: '3.12'
           enable-cache: true
-      - uses: ./.github/actions/restore-open-packs
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Run tests
         run: |
           uv run --frozen --no-sync pytest -rs -m "not stress and not timing" -n 4 --dist loadfile \
@@ -2021,8 +1848,6 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Run the runtime-home path-literal guard
         run: |
           uv run --frozen pytest tests/audit/test_no_legacy_path_literals.py -q
@@ -2051,11 +1876,8 @@ jobs:
         with:
           python-version: '3.12'
           enable-cache: true
-      - uses: ./.github/actions/restore-open-packs
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Run the orchestrator-api contract-shape tests
         run: |
           uv run --frozen --no-sync pytest tests/contract/test_orchestrator_api.py -q
@@ -2085,11 +1907,8 @@ jobs:
         with:
           python-version: '3.12'
           enable-cache: true
-      - uses: ./.github/actions/restore-open-packs
       - name: Install dependencies
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Run the consolidate git-spawn budget test
         run: |
           uv run --frozen --no-sync pytest tests/integration/test_7689_consolidate_git_spawn_ceiling.py -q
@@ -2122,11 +1941,8 @@ jobs:
       - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           python-version: '3.12'
-      - uses: ./.github/actions/restore-open-packs
       - name: Install the locked Python environment
         run: uv sync --frozen
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Audit every Mission's state
         id: audit
         # #6787: equal to ci-nightly.yml's audit step (parity); below the job cap, so a timeout fails
@@ -2233,7 +2049,6 @@ jobs:
       - prose-scan
       - ruff
       - uv-lock
-      - regen-check
       - terminology
       - docs-lint
       - agent-skills

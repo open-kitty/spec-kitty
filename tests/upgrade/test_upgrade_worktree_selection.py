@@ -129,7 +129,7 @@ def test_default_upgrade_writes_no_non_mission_worktree(fixture: _Fixture) -> No
     root_head = _head(fx.project.repo)
 
     for _run in range(2):
-        result = fx.project.run("upgrade", "--yes")
+        result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage")
         assert result.returncode == 0, _output(result)
         _assert_untouched(fx, fx.wip_a, WIP_A, before_a)
         _assert_untouched(fx, fx.wip_b, WIP_B, before_b)
@@ -150,7 +150,7 @@ def test_include_worktree_opts_in_only_the_named_worktree(fixture: _Fixture) -> 
     fx = fixture
     before_a, before_b, before_lane = _state(fx.wip_a), _state(fx.wip_b), _state(fx.lane)
 
-    result = fx.project.run("upgrade", "--yes", "--include-worktree", fx.rel(fx.wip_a))
+    result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", "--include-worktree", fx.rel(fx.wip_a))
 
     assert result.returncode == 0, _output(result)
     _assert_upgraded(fx, fx.wip_a, WIP_A, before_a)
@@ -165,7 +165,7 @@ def test_include_worktree_accepts_an_absolute_path_and_repeats(fixture: _Fixture
     fx = fixture
     before_a, before_b = _state(fx.wip_a), _state(fx.wip_b)
 
-    result = fx.project.run("upgrade", "--yes", "--include-worktree", str(fx.wip_a), "--include-worktree", fx.rel(fx.wip_b))
+    result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", "--include-worktree", str(fx.wip_a), "--include-worktree", fx.rel(fx.wip_b))
 
     assert result.returncode == 0, _output(result)
     _assert_upgraded(fx, fx.wip_a, WIP_A, before_a)
@@ -176,7 +176,7 @@ def test_all_worktrees_keeps_the_previous_behaviour(fixture: _Fixture) -> None:
     fx = fixture
     before_a, before_b, before_lane = _state(fx.wip_a), _state(fx.wip_b), _state(fx.lane)
 
-    result = fx.project.run("upgrade", "--yes", "--all-worktrees")
+    result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", "--all-worktrees")
 
     assert result.returncode == 0, _output(result)
     _assert_upgraded(fx, fx.wip_a, WIP_A, before_a)
@@ -212,7 +212,7 @@ def test_unknown_worktree_is_refused_before_any_write(fixture: _Fixture, opt_in:
     fx = fixture
     before = {checkout: _state(checkout) for checkout in fx.all_checkouts()}
 
-    result = fx.project.run("upgrade", "--yes", *opt_in)
+    result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", *opt_in)
 
     assert result.returncode == 2, _output(result)
     assert NOT_FOUND_CODE in _output(result)
@@ -224,7 +224,7 @@ def test_no_worktrees_with_an_opt_in_flag_is_refused(fixture: _Fixture, opt_in: 
     fx = fixture
     before = {checkout: _state(checkout) for checkout in fx.all_checkouts()}
 
-    result = fx.project.run("upgrade", "--yes", "--no-worktrees", *opt_in)
+    result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", "--no-worktrees", *opt_in)
 
     assert result.returncode == 2, _output(result)
     assert "--no-worktrees" in _output(result)
@@ -458,7 +458,7 @@ def test_selected_plain_directory_reports_nothing_written(fixture: _Fixture) -> 
     plain = fx.project.repo / ".worktrees" / "plain"
     plain.mkdir()
 
-    result = fx.project.run("upgrade", "--yes", "--include-worktree", ".worktrees/plain")
+    result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", "--include-worktree", ".worktrees/plain")
 
     assert result.returncode == 0, _output(result)
     assert list(plain.iterdir()) == []
@@ -488,13 +488,13 @@ def test_symlink_escaping_worktrees_is_never_selected(fixture: _Fixture, tmp_pat
     assert escaping[0]["code"] == "WORKTREE_SKIPPED_NOT_SELECTED"
     assert escaping[0]["message"].endswith("skipped, resolves outside .worktrees/ (cannot be selected)")
 
-    result = fx.project.run("upgrade", "--yes", "--all-worktrees")
+    result = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", "--all-worktrees")
     assert result.returncode == 0, _output(result)
     assert sorted(p.name for p in elsewhere.rglob("*")) == [".kittify", "metadata.yaml"]
     assert (elsewhere / ".kittify" / "metadata.yaml").read_bytes() == before
     assert "skipped, resolves outside .worktrees/ (cannot be selected)" in _output(result)
 
-    refused = fx.project.run("upgrade", "--yes", "--include-worktree", ".worktrees/esc")
+    refused = fx.project.run("upgrade", "--yes", "--in-flight", "salvage", "--include-worktree", ".worktrees/esc")
     assert refused.returncode == 2
     assert NOT_FOUND_CODE in _output(refused)
 

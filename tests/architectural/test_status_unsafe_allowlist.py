@@ -102,7 +102,7 @@ BASELINE: frozenset[str] = frozenset(
         # unit now goes through the EventBridge port) and the port's local
         # file adapter, the door the three transition shells share, entered.
         "specify_cli.events.event_bridge",
-        "specify_cli.retrospective.events",
+        # Family 4, specify_cli.retrospective.events, left src (core-consumes-only-01MA3P9W).
         "specify_cli.retrospective.lifecycle_events",
         "specify_cli.migration.verdict_provenance_backfill",
         "specify_cli.migration.backfill_runtime_state",

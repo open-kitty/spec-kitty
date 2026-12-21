@@ -1,12 +1,13 @@
 """WP03 (coord-write-placement-closure-01KYCF83) — residual writer routing.
 
-FR-003 / FR-006 / SC-006: ``bookkeeping_projection``, ``bookkeeping_commit``,
-and ``decision_log`` must derive their commit/target destinations through the
+FR-003 / FR-006 / SC-006: ``bookkeeping_projection`` and ``bookkeeping_commit``
+must derive their commit/target destinations through the
 placement port (``kind_for_mission_file`` -> ``resolve_placement_only`` /
 ``placement_seam``) instead of an ambient ``feature_dir``/``branch``/HEAD
 value. The squad's CAUTION: two of these writers were ALREADY seam-adopted in
 *shape* (``target=CommitTarget(...)`` / an injected ``target``) before this
-WP — the real delta is that the ambient value feeding that shape is now
+WP (the decision-log wrap was the other; it writes nothing since the runtime
+decision-input mechanism was retired for 4.0.0) — the real delta is that the ambient value feeding that shape is now
 REPLACED by a classifier-derived one. Each test below is red-for-the-right-
 reason against the PRE-WP03 code: it asserts on the CLASSIFIED destination
 while feeding a deliberately WRONG ambient value, so a writer that still
@@ -22,8 +23,6 @@ from unittest.mock import patch
 import pytest
 
 from mission_runtime import CommitTarget, MissionArtifactKind
-from runtime.next._internal_runtime.events import NullEmitter
-from specify_cli.events.decision_log import DecisionGitLog
 from specify_cli.git.bookkeeping_commit import commit_merge_bookkeeping
 from specify_cli.consolidation import bookkeeping_projection as bp
 
@@ -54,78 +53,6 @@ def _write_meta(repo_root: Path, *, coordination_branch: str | None, target_bran
 
 
 # ---------------------------------------------------------------------------
-# T012 — decision_log.py: DECISION_LOG must land COORD via the classifier,
-# ignoring a wrong ambient ``destination_ref``.
-# ---------------------------------------------------------------------------
-
-
-class TestDecisionLogRoutesThroughPlacementPort:
-    """A DecisionGitLog built WITHOUT an injected ``target`` must derive its
-    default destination from the classifier (DECISION_LOG -> COORD), not from
-    whatever ``destination_ref`` string the (legacy/ambient) caller supplied.
-    """
-
-    def test_default_target_is_classifier_derived_not_ambient_destination_ref(
-        self, tmp_path: Path
-    ) -> None:
-        _write_meta(tmp_path, coordination_branch=_COORD_BRANCH, target_branch=_TARGET_BRANCH)
-
-        # Deliberately WRONG ambient value: a legacy caller that computed some
-        # other ref (e.g. a stale/target branch) instead of consulting the
-        # classifier. Pre-fix, ``self._target`` trusted this verbatim.
-        wrong_ambient_ref = "stale-ambient-branch-not-coord"
-
-        log = DecisionGitLog(
-            repo_root=tmp_path,
-            worktree_root=tmp_path,
-            destination_ref=wrong_ambient_ref,
-            mission_slug=_SLUG,
-            mission_dir=tmp_path / "kitty-specs" / _SLUG,
-            inner=NullEmitter(),
-        )
-
-        assert log._target.ref == _COORD_BRANCH, (
-            "DecisionGitLog's default target must be the classifier-derived "
-            f"COORD branch ({_COORD_BRANCH!r}), not the ambient destination_ref "
-            f"({wrong_ambient_ref!r}) — got {log._target.ref!r}"
-        )
-
-    def test_injected_target_still_wins_over_classifier(self, tmp_path: Path) -> None:
-        """An explicitly injected ``target`` (the modern runtime_bridge path)
-        is never overridden by the classifier — only the DEFAULT changes."""
-        _write_meta(tmp_path, coordination_branch=_COORD_BRANCH, target_branch=_TARGET_BRANCH)
-        injected = CommitTarget(ref="some-other-explicit-ref")
-
-        log = DecisionGitLog(
-            repo_root=tmp_path,
-            worktree_root=tmp_path,
-            destination_ref=_COORD_BRANCH,
-            mission_slug=_SLUG,
-            mission_dir=tmp_path / "kitty-specs" / _SLUG,
-            inner=NullEmitter(),
-            target=injected,
-        )
-
-        assert log._target is injected
-
-    def test_unresolvable_mission_degrades_to_ambient_destination_ref(
-        self, tmp_path: Path
-    ) -> None:
-        """No meta.json at all (bootstrap window / ad-hoc fixture) -> the
-        classifier cannot resolve, so the ambient destination_ref is used —
-        the degrade-path, not a hard failure."""
-        ambient_ref = "kitty/mission-bootstrap-window"
-
-        log = DecisionGitLog(
-            repo_root=tmp_path,
-            worktree_root=tmp_path,
-            destination_ref=ambient_ref,
-            mission_slug=_SLUG,
-            mission_dir=tmp_path / "kitty-specs" / _SLUG,
-            inner=NullEmitter(),
-        )
-
-        assert log._target.ref == ambient_ref
 
 
 # ---------------------------------------------------------------------------

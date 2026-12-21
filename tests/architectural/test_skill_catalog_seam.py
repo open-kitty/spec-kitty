@@ -43,15 +43,13 @@ _FACTORIES = frozenset({"from_package", "from_local_repo"})
 _CLASS = "SkillRegistry"
 
 #: The seam function that returns shipped skills only, and the modules that may use it.
-#: ``_charter_pack_cutover_skills.py`` (#3732) reads only the shipped skill *names*, to
-#: skip a removed name the installed CLI still ships; it never passes the catalog to
-#: ``assess_project_skills`` and a pack skill cannot carry a reserved ``spk-`` name.
+#: The former third user, ``_charter_pack_cutover_skills.py`` (#3732), was deleted with the
+#: retired migrations it served (core-consumes-only-01MA3P9W, WP04 937a51ab).
 _BUILTIN_ONLY = "resolve_builtin_skill_catalog"
 _BUILTIN_ONLY_ALLOWED = frozenset(
     {
         "src/specify_cli/skills/catalog.py",
         "src/specify_cli/runtime/agent_skills.py",
-        "src/specify_cli/upgrade/migrations/_charter_pack_cutover_skills.py",
     }
 )
 
@@ -118,11 +116,17 @@ def test_the_allowlist_is_empty_or_every_row_is_a_reviewed_live_site() -> None:
 
 
 def test_the_seam_files_really_contain_the_patterns_the_scan_hunts() -> None:
-    """Non-vacuity: the exempt files carry the factories, so the scanner is not blind to them."""
+    """Non-vacuity: the exempt files carry the factories, so the scanner is not blind to them.
+
+    The seam no longer constructs ``SkillRegistry(...)`` itself: that built the merged
+    registry of shipped and charter-pack skills, which went with the pack skills
+    (core-consumes-only-01MA3P9W, WP02 2d1fa01501). The construction pattern stays
+    proven by the planted cases below.
+    """
     _, tree = read_and_parse(_SRC.parent / "src/specify_cli/skills/catalog.py")
     seam = find_bypasses(tree)
     kinds = {what for _, what in seam}
-    assert f"{_CLASS}.from_package" in kinds and f"{_CLASS}.from_local_repo" in kinds and f"{_CLASS}(...) construction" in kinds
+    assert f"{_CLASS}.from_package" in kinds and f"{_CLASS}.from_local_repo" in kinds
 
 
 @pytest.mark.parametrize(

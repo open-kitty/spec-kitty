@@ -20,7 +20,7 @@ from specify_cli.cli.commands.review._issue_matrix import IssueMatrixVerdict
 pytestmark = [pytest.mark.fast]
 
 _ROOT = Path(__file__).resolve().parents[5]
-_SKILL_PATH = _ROOT / "src/charter/offering/skills/spec-kitty-mission-review/SKILL.md"
+_SKILL_PATH = _ROOT / "src/specify_cli/assets/skills/spec-kitty-mission-review/SKILL.md"
 _ERROR_CODES_PATH = _ROOT / "src/specify_cli/cli/commands/review/ERROR_CODES.md"
 
 _GATE4_INTRO = "For every row in the matrix table, assert that the `verdict` cell is one of:"

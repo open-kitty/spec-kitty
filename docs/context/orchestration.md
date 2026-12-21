@@ -296,7 +296,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x`, `3.x` |
-| **Lifecycle** | In event-backed runtimes, opened by [Decision Input Request](#decision-input-request); closed by [Decision Input Answer](#decision-input-answer). |
+| **Lifecycle** | Until 4.0.0, a pending runtime Decision was opened by [Decision Input Request](#decision-input-request) and closed by [Decision Input Answer](#decision-input-answer); that runtime decision-input mechanism was retired for 4.0.0 (ruling (c), 20 December 2026). |
 | **Former SaaS projection** | Before the hosted surfaces were removed from open-core (#6164), the hosted product materialised a Decision as a `DecisionInboxItem` (pending → answered) in the TeamSpace. Open-core no longer sends it there. |
 | **Not to be confused with** | SaaS `Decision` (an immutable recorded past collaboration choice); SaaS `DecisionPoint` (a first-class team-consultation entity that can be widened, deferred, or resolved independently of the loop). |
 | **Related terms** | [Decision Kind](#decision-kind), [Decision Input Request](#decision-input-request), [Decision Input Answer](#decision-input-answer), [Human-in-Charge (HiC)](./identity.md#human-in-charge-hic) |
@@ -307,7 +307,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | The type of choice being presented — for example, selecting which step to run next, resolving a conflict, or assigning a work package to an agent. In the `spec-kitty next --json` contract this is carried as the top-level `kind` field; `DecisionInputRequested` events are emitted only for `decision_required` choices and do not repeat that field. |
+| **Definition** | The type of choice being presented — for example, selecting which step to run next, resolving a conflict, or assigning a work package to an agent. In the `spec-kitty next --json` contract this is carried as the top-level `kind` field (`step`, `query`, `blocked` or `terminal`; the `decision_required` kind was retired for 4.0.0 by ruling (c), 20 December 2026). |
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x`, `3.x` |
@@ -319,9 +319,9 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | The event emitted by the runtime when it opens a [Decision](#decision) and requires a response from the HiC or a delegated agent. Carries the question text, candidate options, step context, and a unique `decision_id`. Opening a Decision Input Request is what makes a Decision "pending". |
+| **Definition** | The event emitted by the runtime when it opens a [Decision](#decision) and requires a response from the HiC or a delegated agent. Carries the question text, candidate options, step context, and a unique `decision_id`. Opening a Decision Input Request is what makes a Decision "pending". Retired for 4.0.0 (ruling (c), 20 December 2026): the CLI runtime no longer emits it; the event type stays in `spec-kitty-events`. |
 | **Context** | Orchestration |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `2.x`, `3.x` |
 | **Event type** | `DecisionInputRequested` (in `spec-kitty-events`) |
 | **Former SaaS effect** | Before #6164, created a `DecisionInboxItem` row with `state=pending` in the hosted product. Open-core no longer sends it there. |
@@ -333,9 +333,9 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | The event emitted when the HiC or a delegated agent answers a pending [Decision](#decision). Carries the chosen answer, the actor identity, and the originating `decision_id`. Answering closes the Decision; the loop continues. |
+| **Definition** | The event emitted when the HiC or a delegated agent answers a pending [Decision](#decision). Carries the chosen answer, the actor identity, and the originating `decision_id`. Answering closes the Decision; the loop continues. Retired for 4.0.0 (ruling (c), 20 December 2026): the CLI runtime no longer emits it; the event type stays in `spec-kitty-events`. |
 | **Context** | Orchestration |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `2.x`, `3.x` |
 | **Event type** | `DecisionInputAnswered` (in `spec-kitty-events`) |
 | **Former SaaS effect** | Before #6164, updated the matching `DecisionInboxItem` to `state=answered` in the hosted product. Open-core no longer sends it there. |

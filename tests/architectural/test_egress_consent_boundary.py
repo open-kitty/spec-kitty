@@ -494,11 +494,7 @@ _EGRESS_ALLOWLIST: dict[str, Allowance] = {
     # #6164: specify_cli/auth/flows/refresh.py removed with the frozen hosted surfaces
     # #6164: specify_cli/auth/flows/revoke.py removed with the frozen hosted surfaces
     # #6164: specify_cli/tracker/saas_readiness.py removed with the frozen hosted surfaces
-    "specify_cli/charter_packs/sources/api_source.py": Allowance(
-        kind=AllowanceKind.NOT_PROJECT_DATA,
-        inventory_id="E18",
-        note="Fetches charter pack content inbound; the request carries no project data.",
-    ),
+    # core-consumes-only WP01: specify_cli/charter_packs/sources/api_source.py removed with the governance package
     "kernel/release_assets.py": Allowance(
         kind=AllowanceKind.NOT_PROJECT_DATA,
         inventory_id="E18-#6790",
@@ -508,15 +504,7 @@ _EGRESS_ALLOWLIST: dict[str, Allowance] = {
             "carries no project data and the bytes are digest-verified before use."
         ),
     ),
-    "specify_cli/charter_packs/sources/https_source.py": Allowance(
-        kind=AllowanceKind.NOT_PROJECT_DATA,
-        inventory_id="E18-#217",
-        note=(
-            "Inbound charter pack fetch. The Artifactory AQL query identifies the "
-            "configured public pack item (repo/path/name) and returns metadata; "
-            "it carries no project data."
-        ),
-    ),
+    # core-consumes-only WP01: specify_cli/charter_packs/sources/https_source.py removed with the governance package
     # -- Credential traffic, not project egress (E3, Priivacy-ai/spec-kitty#9) --
     # #6164: specify_cli/zeitgeist_client/resolution.py removed with the frozen hosted surfaces
     # specify_cli/dashboard/{handlers/api,lifecycle,server}.py RETIRED: the

@@ -39,30 +39,24 @@ __all__ = [
     "DEFAULT_ROUTER_PATH",
     "FANOUT_ALLOWLIST",
     "DEPENDENCY_MODULE_FANOUT",
-    "ACTIVATION_STORE_MODULE_FANOUT",
     "ASSET_SURFACE_MODULE_FANOUT",
     "CLI_COMMAND_MODULE_FANOUT",
     "FANOUT_GROUPS",
     "GROUP_MODULE_FANOUT",
-    "PACK_CONTENT_SCOPES",
-    "PACK_PIN_GLOB",
     "PROBE_GROUPS",
     "BATTERY_SCOPE_GROUP",
     "HEAVY_BATTERY_JOB",
-    "UNTRACKED_PACK_PINS",
     "GateSelection",
     "Router",
     "always_on_battery_files",
     "battery_code_helpers",
     "battery_scan_scopes",
     "battery_scope_router_globs",
-    "scope_trigger_globs",
     "select_battery_gates",
     "derive_group_module_fanout",
     "fanout_group_globs",
     "load_router",
     "matches_declared_scan_scope",
-    "pack_content_groups",
     "select_gates",
     "unrouted_src_paths",
     "UNROUTED_SRC_ALLOWLIST",
@@ -91,63 +85,23 @@ PROBE_GROUPS = frozenset({"any_src"})
 #
 # These keys are the GLOB authority (which groups fan out — hand-authored in
 # ci-router.yml, GitHub Actions needs literal YAML, pinned by the transcription
-# guard). The MODULE SETS below stay human-validated: a blind derivation from the
-# census over-attributes widely-used resolver entry points (e.g. every module whose
-# tests reference ``_load_expected_artifact_manifest`` would join ``mission_manifest``,
-# ~2.8x its shard cost) because static analysis cannot tell a test that asserts on
-# the REAL shipped pack from one that drives the same entry point against a temp
-# project. That real-pack-vs-temp precision needs running the tests, which a
-# freshness-checked census build cannot do; full value-derivation is therefore
-# not attempted (resolver coverage gaps are tracked in #6214). In the meantime the hand sets are no longer blindly maintained:
-# the committed consumer census (.github/ci-consumer-census.json) is the durable map
-# of which test module consumes which pack path, and
-# tests/architectural/test_consumer_census_routing.py reds when a consumed pack
-# sub-tree is unrouted (a new consumer) or when a historical pin's routing breaks —
-# instead of letting the gap reach ``main`` (#6166). ``derive_group_module_fanout``
-# computes the census's own answer for the derived-vs-hand comparison (resolver coverage gaps: #6214).
+# guard). The MODULE SETS below stay human-validated, checked against the committed
+# consumer census (.github/ci-consumer-census.json): the durable map of which test
+# module consumes a fan-out group's src path, from which ``derive_group_module_fanout``
+# computes the census's own answer for the derived-vs-hand comparison
+# (tests/ci/test_fanout_derivation.py). The pack fan-out groups (mission_manifest,
+# mission_pack_content, mission_type_definitions) and their pin trigger were retired
+# with the pack tree (core-consumes-only-01MA3P9W FR-002): core no longer ships,
+# pins or reads packs/built-in, so no diff can change pack content a test consumes.
 GROUP_MODULE_FANOUT: dict[str, frozenset[str]] = {
-    "mission_manifest": frozenset({"charter", "dossier", "specify_cli_runtime"}),
-    # #6166 task A -- mission pack content beyond expected-artifacts.yaml (the mission-step
-    # prompt/step contracts, per-type templates, mission.yaml, mission-runtime.yaml, actions/**,
-    # governance-profile.yaml, built_in_step_contracts/**). Per-module evidence: the census
-    # ``via`` field (.github/ci-consumer-census.json). upgrade (#6637): the rc8 template-fork
-    # retirement migration's tests assert a repaired project resolves the real pack template bytes.
-    # cli (#7853 review M1): since #7853 the cli row runs tests/specify_cli/skills, whose command-skill
-    # snapshots (test_command_renderer.py) pin the bytes rendered from mission-steps/**, so a pin bump
-    # must run them; cli moved here from FANOUT_ALLOWLIST (the census already derived it).
-    "mission_pack_content": frozenset({"charter", "next", "missions", "execution_context", "dossier", "specify_cli_runtime", "review", "upgrade", "cli"}),
-    # #6166 landing review -- packs/built-in/missions/mission_types/** (the mission-type YAMLs).
-    "mission_type_definitions": frozenset({"charter", "core_misc", "upgrade"}),
     # #6166 task B -- src/specify_cli/cli/commands/lifecycle.py already routes to `cli`; add the
     # modules whose tests exercise it but that `cli` does not reach (agent, core_misc).
     "cli_lifecycle": frozenset({"agent", "core_misc"}),
 }
 
-# Activation-store fan-out (spec-kitty#6336). The charter activation store
-# (``.kittify/charter/charter.yaml``, the charter read authority, and
-# ``.kittify/charter/activation.yaml``, the single authority for charter activation --
-# ADR 2026-10-19-1) change what the charter module's config-parity tests assert. Before this row they
-# matched only the non-src ``corpus`` group and selected NO module, so the charter
-# shard never ran -- the hole through which #6333 reached ``main`` green and then
-# reddened every later PR (which is tested as merged, #6336).
-#
-# Kept OUT of ``GROUP_MODULE_FANOUT``/``FANOUT_GROUPS`` for the same reason
-# ``CLI_COMMAND_MODULE_FANOUT`` is: ``derive_group_module_fanout`` reads the committed
-# consumer census, which records only resolved ``src/**`` imports and
-# ``packs/built-in/missions/**`` runtime reads, so a ``.kittify``/pin group derives an
-# EMPTY set and ``tests/ci/test_fanout_derivation.py`` requires every
-# ``FANOUT_GROUPS`` member to derive >= 1 module. The module set is still the census's
-# own answer reached differently: ``tests/charter/**`` and ``tests/charter_offering/**``
-# (the charter row's two ``test_dirs``) read the activation store and the internal pack.
-# The group stays non-src so it can never mask an unmapped ``src/**`` change (FR-004)
-# and it gates no router job BY DESIGN -- the module matrix is its per-PR executor.
-ACTIVATION_STORE_MODULE_FANOUT: dict[str, frozenset[str]] = {
-    "charter_activation": frozenset({"charter"}),
-}
-
-# Dependency-lock fan-out (#6238, #6605). Kept OUT of the pack consumer census: a lock file is not a
-# pack path, so GROUP_MODULE_FANOUT / FANOUT_GROUPS and the census, census-routing and census-cost
-# machinery stay pack-scoped. The spec-kitty-events bump (#6205) changed the reducer through uv.lock
+# Dependency-lock fan-out (#6238, #6605). Kept OUT of the consumer census: a lock file is not a
+# consumed src path, so GROUP_MODULE_FANOUT / FANOUT_GROUPS and the census, census-routing and census-cost
+# machinery stay census-scoped. The spec-kitty-events bump (#6205) changed the reducer through uv.lock
 # alone and selected neither the upgrade nor the status shard. Operator ruling (decision
 # 01M4XV6HM7WHEB2B8QG67N29HT): pyproject.toml is deliberately NOT in the group, so a manifest rename or
 # non-version edit never triggers these shards.
@@ -173,10 +127,10 @@ DEPENDENCY_GROUPS = frozenset({"reducer_lock"})
 # Declared for type checkers only; the value is served by the module ``__getattr__`` below.
 DEPENDENCY_MODULE_FANOUT: dict[str, frozenset[str]]
 
-# CLI command fan-out (#6221). Outside the pack consumer census BY DESIGN, like DEPENDENCY_MODULE_FANOUT above:
-# these groups glob src/specify_cli/cli/commands/** files, which the pack-scoped consumer census does
+# CLI command fan-out (#6221). Outside the consumer census BY DESIGN, like DEPENDENCY_MODULE_FANOUT above:
+# these groups glob src/specify_cli/cli/commands/** files, which the consumer census does
 # not record, so they are kept OUT of GROUP_MODULE_FANOUT / FANOUT_GROUPS to leave the census,
-# census-routing and census-cost machinery pack-scoped (test_fanout_derivation.py requires every
+# census-routing and census-cost machinery census-scoped (test_fanout_derivation.py requires every
 # FANOUT_GROUPS member to derive >=1 census module, which a src-path group never would).
 #
 # The defect (#6221, #6166 residue): a change under cli/commands/** matches only the broad `cli` group
@@ -190,19 +144,21 @@ DEPENDENCY_MODULE_FANOUT: dict[str, frozenset[str]]
 # maintainer inventory by tests/architectural/test_cli_commands_routing.py. The fan-out ADDS the
 # command's test-owning modules; the owning `cli` module always rides along via the `cli` group.
 CLI_COMMAND_MODULE_FANOUT: dict[str, frozenset[str]] = {
-    "cli_cmd_charter": frozenset({"charter", "agent", "upgrade", "consolidation", "core_misc"}),
+    # charter.py is the thin guidance command (core-consumes-only-01MA3P9W FR-012): tests/agent drives it
+    # (agent) and tests/core holds its provider seam's tests (core_misc). The charter module left with the
+    # governance package (FR-001), so the former charter/upgrade/consolidation targets went with its subcommands.
+    "cli_cmd_charter": frozenset({"agent", "core_misc"}),
     "cli_cmd_consolidate": frozenset({"consolidation", "agent", "core_misc", "execution_context", "lanes", "post_merge", "missions"}),
     "cli_cmd_agent": frozenset({"agent"}),
     # implement.py + its helpers; implement_claim's tests also reach execution_context, so the whole
     # cluster carries it (a one-module over-route of the siblings, kept to one group for a smaller diff).
     "cli_cmd_implement": frozenset({"agent", "lanes", "core_misc", "execution_context"}),
     "cli_cmd_init": frozenset({"core_misc", "upgrade", "agent", "execution_context"}),
-    "cli_cmd_doctor": frozenset({"charter", "core_misc", "agent", "consolidation", "upgrade"}),
+    "cli_cmd_doctor": frozenset({"core_misc", "agent", "consolidation", "upgrade"}),
     "cli_cmd_upgrade": frozenset({"upgrade", "core_misc", "kernel"}),
     "cli_cmd_next": frozenset({"next"}),
     "cli_cmd_mission_type": frozenset({"missions", "core_misc", "unit"}),
     "cli_cmd_merge_driver": frozenset({"consolidation"}),
-    "cli_cmd_charter_pack": frozenset({"charter"}),
     # materialize.py -> status; _decisions_doctor.py -> status + core_misc. One group with the union
     # (materialize picks up core_misc, a one-module over-route) keeps the diff to a single group.
     "cli_cmd_status": frozenset({"status", "core_misc"}),
@@ -228,16 +184,15 @@ CLI_COMMAND_MODULE_FANOUT: dict[str, frozenset[str]] = {
 # and ``cli`` (tests/init runs init).
 # Pinned by tests/ci/test_upgrade_asset_surface_routing.py.
 #
-# ``skill_sources`` (#7788, #7790): the shipped skill sources (src/charter/offering/skills/**) and the
-# historical-digest generator (scripts/skills/**). Their src routing (charter, core_misc) runs no shard of
+# ``skill_sources`` (#7788, #7790): the shipped skill sources (src/specify_cli/assets/skills/** since
+# core-consumes-only-01MA3P9W WP01) and the historical-digest generator (scripts/skills/**). Their src
+# routing runs no shard of
 # tests/specify_cli/skills, so #7769 edited two shipped skills without regenerating
 # src/specify_cli/skills/data/historical_skill_renders.json, went green per PR and reddened the nightly.
 # ``cli`` claims tests/specify_cli/skills (its digest-freshness assertion names the regeneration command),
 # so the group fans out to ``cli`` only. NON-src (no src/ glob) and ungated BY DESIGN, like the group above.
-# Its globs are deliberately mixed: ``**/charter/offering/skills/**`` follows the asset-surface shape, while
+# Its globs are deliberately mixed: ``**/specify_cli/assets/skills/**`` follows the asset-surface shape, while
 # ``scripts/skills/**`` is root-anchored because a ``**/`` prefix matches no repo-rooted path (dead-glob guard).
-# A built-in pin bump reaches ``cli`` through GROUP_MODULE_FANOUT["mission_pack_content"], not here: the pin
-# may trigger only the PACK_CONTENT_SCOPES groups (tests/architectural/test_consumer_census_routing.py).
 # Pinned by tests/ci/test_skill_source_routing.py.
 ASSET_SURFACE_MODULE_FANOUT: dict[str, frozenset[str]] = {
     "upgrade_asset_surface": frozenset({"upgrade", "cli"}),
@@ -250,44 +205,12 @@ ASSET_SURFACE_MODULE_FANOUT: dict[str, frozenset[str]] = {
 # DEPENDENCY_MODULE_FANOUT together, so iterate both when you need every fan-out.
 FANOUT_GROUPS: frozenset[str] = frozenset(GROUP_MODULE_FANOUT)
 
-# The built-in pack pin lockfile (#6451). packs/built-in is fetched from the open-packs commit
-# pinned here and is not tracked in core, so a pin bump is the ONLY in-repo change that alters
-# pack content: every pack fan-out group's router filter carries this glob as its trigger (#6480).
-PACK_PIN_GLOB = "packs/built-in.source.yaml"
-
-# Census-only content scope of each pack fan-out group (#6480): which consumed pack sub-trees a
-# group answers for. These were the group's router globs until #6451 untracked packs/built-in;
-# no PR diff can contain such a path any more, so they no longer route anything and live here,
-# where the consumer census (surface scoping, domain recording, the unrouted-consumer gate) and
-# derive_group_module_fanout attribute a consumed path to its group. The router triggers each
-# group on PACK_PIN_GLOB alone (pinned by tests/architectural/test_consumer_census_routing.py).
-# Sub-tree-specific, never a blanket packs/built-in/missions/**: the pack READMEs are left out
-# because no module test reads them.
-PACK_CONTENT_SCOPES: dict[str, tuple[str, ...]] = {
-    "mission_manifest": ("packs/built-in/missions/**/expected-artifacts.yaml",),
-    "mission_pack_content": (
-        "packs/built-in/missions/mission-steps/**",
-        "packs/built-in/missions/*/templates/**",
-        "packs/built-in/missions/*/mission.yaml",
-        "packs/built-in/missions/*/mission-runtime.yaml",
-        "packs/built-in/missions/*/actions/**",
-        "packs/built-in/missions/*/governance-profile.yaml",
-        "packs/built-in/missions/built_in_step_contracts/**",
-    ),
-    "mission_type_definitions": ("packs/built-in/missions/mission_types/**",),
-}
-
 
 def fanout_group_globs(router: Router) -> dict[str, tuple[str, ...]]:
     """Each FANOUT_GROUPS group's census-attribution globs: its router filter globs (the
-    live src triggers, e.g. ``cli_lifecycle``) plus its pack content scope."""
-    return {group: (*router.filters.get(group, ()), *PACK_CONTENT_SCOPES.get(group, ())) for group in FANOUT_GROUPS}
-
-
-def pack_content_groups(path: str) -> frozenset[str]:
-    """The pack fan-out groups whose content scope covers ``path`` (empty for a path
-    outside every scope, e.g. a pack README)."""
-    return frozenset(group for group, globs in PACK_CONTENT_SCOPES.items() if any(fnmatch.fnmatch(path, g) for g in globs))
+    live src triggers, e.g. ``cli_lifecycle``). The pack content scopes left with the
+    pack tree (core-consumes-only-01MA3P9W FR-002)."""
+    return {group: router.filters.get(group, ()) for group in FANOUT_GROUPS}
 
 
 # Modules the census derives for a fan-out group but the hand set deliberately does NOT
@@ -297,28 +220,8 @@ def pack_content_groups(path: str) -> frozenset[str]:
 # shipped content, or here (with a reason) if the read is incidental. Every entry was
 # inspected against the census ``via`` evidence; none asserts on the shipped content.
 _ATTRIBUTION_OVERLAP = "test file shared by several modules' test trees; the read is not this module's assertion"
-_INCIDENTAL_DOSSIER = "reaches the documentation expected-artifacts.yaml only through the dossier indexer as a side effect"
-_INCIDENTAL_TEMPLATES = "default template/mission resolution of the documentation mission; asserts nothing on the pack content"
-_INCIDENTAL_MISSION_TYPES = "mission-type repository load as a fixture/side effect; asserts nothing on the shipped YAMLs"
 FANOUT_ALLOWLIST: dict[str, dict[str, str]] = {
     "cli_lifecycle": {"execution_context": _ATTRIBUTION_OVERLAP},
-    "mission_manifest": {
-        "cli": _INCIDENTAL_DOSSIER,
-        "core_misc": _INCIDENTAL_DOSSIER,
-        "execution_context": _INCIDENTAL_DOSSIER,
-        "next": _INCIDENTAL_DOSSIER,
-    },
-    "mission_pack_content": {
-        "core_misc": _INCIDENTAL_TEMPLATES,
-        "status": _INCIDENTAL_TEMPLATES,
-        "unit": _INCIDENTAL_TEMPLATES,
-    },
-    "mission_type_definitions": {
-        "cli": _INCIDENTAL_MISSION_TYPES,
-        "execution_context": _INCIDENTAL_MISSION_TYPES,
-        "next": _INCIDENTAL_MISSION_TYPES,
-        "specify_cli_runtime": _INCIDENTAL_MISSION_TYPES,
-    },
 }
 
 
@@ -332,10 +235,9 @@ def derive_group_module_fanout(
     consuming a path matching that group's fan-out globs (``fanout_group_globs``), and that are registry
     modules. This is the derived-vs-hand analysis input and the basis for the
     derived-vs-hand comparison; it does NOT drive live routing today (see the
-    GROUP_MODULE_FANOUT comment on real-pack-vs-temp precision).
+    GROUP_MODULE_FANOUT comment).
 
-    The group globs (``fanout_group_globs``: the router filters plus the pack content
-    scopes) are the independent path->group authority, so the derivation is not
+    The group globs (``fanout_group_globs``: the router filters) are the independent path->group authority, so the derivation is not
     self-referential: a census path matching no group's globs lands in no set.
     A census file that does not exist yields an empty set per group (so importing this
     module never depends on the artifact existing yet); one that exists but is
@@ -506,10 +408,6 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
         "used by the doctor command (tests/doctor is out of matrix)"
     ),
-    "src/specify_cli/drg_writers/**": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by charter's DRG synthesizer and migration (tests/specify_cli/drg_writers is out of matrix)"
-    ),
     "src/specify_cli/encoding.py": (
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
         "imported only by cli/__init__.py"
@@ -591,10 +489,6 @@ def select_gates(
 HEAVY_BATTERY_JOB = "architectural-heavy"
 #: The non-src router group that carries the union of the declared scan scopes.
 BATTERY_SCOPE_GROUP = "arch_scan_scope"
-#: Untracked, fetched pack trees and the pin lockfile that is their only in-repo trigger (#6451).
-UNTRACKED_PACK_PINS: dict[str, str] = {
-    "packs/built-in/": PACK_PIN_GLOB,
-}
 
 
 @functools.lru_cache(maxsize=8)
@@ -623,23 +517,8 @@ def always_on_battery_files(registry_path: Path | None = None) -> frozenset[str]
     return frozenset(roster | {str(path) for path in tier["base"].get("deselect") or ()})
 
 
-def scope_trigger_globs(glob: str) -> tuple[str, ...]:
-    """The diff globs that can change what ``glob`` matches.
-
-    A glob inside an untracked pack tree is triggered by that tree's pin lockfile only; a glob that
-    covers such a tree (``packs/**``, ``**``) is triggered by itself and by the pins of every tree
-    it covers. Any other glob is its own trigger.
-    """
-    prefix = glob.split("*", 1)[0]
-    pins = [pin for tree, pin in UNTRACKED_PACK_PINS.items() if prefix.startswith(tree)]
-    if pins:
-        return tuple(pins)
-    covered = [pin for tree, pin in UNTRACKED_PACK_PINS.items() if fnmatch.fnmatch(f"{tree}x", glob) and not fnmatch.fnmatch(pin, glob)]
-    return (glob, *covered)
-
-
 def _gate_triggers(scopes: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
-    return {gate: tuple(dict.fromkeys(trigger for glob in globs for trigger in scope_trigger_globs(glob))) for gate, globs in scopes.items()}
+    return {gate: tuple(dict.fromkeys(globs)) for gate, globs in scopes.items()}
 
 
 def battery_scope_router_globs(registry_path: Path | None = None) -> tuple[str, ...]:
@@ -926,7 +805,6 @@ def select_modules(
         *GROUP_MODULE_FANOUT.items(),
         *dependency.items(),
         *CLI_COMMAND_MODULE_FANOUT.items(),
-        *ACTIVATION_STORE_MODULE_FANOUT.items(),
         *ASSET_SURFACE_MODULE_FANOUT.items(),
     ):
         if group in selection.matched_groups:

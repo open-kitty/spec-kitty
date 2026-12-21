@@ -20,7 +20,6 @@ ROOT = Path(__file__).resolve().parents[2]
         ["README.md"],
         ["LICENSE"],
         ["pins/read-service.source.yaml"],
-        ["packs/built-in.source.yaml"],
         ["tests/conftest.py"],
         [".github/workflows/ci-quality.yml"],
         ["docs/changelog/CHANGELOG.md"],
@@ -40,7 +39,7 @@ def test_non_input_documentation_prose_can_omit_wheel() -> None:
 
 def _config(root: Path, extra: str = "") -> None:
     (root / "pyproject.toml").write_text(
-        '[build-system]\nbuild-backend = "hatchling.build"\n[project]\nreadme = "README.md"\n[tool.hatch.build.hooks.custom]\npath = "hatch_build.py"\n' + extra,
+        '[build-system]\nbuild-backend = "hatchling.build"\n[project]\nreadme = "README.md"\n[tool.hatch.build]\n' + extra,
         encoding="utf-8",
     )
 
@@ -57,7 +56,10 @@ def test_declared_and_symlinked_documentation_inputs_build(tmp_path: Path) -> No
     assert requires_build(["docs/other.md"], tmp_path)
 
 
-@pytest.mark.parametrize("config", ["", "[project]\n", "not toml", '[build-system]\nbuild-backend="other"\n'])
+_WITH_A_BUILD_HOOK = '[build-system]\nbuild-backend = "hatchling.build"\n[project]\n[tool.hatch.build.hooks.custom]\npath = "hook.py"\n'
+
+
+@pytest.mark.parametrize("config", ["", "[project]\n", "not toml", '[build-system]\nbuild-backend="other"\n', _WITH_A_BUILD_HOOK])
 def test_bad_or_unknown_configuration_builds(tmp_path: Path, config: str) -> None:
     (tmp_path / "pyproject.toml").write_text(config, encoding="utf-8")
     assert requires_build(["docs/example.md"], tmp_path)

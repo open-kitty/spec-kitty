@@ -227,12 +227,6 @@ def _register_events(app: typer.Typer) -> None:
     app.add_typer(events_module.app, name="events", help="Event log tailing commands")
 
 
-def _register_glossary(app: typer.Typer) -> None:
-    from . import glossary as glossary_module
-
-    app.add_typer(glossary_module.app, name="glossary", help="Glossary management commands")
-
-
 def _register_implement(app: typer.Typer) -> None:
     from . import implement as implement_module
 
@@ -273,15 +267,6 @@ def _register_materialize(app: typer.Typer) -> None:
     from . import materialize as materialize_module
 
     app.command(name="materialize")(materialize_module.materialize)
-
-
-def _register_regen(app: typer.Typer) -> None:
-    from . import regen as regen_module
-
-    app.command(
-        name="regen",
-        help="Regenerate the committed generated agent-command + skill fixtures from source (#3447).",
-    )(regen_module.regen)
 
 
 def _register_consolidate(app: typer.Typer) -> None:
@@ -438,12 +423,6 @@ def _register_workflow(app: typer.Typer) -> None:
     app.add_typer(workflow_module.app, name="workflow", help="Manage mission workflow definitions")
 
 
-def _register_profiles(app: typer.Typer) -> None:
-    from . import profiles_cmd as profiles_cmd_module
-
-    app.add_typer(profiles_cmd_module.app, name="profiles")
-
-
 def _register_dispatch(app: typer.Typer) -> None:
     from . import dispatch as dispatch_module
 
@@ -489,14 +468,12 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_doctor,
     _register_docs,
     _register_events,
-    _register_glossary,
     _register_implement,
     _register_intake,
     _register_issue_matrix,
     _register_lifecycle,
     _register_lint,
     _register_materialize,
-    _register_regen,
     _register_consolidate,
     _register_commit_guard_hook,
     _register_merge_driver,
@@ -521,7 +498,6 @@ _ALL_COMMAND_REGISTRARS: tuple[_CommandRegistrar, ...] = (
     _register_validate_tasks,
     _register_verify,
     _register_workflow,
-    _register_profiles,
     _register_dispatch,
     _register_profile_invocation,
     _register_invocations,
@@ -539,7 +515,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "doctor": _register_doctor,
     "docs": _register_docs,
     "events": _register_events,
-    "glossary": _register_glossary,
     "implement": _register_implement,
     "intake": _register_intake,
     "issue-matrix": _register_issue_matrix,
@@ -548,7 +523,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "tasks": _register_lifecycle,
     "lint": _register_lint,
     "materialize": _register_materialize,
-    "regen": _register_regen,
     "consolidate": _register_consolidate,
     "commit-guard-hook": _register_commit_guard_hook,
     "merge-driver-event-log": _register_merge_driver,
@@ -579,7 +553,6 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "validate-tasks": _register_validate_tasks,
     "verify-setup": _register_verify,
     "workflow": _register_workflow,
-    "profiles": _register_profiles,
     "dispatch": _register_dispatch,
     "profile-invocation": _register_profile_invocation,
     "invocations": _register_invocations,
@@ -610,6 +583,10 @@ def _root_boolean_flag_tokens(app: typer.Typer) -> frozenset[str]:
     return frozenset(tokens)
 
 
+#: :func:`_resolve_single_leaf_command`'s answer for a command already on the root app.
+_ALREADY_REGISTERED = "\0already-registered"
+
+
 def _resolve_single_leaf_command(argv: list[str], app: typer.Typer) -> str | None:
     """Return the one top-level command/group name argv resolves to, or ``None``.
 
@@ -638,7 +615,10 @@ def _resolve_single_leaf_command(argv: list[str], app: typer.Typer) -> str | Non
             if arg not in boolean_flags:
                 return None
             continue
-        return arg if arg in _COMMAND_REGISTRARS else None
+        if arg in _COMMAND_REGISTRARS:
+            return arg
+        # A command the root app registered itself (``init``) needs no registrar.
+        return _ALREADY_REGISTERED if arg in {_command_name(info) for info in app.registered_commands} else None
     return None
 
 
@@ -666,7 +646,9 @@ def register_commands(app: typer.Typer) -> None:
     # `--help` at the top level, an unrecognized name, shell completion --
     # still imports and registers every command, exactly as before this WP.
     single_leaf = _resolve_single_leaf_command(sys.argv, app)
-    if single_leaf is not None:
+    if single_leaf == _ALREADY_REGISTERED:
+        pass
+    elif single_leaf is not None:
         _COMMAND_REGISTRARS[single_leaf](app)
     else:
         for registrar in _ALL_COMMAND_REGISTRARS:

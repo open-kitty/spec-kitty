@@ -108,7 +108,6 @@ def _assert_required_registry_floor() -> None:
     expected = {
         ToolSurfaceKind.COMMAND_SKILL: "command_skills",
         ToolSurfaceKind.CHARTER_SKILL: "managed_skills",
-        ToolSurfaceKind.AGENT_PROFILE: "agent_profiles",
         ToolSurfaceKind.COMMAND_FILE: "slash_commands",
         ToolSurfaceKind.CONTEXT_FILE: "session_presence",
         ToolSurfaceKind.HOOK: "session_presence",

@@ -42,7 +42,7 @@ from specify_cli.services.launcher import (
     StopOutcome,
     start_timeout_from_env,
 )
-from specify_cli.services.policies import CHARTER_SERVICE, READ_SERVICE, WRITE_SERVICE, policy_for
+from specify_cli.services.policies import READ_SERVICE, WRITE_SERVICE, policy_for
 from specify_cli.services.resolution import ResolvedBinary
 from specify_cli.status.write_service_protocol import (
     ENDPOINT_DIRECTORY,
@@ -442,21 +442,29 @@ def test_the_write_service_policy_follows_the_launch_contract(gcd: Path) -> None
     assert policy_for("write-service") is WRITE_SERVICE
     assert WRITE_SERVICE.scope == "git_common_dir" and WRITE_SERVICE.launchable
     assert WRITE_SERVICE.start_args(gcd) == ["serve", "--git-common-dir", str(gcd)]
-    assert CHARTER_SERVICE.start_args(gcd) == ["serve", "--worktree", str(gcd)]
-    assert CHARTER_SERVICE.scope == "worktree" and not CHARTER_SERVICE.launchable
     assert not READ_SERVICE.launchable
     with pytest.raises(ValueError, match="D-6"):
         READ_SERVICE.start_args(gcd)
 
 
-@pytest.mark.parametrize("service", ["read-service", "charter-service"])
 def test_launching_a_non_launchable_service_is_a_programming_error(
-    make_launcher: Callable[..., ServiceLauncher], repo: Path, service: str, spawned: list[subprocess.Popen[bytes]]
+    make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]
 ) -> None:
     with pytest.raises(ValueError, match="D-6"):
-        make_launcher().ensure(service, repo)
+        make_launcher().ensure("read-service", repo)
     with pytest.raises(ValueError, match="D-6"):
-        make_launcher().stop(service, repo)
+        make_launcher().stop("read-service", repo)
+    assert spawned == []
+
+
+def test_core_holds_no_launch_policy_for_charter(make_launcher: Callable[..., ServiceLauncher], repo: Path, spawned: list[subprocess.Popen[bytes]]) -> None:
+    """Charter is reached through the project's pointer; Core neither starts nor stops it (WP08 T046)."""
+    with pytest.raises(ValueError, match="no launch policy for service 'charter-service'"):
+        policy_for("charter-service")
+    with pytest.raises(ValueError, match="charter-service"):
+        make_launcher().ensure("charter-service", repo)
+    with pytest.raises(ValueError, match="charter-service"):
+        make_launcher().stop("charter-service", repo)
     assert spawned == []
 
 

@@ -54,8 +54,8 @@ def _get_codex_cmd_dir(tmp_path: Path) -> Path:
 
 class TestRewriteAgentShims:
     def test_all_commands_written(self, tmp_path: Path) -> None:
-        """T063-1: All 16 command files are created for each configured agent."""
-        from specify_cli.shims.registry import CONSUMER_SKILLS
+        """T063-1: Every command Core renders is created for each configured agent (``charter`` has no shell)."""
+        from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
 
         _setup_project(tmp_path, agents=["claude"])
         result = rewrite_agent_shims(tmp_path)
@@ -63,8 +63,8 @@ class TestRewriteAgentShims:
 
         claude_dir = _get_claude_cmd_dir(tmp_path)
         command_files = list(claude_dir.glob("spec-kitty.*.md"))
-        assert len(command_files) == len(CONSUMER_SKILLS), (
-            f"Expected {len(CONSUMER_SKILLS)} command files, got {len(command_files)}"
+        assert len(command_files) == len(RENDERED_SLASH_COMMANDS), (
+            f"Expected {len(RENDERED_SLASH_COMMANDS)} command files, got {len(command_files)}"
         )
 
     def test_cli_shim_content_is_thin(self, tmp_path: Path) -> None:
@@ -83,14 +83,14 @@ class TestRewriteAgentShims:
             assert "agent shim" not in content
 
     def test_prompt_templates_are_full(self, tmp_path: Path) -> None:
-        """T063-1: Prompt-driven command files are full templates, not thin shims."""
-        from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
+        """T063-1: Prompt-driven command files are rendered command shells, not thin CLI shims."""
+        from specify_cli.shims.registry import SHELL_COMMANDS
 
         _setup_project(tmp_path, agents=["claude"])
         rewrite_agent_shims(tmp_path)
 
         claude_dir = _get_claude_cmd_dir(tmp_path)
-        for command in PROMPT_DRIVEN_COMMANDS:
+        for command in SHELL_COMMANDS:
             template_file = claude_dir / f"spec-kitty.{command}.md"
             assert template_file.exists(), f"Prompt template missing: {command}"
             content = template_file.read_text()

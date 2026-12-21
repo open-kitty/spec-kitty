@@ -19,13 +19,12 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from charter.activation.mission_type_profiles import ResolvedMissionType
+from runtime.next.mission_definition import MissionDefinitionNotFoundError
+from tests._support.mission_definition import supply_mission_types
 from specify_cli.core.mission_creation import MissionCreationResult, create_mission_core
-from specify_cli.runtime.resolver import TemplateConfigurationError
 
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -44,13 +43,6 @@ def _init_repo(repo: Path) -> None:
     kittify_dir = repo / ".kittify"
     kittify_dir.mkdir(exist_ok=True)
     (repo / "kitty-specs").mkdir(exist_ok=True)
-    # WP04 fail-closed (C-A1): create_mission_core requires a non-empty
-    # activated mission-type set; software-dev is the only type resolved
-    # for real in this file (the documentation-typed test mocks
-    # resolve_mission_type_context directly).
-    (kittify_dir / "config.yaml").write_text(
-        "mission_type_activations:\n  - software-dev\n", encoding="utf-8"
-    )
     # A REAL ``main`` (independent of ``init.defaultBranch``); the
     # default coord create mints the coordination branch for real, so the
     # canonical status log is the coordination surface's (see _canonical_log).
@@ -73,6 +65,8 @@ def _init_repo(repo: Path) -> None:
         capture_output=True,
         check=True,
     )
+    # FR-003: creation records a definition the project supplies (software-dev only).
+    supply_mission_types(repo)
 
 
 def _mission_summary(slug: str) -> dict[str, str]:
@@ -172,24 +166,15 @@ def test_mission_create_specify_started_is_idempotent(tmp_path: Path) -> None:
     assert second is None
 
 
-def test_template_configuration_failure_emits_no_lifecycle_events(tmp_path: Path) -> None:
-    """Template selection fails before MissionCreated or SpecifyStarted can be emitted."""
-    _init_repo(tmp_path)
-    invalid_context = ResolvedMissionType(
-        mission_type="documentation",
-        governance_text="",
-        action_sequence=[],
-        provenance="test",
-        _template_set_thunk=lambda: None,
-    )
+def test_creation_refusal_emits_no_lifecycle_events(tmp_path: Path) -> None:
+    """A create that refuses before scaffolding emits neither MissionCreated nor SpecifyStarted.
 
-    with (
-        patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=invalid_context,
-        ),
-        pytest.raises(TemplateConfigurationError),
-    ):
+    The refusal is the unsupplied Mission Type (FR-003, ``MISSION_DEFINITION_NOT_FOUND``),
+    which replaced the template-configuration refusal of the deleted activation layer.
+    """
+    _init_repo(tmp_path)
+
+    with pytest.raises(MissionDefinitionNotFoundError):
         create_mission_core(
             tmp_path,
             "no-false-lifecycle",

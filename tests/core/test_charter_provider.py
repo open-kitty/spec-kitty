@@ -1,0 +1,504 @@
+"""How Core maps what an established Charter answers onto its three situations.
+
+The Charter client is consumed, not owned, so it is replaced here by a small
+module of the same surface. What is verified is Core's side of the boundary:
+guidance is delivered complete with its provenance; an explicit refusal or an
+authoritative "not in force" is a refusal; a contract mismatch, a transport
+failure or a missing client is unavailability with its code; and a definition
+Charter supplies is written so Core's executor reads it as it reads any other.
+"""
+
+from __future__ import annotations
+
+import enum
+import sys
+import types
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import pydantic
+import pytest
+import urllib3
+
+from runtime.next.mission_definition import load_mission_definition
+from specify_cli.core import charter_provider as cp
+from specify_cli.core import governance_provider as gp
+
+pytestmark = pytest.mark.unit
+
+
+class _State(enum.Enum):
+    ACTIVE = "active"
+    INACTIVE = "inactive"
+
+
+@dataclass
+class _Item:
+    artifact_id: str
+    kind: str = "directive"
+    pack_id: str = "foundation"
+    state: _State = _State.ACTIVE
+    enforcement: str | None = "required"
+    applies_through: str = "action"
+
+
+@dataclass
+class _Ref:
+    kind: str
+    artifact_id: str
+
+
+@dataclass
+class _Context:
+    artifacts: list[_Item]
+    activation_id: str = "proj"
+    revision: str = "sha256:rev"
+    governance_fingerprint: str = "fp1"
+    inapplicable: list[Any] = field(default_factory=list)
+    not_in_force: list[_Ref] = field(default_factory=list)
+
+    @property
+    def skipped(self) -> Any:
+        return types.SimpleNamespace(mission_type_not_in_force=self.not_in_force)
+
+
+class _ApiException(Exception):
+    def __init__(self, status: int, body: str = "") -> None:
+        super().__init__(status)
+        self.status = status
+        self.body = body
+        self.reason = "error"
+
+
+@dataclass
+class _Service:
+    """What the fake service answers; each field is one read."""
+
+    contract: str = "0.2.0-rc.6"
+    context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
+    mission_type_state: _State = _State.ACTIVE
+    #: The revision each successive list read answers at; the last one repeats.
+    listed_revisions: list[str] = field(default_factory=lambda: ["sha256:listed"])
+    #: How many pages the in-force list takes; the mission type is on the last one.
+    pages: int = 1
+    source: str = "sha256:source"
+    #: A definition read ("type", "step" or "skeleton") answered from another source.
+    moved_source_at: str | None = None
+    step_ids: tuple[str, ...] = ("specify", "plan", "retro")
+    skeleton_path: str = "templates/spec-template.md"
+    list_reads: int = 0
+
+
+def _answer(service: _Service, read: str, data: Any) -> Any:
+    source = "sha256:moved" if service.moved_source_at == read else service.source
+    return types.SimpleNamespace(headers={"charter-source-fingerprint": source}, data=data)
+
+
+class _EffectiveMissionTypesApi:
+    """The mission-type reads: a definition of three steps (one on demand) and one skeleton."""
+
+    service: _Service
+
+    def __init__(self, client: object) -> None:
+        pass
+
+    def get_effective_mission_type_with_http_info(self, activation: str, mission_type: str, _request_timeout: object) -> Any:
+        return _answer(self.service, "type", self._definition(mission_type))
+
+    def get_effective_mission_step_with_http_info(self, activation: str, mission_type: str, step_id: str, _request_timeout: object) -> Any:
+        return _answer(self.service, "step", self._step(step_id))
+
+    def get_effective_mission_skeleton_with_http_info(self, activation: str, mission_type: str, name: str, _request_timeout: object) -> Any:
+        return _answer(self.service, "skeleton", types.SimpleNamespace(path=self.service.skeleton_path, encoding="text", content="# Spec\n"))
+
+    def _definition(self, mission_type: str) -> Any:
+        artifact = lambda key, path, blocking, template=None: types.SimpleNamespace(  # noqa: E731
+            artifact_key=key, path_pattern=path, blocking=blocking, artifact_class="output", template_path=template
+        )
+        steps = [types.SimpleNamespace(id=step_id) for step_id in self.service.step_ids]
+        definition = types.SimpleNamespace(
+            id=mission_type, schema_version="1.0", title="Checks", description="d", content=None,
+            requires_substantive_spec=True, path_conventions=None, expected_output_artifacts=[artifact("output.report", "report.md", False)],
+            steps=steps, skeletons=[types.SimpleNamespace(path=self.service.skeleton_path)],
+        )  # fmt: skip
+        return types.SimpleNamespace(mission_type=definition, pack_id="foundation")
+
+    def _step(self, step_id: str) -> Any:
+        artifact = lambda key, path, template=None: types.SimpleNamespace(  # noqa: E731
+            artifact_key=key, path_pattern=path, blocking=True, artifact_class="output", template_path=template
+        )
+        outputs = {"specify": [artifact("input.spec.main", "spec.md", "templates/spec-template.md")], "plan": [artifact("output.plan.main", "plan.md")]}
+        return types.SimpleNamespace(
+            id=step_id, title=step_id.title(), description=None, role=None, on_demand=step_id == "retro",
+            prompt=f"PROMPT-{step_id}", guidelines="GUIDE" if step_id == "specify" else None,
+            expected_input_artifacts=[], expected_output_artifacts=outputs.get(step_id, []), substeps=[],
+        )  # fmt: skip
+
+
+def _client_module(service: _Service, version: str = "0.2.0rc6") -> types.ModuleType:
+    module = types.ModuleType("openkitty_charter_client")
+    module.__version__ = version  # type: ignore[attr-defined]
+    module.exceptions = types.SimpleNamespace(ApiException=_ApiException)  # type: ignore[attr-defined]
+
+    def answer(value: Any) -> Any:
+        if isinstance(value, Exception):
+            raise value
+        return value
+
+    class Configuration:
+        def __init__(self, host: str, access_token: str | None, retries: object) -> None:
+            assert retries is False, "transport retries stay off"
+            self.host = host
+
+    class ApiClient:
+        def __init__(self, configuration: Configuration) -> None:
+            self.configuration = configuration
+
+    class ServiceApi:
+        def __init__(self, client: ApiClient) -> None:
+            pass
+
+        def get_service_info(self, _request_timeout: object) -> Any:
+            assert _request_timeout == cp.REQUEST_TIMEOUT
+            return types.SimpleNamespace(contract_version=service.contract)
+
+    class ActivationApi:
+        def __init__(self, client: ApiClient) -> None:
+            pass
+
+        def get_effective_action_context(self, activation: str, mission_type: str, action: str, _request_timeout: object) -> Any:
+            return answer(service.context)
+
+        def get_effective_consultation_context(self, activation: str, _request_timeout: object) -> Any:
+            return answer(service.context)
+
+        def list_effective_artifacts_with_http_info(
+            self, activation: str, *, kind: str, state: str, page_size: int, _request_timeout: object, page_cursor: str | None = None
+        ) -> Any:
+            assert (kind, state) == ("mission_type", "active")
+            revision = service.listed_revisions[min(service.list_reads, len(service.listed_revisions) - 1)]
+            service.list_reads += 1
+            number = int(page_cursor or 1)
+            last = number >= service.pages
+            active = last and service.mission_type_state is _State.ACTIVE
+            page = types.SimpleNamespace(
+                revision=revision, governance_fingerprint="fp-listed",
+                items=[types.SimpleNamespace(artifact_id="checks" if active else f"other-{number}")],
+                page_info=types.SimpleNamespace(has_next_page=not last, next_page_cursor=None if last else str(number + 1)),
+            )  # fmt: skip
+            return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": service.source}, data=page)
+
+    for cls in (Configuration, ApiClient, ServiceApi, ActivationApi):
+        setattr(module, cls.__name__, cls)
+    module.EffectiveMissionTypesApi = type("EffectiveMissionTypesApi", (_EffectiveMissionTypesApi,), {"service": service})  # type: ignore[attr-defined]
+    module.ActivatableKind = str  # type: ignore[attr-defined]
+    module.EffectiveArtifactState = str  # type: ignore[attr-defined]
+    return module
+
+
+@pytest.fixture
+def established(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gp.Established:
+    monkeypatch.setenv(cp.URL_ENV, "http://127.0.0.1:18080")
+    return gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1", on_unavailable="report"))
+
+
+def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc6") -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _client_module(service, version))
+
+
+def test_guidance_is_delivered_complete_with_its_provenance(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service())
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Answered)
+    assert (guidance.revision, guidance.governance_fingerprint) == ("sha256:rev", "fp1")
+    assert guidance.text.splitlines() == [
+        "2 item(s) in force for software-dev/implement:",
+        "- directive DIRECTIVE_010 [required] (foundation, through action)",
+        "- tactic tdd (foundation, through action)",
+    ]
+
+
+def test_an_item_marked_inapplicable_stays_listed_and_is_marked(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Charter's index of inapplicable items points into artifacts: they stay in force and in the list (D4).
+    context = _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)], inapplicable=[_Ref("tactic", "tdd")])
+    _install(monkeypatch, _Service(context=context))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Answered)
+    assert guidance.text.splitlines() == [
+        "2 item(s) in force for software-dev/implement, 1 of them marked inapplicable in this environment:",
+        "- directive DIRECTIVE_010 [required] (foundation, through action)",
+        "- tactic tdd (foundation, through action) - inapplicable in this environment",
+    ]
+
+
+def test_nothing_in_force_is_an_authoritative_nothing_applies(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(context=_Context([_Item("x", state=_State.INACTIVE)])))
+
+    assert isinstance(cp.consult(established, mission_type="software-dev", action="implement"), gp.NothingApplies)
+
+
+def test_a_mission_type_not_in_force_is_a_refusal_not_unavailability(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(context=_Context([], not_in_force=[_Ref("mission_type", "qa")])))
+
+    guidance = cp.consult(established, mission_type="qa", action="implement")
+
+    assert isinstance(guidance, gp.ProviderRefused)
+    assert guidance.code == cp.MISSION_TYPE_NOT_IN_FORCE
+
+
+def test_an_error_answer_keeps_the_providers_code(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(context=_ApiException(404, '{"title": "Not found", "detail": "no such activation", "code": "activation_not_found"}')))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert guidance == gp.ProviderRefused("proj", "CHARTER_ACTIVATION_NOT_FOUND", "no such activation")
+
+
+def _malformed_answer() -> pydantic.ValidationError:
+    try:
+        pydantic.TypeAdapter(int).validate_python("not a number")
+    except pydantic.ValidationError as exc:
+        return exc
+    raise AssertionError("expected a validation error")
+
+
+@pytest.mark.parametrize("status", [401, 403, 409, 422])
+def test_every_other_error_answer_from_a_reachable_provider_is_a_refusal(established: gp.Established, monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+    _install(monkeypatch, _Service(context=_ApiException(status, "{}")))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert guidance == gp.ProviderRefused("proj", "CHARTER_REFUSED", "error")
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [_ApiException(503, "{}"), _ApiException(429, "{}"), _ApiException(408, "{}"), urllib3.exceptions.ProtocolError("Connection aborted.")],
+    ids=["server-error", "rate-limited", "request-timeout", "transport"],
+)
+def test_no_answer_is_unavailability(established: gp.Established, monkeypatch: pytest.MonkeyPatch, failure: Exception) -> None:
+    _install(monkeypatch, _Service(context=failure))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.NO_ANSWER
+    assert guidance.on_unavailable == "report"
+
+
+def test_an_answer_outside_the_contract_is_a_contract_mismatch(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(context=_malformed_answer()))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
+
+
+def test_a_defect_in_the_caller_is_neither_an_answer_nor_unavailability(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(context=TypeError("unexpected keyword argument")))
+
+    with pytest.raises(TypeError, match="unexpected keyword argument"):
+        cp.consult(established, mission_type="software-dev", action="implement")
+
+
+def test_a_service_on_another_contract_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(contract="0.3.0", context=AssertionError("read after a failed handshake")))
+
+    guidance = cp.consult(established, mission_type="software-dev", action="implement")
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
+
+
+def test_no_endpoint_is_unavailability_not_absence(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service())
+    monkeypatch.delenv(cp.URL_ENV)
+
+    guidance = cp.consult(established, mission_type=None, action=None)
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.NOT_CONFIGURED
+
+
+def test_without_the_client_the_provider_is_unavailable(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", None)
+
+    guidance = cp.consult(established, mission_type=None, action=None)
+
+    assert isinstance(guidance, gp.Unavailable)
+    assert guidance.code is gp.UnavailableCode.CLIENT_MISSING
+
+
+def test_a_supplied_definition_reads_as_the_executor_reads_any(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _install(monkeypatch, _Service())
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    assert (recorded.activation, recorded.pack_id) == ("proj", "foundation")
+    definition = load_mission_definition(recorded.directory)
+    assert [step.id for step in definition.steps] == ["specify", "plan"]
+    assert [step.id for step in definition.on_demand_steps] == ["retro"]
+    assert definition.step("specify").prompt == "PROMPT-specify"
+    assert definition.step("specify").guidelines == "GUIDE"
+    assert definition.blocking_outputs("plan") == {"plan.md"}
+    assert definition.spec_template().read_text(encoding="utf-8") == "# Spec\n"
+
+
+def test_a_definition_not_in_force_is_refused(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _install(monkeypatch, _Service(mission_type_state=_State.INACTIVE))
+
+    result = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(result, gp.ProviderRefused)
+    assert result.code == cp.MISSION_TYPE_NOT_IN_FORCE
+    assert not (tmp_path / "def").exists()
+
+
+def test_the_recorded_revision_is_the_one_the_definition_was_read_at(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The revision comes from the in-force read made with the definition reads, not from another read."""
+    _install(monkeypatch, _Service(context=_Context([], revision="sha256:a-later-consultation")))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    assert (recorded.revision, recorded.governance_fingerprint, recorded.source_fingerprint) == ("sha256:listed", "fp-listed", "sha256:source")
+
+
+def test_a_mission_type_on_a_later_page_is_in_force(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _install(monkeypatch, _Service(pages=3))
+
+    assert isinstance(cp.obtain_definition(established, "checks", tmp_path / "def"), cp.RecordedDefinition)
+
+
+@pytest.mark.parametrize(
+    "service",
+    [_Service(listed_revisions=["sha256:listed", "sha256:changed"]), _Service(moved_source_at="step"), _Service(moved_source_at="skeleton")],
+    ids=["activation-changed", "packs-changed-at-a-step", "packs-changed-at-a-skeleton"],
+)
+def test_a_definition_read_across_a_change_is_not_recorded(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, service: _Service) -> None:
+    _install(monkeypatch, service)
+
+    result = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(result, gp.Unavailable)
+    assert result.code is gp.UnavailableCode.NO_ANSWER
+    assert not (tmp_path / "def").exists()
+
+
+def test_a_skeleton_named_like_a_step_prompt_is_recorded_beside_it(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Charter keeps a type's step prompts (steps/<id>.prompt.md, derived) and its skeletons (under templates/) apart
+    # (ADR-0044), so a skeleton is never a replacement for a prompt; one whose name echoes a prompt's is simply recorded.
+    destination = tmp_path / "def"
+    _install(monkeypatch, _Service(skeleton_path="templates/steps/specify.prompt.md"))
+
+    result = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(result, cp.RecordedDefinition)
+    assert (destination / "steps" / "specify.prompt.md").read_text(encoding="utf-8") == "PROMPT-specify"
+    assert (destination / "templates" / "steps" / "specify.prompt.md").read_text(encoding="utf-8") == "# Spec\n"
+
+
+@pytest.mark.parametrize(
+    "service",
+    [
+        _Service(skeleton_path="templates/../../escaped.md"),
+        _Service(skeleton_path="/srv/charter/escaped.md"),
+        _Service(step_ids=("specify", "../../escaped")),
+        _Service(skeleton_path="steps"),
+        _Service(skeleton_path="steps/./specify.prompt.md"),
+        _Service(skeleton_path="steps/specify.prompt.md"),
+        _Service(step_ids=("specify", "plan", "plan")),
+    ],
+    ids=[
+        "skeleton-climbs-out",
+        "skeleton-absolute",
+        "step-climbs-out",
+        "skeleton-is-the-steps-directory",
+        "skeleton-is-a-step-prompt-spelled-apart",
+        "skeleton-is-a-step-prompt",
+        "step-id-twice",
+    ],
+)
+def test_core_writes_only_inside_the_definition_directory(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, service: _Service) -> None:
+    destination = tmp_path / "scratch" / "def"
+    _install(monkeypatch, service)
+
+    result = cp.obtain_definition(established, "checks", destination)
+
+    assert isinstance(result, cp.Unrecordable)
+    assert result.code == cp.DEFINITION_UNRECORDABLE
+    assert [path for path in tmp_path.rglob("*") if path.is_file()] == []
+
+
+# ---------------------------------------------------------------------------
+# WP08 T045 (FR-020): the agent profile in force, through getEffectiveAgentProfile
+# ---------------------------------------------------------------------------
+
+
+def _with_profiles(module: types.ModuleType, read: Any) -> types.ModuleType:
+    class EffectiveAgentProfilesApi:
+        def __init__(self, client: object) -> None:
+            pass
+
+        def get_effective_agent_profile(self, activation: str, profile_id: str, _request_timeout: object) -> Any:
+            assert _request_timeout == cp.REQUEST_TIMEOUT
+            if isinstance(read, Exception):
+                raise read
+            return read
+
+    module.__dict__["EffectiveAgentProfilesApi"] = EffectiveAgentProfilesApi
+    return module
+
+
+def _profile_read(state: _State) -> Any:
+    profile = {"profileId": "python-pedro", "name": "Python Pedro", "role": "implementer"}
+    return types.SimpleNamespace(
+        activation_id="proj",
+        revision="sha256:rev",
+        governance_fingerprint="fp1",
+        artifact_id="python-pedro",
+        state=state,
+        agent_profile=types.SimpleNamespace(to_dict=lambda: dict(profile)),
+    )
+
+
+def test_a_profile_in_force_is_passed_through_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), _profile_read(_State.ACTIVE)))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.ProfileAnswered)
+    assert (read.activation, read.revision, read.profile_id) == ("proj", "sha256:rev", "python-pedro")
+    assert read.profile["role"] == "implementer"
+
+
+def test_a_profile_not_in_force_is_a_refusal(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), _profile_read(_State.INACTIVE)))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.ProviderRefused) and read.code == cp.AGENT_PROFILE_NOT_IN_FORCE
+
+
+def test_an_unknown_profile_keeps_the_providers_code(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    problem = _ApiException(404, '{"code": "artifact_not_found", "detail": "no agent_profile python-pedro"}')
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), problem))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.ProviderRefused) and read.code == "CHARTER_ARTIFACT_NOT_FOUND"
+
+
+def test_a_profile_read_without_an_answer_is_unavailability(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), urllib3.exceptions.NewConnectionError(None, "refused")))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.Unavailable) and read.code is gp.UnavailableCode.NO_ANSWER

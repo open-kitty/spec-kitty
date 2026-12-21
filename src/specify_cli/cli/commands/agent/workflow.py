@@ -79,12 +79,12 @@ if TYPE_CHECKING:
     from specify_cli.git.origin_freshness import ReviewLaneAction
     from specify_cli.invocation.record import OpStartedEvent
 
-from charter.activation.context import build_charter_context  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
 from specify_cli.cli.commands._owned_checkout import owned_checkout_option
 from specify_cli.cli.commands.agent.tasks import _collect_status_artifacts  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
 from specify_cli.cli.commands.implement import implement as top_level_implement
 from specify_cli.cli.commands.implement_claim import dispatched_claim_identity
 from specify_cli.cli.selector_resolution import resolve_mission_handle
+from specify_cli.core.governance_provider import one_consultation_per_operation
 from specify_cli.coordination.types import CommitReceipt
 from specify_cli.core.paths import get_feature_target_branch, get_main_repo_root, is_worktree_context, locate_project_root  # noqa: F401 -- late-bound via workflow_executor._wf() / patched by tests
 from mission_runtime import CommitTarget, MissionArtifactKind, is_primary_artifact_kind, kind_for_mission_file
@@ -1604,37 +1604,6 @@ def _validate_op_claim_correlation(
         )
 
 
-def _resolved_profile_version(profile_id: str | None, repo_root: Path) -> str | None:
-    """Read the resolved profile schema version from the canonical registry.
-
-    #4120: resolves through ``ProfileRegistry.resolve_local`` — every local
-    layer, same activation gate — not the dispatch routing catalog
-    (``resolve``), which at the time did not carry the doctrine project layer
-    and therefore rejected every project-local charter-activated profile id
-    with an empty ``Available: []`` (routing now carries the activation-gated
-    project layer too — #4128 — but ``resolve_local`` remains the correct seam:
-    it applies no ``_CHARTER_PACK_ROUTING_LAYERS`` provenance filter). An
-    operator-supplied ``--profile <id>`` names
-    the same ids ``agent profile show`` resolves and ``finalize-tasks``
-    records in WP ``agent_profile`` frontmatter; those must resolve here even
-    with no hosted registry / dispatch Op in play.
-    """
-    if profile_id is None:
-        return None
-    try:
-        from specify_cli.invocation.registry import ProfileRegistry
-
-        return str(
-            ProfileRegistry(repo_root).resolve_local(profile_id).schema_version
-        )
-    except Exception as exc:
-        raise ValueError(
-            f"Could not resolve --profile {profile_id!r}: {exc}. "
-            "Omit --profile to use the work package's own frontmatter "
-            "agent_profile instead."
-        ) from exc
-
-
 def _resolve_dispatch_binding(
     *,
     model: str | None,
@@ -1698,7 +1667,8 @@ def _resolve_dispatch_binding(
         )
     return ResolvedBinding(
         agent_profile=resolved_profile,
-        agent_profile_version=_resolved_profile_version(resolved_profile, repo_root),
+        # No profile is resolved without a provider (R-7), so no version is known.
+        agent_profile_version=None,
         # #7013: no model is derivable from the Op record; explicit absence only.
         model=None,
         provider=None,
@@ -1752,6 +1722,7 @@ def _exit_if_incorporate_conflict(outcome: IncorporateOutcome | None) -> None:
 
 
 @app.command(name="implement")
+@one_consultation_per_operation()
 def implement(
     wp_id: Annotated[str | None, typer.Argument(help="Work package ID (e.g., WP01, wp01, WP01-slug) - auto-detects first planned if omitted")] = None,
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,
@@ -1905,10 +1876,6 @@ def implement(
 
         # FR-001: every --incorporate refusal happens here, before the workspace or the claim.
         sibling = _incorporate_preflight(main_repo_root, mission_slug, normalized_wp_id, incorporate)
-
-        # C-006 charter precondition: check BEFORE any worktree creation or
-        # status transition.
-        _executor.implement_check_wp_charter_precondition(main_repo_root, wp, normalized_wp_id)
 
         wp_meta, _ = read_wp_frontmatter(wp.path)
 
@@ -2709,6 +2676,7 @@ def _prepare_review_workspace(
 
 
 @app.command(name="review")
+@one_consultation_per_operation()
 def review(
     wp_id: Annotated[str | None, typer.Argument(help="Work package ID (e.g., WP01) - auto-detects first for_review if omitted")] = None,
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,

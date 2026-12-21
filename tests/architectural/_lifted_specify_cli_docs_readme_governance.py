@@ -5,7 +5,6 @@ Both ``tests/specify_cli/docs/test_readme_governance.py`` (out of matrix) and it
 runs exactly what the source suite runs and the two cannot drift apart.
 """
 
-import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -50,22 +49,3 @@ def test_governance_section_mentions_dispatch_only() -> None:
     assert 'spec-kitty dispatch "<request>"' in section
     for removed in ("advise", "ask", "do"):
         assert f"spec-kitty {removed}" not in section
-
-
-def test_runtime_next_skill_references_resolve() -> None:
-    skill = REPO_ROOT / "src/charter/offering/skills/spec-kitty-runtime-next/SKILL.md"
-    content = skill.read_text()
-    links = re.findall(r"\]\(([^)#]+\.md)\)", content)
-    for link in links:
-        if link.startswith("/") or link.startswith("http"):
-            continue
-        target = (skill.parent / link).resolve()
-        assert target.exists(), f"Broken link in runtime-next/SKILL.md: {link}"
-
-
-def test_runtime_next_skill_documents_omitted_result_as_query_mode() -> None:
-    skill = REPO_ROOT / "src/charter/offering/skills/spec-kitty-runtime-next/SKILL.md"
-    content = skill.read_text()
-
-    assert "Defaults to `success` if omitted." not in content
-    assert ("If omitted, `spec-kitty next` returns current state without advancing (query mode).") in content

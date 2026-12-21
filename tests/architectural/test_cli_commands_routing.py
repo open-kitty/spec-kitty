@@ -16,8 +16,8 @@ Scope note (operator ruling, 2026-10-14): #6221's src fan-out is landed here in
 full; the orphaned *test* tree ``tests/specify_cli/cli/commands`` (220 files, nested
 under the execution_context-claimed ``commands/agent`` and the #4732-deferred
 ``commands/charter`` + ``commands/review``) is a separate structural restructure
-filed-and-linked as a follow-up, while ``tests/specify_cli/mission_step_contracts``
-(the clean, non-nested tree) is claimed in the module registry in this change.
+filed-and-linked as a follow-up. (``tests/specify_cli/mission_step_contracts``, once
+claimed here, left with its package in core-consumes-only-01MA3P9W FR-001.)
 """
 
 from __future__ import annotations
@@ -45,7 +45,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 # CLI_COMMAND_MODULE_FANOUT comments). Each path is a tracked file so the pin is
 # never vacuous.
 _INVENTORY: tuple[tuple[str, str, frozenset[str]], ...] = (
-    ("cli_cmd_charter", "src/specify_cli/cli/commands/charter/_app.py", frozenset({"charter", "agent", "upgrade", "consolidation", "core_misc"})),
+    # The thin guidance command (core-consumes-only-01MA3P9W FR-012): tests/agent drives it, tests/core
+    # holds its provider seam's tests. The charter module and its subcommands left with the governance package.
+    ("cli_cmd_charter", "src/specify_cli/cli/commands/charter.py", frozenset({"agent", "core_misc"})),
     (
         "cli_cmd_consolidate",
         "src/specify_cli/cli/commands/consolidate.py",
@@ -54,12 +56,11 @@ _INVENTORY: tuple[tuple[str, str, frozenset[str]], ...] = (
     ("cli_cmd_agent", "src/specify_cli/cli/commands/tracker.py", frozenset({"agent"})),
     ("cli_cmd_implement", "src/specify_cli/cli/commands/implement.py", frozenset({"agent", "lanes", "core_misc", "execution_context"})),
     ("cli_cmd_init", "src/specify_cli/cli/commands/init.py", frozenset({"core_misc", "upgrade", "agent", "execution_context"})),
-    ("cli_cmd_doctor", "src/specify_cli/cli/commands/doctor.py", frozenset({"charter", "core_misc", "agent", "consolidation", "upgrade"})),
+    ("cli_cmd_doctor", "src/specify_cli/cli/commands/doctor.py", frozenset({"core_misc", "agent", "consolidation", "upgrade"})),
     ("cli_cmd_upgrade", "src/specify_cli/cli/commands/upgrade.py", frozenset({"upgrade", "core_misc", "kernel"})),
     ("cli_cmd_next", "src/specify_cli/cli/commands/next_cmd.py", frozenset({"next"})),
     ("cli_cmd_mission_type", "src/specify_cli/cli/commands/mission_type.py", frozenset({"missions", "core_misc", "unit"})),
     ("cli_cmd_merge_driver", "src/specify_cli/cli/commands/merge_driver.py", frozenset({"consolidation"})),
-    ("cli_cmd_charter_pack", "src/specify_cli/cli/commands/profiles_cmd.py", frozenset({"charter"})),
     ("cli_cmd_status", "src/specify_cli/cli/commands/materialize.py", frozenset({"status", "core_misc"})),
     ("cli_cmd_plugin", "src/specify_cli/cli/commands/plugin.py", frozenset({"core_misc"})),
     # #6590: `spec-kitty service` delegates into specify_cli.services, whose tests run in core_misc.
@@ -114,13 +115,3 @@ def test_routing_is_red_without_its_fanout_glob(tmp_path: Path) -> None:
     router_copy.write_text(mutated, encoding="utf-8")
     stripped = load_router(router_copy)
     assert "next" not in select_modules([path], router=stripped), "stripping the cli_cmd_next glob did not drop `next` — the fan-out is vacuous"
-
-
-def test_mission_step_contracts_tree_is_claimed(router: Router) -> None:
-    """#6221: the previously-orphaned ``tests/specify_cli/mission_step_contracts`` tree now
-    routes to a per-PR module (claimed by ``missions`` in the registry), so a change to those
-    test files runs in a per-PR shard instead of only the nightly interpreter sweep."""
-    tree = "tests/specify_cli/mission_step_contracts"
-    assert (_REPO_ROOT / tree).is_dir()
-    selected = select_modules([f"{tree}/test_executor.py"], router=router)
-    assert "missions" in selected, f"{tree} routes to no per-PR module (expected `missions`); selected={sorted(selected)}"

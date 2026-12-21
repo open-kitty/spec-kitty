@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 
 from runtime.next.decision import _build_prompt_or_error
+from tests._support.mission_definition import record_mission_type, write_definition
 
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -29,6 +29,26 @@ _DOCUMENTATION_ACTIONS = [
     "accept",
 ]
 _RESEARCH_ACTIONS = ["scoping", "methodology", "gathering", "synthesis", "output"]
+
+
+def _mission_dir(repo_root: Path, slug: str = "test-mission") -> Path:
+    """The Mission's directory under ``repo_root``: its definition home, where ``next`` reads the recorded definition."""
+    directory = repo_root / "kitty-specs" / slug
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def _record(feature_dir: Path, mission_type: str) -> None:
+    """Record ``mission_type``'s definition in ``feature_dir`` (FR-003: the only executor input).
+
+    ``documentation`` is not in the pinned Open Packs revision, so a minimal
+    definition declaring its steps stands in for it.
+    """
+    if mission_type == "documentation":
+        source = write_definition(feature_dir / "_documentation-definition", "documentation", _DOCUMENTATION_ACTIONS)
+        record_mission_type(feature_dir, "documentation", source=source)
+    else:
+        record_mission_type(feature_dir, mission_type)
 
 
 # ---------------------------------------------------------------------------
@@ -61,19 +81,16 @@ class TestComposedActionPromptFile:
         self, action: str, tmp_path: Path
     ) -> None:
         """Software-dev actions resolve a prompt when no WP is selected."""
-        with patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=SimpleNamespace(action_sequence=_SW_DEV_ACTIONS),
-        ):
-            path, error, _error_code = _build_prompt_or_error(
-                action=action,
-                feature_dir=tmp_path,
-                mission_slug="test-mission",
-                wp_id=None,  # composed path requires wp_id=None
-                agent="test",
-                repo_root=tmp_path,
-                mission_type="software-dev",
-            )
+        _record(_mission_dir(tmp_path), 'software-dev')
+        path, error, _error_code = _build_prompt_or_error(
+            action=action,
+            feature_dir=_mission_dir(tmp_path),
+            mission_slug="test-mission",
+            wp_id=None,  # composed path requires wp_id=None
+            agent="test",
+            repo_root=tmp_path,
+            mission_type="software-dev",
+        )
 
         assert path is not None, error
         assert error is None
@@ -85,19 +102,16 @@ class TestComposedActionPromptFile:
         self, action: str, tmp_path: Path
     ) -> None:
         """Documentation actions resolve a prompt when no WP is selected."""
-        with patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=SimpleNamespace(action_sequence=_DOCUMENTATION_ACTIONS),
-        ):
-            path, error, _error_code = _build_prompt_or_error(
-                action=action,
-                feature_dir=tmp_path,
-                mission_slug="test-mission",
-                wp_id=None,
-                agent="test",
-                repo_root=tmp_path,
-                mission_type="documentation",
-            )
+        _record(_mission_dir(tmp_path), 'documentation')
+        path, error, _error_code = _build_prompt_or_error(
+            action=action,
+            feature_dir=_mission_dir(tmp_path),
+            mission_slug="test-mission",
+            wp_id=None,
+            agent="test",
+            repo_root=tmp_path,
+            mission_type="documentation",
+        )
 
         assert path is not None, error
         assert error is None
@@ -108,19 +122,16 @@ class TestComposedActionPromptFile:
         self, action: str, tmp_path: Path
     ) -> None:
         """Research actions resolve a prompt when no WP is selected."""
-        with patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=SimpleNamespace(action_sequence=_RESEARCH_ACTIONS),
-        ):
-            path, error, _error_code = _build_prompt_or_error(
-                action=action,
-                feature_dir=tmp_path,
-                mission_slug="test-mission",
-                wp_id=None,
-                agent="test",
-                repo_root=tmp_path,
-                mission_type="research",
-            )
+        _record(_mission_dir(tmp_path), 'research')
+        path, error, _error_code = _build_prompt_or_error(
+            action=action,
+            feature_dir=_mission_dir(tmp_path),
+            mission_slug="test-mission",
+            wp_id=None,
+            agent="test",
+            repo_root=tmp_path,
+            mission_type="research",
+        )
 
         assert path is not None, error
         assert error is None
@@ -137,7 +148,7 @@ def test_missing_wp_prompt_is_blocked(tmp_path: Path) -> None:
     with patch("runtime.next.prompt_builder.build_prompt", side_effect=FileNotFoundError("missing implement.md")):
         path, error, _error_code = _build_prompt_or_error(
             action="implement",
-            feature_dir=tmp_path,
+            feature_dir=_mission_dir(tmp_path),
             mission_slug="test-mission",
             wp_id="WP01",
             agent="test",
@@ -160,21 +171,18 @@ class TestWpIdGuard:
     def test_wp_id_set_skips_composed_path(self, tmp_path: Path) -> None:
         """When wp_id is provided, the action is treated as a WP prompt (not composed)."""
         # Create a minimal spec.md so build_prompt doesn't crash on missing artifact.
-        (tmp_path / "spec.md").write_text("# spec", encoding="utf-8")
+        (_mission_dir(tmp_path) / "spec.md").write_text("# spec", encoding="utf-8")
 
-        with patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=SimpleNamespace(action_sequence=_SW_DEV_ACTIONS),
-        ):
-            path, _error, _error_code = _build_prompt_or_error(
-                action="implement",
-                feature_dir=tmp_path,
-                mission_slug="test-mission",
-                wp_id="WP01",
-                agent="test",
-                repo_root=tmp_path,
-                mission_type="software-dev",
-            )
+        _record(_mission_dir(tmp_path), 'software-dev')
+        path, _error, _error_code = _build_prompt_or_error(
+            action="implement",
+            feature_dir=_mission_dir(tmp_path),
+            mission_slug="test-mission",
+            wp_id="WP01",
+            agent="test",
+            repo_root=tmp_path,
+            mission_type="software-dev",
+        )
 
         # A WP prompt may fail when its board and workspace are absent, but
         # resolution must still give either a real file or a diagnostic.
@@ -193,19 +201,16 @@ class TestPromptFileContents:
     """Resolved prompt content identifies the action."""
 
     def test_prompt_file_contains_mission_type_and_action(self, tmp_path: Path) -> None:
-        with patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=SimpleNamespace(action_sequence=_SW_DEV_ACTIONS),
-        ):
-            path, error, _error_code = _build_prompt_or_error(
-                action="specify",
-                feature_dir=tmp_path,
-                mission_slug="test-mission",
-                wp_id=None,
-                agent="test",
-                repo_root=tmp_path,
-                mission_type="software-dev",
-            )
+        _record(_mission_dir(tmp_path), 'software-dev')
+        path, error, _error_code = _build_prompt_or_error(
+            action="specify",
+            feature_dir=_mission_dir(tmp_path),
+            mission_slug="test-mission",
+            wp_id=None,
+            agent="test",
+            repo_root=tmp_path,
+            mission_type="software-dev",
+        )
 
         assert path is not None
         assert error is None
@@ -214,11 +219,13 @@ class TestPromptFileContents:
         assert "specify" in content
 
 
-def test_software_dev_specify_prompt_contains_action_instructions() -> None:
-    """A selected composed step must give the agent its real specify work."""
-    repo_root = Path(__file__).parents[3]
-    mission_slug = "upgrade-preview-mission-health-01M1V6E1"
-    mission_dir = repo_root / "kitty-specs" / mission_slug
+def test_software_dev_specify_prompt_contains_action_instructions(tmp_path: Path) -> None:
+    """A selected composed step must give the agent its real specify work, from the recorded definition."""
+    repo_root = tmp_path
+    mission_slug = "test-mission"
+    mission_dir = tmp_path / "kitty-specs" / mission_slug
+    mission_dir.mkdir(parents=True)
+    _record(mission_dir, "software-dev")
 
     path, error, _error_code = _build_prompt_or_error(
         action="specify",
@@ -241,7 +248,6 @@ def test_software_dev_specify_prompt_contains_action_instructions() -> None:
 @pytest.mark.parametrize(
     ("mission_type", "action", "instruction"),
     [
-        ("documentation", "discover", "## What This Step Produces"),
         ("research", "scoping", "## Core Authorship Focus"),
         ("plan", "specify", "## What This Step Is — and Is Not"),
     ],
@@ -249,9 +255,10 @@ def test_software_dev_specify_prompt_contains_action_instructions() -> None:
 def test_other_mission_types_receive_authored_action_instructions(
     tmp_path: Path, mission_type: str, action: str, instruction: str
 ) -> None:
+    _record(_mission_dir(tmp_path), mission_type)
     path, error, _error_code = _build_prompt_or_error(
         action=action,
-        feature_dir=tmp_path,
+        feature_dir=_mission_dir(tmp_path),
         mission_slug="test-mission",
         wp_id=None,
         agent="codex",

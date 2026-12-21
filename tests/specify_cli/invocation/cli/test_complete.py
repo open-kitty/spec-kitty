@@ -14,6 +14,8 @@ touching ``help=``, or changing anything ``complete`` records or emits.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import json
 import shutil
 import sys
@@ -77,10 +79,7 @@ def _setup_project(tmp_path: Path) -> Path:
 
 def _open_invocation(project: Path, mode: ModeOfWork = ModeOfWork.TASK_EXECUTION) -> str:
     """Open an Op directly through the executor; return its invocation_id."""
-    with patch(
-        "specify_cli.invocation.executor.build_charter_context",
-        return_value=_COMPACT_CTX,
-    ):
+    with nullcontext():
         executor = ProfileInvocationExecutor(project)
         payload = executor.invoke(
             "implement the feature",
@@ -93,10 +92,7 @@ def _open_invocation(project: Path, mode: ModeOfWork = ModeOfWork.TASK_EXECUTION
 def _run_complete(project: Path, *args: str):  # type: ignore[no-untyped-def]
     with (
         patch("specify_cli.cli.commands.profile_invocation.find_repo_root", return_value=project),
-        patch(
-            "specify_cli.invocation.executor.build_charter_context",
-            return_value=_COMPACT_CTX,
-        ),
+        nullcontext(),
     ):
         return runner.invoke(cli_app, ["profile-invocation", "complete", *args])
 
@@ -532,7 +528,7 @@ def test_close_metadata_unchanged_by_epilog(tmp_path: Path) -> None:
         "invocation_id",
         "outcome",
     ]
-    assert "dispatch" not in json.dumps(events)
+    assert "dispatch" not in json.dumps(completed)
 
 
 # ---------------------------------------------------------------------------

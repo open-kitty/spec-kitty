@@ -20,16 +20,17 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+import yaml
 from typer.testing import CliRunner
 
 from runtime.next.decision import AnalysisVerdict, Decision, DecisionKind
 from specify_cli import app as cli_app
 from specify_cli.status.models import Lane
 from tests.next.test_finalized_task_routing import _scaffold
+from tests._support.mission_definition import record_mission_type
 from tests.runtime._next_mission_scaffold import (
     CUSTOM_ANALYZE_FAMILY,
     advance_to_step,
-    provision_mission_type_activations,
     scaffold_custom_analyze_mission,
     scaffold_software_dev,
 )
@@ -64,8 +65,8 @@ def _raising_check() -> AnalysisVerdict:
 def _finalized_board(repo: Path) -> str:
     """A hand-run specify, plan and tasks with a finalized board; returns the slug."""
     repo.mkdir()
-    _, mission_slug = _scaffold(repo, {"WP01": Lane.PLANNED})
-    provision_mission_type_activations(repo, "software-dev")
+    feature_dir, mission_slug = _scaffold(repo, {"WP01": Lane.PLANNED})
+    record_mission_type(feature_dir)
     return mission_slug
 
 
@@ -236,8 +237,8 @@ class TestAnalyzeCurrencyGeneralizedToCustomFamily:
         feature_dir = repo / "kitty-specs" / slug
         check = _verdict("stale", "spec.md")
 
-        custom = gather_artifact_presence(feature_dir, mission_family=CUSTOM_ANALYZE_FAMILY, step_id="analyze", repo_root=repo, analysis_currency=check)
-        other_step = gather_artifact_presence(feature_dir, mission_family=CUSTOM_ANALYZE_FAMILY, step_id="implement", repo_root=repo, analysis_currency=check)
+        custom = gather_artifact_presence(feature_dir, mission_family=CUSTOM_ANALYZE_FAMILY, step_id="analyze", analysis_currency=check)
+        other_step = gather_artifact_presence(feature_dir, mission_family=CUSTOM_ANALYZE_FAMILY, step_id="implement", analysis_currency=check)
 
         assert custom.status_facts["analysis_currency"] == {"status": "stale", "stale_inputs": ("spec.md",)}
         assert "analysis_currency" not in other_step.status_facts
@@ -299,30 +300,6 @@ class TestAnalyzeStepGuard:
         assert decision.action == "analyze"
         assert decision.mission_state == "analyze"
         assert _issued_step(repo, slug) == "analyze"
-
-    def test_composed_tasks_advance_cannot_skip_analyze(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """T056: ``tasks`` is a composed action; its advance is planned from the template DAG, so it lands on analyze.
-
-        The spy proves the composition path ran for this call (not the legacy DAG dispatch),
-        so the tasks to implement edge cannot be hiding in ``runtime_bridge_composition``.
-        """
-        from runtime.next import runtime_bridge_composition as composition
-
-        repo = tmp_path / "walked"
-        slug = _walked_to(repo, "tasks")
-        dispatched: list[str] = []
-        real = composition._dispatch_via_composition
-
-        def _spy(**kwargs: Any) -> Any:
-            dispatched.append(kwargs["action"])
-            return real(**kwargs)
-
-        monkeypatch.setattr(composition, "_dispatch_via_composition", _spy)
-
-        decision = _advance(repo, slug)
-
-        assert dispatched == ["tasks"], "the tasks step must have been completed through composition"
-        assert (decision.kind, decision.action) == (_STEP, "analyze"), decision.reason
 
     @pytest.mark.parametrize(
         ("check", "code", "failures"),
@@ -401,7 +378,7 @@ class TestAnalyzeStepResolves:
         repo = tmp_path / "walked"
         slug = _walked_to(repo, "tasks")
 
-        action = _state_to_action("analyze", slug, repo / "kitty-specs" / slug, repo, "software-dev")
+        action = _state_to_action("analyze", slug, repo / "kitty-specs" / slug, repo)
 
         assert action == ("analyze", None, None)
 
@@ -447,12 +424,11 @@ class TestRunOrderIsFrozen:
         scaffold_software_dev(repo, _WALKED_SLUG, with_spec=True, with_plan=True, with_tasks_md=True, wps={"WP01": "planned"})
         run_ref = get_or_start_run(_WALKED_SLUG, repo, "software-dev")
         frozen = Path(run_ref.run_dir) / "mission_template_frozen.yaml"
-        old_order = frozen.read_text(encoding="utf-8")
-        old_order = old_order.replace(
-            "  - id: analyze\n    title: Analysis\n    depends_on: [tasks]\n    prompt_template: analyze.md\n"
-            "    description: Cross-artifact consistency analysis, recorded as a current analysis report\n\n",
-            "",
-        ).replace("depends_on: [analyze]", "depends_on: [tasks]")
+        template = yaml.safe_load(frozen.read_text(encoding="utf-8"))
+        template["steps"] = [step for step in template["steps"] if step["id"] != "analyze"]
+        for step in template["steps"]:
+            step["depends_on"] = ["tasks" if dep == "analyze" else dep for dep in step.get("depends_on") or []]
+        old_order = yaml.safe_dump(template, sort_keys=False)
         assert "id: analyze" not in old_order, "the fixture must reproduce a pre-WP07 frozen template"
         frozen.write_text(old_order, encoding="utf-8")
         advance_to_step(repo, _WALKED_SLUG, "software-dev", "tasks")
@@ -464,42 +440,11 @@ class TestRunOrderIsFrozen:
         assert _issued_step(repo, _WALKED_SLUG) == "implement"
 
 
-def test_software_dev_runtime_template_orders_analyze_between_tasks_and_implement() -> None:
-    from runtime.next._internal_runtime.schema import load_mission_template_file
-
-    root = Path(__file__).resolve().parents[2] / "packs" / "built-in" / "missions"
-    template = load_mission_template_file(root / "software-dev" / "mission-runtime.yaml")
-
-    ids = [step.id for step in template.steps]
-    assert ids == ["discovery", "specify", "plan", "tasks", "analyze", "implement", "review", "accept"]
-    depends = {step.id: list(step.depends_on or []) for step in template.steps}
-    assert depends["analyze"] == ["tasks"]
-    assert depends["implement"] == ["analyze"]
-
-
-def test_analyze_stays_off_the_action_sequence() -> None:
-    """C6: no action index and no graph edge are added for the new step."""
-    root = Path(__file__).resolve().parents[2] / "packs" / "built-in" / "missions"
-    step_yaml = (root / "mission-steps" / "software-dev" / "analyze" / "step.yaml").read_text(encoding="utf-8")
-
-    assert "in_action_sequence: false" in step_yaml
-    assert not (root / "software-dev" / "actions" / "analyze").exists()
-
-
 # ---------------------------------------------------------------------------
 # The real wiring: spec-kitty next, and the orchestrator-api verb (B4, T060, SC-005)
 # ---------------------------------------------------------------------------
 
 runner = CliRunner()
-
-
-@pytest.fixture
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort", lambda *_a, **_k: result)
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only", lambda *_a, **_k: result)
 
 
 def _cli_project(tmp_path: Path) -> tuple[Path, Path, str]:
@@ -536,7 +481,6 @@ def _next_json(repo: Path, slug: str, *extra: str) -> dict[str, Any]:
     return payload
 
 
-@pytest.mark.usefixtures("_bypass_charter_preflight")
 class TestCliEntry:
     """T060: ``spec-kitty next --json`` after tasks issues analyze; after a recorded report it advances."""
 
@@ -629,30 +573,3 @@ class TestWrapperInjection:
         )
 
         assert next_cmd._analysis_verdict(freshness) == AnalysisVerdict("stale", ("invalid_analysis_report_artifact_type",))
-
-    def test_orchestrator_answer_decision_injects_the_check(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """B4: ``answer-decision`` advances the run through the same wrapper, so it cannot skip the check."""
-        from runtime.next import decision as runtime_decision
-        from tests.specify_cli.orchestrator_api import test_answer_decision as scenario
-
-        mission_slug, mission_type, agent = "wp07-audit", "wp07-audit-mission", "wp07-agent"
-        repo = scenario._scaffold_project(tmp_path, mission_slug=mission_slug, mission_type=mission_type, mission_id="01HWP07AUDITULID000000001")
-        scenario._write_audit_gate_mission(repo, mission_type)
-        assert scenario._next(repo, agent, mission_slug)["kind"] == "decision_required"
-        scenario._set_mission_owner_id(repo, mission_slug, agent)
-        seen: dict[str, Any] = {}
-        real = runtime_decision.decide_next
-
-        def _spy(*args: Any, **kwargs: Any) -> Decision:
-            seen.update(kwargs)
-            return real(*args, **kwargs)
-
-        monkeypatch.setattr("runtime.next.decision.decide_next", _spy)
-
-        outcome = scenario._run_answer_decision(
-            repo,
-            ["--mission", mission_slug, "--agent", agent, "--result", "success", "--answer", "approve", "--policy", scenario._POLICY],
-        )
-
-        assert scenario._envelope(outcome)["success"] is True, outcome.output
-        assert callable(seen.get("analysis_currency"))

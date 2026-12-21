@@ -32,13 +32,20 @@ FOLDED_NAMES = frozenset(
 )
 NEW_NAMES = frozenset(
     {
+        "spk-practice-bulk-edit",
+        "spk-practice-show-me",
+    }
+)
+#: Successor names the cutover introduced that later left Core: not moved into
+#: Core's assets (core-consumes-only WP01), or retired by Operator rounds 9
+#: (spk-charter-glossary) and 10 (spk-charter-spdd-reasons). Retired, never shipped.
+RETIRED_SUCCESSOR_NAMES = frozenset(
+    {
         "spk-charter-glossary",
         "spk-charter-governance",
         "spk-charter-profile-load",
         "spk-charter-spdd-reasons",
-        "spk-practice-bulk-edit",
         "spk-practice-semantic-compression",
-        "spk-practice-show-me",
     }
 )
 OLD_GLOBAL_COPIES = ("spk-doctrine-charter", "spec-kitty-glossary-context")
@@ -81,6 +88,11 @@ def test_shipped_registry_carries_the_new_families_and_no_folded_name() -> None:
     shipped = _shipped_names()
     assert shipped >= NEW_NAMES, sorted(NEW_NAMES - shipped)
     assert not FOLDED_NAMES & shipped, sorted(FOLDED_NAMES & shipped)
+    assert not RETIRED_SUCCESSOR_NAMES & shipped, sorted(RETIRED_SUCCESSOR_NAMES & shipped)
+
+
+def test_successor_names_that_left_core_are_retired() -> None:
+    assert RETIRED_SUCCESSOR_NAMES <= RETIRED_CANONICAL_SKILL_NAMES, sorted(RETIRED_SUCCESSOR_NAMES - RETIRED_CANONICAL_SKILL_NAMES)
 
 
 def test_global_root_retires_old_copies_and_keeps_custom_skill(global_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -98,6 +110,7 @@ def test_global_root_retires_old_copies_and_keeps_custom_skill(global_home: Path
     assert not names & set(OLD_GLOBAL_COPIES), sorted(names & set(OLD_GLOBAL_COPIES))
     assert "team-custom" in names, "an unrelated custom skill is preserved"
     assert names >= NEW_NAMES, sorted(NEW_NAMES - names)
+    assert not names & RETIRED_SUCCESSOR_NAMES, sorted(names & RETIRED_SUCCESSOR_NAMES)
 
 
 def test_global_root_keeps_an_unproven_copy_under_a_retired_name(global_home: Path) -> None:

@@ -1,22 +1,17 @@
 """T024 — Static + behavioral audit: no legacy Windows-unsafe path literals
 reach user-facing output.
 
-Three complementary checks:
+Two complementary checks (a third, the behavioural test of the resolvers'
+``_emit_migrate_nudge`` helpers, was retired with the user-global runtime tier and
+``src/charter/offering/resolver.py`` it covered: core-consumes-only-01MA3P9W, WP02 and
+round 12):
 
 1. **Static grep over CLI command tree**: any ``~/.kittify`` / ``~/.spec-kitty``
    literal in ``src/specify_cli/cli/`` (non-comment lines) is flagged.  The
    CLI command tree is where user-facing ``console.print`` / ``typer.echo``
    lives, so a static check is sufficient there.
 
-2. **Behavioral test of resolver nudges**: the ``_emit_migrate_nudge`` helpers
-   in ``src/specify_cli/runtime/resolver.py`` and ``src/charter/offering/resolver.py``
-   print a one-time stderr message.  DRIFT-6 from the mission review showed
-   the nudge was hardcoded to ``~/.kittify/`` regardless of platform.  These
-   behavioral tests invoke the helpers under a mocked ``SPEC_KITTY_HOME`` that
-   masquerades as the unified Windows root and assert the output contains the
-   mocked real path (no tilde literal).
-
-3. **Static scan for hand-rolled global-state home literals** (T021 / FR-010):
+2. **Static scan for hand-rolled global-state home literals** (T021 / FR-010):
    issue #2171 was caused by global sync/auth/tracker/daemon modules
    independently computing ``Path.home() / ".spec-kitty"`` instead of deriving
    from the single authoritative resolver ``specify_cli.paths.get_runtime_root``.
@@ -40,14 +35,8 @@ Spec IDs: FR-010 (T021), FR-013, SC-002 (second-pass remediation)
 from __future__ import annotations
 
 import ast
-import importlib
-import io
-import os
 import pathlib
 import re
-import sys
-from contextlib import ExitStack, redirect_stderr
-from unittest import mock
 
 # Match the bare tilde-path anywhere on a line.
 
@@ -72,81 +61,6 @@ def test_no_legacy_path_literals_in_cli_commands() -> None:
             if LITERAL.search(line):
                 violations.append(f"{py.relative_to(root.parents[2])}:{i}: {line.strip()}")
     assert not violations, "Legacy Windows-unsafe path literals reintroduced in CLI command tree:\n  " + "\n  ".join(violations)
-
-
-def _capture_nudge(
-    module_name: str,
-    runtime_home: pathlib.Path,
-    *,
-    argv: list[str] | None = None,
-) -> str:
-    """Import the named module, reset its nudge flag, and capture stderr on call.
-
-    Uses ``SPEC_KITTY_HOME`` to pin the runtime home to a tmp path so the
-    rendered message is deterministic and does not depend on the real user's
-    home directory.  Returns whatever the nudge printed to stderr.
-    """
-    with ExitStack() as stack:
-        # mock.patch.dict snapshots/restores the whole environment at exit,
-        # regardless of how entries change inside the block -- so the raw
-        # SPEC_KITTY_HOME write below still gets undone automatically.
-        stack.enter_context(mock.patch.dict(os.environ))
-        os.environ["SPEC_KITTY_HOME"] = str(runtime_home)
-        if argv is not None:
-            stack.enter_context(mock.patch.object(sys, "argv", argv[:]))
-        # Fresh import so module-level state is clean
-        if module_name in sys.modules:
-            importlib.reload(sys.modules[module_name])
-        module = importlib.import_module(module_name)
-        module._reset_migrate_nudge()
-        buf = io.StringIO()
-        with redirect_stderr(buf):
-            module._emit_migrate_nudge()
-        return buf.getvalue()
-
-
-def test_runtime_resolver_nudge_renders_real_runtime_path(tmp_path: pathlib.Path) -> None:
-    """Assert specify_cli.runtime.resolver nudge prints the actual runtime path.
-
-    DRIFT-6 remediation: the nudge must render via ``render_runtime_path`` so
-    Windows users see the real ``%LOCALAPPDATA%\\spec-kitty\\`` path, not a
-    hard-coded ``~/.kittify/`` literal.  We pin ``SPEC_KITTY_HOME`` to a tmp
-    path and assert the captured stderr contains that path verbatim (or its
-    tilde-compressed form on POSIX when under $HOME — tmp_path here is outside
-    $HOME so we get the absolute form).
-    """
-    fake_home = tmp_path / "runtime-home"
-    output = _capture_nudge("specify_cli.runtime.resolver", fake_home)
-    assert str(fake_home) in output, f"Resolver nudge did not render the real runtime path.\nExpected substring: {fake_home}\nGot: {output!r}"
-    assert "~/.kittify/" not in output, f"Resolver nudge still contains a legacy tilde literal:\n{output!r}"
-
-
-def test_doctrine_resolver_nudge_renders_real_runtime_path(tmp_path: pathlib.Path) -> None:
-    """Mirror assertion for the doctrine package's resolver nudge."""
-    fake_home = tmp_path / "doctrine-runtime-home"
-    output = _capture_nudge("charter.offering.resolver", fake_home)
-    assert str(fake_home) in output, f"Doctrine resolver nudge did not render the real runtime path.\nExpected substring: {fake_home}\nGot: {output!r}"
-    assert "~/.kittify/" not in output, f"Doctrine resolver nudge still contains a legacy tilde literal:\n{output!r}"
-
-
-@pytest.mark.parametrize(
-    "module_name",
-    ["specify_cli.runtime.resolver", "charter.offering.resolver"],
-)
-def test_resolver_nudge_is_suppressed_for_json_invocations(
-    tmp_path: pathlib.Path,
-    module_name: str,
-) -> None:
-    """Legacy migration nudges must not corrupt a merged ``--json 2>&1`` stream."""
-    fake_home = tmp_path / "runtime-home"
-
-    output = _capture_nudge(
-        module_name,
-        fake_home,
-        argv=["spec-kitty", "agent", "mission", "finalize-tasks", "--json"],
-    )
-
-    assert output == ""
 
 
 # --- T021 / FR-010: no hand-rolled global-state home recompute ---------------

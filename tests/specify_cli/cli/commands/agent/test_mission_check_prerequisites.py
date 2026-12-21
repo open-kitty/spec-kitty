@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.cli.commands.agent import mission_check_prerequisites as seam
+from tests._support.mission_definition import PINNED_MISSION_TYPES, record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -104,6 +105,9 @@ def _write_resume_scaffold(
         created_at=meta["created_at"],
     )
     assert emitted is not None
+    if mission_type in PINNED_MISSION_TYPES:
+        # ``agent mission create`` records the definition (FR-003); the capability gate reads it.
+        record_mission_type(feature_dir, mission_type)
     return feature_dir
 
 
@@ -505,43 +509,19 @@ def test_resume_probe_substantive_gate_builtin_controls(tmp_path: Path, mission_
 
 
 def test_resume_probe_custom_type_requiring_substantive_spec_fails_thin_spec(tmp_path: Path) -> None:
-    """FR-005: a custom type declaring requires_substantive_spec is gated by the capability."""
-    from unittest.mock import patch
-
-    from charter.activation.mission_type_profiles import resolve_mission_type_context
-    from charter.offering.missions.mission_type_repository import resolve_layered_mission_types
+    """FR-005: a custom type whose recorded definition declares requires_substantive_spec is gated by the capability."""
+    from tests._support.mission_definition import write_definition
 
     repo = tmp_path / "repo"
     repo.mkdir()
     feature_dir = _write_resume_scaffold(repo, "gate-custom", "01ABCDEF", mission_type="qa")
+    definition = write_definition(tmp_path / "definitions" / "qa", "qa", ("specify", "implement", "review"))
+    type_file = definition / "qa.mission-type.yaml"
+    type_file.write_text(type_file.read_text(encoding="utf-8") + "requires_substantive_spec: true\n", encoding="utf-8")
+    record_mission_type(feature_dir, "qa", source=definition)
     _commit_scaffold(repo, feature_dir, _THIN_SPEC)
 
-    org = tmp_path / "org"
-    (org / "mission_types").mkdir(parents=True)
-    (org / "mission_types" / "qa.yaml").write_text(
-        "schema_version: 1\nid: qa\ndisplay_name: Qa\nrequires_substantive_spec: true\n",
-        encoding="utf-8",
-    )
-    (org / "missions" / "qa").mkdir(parents=True)
-    (org / "missions" / "qa" / "mission-runtime.yaml").write_text(
-        "mission:\n  key: qa\nsteps:\n" + "".join(f"  - id: {s}\n    title: {s}\n" for s in ("specify", "implement", "review")),
-        encoding="utf-8",
-    )
-
-    class _Pack:
-        pack_roots = (Path("/nonexistent-builtin-pack"), org)
-        repo_root = org / "repo"
-
-    resolve_layered_mission_types.cache_clear()
-    try:
-        with (
-            patch("charter.activation.mission_type_profiles.existing_mission_types", return_value=["qa"]),
-            patch("charter.activation.pack_context.PackContext.from_config", return_value=_Pack()),
-        ):
-            assert resolve_mission_type_context(repo, mission_type="qa").requires_substantive_spec is True
-            payload = seam._build_resume_probe_payload(repo, "gate-custom")
-    finally:
-        resolve_layered_mission_types.cache_clear()
+    payload = seam._build_resume_probe_payload(repo, "gate-custom")
 
     assert payload["resume_state"] == "found"
     assert payload["spec_committed_and_substantive"] is False

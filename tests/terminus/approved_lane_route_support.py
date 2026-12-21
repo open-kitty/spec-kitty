@@ -68,6 +68,7 @@ from tests.terminus.conftest import CoordMission, git_rev, pin_planning_commit, 
 from tests.terminus.mixed_lane_support import collapse, transition
 from tests.terminus.rollback_harness import reflog_shas, state_path
 from tests._meta_write_support import ACCEPTED_META_FIELDS
+from tests._support.mission_definition import record_mission_type
 
 Topology = Literal["coord", "lanes"]
 Strategy = Literal["squash", "merge"]
@@ -290,6 +291,7 @@ def _bootstrap(tmp_path: Path, topology: Topology, mid8: str) -> tuple[CoordMiss
     feature_dir = mission.feature_dir
     (feature_dir / "tasks").mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps(_meta(mission, topology), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir)  # FR-003: the Mission runs from the definition recorded at create
     manifest = LanesManifest(
         version=1,
         mission_slug=mission.slug,

@@ -303,7 +303,7 @@ def test_remote_tag_commit_absent_tag_is_none(world: tuple[Path, Path]) -> None:
     ],
 )
 def test_remote_tag_commit_refuses_an_unsafe_remote_before_any_contact(world: tuple[Path, Path], remote: str) -> None:
-    """Like ``fetch_commit_subtree``: only a plain remote name or an https:// / file:// URL is contacted."""
+    """Only a plain remote name or an https:// / file:// URL is contacted."""
     _, work = world
     with pytest.raises(ValueError, match="remote"):
         remote_tag_commit(work, remote, "service-v0.1.0")

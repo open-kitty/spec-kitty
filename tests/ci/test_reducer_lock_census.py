@@ -76,10 +76,10 @@ def test_census_is_non_vacuous(census: ReducerLockCensus) -> None:
     # Floors, not exact counts: the known boundary files must be found, and the census must not shrink to a handful.
     assert len(census.src_owners) >= 15, sorted(census.src_owners)
     assert len(census.test_importers) >= 30, census.test_importers
-    for path in ("src/specify_cli/status/reducer.py", "src/glossary/events.py", "src/specify_cli/dossier/events.py"):
+    for path in ("src/specify_cli/status/reducer.py", "src/specify_cli/dossier/events.py"):
         assert path in census.src_owners
     # The #6605 problem list: each consumer the old {upgrade, status} set left out is routed now.
-    assert {"status", "upgrade", "consolidation", "core_misc", "glossary", "next", "dossier", "lanes"} <= census.modules
+    assert {"status", "upgrade", "consolidation", "core_misc", "next", "dossier", "lanes"} <= census.modules
     assert census.modules <= _MODULES
 
 

@@ -35,7 +35,7 @@ def test_add_pi_letta_updates_config_and_installs_skills(
     assert agent_key in config.available
 
     manifest = manifest_store.load(tmp_path)
-    assert len(manifest.entries) == len(command_installer.CANONICAL_COMMANDS)
+    assert len(manifest.entries) == len(command_installer.RENDERED_COMMANDS)
     for entry in manifest.entries:
         assert entry.agents == (agent_key,)
 
@@ -64,7 +64,7 @@ def test_sync_create_missing_reinstalls_codex_command_skills(tmp_path: Path) -> 
     assert "Unknown agent: codex" not in result.output
 
     manifest = manifest_store.load(tmp_path)
-    assert len(manifest.entries) == len(command_installer.CANONICAL_COMMANDS)
+    assert len(manifest.entries) == len(command_installer.RENDERED_COMMANDS)
     for entry in manifest.entries:
         assert entry.agents == ("codex",)
         assert (tmp_path / entry.path).is_file()

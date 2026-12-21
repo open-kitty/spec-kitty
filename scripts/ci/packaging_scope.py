@@ -53,10 +53,10 @@ def requires_build(paths: list[str], root: Path) -> bool:
         config = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
         project = config["project"]
         build = config["tool"]["hatch"]["build"]
-        # Unknown build backends/hooks need their own input contract.
+        # Unknown build backends or any build hook need their own input contract. The wheel has no
+        # build hook since core stopped fetching packs (core-consumes-only FR-002 deleted hatch_build.py).
         backend = config["build-system"]["build-backend"]
-        hooks = build.get("hooks", {})
-        if backend != "hatchling.build" or set(hooks) != {"custom"} or hooks["custom"].get("path") != "hatch_build.py":
+        if backend != "hatchling.build" or build.get("hooks"):
             return True
         inputs = list(_strings(project)) + list(_strings(build))
         return any(_references(path, declared, root) for path in paths for declared in inputs)

@@ -114,7 +114,7 @@ def _home_env_path(repo_root: Path) -> tuple[Path, str]:
     raw = pointer or _DEFAULT_ENV_FILE_TEMPLATE
     environ = dict(os.environ)
     environ.setdefault("SPEC_KITTY_HOME", str(get_runtime_state_root()))
-    expanded = expand_env_template(raw, inject_defaults=True, environ=environ)
+    expanded = expand_env_template(raw, environ=environ)
     return Path(expanded), source
 
 

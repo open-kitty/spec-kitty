@@ -24,12 +24,7 @@ Callback = Callable[[ModuleType], None]
 
 
 class AfterExecLoader(importlib.abc.Loader):
-    """Run the real loader, then ``after``. Everything else is the real loader's.
-
-    Shared with the charter working-directory tripwire
-    (``tests/_support/charter_cwd_tripwire.py``), which re-arms its watch the
-    same way.
-    """
+    """Run the real loader, then ``after``. Everything else is the real loader's."""
 
     def __init__(self, inner: importlib.abc.Loader, after: Callable[[], None]) -> None:
         self._inner = inner

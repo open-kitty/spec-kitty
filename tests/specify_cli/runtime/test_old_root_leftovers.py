@@ -87,7 +87,7 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Setup:
     ensure_global_agent_commands(agent_keys=["claude"])
     old = home / ".claude"
     files = {
-        "command": old / "commands" / "spec-kitty.specify.md",
+        "command": old / "commands" / "spec-kitty.status.md",
         "skill": old / "skills" / "spk-run-next" / "SKILL.md",
         "historical": old / "skills" / "spk-run-implement-review" / "SKILL.md",
         "notes": old / "skills" / "spk-run-next" / "notes.md",
@@ -177,7 +177,7 @@ def test_a_file_the_inventory_records_with_these_bytes_is_listed(setup: _Setup, 
     home, project, files = setup
     _overwrite(files["skill"], _OLDER_PROJECTION)
     _record_as_written(home, "global_skills", files["skill"])
-    _overwrite(files["command"], b"# spec-kitty.specify as an older release rendered it\n")
+    _overwrite(files["command"], b"# spec-kitty.status as an older release rendered it\n")
     _record_as_written(home, "slash_commands", files["command"])
     monkeypatch.setenv(CLAUDE_CONFIG_DIR_ENV, str(tmp_path / "cfg"))
 

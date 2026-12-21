@@ -31,7 +31,6 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.migrate_cmd import CorpusWideCommand
 from specify_cli.cli.helpers import (
     MissionAgnosticCommand,
-    MissionAgnosticGroup,
     _ignored_mission_option,
     make_leaf_commands_mission_agnostic,
 )
@@ -57,30 +56,20 @@ def _resolve(argv: list[str]) -> typer_click.Command:
     return node
 
 
+# ``agent profile list`` (the observed case of #3953) left with the governance
+# package (FR-001); ``agent config list`` is a surviving mission-agnostic leaf.
 def test_observed_command_accepts_and_ignores_mission() -> None:
-    """``agent profile list --mission <handle>`` parses instead of exiting 2 (#3953)."""
-    leaf = _resolve(["agent", "profile", "list"])
+    """A mission-agnostic leaf (``agent config list --mission <handle>``) parses instead of exiting 2 (#3953)."""
+    leaf = _resolve(["agent", "config", "list"])
     ctx = leaf.make_context(leaf.name, ["--mission", "057-some-mission"])
     ctx.close()
 
 
 def test_observed_command_accepts_equals_form() -> None:
     """``--mission=<handle>`` parses identically on a mission-agnostic command."""
-    leaf = _resolve(["agent", "profile", "list"])
+    leaf = _resolve(["agent", "config", "list"])
+    assert isinstance(leaf, MissionAgnosticCommand)
     ctx = leaf.make_context(leaf.name, ["--mission=057-some-mission"])
-    ctx.close()
-
-
-def test_sub_app_used_as_leaf_command_accepts_mission() -> None:
-    """A sub-app whose callback owns the options (``charter list``) accepts ``--mission``.
-
-    That shape is a leaf *group* at click level — found by the tree-wide guard
-    below on the first run of this suite — so it is covered by
-    ``MissionAgnosticGroup``, not ``MissionAgnosticCommand``.
-    """
-    leaf = _resolve(["charter", "list"])
-    assert isinstance(leaf, MissionAgnosticGroup)
-    ctx = leaf.make_context(leaf.name, ["--mission", "057-some-mission"])
     ctx.close()
 
 
@@ -338,20 +327,16 @@ def test_walker_leaves_custom_command_classes_alone() -> None:
 
 # --- #5294: ``migrate`` commands without a Mission concept REJECT ``--mission`` ---
 #
-# #6347 gave the three corpus-walking commands a real ``--mission``; only the two
-# that genuinely have no Mission concept (pack-scoped ``rewrite-opposed-by`` and
-# repo-repair ``repin-hooks``) stay in the reject set.
+# #6347 gave the corpus-walking commands a real ``--mission``; ``repin-hooks``
+# (repo repair, no Mission concept) stays in the reject set. ``rewrite-opposed-by``
+# and ``charter-encoding`` were removed with the governance package.
 
-_REJECT_SET: tuple[tuple[str, ...], ...] = (
-    ("migrate", "rewrite-opposed-by"),
-    ("migrate", "repin-hooks"),
-)
+_REJECT_SET: tuple[tuple[str, ...], ...] = (("migrate", "repin-hooks"),)
 _REJECT_IDS = [" ".join(path) for path in _REJECT_SET]
 
 #: #6347: the corpus-walking commands that now declare a real ``--mission``.
 _MISSION_SCOPED_SET: tuple[tuple[str, ...], ...] = (
     ("migrate", "backfill-provenance"),
-    ("migrate", "charter-encoding"),
     ("migrate", "rebaseline-dossier-hashes"),
 )
 _MISSION_SCOPED_IDS = [" ".join(path) for path in _MISSION_SCOPED_SET]

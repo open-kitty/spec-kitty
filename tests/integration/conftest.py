@@ -7,11 +7,10 @@ import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
-from collections.abc import Iterator, Callable
+from collections.abc import Callable
 
 import pytest
 
-from tests._support.charter_warning import rearmed_charter_warning
 
 # Register the coord-topology test fixture + asserters so they are available
 # to every test in the tests/integration/ subtree without a per-file import.
@@ -24,6 +23,7 @@ from tests.integration.conftest_coord_topology import (  # noqa: F401
     flat_topology_mission,
 )
 from tests._owned_fixtures import RSnapshotter
+from tests._support.mission_definition import record_mission_type
 
 
 # ---------------------------------------------------------------------------
@@ -95,6 +95,9 @@ def _write_mission(mission_dir: Path, *, mission_id: str, slug: str, topology: s
             "authoritative_surface: app.py\nexecution_mode: code_change\n---\n\n# Task\n",
             encoding="utf-8",
         )
+    # Record the pinned definition the way ``agent mission create`` does (FR-003):
+    # a Mission runs only from the definition recorded in it.
+    record_mission_type(mission_dir, _MISSION_TYPE)
 
 
 def _write_single_lane_manifest(
@@ -353,10 +356,3 @@ def owned_cwd(request: pytest.FixtureRequest, owned_checkouts: OwnedCheckouts, m
     }[request.param]
     monkeypatch.chdir(target)
     return target
-
-
-@pytest.fixture(autouse=True)
-def _rearm_charter_ambient_warning() -> Iterator[None]:
-    """Re-arm the once-per-process charter warning around each test (#5714; see tests/_support/charter_warning.py)."""
-    with rearmed_charter_warning():
-        yield

@@ -41,7 +41,7 @@ import re
 import stat
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal
 from specify_cli.core.agent_config import AgentConfigError
 
 from specify_cli.tool_surface.operations import (
@@ -79,13 +79,12 @@ from specify_cli.agent_upgrade_prompt import prepend_agent_upgrade_check
 from kernel.clock import now_utc_iso
 from kernel.no_follow import chmod_fd
 from kernel.resolution import resolve_rejecting_loops
-from specify_cli.shims.registry import CONSUMER_SKILLS
+from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, CONSUMER_SKILLS, PROMPT_DRIVEN_COMMANDS, UNRENDERED_COMMANDS
 from specify_cli.state import contract as state_contract
 from kernel.paths import to_posix
 
 if TYPE_CHECKING:
     from specify_cli.tool_surface.bundles.model import BundleObservation
-    from charter.activation.compiler import _PreparedMissionTypeActivations
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -95,34 +94,48 @@ if TYPE_CHECKING:
 #: so historical ``command_installer.SUPPORTED_AGENTS`` references keep working
 #: while the roster has exactly one definition (#1941).
 
-#: Commands installed as full prompt-backed Agent Skills.  These match the
-#: step directories under ``packs/built-in/missions/mission-steps/software-dev/``.
+#: Commands whose Agent Skill renders from Core's own command shell
+#: (``specify_cli.assets.commands_root()``, one ``<command>.md`` each). A shell
+#: says how to drive Spec Kitty; the step guidance reaches the agent at run time
+#: from the Mission's recorded definition (ADR-0007 I-2; Mission
+#: core-consumes-only-01MA3P9W, FR-011). The set matches the prompt-driven slash
+#: commands (``shims.registry.PROMPT_DRIVEN_COMMANDS``). ``charter`` has no shell
+#: (``shims.registry.UNRENDERED_COMMANDS``); its name stays recognised as Spec
+#: Kitty's (ownership, legacy names).
 #: ``checklist`` was retired in 3.2.0a5 (FR-003 / FR-004 / #815).
 PROMPT_BACKED_COMMANDS: tuple[str, ...] = (
-    "accept",
     "analyze",
     "charter",
-    "implement",
     "plan",
     "research",
-    "review",
     "specify",
     "tasks",
-    "tasks-finalize",
     "tasks-outline",
     "tasks-packages",
 )
 
-#: Commands installed as thin Agent Skills that delegate to the canonical CLI.
+#: Commands installed as thin Agent Skills that delegate to the canonical CLI
+#: (the CLI-driven slash commands, ``shims.registry.CLI_DRIVEN_COMMANDS``).
 CLI_WRAPPER_COMMANDS: tuple[str, ...] = (
+    "accept",
     "consolidate",
+    "implement",
+    "review",
     "status",
+    "tasks-finalize",
 )
 
-#: The full consumer-facing command-skill set.
+#: The full consumer-facing command-skill name set (ownership and legacy-name
+#: recognition read it).
 CANONICAL_COMMANDS: tuple[str, ...] = tuple(sorted((*PROMPT_BACKED_COMMANDS, *CLI_WRAPPER_COMMANDS)))
 
+#: The command skills Core renders and installs: every consumer command but the
+#: ones it renders nothing for.
+RENDERED_COMMANDS: tuple[str, ...] = tuple(command for command in CANONICAL_COMMANDS if command not in UNRENDERED_COMMANDS)
+
 assert set(CANONICAL_COMMANDS) == set(CONSUMER_SKILLS), "Command-skill installer must cover every consumer command"
+assert set(PROMPT_BACKED_COMMANDS) == set(PROMPT_DRIVEN_COMMANDS), "A command skill renders from a shell exactly when its slash command does"
+assert set(CLI_WRAPPER_COMMANDS) == set(CLI_DRIVEN_COMMANDS), "A command skill wraps the CLI exactly when its slash command does"
 
 #: Canonical command-skill path -> its command, for the #5281 outdated check.
 _CANONICAL_COMMAND_BY_REL: dict[str, str] = {command_skill_rel_path(command): command for command in CANONICAL_COMMANDS}
@@ -133,42 +146,25 @@ LEGACY_KEPT = "legacy_kept"
 COLLISION = "collision"
 
 _CLI_WRAPPER_DESCRIPTIONS: dict[str, str] = {
+    "accept": "Validate an approved mission before merge",
     "consolidate": "Consolidate an accepted mission",
+    "implement": "Execute a work package implementation",
+    "review": "Review a work package implementation",
     "status": "Show mission and work package status",
+    "tasks-finalize": "Finalize a mission's work packages",
 }
 
+#: The canonical CLI command each wrapper runs, with the user's arguments in
+#: place of ``<user-provided-args-if-any>``. ``<agent>`` is the agent's own key:
+#: a skill under the shared ``.agents/skills/`` root is one body for every agent.
 _CLI_WRAPPER_COMMANDS: dict[str, str] = {
-    "consolidate": "spec-kitty consolidate",
-    "status": "spec-kitty agent tasks status",
+    "accept": "spec-kitty agent mission accept <user-provided-args-if-any>",
+    "consolidate": "spec-kitty consolidate <user-provided-args-if-any>",
+    "implement": "spec-kitty agent action implement <user-provided-args-if-any> --agent <agent>",
+    "review": "spec-kitty agent action review <user-provided-args-if-any> --agent <agent>",
+    "status": "spec-kitty agent tasks status <user-provided-args-if-any>",
+    "tasks-finalize": "spec-kitty agent mission finalize-tasks <user-provided-args-if-any>",
 }
-
-
-def _package_templates_dir(mission_type: str = "software-dev") -> Path:
-    """Return the directory containing canonical command step directories inside
-    the installed ``doctrine`` package.
-
-    Mission ``doctrine-consumer-surface-missions-extraction-01KZ6G6H``
-    (FR-005) relocated ``mission-steps/`` from
-    ``src/charter/offering/missions/mission-steps`` to
-    ``packs/built-in/missions/mission-steps`` — the retired
-    ``Path(charter.offering.__file__).parent``-relative construction addressed
-    exactly the old, now-nonexistent location. Resolved through the one
-    promoted missions-root authority
-    (:meth:`~charter.offering.missions.repository.MissionTemplateRepository.default_missions_root`,
-    FR-004) instead, which works identically in editable and wheel installs.
-
-    Parameters
-    ----------
-    mission_type:
-        The mission type sub-directory to resolve (defaults to
-        ``"software-dev"``).
-    """
-    from charter.missions import MissionTemplateRepository  # noqa: PLC0415 — deferred to avoid import-time side effects
-
-    # Typed pin: ``charter.*`` is ``follow_imports = "skip"`` in pyproject, so the
-    # facade re-export is ``Any`` to mypy; the runtime type is ``Path``.
-    missions_root: Path = MissionTemplateRepository.default_missions_root()
-    return missions_root / "mission-steps" / mission_type
 
 
 # ---------------------------------------------------------------------------
@@ -429,58 +425,111 @@ def disposition_warning(state: str, path: str | None, reason: str) -> str | None
     return None
 
 
-def _resolve_template(repo_root: Path, command: str) -> Path:
-    """Return the absolute path to the command prompt template for *command*.
-
-    Templates live inside the installed ``doctrine`` package (not under the
-    user's project root). ``repo_root`` is retained in the signature for
-    call-site symmetry but is intentionally unused — the template location is
-    package state, not project state.
-
-    New doctrine layout:
-    ``doctrine/missions/mission-steps/<mission_type>/<step_id>/prompt.md``
-    """
-    del repo_root  # not used; kept for call-site consistency
-    return _package_templates_dir() / command / "prompt.md"
-
-
 def _render_command_skill(repo_root: Path, command: str, agent_key: str, version: str) -> bytes:
-    """Return serialized SKILL.md bytes for a command skill."""
-    if command in PROMPT_BACKED_COMMANDS:
-        template = _resolve_template(repo_root, command)
-        rendered = command_renderer.render(template, agent_key, version, repo_root=repo_root)
-        skill_md: str = rendered.to_skill_md()
-        return skill_md.encode("utf-8")
+    """Return serialized SKILL.md bytes for a command skill Core renders (:data:`RENDERED_COMMANDS`).
 
+    A prompt-backed command renders from its command shell; a CLI wrapper is
+    generated here. Both are one body for every agent (the shared root).
+    """
+    if command in UNRENDERED_COMMANDS:
+        raise InstallerError("command_not_rendered", command=command)
+    if command in PROMPT_BACKED_COMMANDS:
+        return _render_shell_skill(repo_root, command, agent_key, version)
     if command not in CLI_WRAPPER_COMMANDS:
         raise InstallerError("unknown_command", command=command)
+    del repo_root, agent_key, version  # a wrapper renders the same for every project, agent and version
+    return _render_wrapper_skill(command, _WRAPPER_PURPOSE)
 
+
+def _render_wrapper_skill(command: str, purpose: str) -> bytes:
+    """Return the SKILL.md bytes of the CLI wrapper *command* with the Purpose text *purpose*."""
     description = _CLI_WRAPPER_DESCRIPTIONS[command]
     cli_command = _CLI_WRAPPER_COMMANDS[command]
+    agent_note = _AGENT_KEY_NOTE if "<agent>" in cli_command else ""
     body = (
         f"# /{command_skill_name(command)} - {description}\n\n"
         "## Purpose\n\n"
-        "Run the canonical Spec Kitty CLI command for this workflow and treat "
-        "its output as authoritative.\n\n"
-        "Do not rediscover mission context from branches, files, prompt "
-        "contents, or separate charter loads. If mission selection is required, "
-        "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
-        "mission_slug.\n\n"
+        f"{purpose}"
         "## User Input\n\n"
         "The content of the user's message that invoked this skill is the User "
         "Input. Consider it before proceeding. If it contains CLI arguments, "
         "append them to the command below.\n\n"
         "## Steps\n\n"
-        "Run this command from the repository root:\n\n"
+        f"Run this command from the repository root{agent_note}:\n\n"
         "```bash\n"
-        f"{cli_command} <user-provided-args-if-any>\n"
+        f"{cli_command}\n"
         "```\n\n"
         "Report the command output and follow any next-step instructions it "
         "prints.\n"
     )
     body = prepend_agent_upgrade_check(body)
     frontmatter = render_frontmatter(command_skill_fields(command_skill_name(command), description)) + "\n"
-    skill_md = frontmatter + (body if body.startswith("\n") else "\n" + body)
+    skill_md: str = frontmatter + (body if body.startswith("\n") else "\n" + body)
+    return skill_md.encode("utf-8")
+
+
+#: The Purpose section of a CLI wrapper skill.
+_WRAPPER_PURPOSE = (
+    "Run the canonical Spec Kitty CLI command for this workflow and treat "
+    "its output as authoritative for the Mission's state.\n\n"
+    "Do not rediscover mission context from branches, files or prompt "
+    "contents. If mission selection is required, "
+    "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
+    "mission_slug.\n\n"
+)
+
+#: The Purpose text of the ``consolidate`` and ``status`` wrappers as every release
+#: that installed them wrote it: 3.2.0rc44 to 4.0.0rc9 (``status``; ``consolidate``
+#: from 4.0.0rc1, ``merge`` before it). The releases that wrote dotted
+#: ``spec-kitty.<command>`` skills (3.2.0rc44 to 4.0.0rc7) are among them, so an
+#: unrecorded dotted copy with these words is still proven Spec Kitty's after the
+#: wording changed (:func:`legacy_renderings`, the 4.0.0rc8 hyphen-name migration,
+#: FR-020). Known prior text only: nothing renders it any more (Operator answer
+#: "Reword, migration knows old text", Mission core-consumes-only-01MA3P9W, WP09).
+_RELEASED_WRAPPER_PURPOSE = (
+    "Run the canonical Spec Kitty CLI command for this workflow and treat "
+    "its output as authoritative.\n\n"
+    "Do not rediscover mission context from branches, files, prompt "
+    "contents, or separate charter loads. If mission selection is required, "
+    "pass `--mission <handle>` where `<handle>` is a mission_id, mid8, or "
+    "mission_slug.\n\n"
+)
+#: The wrappers an earlier release rendered with :data:`_RELEASED_WRAPPER_PURPOSE`.
+_RELEASED_WRAPPER_COMMANDS: frozenset[str] = frozenset({"consolidate", "status"})
+
+
+def _prior_renders(command: str) -> tuple[bytes, ...]:
+    """Earlier releases' renders of *command* that differ from today's, rebuilt from their known text."""
+    if command not in _RELEASED_WRAPPER_COMMANDS:
+        return ()
+    return (_render_wrapper_skill(command, _RELEASED_WRAPPER_PURPOSE),)
+
+
+def legacy_digests(content: bytes, command: str) -> frozenset[str]:
+    """SHA-256 of every dotted rendering Spec Kitty wrote for *command* (*content* is today's render).
+
+    :func:`legacy_rendering` of today's render, plus that of each earlier release's
+    render a later wording replaced (:func:`_prior_renders`): an unedited dotted copy
+    of either is Spec Kitty's.
+    """
+    return frozenset(manifest_store.fingerprint(legacy_rendering(render, command)) for render in (content, *_prior_renders(command)))
+
+
+#: Names the ``<agent>`` placeholder of a wrapper whose command takes the agent.
+_AGENT_KEY_NOTE = " (`<agent>` is your agent key, for example `codex`)"
+
+
+def _shell_template(command: str) -> Path:
+    """Return the command shell *command* renders from (one ``<command>.md`` in Core's assets)."""
+    from specify_cli.assets import commands_root
+
+    return commands_root() / f"{command}.md"
+
+
+def _render_shell_skill(repo_root: Path, command: str, agent_key: str, version: str) -> bytes:
+    """Return the SKILL.md bytes of a prompt-backed command, rendered from its command shell."""
+    rendered = command_renderer.render(_shell_template(command), agent_key, version, repo_root=repo_root)
+    skill_md: str = rendered.to_skill_md()
     return skill_md.encode("utf-8")
 
 
@@ -671,8 +720,6 @@ class PreparedCommands:
     catalog: tuple[str, ...]
     version: str
     execution_artifacts: tuple[CommandExecutionArtifact, ...]
-    template_paths: tuple[tuple[str, Path], ...]
-    provisioning: _PreparedMissionTypeActivations | None = None
 
 
 _PARENT_CREATIONS: ContextVar[dict[Path, SkillPathObservation] | None] = ContextVar(
@@ -754,14 +801,16 @@ class _CommandBatch:
     def __init__(self, inputs: AssessmentInputs, agents: tuple[str, ...]) -> None:
         self.inputs = inputs
         self.root = inputs.root.path
-        self.provisioning = _prepare_command_provisioning(self.root, inputs.projected)
+        if inputs.projected is not None:
+            # No owner prepares inputs for command rendering any more (mission-type
+            # provisioning ended with the governance package).
+            raise ValueError("Unsupported command provisioning input")
         self.agents = agents
         self.observations: dict[Path, CommandInput] = {}
         self.effects: dict[str, PhysicalEffect] = {}
         self.commands: list[PreparedCommand] = []
         self.dispositions: list[Disposition] = []
         self.artifacts: list[CommandExecutionArtifact] = []
-        self.template_paths: list[tuple[str, Path]] = []
         # #6155: the DERIVED/IGNORED regenerate/prune gate, read once from the state contract
         # per batch (see _shared_skills_projection_regenerable). `_regenerated` names the paths
         # regenerated on drift for the per-path report (item 1).
@@ -829,8 +878,6 @@ class _CommandBatch:
                 continue
             name = parent.as_posix()
             if self.observe_destination(name).kind == "absent":
-                if self.provisioning is not None and self.root / name in self.provisioning.write.absent_parents:
-                    continue  # The canonical YAML writer owns these directories.
                 self.effect(name, FileState("directory", mode=0o755), owners, OwnershipProof("managed_path", f"parent:{rel}"))
 
     def atomic_artifact(self, rel: str) -> None:
@@ -951,22 +998,18 @@ class _CommandBatch:
         return True
 
     def owned_legacy_bytes(self, entry: ManifestEntry, before: FileState) -> bool:
-        """Whether a legacy file holds the recorded bytes, or today's render under the legacy name (A-M1)."""
+        """Whether a legacy file holds the recorded bytes, or a known render under the legacy name (A-M1, :func:`legacy_digests`)."""
         if before.sha256 == entry.content_hash:
             return True
         command = parse_legacy_command_skill_rel_path(entry.path, CANONICAL_COMMANDS)
         agents = tuple(a for a in (self.agents or entry.agents) if a in SUPPORTED_AGENTS)
         if command is None or not agents:
             return False
-        if command in PROMPT_BACKED_COMMANDS:
-            template = _resolve_template(self.root, command)
-            self.observe(template)
-            self.observe(_resolve_observed_input(template))
         try:
             rendered = _render_command_skill(self.root, command, agents[0], self.version)
         except (OSError, ValueError, InstallerError, command_renderer.SkillRenderError):
             return False  # No proof of ownership: keep the file (the safe direction).
-        return bool(manifest_store.fingerprint(legacy_rendering(rendered, command)) == before.sha256)
+        return before.sha256 in legacy_digests(rendered, command)
 
     def release_legacy_entry(self, entry: ManifestEntry, remove_agents: tuple[str, ...]) -> None:
         """Release *remove_agents* from a legacy entry in a remove-only preparation (FR-020).
@@ -1035,7 +1078,8 @@ class _CommandBatch:
         """Apply the legacy rule to a dotted skill the manifest does not record (operator ruling 2026-10-21).
 
         Spec Kitty owns such a file only when it is a regular file, not behind a link, whose bytes
-        are exactly :func:`legacy_rendering` of today's render *content*: it is deleted (its folder
+        are exactly a legacy rendering of today's render *content* or of an earlier release's
+        (:func:`legacy_digests`): it is deleted (its folder
         only when then empty). Anything else -- other bytes, a link, a directory, a symlinked
         parent -- stays on disk with an unrecorded-legacy warning. Every input is observed, so the
         apply-time recheck refuses if any of them changed.
@@ -1054,12 +1098,11 @@ class _CommandBatch:
         if before is not None and before.kind == "absent":
             self.legacy_folder_left(folder)
             return
-        legacy_digest = manifest_store.fingerprint(legacy_rendering(content, command))
-        if before is None or before.kind != "file" or before.sha256 != legacy_digest:
+        if before is None or before.kind != "file" or before.sha256 not in legacy_digests(content, command):
             self.commands.append(PreparedCommand(rel, None, None, _LEGACY_UNRECORDED))
             self.disposition(rel, LEGACY_KEPT, _LEGACY_UNRECORDED_REASON)
             return
-        self.retire_legacy_file(rel, self.agents, OwnershipProof("canonical_content", f"legacy_rendering:{command}:{legacy_digest}"))
+        self.retire_legacy_file(rel, self.agents, OwnershipProof("canonical_content", f"legacy_rendering:{command}:{before.sha256}"))
 
     def remove_entry(self, entry: ManifestEntry, remaining: tuple[str, ...], *, retired: bool = False) -> None:
         before = self.observe_destination(entry.path)
@@ -1118,8 +1161,6 @@ class _CommandBatch:
             CANONICAL_COMMANDS,
             self.version,
             tuple(self.artifacts),
-            tuple(self.template_paths),
-            self.provisioning,
         )
         return OwnerAssessment(
             _OWNER,
@@ -1142,67 +1183,6 @@ def _resolve_observed_input(path: Path) -> Path:
     return resolve_rejecting_loops(path)
 
 
-def _prepare_command_provisioning(repo_root: Path, projected: object) -> _PreparedMissionTypeActivations | None:
-    """Admit only the actual compiler's immutable, still-current preparation."""
-    from charter.activation.compiler import _PreparedMissionTypeActivations, prepare_mission_type_activations
-
-    if projected is None:
-        return None
-    if type(projected) is not _PreparedMissionTypeActivations:
-        raise ValueError("Unsupported command provisioning input")
-    prepared = cast("_PreparedMissionTypeActivations", projected)
-    prepared.write.recheck()
-    if prepared != prepare_mission_type_activations(repo_root):
-        raise ValueError("Command provisioning differs from the canonical compiler preparation")
-    write = prepared.write
-    original = next(item for item in write.observations if item.path == write.target)
-    if write.changed and original.identity is not None and original.identity[-1] != 1:
-        raise ValueError("Changed command provisioning requires a single-link rendering authority")
-    command_renderer.validate_mission_provisioning(repo_root, write.before_bytes, write.desired_bytes, write.target)
-    return prepared
-
-
-def _recheck_command_provisioning(payload: PreparedCommands, phase: Literal["preflight", "transition", "apply"]) -> Path | None:
-    """Permit only the known direct writer's exact transition, never rerender."""
-    from charter.activation.charter_yaml_io import observe_yaml_input
-
-    provisioning = payload.provisioning
-    if provisioning is None:
-        return None
-    write = provisioning.write
-    if manifest_store.fingerprint(write.desired_bytes) != write.desired_sha256:
-        raise ValueError("precondition_changed: prepared provisioning bytes")
-    current = observe_yaml_input(write.target)
-    if phase == "preflight" or not write.changed or current.content == write.before_bytes:
-        write.recheck()
-        if phase == "apply" and write.changed:
-            raise ValueError("precondition_changed: mission provisioning has not been applied")
-        return None
-    if write.before_bytes is None:
-        write.recheck_applied()
-        return cast("Path", write.target)
-    original = next(item for item in write.observations if item.path == write.target)
-    old, new = original.identity, current.identity
-    # The existing YAML writer truncates in place. Only target size/mtime/ctime
-    # can change; a replacement inode, link, mode or unrelated input cannot.
-    if (
-        old is None
-        or new is None
-        or old[:3] != new[:3]
-        or old[6] != 1
-        or new[6] != 1
-        or new[3] < old[3]
-        or new[4] < old[4]
-        or new[5] != len(write.desired_bytes)
-        or current.content != write.desired_bytes
-    ):
-        raise ValueError(f"precondition_changed: provisioning target {write.target}")
-    for item in write.observations:
-        if item.path != write.target and observe_yaml_input(item.path) != item:
-            raise ValueError(f"precondition_changed: provisioning input {item.path}")
-    return cast("Path", write.target)
-
-
 def canonical_digest(project_root: Path, command: str) -> str | None:
     """Return the SHA-256 of today's canonical rendering of *command*, read-only.
 
@@ -1216,20 +1196,20 @@ def canonical_digest(project_root: Path, command: str) -> str | None:
     return None if rendered is None else manifest_store.fingerprint(rendered)
 
 
-def legacy_digest(project_root: Path, command: str) -> str | None:
-    """Return the SHA-256 of :func:`legacy_rendering` of today's canonical render, read-only.
+def canonical_legacy_digests(project_root: Path, command: str) -> frozenset[str]:
+    """Return :func:`legacy_digests` of today's canonical render, read-only.
 
-    ``None`` exactly when :func:`canonical_digest` is ``None``.
+    Empty exactly when :func:`canonical_digest` is ``None``.
     """
     rendered = _canonical_render(project_root, command)
-    return None if rendered is None else manifest_store.fingerprint(legacy_rendering(rendered, command))
+    return frozenset() if rendered is None else legacy_digests(rendered, command)
 
 
 def _canonical_render(project_root: Path, command: str) -> bytes | None:
     """Today's single canonical rendering of *command* for the configured agents, else ``None``."""
     from specify_cli.core.agent_config import get_configured_agents
 
-    if command not in CANONICAL_COMMANDS:
+    if command not in RENDERED_COMMANDS:
         return None
     try:
         agents = tuple(agent for agent in get_configured_agents(project_root) if agent in SUPPORTED_AGENTS)
@@ -1276,12 +1256,10 @@ def prepare_commands(
             resolved = _resolve_observed_input(path)
             if resolved != path:
                 batch.observe(resolved)
-        for command in CANONICAL_COMMANDS if agents else ():
+        for command in RENDERED_COMMANDS if agents else ():
             if command in PROMPT_BACKED_COMMANDS:
-                template = _resolve_template(inputs.root.path, command)
-                batch.template_paths.append((command, template))
-                batch.observe(template)
-                batch.observe(_resolve_observed_input(template))
+                # A shell changed between preparation and apply refuses the apply.
+                batch.observe(_shell_template(command))
             variants = tuple(_render_command_skill(inputs.root.path, command, agent, batch.version) for agent in agents)
             if len(set(variants)) != 1:
                 raise InstallerError("shared_content_conflict", command=command)
@@ -1312,45 +1290,22 @@ def prepare_commands(
 def recheck_commands(assessment: OwnerAssessment, *, phase: Literal["preflight", "transition", "apply"] = "transition") -> tuple[Diagnostic, ...]:
     """Check retained inputs, with explicit original-state and apply phases.
 
-    Preflight requires original compiler observations before any provisioning.
-    Transition accepts original or exact provisioned state for service rechecks.
-    Apply requires provisioning complete when a changed write was prepared.
+    Every retained input must still be in the state it was prepared against.
+    ``phase`` names the caller's point in the apply cycle; outside preflight a
+    retained bundle parent is read in its staged state.
     """
     payload = assessment.prepared
     if not assessment.complete or not isinstance(payload, PreparedCommands):
         return (Diagnostic("incomplete_assessment", _OWNER, "error", "Command preparation is incomplete"),)
     try:
-        if InputObservation("projected", payload.provisioning) not in assessment.inputs_fingerprint:
-            raise ValueError("precondition_changed: retained provisioning input")
-        provisioned_target = _recheck_command_provisioning(payload, phase)
         if payload.catalog != CANONICAL_COMMANDS or payload.version != _get_version():
             raise InstallerError("precondition_changed", detail="Command catalog/version changed")
-        if any(_resolve_template(assessment.root.path, command) != path for command, path in payload.template_paths):
-            raise InstallerError("precondition_changed", detail="Command source selection changed")
         for item in payload.observations:
             if phase != "preflight":
                 item = _bundle_parent_input(assessment, item.path) or item
             current = _state(item.path)
-            if provisioned_target is not None and _resolve_observed_input(item.path) == provisioned_target and item.state.kind in {"file", "absent"}:
-                assert payload.provisioning is not None
-                expected = FileState(
-                    "file",
-                    sha256=payload.provisioning.write.desired_sha256,
-                    mode=current.mode if item.state.kind == "absent" else item.state.mode,
-                    mtime_ns=current.mtime_ns,
-                )
-            else:
-                expected = item.state
+            expected = item.state
             children = item.children
-            if provisioned_target is not None and payload.provisioning is not None and payload.provisioning.write.before_bytes is None:
-                created = (*payload.provisioning.write.absent_parents, provisioned_target)
-                additions = tuple(path.name for path in created if path.parent == item.path)
-                if additions and item.state.kind in {"absent", "directory"}:
-                    # The YAML receipt already verifies these parent identities.
-                    # Creating its direct children may change directory mtime.
-                    expected = FileState("directory", mode=current.mode if item.state.kind == "absent" else item.state.mode, mtime_ns=current.mtime_ns)
-                    if children is not None:
-                        children = tuple(sorted((*children, *additions)))
             if current != expected:
                 raise InstallerError("precondition_changed", path=str(item.path))
             if children is not None and tuple(sorted(p.name for p in item.path.iterdir())) != children:
@@ -1570,6 +1525,12 @@ def _verify_entries(repo_root: Path, manifest: manifest_store.SkillsManifest, re
             # out of the project; reported read-only here, never as drift/unsafe (R-m5).
             report.legacy.append(entry.path)
             continue
+        if parse_command_skill_rel_path(entry.path, UNRENDERED_COMMANDS) is not None:
+            # A command Core no longer renders (``charter``): its record stays as the ownership
+            # proof other clones use to remove their unchanged copy (the 4.0.0 consolidated
+            # migration). Nothing is installed for it, so a removed copy is not a gap and an
+            # edited one is the user's, not drift.
+            continue
         abs_path = repo_root / entry.path
         try:
             _ensure_project_confined(repo_root, entry.path, abs_path)
@@ -1608,7 +1569,7 @@ def _verify_legacy_folders(repo_root: Path, manifest_paths: set[str], report: Ve
 
     The ``SKILL.md`` path when it still exists; otherwise the folder itself
     (``.agents/skills/spec-kitty.<command>/``) when only other files remain in it.
-    An unrecorded ``SKILL.md`` the installer would retire (exact legacy rendering,
+    An unrecorded ``SKILL.md`` the installer would retire (an exact legacy rendering,
     regular file, no linked parent) is also listed in ``legacy_owned``.
     """
     for command in CANONICAL_COMMANDS:
@@ -1624,8 +1585,8 @@ def _verify_legacy_folders(repo_root: Path, manifest_paths: set[str], report: Ve
 
 
 def _verify_canonical_folders(repo_root: Path, manifest_paths: set[str], report: VerifyReport) -> None:
-    """Report unowned content in canonical command folders as collisions or orphans."""
-    for command in CANONICAL_COMMANDS:
+    """Report unowned content in rendered command folders as collisions or orphans."""
+    for command in RENDERED_COMMANDS:
         rel = command_skill_rel_path(command)
         folder = (repo_root / rel).parent
         if not folder.is_dir():
@@ -1652,7 +1613,7 @@ def _is_unrecorded_legacy_render(repo_root: Path, command: str, rel: str) -> boo
     chain = [path, *(parent for parent in path.parents if parent.is_relative_to(repo_root) and parent != repo_root)]
     if any(node.is_symlink() for node in chain) or not path.is_file():
         return False
-    return bool(manifest_store.fingerprint_file(path) == legacy_digest(repo_root, command))
+    return manifest_store.fingerprint_file(path) in canonical_legacy_digests(repo_root, command)
 
 
 def _is_collision(repo_root: Path, command: str, skill_md: Path, folder: Path) -> bool:

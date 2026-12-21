@@ -83,7 +83,7 @@ def test_sdist_bundles_templates(build_artifacts: dict[str, Path]):
 
 @pytest.mark.slow
 def test_wheel_bundles_templates_correctly(installed_wheel_venv: dict[str, Path]):
-    """Verify wheel includes templates and doctrine skills for importlib.resources."""
+    """Verify wheel includes templates and Core's bundled skills for importlib.resources."""
     import subprocess
 
     python = installed_wheel_venv["python"]
@@ -113,12 +113,14 @@ def test_wheel_bundles_templates_correctly(installed_wheel_venv: dict[str, Path]
             str(python),
             "-c",
             "from importlib.resources import files; "
-            "skill = files('charter.offering').joinpath('skills', 'spec-kitty-setup-doctor', 'SKILL.md'); "
+            # The bundled skills are Core's assets since WP01 (072545f47c) moved them out of
+            # the deleted governance package (core-consumes-only-01MA3P9W).
+            "skill = files('specify_cli.assets').joinpath('skills', 'spec-kitty-setup-doctor', 'SKILL.md'); "
             "print(skill.is_file())",
         ],
         capture_output=True,
         text=True,
     )
 
-    assert result.returncode == 0, f"Failed to check bundled doctrine skills: {result.stderr}"
+    assert result.returncode == 0, f"Failed to check bundled skills: {result.stderr}"
     assert result.stdout.strip() == "True", "Bundled canonical skill missing from wheel"

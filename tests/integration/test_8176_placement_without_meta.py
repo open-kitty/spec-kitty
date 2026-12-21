@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600)]
 
@@ -57,6 +58,7 @@ def _create(tmp_path: Path, run_cli: RunCli, *, target: str, topology: str | Non
     _git(repo, "config", "user.name", "t")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
     _ok(run_cli(repo, "init", "--ai", "claude", "--non-interactive"))
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     if target != "main":
         _git(repo, "switch", "-q", "-c", target)
     explicit = ("--topology", topology) if topology else ()
@@ -240,6 +242,7 @@ def test_a_legacy_folder_no_branch_records_refuses_naming_the_identity_doctor(tm
     _git(repo, "config", "user.name", "t")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
     _ok(run(repo, "init", "--ai", "claude", "--non-interactive"))
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     _git(repo, "switch", "-q", "-c", "develop")
     spec = repo / "kitty-specs" / "001-old" / "spec.md"
     spec.parent.mkdir(parents=True)

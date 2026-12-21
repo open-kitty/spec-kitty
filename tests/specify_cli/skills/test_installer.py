@@ -71,77 +71,6 @@ def _make_skill(
     )
 
 
-@pytest.mark.parametrize("tamper", ["opaque", "tuple", "bytes", "reason", "values", "observations", "target", "hardlink"])
-def test_skill_provisioning_admission_rejects_noncanonical_descriptor(tmp_path: Path, tamper: str, request: pytest.FixtureRequest) -> None:
-    from dataclasses import replace
-    import os
-    from tests._factories.activation_ledger import enter_legacy_target_scope
-    from charter.activation.compiler import prepare_mission_type_activations
-    from specify_cli.skills.installer import assess_project_skills
-    from specify_cli.tool_surface.operations import AssessmentInputs, OperationRoot
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project = tmp_path / "project"
-    config = project / ".kittify/config.yaml"
-    config.parent.mkdir(parents=True)
-    config.write_text("agents:\n  available: [codex]\n")
-    # The subject is the legacy config.yaml target's admission; a keyless project is fresh outside the upgrade scope.
-    enter_legacy_target_scope(request, project)
-    if tamper == "hardlink":
-        os.link(config, tmp_path / "alias")
-    descriptor = prepare_mission_type_activations(project)
-    projected: object = descriptor
-    if tamper == "opaque":
-        with pytest.raises(TypeError, match="deeply immutable"):
-            AssessmentInputs(OperationRoot("project", "project", project), projected=object())
-        projected = descriptor.write.desired_sha256
-    elif tamper == "tuple":
-        projected = (descriptor,)
-    elif tamper == "bytes":
-        projected = replace(descriptor, write=replace(descriptor.write, desired_bytes=b"arbitrary: true\n"))
-    elif tamper == "reason":
-        projected = replace(descriptor, reason="invented")
-    elif tamper == "values":
-        projected = replace(descriptor, mission_type_activations=("invented",))
-    elif tamper == "observations":
-        projected = replace(descriptor, write=replace(descriptor.write, observations=()))
-    elif tamper == "target":
-        projected = replace(descriptor, write=replace(descriptor.write, target=tmp_path / "elsewhere"))
-    _make_skill(tmp_path / "source", "a")
-    before = snapshot({"sandbox": tmp_path})
-    assessment = assess_project_skills(
-        AssessmentInputs(OperationRoot("project", "project", project), projected=projected),
-        SkillRegistry(tmp_path / "source"),
-        ("codex",),
-    )
-    assert not assessment.complete and assessment.diagnostics and not assessment.effects
-    assert_unchanged(before, snapshot({"sandbox": tmp_path}))
-
-
-def test_skill_provisioning_retained_descriptor_cannot_be_removed(tmp_path: Path) -> None:
-    from dataclasses import replace
-    from charter.activation.compiler import prepare_mission_type_activations
-    from specify_cli.skills.installer import PreparedProjectSkills, assess_project_skills, recheck_project_skills
-    from specify_cli.tool_surface.operations import AssessmentInputs, OperationRoot
-
-    project = tmp_path / "project"
-    config = project / ".kittify/config.yaml"
-    config.parent.mkdir(parents=True)
-    config.write_text("agents:\n  available: [codex]\n")
-    _make_skill(tmp_path / "source", "a")
-    descriptor = prepare_mission_type_activations(project)
-    assessment = assess_project_skills(
-        AssessmentInputs(OperationRoot("project", "project", project), projected=descriptor),
-        SkillRegistry(tmp_path / "source"),
-        ("codex",),
-    )
-    assert assessment.complete
-    assert isinstance(assessment.prepared, PreparedProjectSkills)
-    tampered = replace(assessment, prepared=replace(assessment.prepared, provisioning=None))
-    with recheck_project_skills(tampered) as errors:
-        assert errors
-
-
 # ── T014 / T017: install_skills_for_agent ────────────────────────────
 
 
@@ -1452,7 +1381,6 @@ def test_real_consumer_uses_one_selected_global_batch(tmp_path: Path, monkeypatc
 
     def observed_assess(
         *,
-        runtime: bool = True,
         commands: bool = True,
         skills: bool = True,
         agent_keys: list[str] | None = None,
@@ -1461,7 +1389,7 @@ def test_real_consumer_uses_one_selected_global_batch(tmp_path: Path, monkeypatc
     ) -> OwnerAssessment:
         assert skill_selection is not None
         calls.append(skill_selection)
-        return real_assess(runtime=runtime, commands=commands, skills=skills, agent_keys=agent_keys, skill_selection=skill_selection, consent=consent)
+        return real_assess(commands=commands, skills=skills, agent_keys=agent_keys, skill_selection=skill_selection, consent=consent)
 
     monkeypatch.setattr(asset_preparation, "assess_global_assets", observed_assess)
     # #4174 landing-pass: apply_skill_installation now re-assesses the global
@@ -1532,7 +1460,6 @@ def test_coordinated_skill_installation_exact_delta_and_project_precheck(
         inputs,
         registry,
         ("codex", "copilot"),
-        runtime=all_families,
         commands=all_families,
         command_agent_keys=["claude"],
     )
@@ -1552,7 +1479,6 @@ def test_coordinated_skill_installation_exact_delta_and_project_precheck(
     assert actual == expected
     assert {effect.id for effect in effects} == {effect_id for result in results for effect_id in result.succeeded}
     if all_families:
-        assert (home / ".kittify/cache/runtime_bootstrap-assets.json").is_file()
         assert (home / ".kittify/cache/slash_commands-assets.json").is_file()
         assert (home / ".kittify/cache/global_skills-assets.json").is_file()
     source = tmp_path / "source/caller-alpha/SKILL.md"

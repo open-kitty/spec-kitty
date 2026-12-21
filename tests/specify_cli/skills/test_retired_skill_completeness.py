@@ -103,6 +103,9 @@ _SPK_NAME = re.compile(r"(?<![\w-])spk(?:-[a-z0-9]+){2,}(?![\w*-]|\.\w)")
 #: Retired skill names that are also live agent-profile ids: skill text may name the profile.
 _LIVE_AGENT_PROFILE_IDS = frozenset({"debugger-debbie", "paula-patterns"})
 
+#: Retired skill names that are also the CLI's own name: skill text names the command.
+_CLI_NAMES = frozenset({"spec-kitty"})
+
 
 def _registry() -> SkillRegistry:
     return SkillRegistry.from_package()
@@ -151,7 +154,7 @@ def test_shipped_skill_text_names_only_shipped_spk_skills() -> None:
 
 
 def test_shipped_skill_text_names_no_retired_skill() -> None:
-    names = RETIRED_CANONICAL_SKILL_NAMES - RETIRED_STANDALONE_SKILL_NAMES - _LIVE_AGENT_PROFILE_IDS
+    names = RETIRED_CANONICAL_SKILL_NAMES - RETIRED_STANDALONE_SKILL_NAMES - _LIVE_AGENT_PROFILE_IDS - _CLI_NAMES
     retired_names = sorted(names, key=len, reverse=True)
     pattern = re.compile(r"(?<![\w-])(" + "|".join(map(re.escape, retired_names)) + r")(?![\w*-]|\.\w)")
     hits = _scan(pattern)

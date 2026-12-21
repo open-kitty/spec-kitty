@@ -8,7 +8,7 @@ import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+
 
 from kernel.clock import now_utc_iso
 from kernel.event_log_append import EventLogSymlinkError, EventLogTornTailError, append_event_log_lines, event_log_lock
@@ -21,9 +21,6 @@ from specify_cli.invocation.record import (
     parse_op_event,
     validate_invocation_id,
 )
-
-if TYPE_CHECKING:
-    from glossary.chokepoint import GlossaryObservationBundle
 
 EVENTS_DIR = "kitty-ops"
 INDEX_PATH = "kitty-ops/ops-index.jsonl"
@@ -418,28 +415,3 @@ class InvocationWriter:
             raise InvocationWriteError(
                 f"Failed to append correlation event: {e}"
             ) from e
-
-    def write_glossary_observation(
-        self, invocation_id: str, bundle: GlossaryObservationBundle
-    ) -> None:
-        """Append glossary_checked event to invocation file. Best-effort only.
-
-        This event is ONLY written when ``all_conflicts`` is non-empty OR
-        ``error_msg`` is set. Clean invocations (no conflicts, no error) produce
-        NO ``glossary_checked`` line in the trail — keeping Tier 1 files minimal.
-
-        Readers that encounter an unknown event type may safely skip this line.
-        """
-        # Skip clean invocations (no conflicts and no error)
-        if not bundle.all_conflicts and bundle.error_msg is None:
-            return
-        try:
-            path = self.invocation_path(invocation_id)
-            entry: dict[str, object] = {
-                "event": "glossary_checked",
-                "invocation_id": invocation_id,
-            }
-            entry.update(bundle.to_dict())
-            self._append_validated(path, invocation_id, json.dumps(entry))
-        except (OSError, InvocationError, InvocationWriteError, ValueError):
-            pass

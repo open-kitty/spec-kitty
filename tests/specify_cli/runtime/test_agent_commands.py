@@ -1,23 +1,16 @@
-"""Tests for agent_commands.py — resolver, per-step renderer, lock timing.
+"""Tests for agent_commands.py — shim rendering, stale-file ownership, lock timing.
 
-These tests describe the FIXED behavior landed in WP01:
+Global slash commands render the CLI-driven shims and Core's command shells
+(Mission core-consumes-only-01MA3P9W, FR-011):
 
-* T004 / T022 — ``_get_command_templates_dir()`` returns a doctrine-based
-  ``Path`` (never ``None``).
-* T008 / T006 — ``_sync_agent_commands()`` iterates per-step subdirs
-  (``{step}/prompt.md``) instead of a flat ``*.md`` glob; step dirs without
-  ``prompt.md`` are skipped without raising.
-* T023 — Stale ``spec-kitty.*`` files are removed after sync.
-* T024 — Version lock is NOT written when sync fails mid-loop.
-
-In this lane (lane-d) WP01 has not yet merged, so the resolver tests are RED.
-They go GREEN after WP01 merges.
+* An unproven stale ``spec-kitty.*`` file is preserved (a prefix proves nothing).
+* The version lock is NOT written when a render fails.
+* The freshness stamp short-circuits only when every recorded condition holds.
 """
 
 from __future__ import annotations
 
 import json
-import sys
 import types
 from pathlib import Path
 
@@ -32,157 +25,9 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 # ---------------------------------------------------------------------------
 
 
-class TestGetCommandTemplatesDir:
-    """FR-001: _get_command_templates_dir() must return a doctrine-based Path."""
-
-    @staticmethod
-    def _build_fake_doctrine_with_relocated_missions(tmp_path: Path) -> Path:
-        """Build a synthetic post-relocation layout: offering pkg + sibling packs/.
-
-        Mission ``doctrine-consumer-surface-missions-extraction-01KZ6G6H``
-        (FR-005) relocated ``mission-steps/`` to ``packs/built-in/missions``,
-        a sibling of the ``tmp_path`` root the fake ``charter.offering``
-        package directory also lives nested under (mirroring the real
-        post-relocation ``charter/offering`` nesting, mission
-        ``charter-code-topology-01M152G1``) -- close enough to the
-        installed-wheel depth (``<site-packages>/{charter/offering,packs}``)
-        for the shared kernel sibling-path primitive's bounded ancestor walk
-        to resolve through. Returns the fake ``charter/offering/__init__.py``
-        path.
-        """
-        fake_offering_init = tmp_path / "charter" / "offering" / "__init__.py"
-        fake_offering_init.parent.mkdir(parents=True)
-        fake_offering_init.write_text("")
-
-        mission_steps = tmp_path / "packs" / "built-in" / "missions" / "mission-steps" / "software-dev"
-        mission_steps.mkdir(parents=True)
-        return fake_offering_init
-
-    def test_returns_correct_doctrine_path(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Resolver returns <packs/built-in>/missions/mission-steps/software-dev.
-
-        RED in lane-d (buggy resolver uses get_package_asset_root / kittify_home);
-        GREEN after WP01 merges (resolver uses charter.offering.__file__ as the
-        sibling-path primitive's anchor).
-        """
-        fake_offering_init = self._build_fake_doctrine_with_relocated_missions(tmp_path)
-
-        monkeypatch.setattr("charter.offering.__file__", str(fake_offering_init))
-
-        from specify_cli.runtime.agent_commands import _get_command_templates_dir
-
-        result = _get_command_templates_dir()
-        expected = tmp_path / "packs" / "built-in" / "missions" / "mission-steps" / "software-dev"
-        assert result == expected
-
-    def test_return_type_is_path_not_none(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Return type is Path, never None.
-
-        RED in lane-d (buggy resolver can return None); GREEN after WP01.
-        """
-        fake_offering_init = self._build_fake_doctrine_with_relocated_missions(tmp_path)
-
-        monkeypatch.setattr("charter.offering.__file__", str(fake_offering_init))
-
-        from specify_cli.runtime.agent_commands import _get_command_templates_dir
-
-        result = _get_command_templates_dir()
-        assert isinstance(result, Path)
-
-    def test_resolver_with_sys_modules_monkeypatch(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """T022: Resolver uses charter.offering.__file__ as its anchor (sys.modules approach).
-
-        RED in lane-d; GREEN after WP01 merges.
-        """
-        self._build_fake_doctrine_with_relocated_missions(tmp_path)
-        fake_mod = types.ModuleType("charter.offering")
-        fake_mod.__file__ = str(tmp_path / "charter" / "offering" / "__init__.py")
-        monkeypatch.setitem(sys.modules, "charter.offering", fake_mod)
-
-        # Reload the module under test to pick up the patched charter.offering
-        import importlib
-
-        import specify_cli.runtime.agent_commands as ac
-
-        importlib.reload(ac)
-
-        result = ac._get_command_templates_dir()
-        assert result == tmp_path / "packs" / "built-in" / "missions" / "mission-steps" / "software-dev"
-
-
 # ---------------------------------------------------------------------------
 # T008 / T006: Integration — per-step renderer
 # ---------------------------------------------------------------------------
-
-
-class TestSyncAgentCommandsIntegration:
-    """FR-002/FR-003: _sync_agent_commands() must use per-step subdirectory layout."""
-
-    def test_all_prompt_driven_commands_written(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """_sync_agent_commands writes one file per PROMPT_DRIVEN step-dir.
-
-        RED in lane-d (buggy renderer uses flat glob, never finds per-step
-        prompt.md files); GREEN after WP01 merges.
-        """
-        from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
-        from specify_cli.runtime.agent_commands import _sync_agent_commands
-
-        templates_dir = tmp_path / "mission-steps" / "software-dev"
-        for cmd in PROMPT_DRIVEN_COMMANDS:
-            step_dir = templates_dir / cmd
-            step_dir.mkdir(parents=True)
-            (step_dir / "prompt.md").write_text(f"# {cmd} prompt")
-
-        output_dir = tmp_path / "agent_output"
-        output_dir.mkdir()
-
-        monkeypatch.setattr(
-            "specify_cli.runtime.agent_commands.get_global_command_dir",
-            lambda _: output_dir,
-        )
-
-        _sync_agent_commands("claude", templates_dir, "sh")
-
-        written_prompt_commands = {p.stem.split(".")[1] for p in output_dir.glob("spec-kitty.*.md") if p.stem.split(".")[1] in PROMPT_DRIVEN_COMMANDS}
-        assert written_prompt_commands == set(PROMPT_DRIVEN_COMMANDS)
-
-    def test_missing_required_prompt_refuses_before_writes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """T006: Step dirs without prompt.md are skipped without raising.
-
-        In the FIXED code (WP01), when step dirs exist but have no prompt.md,
-        _sync_agent_commands must not raise and must not write any
-        prompt-driven command files (spec-kitty.{cmd}.md for cmd in
-        PROMPT_DRIVEN_COMMANDS).
-
-        RED in lane-d: the buggy flat-glob renderer always writes CLI-driven
-        shims even when no prompt.md is present (it finds no *.md to render
-        for prompt-driven commands, but the shim loop still runs).
-        After WP01 the test passes: prompt-driven files are only written when
-        prompt.md exists; CLI shims are separate.
-        """
-        from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
-        from specify_cli.runtime.agent_commands import _sync_agent_commands
-
-        templates_dir = tmp_path / "mission-steps" / "software-dev"
-        for cmd in PROMPT_DRIVEN_COMMANDS:
-            (templates_dir / cmd).mkdir(parents=True)
-            # Deliberately omit prompt.md
-
-        output_dir = tmp_path / "agent_output"
-        output_dir.mkdir()
-
-        monkeypatch.setattr(
-            "specify_cli.runtime.agent_commands.get_global_command_dir",
-            lambda _: output_dir,
-        )
-
-        # Required source failure must not certify a partial bundle.
-        with pytest.raises(RuntimeError, match="Required asset source"):
-            _sync_agent_commands("claude", templates_dir, "sh")
-
-        # No prompt-driven command files should be written (they all lack prompt.md)
-        for cmd in PROMPT_DRIVEN_COMMANDS:
-            assert not (output_dir / f"spec-kitty.{cmd}.md").exists(), f"spec-kitty.{cmd}.md should not be written without prompt.md"
 
 
 # ---------------------------------------------------------------------------
@@ -203,9 +48,7 @@ class TestRendererStaleRemoval:
         and new code, so this test is GREEN in both lanes — but it exercises the
         contract that matters after WP01.
         """
-        from specify_cli.runtime.agent_commands import _get_command_templates_dir, _sync_agent_commands
-
-        templates_dir = _get_command_templates_dir()
+        from specify_cli.runtime.agent_commands import _sync_agent_commands
 
         output_dir = tmp_path / "out"
         output_dir.mkdir()
@@ -217,7 +60,7 @@ class TestRendererStaleRemoval:
             lambda _: output_dir,
         )
 
-        _sync_agent_commands("claude", templates_dir, "sh")
+        _sync_agent_commands("claude")
 
         assert stale.read_text() == "stale content", "A prefix does not prove ownership"
 
@@ -346,30 +189,10 @@ class TestVersionLockTiming:
         and re-raises without writing the version lock file. This test verifies
         that guarantee.
 
-        RED in lane-d: the buggy ensure_global_agent_commands() returns early
-        when templates_dir is None (no exception reaches the lock-write path),
-        but the monkeypatch on _get_command_templates_dir makes templates_dir
-        non-None so the code reaches _sync_agent_commands. If the buggy
-        ensure_global_agent_commands() signature doesn't accept agent_keys
-        this test may also expose that gap.
         """
         import specify_cli.runtime.agent_commands as ac
 
-        fake_templates_dir = tmp_path / "fake_templates"
-        fake_templates_dir.mkdir()
-        from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
-
-        for command in PROMPT_DRIVEN_COMMANDS:
-            (fake_templates_dir / command).mkdir()
-            (fake_templates_dir / command / "prompt.md").write_text(f"# {command}\n")
-
-        monkeypatch.setattr(
-            ac,
-            "_get_command_templates_dir",
-            lambda: fake_templates_dir,
-        )
-
-        def boom(agent_key: str, templates_dir: Path, script_type: str) -> None:
+        def boom(*args: object) -> None:
             raise RuntimeError("simulated sync failure")
 
         monkeypatch.setattr(ac, "_render_agent_commands", boom)
@@ -444,9 +267,9 @@ class TestFreshnessPrecheck:
     @staticmethod
     def _bootstrap_fresh_state(ac: types.ModuleType, templates_dir: Path) -> None:
         """One full assess+apply cycle: renders everything and writes the stamp."""
-        first = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        first = ac.assess_global_agent_commands()
         assert first.complete
-        ac._apply_command_assessment(first, rebuild=lambda: ac.assess_global_agent_commands(templates_dir=templates_dir))
+        ac._apply_command_assessment(first, rebuild=lambda: ac.assess_global_agent_commands())
 
     @staticmethod
     def _count_renders(ac: types.ModuleType, monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
@@ -464,27 +287,36 @@ class TestFreshnessPrecheck:
     # -- (a) Template-change staleness (Ruling 6, mandatory) ----------------
 
     def test_template_content_change_forces_rerender(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """(a) Mutating a template's source content, with cli_version and
-        agent_keys unchanged, must be detected and force a re-render -- never
-        a silent skip."""
+        """(a) Changing a command shell's content, with cli_version and agent_keys
+        unchanged, is detected and forces a re-render that installs the change."""
+        import shutil
+
+        import specify_cli.assets as assets
         import specify_cli.runtime.agent_commands as ac
 
+        shells = tmp_path / "shells"
+        shutil.copytree(assets.commands_root(), shells)
+        monkeypatch.setattr(assets, "commands_root", lambda: shells)
         _home, _kittify_home, templates_dir = self._isolated_project(tmp_path, monkeypatch)
         self._bootstrap_fresh_state(ac, templates_dir)
+        assert not self._count_renders_after(ac, monkeypatch), "control: an unchanged shell set stays warm"
 
-        from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
-
-        changed_command = sorted(PROMPT_DRIVEN_COMMANDS)[0]
-        (templates_dir / changed_command / "prompt.md").write_text(
-            f"---\ndescription: {changed_command}\n---\n# {changed_command} CHANGED\n",
-            encoding="utf-8",
-        )
+        (shells / "plan.md").write_text("---\ndescription: plan\n---\n# plan CHANGED\n\n## User Input\n\n$ARGUMENTS\n", encoding="utf-8")
 
         calls = self._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
-
-        assert calls["n"] > 0, "a changed command template must force a re-render, never a silent skip"
+        assessment = ac.assess_global_agent_commands()
+        assert calls["n"] > 0, "a changed command shell must force a re-render, never a silent skip"
         assert assessment.complete
+        ac._apply_command_assessment(assessment, rebuild=lambda: ac.assess_global_agent_commands())
+        assert "# plan CHANGED" in (ac.get_global_command_dir("claude") / "spec-kitty.plan.md").read_text(encoding="utf-8")
+
+    @classmethod
+    def _count_renders_after(cls, ac: types.ModuleType, monkeypatch: pytest.MonkeyPatch) -> int:
+        """How many renders the next scoped startup refresh performs (0 when the stamp short-circuits)."""
+        with monkeypatch.context() as scoped:
+            calls = cls._count_renders(ac, scoped)
+            ac.ensure_global_agent_commands(agent_keys=["claude"])
+            return calls["n"]
 
     # -- (b) Version-change staleness (Ruling 6, mandatory) ------------------
 
@@ -499,7 +331,7 @@ class TestFreshnessPrecheck:
         monkeypatch.setattr(ac, "_get_cli_version", lambda: "99.0.0-wp04-staleness-test")
 
         calls = self._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert calls["n"] > 0, "a spec-kitty version change must force a re-render, never a silent skip"
         assert assessment.complete
@@ -528,7 +360,7 @@ class TestFreshnessPrecheck:
         monkeypatch.setattr(ac, "_all_global_agent_commands_healthy", lambda *args, **kwargs: True)
 
         calls = self._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert calls["n"] > 0, (
             "a cli_version stamp mismatch must force a re-render on its own, even when "
@@ -557,7 +389,7 @@ class TestFreshnessPrecheck:
         target.write_text("hand-edited outside spec-kitty, no version marker", encoding="utf-8")
 
         calls = self._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert calls["n"] > 0, "an altered rendered destination file must force a re-render, never a silent skip"
         assert assessment.complete
@@ -578,10 +410,10 @@ class TestFreshnessPrecheck:
         target.unlink()
 
         calls = self._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert calls["n"] > 0, "a missing rendered destination file must force a re-render, never a silent skip"
-        ac._apply_command_assessment(assessment, rebuild=lambda: ac.assess_global_agent_commands(templates_dir=templates_dir))
+        ac._apply_command_assessment(assessment, rebuild=lambda: ac.assess_global_agent_commands())
         assert target.exists(), "ensure_global_agent_commands() must self-heal a deleted command file"
 
     # -- T015: agent_keys staleness (plan.md Diff-cover, not itself Ruling 6) --
@@ -610,7 +442,7 @@ class TestFreshnessPrecheck:
         stamp_path.write_text(json.dumps(payload), encoding="utf-8")
 
         calls = self._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert calls["n"] > 0, "an agent_keys mismatch (stamp vs current resolved key set) must force a re-render, never a silent skip"
         assert assessment.complete
@@ -639,7 +471,7 @@ class TestFreshnessPrecheck:
         monkeypatch.setattr(AssetPreparation, "__init__", _counting_init)
         calls = self._count_renders(ac, monkeypatch)
 
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert calls["n"] == 0, "a fresh, healthy stamp must skip the render entirely"
         assert constructions["n"] == 0, "a fresh, healthy stamp must never construct AssetPreparation (SK-243 immunity)"
@@ -664,10 +496,10 @@ class TestFreshnessPrecheck:
         stamp_path = cache_dir / ac._FRESHNESS_STAMP_FILENAME
         stamp_path.write_text("not json at all {{{", encoding="utf-8")
 
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
         assert assessment.complete, "a malformed stamp must degrade to the render path, never raise"
 
-        ac._apply_command_assessment(assessment, rebuild=lambda: ac.assess_global_agent_commands(templates_dir=templates_dir))
+        ac._apply_command_assessment(assessment, rebuild=lambda: ac.assess_global_agent_commands())
 
         restamped = json.loads(stamp_path.read_text(encoding="utf-8"))
         # WP06 (#6470) re-pin: the schema-2 stamp shape.
@@ -687,7 +519,7 @@ class TestFreshnessPrecheck:
         stamp_path = cache_dir / ac._FRESHNESS_STAMP_FILENAME
         stamp_path.write_text("4.0.0rc5", encoding="utf-8")
 
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
         assert assessment.complete, "legacy plain-version-string stamp content must degrade to the render path, never raise"
 
 
@@ -731,7 +563,7 @@ class TestReadFreshnessStampMalformedPayload:
         result = ac._read_freshness_stamp(stamp_path)
         assert result is None, "a non-dict JSON payload must read as absent, never raise"
 
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
         assert assessment.complete, "a non-dict stamp payload must degrade to the render path, never raise"
 
     def test_non_string_cli_version_reads_as_absent(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -814,15 +646,15 @@ class TestFreshnessShortCircuitOSErrorFallthrough:
         original_signature = ac._template_source_signature
         calls = {"n": 0}
 
-        def _flaky_signature(dir_arg: Path) -> str:
+        def _flaky_signature(*args: object) -> str:
             calls["n"] += 1
             if calls["n"] == 1:
                 raise OSError("simulated unreadable command-templates source tree")
-            return original_signature(dir_arg)
+            return original_signature(*args)
 
         monkeypatch.setattr(ac, "_template_source_signature", _flaky_signature)
 
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
         assert calls["n"] >= 1, "the short-circuit's own signature read must have been attempted"
         assert assessment.complete, "an unreadable template-source tree must degrade to the render path, never raise"
 
@@ -850,7 +682,7 @@ class TestFreshnessShortCircuitOSErrorFallthrough:
 
         monkeypatch.setattr(ac, "_all_global_agent_commands_healthy", _unreadable_destination)
         calls = TestFreshnessPrecheck._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert probes["n"] == 1, "the short-circuit's destination health check must have been attempted"
         assert calls["n"] > 0, "an OSError during the health check must force a render attempt, never a silent fresh skip"
@@ -888,13 +720,12 @@ class TestFreshnessStampAppliesLast:
         from specify_cli.runtime import asset_preparation as ap
 
         _home, kittify_home, templates_dir = TestFreshnessPrecheck._isolated_project(tmp_path, monkeypatch)
-        monkeypatch.setattr(ac, "_get_command_templates_dir", lambda: templates_dir)
 
         original_write_asset = ap._write_asset
 
         def _flaky_write_asset(write: object) -> None:
             destination_name = write.effect.destination.name  # type: ignore[attr-defined]
-            if destination_name == "spec-kitty.plan.md":
+            if destination_name == "spec-kitty.status.md":
                 raise OSError("simulated disk failure mid-apply")
             original_write_asset(write)  # type: ignore[arg-type]
 
@@ -936,7 +767,7 @@ class TestRenderingPipelineSignatureFoldedIn:
         monkeypatch.setattr(ac, "_rendering_pipeline_signature", lambda: b"simulated-rendering-code-change")
 
         calls = TestFreshnessPrecheck._count_renders(ac, monkeypatch)
-        assessment = ac.assess_global_agent_commands(templates_dir=templates_dir)
+        assessment = ac.assess_global_agent_commands()
 
         assert calls["n"] > 0, "a rendering-pipeline code change must force a re-render even when the template tree, cli_version, and agent_keys are all unchanged"
         assert assessment.complete

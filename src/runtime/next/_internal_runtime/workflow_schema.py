@@ -22,7 +22,9 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-__all__ = ["WorkflowSequence", "ActionStep"]
+# ``ActionStep`` is the element type of ``WorkflowSequence.actions``, used inside
+# this module only, so it is not exported.
+__all__ = ["WorkflowSequence"]
 
 
 class ActionStep(BaseModel):

@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression, pytest.mark.slow, pytest.mark.non_sandbox]
 
@@ -128,6 +129,7 @@ def team(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Team]:
     author.mkdir()
     _must(_run(env, author, "git", "init", "-q", "-b", "main"), "git init")
     _must(_sk(env, author, "init", "--ai", "claude", "--non-interactive"), "spec-kitty init")
+    supply_mission_types(author)  # FR-003: the project supplies its definitions
     (author / "README.md").write_text("fixture\n", encoding="utf-8")
     _run(env, author, "git", "add", "-A")
     _must(_run(env, author, "git", "commit", "-q", "-m", "init"), "init commit")

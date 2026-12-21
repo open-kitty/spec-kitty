@@ -18,11 +18,16 @@ from pathlib import Path
 
 import pytest
 from tests._support.git_cli import commit_init_leftovers
+from specify_cli.skills.command_installer import RENDERED_COMMANDS
+from tests._support.mission_definition import PINNED_DEFINITIONS
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TIMEOUT = 300
+#: A first run supplies the Mission Type it uses (WP06 of core-consumes-only-01MA3P9W:
+#: no Mission Type is defined by default), here the pinned Open Packs software-dev.
+_SUPPLY = ("--mission-type", str(PINNED_DEFINITIONS / "software-dev"))
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -109,7 +114,7 @@ def project(tmp_path: Path) -> Path:
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "test@test.com")
     _git(repo, "config", "user.name", "Test")
-    init = _cli(repo, "init", ".", "--ai", "claude")
+    init = _cli(repo, "init", ".", "--ai", "claude", *_SUPPLY)
     assert init.returncode == 0, f"`spec-kitty init` failed:\n{init.stdout}\n{init.stderr}"
     leftovers_committed = commit_init_leftovers(repo, "Initial commit")
     assert not leftovers_committed, "`spec-kitty init` left files uncommitted; since #7612 it makes the root commit itself"
@@ -319,7 +324,7 @@ def test_unborn_head_error_names_a_remedy_that_works(tmp_path: Path) -> None:
     _git(repo, "config", "user.email", "test@test.com")
     _git(repo, "config", "user.name", "Test")
     # ``--no-commit`` keeps HEAD unborn (see the test above, #7741).
-    assert _cli(repo, "init", ".", "--ai", "claude", "--no-commit").returncode == 0
+    assert _cli(repo, "init", ".", "--ai", "claude", "--no-commit", *_SUPPLY).returncode == 0
     heads = list((repo / ".git" / "refs" / "heads").glob("*")) if (repo / ".git" / "refs" / "heads").exists() else []
     assert heads == [], f"fixture invalid: the repo already has a branch ({heads})"
 
@@ -407,7 +412,7 @@ def test_installed_wheel_tutorial_reaches_plan(
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.email", "test@test.com")
     _git(repo, "config", "user.name", "Test")
-    initialized = _cli(repo, "init", ".", "--ai", "claude")
+    initialized = _cli(repo, "init", ".", "--ai", "claude", *_SUPPLY)
     assert initialized.returncode == 0, _unwrapped(initialized)
     leftovers_committed = commit_init_leftovers(repo, "Initial commit")
     assert not leftovers_committed, "`spec-kitty init` left files uncommitted; since #7612 it makes the root commit itself"
@@ -447,8 +452,10 @@ def _assert_clean_first_init_skill_installation(result: subprocess.CompletedProc
     assert global_skill_docs, f"no global canonical skills under the fresh HOME: {home}"
     # Project command skills for the selected agent, with delivery complete
     # (no pending record left behind claiming otherwise).
-    project_skill_docs = sorted((repo / ".agents" / "skills").glob("spec-kitty-plan/SKILL.md"))
-    assert project_skill_docs, f"no command skills installed into the project: {repo}"
+    # Core renders only the commands it ships (WP03 of core-consumes-only-01MA3P9W);
+    # every one of them must be delivered as a command skill.
+    missing = [command for command in RENDERED_COMMANDS if not (repo / ".agents" / "skills" / f"spec-kitty-{command}" / "SKILL.md").is_file()]
+    assert RENDERED_COMMANDS and not missing, f"command skills not installed into the project {repo}: {missing}"
     assert (repo / ".kittify" / "command-skills-manifest.json").is_file()
     assert not (repo / ".kittify" / "init-command-skills.pending.json").exists()
 

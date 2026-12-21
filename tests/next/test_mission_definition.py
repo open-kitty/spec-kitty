@@ -16,10 +16,12 @@ import yaml
 
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
+    MissionDefinitionIdMismatchError,
     MissionDefinitionMalformedError,
     MissionDefinitionNotFoundError,
     MissionDefinitionReferenceError,
     MissionDefinitionSchemaUnsupportedError,
+    MissionDefinitionUnsupportedFieldError,
     freeze_definition,
     frozen_definition,
     load_mission_definition,
@@ -27,6 +29,7 @@ from runtime.next.mission_definition import (
     render_step_prompt,
     supplied_definition,
 )
+from tests._support.mission_definition import ALL_PINNED_MISSION_TYPES, OPEN_PACKS_SHA, PINNED_DEFINITIONS
 
 pytestmark = pytest.mark.unit
 
@@ -107,7 +110,7 @@ def test_a_frozen_copy_reads_back_as_the_same_definition(checks: Path, tmp_path:
     definition = load_mission_definition(checks)
     feature_dir = tmp_path / "kitty-specs" / "demo"
 
-    written = freeze_definition(definition, feature_dir)
+    written = freeze_definition(definition, feature_dir, {"source": "project", "location": ".kittify/mission-types/checks"})
     (checks / "steps" / "plan.prompt.md").write_text("the source moved on\n", encoding="utf-8")
     recorded = frozen_definition(feature_dir)
 
@@ -115,6 +118,8 @@ def test_a_frozen_copy_reads_back_as_the_same_definition(checks: Path, tmp_path:
     assert recorded is not None
     assert recorded.digest == definition.digest
     assert "CHECKS-PROMPT-plan" in recorded.step("plan").prompt
+    # Identity, content digest and where it came from are recorded with it.
+    assert recorded.provenance == {"id": "checks", "sha256": definition.digest, "source": "project", "location": ".kittify/mission-types/checks"}
 
 
 def test_a_mission_without_a_recorded_definition_has_none(tmp_path: Path) -> None:
@@ -133,8 +138,9 @@ def test_a_supplied_directory_that_defines_another_type_is_refused(checks: Path,
     project = tmp_path / "project"
     shutil.copytree(checks, project / ".kittify" / "mission-types" / "other")
 
-    with pytest.raises(MissionDefinitionMalformedError, match="defines 'checks', not 'other'"):
+    with pytest.raises(MissionDefinitionIdMismatchError, match="defines Mission Type 'checks'") as refused:
         supplied_definition(project, "other")
+    assert refused.value.error_code == "MISSION_DEFINITION_ID_MISMATCH"
 
 
 @pytest.mark.parametrize(
@@ -186,3 +192,139 @@ def test_unreadable_yaml_is_refused(checks: Path) -> None:
 
     with pytest.raises(MissionDefinitionMalformedError, match="cannot be read"):
         load_mission_definition(checks)
+
+
+# -- FR-013: closed world ------------------------------------------------------
+
+
+def _pinned(tmp_path: Path, mission_type: str, *, as_id: str | None = None) -> Path:
+    """A copy of the pinned ``mission_type``, renamed to ``as_id`` when given."""
+    directory = tmp_path / (as_id or mission_type)
+    shutil.copytree(PINNED_DEFINITIONS / mission_type, directory)
+    if as_id is not None:
+        source = directory / f"{mission_type}.mission-type.yaml"
+        data = yaml.safe_load(source.read_text(encoding="utf-8"))
+        data["id"] = as_id
+        source.unlink()
+        (directory / f"{as_id}.mission-type.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return directory
+
+
+def _step(data: dict, step_id: str) -> dict:
+    return next(step for step in data["steps"] if step["id"] == step_id)
+
+
+def _edit_pinned(directory: Path, change) -> None:
+    path = next(directory.glob("*.mission-type.yaml"))
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    change(data)
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+
+
+def test_the_fixture_holds_every_mission_type_of_the_pinned_revision() -> None:
+    """The positive control below covers every type Open Packs carries at the pin, not a chosen few."""
+    assert sorted(entry.name for entry in PINNED_DEFINITIONS.iterdir() if entry.is_dir()) == sorted(ALL_PINNED_MISSION_TYPES)
+    assert OPEN_PACKS_SHA in PINNED_DEFINITIONS.parts
+
+
+@pytest.mark.parametrize("mission_type", ALL_PINNED_MISSION_TYPES)
+def test_every_open_packs_type_at_the_pinned_revision_loads(mission_type: str) -> None:
+    definition = load_mission_definition(PINNED_DEFINITIONS / mission_type)
+
+    assert definition.id == mission_type
+    assert definition.steps
+
+
+_LEVELS = {
+    "top level": ("software-dev", lambda data, key: data.update({key: {"anything": True}}), "the definition"),
+    "step level": ("software-dev", lambda data, key: _step(data, "specify").update({key: ["x"]}), "step 'specify'"),
+    "on-demand step level": ("research", lambda data, key: data["on_demand_steps"][0].update({key: "x"}), "step '"),
+}
+
+
+@pytest.mark.parametrize("key", ["work_package_lifecycle", "zz_unrecognised", "requires_inputs", "audit_steps", "raci"])
+@pytest.mark.parametrize("level", sorted(_LEVELS))
+def test_a_field_the_executor_does_not_act_on_is_refused_by_name(tmp_path: Path, key: str, level: str) -> None:
+    """FR-013: every key outside the executed and carried sets is refused, naming it, never ignored.
+
+    ``requires_inputs``, ``audit_steps`` and ``raci`` are the retired decision-input
+    keys (ruling (c)); before the closed world they loaded silently. The control is
+    the same pinned copy, unedited, which loads (the parametrised test above).
+    """
+    mission_type, change, where = _LEVELS[level]
+    directory = _pinned(tmp_path, mission_type)
+    _edit_pinned(directory, lambda data: change(data, key))
+
+    with pytest.raises(MissionDefinitionUnsupportedFieldError) as refused:
+        load_mission_definition(directory)
+
+    assert refused.value.error_code == "MISSION_DEFINITION_UNSUPPORTED_FIELD"
+    message = str(refused.value)
+    assert repr(key) in message and where in message
+    assert "accepted fields are" in message
+
+
+def test_substeps_are_carried_as_written_and_not_interpreted(tmp_path: Path) -> None:
+    directory = _pinned(tmp_path, "software-dev")
+    authored = {"id": "own", "description": "kept", "zz_unrecognised": {"nested": [1, 2]}}
+    _edit_pinned(directory, lambda data: _step(data, "specify").setdefault("substeps", []).append(authored))
+
+    step = load_mission_definition(directory).step("specify")
+
+    assert step is not None and step.substeps[-1] == authored
+
+
+def test_a_recorded_provenance_file_is_accepted(tmp_path: Path) -> None:
+    """A provenance record beside a recorded definition (#8334, C-002) is not a definition field."""
+    definition = load_mission_definition(PINNED_DEFINITIONS / "software-dev")
+    feature_dir = tmp_path / "kitty-specs" / "demo"
+    freeze_definition(definition, feature_dir, {"source": "provider"})
+    (feature_dir / FROZEN_DEFINITION_DIRNAME / "provenance.yaml").write_text(
+        f"id: software-dev\nsha256: {definition.digest}\nsource: provider\nrecorded_after_creation: false\n", encoding="utf-8"
+    )
+
+    recorded = frozen_definition(feature_dir)
+
+    assert recorded is not None and recorded.digest == definition.digest
+
+
+# -- FR-014: capabilities come from what the definition declares ---------------
+
+
+def test_software_dev_is_code_producing_and_requires_a_substantive_spec() -> None:
+    definition = load_mission_definition(PINNED_DEFINITIONS / "software-dev")
+
+    assert definition.code_producing() is True
+    assert definition.requires_substantive_spec is True
+
+
+def test_a_new_id_declaring_the_same_steps_has_the_same_capabilities(tmp_path: Path) -> None:
+    """No table of type ids: a definition is judged by what it declares (on the base, ``my-dev`` was not code-producing)."""
+    definition = load_mission_definition(_pinned(tmp_path, "software-dev", as_id="my-dev"))
+
+    assert definition.id == "my-dev"
+    assert definition.code_producing() is True
+    assert definition.requires_substantive_spec is True
+
+
+def test_a_software_dev_id_without_work_package_steps_is_not_code_producing(tmp_path: Path) -> None:
+    """The inverse case: the id grants nothing (on the base, ``software-dev`` was code-producing whatever it declared)."""
+    directory = _pinned(tmp_path, "software-dev")
+    _edit_pinned(directory, lambda data: data.update(steps=[step for step in data["steps"] if step["id"] not in {"implement", "review"}]))
+
+    definition = load_mission_definition(directory)
+
+    assert definition.id == "software-dev"
+    assert definition.code_producing() is False
+
+
+def test_absent_requires_substantive_spec_is_false(tmp_path: Path) -> None:
+    directory = _pinned(tmp_path, "software-dev")
+    _edit_pinned(directory, lambda data: data.pop("requires_substantive_spec"))
+
+    assert load_mission_definition(directory).requires_substantive_spec is False
+
+
+@pytest.mark.parametrize("mission_type", ["research", "plan", "documentation"])
+def test_types_without_work_package_steps_are_not_code_producing(mission_type: str) -> None:
+    assert load_mission_definition(PINNED_DEFINITIONS / mission_type).code_producing() is False

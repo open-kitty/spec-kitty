@@ -8,7 +8,7 @@ non-breaking:
   * a legacy ``{"mission": "research"}``-only mission gains ``mission_type:
     research`` and resolves via the shared ``read_mission_type`` seam afterward
     (AC-5);
-  * a legacy value that resolves no governance profile is reported
+  * a legacy value no recorded definition backs is reported
     ``needs_manual_resolution`` and NEVER written — the backfill never
     manufactures an M3-breaker.
 
@@ -26,6 +26,7 @@ import pytest
 
 from kernel.mission_type_key import read_mission_type
 from specify_cli.migration.backfill_mission_type import backfill_mission_type_repo
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration]
 
@@ -38,6 +39,7 @@ def _mission(repo_root: Path, slug: str, meta: dict[str, object]) -> Path:
 
 
 def test_legacy_only_mission_is_backfilled_and_then_resolves(tmp_path: Path) -> None:
+    supply_mission_types(tmp_path, ("research",))  # the project supplies the type (Core defines none)
     feature_dir = _mission(tmp_path, "legacy-research", {"mission": "research", "mission_slug": "legacy-research"})
 
     results = backfill_mission_type_repo(tmp_path)

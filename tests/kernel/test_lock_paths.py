@@ -140,16 +140,6 @@ def test_event_log_caller_keeps_the_pre_pr_lock_path(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(os.name != "posix", reason="literal POSIX path rule; normcase is the identity there")
-def test_synthesis_caller_keeps_the_pre_pr_lock_path(tmp_path: Path) -> None:
-    from charter.activation.synthesizer.synthesis_lock import synthesis_lock_path
-
-    repo = _init_repo(tmp_path / "repo")
-    digest = hashlib.sha256(str(repo.resolve()).encode("utf-8")).hexdigest()[:32]  # noqa: TID251 — the pre-PR algorithm, literally
-
-    assert synthesis_lock_path(repo) == (repo / ".git").resolve() / "spec-kitty-locks" / "charter-synthesis" / f"{digest}.lock"
-
-
-@pytest.mark.skipif(os.name != "posix", reason="literal POSIX path rule; normcase is the identity there")
 def test_checkout_claim_caller_keeps_the_pre_pr_lock_path(tmp_path: Path) -> None:
     from specify_cli.status.locking import _checkout_claim_lock_path
 

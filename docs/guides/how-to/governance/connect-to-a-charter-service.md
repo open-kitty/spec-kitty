@@ -1,0 +1,156 @@
+---
+title: How to Connect a Project to a Charter Service
+description: Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached.
+doc_status: active
+kind: How-To
+updated: '2026-12-19T00:00:00Z'
+audience:
+- profile: external/tech-lead-evaluator
+  guidance_text: Written for the External Tech Lead Evaluator reader.
+related:
+- guides/how-to/governance/run-governed-mission
+---
+# How to Connect a Project to a Charter Service
+
+This guide connects a Spec Kitty project to a running Charter service, so that the project's Missions run on
+the governance an activation in that service establishes.
+
+Once a project is connected:
+
+- `spec-kitty agent mission create` takes the Mission Type definition from Charter and records it in the
+  Mission, with the activation, its revision and its governance fingerprint.
+- `spec-kitty next`, `spec-kitty agent action implement` and `spec-kitty agent action review` give the
+  performer every item Charter puts in force for the step.
+- Every other command works without asking Charter.
+
+A project with no connection keeps working as before. Connecting is optional.
+
+---
+
+## Before you begin
+
+You need:
+
+1. **A running Charter service with an activation.** Running the service, giving it packs and establishing an
+   activation are Charter's tasks: follow
+   [Run the service](https://github.com/open-kitty/spec-kitty-charter/blob/main/docs/guides/run-the-service.md)
+   in the `spec-kitty-charter` repository. In short, the service is a Java 25 jar,
+   `spec-kitty-charter-service-<version>.jar` from a `service-v<version>` release, which you check against the
+   release's `SHA256SUMS`. It reads its bearer token from `CHARTER_TOKEN` and its packs from a configuration
+   root (`--configRootLocation`).
+2. **The id of that activation**, for example `my-project`.
+3. **A file holding the service's token**, readable only by you.
+
+This journey is qualified with Charter `service-v0.1.0-rc.6`, which serves contract `0.2.0-rc.6`. That is the
+contract of the client this Spec Kitty installs, `openkitty-charter-client` 0.2.0rc6. It was qualified on
+linux-x64 with Java 25 (Eclipse Temurin). Other platforms are not yet qualified.
+
+## 1. Install the Charter client beside Spec Kitty
+
+The Charter client, `openkitty-charter-client` 0.2.0rc6, is installed into the same Python environment
+as `spec-kitty-cli`, from the Spec Kitty release index.
+
+With pip:
+
+```bash
+pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "openkitty-charter-client==0.2.0rc6"
+```
+
+With uv (when Spec Kitty is installed as a uv tool):
+
+```bash
+uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ --with "openkitty-charter-client==0.2.0rc6" spec-kitty-cli
+```
+
+Without the client, a connected project refuses the commands that need Charter with `CHARTER_CLIENT_MISSING`.
+
+## 2. Tell Spec Kitty where the service is
+
+Set two environment variables in the shell that runs `spec-kitty`:
+
+```bash
+export SPEC_KITTY_CHARTER_URL=http://127.0.0.1:8080       # the service's base URL, without /api/v1
+export SPEC_KITTY_CHARTER_TOKEN_FILE="$HOME/.charter/token"  # a file holding the service's token
+```
+
+Spec Kitty reads the token from the file on each call. It never stores the token in the project.
+
+## 3. Connect the project
+
+Create `.kittify/charter/charter-service.json` in the project and commit it:
+
+```json
+{
+  "activation_id": "my-project",
+  "revision": "adopted",
+  "on_unavailable": "refuse"
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `activation_id` | The Charter activation whose governance the project runs on. Required. |
+| `revision` | Required text. Spec Kitty records the revision Charter reports with each answer, not this value. |
+| `on_unavailable` | `refuse` (the default when the key is absent) or `report`. See [When Charter cannot be reached](#when-charter-cannot-be-reached). |
+
+This file is what makes the project governed through Charter. Delete it to disconnect the project.
+
+## 4. Check the connection
+
+Create a Mission whose type the activation puts in force:
+
+```bash
+spec-kitty agent mission create demo --mission-type software-dev --json
+```
+
+The new Mission records where its definition came from in `kitty-specs/<mission>/mission-type/provenance.yaml`:
+`source: charter`, with the activation, the revision and governance fingerprint the definition was read at, the
+source fingerprint of the packs it was read from, and the pack that holds it. Then run `spec-kitty next`. Each
+step's prompt begins its governance section with `Governance from Charter activation <id>`, or states that the
+activation determined that no governance applies to that step.
+
+---
+
+## What each command does
+
+| Command | Charter answers | Charter refuses | Charter cannot be reached, `refuse` | Charter cannot be reached, `report` |
+|---|---|---|---|---|
+| `agent mission create` | Takes and records the definition | Refused | Refused | Refused |
+| `agent action implement`, `agent action review` | Delivers the governance in force for the step | Refused before any change | Refused before any change | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
+| `next` (advancing) | Delivers the governance in force for the step it issues | Refused before the run advances to that step | Refused before the run advances to that step | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
+| Every other command, including status and `next` without a result | Not asked | Not asked | Not asked | Not asked |
+
+Creating a Mission always refuses without a definition from Charter. Spec Kitty never uses a local definition in
+its place.
+
+`next` asks Charter about the step it is about to issue, for the Mission's type and that step's action, so whether
+it refuses depends on what Charter says about that step. It asks before it records the step just completed or
+advances the run, so a refused `next` leaves the run where it was. What happens before the question still happens:
+the invocation is recorded in the Mission's `mission-events.jsonl`, as every `next` invocation is, an `--answer` to
+a pending decision is saved, and a Mission's first `next` starts its run.
+
+### When Charter cannot be reached
+
+`on_unavailable` is the project's statement about what work handed to a performer does when Charter gives no usable
+answer. With `refuse`, nothing changes and the command says why. With `report`, the hand-off goes on without the
+governance it is subject to, and both the performer's prompt and the operator are told. `report` is provisional:
+its meaning may change in a later release.
+
+---
+
+## Refusal codes
+
+| Code | What happened | What to do |
+|---|---|---|
+| `CHARTER_CLIENT_MISSING` | The Charter client is not installed in Spec Kitty's environment. | Install `openkitty-charter-client` (step 1). |
+| `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
+| `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, or names an unknown `on_unavailable`. | Fix the file (step 3). |
+| `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |
+| `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use a service and a Spec Kitty release whose contract versions match (same major and minor). |
+| `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
+| `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. | Choose a Mission Type the activation adopts, or adopt it in Charter. |
+| `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |
+| `CHARTER_<PROBLEM>` | Charter refused the request with its own problem code, for example `CHARTER_ACTIVATION_NOT_FOUND`. | Read the message; correct the activation id or the activation in Charter. |
+
+A refusal changes nothing in the project, apart from what a refused `next` records before it asks (above). The
+command prints the code and message; with `--json`, `next` returns them in its JSON result.

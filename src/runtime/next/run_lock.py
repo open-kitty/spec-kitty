@@ -7,8 +7,8 @@ Why this module exists
 Advancing a run is a read-modify-write on ``<run_dir>/state.json``: the engine
 re-reads the snapshot, validates it against the plan, appends the lifecycle
 events and atomically replaces the snapshot. The writers are
-:func:`engine._commit_advance` (via ``commit_advance`` and ``next_step``),
-:func:`engine.provide_decision_answer`, and the retrospective-gate capture and
+:func:`engine._commit_advance` (via ``commit_advance`` and ``next_step``)
+and the retrospective-gate capture and
 rollback in ``runtime_bridge``. Nothing serialised them, so two overlapping
 ``next`` invocations could both pass the stale check, both append events, and
 let the last ``state.json`` write win (the #5854

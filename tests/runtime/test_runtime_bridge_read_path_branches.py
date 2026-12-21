@@ -27,20 +27,17 @@ from typing import Any
 
 import pytest
 
-from kernel.locks import LockAcquireTimeout
 from mission_runtime import ActionContextError
-from runtime.next._internal_runtime.schema import MissionRuntimeError, NextDecision
 from runtime.next.runtime_bridge_decision_log import DecisionGitLogUnavailable, _wrap_with_decision_git_log
 from runtime.next.runtime_bridge_decision_mapping import (
     _WP_BOARD_DECLINE,
-    _build_decision_required_prompt_file,
     _count_wp_endings,
     _finalized_task_board_override_step,
     _reduced_wp_lane,
     _resolve_wp_board_action,
     _resolve_wp_board_review_action,
 )
-from runtime.next.runtime_bridge_query import QueryModeValidationError, _query_read_runtime_plan, answer_decision_via_runtime
+from runtime.next.runtime_bridge_query import QueryModeValidationError, _query_read_runtime_plan
 from specify_cli.coordination.workspace import CoordinationWorkspaceUnavailable
 from specify_cli.status import Lane
 from specify_cli.status.models import StatusEvent
@@ -53,67 +50,9 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 _MISSION = "char-mission"
 
 
-def _decision_required(question: str | None) -> NextDecision:
-    return NextDecision(
-        kind="decision_required",
-        run_id="run-1",
-        mission_key="software-dev",
-        decision_id="dec-1",
-        question=question,
-        options=["yes", "no"],
-    )
-
-
 # ---------------------------------------------------------------------------
 # Decision mapping
 # ---------------------------------------------------------------------------
-
-
-class TestDecisionRequiredPromptFile:
-    def test_no_question_returns_none_without_building(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        calls: list[dict[str, Any]] = []
-        monkeypatch.setattr("runtime.next.prompt_builder.build_decision_prompt", lambda **kw: calls.append(kw))
-
-        result = _build_decision_required_prompt_file(_decision_required(None), _MISSION, tmp_path, "claude")
-
-        assert result is None
-        assert calls == []
-
-    def test_built_prompt_path_is_returned_as_string(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        calls: list[dict[str, Any]] = []
-        prompt = tmp_path / "decision-prompt.md"
-
-        def _fake_build(**kwargs: Any) -> tuple[str, Path]:
-            calls.append(kwargs)
-            return "body", prompt
-
-        monkeypatch.setattr("runtime.next.prompt_builder.build_decision_prompt", _fake_build)
-
-        result = _build_decision_required_prompt_file(_decision_required("Proceed?"), _MISSION, tmp_path, "claude")
-
-        assert result == str(prompt)
-        assert calls == [
-            {
-                "question": "Proceed?",
-                "options": ["yes", "no"],
-                "decision_id": "dec-1",
-                "mission_slug": _MISSION,
-                "repo_root": tmp_path,
-                "agent": "claude",
-            }
-        ]
-
-    def test_builder_failure_degrades_to_none(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        calls: list[str] = []
-
-        def _boom(**kwargs: Any) -> tuple[str, Path]:
-            calls.append(kwargs["question"])
-            raise OSError("disk full")
-
-        monkeypatch.setattr("runtime.next.prompt_builder.build_decision_prompt", _boom)
-
-        assert _build_decision_required_prompt_file(_decision_required("Proceed?"), _MISSION, tmp_path, "claude") is None
-        assert calls == ["Proceed?"]
 
 
 def test_reduced_wp_lane_without_snapshot_is_uninitialized() -> None:
@@ -287,59 +226,6 @@ def test_owned_coordination_workspace_failure_propagates_unwrapped(monkeypatch: 
 # ---------------------------------------------------------------------------
 # Read path
 # ---------------------------------------------------------------------------
-
-
-class TestAnswerDecisionPreconditions:
-    def test_missing_feature_dir_refuses_with_exact_text(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        missing = tmp_path / "kitty-specs" / _MISSION
-        resolved: list[str] = []
-
-        def _resolve(repo_root: Path, *, action: str, feature: str, owned: object = None) -> SimpleNamespace:
-            resolved.append(action)
-            return SimpleNamespace(feature_dir=str(missing))
-
-        monkeypatch.setattr("mission_runtime.resolve_action_context", _resolve)
-
-        with pytest.raises(MissionRuntimeError) as excinfo:
-            answer_decision_via_runtime(_MISSION, "dec-1", "yes", "claude", tmp_path)
-
-        assert str(excinfo.value) == f"Mission {_MISSION!r} not found; cannot answer decision 'dec-1'"
-        assert resolved == ["tasks"]
-
-    def test_lock_timeout_is_mapped_to_the_answer_error_surface(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        feature_dir = tmp_path / "kitty-specs" / _MISSION
-        feature_dir.mkdir(parents=True)
-        monkeypatch.setattr("mission_runtime.resolve_action_context", lambda *a, **k: SimpleNamespace(feature_dir=str(feature_dir)))
-        monkeypatch.setattr("runtime.next.runtime_bridge_query.get_mission_type", lambda _d: "software-dev")
-        monkeypatch.setattr("runtime.next.runtime_bridge_query._io_seam.get_or_start_run", lambda *a, **k: SimpleNamespace(run_dir=str(tmp_path)))
-        monkeypatch.setattr("runtime.next.runtime_bridge_query.runtime_emitter_for_mission", lambda **k: object())
-        monkeypatch.setattr("runtime.next.runtime_bridge_query.seed_runtime_emitter", lambda *a, **k: None)
-        monkeypatch.setattr("runtime.next.runtime_bridge_query._decision_log._wrap_with_decision_git_log", lambda e, *a, **k: e)
-        # (specify_cli.status.ensure_runtime_moment_producer was removed with the
-        # hosted drain producer, #6164; the runtime bridge no longer calls it, so
-        # there is nothing to stub here.)
-
-        def _busy(*args: Any, **kwargs: Any) -> None:
-            raise LockAcquireTimeout(path=str(tmp_path / "state.json.lock"))
-
-        monkeypatch.setattr("runtime.next.runtime_bridge_query.runtime_provide_decision_answer", _busy)
-
-        with pytest.raises(MissionRuntimeError, match="is busy"):
-            answer_decision_via_runtime(_MISSION, "dec-1", "yes", "claude", tmp_path)
-
-    def test_typed_read_path_error_propagates_unchanged(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-        error = ActionContextError("COORDINATION_BRANCH_DELETED", "coordination branch is gone")
-
-        def _resolve(*args: Any, **kwargs: Any) -> SimpleNamespace:
-            raise error
-
-        monkeypatch.setattr("mission_runtime.resolve_action_context", _resolve)
-
-        with pytest.raises(ActionContextError) as excinfo:
-            answer_decision_via_runtime(_MISSION, "dec-1", "yes", "claude", tmp_path)
-
-        assert excinfo.value is error
-        assert excinfo.value.code == "COORDINATION_BRANCH_DELETED"
 
 
 class TestQueryReadRuntimePlan:

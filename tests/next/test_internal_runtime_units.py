@@ -1,9 +1,8 @@
 """Unit tests for the internalized mission runtime's own modules.
 
 Each section drives one module of ``runtime.next._internal_runtime`` (the emitter
-seam, discovery and its precedence tiers, the planner's decision order, RACI
-inference and validation, significance bands, schema validation, binding
-validation) with in-memory inputs: what it returns, and what it refuses.
+seam, discovery and its precedence tiers, the planner's decision order, schema
+validation, binding validation) with in-memory inputs: what it returns, and what it refuses.
 
 Pure unit tests: no subprocess, no network, no wall-clock sensitivity.
 """
@@ -16,74 +15,32 @@ from typing import Any, cast
 import pytest
 import yaml
 from pydantic import ValidationError
-from spec_kitty_events import RaciRoleBinding, ResolvedRaciSnapshot
 
 from kernel.clock import now_utc, now_utc_iso
+from runtime.next._internal_runtime.schema import load_mission_template_file
 from runtime.next._internal_runtime import (
-    DiscoveryContext,
     MissionPolicySnapshot,
     MissionRunRef,
     NullEmitter,
     next_step,
-    provide_decision_answer,
     start_mission_run,
 )
-from runtime.next._internal_runtime import discovery as discovery_mod
 from runtime.next._internal_runtime import engine as engine_mod
 from runtime.next._internal_runtime import events as events_mod
 from runtime.next._internal_runtime import planner as planner_mod
-from runtime.next._internal_runtime import raci as raci_mod
-from runtime.next._internal_runtime import significance as sig_mod
-from runtime.next._internal_runtime.discovery import (
-    DiscoveryResult,
-    DiscoveryWarning,
-    discover_missions,
-    discover_missions_with_warnings,
-    load_mission_template,
-)
 from runtime.next._internal_runtime.engine import (
     validate_binding,
 )
 from runtime.next._internal_runtime.planner import plan_next
-from runtime.next._internal_runtime.raci import (
-    infer_raci,
-    resolve_raci,
-    validate_raci_assignment,
-)
 from runtime.next._internal_runtime.schema import (
-    ActorIdentity,
-    AuditConfig,
-    AuditStep,
     ContextType,
     ContextTypeRegistry,
-    DecisionAnswer,
-    DecisionRequest,
     MissionMeta,
     MissionRunSnapshot,
     MissionRuntimeError,
     MissionTemplate,
     PromptStep,
-    RACIAssignment,
-    RACIRoleSpec,
     StepContextContract,
-    load_mission_template_file,
-)
-from runtime.next._internal_runtime.significance import (
-    DEFAULT_BANDS,
-    HARD_TRIGGER_REGISTRY,
-    DimensionScoreOverride,
-    HardTriggerClass,
-    RoutingBand,
-    SignificanceDimension,
-    SignificanceScore,
-    SoftGateDecision,
-    TimeoutPolicy,
-    evaluate_significance,
-    make_routing_bands,
-    parse_band_cutoffs_from_policy,
-    resolve_hard_triggers,
-    validate_band_cutoffs,
-    validate_dimension_scores,
 )
 
 
@@ -113,7 +70,6 @@ def _write_simple_mission(root: Path, key: str = "cov-mission") -> Path:
                         "title": "Discover",
                         "description": "Initial discovery step.",
                         "prompt": "Run discovery.",
-                        "requires_inputs": ["topic"],
                     },
                     {
                         "id": "specify",
@@ -140,7 +96,6 @@ def _make_simple_template() -> MissionTemplate:
                 id="s2", title="Step 2", depends_on=["s1"], prompt="Do 2."
             ),
         ],
-        audit_steps=[],
     )
 
 
@@ -251,7 +206,7 @@ def test_factory_gate_off_value_does_not_shadow_registered_factory(
 
 @pytest.mark.usefixtures("clean_emitter_factory")
 def test_register_runtime_emitter_factory_same_object_twice_is_idempotent() -> None:
-    """Mirrors ``kernel.glossary_runner.register``: re-registering the exact
+    """Re-registering the exact
     same factory object (e.g. a module re-import) is a no-op, not an error."""
 
     def _factory(**_: Any) -> Any:
@@ -405,7 +360,9 @@ def test_null_emitter_seed_and_emits_never_raise() -> None:
     emit_methods = [
         name for name in dir(events_mod.RuntimeEventEmitter) if name.startswith("emit_")
     ]
-    assert len(emit_methods) == 8  # (R-2: the Protocol is exactly the eight emit_* methods)
+    # R-2: the Protocol is exactly four emit_* methods (eight until ruling (c) retired the
+    # decision-input, significance and decision-timeout emitters).
+    assert len(emit_methods) == 4
 
     emitter.seed_from_snapshot(object())
     for name in emit_methods:
@@ -445,171 +402,6 @@ def test_null_emitter_for_mission_not_on_protocol() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_discovery_split_env_paths_handles_empty_string() -> None:
-    assert discovery_mod._split_env_paths("") == []
-    assert discovery_mod._split_env_paths("   ") == []
-
-
-def test_discovery_split_env_paths_handles_pathsep_split(monkeypatch: Any) -> None:
-    import os
-
-    raw = f"{os.sep}foo{os.pathsep}{os.sep}bar"
-    parts = discovery_mod._split_env_paths(raw)
-    assert len(parts) == 2
-    assert all(isinstance(p, Path) for p in parts)
-
-
-def test_discovery_scan_root_returns_empty_for_missing_directory(tmp_path: Path) -> None:
-    assert discovery_mod._scan_root(tmp_path / "does-not-exist") == []
-
-
-def test_discovery_scan_root_returns_single_yaml_when_pointed_at_file(
-    tmp_path: Path,
-) -> None:
-    yaml_path = _write_simple_mission(tmp_path)
-    found = discovery_mod._scan_root(yaml_path)
-    assert found == [yaml_path]
-
-
-def test_discovery_scan_root_dedupes_canonical_pack_layout(tmp_path: Path) -> None:
-    pack_root = tmp_path / "pack"
-    missions_dir = pack_root / "missions"
-    missions_dir.mkdir(parents=True)
-    # Place a mission both as <root>/<key>/mission.yaml AND under missions/
-    _write_simple_mission(pack_root, key="alpha")
-    _write_simple_mission(missions_dir, key="beta")
-    found = discovery_mod._scan_root(pack_root)
-    keys = {p.parent.name for p in found}
-    assert "alpha" in keys
-    assert "beta" in keys
-
-
-def test_discovery_collect_from_manifest_missing_returns_empty(tmp_path: Path) -> None:
-    assert discovery_mod._collect_from_manifest(tmp_path) == []
-
-
-def test_discovery_collect_from_manifest_rejects_non_mapping(tmp_path: Path) -> None:
-    bad = tmp_path / "mission-pack.yaml"
-    bad.write_text("- not\n- a mapping\n", encoding="utf-8")
-    with pytest.raises(MissionRuntimeError):
-        discovery_mod._collect_from_manifest(tmp_path)
-
-
-def test_discovery_collect_from_manifest_rejects_missing_pack_key(
-    tmp_path: Path,
-) -> None:
-    bad = tmp_path / "mission-pack.yaml"
-    bad.write_text("missions: []\n", encoding="utf-8")
-    with pytest.raises(MissionRuntimeError, match="missing required 'pack'"):
-        discovery_mod._collect_from_manifest(tmp_path)
-
-
-def test_discovery_collect_from_manifest_resolves_paths(tmp_path: Path) -> None:
-    _write_simple_mission(tmp_path / "missions", key="m1")
-    manifest = tmp_path / "mission-pack.yaml"
-    manifest.write_text(
-        yaml.safe_dump(
-            {
-                "pack": {"name": "my-pack", "version": "1.0.0"},
-                "missions": [{"key": "m1", "path": "missions/m1/mission.yaml"}],
-            },
-            sort_keys=True,
-        ),
-        encoding="utf-8",
-    )
-    found = discovery_mod._collect_from_manifest(tmp_path)
-    assert len(found) == 1
-    assert found[0].name == "mission.yaml"
-
-
-def test_discover_missions_returns_empty_for_empty_context(tmp_path: Path) -> None:
-    ctx = DiscoveryContext(user_home=tmp_path / "home")
-    assert discover_missions(ctx) == []
-
-
-def test_discover_missions_with_warnings_collects_load_failures(tmp_path: Path) -> None:
-    bad_mission = tmp_path / "bad" / "mission.yaml"
-    bad_mission.parent.mkdir(parents=True)
-    bad_mission.write_text("not: yaml: but {valid}? [\n", encoding="utf-8")
-    ctx = DiscoveryContext(
-        explicit_paths=[bad_mission], user_home=tmp_path / "home"
-    )
-    result = discover_missions_with_warnings(ctx)
-    assert isinstance(result, DiscoveryResult)
-    assert result.warnings, "Expected at least one DiscoveryWarning"
-    assert all(isinstance(w, DiscoveryWarning) for w in result.warnings)
-
-
-def test_discover_missions_marks_shadowed_entries(tmp_path: Path) -> None:
-    a = tmp_path / "tier_a"
-    b = tmp_path / "tier_b"
-    _write_simple_mission(a, key="dup")
-    _write_simple_mission(b, key="dup")
-    ctx = DiscoveryContext(
-        explicit_paths=[a / "dup" / "mission.yaml"],
-        builtin_roots=[b / "dup" / "mission.yaml"],
-        user_home=tmp_path / "home",
-    )
-    discovered = discover_missions(ctx)
-    selected = [d for d in discovered if d.selected]
-    shadowed = [d for d in discovered if not d.selected]
-    assert len(selected) == 1
-    assert len(shadowed) >= 1
-
-
-def test_discovery_load_mission_template_by_path(tmp_path: Path) -> None:
-    yaml_path = _write_simple_mission(tmp_path)
-    template = load_mission_template(str(yaml_path))
-    assert isinstance(template, MissionTemplate)
-    assert template.mission.key == "cov-mission"
-
-
-def test_discovery_load_mission_template_by_dir_path(tmp_path: Path) -> None:
-    yaml_path = _write_simple_mission(tmp_path)
-    template = load_mission_template(str(yaml_path.parent))
-    assert template.mission.key == "cov-mission"
-
-
-def test_discovery_load_mission_template_by_key(tmp_path: Path) -> None:
-    _write_simple_mission(tmp_path, key="by-key")
-    ctx = DiscoveryContext(
-        explicit_paths=[tmp_path / "by-key" / "mission.yaml"],
-        user_home=tmp_path / "home",
-    )
-    template = load_mission_template("by-key", context=ctx)
-    assert template.mission.key == "by-key"
-
-
-def test_discovery_load_mission_template_missing_raises(tmp_path: Path) -> None:
-    ctx = DiscoveryContext(user_home=tmp_path / "home")
-    with pytest.raises(MissionRuntimeError, match="not found"):
-        load_mission_template("ghost-mission", context=ctx)
-
-
-def test_discovery_project_config_pack_paths_handles_missing(tmp_path: Path) -> None:
-    # No .kittify/config.yaml in tmp_path => empty list
-    assert discovery_mod._project_config_pack_paths(tmp_path) == []
-
-
-def test_discovery_project_config_pack_paths_reads_config(tmp_path: Path) -> None:
-    cfg = tmp_path / ".kittify" / "config.yaml"
-    cfg.parent.mkdir(parents=True)
-    cfg.write_text(
-        yaml.safe_dump({"mission_packs": ["packs/a", "packs/b"]}, sort_keys=True),
-        encoding="utf-8",
-    )
-    paths = discovery_mod._project_config_pack_paths(tmp_path)
-    assert len(paths) == 2
-    assert paths[0] == tmp_path / "packs/a"
-
-
-def test_discovery_project_config_pack_paths_skips_non_list(tmp_path: Path) -> None:
-    cfg = tmp_path / ".kittify" / "config.yaml"
-    cfg.parent.mkdir(parents=True)
-    cfg.write_text(yaml.safe_dump({"mission_packs": "not-a-list"}), encoding="utf-8")
-    assert discovery_mod._project_config_pack_paths(tmp_path) == []
-
-
 # ---------------------------------------------------------------------------
 # discovery: org tier -- Walk A (WP04, FR-007/FR-008, mission
 # up-org-template-fsm-01M06F9K). ``org_roots`` is a plain, already-resolved
@@ -618,101 +410,6 @@ def test_discovery_project_config_pack_paths_skips_non_list(tmp_path: Path) -> N
 # specify_cli/mission_loader/command.py) populate it via the lazy
 # charter.drg facade before constructing the context (DEC-004).
 # ---------------------------------------------------------------------------
-
-
-def test_discovery_context_org_roots_defaults_to_empty_list() -> None:
-    """FR-007: DiscoveryContext gets an org_roots field, empty by default so
-    a project with no org pack configured sees no behavior change (NFR-005)."""
-    assert DiscoveryContext().org_roots == []
-
-
-def test_build_tiers_inserts_org_tier_after_project_legacy_before_user_global(
-    tmp_path: Path,
-) -> None:
-    """FR-007: _build_tiers inserts an ("org", ..., context.org_roots) tier
-    immediately after project_legacy and before user_global."""
-    org_root = tmp_path / "org-pack"
-    ctx = DiscoveryContext(
-        project_dir=tmp_path / "project",
-        org_roots=[org_root],
-        user_home=tmp_path / "home",
-    )
-    tiers = discovery_mod._build_tiers(ctx)
-    names = [t[0] for t in tiers]
-    assert names == [
-        "explicit",
-        "env",
-        "project_override",
-        "project_legacy",
-        "org",
-        "user_global",
-        "project_config",
-        "built-in",
-    ]
-    org_tier = next(t for t in tiers if t[0] == "org")
-    assert org_tier[2] == [org_root]
-
-
-def test_build_tiers_org_tier_present_even_without_project_dir(tmp_path: Path) -> None:
-    """The org tier is always present in the tiers list -- even when
-    project_dir is unset -- so the tier shape stays uniform (engine.py:176's
-    bare DiscoveryContext() fallback stays out of scope per DEC-006, but the
-    tier itself is harmless there since org_roots is empty by construction)."""
-    ctx = DiscoveryContext(user_home=tmp_path / "home")
-    names = [t[0] for t in discovery_mod._build_tiers(ctx)]
-    assert names == ["explicit", "env", "org", "user_global", "built-in"]
-
-
-def test_discover_missions_with_warnings_selects_org_tier_mission(tmp_path: Path) -> None:
-    """User Story 3, Acceptance Scenario 1: an org-pack mission with no
-    project override/legacy present is discovered at tier "org",
-    selected=True."""
-    org_root = tmp_path / "org-pack"
-    _write_simple_mission(org_root, key="org-only-mission")
-    ctx = DiscoveryContext(
-        project_dir=tmp_path / "project",
-        org_roots=[org_root],
-        user_home=tmp_path / "home",
-    )
-    discovered = discover_missions(ctx)
-    matches = [d for d in discovered if d.key == "org-only-mission"]
-    assert len(matches) == 1
-    assert matches[0].precedence_tier == "org"
-    assert matches[0].selected is True
-
-
-def test_discover_missions_project_legacy_wins_over_org(tmp_path: Path) -> None:
-    """User Story 3, Acceptance Scenario 3 (Walk A half): a project-legacy
-    mission.yaml wins over the org-pack file for the same key -- position
-    parity, not just tier existence."""
-    project_dir = tmp_path / "project"
-    org_root = tmp_path / "org-pack"
-    _write_simple_mission(project_dir / ".kittify" / "missions", key="dup-mission")
-    _write_simple_mission(org_root, key="dup-mission")
-    ctx = DiscoveryContext(
-        project_dir=project_dir,
-        org_roots=[org_root],
-        user_home=tmp_path / "home",
-    )
-    discovered = discover_missions(ctx)
-    matches = {d.precedence_tier: d for d in discovered if d.key == "dup-mission"}
-    assert matches["project_legacy"].selected is True
-    assert matches["org"].selected is False
-
-
-def test_discover_missions_no_org_roots_configured_is_a_noop(tmp_path: Path) -> None:
-    """NFR-005/SC-007: with org_roots unset (the default -- no org packs
-    configured, the overwhelmingly common case), discovery is unaffected:
-    no "org" tier entries appear, and the pre-existing project_legacy
-    mission is still discovered and selected exactly as before this WP."""
-    project_dir = tmp_path / "project"
-    _write_simple_mission(project_dir / ".kittify" / "missions", key="solo-mission")
-    ctx = DiscoveryContext(project_dir=project_dir, user_home=tmp_path / "home")
-    discovered = discover_missions(ctx)
-    assert [d.key for d in discovered] == ["solo-mission"]
-    assert discovered[0].precedence_tier == "project_legacy"
-    assert discovered[0].selected is True
-    assert all(d.precedence_tier != "org" for d in discovered)
 
 
 # ---------------------------------------------------------------------------
@@ -769,59 +466,6 @@ def test_plan_next_template_drift_skipped_when_live_missing(tmp_path: Path) -> N
     assert decision.kind == "step"
 
 
-def test_plan_next_pending_decision_audit_branch() -> None:
-    template = _make_simple_template()
-    pending = {
-        "audit:s1": {
-            "decision_id": "audit:s1",
-            "step_id": "s1",
-            "question": "Audit ok?",
-            "options": ["approve", "reject"],
-            "requested_by": ActorIdentity(
-                actor_id="x", actor_type="human", provider=None, model=None, tool=None
-            ).model_dump(mode="json"),
-            "requested_at": now_utc_iso(),
-        }
-    }
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="t",
-        template_path="x",
-        template_hash="h",
-        pending_decisions=pending,
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.decision_id == "audit:s1"
-    assert decision.input_key is None  # audit decisions have no input_key
-
-
-def test_plan_next_pending_decision_input_branch() -> None:
-    template = _make_simple_template()
-    pending = {
-        "input:topic": {
-            "decision_id": "input:topic",
-            "step_id": "s1",
-            "question": "Topic?",
-            "options": [],
-            "requested_by": ActorIdentity(
-                actor_id="x", actor_type="human", provider=None, model=None, tool=None
-            ).model_dump(mode="json"),
-            "requested_at": now_utc_iso(),
-        }
-    }
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="t",
-        template_path="x",
-        template_hash="h",
-        pending_decisions=pending,
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.input_key == "topic"
-
-
 def test_plan_next_terminal_when_all_steps_completed() -> None:
     template = _make_simple_template()
     snap = MissionRunSnapshot(
@@ -852,73 +496,6 @@ def test_plan_next_blocks_when_dag_unschedulable() -> None:
     assert "unmet dependencies" in (decision.reason or "").lower()
 
 
-def test_plan_next_audit_blocking_returns_audit_decision() -> None:
-    template = MissionTemplate(
-        mission=MissionMeta(key="ta", name="TA", version="1.0.0"),
-        steps=[],
-        audit_steps=[
-            AuditStep(
-                id="a1",
-                title="Audit 1",
-                audit=AuditConfig(trigger_mode="manual", enforcement="blocking"),
-            )
-        ],
-    )
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="ta",
-        template_path="x",
-        template_hash="h",
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.decision_id == "audit:a1"
-    assert decision.options == ["approve", "reject"]
-
-
-def test_plan_next_audit_advisory_returns_step() -> None:
-    template = MissionTemplate(
-        mission=MissionMeta(key="ta", name="TA", version="1.0.0"),
-        steps=[],
-        audit_steps=[
-            AuditStep(
-                id="a1",
-                title="Audit advisory",
-                audit=AuditConfig(trigger_mode="manual", enforcement="advisory"),
-            )
-        ],
-    )
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="ta",
-        template_path="x",
-        template_hash="h",
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "step"
-    assert decision.step_id == "a1"
-
-
-def test_plan_next_step_with_missing_input_emits_input_decision() -> None:
-    template = MissionTemplate(
-        mission=MissionMeta(key="t", name="T", version="1.0.0"),
-        steps=[
-            PromptStep(
-                id="s1", title="S1", requires_inputs=["topic"], prompt="Do."
-            )
-        ],
-    )
-    snap = MissionRunSnapshot(
-        run_id="r1",
-        mission_key="t",
-        template_path="x",
-        template_hash="h",
-    )
-    decision = plan_next(snap, template, MissionPolicySnapshot())
-    assert decision.kind == "decision_required"
-    assert decision.input_key == "topic"
-
-
 def test_plan_next_step_default_prompt_falls_back() -> None:
     # PromptStep without explicit prompt uses fallback prompt template.
     template = MissionTemplate(
@@ -934,304 +511,6 @@ def test_plan_next_step_default_prompt_falls_back() -> None:
     decision = plan_next(snap, template, MissionPolicySnapshot())
     assert decision.kind == "step"
     assert "Title" in (decision.prompt or "")
-
-
-# ---------------------------------------------------------------------------
-# raci: infer / validate / resolve
-# ---------------------------------------------------------------------------
-
-
-def test_infer_raci_for_prompt_step() -> None:
-    step = PromptStep(id="p1", title="P1")
-    binding = infer_raci(step, MissionPolicySnapshot())
-    assert binding.responsible.actor_type == "llm"
-    assert binding.accountable.actor_type == "human"
-    assert binding.inferred_rule == "prompt_default"
-
-
-def test_infer_raci_for_audit_blocking() -> None:
-    step = AuditStep(
-        id="a1", title="A1", audit=AuditConfig(trigger_mode="manual", enforcement="blocking")
-    )
-    binding = infer_raci(step, MissionPolicySnapshot())
-    assert binding.responsible.actor_type == "human"
-    assert binding.accountable.actor_type == "human"
-    assert binding.inferred_rule == "audit_blocking"
-
-
-def test_infer_raci_for_audit_advisory() -> None:
-    step = AuditStep(
-        id="a1", title="A1", audit=AuditConfig(trigger_mode="manual", enforcement="advisory")
-    )
-    binding = infer_raci(step, MissionPolicySnapshot())
-    assert binding.responsible.actor_type == "llm"
-    assert binding.inferred_rule == "audit_advisory"
-
-
-def test_validate_raci_assignment_passes_for_valid_prompt() -> None:
-    assignment = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm"),
-        accountable=RACIRoleSpec(actor_type="human"),
-    )
-    step = PromptStep(id="p1", title="P1")
-    ok, errors = validate_raci_assignment(assignment, step)
-    assert ok
-    assert errors == []
-
-
-def test_validate_raci_assignment_blocks_audit_with_llm_responsible() -> None:
-    assignment = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm"),
-        accountable=RACIRoleSpec(actor_type="human"),
-    )
-    audit_step = AuditStep(
-        id="a1", title="A1", audit=AuditConfig(trigger_mode="manual", enforcement="blocking")
-    )
-    ok, errors = validate_raci_assignment(assignment, audit_step)
-    assert not ok
-    assert any("responsible must be human" in e for e in errors)
-
-
-def test_resolve_raci_inferred_path_with_inputs() -> None:
-    step = PromptStep(id="p1", title="P1")
-    inputs = {"mission_owner_id": "owner-42", "agent_id": "claude"}
-    binding = resolve_raci(step, inputs, MissionPolicySnapshot())
-    assert binding.source == "inferred"
-    assert binding.responsible.actor_id == "claude"
-    assert binding.accountable.actor_id == "owner-42"
-
-
-def test_resolve_raci_explicit_path() -> None:
-    explicit = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm", actor_id="claude"),
-        accountable=RACIRoleSpec(actor_type="human", actor_id="owner-42"),
-    )
-    step = PromptStep(
-        id="p1",
-        title="P1",
-        raci=explicit,
-        raci_override_reason="domain expert oversight",
-    )
-    binding = resolve_raci(step, {}, MissionPolicySnapshot())
-    assert binding.source == "explicit"
-    assert binding.override_reason == "domain expert oversight"
-
-
-def test_resolve_raci_raises_when_owner_missing() -> None:
-    step = PromptStep(id="p1", title="P1")
-    with pytest.raises(MissionRuntimeError, match="RACI escalation"):
-        resolve_raci(step, {"agent_id": "x"}, MissionPolicySnapshot())
-
-
-def test_resolve_raci_optional_consulted_passthrough() -> None:
-    explicit = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm", actor_id="claude"),
-        accountable=RACIRoleSpec(actor_type="human", actor_id="o"),
-        consulted=[RACIRoleSpec(actor_type="service")],
-    )
-    step = PromptStep(
-        id="p1",
-        title="P1",
-        raci=explicit,
-        raci_override_reason="reason",
-    )
-    binding = resolve_raci(
-        step, {"service_id": "audit-bot"}, MissionPolicySnapshot()
-    )
-    assert binding.consulted[0].actor_id == "audit-bot"
-
-
-def test_actor_type_to_input_key_unknown_falls_through() -> None:
-    assert raci_mod._actor_type_to_input_key("unknown_actor") == "unknown_actor"
-
-
-def test_lookup_actor_id_strips_whitespace() -> None:
-    assert (
-        raci_mod._lookup_actor_id("human", {"mission_owner_id": "  joe  "})
-        == "joe"
-    )
-    assert raci_mod._lookup_actor_id("human", {"mission_owner_id": "   "}) is None
-    assert raci_mod._lookup_actor_id("human", {"mission_owner_id": 42}) is None
-
-
-# ---------------------------------------------------------------------------
-# significance: dimension / band / hard-trigger / score / policy parse
-# ---------------------------------------------------------------------------
-
-
-_VALID_DIMS = {
-    "user_customer_impact": 0,
-    "architectural_system_impact": 0,
-    "data_security_compliance_impact": 0,
-    "operational_reliability_impact": 0,
-    "financial_commercial_impact": 0,
-    "cross_team_blast_radius": 0,
-}
-
-
-def test_validate_dimension_scores_rejects_unknown_dim() -> None:
-    bad = {**_VALID_DIMS}
-    bad.pop("cross_team_blast_radius")
-    bad["made_up_dim"] = 1
-    with pytest.raises(ValueError, match="missing|unexpected"):
-        validate_dimension_scores(bad)
-
-
-def test_validate_dimension_scores_rejects_out_of_range() -> None:
-    bad = {**_VALID_DIMS, "user_customer_impact": 99}
-    with pytest.raises(ValueError, match="must be 0-3"):
-        validate_dimension_scores(bad)
-
-
-def test_validate_dimension_scores_rejects_non_int_via_pydantic() -> None:
-    # The bare validate_dimension_scores function only validates the keys+ranges.
-    # SignificanceDimension model_validate enforces the int-ness at parse-time.
-    with pytest.raises(ValidationError):
-        SignificanceDimension(name="user_customer_impact", score="bad")  # type: ignore[arg-type]
-
-
-def test_validate_band_cutoffs_rejects_missing_band() -> None:
-    with pytest.raises(ValueError, match="Expected exactly 3 bands"):
-        validate_band_cutoffs({"low": [0, 6], "medium": [7, 18]})
-
-
-def test_validate_band_cutoffs_rejects_overlap() -> None:
-    with pytest.raises(ValueError, match="Overlap"):
-        validate_band_cutoffs(
-            {"low": [0, 8], "medium": [7, 11], "high": [12, 18]}
-        )
-
-
-def test_validate_band_cutoffs_rejects_non_pair() -> None:
-    with pytest.raises(ValueError, match="must be a"):
-        validate_band_cutoffs(
-            {"low": [0], "medium": [7, 11], "high": [12, 18]}
-        )
-
-
-def test_validate_band_cutoffs_rejects_min_gt_max() -> None:
-    with pytest.raises(ValueError, match="min_score"):
-        validate_band_cutoffs(
-            {"low": [6, 0], "medium": [7, 11], "high": [12, 18]}
-        )
-
-
-def test_make_routing_bands_returns_default_when_none() -> None:
-    bands = make_routing_bands()
-    assert bands == DEFAULT_BANDS
-
-
-def test_make_routing_bands_uses_custom_cutoffs() -> None:
-    bands = make_routing_bands(
-        {"low": [0, 5], "medium": [6, 10], "high": [11, 18]}
-    )
-    assert len(bands) == 3
-    band_names = {b.name for b in bands}
-    assert band_names == {"low", "medium", "high"}
-
-
-def test_resolve_hard_triggers_returns_known_classes() -> None:
-    valid_id = next(iter(HARD_TRIGGER_REGISTRY))
-    resolved = resolve_hard_triggers([valid_id])
-    assert len(resolved) == 1
-    assert isinstance(resolved[0], HardTriggerClass)
-
-
-def test_resolve_hard_triggers_raises_for_unknown() -> None:
-    with pytest.raises(ValueError, match="Unknown hard-trigger"):
-        resolve_hard_triggers(["totally-bogus-trigger-class"])
-
-
-def test_evaluate_significance_low_band_no_triggers() -> None:
-    # All-zero dimensions -> low band, no triggers.
-    score = evaluate_significance(_VALID_DIMS)
-    assert isinstance(score, SignificanceScore)
-    assert score.effective_band.name == "low"
-    assert score.composite == 0
-
-
-def test_evaluate_significance_high_band_via_score() -> None:
-    high_dims = {k: 3 for k in _VALID_DIMS}
-    score = evaluate_significance(high_dims)
-    assert score.composite == 18
-    assert score.effective_band.name == "high"
-
-
-def test_evaluate_significance_with_hard_trigger_promotes() -> None:
-    valid_id = next(iter(HARD_TRIGGER_REGISTRY))
-    score = evaluate_significance(_VALID_DIMS, hard_trigger_classes=[valid_id])
-    # Hard-trigger always promotes effective_band to high regardless of base.
-    assert score.effective_band.name == "high"
-    assert len(score.hard_trigger_classes) == 1
-
-
-def test_evaluate_significance_custom_band_cutoffs() -> None:
-    cutoffs = {"low": [0, 5], "medium": [6, 11], "high": [12, 18]}
-    score = evaluate_significance(_VALID_DIMS, band_cutoffs=cutoffs)
-    assert score.effective_band.name == "low"
-
-
-def test_dimension_score_override_records_audit() -> None:
-    override = DimensionScoreOverride(
-        decision_id="audit:s1",
-        overridden_by=RaciRoleBinding(actor_type="human", actor_id="owner"),
-        override_reason="manual review forced this",
-        original_scores={"user_customer_impact": 0},
-        new_scores={"user_customer_impact": 3},
-        override_timestamp=now_utc(),
-    )
-    assert override.override_reason == "manual review forced this"
-
-
-def test_dimension_score_override_rejects_non_human_actor() -> None:
-    with pytest.raises(ValidationError):
-        DimensionScoreOverride(
-            decision_id="audit:s1",
-            overridden_by=RaciRoleBinding(actor_type="llm", actor_id="claude"),
-            override_reason="bot override",
-            original_scores={"user_customer_impact": 0},
-            new_scores={"user_customer_impact": 1},
-            override_timestamp=now_utc(),
-        )
-
-
-def test_parse_band_cutoffs_from_policy_returns_none_when_absent() -> None:
-    assert parse_band_cutoffs_from_policy(MissionPolicySnapshot()) is None
-
-
-def test_parse_band_cutoffs_from_policy_extracts_from_extras() -> None:
-    policy = MissionPolicySnapshot(
-        extras={
-            "significance_band_cutoffs": {
-                "low": [0, 5],
-                "medium": [6, 10],
-                "high": [11, 18],
-            }
-        }
-    )
-    parsed = parse_band_cutoffs_from_policy(policy)
-    assert parsed is not None
-    assert parsed["low"] == [0, 5]
-
-
-def test_parse_band_cutoffs_from_policy_rejects_non_dict() -> None:
-    policy = MissionPolicySnapshot(extras={"significance_band_cutoffs": "x"})
-    with pytest.raises(ValueError, match="must be a dict"):
-        parse_band_cutoffs_from_policy(policy)
-
-
-def test_parse_band_cutoffs_from_policy_rejects_non_int_bounds() -> None:
-    policy = MissionPolicySnapshot(
-        extras={
-            "significance_band_cutoffs": {
-                "low": ["a", "b"],
-                "medium": [6, 10],
-                "high": [11, 18],
-            }
-        }
-    )
-    with pytest.raises(ValueError, match="integers"):
-        parse_band_cutoffs_from_policy(policy)
 
 
 # ---------------------------------------------------------------------------
@@ -1290,48 +569,6 @@ def test_load_mission_template_file_normalizes_shorthand(tmp_path: Path) -> None
     )
     template = load_mission_template_file(bad)
     assert template.mission.key == "Shorthand"
-
-
-def test_resolved_raci_binding_explicit_requires_override_reason() -> None:
-    with pytest.raises(ValidationError, match="source='explicit' requires non-empty override_reason"):
-        ResolvedRaciSnapshot(
-            step_id="s",
-            responsible=RaciRoleBinding(actor_type="llm", actor_id="claude"),
-            accountable=RaciRoleBinding(actor_type="human", actor_id="owner"),
-            source="explicit",
-        )
-
-
-def test_resolved_raci_binding_inferred_requires_rule() -> None:
-    with pytest.raises(ValidationError, match="source='inferred' requires non-empty inferred_rule"):
-        ResolvedRaciSnapshot(
-            step_id="s",
-            responsible=RaciRoleBinding(actor_type="llm", actor_id="claude"),
-            accountable=RaciRoleBinding(actor_type="human", actor_id="owner"),
-            source="inferred",
-        )
-
-
-def test_raci_assignment_p0_invariant() -> None:
-    with pytest.raises(ValidationError):
-        RACIAssignment(
-            responsible=RACIRoleSpec(actor_type="llm"),
-            accountable=RACIRoleSpec(actor_type="llm"),  # not human
-        )
-
-
-def test_prompt_step_raci_override_reason_required() -> None:
-    explicit = RACIAssignment(
-        responsible=RACIRoleSpec(actor_type="llm", actor_id="x"),
-        accountable=RACIRoleSpec(actor_type="human", actor_id="y"),
-    )
-    with pytest.raises(ValidationError):
-        PromptStep(id="p", title="P", raci=explicit)
-
-
-def test_prompt_step_raci_override_reason_orphan_rejected() -> None:
-    with pytest.raises(ValidationError):
-        PromptStep(id="p", title="P", raci_override_reason="orphan")
 
 
 # ---------------------------------------------------------------------------
@@ -1410,100 +647,32 @@ def test_validate_binding_artifact_exists_disabled() -> None:
 
 
 def test_start_mission_run_then_next_step_full_flow(tmp_path: Path) -> None:
-    """Walk a real mission template through the full lifecycle.
-
-    This exercises start_mission_run (engine.py:180-220), next_step's pending
-    decision branch (line 295+), provide_decision_answer's input branch, and
-    next_step's step-issuance branch.
-    """
+    """Walk a real mission template from start to its first issued step."""
     yaml_path = _write_simple_mission(tmp_path / "missions")
     run_store = tmp_path / "runs"
-    ctx = DiscoveryContext(
-        explicit_paths=[yaml_path],
-        builtin_roots=[yaml_path],
-        user_home=tmp_path / "home",
-    )
     run_ref = start_mission_run(
-        template_key=str(yaml_path),
+        template=load_mission_template_file(yaml_path),
+        template_path=str(yaml_path),
         inputs={},
         policy_snapshot=MissionPolicySnapshot(),
-        context=ctx,
         run_store=run_store,
         emitter=NullEmitter(),
     )
     assert isinstance(run_ref, MissionRunRef)
 
-    # First step: should produce input:topic decision.
     decision = next_step(run_ref, agent_id="cov-agent", emitter=NullEmitter())
-    assert decision.kind == "decision_required"
-    assert decision.decision_id == "input:topic"
-
-    # Answer the decision.
-    actor = ActorIdentity(
-        actor_id="user-1",
-        actor_type="human",
-        provider=None,
-        model=None,
-        tool=None,
-    )
-    provide_decision_answer(
-        run_ref,
-        decision.decision_id,
-        "test-topic",
-        actor,
-        emitter=NullEmitter(),
-    )
-
-    # Next step: now should issue the discover step.
-    decision2 = next_step(run_ref, agent_id="cov-agent", emitter=NullEmitter())
-    assert decision2.kind == "step"
-    assert decision2.step_id == "discover"
-
-
-def test_provide_decision_answer_without_pending_raises(tmp_path: Path) -> None:
-    yaml_path = _write_simple_mission(tmp_path / "missions")
-    run_store = tmp_path / "runs"
-    ctx = DiscoveryContext(
-        explicit_paths=[yaml_path],
-        builtin_roots=[yaml_path],
-        user_home=tmp_path / "home",
-    )
-    run_ref = start_mission_run(
-        template_key=str(yaml_path),
-        inputs={"topic": "preset"},
-        policy_snapshot=MissionPolicySnapshot(),
-        context=ctx,
-        run_store=run_store,
-        emitter=NullEmitter(),
-    )
-    actor = ActorIdentity(
-        actor_id="u",
-        actor_type="human",
-        provider=None,
-        model=None,
-        tool=None,
-    )
-    with pytest.raises(MissionRuntimeError):
-        provide_decision_answer(
-            run_ref,
-            "input:nonexistent",
-            "value",
-            actor,
-            emitter=NullEmitter(),
-        )
+    assert decision.kind == "step"
+    assert decision.step_id == "discover"
 
 
 def test_next_step_failed_result_blocks_run(tmp_path: Path) -> None:
     yaml_path = _write_simple_mission(tmp_path / "missions")
     run_store = tmp_path / "runs"
-    ctx = DiscoveryContext(
-        explicit_paths=[yaml_path], builtin_roots=[yaml_path], user_home=tmp_path / "home"
-    )
     run_ref = start_mission_run(
-        template_key=str(yaml_path),
+        template=load_mission_template_file(yaml_path),
+        template_path=str(yaml_path),
         inputs={"topic": "x"},
         policy_snapshot=MissionPolicySnapshot(),
-        context=ctx,
         run_store=run_store,
         emitter=NullEmitter(),
     )
@@ -1520,14 +689,11 @@ def test_next_step_failed_result_blocks_run(tmp_path: Path) -> None:
 def test_next_step_blocked_result_blocks_run(tmp_path: Path) -> None:
     yaml_path = _write_simple_mission(tmp_path / "missions")
     run_store = tmp_path / "runs"
-    ctx = DiscoveryContext(
-        explicit_paths=[yaml_path], builtin_roots=[yaml_path], user_home=tmp_path / "home"
-    )
     run_ref = start_mission_run(
-        template_key=str(yaml_path),
+        template=load_mission_template_file(yaml_path),
+        template_path=str(yaml_path),
         inputs={"topic": "x"},
         policy_snapshot=MissionPolicySnapshot(),
-        context=ctx,
         run_store=run_store,
         emitter=NullEmitter(),
     )

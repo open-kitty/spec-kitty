@@ -232,7 +232,7 @@ def test_operational_context_carries_an_active_role_and_writes_nothing(repo: Pat
     ctx = _mission_context(repo)
     events_before = (ctx.mission_dir / "status.events.jsonl").read_bytes()
 
-    operational_context = implement_phases.build_operational_context(ctx, "WP01", actor)
+    operational_context = implement_phases.build_operational_context("WP01", actor)
 
     assert operational_context.require_active_role() == role
     assert operational_context.active_model == model

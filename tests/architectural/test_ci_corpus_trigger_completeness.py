@@ -106,23 +106,16 @@ _CORPUS_DATA_ROOTS = (
 # compliance tests were never updated and now glob a directory that no
 # longer exists -- vacuously passing, a pre-existing staleness bug outside
 # this WP's scope, tracked separately, and correctly excluded here since
-# they read nothing real today).
+# they read nothing real today). Mission core-consumes-only-01MA3P9W removed the 83
+# entries whose modules it deleted with their subject (FR-001/FR-002) and follows
+# the language-bias test to tests/specify_cli/assets/ (WP01).
 _CORPUS_MARKED_MODULES = frozenset(
     {
-        "tests/acceptance/charter_pack_cutover/test_cli_surface.py",
-        "tests/acceptance/charter_pack_cutover/test_gates_latency_messaging.py",
-        "tests/acceptance/charter_pack_cutover/test_package_split.py",
-        "tests/acceptance/charter_pack_cutover/test_presets.py",
-        "tests/acceptance/charter_pack_cutover/test_project_pack_root.py",
-        "tests/acceptance/charter_pack_cutover/test_rename_skills_glossary.py",
-        "tests/acceptance/charter_pack_cutover/test_traceability.py",
+        "tests/specify_cli/assets/test_generic_artifact_language_bias.py",
         "tests/architectural/test_bare_prose_corpus_ratchet.py",
         "tests/architectural/test_first_party_hosts_are_owned.py",
         "tests/architectural/test_no_unsandboxed_agent_dispatch.py",
         "tests/architectural/test_transition_guard_shrink_only.py",
-        "tests/charter/synthesizer/test_manifest.py",
-        "tests/charter/test_action_gate_single_load.py",
-        "tests/architectural/test_pack_manifest_no_author_edit.py",
         "tests/contract/test_example_round_trip.py",
         "tests/contract/test_mission_status_artifacts.py",
         "tests/contract/test_mission_status_conformance.py",
@@ -132,79 +125,6 @@ _CORPUS_MARKED_MODULES = frozenset(
         "tests/contract/test_mission_status_payloads.py",
         "tests/contract/test_mission_status_project.py",
         "tests/contract/test_mission_status_reality.py",
-        "tests/charter_offering/agent_profiles/test_builtin_document_memo.py",
-        "tests/charter_offering/agent_profiles/test_doctrine_daphne_canonical_structure.py",
-        "tests/charter_offering/agent_profiles/test_drupal_dries_profile.py",
-        "tests/charter_offering/agent_profiles/test_profile_resolution.py",
-        "tests/charter_offering/agent_profiles/test_register_overlay.py",
-        "tests/charter_offering/agent_profiles/test_supply_chain_profile_bindings.py",
-        "tests/charter_offering/assets/test_repository.py",
-        "tests/charter_offering/drg/migration/test_extractor.py",
-        "tests/charter_offering/drg/migration/test_extractor_projection.py",
-        "tests/charter_offering/drg/migration/test_governance_scope_e2e.py",
-        "tests/charter_offering/drg/migration/test_path_ref_resolver.py",
-        "tests/charter_offering/drg/test_builtin_graph_seam.py",
-        "tests/charter_offering/drg/test_c4_and_anti_pattern_topology.py",
-        "tests/charter_offering/drg/test_cross_grain_integrity.py",
-        "tests/charter_offering/drg/test_drupal_dries_lineage.py",
-        "tests/charter_offering/drg/test_glossary_node_kind.py",
-        "tests/charter_offering/drg/test_graph_sharding_equality.py",
-        "tests/charter_offering/drg/test_instantiates_edges.py",
-        "tests/charter_offering/drg/test_mission_type_nodes.py",
-        "tests/charter_offering/drg/test_model_strictness_roundtrip.py",
-        "tests/charter_offering/drg/test_org_drg_bridge.py",
-        "tests/charter_offering/drg/test_org_governance_failloud.py",
-        "tests/charter_offering/drg/test_profile_suggests_delivery.py",
-        "tests/charter_offering/drg/test_reachability.py",
-        "tests/charter_offering/drg/test_regen_roundtrip.py",
-        "tests/charter_offering/drg/test_resolve_transitive_refs.py",
-        "tests/charter_offering/drg/test_sharded_layout.py",
-        "tests/charter_offering/drg/test_sharding_silent_degrade.py",
-        "tests/charter_offering/drg/test_shipped_graph_valid.py",
-        "tests/charter_offering/drg/test_tiered_standards_non_orphan.py",
-        "tests/charter_offering/drg/test_unknown_kind_fails_loudly.py",
-        "tests/charter_offering/glossary_packs/test_builtin_pack_resolution.py",
-        "tests/charter_offering/mission_step_contracts/test_contract_bootstrap_commands.py",
-        "tests/charter_offering/mission_step_contracts/test_declared_commands_parse.py",
-        "tests/charter_offering/mission_step_contracts/test_repository.py",
-        "tests/charter_offering/mission_step_contracts/test_shipped_contracts.py",
-        "tests/charter_offering/missions/test_builtin_mission_type_ids.py",
-        "tests/charter_offering/missions/test_mission_steps_layout.py",
-        "tests/charter_offering/missions/test_mission_type_repository.py",
-        "tests/charter_offering/missions/test_prompt_emptiness.py",
-        "tests/charter_offering/missions/test_referential_integrity.py",
-        "tests/charter_offering/styleguides/test_drupal_styleguide_presence.py",
-        "tests/charter_offering/test_acceptance_criteria_non_vacuity_wiring.py",
-        "tests/charter_offering/test_built_in_location_authority.py",
-        "tests/charter_offering/test_debugger_debbie_artifacts.py",
-        "tests/charter_offering/test_directive_consistency.py",
-        "tests/charter_offering/test_enriched_directives.py",
-        "tests/charter_offering/test_generic_agent_profile.py",
-        "tests/charter_offering/test_generic_artifact_language_bias.py",
-        "tests/charter_offering/test_human_in_charge_profile.py",
-        "tests/charter_offering/test_loader_fail_closed.py",
-        "tests/charter_offering/test_mattpocock_skill_doctrine.py",
-        "tests/charter_offering/test_mission_type_governance_isolation.py",
-        "tests/charter_offering/test_overlay_precedence.py",
-        "tests/charter_offering/test_pack_relocation_doctor_gate.py",
-        "tests/charter_offering/test_pack_relocation_guard.py",
-        "tests/charter_offering/test_pack_relocation_preflight.py",
-        "tests/charter_offering/test_package_smoke.py",
-        "tests/charter_offering/test_paula_patterns_artifacts.py",
-        "tests/charter_offering/test_profile_diagnostics.py",
-        "tests/charter_offering/test_profile_inheritance.py",
-        "tests/charter_offering/test_relationship_migration.py",
-        "tests/charter_offering/test_retrospective_drg.py",
-        "tests/charter_offering/test_service.py",
-        "tests/charter_offering/test_service_org_layer.py",
-        "tests/charter_offering/test_shipped_profiles.py",
-        "tests/charter_offering/test_software_dev_prompt_walk.py",
-        "tests/charter_offering/test_spdd_reasons_artifacts.py",
-        "tests/charter_offering/test_supply_chain_security_layer.py",
-        "tests/charter_offering/test_template_asset_e2e.py",
-        "tests/charter_offering/test_wheel_packaging.py",
-        "tests/charter_offering/test_wp_authoring_contract_roundtrip.py",
-        "tests/glossary/test_gate_terms.py",
         "tests/integration/test_mission_review_contract_gate.py",
         "tests/specify_cli/migration/test_corpus_wp_snapshot_parity.py",
     }
@@ -294,8 +214,6 @@ def test_corpus_marker_is_registered_in_pytest_ini() -> None:
 _PACKS = gc.WORKFLOWS_DIR / "packs.yml"
 _ROUTER = gc.WORKFLOWS_DIR / "ci-router.yml"
 _CORPUS_JOB = "built-in-corpus-suite"
-_MANIFEST_JOB = "built-in-pack-manifest"
-_MANIFEST_TEST = "tests/architectural/test_pack_manifest_no_author_edit.py"
 _UNMATCHED_SRC_PROBE = "src/specify_cli/__unmapped_probe__/x.py"
 _SELECTION_STEP_ID = "corpus"
 _NULL_SHA = "0" * 40
@@ -376,18 +294,10 @@ def test_packs_corpus_command_shape_four_workers_live_cov_no_quiet() -> None:
     pytest_line = next(line for line in run_text.splitlines() if "pytest" in line and "corpus" in line)
     assert "-n 4" in pytest_line and "-n auto" not in pytest_line
     assert " -q" not in pytest_line, "no -q: the log must show `created: 4/4 workers`"
-    assert "--cov=charter.offering" in pytest_line
+    # core measures no charter coverage: src/charter is deleted (FR-001), and src/doctrine long before it
+    assert "--cov=charter" not in pytest_line
     assert "--cov=src/doctrine" not in pytest_line
     assert any(step.get("if") == "failure()" and "::warning::" in str(step.get("run", "")) for step in job["steps"]), "advisory failure notice step missing"
-
-
-def test_pack_manifest_guard_fires_on_every_trigger_the_corpus_lane_fires_on() -> None:
-    jobs = _packs_jobs()
-    _assert_trigger_is_built_in_or_corpus(jobs[_MANIFEST_JOB]["if"], _MANIFEST_JOB)
-    # The actual safety invariant: the blocking guard fires on EXACTLY the triggers the corpus lane fires on.
-    assert _trigger_truth_table(jobs[_MANIFEST_JOB]["if"]) == _trigger_truth_table(jobs[_CORPUS_JOB]["if"])
-    corpus_gate = next(g for g in gc.parse_workflow(_PACKS) if g.job == _CORPUS_JOB)
-    assert _MANIFEST_TEST in corpus_gate.ignores, "the advisory corpus run must deselect the blocking pack-manifest guard"
 
 
 def _run_selection_step(tmp_path: Path, *, event: str, changed_path: str) -> str:

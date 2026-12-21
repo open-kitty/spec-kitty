@@ -1696,6 +1696,10 @@ class TestAcceptMission:
             encoding="utf-8",
         )
 
+        # The path conventions are checked against the Mission's recorded definition (FR-003).
+        from tests._support.mission_definition import record_mission_type
+
+        record_mission_type(mission_dir)
         _emit_planned_to_approved(mission_dir, mission_slug, "WP01")
         _emit_planned_to_approved(mission_dir, mission_slug, "WP02")
 

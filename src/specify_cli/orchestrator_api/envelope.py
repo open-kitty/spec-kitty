@@ -318,7 +318,15 @@ from kernel.clock import now_utc_iso
 # records it), unless a merge record for the Mission already exists: ``PREFLIGHT_FAILED`` with
 # ``data.preflight_error_code`` = ``ACCEPTANCE_NOT_RECORDED`` (a new code). A call that could answer
 # ``success: true`` now refuses, so a minor bump; no field or ``error_code`` is removed or renamed.
-CONTRACT_VERSION = "1.40.0"
+# 2.0.0 (ruling (c), 20 December 2026): the runtime decision-input mechanism is retired for
+# 4.0.0. The ``answer-decision`` verb is withdrawn, with its codes ``RESULT_REQUIRED``,
+# ``INVALID_RESULT``, ``NO_PENDING_DECISION``, ``AMBIGUOUS_PENDING_DECISION`` and
+# ``DECISION_NOT_PENDING``; the ``next`` verb loses its ``--answer`` and ``--decision-id``
+# options; and the ``next`` ``data`` (``Decision.to_dict()``) no longer carries the
+# ``decision_required`` kind or the ``decision_id`` / ``input_key`` / ``question`` /
+# ``options`` fields. A verb, options, codes and fields are removed, so a major bump.
+# The four ledger verbs (``open-decision`` ... ``cancel-decision``) are unchanged.
+CONTRACT_VERSION = "2.0.0"
 MIN_PROVIDER_VERSION = "0.1.0"
 
 # Banned flags: enforced by parse_and_validate_policy() below (a policy whose

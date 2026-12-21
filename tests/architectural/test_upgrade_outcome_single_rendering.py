@@ -19,7 +19,7 @@ This gate keeps that true. It fails when:
    and must not assign any of the three by subscript after the dict literal. The
    tail renderer must reach a ``closing_line()`` call.
 2. **A presentation function assembles its own messages.** A presentation function
-   reads ``.errors``, ``.warnings``, ``.activation_errors``, ``.worktree_failures``,
+   reads ``.errors``, ``.warnings``, ``.repair_preparation_errors``, ``.worktree_failures``,
    ``.drifted_paths`` or ``.surface_repair_messages`` as data (it must call
    ``outcome.errors()`` / ``outcome.warnings()`` instead), fetches one of them with
    ``getattr(<x>, "<name>")``, or takes a parameter named ``errors`` or
@@ -92,7 +92,6 @@ _MESSAGE_ATTRIBUTES = frozenset(
     {
         "errors",
         "warnings",
-        "activation_errors",
         "repair_preparation_errors",
         "worktree_failures",
         "drifted_paths",
@@ -521,7 +520,6 @@ class TestFloor:
     def test_the_functions_that_may_not_exit_include_the_finalizer_steps_and_the_tail_helpers(self, command_source: str) -> None:
         names = may_not_exit_names(command_source)
         assert {"_finalizer_step_commit_churn", "_finalizer_step_report_mission_state", "_finalizer_step_surface_repair"} <= names
-        assert "_finalizer_step_provision" in names  # selected by its name alone: it takes no outcome and prints nothing
         assert {"_churn_left_uncommitted_by_config", "_render_text_report", "_build_migration_json_payload"} <= names
         assert "_dry_run_surface_report" in names  # reached only through a function that must not exit
         assert _COMMAND not in names
@@ -656,7 +654,7 @@ class TestSelfMutation:
         [
             "def _render_x(outcome):\n    for e in outcome.result.errors:\n        print(e)\n",
             "def _display_x(result):\n    for w in result.warnings:\n        print(w)\n",
-            "def _build_x(outcome):\n    return list(outcome.activation_errors)\n",
+            "def _build_x(outcome):\n    return list(outcome.repair_preparation_errors)\n",
             "def _render_x(outcome):\n    return outcome.worktree_failures\n",
             "def _render_x(outcome):\n    return len(outcome.drifted_paths)\n",
             "def _print_x(outcome):\n    return outcome.surface_repair_messages\n",

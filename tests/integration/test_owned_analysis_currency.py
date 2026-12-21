@@ -1,4 +1,4 @@
-"""Analysis currency binds validated owned inputs and local read-only governance.
+"""Analysis currency binds validated owned inputs; incumbent charter files are not inputs.
 
 Provenance: the minimal freshness-root repair and paired controls were independently
 reported by the memory-safety program (crucible-energy/spec-kitty#146). These
@@ -8,7 +8,6 @@ seam; no ownership fact or current-analysis verdict is fabricated.
 
 from __future__ import annotations
 
-import hashlib
 import json
 
 import typer
@@ -45,7 +44,7 @@ def currency_case(owned_checkouts: OwnedCheckouts) -> tuple[OwnedCheckouts, Owne
         checkouts.mission_slug,
         allowed_topologies=NEXT_OWNED_TOPOLOGIES,
     )
-    write_analysis_report(feature_dir=checkouts.mission_dir, repo_root=checkouts.owned_root, body=_BODY, charter_root=checkouts.owned_root)
+    write_analysis_report(feature_dir=checkouts.mission_dir, repo_root=checkouts.owned_root, body=_BODY)
     return checkouts, fact
 
 
@@ -56,7 +55,7 @@ def _currency(case: tuple[OwnedCheckouts, OwnedCheckout]):
 
 def test_unchanged_owned_report_is_current(currency_case):
     checkouts, _fact = currency_case
-    assert check_analysis_report_current(checkouts.mission_dir, checkouts.owned_root, charter_root=checkouts.owned_root).ok
+    assert check_analysis_report_current(checkouts.mission_dir, checkouts.owned_root).ok
     assert _currency(currency_case).status == "current"
 
 
@@ -82,19 +81,12 @@ def test_symlink_escape_remains_refused(currency_case):
     assert any(reason.startswith("path_relativization_failed:") for reason in verdict.stale_inputs)
 
 
-def test_owned_charter_authority_does_not_fall_back_to_repository_root(currency_case):
+def test_incumbent_charter_edits_leave_an_owned_report_current(currency_case):
+    """FR-001: the incumbent charter files of either checkout are not an analysis input."""
     checkouts, _fact = currency_case
-    primary = checkouts.repository_root / ".kittify/charter/charter.yaml"
-    owned_local = checkouts.owned_root / ".kittify/charter/charter.yaml"
-    result = write_analysis_report(feature_dir=checkouts.mission_dir, repo_root=checkouts.owned_root, body=_BODY, charter_root=checkouts.owned_root)
-    assert result.input_artifacts["charter"]["path"] == ".kittify/charter/charter.yaml"
-    assert result.input_artifacts["charter"]["sha256"] == hashlib.sha256(owned_local.read_bytes()).hexdigest()  # noqa: TID251 -- report file-integrity freshness, not semantic charter identity
-    primary.write_text("authority: changed-repository-root\n", encoding="utf-8")
+    for root in (checkouts.repository_root, checkouts.owned_root):
+        (root / ".kittify/charter/charter.yaml").write_text("authority: changed\n", encoding="utf-8")
     assert _currency(currency_case).status == "current"
-    owned_local.write_text("authority: changed-owned-local\n", encoding="utf-8")
-    verdict = _currency(currency_case)
-    assert verdict.status == "stale"
-    assert verdict.stale_inputs == ("charter",)
 
 
 def test_unowned_currency_retains_primary_behavior(currency_case):
@@ -110,7 +102,7 @@ def test_unowned_currency_retains_primary_behavior(currency_case):
     write_analysis_report(feature_dir=primary_dir, repo_root=checkouts.repository_root, body=_BODY)
     charter = checkouts.repository_root / ".kittify/charter/charter.yaml"
     charter.write_bytes(charter.read_bytes() + b"changed: true\n")
-    assert currency().stale_inputs == ("charter",)
+    assert currency().status == "current"
 
 
 @pytest.mark.parametrize("claim", ["primary", "foreign"])
@@ -139,7 +131,7 @@ def test_invalid_report_never_becomes_current(currency_case, damage: str):
     assert _currency(currency_case).status == ("missing" if damage == "missing" else "stale")
 
 
-def test_normal_recorder_binds_validated_owned_charter(owned_checkouts, monkeypatch, tmp_path: Path):
+def test_normal_recorder_records_in_the_validated_owned_checkout(owned_checkouts, monkeypatch, tmp_path: Path):
     checkouts = owned_checkouts
     for root, label in [(checkouts.repository_root, "repository-root"), (checkouts.owned_root, "owned")]:
         path = root / ".kittify/charter/charter.yaml"
@@ -157,23 +149,10 @@ def test_normal_recorder_binds_validated_owned_charter(owned_checkouts, monkeypa
     )
     assert result.exit_code == 0, result.output
     metadata, _body = FrontmatterManager().read(checkouts.mission_dir / "analysis-report.md")
-    local = checkouts.owned_root / ".kittify/charter/charter.yaml"
-    assert metadata["input_artifacts"]["charter"]["sha256"] == hashlib.sha256(local.read_bytes()).hexdigest()  # noqa: TID251 -- raw file-integrity freshness
-    assert check_analysis_report_current(checkouts.mission_dir, checkouts.owned_root, charter_root=checkouts.owned_root).ok
+    assert "charter" not in metadata["input_artifacts"]
+    assert check_analysis_report_current(checkouts.mission_dir, checkouts.owned_root).ok
     assert _git(checkouts.repository_root, "rev-parse", "HEAD") == original_head
     assert not (checkouts.repository_root / "kitty-specs" / checkouts.mission_slug).exists()
-
-
-@pytest.mark.parametrize("damage", ["missing", "escaped"])
-def test_owned_charter_cannot_fall_back_or_escape(currency_case, damage: str):
-    checkouts, _fact = currency_case
-    local = checkouts.owned_root / ".kittify/charter/charter.yaml"
-    local.unlink()
-    if damage == "escaped":
-        local.symlink_to(checkouts.repository_root / ".kittify/charter/charter.yaml")
-    verdict = _currency(currency_case)
-    assert verdict.status == "stale"
-    assert "charter" in verdict.stale_inputs or any(reason.startswith("path_relativization_failed:") for reason in verdict.stale_inputs)
 
 
 @pytest.mark.parametrize("command", ["next", "record-analysis"])

@@ -1,31 +1,33 @@
 """Top-level ``spec-kitty config`` command.
 
-Provides the ``--show-origin`` flag (FR-013) to display where each
-resolved asset comes from in the 4-tier resolution chain.
+``--show-origin`` lists, per template, the file Core reads it from: the definition
+recorded in a Mission (``kitty-specs/<mission>/mission-type/...``), and says plainly
+when there is none. Files under ``.kittify/overrides/`` are not read (Operator
+ruling (b)), so they are never named as a source.
 """
 
 from __future__ import annotations
 
+from pathlib import Path
 
 import typer
-from specify_cli.cli.console import console
 from rich.table import Table
 
+from specify_cli.cli.console import console
 from specify_cli.task_utils import find_repo_root
-
 
 
 def config(
     show_origin: bool = typer.Option(
         False,
         "--show-origin",
-        help="Show where each resolved asset comes from (tier label + path)",
+        help="Show where each template comes from: the Mission's recorded definition",
     ),
-    mission: str = typer.Option(
-        "software-dev",
+    mission: str | None = typer.Option(
+        None,
         "--mission",
         "-m",
-        help="Mission to resolve assets for",
+        help="Mission handle whose recorded definition to list (its templates come from kitty-specs/<mission>/mission-type/)",
     ),
 ) -> None:
     """Display project configuration and asset resolution information."""
@@ -41,56 +43,48 @@ def config(
 
     from specify_cli.runtime.show_origin import collect_origins
 
-    entries = collect_origins(repo_root, mission=mission)
+    mission_dir = _mission_home(repo_root, mission) if mission else None
+    entries = collect_origins(repo_root, mission_dir=mission_dir)
 
-    # Build a rich table
-    table = Table(title="Asset Resolution Origins", show_lines=True)
+    table = Table(title="Template Origins", show_lines=True)
     table.add_column("Type", style="cyan", width=10)
     table.add_column("Name", style="bold")
-    table.add_column("Tier", style="magenta")
-    table.add_column("Resolved Path")
-
+    table.add_column("Source", style="magenta")
+    table.add_column("Path")
     for entry in entries:
-        if entry.resolved_path is not None:
-            tier_display = _format_tier(entry.tier)
-            # Show path relative to repo root if possible
-            try:
-                rel_path = entry.resolved_path.relative_to(repo_root)
-                path_display = str(rel_path)
-            except ValueError:
-                path_display = str(entry.resolved_path)
-            table.add_row(
-                entry.asset_type.title(),
-                entry.name,
-                tier_display,
-                path_display,
-            )
-        else:
-            table.add_row(
-                entry.asset_type.title(),
-                entry.name,
-                "[red]not found[/red]",
-                f"[dim]{entry.error}[/dim]" if entry.error else "",
-            )
-
+        if entry.resolved_path is None:
+            table.add_row(entry.asset_type.title(), entry.name, "[red]none[/red]", f"[dim]{entry.error}[/dim]")
+            continue
+        try:
+            path_display = str(entry.resolved_path.relative_to(repo_root))
+        except ValueError:
+            path_display = str(entry.resolved_path)
+        table.add_row(entry.asset_type.title(), entry.name, _format_tier(entry.tier), path_display)
     console.print(table)
 
     # Check for version pin
-    from specify_cli.runtime.bootstrap import check_version_pin
+    from specify_cli.runtime.cli_version import check_version_pin
 
     check_version_pin(repo_root)
 
 
+def _mission_home(repo_root: Path, mission: str) -> Path:
+    """The planning directory of ``mission``, where its definition is recorded."""
+    from mission_runtime import MissionArtifactKind, MissionSelectorAmbiguous, StatusReadPathNotFound, placement_seam
+
+    try:
+        mission_dir = placement_seam(repo_root, mission).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    except (MissionSelectorAmbiguous, StatusReadPathNotFound, ValueError, RuntimeError, OSError) as exc:
+        console.print(f"[red]Error:[/red] cannot resolve Mission {mission!r}: {exc}")
+        raise typer.Exit(1) from exc
+    if not (mission_dir / "meta.json").is_file():
+        console.print(f"[red]Error:[/red] Mission not found: {mission}")
+        raise typer.Exit(1)
+    return mission_dir
+
+
 def _format_tier(tier: str | None) -> str:
-    """Format a tier label for display with color coding."""
+    """Colour a source label for display."""
     if tier is None:
-        return "[red]not found[/red]"
-    colors = {
-        "override": "green",
-        "legacy": "yellow",
-        "global": "blue",
-        "project": "bright_cyan",
-        "package_default": "dim",
-    }
-    color = colors.get(tier, "white")
-    return f"[{color}]{tier}[/{color}]"
+        return "[red]none[/red]"
+    return f"[bright_cyan]{tier}[/bright_cyan]"

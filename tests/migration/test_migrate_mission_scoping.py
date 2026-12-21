@@ -4,10 +4,11 @@
 ``rebaseline-dossier-hashes`` **reject** ``--mission`` instead of silently
 ignoring it. That closed the false-success door but left an operator unable to
 re-run one migration against one Mission. This module pins the follow-up: the
-three commands accept a real ``--mission`` (mission_id / mid8 / slug, resolved
+commands accept a real ``--mission`` (mission_id / mid8 / slug, resolved
 through the canonical selector resolver) and narrow their walk to that Mission,
-while omitting the flag keeps the corpus-wide default and
-``rewrite-opposed-by`` / ``repin-hooks`` keep rejecting it.
+while omitting the flag keeps the corpus-wide default and ``repin-hooks`` keeps
+rejecting it. (``charter-encoding`` and ``rewrite-opposed-by`` were removed with the
+governance package, Mission core-consumes-only-01MA3P9W.)
 
 Every scoping test is a *paired* assertion on the same run — the target
 Mission's file changed **and** the sibling Mission's file is byte-identical.
@@ -38,7 +39,6 @@ _NON_CANONICAL_HASH = "0" * 64
 
 _COMMANDS = (
     ("backfill-provenance", "backfill-provenance"),
-    ("charter-encoding", "charter-encoding"),
     ("rebaseline-dossier-hashes", "rebaseline-dossier-hashes"),
 )
 _COMMAND_IDS = [command for command, _ in _COMMANDS]
@@ -155,8 +155,6 @@ def _unchanged_checks(command: str, project: Path, slug: str) -> bool:
     """True when the sibling Mission's artifact for *command* is still untouched."""
     if command == "backfill-provenance":
         return not _matrix_has_provenance(_path(project, slug, "acceptance-matrix.json"))
-    if command == "charter-encoding":
-        return not _is_utf8(_path(project, slug, "charter", "charter.md")) and not _path(project, slug, "charter", "charter.md.bak").exists()
     return _recorded_hash(_path(project, slug, ".kittify", "dossiers", slug, "snapshot-latest.json")) == _NON_CANONICAL_HASH
 
 
@@ -164,16 +162,12 @@ def _target_changed(command: str, project: Path, slug: str) -> bool:
     """True when the target Mission's artifact for *command* was migrated."""
     if command == "backfill-provenance":
         return _matrix_has_provenance(_path(project, slug, "acceptance-matrix.json"))
-    if command == "charter-encoding":
-        return _is_utf8(_path(project, slug, "charter", "charter.md"))
     return _recorded_hash(_path(project, slug, ".kittify", "dossiers", slug, "snapshot-latest.json")).startswith("sha256:")
 
 
 def _invoke(project: Path, command: str, *extra: str) -> Any:
     """Invoke *command* with *extra* args, adding ``--yes`` only where it exists."""
     args = list(extra)
-    if command == "charter-encoding" and "--yes" not in args:
-        args.append("--yes")
     if command == "rebaseline-dossier-hashes":
         return _run_from_root(project, command, *args)
     return _run(project, command, *args)
@@ -276,7 +270,6 @@ def _target_changed_for_second_run(command: str, project: Path, slug: str) -> bo
     """True when a second run would have had more work to do."""
     payload_work = {
         "backfill-provenance": ("summary", "migrated"),
-        "charter-encoding": ("normalized",),
         "rebaseline-dossier-hashes": ("summary", "rebaselined"),
     }[command]
     result = _invoke(project, command, "--mission", slug, "--dry-run", "--json")
@@ -285,46 +278,6 @@ def _target_changed_for_second_run(command: str, project: Path, slug: str) -> bo
     for key in payload_work:
         payload = payload[key]
     return bool(payload)
-
-
-# ── FR-004 / SC-002: the global charter store is excluded and reported ──────
-
-
-def test_charter_encoding_scoped_run_reports_global_store_exclusion(project: Path) -> None:
-    """The store is skipped, reported, and provably untouched (the operator ruling)."""
-    global_charter = project / ".kittify" / "charter" / "charter.md"
-    before = global_charter.read_bytes()
-
-    result = _run(project, "charter-encoding", "--mission", _A_SLUG, "--yes", "--json")
-
-    assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
-    assert payload["mission"] == _A_SLUG
-    assert payload["global_store_excluded"] is True
-    assert global_charter.read_bytes() == before
-    assert not (project / ".kittify" / "charter" / "charter.md.bak").exists()
-
-
-def test_charter_encoding_scoped_run_reports_exclusion_in_human_output(project: Path) -> None:
-    global_charter = project / ".kittify" / "charter" / "charter.md"
-    before = global_charter.read_bytes()
-
-    result = _run(project, "charter-encoding", "--mission", _A_SLUG, "--yes")
-
-    assert result.exit_code == 0, result.output
-    assert "excluded" in result.output.lower()
-    assert global_charter.read_bytes() == before
-
-
-def test_charter_encoding_scoped_run_skips_a_global_store_ambiguity(project: Path) -> None:
-    """A pre-existing global-store problem never fails a valid scoped run."""
-    # A lone 0x80 byte is undecodable as UTF-8 and unrecoverable as an encoding.
-    (project / ".kittify" / "charter" / "charter.md").write_bytes(b"\x80\x81\x82")
-
-    result = _run(project, "charter-encoding", "--mission", _A_SLUG, "--yes", "--json")
-
-    assert result.exit_code == 0, result.output
-    assert _is_utf8(_path(project, _A_SLUG, "charter", "charter.md"))
 
 
 # ── scoped no-op wording: never claim corpus scope for a one-Mission run ────
@@ -351,7 +304,3 @@ def test_mission_scoped_summaries_never_claim_corpus_scope(project: Path) -> Non
     assert provenance.exit_code == 0, provenance.output
     scope_lines = [line.strip() for line in provenance.output.splitlines() if line.strip().startswith("Scope")]
     assert scope_lines and scope_lines[0].endswith(_A_SLUG), provenance.output
-
-    encoding = _run(project, "charter-encoding", "--mission", _A_SLUG, "--yes")
-    assert encoding.exit_code == 0, encoding.output
-    assert f"Mission {_A_SLUG} charter content" in encoding.output

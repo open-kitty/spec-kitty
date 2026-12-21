@@ -87,49 +87,45 @@ def test_resolve_mission_slug_with_a_fact_returns_its_slug_without_any_resolver(
     assert next_cmd._resolve_mission_slug(None, fact.repository_root, owned=fact) == _SLUG
 
 
-# -- charter preflight root --------------------------------------------------
+# -- governance consultation root ---------------------------------------------
 
 
 class _StopAfterPreflight(Exception):
     pass
 
 
-def test_charter_preflight_runs_against_the_owned_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The charter ``next`` enforces is P's (T103 step 6); the runtime root stays R."""
+def _governance_root_asked(monkeypatch: pytest.MonkeyPatch, repo_root: Path, owned: OwnedCheckout | None) -> Path:
+    """Run ``next``'s step-scoped governance gate and return the root it asks the provider about.
+
+    WP08 (d54ee3beed) moved the consultation from ``next_cmd`` into the runtime's
+    gate before the advance (``runtime_bridge._dn_governance_gate``); the root rule
+    it must keep is the same: the owned checkout's own governance, else the ambient root.
+    """
+    from runtime.next import runtime_bridge
+
+    seen: dict[str, Path] = {}
+
+    def _capture(root: Path) -> None:
+        seen["governance_root"] = root
+        raise _StopAfterPreflight
+
+    monkeypatch.setattr("specify_cli.core.governance_provider.provider_state", _capture)
+    ctx: Any = SimpleNamespace(owned=owned, repo_root=repo_root)  # the gate reads only these before it asks
+    plan = SimpleNamespace(decision=SimpleNamespace(step_id="specify"))
+    with pytest.raises(_StopAfterPreflight):
+        runtime_bridge._dn_governance_gate(ctx, plan)
+    return seen["governance_root"]
+
+
+def test_governance_is_consulted_for_the_owned_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The governance an advancing ``next`` consults is P's (T103 step 6); the runtime root stays R."""
     fact = _fact(tmp_path)
-    seen: dict[str, Any] = {}
 
-    def _capture_preflight(root: Path, **_kwargs: Any) -> None:
-        seen["preflight_root"] = root
-        raise _StopAfterPreflight
-
-    monkeypatch.setattr(next_cmd, "locate_project_root", lambda: tmp_path)
-    monkeypatch.setattr(next_cmd, "_resolve_next_owned", lambda *_a, **_k: fact)
-    monkeypatch.setattr(next_cmd, "_maybe_emit_runtime_notice", lambda *_: None)
-    monkeypatch.setattr(next_cmd, "_run_charter_preflight_for_next", _capture_preflight)
-
-    with pytest.raises(_StopAfterPreflight):
-        next_cmd.next_step(mission=_SLUG, json_output=True, owned_checkout=fact.owned_root)
-
-    assert seen["preflight_root"] == fact.owned_root
+    assert _governance_root_asked(monkeypatch, fact.repository_root, fact) == fact.owned_root
 
 
-def test_charter_preflight_runs_against_the_ambient_root_when_not_owned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: dict[str, Any] = {}
-
-    def _capture_preflight(root: Path, **_kwargs: Any) -> None:
-        seen["preflight_root"] = root
-        raise _StopAfterPreflight
-
-    monkeypatch.setattr(next_cmd, "locate_project_root", lambda: tmp_path)
-    monkeypatch.setattr(next_cmd, "_resolve_next_owned", lambda *_a, **_k: None)
-    monkeypatch.setattr(next_cmd, "_maybe_emit_runtime_notice", lambda *_: None)
-    monkeypatch.setattr(next_cmd, "_run_charter_preflight_for_next", _capture_preflight)
-
-    with pytest.raises(_StopAfterPreflight):
-        next_cmd.next_step(mission=_SLUG, json_output=True)
-
-    assert seen["preflight_root"] == tmp_path
+def test_governance_is_consulted_for_the_ambient_root_when_not_owned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _governance_root_asked(monkeypatch, tmp_path, None) == tmp_path
 
 
 def test_next_step_without_a_project_root_exits_after_the_ownership_resolution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -312,28 +308,13 @@ def test_print_decision_json_adds_the_stale_copy_key_only_for_owned_runs(
     fact = _fact(tmp_path)
     monkeypatch.setattr(next_cmd, "stale_copy_payload", lambda owned: {"stale_repository_root_copy": {"path": str(owned.repository_root), "mission_id": "m"}})
 
-    next_cmd._print_decision(_Decision(), True, None, None)
+    next_cmd._print_decision(_Decision(), True)
     non_owned = json.loads(capsys.readouterr().out)
-    next_cmd._print_decision(_Decision(), True, "input:x", "yes", owned=fact)
+    next_cmd._print_decision(_Decision(), True, owned=fact)
     owned = json.loads(capsys.readouterr().out)
 
     assert non_owned == {"kind": "query"}, "a non-owned payload is byte-identical: no stale_repository_root_copy key"
-    assert owned["stale_repository_root_copy"] == {"path": str(fact.repository_root), "mission_id": "m"}
-    assert (owned["answered"], owned["answer"]) == ("input:x", "yes")
-
-
-def test_print_decision_json_includes_commit_warning_without_stderr(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    next_cmd._print_decision(_Decision(), True, "input:x", "yes", commit_warnings=["Decision log commit failed; events may be uncommitted."])
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    assert json.loads(captured.out) == {
-        "kind": "query",
-        "answered": "input:x",
-        "answer": "yes",
-        "warnings": ["Decision log commit failed; events may be uncommitted."],
-    }
+    assert owned == {"kind": "query", "stale_repository_root_copy": {"path": str(fact.repository_root), "mission_id": "m"}}
 
 
 def test_print_decision_human_warns_on_stderr_only_for_owned_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -342,9 +323,9 @@ def test_print_decision_human_warns_on_stderr_only_for_owned_runs(tmp_path: Path
     monkeypatch.setattr(next_cmd, "_print_human", lambda _decision: None)
     monkeypatch.setattr(next_cmd, "echo_stale_copy_warning", warned.append)
 
-    next_cmd._print_decision(_Decision(), False, None, None)
+    next_cmd._print_decision(_Decision(), False)
     assert warned == []
-    next_cmd._print_decision(_Decision(), False, None, None, owned=fact)
+    next_cmd._print_decision(_Decision(), False, owned=fact)
     assert warned == [fact]
 
 
@@ -380,8 +361,8 @@ def test_run_query_mode_hands_the_fact_to_the_runtime_only_when_owned(tmp_path: 
     monkeypatch.setattr(next_cmd, "_runtime_bridge_module", lambda: bridge)
     monkeypatch.setattr(next_cmd, "_print_decision", lambda *_a, **_k: None)
 
-    next_cmd._run_query_mode("claude", _SLUG, tmp_path, True, None, None)
-    next_cmd._run_query_mode("claude", _SLUG, fact.repository_root, True, None, None, owned=fact)
+    next_cmd._run_query_mode("claude", _SLUG, tmp_path, True)
+    next_cmd._run_query_mode("claude", _SLUG, fact.repository_root, True, owned=fact)
 
     # WP07: every query also carries the injected analysis-currency check; only the ownership fact is conditional.
     assert all(callable(kwargs["analysis_currency"]) for _, kwargs in calls)

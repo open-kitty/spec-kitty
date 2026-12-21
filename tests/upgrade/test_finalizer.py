@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import subprocess
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import pytest
@@ -86,10 +86,6 @@ def _porcelain_status(path: Path) -> str:
 def test_finalizer_runs_steps_in_contract_order(tmp_path: Path) -> None:
     calls: list[str] = []
 
-    def _provision() -> list[str]:
-        calls.append("provision")
-        return []
-
     def _surface_repair() -> SurfaceRepairReport:
         calls.append("surface_repair")
         return SurfaceRepairReport()
@@ -105,14 +101,13 @@ def test_finalizer_runs_steps_in_contract_order(tmp_path: Path) -> None:
     outcome = UpgradeOutcome(result=_synthesized_result())
     finalize_upgrade(
         outcome,
-        provision_activations=_provision,
         run_surface_repair=_surface_repair,
         report_mission_state=_offer_repair,
         commit_churn=_commit_churn,
         should_commit=True,
     )
 
-    assert calls == ["provision", "surface_repair", "commit_churn", "report_mission_state"]
+    assert calls == ["surface_repair", "commit_churn", "report_mission_state"]
 
 
 def test_finalizer_skips_commit_when_should_commit_is_false(tmp_path: Path) -> None:
@@ -122,7 +117,6 @@ def test_finalizer_skips_commit_when_should_commit_is_false(tmp_path: Path) -> N
     outcome = UpgradeOutcome(result=_synthesized_result())
     result = finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=SurfaceRepairReport,
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=_commit_churn,
@@ -142,7 +136,6 @@ def test_successful_upgrade_derives_exit_code_zero() -> None:
     outcome = UpgradeOutcome(result=_synthesized_result(success=True))
     result = finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=SurfaceRepairReport,
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=lambda: True,
@@ -158,7 +151,6 @@ def test_failed_migration_result_derives_exit_code_one_no_typer_exit() -> None:
     outcome = UpgradeOutcome(result=_synthesized_result(success=False))
     result = finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=SurfaceRepairReport,
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=lambda: False,
@@ -175,7 +167,6 @@ def test_worktree_failures_flip_exit_code_nonzero() -> None:
     outcome.worktree_failures = ["lane-a: schema mismatch"]
     result = finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=SurfaceRepairReport,
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=lambda: False,
@@ -190,7 +181,6 @@ def test_optional_repair_failure_does_not_flip_a_successful_exit_code() -> None:
     outcome = UpgradeOutcome(result=_synthesized_result(success=True))
     result = finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=SurfaceRepairReport,
         report_mission_state=lambda: MissionStateReportOutcome(failed=True, message="repair blew up"),
         commit_churn=lambda: True,
@@ -214,7 +204,6 @@ def test_offer_repair_exception_is_isolated_and_does_not_flip_exit_code() -> Non
     outcome = UpgradeOutcome(result=_synthesized_result(success=True))
     result = finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=SurfaceRepairReport,
         report_mission_state=_boom,
         commit_churn=lambda: True,
@@ -227,28 +216,10 @@ def test_offer_repair_exception_is_isolated_and_does_not_flip_exit_code() -> Non
     assert result.kind is UpgradeOutcomeKind.NO_OP
 
 
-def test_activation_errors_stop_the_surface_repair_step_and_fail_the_outcome() -> None:
-    outcome = UpgradeOutcome(result=_synthesized_result(success=True))
-    result = finalize_upgrade(
-        outcome,
-        provision_activations=lambda: ["mission-type X activation failed"],
-        run_surface_repair=lambda: pytest.fail("surface repair must not run after an activation error"),
-        report_mission_state=lambda: MissionStateReportOutcome(pending=True),
-        commit_churn=lambda: False,
-        should_commit=False,
-    )
-    assert result.activation_errors == ["mission-type X activation failed"]
-    assert result.reasons == (UpgradeFailureReason.ACTIVATION_ERROR,)
-    assert result.kind is UpgradeOutcomeKind.FAILED
-    assert result.effective_success is False
-    assert result.exit_code == 1
-
-
 def test_unresolved_drift_is_recorded_and_derives_exit_code_one() -> None:
     drifted = (Path("/proj/.claude/agents/a.md"), Path("/proj/.claude/agents/b.md"))
     result = finalize_upgrade(
         UpgradeOutcome(result=_synthesized_result(success=True)),
-        provision_activations=lambda: [],
         run_surface_repair=lambda: SurfaceRepairReport(drifted_paths=drifted),
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=lambda: False,
@@ -266,7 +237,6 @@ def test_unapplied_repair_is_recorded_as_a_failure_not_as_drift() -> None:
     report = SurfaceRepairReport(failed=True, failure_messages=("Tool-surface repair for x was not applied (failed); re-run 'spec-kitty upgrade'.",))
     result = finalize_upgrade(
         UpgradeOutcome(result=_synthesized_result(success=True)),
-        provision_activations=lambda: [],
         run_surface_repair=lambda: report,
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=lambda: False,
@@ -279,7 +249,7 @@ def test_unapplied_repair_is_recorded_as_a_failure_not_as_drift() -> None:
     assert result.exit_code == 1
 
 
-def test_provisioning_refusal_prevents_dependent_writes_and_commit(tmp_path: Path) -> None:
+def test_repair_preparation_refusal_prevents_dependent_writes_and_commit(tmp_path: Path) -> None:
     """A failed prerequisite cannot fall through to the surface writer."""
     output = tmp_path / "surface.txt"
     commits: list[str] = []
@@ -294,15 +264,15 @@ def test_provisioning_refusal_prevents_dependent_writes_and_commit(tmp_path: Pat
 
     outcome = finalize_upgrade(
         UpgradeOutcome(result=_synthesized_result()),
-        provision_activations=lambda: ["Provisioning inputs changed"],
         run_surface_repair=repair_surface,
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=commit,
         should_commit=True,
+        repair_preflight=nullcontext(("Repair inputs changed",)),
     )
     assert not output.exists()
     assert commits == []
-    assert outcome.activation_errors == ["Provisioning inputs changed"]
+    assert outcome.repair_preparation_errors == ["Repair inputs changed"]
     assert outcome.exit_code == 1
 
 
@@ -316,10 +286,6 @@ def test_finalizer_keeps_preflight_around_writes_not_commit_or_mission_repair() 
             yield ()
         finally:
             calls.append("release")
-
-    def provision() -> list[str]:
-        calls.append("provision")
-        return []
 
     def surfaces() -> SurfaceRepairReport:
         calls.append("surfaces")
@@ -335,7 +301,6 @@ def test_finalizer_keeps_preflight_around_writes_not_commit_or_mission_repair() 
 
     result = finalize_upgrade(
         UpgradeOutcome(result=_synthesized_result()),
-        provision_activations=provision,
         run_surface_repair=surfaces,
         commit_churn=commit,
         report_mission_state=repair,
@@ -343,7 +308,7 @@ def test_finalizer_keeps_preflight_around_writes_not_commit_or_mission_repair() 
         repair_preflight=preflight(),
     )
     assert result.exit_code == 0
-    assert calls == ["preflight", "provision", "surfaces", "release", "commit", "mission"]
+    assert calls == ["preflight", "surfaces", "release", "commit", "mission"]
 
 
 # ---------------------------------------------------------------------------
@@ -387,7 +352,6 @@ def test_single_churn_commit_excludes_mission_state_repair_paths(tmp_path: Path)
     outcome = UpgradeOutcome(result=_synthesized_result())
     result = finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=_surface_repair,
         report_mission_state=_offer_repair,
         commit_churn=_commit_churn,
@@ -443,7 +407,6 @@ def _finalize(outcome: UpgradeOutcome, step: Callable[[], MergeDriverConfigState
 
     return finalize_upgrade(
         outcome,
-        provision_activations=lambda: [],
         run_surface_repair=SurfaceRepairReport,
         report_mission_state=lambda: MissionStateReportOutcome(pending=True),
         commit_churn=lambda: False,

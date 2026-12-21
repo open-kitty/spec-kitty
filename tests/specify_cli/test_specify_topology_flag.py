@@ -42,6 +42,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+
+from tests._support.mission_definition import supply_mission_types
 from typer.testing import Result
 from specify_cli.consolidation import phase_bookkeeping
 from tests._meta_write_support import record_fixture_acceptance
@@ -78,15 +80,13 @@ def _init_project(tmp_path: Path) -> Path:
     # destination from the checked-out HEAD) can persist locally. T009 proves
     # topology survival through implement+merge, NOT protected-branch policy; the
     # generic legacy-no-coord done-marking is already covered by the merge suite.
-    # WP04 fail-closed (C-A1): create_mission_core (invoked via `specify`) requires
-    # a non-empty activated mission-type set; this fixture's missions are all
-    # created with the default software-dev type.
     (kittify / "config.yaml").write_text(
-        "project_slug: topology-fixture\n"
-        "protection:\n  protected_branches: []\n"
-        "mission_type_activations:\n  - software-dev\n",
+        "project_slug: topology-fixture\n" "protection:\n  protected_branches: []\n",
         encoding="utf-8",
     )
+    # FR-003: creation records a definition the project supplies; every
+    # Mission here uses the default software-dev type.
+    supply_mission_types(repo)
     (repo / "kitty-specs").mkdir()
     (repo / "README.md").write_text("init\n", encoding="utf-8")
     _git(repo, "add", "-A")
@@ -453,19 +453,6 @@ def _seed_wp_approved(feature_dir: Path, slug: str, wp_id: str) -> None:
     )
 
 
-@contextmanager
-def _preflight_bypassed() -> Iterator[None]:
-    """Run REAL ``implement()`` through its REAL guards and REAL workspace
-    allocation; bypass only the charter preflight (no charter is staged in this
-    fixture). Nothing past the guards is mocked (#5100: a test must not mock
-    allocation past the fail-closed topology guards)."""
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    with patch(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        return_value=CharterPreflightResult(passed=True, checks=[]),
-    ):
-        yield
 
 
 @contextmanager
@@ -614,59 +601,58 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(
     # meta.json) and commits nothing (#3471, ``_stage_claim_writes``), so the
     # lock-only residue the second claim must tolerate is that STAGED meta.json.
     meta_rel = (feature_dir / "meta.json").relative_to(repo).as_posix()
-    with _preflight_bypassed():
-        implement("WP01", mission=slug, auto_commit=False, recover=False, actor=_SEED_IMPLEMENTER)
-        assert _read_meta(feature_dir).get("vcs") == "git", (
-            "the real claim path must have written the vcs-lock self-write to meta.json"
-        )
-        # Park WP01: a single_branch mission has ONE shared write checkout that
-        # serves one in_progress WP at a time (WriteCheckoutOccupiedError). The
-        # direct ``emit_status_transition`` library call below does not commit (the
-        # real claim commits its own status batch), so commit the park's
-        # status.events.jsonl/status.json here, by pathspec: a bare ``git commit``
-        # would also sweep in the meta.json the first claim staged. The sole
-        # residue facing the second claim is then the first claim's staged
-        # vcs-lock meta.json self-write.
-        from specify_cli.status.emit import emit_status_transition
-        from specify_cli.status.models import TransitionRequest
+    implement("WP01", mission=slug, auto_commit=False, recover=False, actor=_SEED_IMPLEMENTER)
+    assert _read_meta(feature_dir).get("vcs") == "git", (
+        "the real claim path must have written the vcs-lock self-write to meta.json"
+    )
+    # Park WP01: a single_branch mission has ONE shared write checkout that
+    # serves one in_progress WP at a time (WriteCheckoutOccupiedError). The
+    # direct ``emit_status_transition`` library call below does not commit (the
+    # real claim commits its own status batch), so commit the park's
+    # status.events.jsonl/status.json here, by pathspec: a bare ``git commit``
+    # would also sweep in the meta.json the first claim staged. The sole
+    # residue facing the second claim is then the first claim's staged
+    # vcs-lock meta.json self-write.
+    from specify_cli.status.emit import emit_status_transition
+    from specify_cli.status.models import TransitionRequest
 
-        emit_status_transition(
-            TransitionRequest(
-                feature_dir=feature_dir,
-                mission_slug=slug,
-                wp_id="WP01",
-                to_lane="blocked",
-                actor="seed",
-                reason="park WP01: shared write checkout serves one WP at a time",
-            )
+    emit_status_transition(
+        TransitionRequest(
+            feature_dir=feature_dir,
+            mission_slug=slug,
+            wp_id="WP01",
+            to_lane="blocked",
+            actor="seed",
+            reason="park WP01: shared write checkout serves one WP at a time",
         )
-        status_rels = [(feature_dir / n).relative_to(repo).as_posix() for n in ("status.events.jsonl", "status.json")]
-        _git(repo, "add", *status_rels)
-        _git(repo, "commit", "-m", f"chore({slug}): commit WP01 claim + park status", "--", *status_rels)
-        # ``.kittify/derived/`` is the untracked derived-cache dir, not planning state.
-        dirty_paths = sorted(
-            line[3:]
-            for line in _git(repo, "status", "--porcelain").stdout.splitlines()
-            if line.strip() and not line[3:].startswith(".kittify/derived")
-        )
-        assert dirty_paths == [meta_rel], (
-            f"precondition: the only residue facing the second claim must be the "
-            f"lock-staged meta.json, got {dirty_paths!r}"
-        )
-        from kernel.vcs_lock import is_vcs_lock_only_change
+    )
+    status_rels = [(feature_dir / n).relative_to(repo).as_posix() for n in ("status.events.jsonl", "status.json")]
+    _git(repo, "add", *status_rels)
+    _git(repo, "commit", "-m", f"chore({slug}): commit WP01 claim + park status", "--", *status_rels)
+    # ``.kittify/derived/`` is the untracked derived-cache dir, not planning state.
+    dirty_paths = sorted(
+        line[3:]
+        for line in _git(repo, "status", "--porcelain").stdout.splitlines()
+        if line.strip() and not line[3:].startswith(".kittify/derived")
+    )
+    assert dirty_paths == [meta_rel], (
+        f"precondition: the only residue facing the second claim must be the "
+        f"lock-staged meta.json, got {dirty_paths!r}"
+    )
+    from kernel.vcs_lock import is_vcs_lock_only_change
 
-        committed_meta = json.loads(_git(repo, "show", f"HEAD:{meta_rel}").stdout)
-        assert is_vcs_lock_only_change(committed_meta, _read_meta(feature_dir)), (
-            "the meta.json residue must be a vcs-lock-only diff (WP02 scope)"
-        )
-        try:
-            implement("WP02", mission=slug, auto_commit=False, recover=False, actor=_SEED_IMPLEMENTER)
-        except typer.Exit as exc:  # pragma: no cover - only on a real regression
-            raise AssertionError(
-                f"the second auto_commit=False claim aborted (exit {exc.exit_code}); "
-                f"it was blocked by the first claim's uncommitted vcs-lock self-write "
-                f"(#2222 / WP02 regression)."
-            ) from exc
+    committed_meta = json.loads(_git(repo, "show", f"HEAD:{meta_rel}").stdout)
+    assert is_vcs_lock_only_change(committed_meta, _read_meta(feature_dir)), (
+        "the meta.json residue must be a vcs-lock-only diff (WP02 scope)"
+    )
+    try:
+        implement("WP02", mission=slug, auto_commit=False, recover=False, actor=_SEED_IMPLEMENTER)
+    except typer.Exit as exc:  # pragma: no cover - only on a real regression
+        raise AssertionError(
+            f"the second auto_commit=False claim aborted (exit {exc.exit_code}); "
+            f"it was blocked by the first claim's uncommitted vcs-lock self-write "
+            f"(#2222 / WP02 regression)."
+        ) from exc
     # Signal: BOTH claims reached the event log (not an allocation-mock call count).
     claimed = _claimed_wps(feature_dir)
     assert claimed["WP01"] != "planned" and claimed["WP02"] != "planned", (
@@ -762,7 +748,7 @@ def test_single_branch_hand_written_code_lanes_fail_closed_at_implement(
 
     # ``implement`` renders the allocation failure and re-raises ``typer.Exit(1)``
     # ``from`` the structured error, so the code lives on ``__cause__``.
-    with _preflight_bypassed(), pytest.raises(typer.Exit) as excinfo:
+    with pytest.raises(typer.Exit) as excinfo:
         implement("WP01", mission=slug, auto_commit=False, recover=False)
 
     assert excinfo.value.exit_code == 1

@@ -36,6 +36,7 @@ from pathlib import Path
 import pytest
 
 from tests._meta_write_support import accept_before_consolidate, record_fixture_acceptance
+from tests._support.mission_definition import supply_mission_types
 
 # Each case drives ~50 real CLI calls over four work packages; the default 240 s budget is too
 # tight on a loaded runner, so the cases carry their own (pytest.ini: mark, never raise the default).
@@ -112,6 +113,7 @@ def setup_mission(tmp_path: Path, topology: str, *, planning_glob: str = "resear
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk((repo, env), "init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")

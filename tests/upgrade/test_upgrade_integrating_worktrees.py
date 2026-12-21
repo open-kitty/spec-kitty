@@ -79,7 +79,7 @@ def test_upgrade_leaves_integrating_worktrees_untouched(tmp_path: Path, topology
     control_tip_before = _head(control)
 
     # The control is a non-Mission worktree: opted in explicitly (#7173).
-    observed = observe_upgrade_divergence(project, "--all-worktrees")
+    observed = observe_upgrade_divergence(project, "--all-worktrees", "--in-flight", "salvage")
     assert observed.returncode == 0, observed.output
 
     # The defect, named: no lane / coordination branch carries the upgrade
@@ -155,7 +155,7 @@ def test_no_worktrees_upgrades_only_the_root(tmp_path: Path) -> None:
     checkouts = _lanes_and_control(project)
     before = _snapshot(checkouts)
 
-    result = project.run("upgrade", "--yes", "--no-worktrees")
+    result = project.run("upgrade", "--yes", "--no-worktrees", "--in-flight", "salvage")
 
     assert result.returncode == 0, (result.stdout or "") + (result.stderr or "")
     assert _snapshot(checkouts) == before

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.runtime.home import get_kittify_home, get_package_asset_root
+from specify_cli.runtime.home import get_kittify_home
 
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -82,16 +82,3 @@ class TestSpecKittyHomeEnvOverride:
         monkeypatch.setenv("SPEC_KITTY_HOME", "")
         monkeypatch.setattr("specify_cli.runtime.home.is_windows", lambda: False)
         assert get_kittify_home() == Path.home() / ".kittify"
-
-
-def test_package_asset_root_compatibility_surface_delegates(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """The public legacy import delegates to the kernel authority by identity."""
-    expected = tmp_path / "sentinel-missions"
-    monkeypatch.setattr(
-        "specify_cli.runtime.home.kernel.paths.get_package_asset_root",
-        lambda: expected,
-    )
-
-    assert get_package_asset_root() is expected

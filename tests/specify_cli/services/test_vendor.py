@@ -144,7 +144,9 @@ def test_default_repositories_cover_exactly_the_known_services() -> None:
     from kernel.service_pin import KNOWN_SERVICES
     from specify_cli.services import policies
 
-    assert set(vendor_module.DEFAULT_REPOSITORIES) == set(policies._POLICIES) == set(KNOWN_SERVICES)
+    assert set(vendor_module.DEFAULT_REPOSITORIES) == set(KNOWN_SERVICES)
+    # Every launch policy names a known service; Charter has none (WP08 T046: Core does not start it).
+    assert set(policies._POLICIES) == set(KNOWN_SERVICES) - {"charter-service"}
 
 
 def test_a_new_charter_service_pin_defaults_to_the_charter_repository(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -514,7 +516,9 @@ def test_asset_prefixes_policies_and_known_services_name_the_same_services() -> 
     from kernel.service_pin import KNOWN_SERVICES
     from specify_cli.services import policies
 
-    assert set(vendor_module.DEFAULT_ASSET_PREFIXES) == set(policies._POLICIES) == set(KNOWN_SERVICES)
+    assert set(vendor_module.DEFAULT_ASSET_PREFIXES) == set(KNOWN_SERVICES)
+    # Every launch policy names a known service; Charter has none (WP08 T046: Core does not start it).
+    assert set(policies._POLICIES) == set(KNOWN_SERVICES) - {"charter-service"}
 
 
 # -- build provenance before the pin is written (#6909) --------------------------------------------

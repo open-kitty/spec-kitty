@@ -60,7 +60,7 @@ POSITIVE_PATHS: tuple[str, ...] = (
     "src/specify_cli/missions/_read_path_resolver.py",
     "src/specify_cli/git/commit_helpers.py",
     "docs/api/orchestrator-api.md",
-    "src/charter/offering/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+    "src/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
     CONTRACT_MODULE,
     CONTRACT_CONFTEST,
 )
@@ -70,7 +70,7 @@ NEGATIVE_PATHS: tuple[str, ...] = (
     "src/specify_cli/release/__init__.py",
     "docs/development/how-to/manage-issue-tracker.md",
     "tests/contract/test_terminology_guards.py",
-    "src/charter/offering/skills/spec-kitty-runtime-review/SKILL.md",
+    "src/specify_cli/assets/skills/spec-kitty-runtime-review/SKILL.md",
 )
 
 
@@ -159,7 +159,7 @@ def test_every_src_file_and_prose_surface_a_lane_module_reads_selects_the_lane(m
         # non-vacuity: the string-literal scan sees the two enumeration surfaces the module parses
         assert read >= {
             "docs/api/orchestrator-api.md",
-            "src/charter/offering/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
+            "src/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
         }
     router = load_router()
 

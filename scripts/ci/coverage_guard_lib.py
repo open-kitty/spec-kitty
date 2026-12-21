@@ -51,15 +51,14 @@ TESTS_ROOT = REPO_ROOT / "tests"
 DEFAULT_REGISTRY_PATH = REPO_ROOT / ".github" / "ci-module-registry.yml"
 DEFAULT_BASELINE_PATH = REPO_ROOT / ".github" / "ci-foreign-coverage-baseline.json"
 
-# The 6 wheel roots (pyproject ``[tool.hatch.build.targets.wheel].packages``);
-# every importable src package is enumerated by walking under these.
+# The 4 wheel roots (pyproject ``[tool.hatch.build.targets.wheel].packages``);
+# every importable src package is enumerated by walking under these. ``glossary``
+# and ``charter`` left with their packages (core-consumes-only-01MA3P9W).
 WHEEL_ROOTS: tuple[str, ...] = (
     "kernel",
-    "glossary",
     "mission_runtime",
     "runtime",
     "specify_cli",
-    "charter",
 )
 
 # Rows exempt from the dark-root gate: the self-declared
@@ -245,8 +244,7 @@ def is_data_only_package(pkg_prefix: str) -> bool:
     *data* file (``.yaml`` / ``.json`` / a template / …) and **no** ``.py`` file
     other than ``__init__.py`` (the F18 data-package exclusion). Such a package
     is not import-testable, so the reachability guard excludes it: e.g.
-    ``charter.activation.corpus`` (only
-    ``*.yaml``), ``specify_cli.skills.data`` (only ``*.json``).
+    ``specify_cli.skills.data`` (only ``*.json``).
 
     A *content-free* package (only ``__init__.py``, no data files) is **not**
     data-only — it stays enumerated as honest dark debt (nothing was silently
@@ -270,7 +268,7 @@ def is_data_only_package(pkg_prefix: str) -> bool:
 
 
 def enumerate_src_packages() -> list[str]:
-    """Every importable src package under the 6 wheel roots.
+    """Every importable src package under the wheel roots.
 
     A package is any ``__init__.py``-bearing directory (walked recursively) plus
     every loose top-level ``*.py`` module directly under a wheel root. Two kinds

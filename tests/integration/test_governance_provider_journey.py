@@ -32,6 +32,9 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, p
 _CLI = [sys.executable, "-m", "specify_cli"]
 _FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "mission_definitions" / "checks"
 _POINTER = Path(".kittify") / "charter" / "charter-service.json"
+# No Charter endpoint is configured here, so the provider cannot be asked: without the
+# client installed that is CHARTER_CLIENT_MISSING, with it CHARTER_NOT_CONFIGURED.
+_UNAVAILABLE = {"CHARTER_CLIENT_MISSING", "CHARTER_NOT_CONFIGURED"}
 _WP = (
     "---\nwork_package_id: WP01\ntitle: WP01\ndependencies: []\nrequirement_refs: [FR-001]\n"
     "authoritative_surface: src/demo/\nowned_files:\n  - src/demo/**\nsubtasks:\n  - T001\n---\n# WP01\n\n- [ ] T001 do\n"
@@ -64,6 +67,7 @@ class _Project:
             XDG_DATA_HOME=str(tmp_path / "xd"), SPEC_KITTY_NO_UPGRADE_CHECK="1", SPEC_KITTY_NON_INTERACTIVE="1",
             SPEC_KITTY_WORKTREE_REMOVAL_DELAY="0", COLUMNS="500", NO_COLOR="1",
         )  # fmt: skip
+        self.env.pop("SPEC_KITTY_CHARTER_URL", None)
         for args in (
             ("init", "-q", "-b", "trunk"),
             ("config", "user.name", "QA"),
@@ -128,14 +132,56 @@ def test_an_unavailable_provider_under_refuse_stops_hand_offs_before_any_change(
     advance = project.sk("next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
 
     assert implement.returncode == 1
-    assert "CHARTER_CLIENT_MISSING" in implement.stdout
+    assert any(code in implement.stdout for code in _UNAVAILABLE)
     assert advance.returncode == 1
-    assert _json(advance)["reason"] == "CHARTER_CLIENT_MISSING"
-    # Nothing moved: no claim, no commit.
-    assert _git(project.repo, "rev-parse", "HEAD") == head
+    assert _json(advance)["error_code"] in _UNAVAILABLE
+    # Nothing moved: no claim, and the only commit is next's record of its own invocation.
+    assert _git(project.repo, "diff", "--name-only", head, "HEAD").splitlines() == [f"kitty-specs/{slug}/mission-events.jsonl"]
     assert '"planned"' in project.wp01_lane(slug)
     # Operations that hand nothing to a performer never ask.
     assert project.sk("next", "--agent", "claude", "--mission", slug, "--json").returncode == 0
+
+
+def _query_state(project: _Project, slug: str) -> str:
+    return str(_json(project.sk("next", "--agent", "claude", "--mission", slug, "--json", check=True))["mission_state"])
+
+
+def _created(project: _Project) -> str:
+    created = project.create("steps")
+    assert created.returncode == 0, created.stdout + created.stderr
+    _commit_all(project.repo, "create")
+    return str(_json(created)["mission_slug"])
+
+
+def test_next_asks_about_the_step_it_would_issue_before_advancing_to_it(tmp_path: Path) -> None:
+    project = _Project(tmp_path)
+    slug = _created(project)
+    before = _query_state(project, slug)
+    project.govern()
+
+    advance = project.sk("next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
+
+    assert advance.returncode == 1
+    assert _query_state(project, slug) == before
+    refusal = _json(advance)
+    assert refusal["kind"] == "blocked"
+    assert refusal["error_code"] in _UNAVAILABLE
+    assert "The run was not advanced" in refusal["reason"]
+
+
+def test_next_under_report_advances_and_says_the_governance_is_missing(tmp_path: Path) -> None:
+    project = _Project(tmp_path)
+    slug = _created(project)
+    before = _query_state(project, slug)
+    project.govern(on_unavailable="report")
+
+    advance = project.sk("next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
+
+    assert advance.returncode == 0, advance.stdout + advance.stderr
+    assert _json(advance)["kind"] == "step"
+    assert _query_state(project, slug) != before
+    assert "continues WITHOUT the governance of Charter activation proj" in advance.stderr
+    assert "Governance: UNAVAILABLE" in Path(_json(advance)["prompt_file"]).read_text(encoding="utf-8")
 
 
 def test_an_unavailable_provider_under_report_proceeds_with_the_gap_stated(tmp_path: Path) -> None:
@@ -149,6 +195,8 @@ def test_an_unavailable_provider_under_report_proceeds_with_the_gap_stated(tmp_p
     prompt = Path(prompt_file).read_text(encoding="utf-8")
     assert "Governance: UNAVAILABLE" in prompt
     assert "Charter activation proj" in prompt
+    # The operator is told too: governed work does not go on ungoverned unannounced.
+    assert "continues WITHOUT the governance of Charter activation proj" in implement.stderr
     assert '"claimed"' in project.wp01_lane(slug) or '"in_progress"' in project.wp01_lane(slug)
 
 
@@ -159,6 +207,6 @@ def test_a_governed_project_cannot_create_a_mission_from_local_material(tmp_path
     created = project.create("other")
 
     assert created.returncode != 0
-    assert "CHARTER_CLIENT_MISSING" in created.stdout + created.stderr
+    assert any(code in created.stdout + created.stderr for code in _UNAVAILABLE)
     assert "A local definition is not used in its place" in created.stdout + created.stderr
     assert not list((project.repo / "kitty-specs").glob("other-*"))

@@ -19,9 +19,11 @@ from specify_cli.core.agent_config import get_auto_commit_default
 from specify_cli.core.paths import read_target_branch_from_meta
 from specify_cli.decisions.models import DecisionStatus
 from specify_cli.decisions.store import load_index
-from specify_cli.mission import Mission, MissionError, get_mission_for_feature
+from specify_cli.acceptance.recorded_conventions import RecordedMission, recorded_mission
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError
 from specify_cli.mission_metadata import locked_update_meta, record_acceptance, resolve_mission_identity
 from specify_cli.status import CanonicalStatusNotFoundError
+from specify_cli.core.constants import PLAN_FILENAME, SPEC_FILENAME, TASKS_FILENAME
 from specify_cli.status import EVENTS_FILENAME, SNAPSHOT_FILENAME, StoreError
 
 from specify_cli.task_utils import (
@@ -36,7 +38,6 @@ from specify_cli.task_utils.support import TaskCliError
 from specify_cli.lanes.landing_route import lands_by_consolidation as _lands_by_consolidation
 from specify_cli.lanes.landing_route import mission_lands_through_consolidation
 from specify_cli.lanes.persistence import CorruptLanesError
-from specify_cli.runtime.resolver import resolve_configured_artifact_name
 from specify_cli.upgrade.pre30_guard import check_pre30_layout
 from specify_cli.validators.paths import normalize_path_token
 
@@ -93,38 +94,25 @@ ACCEPTANCE_PROVENANCE_FIELDS: tuple[str, ...] = (
     "vcs_locked_at",
 )
 
-# FR-009/FR-010 (#3599): the accept triple is sourced from the per-type
-# expected-artifacts.yaml path_pattern authority, not hardcoded literals --
-# byte-compatible with the prior "spec.md"/"plan.md"/"tasks.md" literals for
-# software-dev (NFR-003). See
-# tests/specify_cli/runtime/test_configured_artifact_name.py.
-#
-# #3622: resolved lazily (call-time, not import-time) so a malformed built-in
-# expected-artifacts.yaml raises at point-of-use rather than on
-# `import specify_cli.acceptance`. ``SPEC_FILE``/``PLAN_FILE``/``TASKS_FILE``/
-# ``PRIMARY_ARTIFACT_FILES`` stay readable as module attributes (module
-# __getattr__ below) for the existing ``from specify_cli.acceptance import
-# SPEC_FILE`` style API; in-module call sites use the ``_spec_file()`` etc.
-# functions directly since bare-name global lookups don't route through
-# module __getattr__.
+# The accept triple is Core's own planning file names (``core.constants``).
+# ``SPEC_FILE``/``PLAN_FILE``/``TASKS_FILE``/``PRIMARY_ARTIFACT_FILES`` stay
+# readable as module attributes (module __getattr__ below) for the existing
+# ``from specify_cli.acceptance import SPEC_FILE`` style API.
 QUICKSTART_FILE = "quickstart.md"
 DATA_MODEL_FILE = "data-model.md"
 RESEARCH_FILE = "research.md"
 
 
 def _spec_file() -> str:
-    value: str = resolve_configured_artifact_name("input.spec.main")
-    return value
+    return SPEC_FILENAME
 
 
 def _plan_file() -> str:
-    value: str = resolve_configured_artifact_name("output.plan.main")
-    return value
+    return PLAN_FILENAME
 
 
 def _tasks_file() -> str:
-    value: str = resolve_configured_artifact_name("output.tasks.list")
-    return value
+    return TASKS_FILENAME
 
 
 def _primary_artifact_files() -> tuple[str, str, str, str, str, str]:
@@ -477,6 +465,22 @@ class AcceptanceError(TaskCliError):
 
 #: Refusal code of an acceptance record that was written but could not be committed (#7550).
 ACCEPT_RECORD_COMMIT_FAILED = "ACCEPT_RECORD_COMMIT_FAILED"
+
+
+def _recorded_mission_or_refuse(planning_read_dir: Path) -> RecordedMission | None:
+    """The Mission's recorded definition, ``None`` when it recorded none; refuse when it is unreadable.
+
+    The refusal carries the runtime's own code (``MISSION_DEFINITION_*``), the
+    same one ``next`` refuses the Mission with, so an unreadable definition is
+    never reported as an unrecorded one (ADR-0007 D-1a: no silent fallback).
+    """
+    try:
+        return recorded_mission(planning_read_dir)
+    except MissionDefinitionError as exc:
+        raise AcceptanceError(
+            f"{exc.error_code}: the Mission's recorded mission-type definition in "
+            f"{planning_read_dir / FROZEN_DEFINITION_DIRNAME} cannot be read ({exc}); acceptance refused."
+        ) from exc
 
 
 class AcceptanceRecordCommitError(AcceptanceError):
@@ -909,13 +913,13 @@ _FALLBACK_OPTIONAL_ARTIFACTS: tuple[str, ...] = (
 )
 
 
-def _optional_artifact_tokens(mission: Mission | None) -> list[str]:
+def _optional_artifact_tokens(mission: RecordedMission | None) -> list[str]:
     """Optional-artifact tokens for a mission (#3785, FR-006).
 
     Prefers the mission's declared ``artifacts.optional`` (via the null-safe
-    :meth:`Mission.get_optional_artifacts`) so the set stays the single source of
-    truth — including software-dev's ``checklists/``. Falls back to
-    :data:`_FALLBACK_OPTIONAL_ARTIFACTS` when there is no mission (``MissionError``)
+    :meth:`RecordedMission.get_optional_artifacts`, from the recorded definition) so
+    the set stays the single source of truth. Falls back to
+    :data:`_FALLBACK_OPTIONAL_ARTIFACTS` when the Mission recorded no definition
     OR the mission config has no ``artifacts`` attribute. The ``getattr`` guard is
     load-bearing (C-009): the #3783 regression injects an artifacts-less
     ``SimpleNamespace`` config, on which ``get_optional_artifacts()`` would raise
@@ -976,7 +980,7 @@ def _approved_lane_source_roots(
     return tuple(roots)
 
 
-def _missing_artifacts(feature_dir: Path, mission: Mission | None) -> tuple[list[str], list[str]]:
+def _missing_artifacts(feature_dir: Path, mission: RecordedMission | None) -> tuple[list[str], list[str]]:
     required = [feature_dir / _spec_file(), feature_dir / _plan_file(), feature_dir / _tasks_file()]
     # ``Path`` normalizes trailing slashes, so a ``contracts/`` token maps to the
     # same relative string ``contracts`` the ``normalize_path_token`` dedup expects
@@ -1647,10 +1651,9 @@ def collect_feature_summary(
         unchecked_tasks = []
         clarification_files = [planning_read_dir / name for name in non_wp.required_artifacts]
     needs_clarification = _check_needs_clarification(clarification_files)
-    try:
-        mission = get_mission_for_feature(feature_dir)
-    except MissionError:
-        mission = None
+    # The Mission's path conventions and declared artifacts come from its recorded
+    # definition (FR-003), read beside meta.json on the planning surface.
+    mission = _recorded_mission_or_refuse(planning_read_dir)
 
     # #3785 T012: the mission is fetched BEFORE _missing_artifacts so the optional
     # set is derived from the mission's declared artifacts.optional (SSOT, FR-006)

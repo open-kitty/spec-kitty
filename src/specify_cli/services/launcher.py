@@ -394,8 +394,8 @@ class ServiceLauncher:
     def ensure(self, service: str, repo_root: Path) -> WriteServiceEndpoint:
         """A healthy, identity-checked endpoint of *service* for the clone of *repo_root*, or a refusal."""
         policy = self._launchable(service)
-        # A launchable policy is scoped to the git common dir (the charter service's worktree
-        # scope is not launchable yet), so the scope directory is the clone's common dir.
+        # Every launchable policy is scoped to the git common dir, so the scope
+        # directory is the clone's common dir.
         git_common = git_common_dir(repo_root)
         endpoint = self._reusable(git_common)
         if endpoint is not None:

@@ -36,13 +36,12 @@ from ..findings import (
     make_finding,
 )
 from ..model import SurfacePlan
-from ..operations import ApplyConsent, AssessmentInputs, Diagnostic, OperationRoot, OwnerAssessment
+from ..operations import ApplyConsent, AssessmentInputs, Diagnostic, OwnerAssessment
 from .model import (
     TARGET_CLAUDE_CODE,
     BundleEntry,
     BundleValidationResult,
     PluginBundle,
-    BundleObservation,
     StagedFile,
 )
 from .projection import (
@@ -54,7 +53,6 @@ from .projection import (
     confined_output,
     json_bytes,
     observe_confined,
-    observe_tree,
     prepare_staging,
     read_observed_file,
     staging_root,
@@ -202,8 +200,6 @@ class ClaudeBundleProjector:
       ``importlib.metadata``.
     * ``skills/<name>/SKILL.md`` — all canonical command skills rendered via
       the shared ``command_installer`` infrastructure.
-    * ``agents/<profile-id>.md`` — built-in agent profiles rendered via
-      :class:`ClaudeCodeProfileRenderer`.
     * ``hooks/hooks.json`` — empty placeholder (non-trivial hooks added later).
     * ``bin/spec-kitty-wrapper`` — bash runtime bootstrap with uvx fallback.
     * ``bin/spec-kitty-wrapper.cmd`` — Windows CMD equivalent.
@@ -238,7 +234,7 @@ class ClaudeBundleProjector:
         return bundle_dir
 
     def prepare(self, consent: ApplyConsent = ApplyConsent()) -> OwnerAssessment:
-        """Freeze skills, profiles, hooks, wrappers and sibling catalog together."""
+        """Freeze skills, hooks, wrappers and sibling catalog together."""
         root = staging_root(self._output_dir)
         output = confined_output(self._output_dir, root)
         directory = output / "claude-code"
@@ -246,11 +242,9 @@ class ClaudeBundleProjector:
         try:
             version = get_cli_version()
             files, commands = command_members(directory / "skills", root, native=True)
-            profiles, observations = self._profile_members(directory, root)
-            files += profiles
             hooks_path = directory / "hooks/hooks.json"
             hook_observations = observe_confined(root.path, hooks_path)
-            observations += hook_observations
+            observations = tuple(hook_observations)
             hook_state = hook_observations[-1].state
             if hook_state.kind not in {"file", "absent"}:
                 raise BuildError("Unknown hook destination is not a regular file")
@@ -259,8 +253,7 @@ class ClaudeBundleProjector:
             if not isinstance(hook_data, dict):
                 raise BuildError("Required Claude hooks must be a JSON object")
             skills = sorted("./" + (root.path / f.path).parent.relative_to(directory).as_posix() for f in files if Path(f.path).name == "SKILL.md")
-            agents = sorted("./" + (root.path / f.path).relative_to(directory).as_posix() for f in profiles)
-            manifest = self._manifest_payload(version, skills, agents)
+            manifest = self._manifest_payload(version, skills)
             files += (
                 StagedFile(hooks_path.relative_to(root.path).as_posix(), hooks, hook_state.mode or 0o644, managed=hook_state.kind == "absent"),
                 StagedFile(
@@ -281,29 +274,7 @@ class ClaudeBundleProjector:
             )
 
     @staticmethod
-    def _profile_members(directory: Path, root: OperationRoot) -> tuple[tuple[StagedFile, ...], tuple[BundleObservation, ...]]:
-        from charter.activation.active_charter_service_builder import _build_active_charter_service
-        from ..profiles.projection import ProfileProjector
-
-        source = _built_in_profiles_dir().resolve()
-        observations = observe_tree(source)
-        repository = _build_active_charter_service(
-            root.path,
-            org_roots=[],
-        ).agent_profile_repository
-        if repository.skipped_profiles():
-            raise BuildError(f"Invalid built-in profile sources: {repository.skipped_profiles()}")
-        projections = ProfileProjector(repository).prepare("claude", root.path)
-        if not projections:
-            raise BuildError(f"No built-in agent profiles found under {source}. Bundle must include profiles per FR-020.")
-        files = tuple(
-            StagedFile((directory / "agents" / item.native.output_path.name).relative_to(root.path).as_posix(), item.content, logical_owners=("agent_profiles",))
-            for item in projections
-        )
-        return files, observations
-
-    @staticmethod
-    def _manifest_payload(version: str, skills: list[str], agents: list[str]) -> dict[str, object]:
+    def _manifest_payload(version: str, skills: list[str]) -> dict[str, object]:
         """Retain explicit prepared component paths in the Claude manifest.
 
         The manifest carries no ``hooks`` pointer on purpose: ``hooks/hooks.json``
@@ -313,8 +284,6 @@ class ClaudeBundleProjector:
         """
         if not skills:
             raise BuildError("Claude plugin manifest has no skills to declare.")
-        if not agents:
-            raise BuildError("Claude plugin manifest has no agents to declare.")
 
         return {
             "name": "spec-kitty",
@@ -329,7 +298,6 @@ class ClaudeBundleProjector:
             "repository": _PROJECT_URL,
             "license": "MIT",
             "skills": skills,
-            "agents": agents,
         }
 
     @staticmethod
@@ -401,26 +369,6 @@ class ClaudeBundleProjector:
                 typer.echo(result.stderr, err=True)
             raise typer.Exit(code=1)
         typer.echo("claude plugin validate --strict passed.")
-
-
-def _built_in_profiles_dir() -> Path:
-    """Return the path to the built-in agent profiles source directory.
-
-    Built-in content was flattened out of ``src/charter/offering/agent_profiles/built-in``
-    into the ``packs/built-in/agent_profiles`` pack root (relocation mission);
-    resolve it through the shared :func:`built_in_dir` seam (the single
-    per-kind authority — no inline ``/ "built-in" / <plural>`` join). The
-    import stays function-local (deferred) to keep this runtime module free of
-    a module-level ``doctrine`` import that would trip the runtime -> charter
-    -> doctrine boundary ratchet.
-    """
-    from charter.drg import ArtifactKind  # noqa: PLC0415 — deferred; see docstring
-    from charter.pack_paths import built_in_dir  # noqa: PLC0415 — deferred; see docstring
-
-    # Typed pin: ``charter.*`` is ``follow_imports = "skip"`` in pyproject, so the
-    # facade re-export is ``Any`` to mypy; the runtime type is ``Path``.
-    profiles_dir: Path = built_in_dir(ArtifactKind.AGENT_PROFILE)
-    return profiles_dir
 
 
 # Re-export so ``copilot``/``vscode`` projectors can share validation logic.

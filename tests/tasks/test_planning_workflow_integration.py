@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import record_mission_type
 from tests.tasks.conftest import create_mission_fast
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]  # non_sandbox: run_cli subprocess fixture
@@ -29,6 +30,24 @@ SUBSTANTIVE_PLAN_TEMPLATE = """# Implementation Plan
 **Language/Version**: Python 3.12
 **Primary Dependencies**: Typer
 """
+
+
+def _write_plan(run_cli, project: Path, mission_slug: str, feature_dir: Path) -> None:
+    """Scaffold plan.md with setup-plan, then fill it in as the plan step does.
+
+    The plan scaffold comes from the Mission's recorded definition (recorded here
+    as ``mission create`` records it); a project file under ``.kittify/templates/``
+    is not a template source (Operator ruling (b)).
+    """
+    record_mission_type(feature_dir)
+    subprocess.run(["git", "add", str(feature_dir)], cwd=project, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "Record the mission-type definition"], cwd=project, check=True, capture_output=True)
+    scaffold = run_cli(project, "agent", "mission", "setup-plan", "--mission", mission_slug, "--json")
+    assert scaffold.returncode == 0, f"setup-plan failed: {scaffold.stderr}"
+    scaffolded = (feature_dir / "plan.md").read_text(encoding="utf-8")
+    assert "PROJECT-TEMPLATE-MARKER" not in scaffolded
+    assert scaffolded == (feature_dir / "mission-type" / "templates" / "plan-template.md").read_text(encoding="utf-8")
+    (feature_dir / "plan.md").write_text(SUBSTANTIVE_PLAN_TEMPLATE, encoding="utf-8")
 
 
 def test_create_feature_in_main_no_worktree(test_project: Path, run_cli) -> None:
@@ -74,12 +93,12 @@ def test_setup_plan_in_main(test_project: Path, run_cli) -> None:
     # Setup: create mission in-process (not the test target)
     feature_dir = create_mission_fast(test_project, "plan-test")
     mission_slug = feature_dir.name
+    project_template = test_project / ".kittify" / "templates" / "plan-template.md"
+    project_template.parent.mkdir(parents=True, exist_ok=True)
+    project_template.write_text("# PROJECT-TEMPLATE-MARKER\n", encoding="utf-8")
 
-    # Create a minimal plan template for testing
-    plan_template_dir = test_project / ".kittify" / "templates"
-    plan_template_dir.mkdir(parents=True, exist_ok=True)
-    plan_template = plan_template_dir / "plan-template.md"
-    plan_template.write_text(SUBSTANTIVE_PLAN_TEMPLATE, encoding="utf-8")
+    _write_plan(run_cli, test_project, mission_slug, feature_dir)
+    assert project_template.read_text(encoding="utf-8") == "# PROJECT-TEMPLATE-MARKER\n"  # read by nothing, left alone
 
     # Run setup-plan command
     result = run_cli(
@@ -114,9 +133,7 @@ def test_setup_plan_explicit_feature_reports_spec_path(test_project: Path, run_c
     feature_dir = create_mission_fast(test_project, "plan-explicit-test")
     mission_slug = feature_dir.name
 
-    plan_template_dir = test_project / ".kittify" / "templates"
-    plan_template_dir.mkdir(parents=True, exist_ok=True)
-    (plan_template_dir / "plan-template.md").write_text(SUBSTANTIVE_PLAN_TEMPLATE, encoding="utf-8")
+    _write_plan(run_cli, test_project, mission_slug, feature_dir)
 
     result = run_cli(
         test_project,
@@ -182,18 +199,14 @@ def test_setup_plan_missing_spec_reports_absolute_path(test_project: Path, run_c
 
 def test_full_planning_workflow_no_worktrees(test_project: Path, run_cli) -> None:
     """Test complete planning workflow (specify → plan → [manual tasks]) without worktrees."""
-    # Create plan template
-    plan_template_dir = test_project / ".kittify" / "templates"
-    plan_template_dir.mkdir(parents=True, exist_ok=True)
-    (plan_template_dir / "plan-template.md").write_text(SUBSTANTIVE_PLAN_TEMPLATE, encoding="utf-8")
-
     # Step 1: Create mission in-process (not the test target for this test)
     feature_dir = create_mission_fast(test_project, "full-workflow-test")
     mission_slug = feature_dir.name
     assert feature_dir.exists(), "Feature directory not created"
     assert (feature_dir / "spec.md").exists(), "spec.md not created"
 
-    # Step 2: Setup plan (plan phase)
+    # Step 2: Setup plan (plan phase): scaffold, fill in, commit
+    _write_plan(run_cli, test_project, mission_slug, feature_dir)
     result = run_cli(
         test_project,
         "agent",

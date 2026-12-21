@@ -216,7 +216,6 @@ def _bootstrap_state(repo: Path, wp_file: Path) -> bootstrap._BootstrapState:
         {},
         None,
         SLUG,
-        repo,
         "main",
         merge_target_branch=None,
         validate_only=False,
@@ -264,7 +263,7 @@ def test_finalize_flush_does_not_overwrite_refs_populated_meanwhile_by_its_own_p
     repo, _primary, wp_file = mission
     state = bootstrap._BootstrapState()
     bootstrap._bootstrap_one_wp(
-        wp_file, state, {WP_ID: []}, {WP_ID: ["FR-002"]}, None, SLUG, repo, "main", merge_target_branch=None, validate_only=False, json_output=True
+        wp_file, state, {WP_ID: []}, {WP_ID: ["FR-002"]}, None, SLUG, "main", merge_target_branch=None, validate_only=False, json_output=True
     )
     frontmatter, body = read_frontmatter(wp_file)
     frontmatter["requirement_refs"] = ["FR-001"]

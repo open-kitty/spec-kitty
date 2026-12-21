@@ -27,9 +27,7 @@ import pytest
 
 from specify_cli.core.config import AGENT_COMMAND_CONFIG
 from specify_cli.runtime.agent_commands import (
-    _get_command_templates_dir,
     _sync_agent_commands,
-    ensure_global_agent_commands,
     get_global_command_dir,
 )
 
@@ -64,7 +62,7 @@ def test_sync_does_not_invoke_skill_installer(tmp_path: Path) -> None:
         # on a bare tmpdir (no templates set up for this test) — that's fine.
         for agent_key in AGENT_COMMAND_CONFIG:
             with contextlib.suppress(Exception):
-                _sync_agent_commands(agent_key, tmp_path, "sh")
+                _sync_agent_commands(agent_key)
 
     mock_install.assert_not_called()
 
@@ -79,19 +77,18 @@ def test_claude_still_routes_to_command_files(tmp_path: Path) -> None:
         patch("specify_cli.skills.command_installer.install") as mock_install,
         contextlib.suppress(Exception),
     ):
-        _sync_agent_commands("claude", tmp_path, "sh")
+        _sync_agent_commands("claude")
 
     mock_install.assert_not_called()
 
 
 def test_sync_writes_parseable_gemini_toml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    templates_dir = _get_command_templates_dir()
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("SPEC_KITTY_HOME", str(home / ".kittify"))
 
-    _sync_agent_commands("gemini", templates_dir, "sh")
+    _sync_agent_commands("gemini")
 
     target = home / ".gemini" / "commands" / "spec-kitty.implement.toml"
     assert target.is_file()
@@ -101,13 +98,12 @@ def test_sync_writes_parseable_gemini_toml(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_sync_writes_parseable_qwen_toml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    templates_dir = _get_command_templates_dir()
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("SPEC_KITTY_HOME", str(home / ".kittify"))
 
-    _sync_agent_commands("qwen", templates_dir, "sh")
+    _sync_agent_commands("qwen")
 
     target = home / ".qwen" / "commands" / "spec-kitty.implement.toml"
     assert target.is_file()
@@ -124,7 +120,6 @@ def test_sync_writes_parseable_llxprt_toml(tmp_path: Path, monkeypatch: pytest.M
     (``~/Library/Preferences/llxprt-code/commands/`` on macOS), not the legacy
     ``~/.llxprt/`` tree that llxprt migrates away from at startup.
     """
-    templates_dir = _get_command_templates_dir()
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
@@ -132,7 +127,7 @@ def test_sync_writes_parseable_llxprt_toml(tmp_path: Path, monkeypatch: pytest.M
     monkeypatch.delenv("LLXPRT_CONFIG_HOME", raising=False)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
 
-    _sync_agent_commands("llxprt", templates_dir, "sh")
+    _sync_agent_commands("llxprt")
 
     if sys.platform == "darwin":
         commands_root = home / "Library" / "Preferences" / "llxprt-code" / "commands"
@@ -240,50 +235,10 @@ def test_current_version_lock_does_not_mask_partial_global_commands(
 
     _apply_command_assessment(assess_global_agent_commands(), rebuild=assess_global_agent_commands)
 
+    from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
+
     actual = sorted(path.name for path in claude_commands.glob("spec-kitty.*.md"))
-    assert actual == [
-        "spec-kitty.accept.md",
-        "spec-kitty.analyze.md",
-        "spec-kitty.charter.md",
-        "spec-kitty.consolidate.md",
-        "spec-kitty.implement.md",
-        "spec-kitty.plan.md",
-        "spec-kitty.research.md",
-        "spec-kitty.review.md",
-        "spec-kitty.specify.md",
-        "spec-kitty.status.md",
-        "spec-kitty.tasks-finalize.md",
-        "spec-kitty.tasks-outline.md",
-        "spec-kitty.tasks-packages.md",
-        "spec-kitty.tasks.md",
-    ]
+    # Every command Core renders is (re)written: the CLI-driven shims and the
+    # command shells (``charter`` has none).
+    assert actual == sorted(f"spec-kitty.{command}.md" for command in RENDERED_SLASH_COMMANDS)
     assert (cache_dir / "agent-commands.lock").read_text(encoding="utf-8") == cli_version
-
-
-def test_partial_global_command_sync_does_not_write_current_lock(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Incomplete required templates refuse before stamping or installing."""
-    home = tmp_path / "home"
-    kittify_home = tmp_path / "kittify"
-    templates_dir = tmp_path / "templates" / "software-dev" / "command-templates"
-    templates_dir.mkdir(parents=True)
-    (templates_dir / "specify.md").write_text(
-        "---\ndescription: Specify\n---\n\n# Specify\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("SPEC_KITTY_HOME", str(kittify_home))
-    monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(tmp_path / "templates"))
-    monkeypatch.delenv("OPENCODE_CONFIG_DIR", raising=False)
-    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-
-    # WP06 (#6470) re-pin: name the agent; the no-argument call now reads
-    # the working directory's project config.
-    with pytest.raises(RuntimeError):
-        ensure_global_agent_commands(agent_keys=["claude"])
-
-    assert not (kittify_home / "cache" / "agent-commands.lock").exists()
-    assert not (kittify_home / "cache" / "agent-commands-freshness.lock").exists()
-    assert not (home / ".claude/commands").exists()

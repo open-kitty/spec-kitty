@@ -158,5 +158,5 @@ def test_needs_manual_only_exits_zero_with_diagnostic(tmp_path: Path) -> None:
 
     assert result.exit_code == 0
     assert "001-typo" in result.output
-    assert "governance profile resolves" in result.output
+    assert "a recorded definition backs" in result.output
     assert "not necessarily a typo" in result.output.lower()

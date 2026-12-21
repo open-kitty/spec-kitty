@@ -11,20 +11,16 @@ the architectural gate stays green during the documentation refresh.
 Mirrors the discovery pattern in
 ``tests/architectural/test_safety_registry_completeness.py``.
 
-The :func:`test_skill_docs_profile_subcommands_are_registered` guard (FR-018)
-additionally scans shipped skill docs for ``spec-kitty agent profile <sub>``
-tokens and asserts every ``<sub>`` is a registered command on the ``profile``
-Typer app. This locks the ``spk-charter-profile-load`` skill against re-introducing
-references to non-existent profile subcommands (FR-017).
+The FR-018 ``agent profile`` skill-doc guard was retired with ``agent profile``
+and its skill (core-consumes-only WP05).
 
 The :func:`test_offering_source_snippets_are_registered` guard (FR-011/FR-012)
-scans all ``spec-kitty …`` command snippets inside bash fences in the doctrine
-SOURCE (``src/charter/offering/skills/**/*.md``,
-``src/charter/offering/missions/mission-steps/**/*.md``) and asserts every extracted
-command path is a registered Typer surface.  Catches ``HARD`` drift (nonexistent
-command/group) introduced by skills and mission-step prompts; does NOT catch
-behavioral drift (e.g. a missing required flag whose absence triggers a resolver
-error) — those require prompt-level fixes such as T026.
+scans all ``spec-kitty …`` command snippets inside bash fences in the skill docs
+Core ships (``src/specify_cli/assets/skills/**/*.md``; the doctrine SOURCE under
+``src/charter/offering/`` left Core with the governance package) and asserts every
+extracted command path is a registered Typer surface.  Catches ``HARD`` drift
+(nonexistent command/group); does NOT catch behavioral drift (e.g. a missing
+required flag whose absence triggers a resolver error).
 
 Allow-list: ``_SNIPPET_DRIFT_ALLOWLIST`` (module-level frozenset, starts empty
 after the 15 SOURCE fixes landed in WP07).  Any intentional pseudo-command in
@@ -202,71 +198,9 @@ def test_retired_check_residual_option_is_absent(reference_text: str) -> None:
     assert "--check-residual" not in reference_text
 
 
-# ---------------------------------------------------------------------------
-# FR-018: skill-doc / CLI parity guard for ``agent profile`` subcommands.
-# ---------------------------------------------------------------------------
-
-#: Shipped skill docs that name ``spec-kitty agent profile <sub>`` commands.
-#: At minimum the spk-charter-profile-load SKILL.md and its mechanics reference (the source template — generated
-#: agent copies under ``.claude/`` etc. propagate from it on upgrade, so they
-#: are intentionally out of scope here per C-006).
-_SKILL_DOCS = (
-    _REPO_ROOT / "src" / "charter" / "offering" / "skills" / "spk-charter-profile-load" / "SKILL.md",
-    _REPO_ROOT / "src" / "charter" / "offering" / "skills" / "spk-charter-profile-load" / "references" / "profile-load-mechanics.md",
-)
-
-#: Match ``spec-kitty agent profile <sub>`` where ``<sub>`` is a command token
-#: (lower-case word, optionally hyphenated). The ``spec-kitty`` prefix anchors
-#: the match to genuine command invocations, so prose like "load an agent
-#: profile on demand" (which lacks the prefix) is never captured.
-_PROFILE_CMD_RE = re.compile(
-    r"spec-kitty\s+agent\s+profile\s+([a-z][a-z-]*)(?=\s|$|`)"
-)
-
-
-def _registered_profile_commands() -> set[str]:
-    """Return the set of command names registered on the ``profile`` Typer app."""
-    from specify_cli.cli.commands import profiles_cmd
-
-    return {
-        cmd.name
-        for cmd in profiles_cmd.app.registered_commands
-        if cmd.name is not None
-    }
-
-
-def test_skill_docs_profile_subcommands_are_registered() -> None:
-    """Every ``agent profile <sub>`` named in skill docs must be a real command.
-
-    FR-018: fail on any orphan reference to a profile subcommand that is not
-    registered on the ``profile`` Typer app. This is the regression lock for
-    the FR-017 SKILL.md reconciliation.
-    """
-    registered = _registered_profile_commands()
-    assert registered, "Expected at least one registered profile command."
-
-    orphans: list[tuple[str, str]] = []
-    scanned_any = False
-    for doc in _SKILL_DOCS:
-        assert doc.is_file(), f"skill doc missing: {doc.relative_to(_REPO_ROOT)}"
-        scanned_any = True
-        text = doc.read_text(encoding="utf-8")
-        for match in _PROFILE_CMD_RE.finditer(text):
-            sub = match.group(1)
-            if sub not in registered:
-                rel = doc.relative_to(_REPO_ROOT)
-                orphans.append((str(rel), sub))
-
-    assert scanned_any, (
-        "No skill docs were scanned — expected at least "
-        f"{_SKILL_DOCS[0].relative_to(_REPO_ROOT)} to exist."
-    )
-    assert not orphans, (
-        "Skill docs reference 'spec-kitty agent profile <sub>' commands that "
-        "are not registered on the profile Typer app "
-        f"(registered: {sorted(registered)}):\n"
-        + "\n".join(f"  - {doc}: 'agent profile {sub}'" for doc, sub in sorted(orphans))
-    )
+# FR-018's ``agent profile`` skill-doc guard was retired (core-consumes-only WP05):
+# ``agent profile`` and the ``spk-charter-profile-load`` skill left Core with the
+# governance package (removed_commands.json, removed_tests.json).
 
 
 # ---------------------------------------------------------------------------
@@ -278,8 +212,9 @@ def test_skill_docs_profile_subcommands_are_registered() -> None:
 #: propagate from SOURCE on ``spec-kitty upgrade`` and must not be separately
 #: maintained.
 _OFFERING_SOURCE_GLOBS: tuple[str, ...] = (
-    "src/charter/offering/skills/**/*.md",
-    "src/charter/offering/missions/mission-steps/**/*.md",
+    # The doctrine SOURCE left Core with the governance package (core-consumes-only
+    # WP01); the skills Core still ships live under ``specify_cli/assets/skills``.
+    "src/specify_cli/assets/skills/**/*.md",
 )
 
 #: Ratchet allow-list.  Start empty after WP07 lands all 15 SOURCE fixes.
@@ -439,7 +374,9 @@ def test_offering_source_snippets_are_registered() -> None:
     registered_commands: set[tuple[str, ...]] = {e.path for e in entries if e.kind == "command"}
 
     failures: list[tuple[str, tuple[str, ...], str]] = []
-    for rel, path, raw_line in _offering_source_snippets(_REPO_ROOT):
+    snippets = list(_offering_source_snippets(_REPO_ROOT))
+    assert snippets, f"no spec-kitty snippets found under {_OFFERING_SOURCE_GLOBS}: the guard would pass vacuously"
+    for rel, path, raw_line in snippets:
         if (rel, path) in _SNIPPET_DRIFT_ALLOWLIST:
             continue
         if not _is_registered_path(path, registered, registered_commands):

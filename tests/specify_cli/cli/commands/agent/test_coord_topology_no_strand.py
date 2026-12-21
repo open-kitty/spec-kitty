@@ -41,6 +41,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app as mission_app
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -78,6 +79,8 @@ def _init_repo_unprotected(repo: Path) -> None:
     subprocess.run(["git", "init", "-b", "main"], cwd=repo, capture_output=True, check=True)
     _git(repo, "config", "user.email", "test@test.com")
     _git(repo, "config", "user.name", "Test")
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
+    _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "init", "--allow-empty")
     # Really stand on the feature checkout; ``origin/HEAD`` keeps ``main`` the
     # resolved primary (without it the checked-out branch would be primary).

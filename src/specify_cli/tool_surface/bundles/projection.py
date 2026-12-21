@@ -95,7 +95,7 @@ _SELECTED_SKILL_BUNDLE: ContextVar[_SelectedBundleRun | None] = ContextVar("sele
 
 @contextmanager
 def selected_skill_bundle_guard(selected: SelectedSkillBundle | None) -> Iterator[tuple[Diagnostic, ...]]:
-    """Require original staging/supplier observations before any provisioning."""
+    """Require original staging/supplier observations before any write."""
     if selected is None:
         yield ()
         return
@@ -111,20 +111,6 @@ def selected_skill_bundle_guard(selected: SelectedSkillBundle | None) -> Iterato
             yield errors
         finally:
             _SELECTED_SKILL_BUNDLE.reset(token)
-
-
-def _selected_provisioned_observation(assessment: OwnerAssessment, item: BundleObservation) -> BundleObservation:
-    run = _SELECTED_SKILL_BUNDLE.get()
-    if run is None or run.inputs.assessment is not assessment:
-        return item
-    payload = run.inputs.commands.prepared
-    assert isinstance(payload, command_installer.PreparedCommands)
-    target = command_installer._recheck_command_provisioning(payload, "apply")
-    if target != item.path:
-        return item
-    assert payload.provisioning is not None
-    current = observe_bundle_path(item.path)
-    return replace(item, state=replace(item.state, sha256=payload.provisioning.write.desired_sha256, mtime_ns=current.state.mtime_ns))
 
 
 def _record_selected_stage(assessment: OwnerAssessment, effect: PhysicalEffect, *, before: bool) -> None:
@@ -163,8 +149,6 @@ def _finish_selected_stage(assessment: OwnerAssessment) -> None:
         effect = effects.get(path)
         if effect is not None and path not in run.parents:
             original = run.written[path]
-        elif path not in run.parents:
-            original = _selected_provisioned_observation(assessment, original)
         current = observe_bundle_path(path, members=original.children is not None)
         if effect is not None:
             # A parent keeps its observed identity; a written output is the planned
@@ -653,7 +637,6 @@ def supplier_members(assessment: OwnerAssessment) -> tuple[tuple[Path, bytes, in
     from specify_cli.skills.command_installer import PreparedCommands
     from specify_cli.skills.installer import PreparedProjectSkills
     from specify_cli.skills.vibe_config import PreparedVibeConfig
-    from ..profiles.projection import PreparedProfileBatch
     from ..providers.session_presence import PreparedSessionBatch
 
     if not assessment.complete:
@@ -665,8 +648,6 @@ def supplier_members(assessment: OwnerAssessment) -> tuple[tuple[Path, bytes, in
         return tuple(
             (item.effect.destination, item.content, item.effect.after.mode or 0o444) for item in payload.writes if item.content is not None and item.order == 2
         )
-    if isinstance(payload, PreparedProfileBatch):
-        return tuple((item.native.output_path, item.content, 0o644) for item in payload.projections)
     if isinstance(payload, PreparedSessionBatch):
         return tuple((root / item.path, item.content, item.before.mode or 0o644) for _tool, item in payload.files if item.disposition != "preserve")
     if isinstance(payload, PreparedVibeConfig):
@@ -924,7 +905,7 @@ def recheck_staging(assessment: OwnerAssessment) -> tuple[Diagnostic, ...]:
                 raise ValueError("Bundle package version changed")
         for item in prepared.observations:
             current = observe_bundle_path(item.path, members=item.children is not None)
-            if not same_observation(current, _selected_provisioned_observation(assessment, item)):
+            if not same_observation(current, item):
                 raise ValueError(f"Bundle precondition changed: {item.path}")
     except (OSError, ValueError) as exc:
         return (Diagnostic("precondition_changed", OWNER, "error", str(exc)),)

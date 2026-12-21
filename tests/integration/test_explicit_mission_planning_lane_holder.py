@@ -21,6 +21,7 @@ import mission_runtime
 from mission_runtime import MissionTopology, PlanningCheckoutMissing, PlanningWriteRef
 from specify_cli.coordination import planning_commit
 from specify_cli.workspace import context as workspace_context
+from tests._support.mission_definition import supply_mission_types
 
 _TARGET = "mission/example"
 _SLUG = "example-01ABCDEF"
@@ -141,6 +142,7 @@ def _planning_mission(tmp_path: Path, run_cli: RunCli) -> tuple[Path, str]:
     _git(repo, "config", "user.name", "t")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
     _ok(run_cli(repo, "init", "--ai", "claude", "--non-interactive"))
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     _git(repo, "branch", _TARGET)
     created = _ok(
         run_cli(

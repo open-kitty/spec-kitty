@@ -128,13 +128,6 @@ def _retrospect_completion_check(root: Path) -> str:
     return lanes.get("WP01", "<no open WP01>")
 
 
-def _agent_retrospect_events(root: Path) -> str:
-    from specify_cli.cli.commands.agent_retrospect import _canonical_status_events
-
-    events = _canonical_status_events(root, SLUG, root / KITTY_SPECS / SLUG)
-    return str(events[-1].to_lane) if events else "<empty history>"
-
-
 def _implement_claim_preflight(root: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     from specify_cli.cli.commands import implement_phases
 
@@ -195,7 +188,6 @@ READERS: dict[str, Callable[..., str]] = {
     "MissionStatus.claim": _mission_status_claim,
     "agent status materialize": _agent_status_materialize,
     "retrospect": _retrospect_completion_check,
-    "agent retrospect": _agent_retrospect_events,
     "implement claim_preflight": _implement_claim_preflight,
     "finalize-tasks execution gate": _finalize_execution_has_begun,
     "events tail": _events_tail,
@@ -271,7 +263,7 @@ def _break_coordination_ref(mission: MatrixMission) -> None:
 
 @pytest.mark.parametrize(
     "reader",
-    ["MissionStatus.claim", "retrospect", "agent retrospect", "implement claim_preflight", "finalize-tasks execution gate"],
+    ["MissionStatus.claim", "retrospect", "implement claim_preflight", "finalize-tasks execution gate"],
 )
 def test_unreadable_coordination_ref_fails_closed_for_every_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: str) -> None:
     """N4: a migrated reader refuses an unreadable coordination ref; it never answers from no history."""
@@ -284,7 +276,7 @@ def test_unreadable_coordination_ref_fails_closed_for_every_reader(tmp_path: Pat
     assert observed == "!StatusSurfaceRefUnreadable"
 
 
-@pytest.mark.parametrize("reader", ["MissionStatus.claim", "retrospect", "agent retrospect", "implement claim_preflight", "finalize-tasks execution gate"])
+@pytest.mark.parametrize("reader", ["MissionStatus.claim", "retrospect", "implement claim_preflight", "finalize-tasks execution gate"])
 def test_empty_coordination_worktree_reads_the_committed_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reader: str) -> None:
     """N4: a post-fix EMPTY coordination worktree reads the branch's three events, not an empty history."""
     mission = build_mission(tmp_path, EMPTY_POST_FIX)

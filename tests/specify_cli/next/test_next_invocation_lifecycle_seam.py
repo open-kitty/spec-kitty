@@ -1,28 +1,16 @@
 """Shared regression test for the FR-014 next-invocation lifecycle seam.
 
-Mission ``design-phase-orchestrator-api-01M1HE6M``, WP02. Operator ruling
-SPEC-FRESH2-001 (``kitty-specs/design-phase-orchestrator-api-01M1HE6M/reviews/
-spec.ruling.md``) requires that the ``spec-kitty next --answer`` host-CLI path
-and orchestrator-api's future ``answer-decision`` verb (WP08, strictly gated
-on this WP) reach the SAME three side effects -- ``pair_previous_lifecycle_
-record``, ``emit_mission_next_invoked``, ``write_issuance_lifecycle_record``
--- through one extracted, shared seam (``runtime.next.next_invocation_
-lifecycle``) rather than two independently-maintained copies.
+Mission ``design-phase-orchestrator-api-01M1HE6M``, WP02. The three side effects
+of a ``next`` invocation -- ``pair_previous_lifecycle_record``,
+``emit_mission_next_invoked``, ``write_issuance_lifecycle_record`` -- live in one
+extracted, shared seam (``runtime.next.next_invocation_lifecycle``).
 
-:func:`assert_lifecycle_seam_effects` is this WP's own deliverable (spec
-SC-008): a caller-agnostic regression helper that fails if EITHER caller
-stops writing the mission-events log or the issuance-lifecycle-record store.
-WP08 imports and reuses this helper UNMODIFIED against its own
-``answer-decision`` verb -- do not change its signature without coordinating
-with WP08's author.
-
-The module-level import below is this WP's ATDD RED signal: before T005
-lands ``src/runtime/next/next_invocation_lifecycle.py``, this import raises
-``ModuleNotFoundError`` at collection time -- a genuine RED (real,
-not-yet-built behavior), not a vacuous assertion. A test that only drove the
-EXISTING ``next_cmd --answer`` path (which already produces these side
-effects via the pre-WP02 inline private functions) would NOT be RED
-pre-WP02; the import failure is what makes this WP's ATDD test fail first.
+:func:`assert_lifecycle_seam_effects` is a caller-agnostic regression helper
+that fails if a caller stops writing the mission-events log or the
+issuance-lifecycle-record store. Its answer-path callers (``next --answer`` and
+the orchestrator-api ``answer-decision`` verb) were retired with the runtime
+decision-input mechanism (ruling (c), 20 December 2026); the advancing
+``next --result`` path drives it now.
 """
 
 from __future__ import annotations
@@ -37,7 +25,6 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-# --- RED signal (T004): this module does not exist until T005 lands it. ---
 from mission_runtime import TopologySurface
 from runtime.next.next_invocation_lifecycle import (
     emit_mission_next_invoked,
@@ -57,7 +44,7 @@ runner = CliRunner()
 
 # Referenced directly (not just imported) so a stale re-export or a renamed
 # symbol fails loudly here too, not only via the CLI-path exercise below --
-# and so ruff does not flag the RED-signal import as unused.
+# and so ruff does not flag the seam import as unused.
 _SEAM_FUNCTIONS: tuple[Callable[..., Any], ...] = (
     pair_previous_lifecycle_record,
     emit_mission_next_invoked,
@@ -65,7 +52,7 @@ _SEAM_FUNCTIONS: tuple[Callable[..., Any], ...] = (
 )
 
 _MISSION_SLUG = "042-lifecycle-seam-feature"
-_MISSION_TYPE = "lifecycle-seam-input-mission"
+_MISSION_TYPE = "lifecycle-seam-mission"
 
 
 def assert_lifecycle_seam_effects(
@@ -77,8 +64,6 @@ def assert_lifecycle_seam_effects(
     """Assert ``run_action`` exercised all three lifecycle-seam side effects.
 
     ``run_action``: zero-arg callable performing the action under test.
-    Agnostic to caller -- a ``next_cmd --answer`` invocation here, an
-    orchestrator-api ``answer-decision`` call in WP08's extension.
 
     Snapshots the mission-events log and the issuance-lifecycle-record store
     before and after ``run_action()``, then asserts (via plain ``assert`` --
@@ -97,7 +82,7 @@ def assert_lifecycle_seam_effects(
     future caller that needs it to scope its own read, even though the CLI
     path here reads via ``repo_root``/``feature_dir`` alone.
     """
-    del mission_slug  # accepted for shape-symmetry with WP08's extension
+    del mission_slug  # accepted for shape-symmetry
 
     events_before = _read_events(feature_dir)
     records_before = read_lifecycle_records(repo_root)
@@ -127,15 +112,9 @@ def assert_lifecycle_seam_effects(
 # Fixture-mission builders.
 #
 # Verbatim-pattern reuse of ``tests/next/test_next_command_integration.py``'s
-# proven, real (unmocked) fixture builders -- this repo's own established
-# convention for this shape of fixture is to duplicate the helper into each
-# consuming test file with an attribution comment (see
-# ``tests/runtime/test_bridge_parity.py``'s ``_write_runtime_input_mission``,
-# which cites the same origin) rather than import across test-suite
-# boundaries. This WP's own mission needs a THREE-step chain (a plain first
-# step, then an input-requiring step, then a plain last step) rather than
-# the two-step ``tests/next`` fixture: see the ``run_action`` design note
-# below for why.
+# proven, real (unmocked) fixture builders, duplicated here rather than
+# imported across test-suite boundaries. The mission is a THREE-step chain:
+# see ``_write_three_step_mission`` for why.
 # ---------------------------------------------------------------------------
 
 
@@ -180,97 +159,32 @@ def _scaffold_project(tmp_path: Path, *, mission_slug: str, mission_type: str) -
     return repo_root
 
 
-def _write_three_step_input_mission(repo_root: Path, mission_type: str) -> None:
-    """A runtime-only mission: a plain first step, an input-requiring second
-    step, then a plain third step.
+def _write_three_step_mission(repo_root: Path, mission_type: str, mission_slug: str) -> None:
+    """Record a definition of three plain steps in a linear chain for ``mission_slug``.
 
-    Deliberately three steps, not the two-step ``tests/next`` fixture shape:
-    the runtime engine only registers a pending decision (and therefore only
-    accepts ``--answer`` for it) once a PRIOR ``--result``-bearing call has
-    revealed it, and that SAME revealing call unconditionally pairs whatever
-    ``started`` record preceded it (``pair_previous_lifecycle_record`` runs
-    on every ``--result`` call, before ``decide_next``, regardless of what
-    ``decide_next`` returns). So for any acyclic linear mission, "pair an
-    outstanding `started`" and "reveal input:<key> as pending" always land
-    in the SAME call, and "answer input:<key>" and "write the next `started`"
-    always land in a LATER, separate call -- an ``--answer`` call alone never
-    produces both a pairing and a new `started` write in one shot. A third
-    step (which needs no further input) lets the follow-up bare-result call
-    made right after the ``--answer`` call both pair the ``--answer``-issued
-    step AND issue the next one, so a single ``run_action`` closure of
-    [``--answer`` call, follow-up call] genuinely exercises all three seam
-    functions with real, observable deltas -- exactly what this test's
-    RED-first discipline needs it to prove (T004 Definition of Done: "a
-    behavioral assertion", not exercising a code path that happens to be a
-    no-op for the fixture shape chosen).
+    Three steps, so that after one issuing call a further advancing call both
+    pairs the outstanding ``started`` record and issues the next step. The
+    definition is recorded in the Mission the way ``agent mission create`` does
+    (FR-003).
     """
-    mission_dir = repo_root / ".kittify" / "overrides" / "missions" / mission_type
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    (mission_dir / "mission-runtime.yaml").write_text(
-        (
-            "mission:\n"
-            f"  key: {mission_type}\n"
-            f"  name: {mission_type}\n"
-            "  version: '1.0.0'\n"
-            "steps:\n"
-            "  - id: step_one\n"
-            "    title: Step One\n"
-            "    description: Plain first step, no input required\n"
-            "  - id: collect_input\n"
-            "    title: Collect Input\n"
-            "    description: Gather required answer\n"
-            "    depends_on: [step_one]\n"
-            "    requires_inputs: [approval]\n"
-            "  - id: execute\n"
-            "    title: Execute\n"
-            "    depends_on: [collect_input]\n"
-            "    description: Proceed with mission\n"
-        ),
-        encoding="utf-8",
-    )
-    template_dir = repo_root / ".kittify" / "overrides" / "command-templates"
-    template_dir.mkdir(parents=True, exist_ok=True)
-    for action in ("step_one", "collect_input", "execute"):
-        (template_dir / f"{action}.md").write_text(
-            f"# {action}\n\nRun the synthetic {action} step for the WP02 seam fixture.\n",
-            encoding="utf-8",
-        )
+    from tests._support.mission_definition import record_mission_type, write_definition
+
+    source = write_definition(repo_root / ".kittify" / "mission-types" / mission_type, mission_type, ("step_one", "step_two", "execute"))
+    record_mission_type(repo_root / "kitty-specs" / mission_slug, mission_type, source=source)
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bypass the charter preflight gate (verbatim pattern from
-    ``tests/next/test_next_command_integration.py``): this fixture stages
-    minimal mission state and does not run ``spec-kitty charter sync``, so
-    the real preflight gate would otherwise block every advancing call this
-    test makes before it ever reaches the seam code under test.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
+class TestNextAdvanceLifecycleSeamEffects:
+    """Drives the real ``spec-kitty next --result`` CLI path through the shared seam."""
 
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_args, **_kwargs: result,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_args, **_kwargs: result,
-    )
-
-
-class TestNextAnswerLifecycleSeamEffects:
-    """Drives the real ``spec-kitty next --answer`` CLI path (T004 step 3)."""
-
-    def test_answer_path_pairs_and_issues_through_the_shared_seam(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_advance_path_pairs_and_issues_through_the_shared_seam(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         repo_root = _scaffold_project(tmp_path, mission_slug=_MISSION_SLUG, mission_type=_MISSION_TYPE)
-        _write_three_step_input_mission(repo_root, mission_type=_MISSION_TYPE)
+        _write_three_step_mission(repo_root, _MISSION_TYPE, _MISSION_SLUG)
         monkeypatch.chdir(repo_root)
         feature_dir = repo_root / "kitty-specs" / _MISSION_SLUG
         agent = "wp02-seam-test"
 
-        # --- setup: reach a real pending `decision_required`, outside the
-        # measured window (see the fixture builder's docstring for why the
-        # pairing of `step_one` is inseparable from revealing the decision).
+        # --- setup: issue `step_one`, so an outstanding `started` record exists
+        # outside the measured window.
         issue_step_one = runner.invoke(
             cli_app,
             ["next", "--agent", agent, "--mission", _MISSION_SLUG, "--result", "success", "--json"],
@@ -278,43 +192,8 @@ class TestNextAnswerLifecycleSeamEffects:
         assert issue_step_one.exit_code == 0, issue_step_one.output
         assert json.loads(issue_step_one.stdout)["kind"] == "step"
 
-        reveal_decision = runner.invoke(
-            cli_app,
-            ["next", "--agent", agent, "--mission", _MISSION_SLUG, "--result", "success", "--json"],
-        )
-        assert reveal_decision.exit_code == 0, reveal_decision.output
-        decision_payload = json.loads(reveal_decision.stdout)
-        assert decision_payload["kind"] == "decision_required"
-        decision_id = decision_payload["decision_id"]
-        assert decision_id == "input:approval"
-
-        # --- run_action: the real `next --answer` invocation named by T004,
-        # followed by the bare advancing call that (per the fixture design
-        # note) is where the resulting `started` record actually gets paired
-        # alongside the next step's own new `started` write.
+        # --- run_action: the advancing call pairs `step_one` and issues the next step.
         def run_action() -> None:
-            answer_result = runner.invoke(
-                cli_app,
-                [
-                    "next",
-                    "--agent",
-                    agent,
-                    "--mission",
-                    _MISSION_SLUG,
-                    "--result",
-                    "success",
-                    "--answer",
-                    "yes",
-                    "--decision-id",
-                    decision_id,
-                    "--json",
-                ],
-            )
-            assert answer_result.exit_code == 0, answer_result.output
-            answered_payload = json.loads(answer_result.stdout)
-            assert answered_payload["kind"] == "step"
-            assert answered_payload["answered"] == decision_id
-
             advance_result = runner.invoke(
                 cli_app,
                 ["next", "--agent", agent, "--mission", _MISSION_SLUG, "--result", "success", "--json"],
@@ -650,129 +529,6 @@ class TestSeamFunctionsFailClosedBranches:
         # Must not raise -- degrades to an un-persisted (feature_dir=None)
         # emit_event call rather than propagating.
         emit_mission_next_invoked("agent", "success", "no-such-mission", tmp_path, decision)
-
-
-# ---------------------------------------------------------------------------
-# WP08 extension (design-phase-orchestrator-api-01M1HE6M): the orchestrator-
-# api ``answer-decision`` verb (FR-013) is the SECOND caller of this seam.
-# SC-008 requires ONE shared regression test that fails if EITHER caller --
-# the host CLI's ``next --answer`` above, or this verb -- stops writing the
-# mission-events log or the issuance-lifecycle-record store. Reuses
-# ``assert_lifecycle_seam_effects`` UNMODIFIED (WP02's own deliverable) and
-# the SAME fixture-mission builders above (three-step, input-requiring).
-#
-# Deliberately does NOT follow the CLI-path test's own [answer call, bare
-# follow-up call] shape: a follow-up ``next --result`` CLI call would run
-# ITS OWN (CLI-side, unaffected) ``pair_previous_lifecycle_record`` call and
-# silently compensate for a broken orchestrator-api-side pairing call --
-# defeating exactly the half of SC-008's dual-caller proof this test exists
-# to carry (disabling ``answer-decision``'s own seam call must fail THIS
-# test without any other caller's call masking it). Instead, mirrors spec
-# Acceptance Scenario 7 literally ("a PRIOR issuance's started lifecycle
-# record still open, not yet paired") by seeding one directly via
-# ``write_started`` (real on-disk I/O, not a mock) BEFORE the single
-# measured ``answer-decision`` call -- so that ONE call alone is
-# responsible for pairing it (step 2), advancing the DAG (step 3), emitting
-# the event (step 4), and writing the next issuance record (step 5), with
-# no other caller in the measured window to compensate for a broken step.
-# ---------------------------------------------------------------------------
-
-_WP08_POLICY = json.dumps(
-    {
-        "orchestrator_id": "test-orch",
-        "orchestrator_version": "0.0.1",
-        "agent_family": "claude",
-        "approval_mode": "full_auto",
-        "sandbox_mode": "workspace_write",
-        "network_mode": "none",
-        "dangerous_flags": [],
-    }
-)
-
-
-class TestAnswerDecisionLifecycleSeamEffects:
-    """Drives the real orchestrator-api ``answer-decision`` verb (WP08's own
-    T036 RED signal: this command does not exist on ``orchestrator_api.
-    commands.app`` until T037/T038 land it -- a genuine Typer "no such
-    command" RED, not a vacuous assertion).
-    """
-
-    def test_answer_decision_path_pairs_and_issues_through_the_shared_seam(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from specify_cli.invocation.lifecycle import write_started
-        from specify_cli.orchestrator_api.commands import app as orchestrator_app
-
-        mission_slug = "042-lifecycle-seam-feature-wp08"
-        repo_root = _scaffold_project(tmp_path, mission_slug=mission_slug, mission_type=_MISSION_TYPE)
-        _write_three_step_input_mission(repo_root, mission_type=_MISSION_TYPE)
-        monkeypatch.chdir(repo_root)
-        feature_dir = repo_root / "kitty-specs" / mission_slug
-        agent = "wp08-seam-test"
-
-        # --- setup: reach a real pending `decision_required`, outside the
-        # measured window -- identical shape to the CLI-path test above.
-        issue_step_one = runner.invoke(
-            cli_app,
-            ["next", "--agent", agent, "--mission", mission_slug, "--result", "success", "--json"],
-        )
-        assert issue_step_one.exit_code == 0, issue_step_one.output
-        assert json.loads(issue_step_one.stdout)["kind"] == "step"
-
-        reveal_decision = runner.invoke(
-            cli_app,
-            ["next", "--agent", agent, "--mission", mission_slug, "--result", "success", "--json"],
-        )
-        assert reveal_decision.exit_code == 0, reveal_decision.output
-        decision_payload = json.loads(reveal_decision.stdout)
-        assert decision_payload["kind"] == "decision_required"
-        decision_id = decision_payload["decision_id"]
-        assert decision_id == "input:approval"
-
-        # --- Acceptance Scenario 7's literal precondition: a PRIOR issuance's
-        # `started` lifecycle record still open (not yet paired) at the
-        # moment `answer-decision` is called. `step_one`'s own started
-        # record was already paired by `reveal_decision` above (every
-        # `--result` call pairs unconditionally, real production behaviour),
-        # so seed a SECOND one directly (real on-disk I/O, not a mock) --
-        # this is what makes the single `answer-decision` call below solely
-        # responsible for pairing it.
-        write_started(
-            repo_root,
-            canonical_action_id="synthetic::prior-open-issuance",
-            agent=agent,
-            mission_id="01HSEAMTESTMISSIONULID0001",
-        )
-
-        # --- run_action: ONLY the orchestrator-api `answer-decision` call
-        # under test -- no other caller in the measured window, so a broken
-        # seam call on THIS verb cannot be masked by a compensating CLI call.
-        def run_action() -> None:
-            answer_result = runner.invoke(
-                orchestrator_app,
-                [
-                    "answer-decision",
-                    "--mission",
-                    mission_slug,
-                    "--agent",
-                    agent,
-                    "--result",
-                    "success",
-                    "--answer",
-                    "yes",
-                    "--decision-id",
-                    decision_id,
-                    "--policy",
-                    _WP08_POLICY,
-                ],
-            )
-            assert answer_result.exit_code == 0, answer_result.output
-            envelope = json.loads(answer_result.output.strip().split("\n")[0])
-            assert envelope["success"] is True, envelope
-            answered_data = envelope["data"]
-            assert answered_data["kind"] == "step"
-            assert answered_data["answered_decision_id"] == decision_id
-            assert "answer" not in answered_data
-
-        assert_lifecycle_seam_effects(feature_dir, repo_root, mission_slug, run_action)
 
 
 # ---------------------------------------------------------------------------

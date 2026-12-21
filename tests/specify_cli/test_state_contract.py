@@ -231,7 +231,6 @@ def test_runtime_gitignore_entries_exact() -> None:
     entries = get_runtime_gitignore_entries()
     expected = [
         ".kittify/.migration-backup/",
-        ".kittify/charter/context-state.json",
         ".kittify/derived/",
         ".kittify/dossiers/",
         ".kittify/encoding-provenance/",
@@ -387,45 +386,6 @@ def test_charter_references_surface_retired():
     assert "charter_sync_metadata" not in names
 
 
-def test_charter_yaml_is_authoritative_tracked():
-    """charter_yaml must be AUTHORITATIVE / TRACKED (data-model.md Landmine 1).
-
-    Replaces the four retired IGNORED/DERIVED bundle surfaces: governance
-    and directives are hand-authored sections, catalog is a DERIVED-but-
-    committed projection -- all inside one git-tracked file.
-    """
-    surface = next(s for s in STATE_SURFACES if s.name == "charter_yaml")
-    assert surface.authority == AuthorityClass.AUTHORITATIVE, (
-        f"Expected AUTHORITATIVE, got {surface.authority}"
-    )
-    assert surface.git_class == GitClass.TRACKED, (
-        f"Expected TRACKED, got {surface.git_class}"
-    )
-    assert surface.path_pattern == ".kittify/charter/charter.yaml"
-
-
-def test_charter_library_is_authoritative_tracked():
-    """charter_library must be AUTHORITATIVE / TRACKED (shared team knowledge)."""
-    surface = next(s for s in STATE_SURFACES if s.name == "charter_library")
-    assert surface.authority == AuthorityClass.AUTHORITATIVE, (
-        f"Expected AUTHORITATIVE, got {surface.authority}"
-    )
-    assert surface.git_class == GitClass.TRACKED, (
-        f"Expected TRACKED, got {surface.git_class}"
-    )
-
-
-def test_charter_answers_is_authoritative_tracked():
-    """charter_interview_answers must be AUTHORITATIVE / TRACKED (shared team knowledge)."""
-    surface = next(s for s in STATE_SURFACES if s.name == "charter_interview_answers")
-    assert surface.authority == AuthorityClass.AUTHORITATIVE, (
-        f"Expected AUTHORITATIVE, got {surface.authority}"
-    )
-    assert surface.git_class == GitClass.TRACKED, (
-        f"Expected TRACKED, got {surface.git_class}"
-    )
-
-
 def test_no_deferred_notes_remain():
     """No state surface notes field should contain the word 'deferred'."""
     deferred = [s for s in STATE_SURFACES if "deferred" in s.notes.lower()]
@@ -457,20 +417,6 @@ def test_section_a_project_surfaces_present():
     }
     missing = expected - names
     assert not missing, f"Missing Section A surfaces: {missing}"
-
-
-def test_section_b_charter_surfaces_present():
-    """Key Section B surfaces exist."""
-    names = {s.name for s in STATE_SURFACES}
-    expected = {
-        "charter_source",
-        "charter_interview_answers",
-        "charter_library",
-        "charter_yaml",
-        "charter_context_state",
-    }
-    missing = expected - names
-    assert not missing, f"Missing Section B surfaces: {missing}"
 
 
 def test_section_c_feature_surfaces_present():

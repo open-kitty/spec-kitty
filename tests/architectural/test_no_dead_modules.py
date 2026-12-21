@@ -33,10 +33,10 @@ documented rationale. The allowlist categories are:
    by ``pkgutil.iter_modules`` glob in
    ``src/specify_cli/upgrade/migrations/__init__.py``.
 
-2. Build-script schema generators -- ``doctrine.*.models`` and
-   ``doctrine.*.schema_models`` modules consumed by
-   ``scripts/generate_schemas.py`` via dotted-string
-   ``importlib.import_module``.
+2. Build-script schema generators -- modules consumed only from
+   ``scripts/`` via dotted-string ``importlib.import_module``. Empty since
+   ``scripts/generate_schemas.py`` and the charter models it read were
+   deleted (core-consumes-only-01MA3P9W, FR-001).
 
 3. External CLI entry points -- modules invoked as
    ``python -m specify_cli.<path>`` from outside the import graph
@@ -119,7 +119,6 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
     {
         "specify_cli.upgrade.migrations.m_0_13_1_exclude_worktrees",
         "specify_cli.upgrade.migrations.m_3_1_1_event_log_merge_driver",
-        "specify_cli.upgrade.migrations.m_unify_charter_activation",  # auto-discovered; its last static importer (charter interview) was removed by #4400
         # #5530: removes the retired dashboard command files and runtime state;
         # auto-discovered, never statically imported.
         "specify_cli.upgrade.migrations.m_4_0_0rc5_retire_bundled_dashboard",
@@ -200,7 +199,6 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         # above. Auto-discovered via pkgutil.iter_modules +
         # @MigrationRegistry.register; never statically imported by runtime
         # code -- same sibling shape as the rtk entry.
-        "specify_cli.upgrade.migrations.m_4_0_0rc5_retire_single_owner_doctrine_ids",
         # auto-discovered (write-side-seam-matrix-tracer-01KYP3MH WP05/FR-008);
         # repoints the #2804 gate-artifact merge driver from issue-matrix.md
         # to issue-matrix.json
@@ -253,14 +251,11 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         # pkgutil.iter_modules + @MigrationRegistry.register (runs_first), never
         # statically imported; verified by registry lookup in
         # tests/specify_cli/upgrade/migrations/test_charter_pack_cutover_paths.py.
-        "specify_cli.upgrade.migrations.m_4_0_0rc6_charter_pack_cutover",
         # 4.0.0rc7 .spec-kitty/ common-dir exclude backfill migration (#5434):
         # auto-discovered via pkgutil.iter_modules + @MigrationRegistry.register;
         # never statically imported by runtime code. Same sibling shape as the
         # migrations above.
         "specify_cli.upgrade.migrations.m_4_0_0rc7_exclude_spec_kitty",
-        "specify_cli.upgrade.migrations.m_4_0_0rc7_pack_level_backfill",  # #6048: auto-discovered backfill (pack_level: project), never statically imported
-        "specify_cli.upgrade.migrations.m_4_0_0rc7_track_charter_pack_yaml",  # #6076: auto-discovered gitignore allow-rule backfill, never statically imported
         # ADR 2026-10-17-1 §6 (migration-ledger): the one-way ledger adoption
         # backfill. Same auto-discovered shape -- pkgutil.iter_modules +
         # @MigrationRegistry.register, ordered first in the manifest, never
@@ -268,14 +263,11 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         # tests/upgrade/test_backfill_ledger.py and test_backfill_migration.py.
         "specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_merged_at",
         "specify_cli.upgrade.migrations.m_4_0_0rc8_backfill_migration_ledger",
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_project_intent_directive_rename",  # #6443: auto-discovered slug rename, never statically imported
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_promote_interview_selections",  # #6629: auto-discovered interview promotion, never statically imported
         # persistent-deactivation-ledger WP08: the activation-ledger move. Same
         # auto-discovered shape (@MigrationRegistry.register, never statically
         # imported; `migrate activation-ledger` reaches its planner through
         # charter.activation.api); verified by
         # tests/upgrade/migrations/test_m_4_0_0rc8_activation_ledger.py.
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_activation_ledger",
         "specify_cli.upgrade.migrations.m_4_0_0rc8_command_skill_hyphen_names",  # #6475: auto-discovered command-skill rename, never statically imported
         "specify_cli.upgrade.migrations.m_4_0_0rc8_retire_antigravity_workflows",  # #6470: auto-discovered workflows archive, never statically imported
         # #7878: auto-discovered successor of the #7729 agent-folder notice, never statically imported (it
@@ -284,9 +276,7 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         "specify_cli.upgrade.migrations.m_4_0_0rc9_report_exposed_agent_files",
         # R-3: auto-discovered .migration-backup/ gitignore backfill, never statically imported.
         "specify_cli.upgrade.migrations.m_4_0_0rc9_migration_backup_gitignore_backfill",
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_retire_stale_mission_template_forks",  # #5280: auto-discovered stale template repair, never statically imported
         "specify_cli.upgrade.migrations.m_4_0_0rc8_stamp_globalize_commands",  # #6954: auto-discovered successor, never statically imported by runtime code
-        "specify_cli.upgrade.migrations.m_4_0_0rc8_repair_historical_sweep_overrides",  # #6548: auto-discovered override repair
         # coord-artifact-single-home-01M3V4BE WP11 (FR-009b/#5023): same
         # auto-discovered shape as the m_3_2_6_*/m_3_2_7_* merge-driver
         # migrations above -- never statically imported, registered via
@@ -298,17 +288,13 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
 )
 
 # ---------- 2. Build-script schema generators ----------
-# Loaded by scripts/generate_schemas.py via dotted-string
-# importlib.import_module to derive JSON schemas from Pydantic
-# models. Never imported by runtime code.
-#
-# Also carries constant modules wired from scripts/ rather than src/ —
-# same "consumed from scripts/, not src/" pattern as the schema generators
-# above (scripts/generate_schemas.py).
+# Modules loaded only from scripts/ via dotted-string importlib.import_module.
+# Never imported by runtime code. (scripts/generate_schemas.py, the former
+# consumer, was deleted with the charter models it read: FR-001.)
 _CATEGORY_2_BUILD_SCHEMA_GENERATORS: frozenset[str] = frozenset(
     {
-        "charter.offering.agent_profiles.schema_models",
-        "charter.offering.import_candidates.models",
+        # charter.offering.{agent_profiles.schema_models,import_candidates.models} removed:
+        # deleted with the governance package (core-consumes-only-01MA3P9W, FR-001).
         # charter.offering.model_task_routing.models removed (model-discipline-dispatch-binding-01KWPW36
         # WP03): ProfileInvocationExecutor.invoke() now wires loader.py/evaluator.py into the
         # dispatch seam, and both import this module -- it has a live src/ caller as of WP03's
@@ -357,6 +343,11 @@ _CATEGORY_4_BACKCOMPAT_SHIMS: frozenset[str] = frozenset()
 # mission-review-report.md.
 _CATEGORY_5_WP_IN_FLIGHT_ADAPTERS: frozenset[str] = frozenset(
     {
+        # core-consumes-only-01MA3P9W: its only src caller, `spec-kitty regen`, was removed
+        # (round 8). The fixed fixture-render versions are still read by the twelve-agent
+        # baseline and analyze-skill checks that WP09 (Core command shells) rewires; WP09
+        # decides whether it gets a src caller again or moves to tests/_support.
+        "specify_cli.skills.render_versions",
         # compat._adapters.{detector,gate,version_checker} removed: dead pure-shim
         # files deleted (zero functional callers; salvaged from closed #2159/#2049).
         # runtime.next._internal_runtime.workflow_registry removed:
@@ -385,7 +376,8 @@ _CATEGORY_5_WP_IN_FLIGHT_ADAPTERS: frozenset[str] = frozenset(
         # AST ratchet test_pack_lineage_no_parallel_resolver.py + the schema/
         # identity/counts unit suites exercise them meanwhile. Moved from
         # specify_cli.doctrine by charter-pack-cutover-01M491G6 WP04 (#3732).
-        "charter.offering.packs.pack_lineage",
+        # charter.offering.packs.pack_lineage removed: deleted with the governance
+        # package (core-consumes-only-01MA3P9W, FR-001).
         # specify_cli.cli.commands.charter._charter_write_root removed
         # (#4785 WP03+WP04): activate.py/deactivate.py (WP03) and
         # generate.py/synthesize.py/resynthesize.py (WP04) now wire
@@ -556,7 +548,6 @@ _CATEGORY_9_AUTO_DISCOVERED_DOCTOR_SIBLINGS: frozenset[str] = frozenset(
         "specify_cli.cli.commands._channel_doctor",
         "specify_cli.cli.commands._env_file_doctor",
         "specify_cli.cli.commands._event_logs_doctor",
-        "specify_cli.cli.commands._provenance_doctor",
         "specify_cli.cli.commands._run_index_doctor",
     }
 )
@@ -798,18 +789,8 @@ def test_no_new_dead_modules_under_src() -> None:
 
 _PACKAGE_CLOSURE_ALLOWLIST: frozenset[str] = frozenset(
     {
-        # Consumed from scripts/generate_schemas.py by dotted string, same as
-        # its models module in category 2 above.
-        "charter.offering.import_candidates",
-        # Test-consumed by design: the registry is the inventory the
-        # completeness gates iterate (tests/specify_cli/drg_writers/,
-        # tests/architectural/test_lifted_drg_writers_registry_completeness.py).
-        "specify_cli.drg_writers",
-        # TODO(triage): no src/ importer outside the package. Its tests are a
-        # live FR-032 gate, so the 2026-09-30 dead-code review recommends moving
-        # it into tests/ rather than deleting it; that move is an owner decision
-        # (review README section 5) and was left out of the deletion sweep.
-        "specify_cli.calibration",
+        # charter.offering.import_candidates and specify_cli.drg_writers removed: both
+        # deleted with the governance package (core-consumes-only-01MA3P9W, FR-001).
     }
 )
 

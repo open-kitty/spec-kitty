@@ -321,7 +321,9 @@ Custom missions are project-authored mission definitions that the Local Custom M
 
 ### YAML shape
 
-A custom mission lives at `.kittify/missions/<mission-key>/mission.yaml`. Top-level keys are `mission` (metadata block) and `steps[]` (ordered list of `PromptStep` entries). The optional `audit_steps[]` list mirrors the same shape and is reserved for end-of-mission audits.
+A custom mission lives at `.kittify/missions/<mission-key>/mission.yaml`. Top-level keys are `mission` (metadata block) and `steps[]` (ordered list of `PromptStep` entries).
+
+> **Retired in 4.0.0 (ruling (c), 20 December 2026):** declared decision inputs. The `audit_steps[]` list, the per-step `requires_inputs`, `raci` and `raci_override_reason` fields, the `decision_required` result, `spec-kitty next --answer` and `orchestrator-api answer-decision` are gone, with no replacement. The runtime no longer reads those keys: a definition that still declares them loads, its audit steps are not run, and a step that declared inputs is issued like any other step.
 
 Minimal valid example:
 
@@ -346,19 +348,16 @@ steps:
 
 ### Step fields
 
-Every entry in `steps[]` is a `PromptStep`. The table below covers every author-facing field; `id` and `title` are required on every step, and at least one of `agent_profile` / `contract_ref` / `requires_inputs` must be present so the step has a meaningful binding.
+Every entry in `steps[]` is a `PromptStep`. The table below covers every author-facing field; `id` and `title` are required on every step, and at least one of `agent_profile` / `contract_ref` must be present so the step has a meaningful binding.
 
 | Field | Required | Type | Notes |
 | --- | --- | --- | --- |
 | `id` | yes | str | Unique within the mission; the final step's `id` MUST be `retrospective`. |
 | `title` | yes | str | Short human label rendered in the Kanban / panels. |
 | `description` | no | str | Free-form prose. Recommended for clarity. |
-| `agent_profile` (alias `agent-profile`) | conditional | non-empty str | Profile key for composed steps. Required unless the step uses `contract_ref` or is a `requires_inputs` gate. Both snake-case and kebab-case YAML keys are accepted. |
+| `agent_profile` (alias `agent-profile`) | conditional | non-empty str | Profile key for composed steps. Required unless the step uses `contract_ref`. Both snake-case and kebab-case YAML keys are accepted. |
 | `contract_ref` | conditional | non-empty str | Reference to an existing `MissionStepContract` ID. Mutually exclusive with `agent_profile`. |
-| `requires_inputs` | no | list[str] | Marks the step as a decision-required gate. The runtime pauses and the operator answers via `spec-kitty agent decision resolve …`. |
 | `depends_on` | no | list[str] | Step IDs this step waits on. Used for dependency-aware ordering. |
-| `raci` | no | object | Optional RACI override (`responsible`, `accountable`, `consulted`, `informed`). |
-| `raci_override_reason` | no | str | Required string explanation when `raci` is set. |
 
 ### The retrospective marker
 
@@ -373,7 +372,7 @@ A composed step needs a profile so the runtime knows which agent persona to disp
 - `agent_profile`: per-step inline declaration. The loader's contract synthesizer auto-generates a single-step `MissionStepContract` for the step. This is the ergonomic default for most authors.
 - `contract_ref`: reference to a pre-existing `MissionStepContract` ID in the on-disk repository. Use this when multiple missions share the same contract or when a contract's execution rules need to be authored separately. If the referenced contract does not resolve, the loader rejects with `MISSION_CONTRACT_REF_UNRESOLVED`.
 
-Declaring both `agent_profile` and `contract_ref` on the same step is rejected with `MISSION_STEP_AMBIGUOUS_BINDING`. Declaring neither (and having no `requires_inputs`) is rejected with `MISSION_STEP_NO_PROFILE_BINDING`. See [research §R-003](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/local-custom-mission-loader-01KQ2VNJ/research.md) for the full rationale.
+Declaring both `agent_profile` and `contract_ref` on the same step is rejected with `MISSION_STEP_AMBIGUOUS_BINDING`. Declaring neither is rejected with `MISSION_STEP_NO_PROFILE_BINDING`. See [research §R-003](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/local-custom-mission-loader-01KQ2VNJ/research.md) for the full rationale.
 
 Built-in missions (`software-dev`, `research`, `documentation`) do not set `agent_profile` on their shipped steps; the executor resolves each `(mission, action)` through a built-ins-only defaults table instead. When a table default (e.g. `researcher-robbie` for `software-dev/specify`) is deactivated in the project, the executor falls back to the highest-`routing-priority` available profile carrying the default's role (`researcher`, `architect`, `implementer`, or `reviewer`), and blocks with a structured composition error — not a crash — when no available profile carries that role. `charter deactivate agent-profile <id>` and `charter preflight` warn when a deactivated profile is one of these defaults. A project that wants a specific profile for a built-in step without relying on priority can deactivate the shipped default (the fallback then picks its own activated same-role profile) or define a custom mission type with explicit per-step `agent_profile` bindings.
 
@@ -495,9 +494,9 @@ Errors (exit code 2):
 | `MISSION_KEY_AMBIGUOUS` | Two or more tiers produced the same key AND the resolver could not pick a single selected entry (extreme edge case; default precedence picks one). Reserved for future use. | `mission_key`, `paths` (list[str]) |
 | `MISSION_KEY_RESERVED` | A non-builtin tier produced a definition whose `mission.key` is in `RESERVED_BUILTIN_KEYS`. | `mission_key`, `file`, `tier`, `reserved_keys` |
 | `MISSION_RETROSPECTIVE_MISSING` | Validator R-001: the last step's `id` is not `"retrospective"`. | `file`, `mission_key`, `actual_last_step_id`, `expected: "retrospective"` |
-| `MISSION_STEP_NO_PROFILE_BINDING` | Validator FR-008: a step with empty `requires_inputs` declares neither `agent_profile` nor `contract_ref`. | `file`, `mission_key`, `step_id` |
+| `MISSION_STEP_NO_PROFILE_BINDING` | Validator FR-008: a step declares neither `agent_profile` nor `contract_ref`. | `file`, `mission_key`, `step_id` |
 | `MISSION_STEP_AMBIGUOUS_BINDING` | Validator: a step declares both `agent_profile` AND `contract_ref`. | `file`, `mission_key`, `step_id` |
-| `MISSION_STEP_DEPENDENCY_INVALID` | A prompt or audit step names an unknown `depends_on` step or the dependency graph contains a cycle. | `file`, `mission_key`, `step_id`, and either `dependency` (unknown reference) or `cycle` (ordered list of step ids) |
+| `MISSION_STEP_DEPENDENCY_INVALID` | A step names an unknown `depends_on` step or the dependency graph contains a cycle. | `file`, `mission_key`, `step_id`, and either `dependency` (unknown reference) or `cycle` (ordered list of step ids) |
 | `MISSION_CONTRACT_REF_UNRESOLVED` | A step's `contract_ref` does not resolve in the on-disk `MissionStepContractRepository`. | `file`, `mission_key`, `step_id`, `contract_ref` |
 
 `spec-kitty mission run` adds one CLI-layer refusal outside the loader's enumeration (exit code 2):
@@ -547,7 +546,7 @@ steps:
   - id: ask-user
     title: Confirm the export shape
     description: Ask the operator which export shape to emit.
-    requires_inputs: [export_shape]
+    agent_profile: researcher-robbie
     depends_on: [lookup-provider]
 
   - id: create-js

@@ -349,10 +349,10 @@ def test_build_registry_mixed_providers(monkeypatch: pytest.MonkeyPatch) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_discovery_providers_tuple_has_seven_entries() -> None:
+def test_discovery_providers_tuple_has_six_entries() -> None:
     from specify_cli.tool_surface.providers._discovery import _PROVIDERS
 
-    assert len(_PROVIDERS) == 7
+    assert len(_PROVIDERS) == 6
 
 
 def test_discovery_providers_are_distinct_modules() -> None:
@@ -364,7 +364,6 @@ def test_discovery_providers_are_distinct_modules() -> None:
 
 def test_discovery_contains_expected_provider_modules() -> None:
     from specify_cli.tool_surface.providers import (
-        agent_profiles,
         command_skills,
         managed_skills,
         native_config,
@@ -375,7 +374,6 @@ def test_discovery_contains_expected_provider_modules() -> None:
     from specify_cli.tool_surface.providers._discovery import _PROVIDERS
 
     expected = {
-        agent_profiles,
         command_skills,
         managed_skills,
         native_config,

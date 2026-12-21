@@ -35,13 +35,9 @@ owns:
   - tests/upgrade/test_upgrade_idempotency.py
   - tests/upgrade/test_upgrade_integration.py
   - tests/upgrade/test_worktree_stamp_guard.py
+# core-consumes-only WP05: dropped the rows of test_ensure_runtime_concurrent.py and
+# bench_chokepoint.py, deleted with the governance package (removed_tests.json).
 rows:
-  - file: tests/concurrency/test_ensure_runtime_concurrent.py
-    qualname: "_run_ensure"
-    kind: os.environ
-    count: 1
-    class: subprocess-entry
-    reason: "Spawned subprocess/multiprocessing entry point or standalone audit CLI: runs in a child process or its own interpreter, so this state is process-local and exits with the process."
   - file: tests/conftest.py
     qualname: "_apply_home_env"
     kind: os.environ
@@ -60,12 +56,6 @@ rows:
     count: 2
     class: process-bootstrap
     reason: "Process-wide isolation setup that must run before any fixture, at the process/session boundary itself."
-  - file: tests/glossary/bench_chokepoint.py
-    qualname: "<module>"
-    kind: sys.path
-    count: 1
-    class: subprocess-entry
-    reason: "Spawned subprocess/multiprocessing entry point or standalone audit CLI: runs in a child process or its own interpreter, so this state is process-local and exits with the process."
   - file: tests/upgrade/preview_support/write_observer.py
     qualname: "main"
     kind: sys.argv

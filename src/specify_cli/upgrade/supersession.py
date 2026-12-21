@@ -16,6 +16,12 @@ migration, a superseded one is selected and re-skipped on every run; that is
 idempotent. The runner marks the substitute's record with its
 ``superseded_by`` note, so a successor can tell that no-op apart from a
 ``skipped`` the shipped migration recorded itself (#6629). ADR ``2026-10-17-1``, Amendment 2026-10-25.
+
+A pair whose two ends were both retired with the code they needed
+(``unify_charter_activation_promote_answers`` -> ``4.0.0rc8_promote_interview_selections``,
+Mission core-consumes-only-01MA3P9W) is not listed: neither end is registered,
+so there is nothing to substitute, and the ledger records of both stay
+readable as retired (ADR ``2026-10-17-1``, Amendment 2026-12-19).
 """
 
 from __future__ import annotations
@@ -27,10 +33,6 @@ if TYPE_CHECKING:
 
 #: Superseded migration id -> the id of the migration that replaced it.
 SUPERSEDED_MIGRATIONS: dict[str, str] = {
-    # It seeded an absent activated_<kind> key with the whole in-force set, which
-    # synthesis then read as an operator's activation (#6629); the successor
-    # never writes an absent key and promotes through the activation ledger.
-    "unify_charter_activation_promote_answers": "4.0.0rc8_promote_interview_selections",
     # It rewrote a ``kitty-specs/`` residue folder (a child with no ``spec.md`` /
     # ``meta.json`` that git does not recognise as a Mission). Its residue-aware
     # successor (#6669) was removed with the migrations below the 3.2.7 upgrade

@@ -57,6 +57,7 @@ from dataclasses import (
 )
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any as Any,
     NoReturn as NoReturn,
 )
@@ -71,6 +72,9 @@ from mission_runtime import (
     resolve_create_time_write_target,
 )
 from specify_cli.core.commit_guard import GuardCapability as GuardCapability
+
+if TYPE_CHECKING:
+    from runtime.next.mission_definition import MissionDefinition
 from specify_cli.core.mission_creation_decisions import (
     CasReset as CasReset,
     CommitFailureKind as CommitFailureKind,
@@ -205,8 +209,6 @@ from specify_cli.core.mission_creation_protected_mint import (
 from specify_cli.core.mission_creation_scaffold import (
     TASKS_README_TEMPLATE as TASKS_README_TEMPLATE,
     render_tasks_readme_content as render_tasks_readme_content,
-    _Governance as _Governance,
-    _resolve_create_governance as _resolve_create_governance,
     _Scaffold as _Scaffold,
     _scaffold_mission_dir as _scaffold_mission_dir,
 )
@@ -261,6 +263,44 @@ from specify_cli.core.mission_creation_commit import logger as logger
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
+
+def _require_supplied_definition(governance_root: Path, mission_type: str) -> tuple[MissionDefinition, dict[str, str]]:
+    """The definition a Mission of ``mission_type`` is created from and its provenance, or a named refusal.
+
+    A governed project obtains the definition from its provider (#8334) and nothing
+    local stands in for it; an ungoverned project creates a Mission only from the
+    definition it supplies explicitly (``.kittify/mission-types/<id>/``, FR-003).
+    Refused before anything is written.
+    """
+    from runtime.next.mission_definition import (  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
+        SUPPLIED_DEFINITIONS_DIR,
+        MissionDefinitionNotFoundError,
+        load_mission_definition,
+        supplied_definition,
+    )
+    from specify_cli.core.governance_provider import provided_definition  # noqa: PLC0415 -- lazy: only a governed create consults the provider
+
+    recorded = provided_definition(governance_root, mission_type, operation="agent mission create")
+    if recorded is not None:
+        provenance = {
+            "source": "charter",
+            "activation": recorded.activation,
+            "revision": recorded.revision,
+            "governance_fingerprint": recorded.governance_fingerprint,
+            "source_fingerprint": recorded.source_fingerprint,
+            "pack": recorded.pack_id,
+        }
+        return load_mission_definition(recorded.directory), provenance
+    definition = supplied_definition(governance_root, mission_type)
+    if definition is None:
+        raise MissionDefinitionNotFoundError(
+            f"No definition of Mission Type {mission_type!r} is supplied: "
+            f"{(SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}/ is absent. "
+            "Supply it with `spec-kitty mission-type add <path>` (a mission-type directory or archive); "
+            "no Mission Type is defined by default. Nothing was written."
+        )
+    return definition, {"source": "project", "location": (SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}
 
 
 def create_mission_core(
@@ -590,15 +630,13 @@ def _create_mission_core_impl(
     ------
     MissionCreationError
         On any validation or creation failure.
-    charter.activation.pack_context.ActiveCharterConfigError
-        When the project has no activated mission types (an absent or empty
-        ``mission_type_activations`` set). This is the WP04 fail-closed at the
-        mission-create / mission-type-use boundary: ``PackContext``
-        construction is total, so the "provision your charter" error is
-        raised here rather than at construction time.
-    specify_cli.runtime.resolver.TemplateConfigurationError
-        If the activated mission type cannot resolve its configured ``spec``
-        template. Resolution happens before any mission state is created.
+    runtime.next.mission_definition.MissionDefinitionError
+        When the project supplies no definition for the Mission Type
+        (``MISSION_DEFINITION_NOT_FOUND``) or one the executor cannot run.
+        Raised before any mission state is created.
+    specify_cli.core.governance_provider.GovernanceRefusal
+        When the project is governed and its provider cannot supply the
+        definition.
     """
     normalized_friendly_name = _validate_create_inputs(mission_slug, friendly_name)
     _refuse_inconsistent_topology_inputs(topology, topology_source, commit_to_target=commit_to_target)
@@ -662,20 +700,9 @@ def _create_mission_core_impl(
     purpose = _resolve_purpose(normalized_friendly_name, purpose_tldr, purpose_context, planning_branch)
 
     # FR-016 (#5009 1f42f76ea, re-expressed on the decomposed pipeline): the
-    # validated write checkout owns charter and template configuration; its
-    # activation may intentionally differ from the repository root checkout's.
+    # validated write checkout owns the project's configuration.
     governance_root = roots.owned.checkout if roots.owned is not None else resolved_root
-    # A definition the project supplies explicitly (``.kittify/mission-types/<id>/``)
-    # is recorded in the Mission and is what its executor runs; no activation is
-    # consulted for it. Without one, today's activated mission types apply.
-    from runtime.next.mission_definition import supplied_definition  # noqa: PLC0415
-    from specify_cli.core.governance_provider import require_provider_input  # noqa: PLC0415
-
-    # A governed project obtains its Mission Type definition through its provider,
-    # never from local material; refused here, before anything is written.
-    require_provider_input(governance_root, what=f"the {mission or 'software-dev'} Mission Type definition", operation="agent mission create")
-    definition = supplied_definition(governance_root, mission or "software-dev")
-    spec_template = definition.spec_template() if definition is not None else _resolve_create_governance(governance_root, mission).spec_template.path
+    definition, provenance = _require_supplied_definition(governance_root, mission or "software-dev")
 
     # Mint the ULID first so we can derive mid8 for the directory name.
     # resolve_mid8 derives the mid8 from the declared mission_id (authoritative,
@@ -694,8 +721,8 @@ def _create_mission_core_impl(
         mission_slug_formatted=mission_slug_formatted,
         planning_branch=planning_branch,
         create_time_target=create_time_target,
-        spec_template=spec_template,
         definition=definition,
+        provenance=provenance,
         owned=roots.owned,
         topology=topology,
         commit_to_target=commit_to_target,

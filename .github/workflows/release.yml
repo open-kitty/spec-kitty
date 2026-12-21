@@ -168,13 +168,9 @@ jobs:
             exit 1
           fi
 
-      - name: Restore packs before the editable build hook
-        uses: ./.github/actions/restore-open-packs
-
       - name: Install tooling
         run: |
           uv sync --frozen --python "$(which python)" --extra test --extra lint --group sbom
-          PYTHONPATH=src uv run --frozen --no-sync python scripts/sync_packs.py --pack all
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
           .venv/bin/pip install twine==6.2.0 tomli==2.4.1
 
@@ -230,9 +226,6 @@ jobs:
             echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
           fi
         shell: bash
-
-      - name: Verify the fetched packs equal their pins (fail-closed on drift)
-        run: uv run --frozen --no-sync python scripts/sync_packs.py --pack all --check
 
       # The pinned services (#6590, #6904, #6915): fetch and sha256-verify this host's pinned assets
       # (the read service's native build, ~95 MB once per release, plus the extras), then prove the
@@ -292,46 +285,43 @@ jobs:
           echo "✅ Wheel contains all $SOURCE_COUNT migration files"
           echo "::endgroup::"
 
-          echo "::group::Verifying doctrine payload in wheel"
+          echo "::group::Verifying the asset payload in wheel"
 
-          # Count tracked doctrine files in source. Release tests can mutate the
-          # checkout, so use the tracked tree as the source of truth here too.
-          #
-          # Path re-homed (charter-code-topology-01M152G1, S5): the former
-          # built-in package relocated to src/charter/offering (S2a), so this
-          # payload check now counts that tree / the wheel's charter/offering/
-          # extraction path. The prior src/doctrine/hatch_build.py +
-          # src/doctrine/pyproject.toml exclusions are gone too -- the dormant,
-          # never-built spec-kitty-doctrine wheel groundwork they described
-          # (src/charter/offering/hatch_build.py + .../pyproject.toml) was DELETED
-          # outright per MAP-BUILD, not merely excluded, so there is nothing left
-          # under src/charter/offering to exclude from this count.
-          SOURCE_DOCTRINE_COUNT=$(git ls-files src/charter/offering | wc -l | tr -d ' ')
-          echo "Source doctrine file count: $SOURCE_DOCTRINE_COUNT"
+          # Core ships its own assets (skills, templates) under src/specify_cli/assets
+          # and no governance package or pack tree (core-consumes-only-01MA3P9W FR-001/FR-002:
+          # src/charter and packs/built-in are gone from core). Count the tracked tree, not the
+          # working tree, because release tests can mutate the checkout.
+          SOURCE_ASSET_COUNT=$(git ls-files src/specify_cli/assets | wc -l | tr -d ' ')
+          echo "Source asset file count: $SOURCE_ASSET_COUNT"
 
-          WHEEL_DOCTRINE_COUNT=$(find /tmp/wheel_check/charter/offering -type f 2>/dev/null | wc -l | tr -d ' ')
-          echo "Wheel doctrine file count: $WHEEL_DOCTRINE_COUNT"
+          WHEEL_ASSET_COUNT=$(find /tmp/wheel_check/specify_cli/assets -type f 2>/dev/null | wc -l | tr -d ' ')
+          echo "Wheel asset file count: $WHEEL_ASSET_COUNT"
 
-          SOURCE_SKILL_COUNT=$(git ls-files src/charter/offering/skills | grep -c '/SKILL\.md$' | tr -d ' ')
+          SOURCE_SKILL_COUNT=$(git ls-files src/specify_cli/assets/skills | grep -c '/SKILL\.md$' | tr -d ' ')
           echo "Source bundled skill count: $SOURCE_SKILL_COUNT"
 
-          WHEEL_SKILL_COUNT=$(find /tmp/wheel_check/charter/offering/skills -path '*/SKILL.md' -type f 2>/dev/null | wc -l | tr -d ' ')
+          WHEEL_SKILL_COUNT=$(find /tmp/wheel_check/specify_cli/assets/skills -path '*/SKILL.md' -type f 2>/dev/null | wc -l | tr -d ' ')
           echo "Wheel bundled skill count: $WHEEL_SKILL_COUNT"
 
-          if [ "$SOURCE_DOCTRINE_COUNT" -ne "$WHEEL_DOCTRINE_COUNT" ]; then
-            echo "::error::Doctrine file count mismatch! Source: $SOURCE_DOCTRINE_COUNT, Wheel: $WHEEL_DOCTRINE_COUNT"
-            echo "::error::This means doctrine resources are missing from the wheel package."
+          if [ "$SOURCE_ASSET_COUNT" -ne "$WHEEL_ASSET_COUNT" ]; then
+            echo "::error::Asset file count mismatch! Source: $SOURCE_ASSET_COUNT, Wheel: $WHEEL_ASSET_COUNT"
+            echo "::error::This means asset files are missing from the wheel package."
             echo "::error::Check pyproject.toml [tool.hatch.build.targets.wheel] configuration."
             exit 1
           fi
 
           if [ "$SOURCE_SKILL_COUNT" -ne "$WHEEL_SKILL_COUNT" ]; then
             echo "::error::Bundled skill count mismatch! Source: $SOURCE_SKILL_COUNT, Wheel: $WHEEL_SKILL_COUNT"
-            echo "::error::The wheel must ship every canonical SKILL.md under charter/offering/skills."
+            echo "::error::The wheel must ship every canonical SKILL.md under specify_cli/assets/skills."
             exit 1
           fi
 
-          echo "✅ Wheel contains all $SOURCE_DOCTRINE_COUNT doctrine files and $SOURCE_SKILL_COUNT bundled skills"
+          if [ -e /tmp/wheel_check/charter ] || [ -e /tmp/wheel_check/packs ]; then
+            echo "::error::The wheel ships a charter/ or packs/ tree; core carries neither (FR-001/FR-002)."
+            exit 1
+          fi
+
+          echo "✅ Wheel contains all $SOURCE_ASSET_COUNT asset files and $SOURCE_SKILL_COUNT bundled skills, and no charter/ or packs/ tree"
           echo "::endgroup::"
 
           echo "::group::Verifying the service pins in wheel (pins only, never a service binary)"
@@ -410,9 +400,6 @@ jobs:
 
       - name: Set up uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
-
-      - name: Restore packs before the editable build hook
-        uses: ./.github/actions/restore-open-packs
 
       - name: Install tooling
         run: |

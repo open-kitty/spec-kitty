@@ -15,11 +15,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-import typer
 
-from specify_cli.cli.commands import mission_type
 from specify_cli.cli.commands.agent import mission_create
-from specify_cli.cli.commands.charter import mission_type as charter_mission_type
 from specify_cli.cli.console import console
 from specify_cli.core.constants import MISSION_TYPE_DOCUMENTATION, MISSION_TYPE_RESEARCH, MISSION_TYPE_SOFTWARE_DEV
 from specify_cli.core import experimental_mission_types
@@ -116,107 +113,6 @@ def test_create_json_payload_has_no_notice_key_for_software_dev(tmp_path: Path) 
 def test_create_prints_no_notice_for_software_dev(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     mission_create._emit_create_result_phase(_mk_create_result(tmp_path), resolved_mission_type=MISSION_TYPE_SOFTWARE_DEV, json_output=False)
     assert _MARKER not in capsys.readouterr().out
-
-
-# ---------------------------------------------------------------------------
-# mission list (charter mission-type list)
-# ---------------------------------------------------------------------------
-
-
-def _patch_list_rows(monkeypatch: pytest.MonkeyPatch, ids: list[str]) -> None:
-    rows = [{"id": i, "source_layer": "built-in", "display_name": i.title(), "action_sequence": ["specify"], "activated": True} for i in ids]
-    monkeypatch.setattr(charter_mission_type, "existing_mission_types", lambda _root: ids)
-    monkeypatch.setattr(charter_mission_type, "resolve_layered_roster", lambda _root: {})
-    monkeypatch.setattr(charter_mission_type, "_mission_type_rows", lambda *_a, **_k: rows)
-
-
-def _run_list(**kwargs: Any) -> None:
-    with pytest.raises(typer.Exit):
-        charter_mission_type.charter_mission_type_list(**{"json_output": False, "include_inactive": False, **kwargs})
-
-
-def test_list_prints_notice_when_an_experimental_type_is_listed(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    ids = [MISSION_TYPE_SOFTWARE_DEV, MISSION_TYPE_RESEARCH, MISSION_TYPE_DOCUMENTATION]
-    _patch_list_rows(monkeypatch, ids)
-    _run_list()
-    out = capsys.readouterr().out
-    assert out.count(_MARKER) == 1
-    assert experimental_notice(ids) in out
-
-
-def test_mission_list_alias_prints_the_same_notice(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    ids = [MISSION_TYPE_RESEARCH]
-    _patch_list_rows(monkeypatch, ids)
-    with pytest.raises(typer.Exit):
-        mission_type.list_mission_types(json_output=False)
-    assert experimental_notice(ids) in capsys.readouterr().out
-
-
-def test_list_prints_no_notice_without_experimental_types(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    _patch_list_rows(monkeypatch, [MISSION_TYPE_SOFTWARE_DEV])
-    _run_list()
-    assert _MARKER not in capsys.readouterr().out
-
-
-def test_list_json_output_is_unchanged_and_carries_no_notice(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    import json
-
-    _patch_list_rows(monkeypatch, [MISSION_TYPE_RESEARCH])
-    _run_list(json_output=True)
-    captured = capsys.readouterr()
-    assert _MARKER not in captured.out + captured.err
-    assert [row["id"] for row in json.loads(captured.out + captured.err)] == [MISSION_TYPE_RESEARCH]
-
-
-# ---------------------------------------------------------------------------
-# mission info / mission show
-# ---------------------------------------------------------------------------
-
-
-def _fake_legacy_mission(name: str) -> Any:
-    empty = SimpleNamespace(required=[], optional=[])
-    config = SimpleNamespace(
-        workflow=SimpleNamespace(phases=[]),
-        artifacts=empty,
-        validation=SimpleNamespace(checks=[]),
-        paths={},
-        mcp_tools=None,
-    )
-    return SimpleNamespace(name=f"{name.title()} Kitty", domain=name, version="1", path=Path("/nonexistent") / name, description="", config=config)
-
-
-@pytest.mark.parametrize(
-    ("name", "expect_notice"),
-    [(MISSION_TYPE_RESEARCH, True), (MISSION_TYPE_DOCUMENTATION, True), (MISSION_TYPE_SOFTWARE_DEV, False)],
-)
-def test_info_notice_follows_the_experimental_list(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, expect_notice: bool
-) -> None:
-    monkeypatch.setattr(mission_type, "get_project_root_or_exit", lambda: tmp_path)
-    monkeypatch.setattr(mission_type, "get_mission_by_name", lambda n, _k: _fake_legacy_mission(n))
-    mission_type.info_cmd(mission_name=name)
-    out = capsys.readouterr().out
-    assert (_MARKER in out) is expect_notice
-    if expect_notice:
-        assert experimental_notice([name]) in out
-
-
-def test_show_prints_notice_for_experimental_type(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    import charter.activation.mission_type_profiles as profiles
-
-    fake_mt = SimpleNamespace(id=MISSION_TYPE_RESEARCH, display_name="Research", extends=None, action_sequence=["specify"])
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(profiles, "existing_mission_types", lambda _root: [MISSION_TYPE_RESEARCH])
-    monkeypatch.setattr(profiles, "resolve_mission_type_context", lambda _root, mission_type: SimpleNamespace(action_sequence=["specify"], template_set={}))
-    monkeypatch.setattr(charter_mission_type, "resolve_layered_roster", lambda _root: {MISSION_TYPE_RESEARCH: fake_mt})
-    monkeypatch.setattr(charter_mission_type, "resolve_mission_type_source_layer", lambda _id, _root: "built-in")
-    with pytest.raises(typer.Exit):
-        mission_type.show_mission_type(mission_type_id=MISSION_TYPE_RESEARCH, json_output=False)
-    assert experimental_notice([MISSION_TYPE_RESEARCH]) in capsys.readouterr().out
-    with pytest.raises(typer.Exit):
-        mission_type.show_mission_type(mission_type_id=MISSION_TYPE_RESEARCH, json_output=True)
-    captured = capsys.readouterr()
-    assert _MARKER not in captured.out + captured.err
 
 
 # ---------------------------------------------------------------------------

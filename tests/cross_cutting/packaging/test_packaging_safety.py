@@ -1,10 +1,11 @@
-"""Validate packaging safety for template relocation and charter isolation."""
+"""Validate packaging safety: templates ship, no governance package or pack tree does."""
 
 from __future__ import annotations
 
 import tarfile
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -59,43 +60,18 @@ def test_wheel_contains_templates(build_artifacts: dict[str, Path]) -> None:
 
 
 @pytest.mark.slow
-def test_wheel_ships_the_frozen_migration_template_sources(build_artifacts: dict[str, Path]) -> None:
-    """The shipped 0.9.2 / 0.12.0 migrations read their sources from the wheel's own tree (#5280).
-
-    Their ``specify_cli/missions/{documentation,research}/templates/`` sources are
-    frozen in place (``tests/runtime/test_frozen_migration_template_sources.py``),
-    so the wheel must keep shipping every pinned file at that exact path.
-    """
-    from tests.runtime.test_frozen_migration_template_sources import FROZEN_TEMPLATE_SOURCES
-
-    with zipfile.ZipFile(build_artifacts["wheel"]) as zf:
-        shipped = set(zf.namelist())
-
-    missing = sorted(rel for rel in FROZEN_TEMPLATE_SOURCES if f"specify_cli/missions/{rel}" not in shipped)
-    assert missing == [], f"Wheel missing frozen migration sources: {missing}"
-
-
-@pytest.mark.slow
 def test_wheel_contains_only_known_packages(build_artifacts: dict[str, Path]) -> None:
     """Verify wheel only contains known package directories."""
     wheel_path = build_artifacts["wheel"]
 
+    # core-consumes-only-01MA3P9W (FR-001/FR-002): the governance package
+    # (``charter/``), the glossary package and the ``packs/built-in`` tree no
+    # longer ship, so any such entry now falls outside the known prefixes.
     known_prefixes = (
         "specify_cli/",
-        # No "doctrine/" prefix: the former src/doctrine package ships under
-        # "charter/offering/" (charter-code-topology-01M152G1), so a top-level
-        # doctrine/ entry in the wheel is a defect this check now reports.
-        "charter/",
         "kernel/",
-        "glossary/",
         "mission_runtime/",
         "runtime/",
-        # Built-in doctrine data relocated to a top-level packs/built-in pack root,
-        # force-included in the wheel as a site-packages sibling of ``charter``
-        # (mission relocate-builtin-doctrine-packs). Scoped to ``packs/built-in/``:
-        # only the PUBLIC product doctrine ships. Maintainer-only org packs such as
-        # ``packs/internal/`` must never appear in the wheel.
-        "packs/built-in/",
     )
 
     with zipfile.ZipFile(wheel_path) as zf:
@@ -106,46 +82,67 @@ def test_wheel_contains_only_known_packages(build_artifacts: dict[str, Path]) ->
             f"File outside known package directories: {file_path}"
         )
 
-    # Explicit boundary: the internal (maintainer-only) org pack must not ship.
-    leaked_internal = [f for f in all_files if f.startswith("packs/internal/")]
-    assert not leaked_internal, (
-        "Maintainer-only packs/internal/ leaked into the consumer wheel: "
-        f"{leaked_internal}"
-    )
+    # Explicit boundary: no pack tree ships at all (built-in or internal).
+    leaked_packs = [f for f in all_files if f.startswith("packs/")]
+    assert not leaked_packs, f"a pack tree leaked into the consumer wheel: {leaked_packs[:5]}"
 
 
-def test_wheel_config_only_includes_built_in_pack_skills() -> None:
-    """Config-level twin (no build): the built-in tree ships via the build hook, never ``packs/internal``."""
+def packs_config_entries(build: dict[str, Any]) -> list[str]:
+    """Every wheel/sdist config entry that would ship something under ``packs/``.
+
+    Exclude lists are not counted: excluding ``packs/internal/**`` ships nothing.
+    """
+    wheel, sdist = build["targets"]["wheel"], build["targets"]["sdist"]
+    declared = [
+        *wheel.get("force-include", {}),
+        *wheel.get("include", []),
+        *wheel.get("artifacts", []),
+        *sdist.get("include", []),
+        *sdist.get("artifacts", []),
+        *sdist.get("force-include", {}),
+    ]
+    return [entry for entry in declared if entry.lstrip("/").startswith("packs")]
+
+
+def test_packaging_config_ships_no_packs_and_registers_no_build_hook() -> None:
+    """Config-level twin (no build): Core ships no pack tree and runs no build hook (FR-001/FR-002, T023)."""
     import tomllib
 
     root = Path(__file__).resolve().parents[3]
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     build = pyproject["tool"]["hatch"]["build"]
-    wheel, sdist = build["targets"]["wheel"], build["targets"]["sdist"]
-    assert "custom" in build["hooks"], "the pinned-tree build hook must be registered"
-    assert "packs/built-in" not in wheel.get("force-include", {}), "force-include now lives in the hook (applied only after verification)"
-    assert "packs/built-in/**" in sdist["artifacts"], "VCS-ignored built-in tree must still reach the sdist"
-    declared = [*wheel.get("force-include", {}), *wheel.get("include", []), *sdist.get("include", []), *sdist.get("artifacts", [])]
-    packs_entries = [entry for entry in declared if "packs/" in entry]
-    assert packs_entries
-    assert all(entry.startswith("packs/built-in") for entry in packs_entries), packs_entries
-    assert not any("internal" in entry for entry in packs_entries)
+    assert "hooks" not in build, f"a build hook is registered again: {build.get('hooks')}"
+    assert not (root / "hatch_build.py").exists(), "hatch_build.py is back"
+    assert packs_config_entries(build) == []
+
+
+def test_packs_config_helper_flags_planted_entries() -> None:
+    """Self-test: the helper flags a shipped pack entry and ignores exclusions."""
+    build = {
+        "targets": {
+            "wheel": {"force-include": {"packs/built-in": "packs/built-in"}, "artifacts": ["src/x/**"]},
+            "sdist": {"include": ["src/**/*", "/packs/built-in/**"], "exclude": ["packs/internal/**"]},
+        }
+    }
+    assert packs_config_entries(build) == ["packs/built-in", "/packs/built-in/**"]
 
 
 @pytest.mark.slow
-def test_wheel_and_sdist_contain_built_in_files_and_no_internal(build_artifacts: dict[str, Path]) -> None:
-    """FR-007 / C-002: both archives ship ``packs/built-in`` (with the pin) and nothing of ``packs/internal``."""
+def test_wheel_and_sdist_ship_no_packs_and_no_governance_package(build_artifacts: dict[str, Path]) -> None:
+    """FR-001/FR-002 (T023): neither archive carries a pack tree, its pin or the deleted ``charter`` package."""
     with zipfile.ZipFile(build_artifacts["wheel"]) as zf:
         wheel_files = zf.namelist()
     with tarfile.open(build_artifacts["sdist"], "r:gz") as tar:
         sdist_files = [name.split("/", 1)[1] for name in tar.getnames() if "/" in name]
 
-    assert any(name.startswith("packs/built-in/") and name.endswith("pack.yaml") for name in wheel_files)
-    assert any(name.startswith("packs/built-in/") and name.endswith("pack.yaml") for name in sdist_files)
-    assert "packs/built-in.source.yaml" in sdist_files, "the sdist must carry the pin so the hook can verify offline"
-    for label, names in (("wheel", wheel_files), ("sdist", sdist_files)):
-        leaked = [name for name in names if name.startswith(("packs/internal", "packs/internal.source"))]
-        assert not leaked, f"{label} leaked packs/internal: {leaked[:5]}"
+    assert any(name.startswith("specify_cli/") for name in wheel_files), "non-vacuity: the wheel carries the CLI"
+    assert any(name.startswith("src/specify_cli/") for name in sdist_files), "non-vacuity: the sdist carries the CLI"
+    for label, names, forbidden in (
+        ("wheel", wheel_files, ("packs/", "charter/")),
+        ("sdist", sdist_files, ("packs/", "src/charter/", "hatch_build.py")),
+    ):
+        leaked = [name for name in names if name.startswith(forbidden)]
+        assert not leaked, f"{label} ships removed content: {leaked[:5]}"
 
 
 @pytest.mark.slow
@@ -230,15 +227,14 @@ def test_sdist_excludes_the_mission_status_service_and_the_contract_tree(build_a
 
 
 @pytest.mark.slow
-def test_sdist_member_list_has_the_source_packages_and_the_built_in_tree(build_artifacts: dict[str, Path]) -> None:
-    """T047: the sdist carries ``src/kernel``, ``src/charter`` and ``packs/built-in/**`` and zero ``packs/internal/*``."""
+def test_sdist_member_list_has_the_source_packages(build_artifacts: dict[str, Path]) -> None:
+    """T047, re-scoped by core-consumes-only-01MA3P9W: the sdist carries every wheel source package."""
     with tarfile.open(build_artifacts["sdist"], "r:gz") as tar:
         rooted = [name.split("/", 1)[1] for name in tar.getnames() if "/" in name]
 
-    for required in ("src/kernel/", "src/charter/", "packs/built-in/"):
+    for required in ("src/kernel/", "src/mission_runtime/", "src/runtime/", "src/specify_cli/"):
         assert any(path.startswith(required) for path in rooted), f"sdist has no member under {required}"
-    assert "hatch_build.py" in rooted, "the build hook must ship in the sdist or an sdist build silently skips verification"
-    assert not [path for path in rooted if path.startswith("packs/internal/")]
+    assert not [path for path in rooted if path.startswith("packs/")]
 
 
 # --------------------------------------------------------------------------- #

@@ -659,7 +659,6 @@ from specify_cli.cli.commands.agent.tasks_status_cmd import (
     _apply_stale_status_fields as _apply_stale_status_fields,
     _default_status_ports as _default_status_ports,
     _do_status as _do_status,
-    _get_hic_marker as _get_hic_marker,
     _render_stale_status as _render_stale_status,
     _review_stall_threshold_minutes as _review_stall_threshold_minutes,
     _st_apply_review_flags as _st_apply_review_flags,

@@ -72,12 +72,14 @@ def _quiet_status_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _init_repo(tmp_path: Path) -> Path:
+    from tests._support.mission_definition import supply_mission_types
     from tests.integration.test_placement_partition_golden_path import _init_git_repo
 
     root = tmp_path / "repo"
     root.mkdir()
     _init_git_repo(root)
     (root / ".gitignore").write_text(".worktrees/\n.kittify/derived/\n", encoding="utf-8")
+    supply_mission_types(root)  # FR-003: the project supplies its definitions
     git(root, "add", "-A")
     git(root, "commit", "-qm", "config")
     return root

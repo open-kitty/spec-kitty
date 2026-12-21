@@ -87,9 +87,9 @@ ALLOWED_CALLERS: frozenset[str] = frozenset(
         # (``emit_inner_state_changed``) and ``status_service`` still reach
         # the primitives directly.
         "specify_cli.events.event_bridge",
-        # Family 4: retrospective run-terminus (superseded -- no new callers),
-        # ``append_raw_rows_atomic`` under ``retro_status_lock``.
-        "specify_cli.retrospective.events",
+        # Family 4 (retrospective run-terminus, ``specify_cli.retrospective.events``)
+        # left src with its only caller, the deleted proposal synthesizer
+        # (core-consumes-only-01MA3P9W); a test fixture now writes those rows.
         # Family 5: retrospective lifecycle (live post-merge path), Lamport
         # read + build + ``append_raw_rows_atomic`` under one L1 acquisition.
         "specify_cli.retrospective.lifecycle_events",

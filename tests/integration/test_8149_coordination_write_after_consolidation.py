@@ -35,6 +35,7 @@ from tests.integration.test_6715_consolidate_lane_evidence import (
     _wp_file,
     drive,
 )
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
@@ -51,6 +52,7 @@ def _setup(tmp_path: Path, *, topology: str | None = "lanes_with_coord") -> _Mis
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk((repo, env), "init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")
@@ -212,6 +214,7 @@ def _setup_default_on_protected_main(tmp_path: Path) -> _Mission:
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk((repo, env), "init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")

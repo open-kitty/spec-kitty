@@ -527,19 +527,25 @@ def test_trailing_dry_run_form_unchanged(tmp_path: Path) -> None:
     assert (feature_dir / "status.events.jsonl").read_bytes() == events_before
 
 
-def test_no_subcommand_dry_run_preview_path_unchanged(tmp_path: Path) -> None:
-    """``migrate --dry-run`` with no subcommand still runs its own preview
-    body — not routed through the forward-or-refuse helper at all
-    (``ctx.invoked_subcommand is None``).
+@pytest.mark.parametrize("args", [[], ["--force"], ["--dry-run"]], ids=["bare", "force", "dry-run"])
+def test_no_subcommand_shows_help_and_moves_no_project_file(tmp_path: Path, args: list[str]) -> None:
+    """``migrate`` with no subcommand shows the group help, exits 0 and moves nothing (Operator round 12, 2026-12-19).
+
+    The former centralisation move (shared ``.kittify/`` files into ``.kittify/overrides/``,
+    compared against a user-global home) is removed: Core keeps no user-global mission
+    assets. A project file the move used to relocate stays where it is.
     """
-    (tmp_path / ".kittify").mkdir()
+    template = tmp_path / ".kittify" / "templates" / "spec-template.md"
+    template.parent.mkdir(parents=True)
+    template.write_text("team template\n", encoding="utf-8")
 
     with patch(_LOCATE, return_value=tmp_path):
-        result = _invoke(["--dry-run"])
+        result = _invoke(args)
 
     assert result.exit_code == 0, result.output
-    assert "Step 1:" in result.output
-    assert "no changes in dry-run" in result.output
+    assert "backfill-identity" in result.output, "the group help lists its subcommands"
+    assert template.read_text(encoding="utf-8") == "team template\n"
+    assert not (tmp_path / ".kittify" / "overrides").exists()
 
 
 # ---------------------------------------------------------------------------

@@ -46,7 +46,10 @@ _INVOCATION = re.compile(r"spec-kitty doctrine(?![\w-])")
 _BARE = re.compile(r"`{1,2}doctrine (?:" + "|".join(re.escape(name) for name in _REMOVED) + r")(?![\w-])")
 
 #: Text trees scanned for guidance (text suffixes only).
-_TEXT_ROOTS = ("src/charter/offering", "packs", "docs", ".github/workflows")
+#: ``src/charter/offering`` and the fetched ``packs/built-in`` tree left Core with the governance
+#: package (core-consumes-only WP01); the guidance Core still ships moved to
+#: ``src/specify_cli/assets`` (skills and templates).
+_TEXT_ROOTS = ("src/specify_cli/assets", "packs", "docs", ".github/workflows")
 _TEXT_SUFFIXES = frozenset({".md", ".yaml", ".yml", ".txt", ".toml", ".json"})
 #: Single living files outside those trees.
 _SINGLE_FILES = ("Makefile", "AGENTS.md", "CLAUDE.md", "README.md")
@@ -73,7 +76,10 @@ _EXCLUDED_GLOBS = ("src/specify_cli/upgrade/migrations/m_*charter_pack_cutover*.
 #: Non-vacuity floor: the measured scan count, rounded down to the nearest 100.
 #: #6164 removed the frozen hosted/sync/drain surfaces and their test suites,
 #: dropping the scan below 2500; re-floored to the new count rounded down to 100.
-_MIN_FILES_SCANNED = 2400
+#: core-consumes-only WP05: the governance package's text and Python trees left Core
+#: (src/charter, packs/built-in); measured 1560 with src/specify_cli/assets scanned,
+#: re-floored to 1500.
+_MIN_FILES_SCANNED = 1500
 
 
 def _offenders(text: str) -> list[tuple[int, str]]:

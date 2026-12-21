@@ -27,11 +27,13 @@ fail-closed answer to a question nobody asked.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import json
 import shutil
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -120,10 +122,7 @@ def _close_with_evidence(project: Path, invocation_id: str, evidence_file: Path)
     for a working gate.
     """
     refused = False
-    with patch(
-        "specify_cli.invocation.executor.build_charter_context",
-        return_value=_COMPACT_CTX,
-    ):
+    with nullcontext():
         executor = ProfileInvocationExecutor(project)
         try:
             executor.complete_invocation(
@@ -243,10 +242,7 @@ def test_undeterminable_mode_still_lets_the_op_close_without_evidence(tmp_path: 
     invocation_id = _op_id("D1")
     _write_started(project, invocation_id, "Advisory")
 
-    with patch(
-        "specify_cli.invocation.executor.build_charter_context",
-        return_value=_COMPACT_CTX,
-    ):
+    with nullcontext():
         executor = ProfileInvocationExecutor(project)
         completed = executor.complete_invocation(
             invocation_id=invocation_id,

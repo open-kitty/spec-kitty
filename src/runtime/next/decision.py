@@ -26,7 +26,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from charter.activation.pack_context import ActiveCharterConfigError
 from specify_cli.core.agent_config import AgentConfigError
 from mission_runtime import ActionContextError, OwnedCheckout
 from runtime.next._tmp_namespace import prompt_tmp_dir
@@ -68,21 +67,17 @@ class DecisionKind(StrEnum):
     """
 
     step = "step"
-    decision_required = "decision_required"
     blocked = "blocked"
     terminal = "terminal"
     query = "query"  # bare next call; state not advanced
 
 
-# Canonical ``--result`` enum for a mission-step invocation outcome, shared
-# by every caller that validates a raw ``--result``/``result`` string before
-# it reaches the engine: the host CLI's ``next`` command
-# (``specify_cli.cli.commands.next_cmd``) and the orchestrator-api's
-# ``answer-decision`` verb (``specify_cli.orchestrator_api.decision_verbs``).
-# Mirrors ``runtime.next._internal_runtime.engine.ResultType`` (a
+# Canonical ``--result`` enum for a mission-step invocation outcome, used by
+# the host CLI's ``next`` command (``specify_cli.cli.commands.next_cmd``) to
+# validate a raw ``--result`` string before it reaches the engine. Mirrors ``runtime.next._internal_runtime.engine.ResultType`` (a
 # ``typing.Literal``, not a runtime enum, so it cannot itself be introspected
-# for its member values) -- this tuple is the single source both CLI-facing
-# validators import instead of each keeping an independent literal copy.
+# for its member values) -- this tuple is the single source a validator imports
+# instead of keeping an independent literal copy.
 VALID_RESULT_VALUES: tuple[str, ...] = ("success", "failed", "blocked")
 
 
@@ -132,63 +127,6 @@ class InvalidStepDecision(ValueError):
     """
 
 
-class InvalidDecisionPrompt(ValueError):
-    """Raised when a pending-decision prompt would be constructed in an invalid shape (FR-010).
-
-    A prompt names its decision (``decision_id``) and asks a ``question``; a caller can only
-    answer it when the prompt also offers ``options`` or names the ``input_key`` it fills. A
-    ``query`` or ``decision_required`` :class:`Decision` carries either a whole prompt or none
-    of it, so a half-built prompt (a question with no decision to answer, or a decision with
-    no question) cannot be constructed.
-    """
-
-
-@dataclass(frozen=True)
-class PendingDecisionPrompt:
-    """A validated pending-decision prompt: the four prompt fields of a :class:`Decision` (FR-010).
-
-    Builders set ``decision_id`` / ``question`` / ``input_key`` / ``options`` only through this
-    value object (``DecisionEnvelope.with_prompt``), so an invalid prompt cannot be created.
-    It is answerable only with a non-empty ``options`` list or a non-empty ``input_key``.
-    """
-
-    decision_id: str
-    question: str
-    input_key: str | None = None
-    options: list[str] | None = None
-
-    def __post_init__(self) -> None:
-        if not self.decision_id:
-            raise InvalidDecisionPrompt("a pending-decision prompt requires a non-empty decision_id")
-        if not self.question:
-            raise InvalidDecisionPrompt(f"pending decision {self.decision_id!r} requires a non-empty question")
-        if not self.options and not self.input_key:
-            raise InvalidDecisionPrompt(f"pending decision {self.decision_id!r} is not answerable: it needs options or an input_key")
-
-
-#: The kinds whose envelope may carry a pending-decision prompt; the FR-010 invariant binds them.
-PROMPT_BEARING_KINDS: frozenset[str] = frozenset({DecisionKind.query, DecisionKind.decision_required})
-
-
-def _check_prompt_invariant(kind: str, *, decision_id: str | None, question: str | None, input_key: str | None, options: list[str] | None) -> None:
-    """FR-010: a ``query``/``decision_required`` Decision carries a whole, answerable prompt or none.
-
-    ``question`` is set iff ``decision_id`` is set; when they are set, the fields must form a
-    valid :class:`PendingDecisionPrompt` (non-empty, with non-empty ``options`` or ``input_key``).
-    Other kinds are not judged here.
-    """
-    if kind not in PROMPT_BEARING_KINDS:
-        return
-    if decision_id is None and question is None:
-        return
-    if decision_id is None or question is None:
-        raise InvalidDecisionPrompt(
-            f"kind={kind!r} carries a half-built prompt: question is {'set' if question is not None else 'None'} "
-            f"but decision_id is {'set' if decision_id is not None else 'None'}; both or neither are required"
-        )
-    PendingDecisionPrompt(decision_id=decision_id, question=question, input_key=input_key, options=options)
-
-
 @dataclass
 class Decision:
     kind: str  # one of DecisionKind.*
@@ -213,10 +151,6 @@ class Decision:
     # Runtime fields (added in v2.0.0)
     run_id: str | None = None
     step_id: str | None = None
-    decision_id: str | None = None
-    input_key: str | None = None
-    question: str | None = None
-    options: list[str] | None = None
     is_query: bool = False  # New: True when kind == DecisionKind.query
     preview_step: str | None = None
     mission_number: str | None = None
@@ -247,25 +181,14 @@ class Decision:
         ``kitty-specs/charter-e2e-827-followups-01KQAJA0/contracts/next-prompt-file-contract.md``):
         a ``kind="step"`` envelope MUST carry a non-null, non-empty
         ``prompt_file`` that resolves on disk. Non-step kinds (``blocked``,
-        ``terminal``, ``decision_required``, ``query``) remain permissive —
+        ``terminal``, ``query``) remain permissive —
         ``prompt_file=None`` is legal there.
 
         Raises :class:`InvalidStepDecision` (a :class:`ValueError`) on
         violation so the call site can ``try/except`` and route to a
         ``kind="blocked"`` envelope (Constraint C-005: do NOT weaken the
         ``kind="step"`` contract).
-
-        FR-010: a ``query`` / ``decision_required`` envelope carries a whole, answerable
-        pending-decision prompt or none of it (:func:`_check_prompt_invariant`); a violation
-        raises :class:`InvalidDecisionPrompt` (a :class:`ValueError`).
         """
-        _check_prompt_invariant(
-            self.kind,
-            decision_id=self.decision_id,
-            question=self.question,
-            input_key=self.input_key,
-            options=self.options,
-        )
         if self.kind == DecisionKind.step:
             prompt = self.prompt_file
             if not prompt:
@@ -300,10 +223,6 @@ class Decision:
             "origin": self.origin,
             "run_id": self.run_id,
             "step_id": self.step_id,
-            "decision_id": self.decision_id,
-            "input_key": self.input_key,
-            "question": self.question,
-            "options": self.options,
             "is_query": self.is_query,
             "preview_step": self.preview_step,
         }
@@ -563,7 +482,6 @@ def _with_guard_failure_paths(decision: Decision, repo_root: Path, *, owned: Own
     if not decision.guard_failures or decision.guard_failure_paths:
         return decision
     try:
-        from runtime.next.runtime_bridge import get_mission_type
         from runtime.next.runtime_bridge_identity import _resolve_runtime_feature_dir
         from runtime.next.runtime_bridge_io import guard_failure_artifact_paths, presence_seam
 
@@ -578,10 +496,8 @@ def _with_guard_failure_paths(decision: Decision, repo_root: Path, *, owned: Own
             feature_dir = context.artifact(MissionArtifactKind.PRIMARY_METADATA).read_dir
         decision.guard_failure_paths = guard_failure_artifact_paths(
             feature_dir,
-            mission_family=decision.mission or get_mission_type(feature_dir),
             repo_root=repo_root,
             guard_failures=decision.guard_failures,
-            owned=owned,
             seam=presence_seam(repo_root, decision.mission_slug, owned=owned),
         )
     except Exception as exc:  # noqa: BLE001 — diagnostics must never break a decision
@@ -594,25 +510,6 @@ def _with_guard_failure_paths(decision: Decision, repo_root: Path, *, owned: Own
 # ---------------------------------------------------------------------------
 # State-to-action mapping
 # ---------------------------------------------------------------------------
-
-
-# Known aliases (maps mission-specific state names to standard templates).
-# Module-level (T066 campsite extraction) so both `_state_to_action` and
-# `_template_state_action` share the one definition (Sonar S1192).
-_STATE_ALIASES: dict[str, str] = {
-    "discovery": "research",
-    "scoping": "specify",
-    "methodology": "plan",
-    "tasks_outline": "tasks-outline",
-    "tasks_packages": "tasks-packages",
-    "tasks_finalize": "tasks-finalize",
-    "gathering": "implement",
-    "synthesis": "review",
-    "output": "accept",
-    "goals": "specify",
-    "structure": "plan",
-    "draft": "plan",
-}
 
 
 def _implement_state_action(
@@ -669,62 +566,20 @@ def _review_state_action(
     return None
 
 
-def _template_state_action(
-    state: str,
-    repo_root: Path,
-    mission_name: str,
-    *,
-    owned: OwnedCheckout | None = None,
-) -> tuple[str | None, str | None, str | None]:
-    """Campsite extraction (T066) of ``_state_to_action``'s generic
-    template + alias resolution. Behaviour-preserving.
-
-    A command template is a P-local governance read (owned-checkout-
-    lifecycle-authority WP11 / #5009 e6923bc97): ``resolve_command`` reads
-    ``owned.owned_root`` when this call runs under an owned checkout.
-    """
-    from specify_cli.runtime.resolver import resolve_command
-
-    template_root = owned.owned_root if owned is not None else repo_root
-    try:
-        resolve_command(f"{state}.md", template_root, mission=mission_name)
-        return state, None, None
-    except FileNotFoundError:
-        pass
-
-    alias = _STATE_ALIASES.get(state)
-    if alias:
-        # Registered consumer skills (CLI-driven shims or prompt-driven
-        # commands) are known to the shim registry and do not require a
-        # resolvable template file to be considered valid.
-        from specify_cli.shims.registry import is_cli_driven, is_prompt_driven
-
-        if is_cli_driven(alias) or is_prompt_driven(alias):
-            return alias, None, None
-        try:
-            resolve_command(f"{alias}.md", template_root, mission=mission_name)
-            return alias, None, None
-        except FileNotFoundError:
-            pass
-
-    return None, None, None
-
-
 def _state_to_action(
     state: str,
     mission_slug: str,
     feature_dir: Path,
     repo_root: Path,
-    mission_name: str,
     *,
     owned: OwnedCheckout | None = None,
 ) -> tuple[str | None, str | None, str | None]:
     """Map a mission state to a ``(action, wp_id, workspace_path)`` triple.
 
-    Returns ``(None, None, None)`` if the state cannot be mapped to a
-    command template. A 4-way dispatch over ``_implement_state_action``,
-    ``_review_state_action``, the ``"done"`` terminal, and
-    ``_template_state_action`` (T066 campsite extraction).
+    Returns ``(None, None, None)`` when the Mission's recorded definition does
+    not declare ``state``. A dispatch over ``_implement_state_action``,
+    ``_review_state_action``, the ``"done"`` terminal, and the recorded
+    definition's own steps: no alias and no command template (FR-003).
     """
     # "implement" state: use the same dependency-aware planned-WP authority
     # as query mode and ``agent action implement`` (#4860). Filename/lane order
@@ -747,13 +602,12 @@ def _state_to_action(
 
     # A Mission created from a recorded definition performs the step that
     # definition declares, under its own id: no alias, no command template.
-    from runtime.next.mission_definition import frozen_definition  # noqa: PLC0415
+    from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module
 
-    definition = frozen_definition(feature_dir)
+    definition = recorded_definition(repo_root, mission_slug, owned)
     if definition is not None and definition.step(state) is not None:
         return state, None, None
-
-    return _template_state_action(state, repo_root, mission_name, owned=owned)
+    return None, None, None
 
 
 def _build_prompt_safe(
@@ -847,6 +701,8 @@ def _build_prompt_or_error(
     prompt naming the step and the exact next command. Any other unresolvable
     prompt makes the caller emit a blocked decision with the failure reason.
     """
+    from specify_cli.core.governance_provider import GovernanceRefusal  # noqa: PLC0415
+
     try:
         from runtime.next.prompt_builder import build_prompt
 
@@ -879,14 +735,11 @@ def _build_prompt_or_error(
         # A corrupt ``.kittify/config.yaml``: the message names the file, the cause
         # and the remedy, so it is the blocked decision's reason as it stands.
         return None, str(exc), None
-    except ActiveCharterConfigError as exc:
-        # A corrupt/unreadable ``.kittify/config.yaml`` (bad encoding or
-        # malformed YAML) is an operator-facing configuration fault, not an
-        # internal crash. Surface the fail-loud body verbatim (it names the
-        # offending file and the decode/parse cause) so the blocked decision
-        # renders without a Python traceback or a raw exception class name.
-        # ``str(exc)`` would yield only the machine code, so use ``exc.body``.
-        return None, exc.body, None
+    except GovernanceRefusal as exc:
+        # The governance provider refused the step, or could not be asked and the
+        # project does not state ``report``: the step is not handed on, and its
+        # code rides out on the blocked decision.
+        return None, str(exc), exc.error_code
     except ActionContextError as exc:
         # T067 item 4: build_prompt's owned-aware resolution path (WP12)
         # raises the typed ActionContextError contract. Carry its code on
