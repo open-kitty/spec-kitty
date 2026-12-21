@@ -1,10 +1,11 @@
-"""Global runtime health checks for spec-kitty doctor.
+"""Health checks for spec-kitty doctor.
 
 Provides reusable check functions that detect:
-- Missing ~/.kittify/ directory (1A-11)
-- version.lock mismatch with CLI version (1A-12)
-- Corrupted/missing managed mission directories (1A-13)
 - Stale legacy shared assets in project .kittify/ (1A-10)
+- Unhealthy agent command files, and leftovers under a previous user-global root
+
+The global runtime checks (1A-11..13) left with the global runtime-asset
+bootstrap (ADR-0007 I-2).
 """
 
 from __future__ import annotations
