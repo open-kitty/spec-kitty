@@ -74,7 +74,8 @@ CAVEAT = (
 #: Ruling (c): the loss users of custom Mission Types must hear about at the change itself.
 RELEASE_NOTES: tuple[str, ...] = (
     "Custom Mission Types: the runtime decision-input mechanism is withdrawn with no replacement. "
-    "`requires_inputs` and audit steps are no longer read, `next --answer` / `--decision-id` and "
+    "A definition declaring `requires_inputs`, `audit_steps` or `raci` is refused (MISSION_DEFINITION_UNSUPPORTED_FIELD), "
+    "`next --answer` / `--decision-id` and "
     "`orchestrator-api answer-decision` are gone, and the orchestrator-api contract is now 2.0.0 (a major version).",
 )
 
