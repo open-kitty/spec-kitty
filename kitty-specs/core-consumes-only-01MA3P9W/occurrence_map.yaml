@@ -39,6 +39,9 @@ categories:
   logs_telemetry:       { action: do_not_change }
 
 exceptions:
+  - path: "src/specify_cli/missions/*/templates/**"
+    action: manual_review
+    reason: "Frozen template trees with no consumer, retired whole in WP10 (008f19500a; ruling (b), coordinator decision 21 Dec); deletion, not a rewrite"
   - path: "site/link-debt.json"
     action: manual_review
     reason: "Docs link-debt register (#6932): the relative-link gate reads its known gaps from it; WP08 records the three ADR links the cut left dead instead of editing ADR text (do_not_change)"
