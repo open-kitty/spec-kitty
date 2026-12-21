@@ -6,9 +6,9 @@ its red never reaches the PR verdict. D-22 gives those orphans one required rout
 ``tests (corpus-blocking)``, gated only on the router ``corpus`` group, and Packs' advisory
 corpus run deselects exactly that job's selections so nothing executes twice. At the time of
 writing the orphans are the whole of ``tests/contract/test_example_round_trip.py`` and
-``tests/integration/test_mission_review_contract_gate.py`` (both outside the module matrix)
-plus the ``performance``-marked class ``TestShippedProfilesPerformance`` (the module shard
-marker deselects it from the ``charter`` row).
+``tests/integration/test_mission_review_contract_gate.py`` (both outside the module matrix);
+the ``performance``-marked class ``TestShippedProfilesPerformance`` left with the ``charter``
+row (core-consumes-only-01MA3P9W, FR-001).
 
 * **Live, never a snapshot** (:func:`test_every_corpus_test_has_a_blocking_per_pr_home`):
   the orphans are computed from one real collection -- corpus-marked tests minus those any
@@ -25,7 +25,6 @@ marker deselects it from the ``charter`` row).
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
@@ -48,11 +47,9 @@ _ROUTER = "ci-router.yml"
 _JOB = "tests-corpus-blocking"
 _JOB_KEY: lu.JobKey = (_ROUTER, _JOB, None)
 _CORPUS_MARKER = "corpus"
-_PERFORMANCE_CLASS = "tests/charter_offering/test_shipped_profiles.py::TestShippedProfilesPerformance"
 _MARKER = "corpus and not windows_ci"
 _PACKS_CORPUS_JOB = "built-in-corpus-suite"
 _PACKS_CORPUS_KEY: lu.JobKey = ("packs.yml", _PACKS_CORPUS_JOB, None)
-_MODULE_MARKER_RE = re.compile(r'-m\s+"(?P<expr>[^"]+)"')
 _FINDINGS_SHOWN = 10
 
 
@@ -173,25 +170,14 @@ def test_packs_deselects_each_blocking_selection_individually(expected_nodeids: 
 # ---------------------------------------------------------------------------
 # no module-matrix row selects the orphans
 # ---------------------------------------------------------------------------
-def _module_marker() -> str:
-    """The marker ``module-tests.yml`` applies to every module shard (read, never restated)."""
-    text = (_WORKFLOWS / "module-tests.yml").read_text(encoding="utf-8")
-    match = _MODULE_MARKER_RE.search(text[text.index("-m pytest") :] if "-m pytest" in text else text)
-    assert match, "module-tests.yml no longer carries a literal -m marker -- re-derive this pin"
-    return match.group("expr")
-
-
 def test_no_module_row_selects_the_orphans(expected_nodeids: frozenset[str]) -> None:
     owned_dirs = [str(test_dir.relative_to(_REPO_ROOT)).replace("\\", "/") for row in registry_rows() for test_dir in resolve_test_dirs(row)]
     module_rows_see = frozenset(nodeid for nodeid in expected_nodeids if any(gc.path_matches(nodeid.split("::", 1)[0], nodeid, entry) for entry in owned_dirs))
 
-    # Only the performance class sits under a module-owned tree (tests/charter_offering -> `charter`).
-    assert module_rows_see == {nodeid for nodeid in expected_nodeids if nodeid.startswith(_PERFORMANCE_CLASS)}
-    assert module_rows_see, "non-vacuity: the performance class must be inside the charter row's tree"
-    # ...and the module shard marker deselects it, so no module shard executes it.
-    marker = _module_marker()
-    assert module_rows_see.isdisjoint(_collected_under(marker)), f"module marker {marker!r} must deselect the performance class"
-    assert module_rows_see <= frozenset(gc.collect_job_nodeids(_selection_probe("performance"))), "the class must carry `performance`"
+    # No orphan sits under a module-owned tree since the performance class under
+    # tests/charter_offering went with the charter row (core-consumes-only-01MA3P9W, FR-001).
+    assert expected_nodeids, "non-vacuity: the blocking job selects corpus tests"
+    assert module_rows_see == frozenset(), f"a module row also runs these blocking selections: {sorted(module_rows_see)[:_FINDINGS_SHOWN]}"
 
 
 # ---------------------------------------------------------------------------

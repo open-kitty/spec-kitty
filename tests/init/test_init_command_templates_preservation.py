@@ -16,9 +16,10 @@ census row 1) against the **real** `init` CLI entry point:
   a RED repro: init's idempotency ``raise typer.Exit(0)`` makes the cleanup loop
   unreachable, so the template survives trivially on base too. It proves the fix
   is not gated on config.yaml-absence.
-* **Never-seeded control** proves the guard still removes genuinely regenerable
-  ``templates``/``.scratch`` this run created, and a project that never authored
-  ``command-templates/`` still ends without one.
+* **Never-seeded control** proves the guard still removes the regenerable
+  ``templates`` tree this run's full copy created, and a project that never
+  authored ``command-templates/`` still ends without one. (``.kittify/.scratch``
+  has no writer left, so no run can prove it owned; the control does not stage it.)
 
 Spec IDs: FR-005, NFR-001, NFR-006, C-006.
 """
@@ -71,19 +72,16 @@ def _fake_copy_pkg(project_path: Path) -> TemplateCopyResult:
 
 
 def _fake_copy_pkg_with_scratch(project_path: Path) -> TemplateCopyResult:
-    """Package-mode base copy that also stages regenerable scratch this run.
+    """Package-mode base copy that also stages the regenerable templates tree this run.
 
-    ``.kittify/templates`` and ``.kittify/.scratch`` are the package-managed
-    regenerable locations the cleanup loop legitimately removes — seed them so
-    the never-seeded control can assert they are still deleted.
+    ``.kittify/templates`` is the package-managed regenerable location the full
+    copy creates and the cleanup loop legitimately removes; seed it so the
+    never-seeded control can assert it is still deleted.
     """
     kittify = project_path / ".kittify"
     templates = kittify / "templates"
     templates.mkdir(parents=True, exist_ok=True)
     (templates / "base.md").write_text("regenerable base template\n", encoding="utf-8")
-    scratch = kittify / ".scratch"
-    scratch.mkdir(parents=True, exist_ok=True)
-    (scratch / "staged.md").write_text("staged scratch\n", encoding="utf-8")
     return TemplateCopyResult(templates / "command-templates", templates_created=True)
 
 
@@ -156,8 +154,8 @@ def test_case_b_config_present_preserves_user_command_template(monkeypatch: pyte
 
 def test_never_seeded_still_removes_regenerable_scratch(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Control: a project that never authored `command-templates/` still ends with
-    none, while the guard still removes the package-managed `templates`/`.scratch`
-    this run created (owned-delete non-vacuity for US2)."""
+    none, while the guard still removes the package-managed `templates` tree this
+    run created (owned-delete non-vacuity for US2)."""
     app, _buffer = _make_init_app()
     _patch_package_init(monkeypatch, _fake_copy_pkg_with_scratch)
 
@@ -170,4 +168,3 @@ def test_never_seeded_still_removes_regenerable_scratch(monkeypatch: pytest.Monk
     assert result.exit_code == 0, f"init failed: {result.output}"
     assert not (project / ".kittify" / "command-templates").exists(), "a never-seeded project must not end with a command-templates/ directory"
     assert not (project / ".kittify" / "templates").exists(), "regenerable .kittify/templates/ this run created must still be removed"
-    assert not (project / ".kittify" / ".scratch").exists(), "regenerable .kittify/.scratch/ this run created must still be removed"

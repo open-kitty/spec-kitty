@@ -152,7 +152,6 @@ _CASES: dict[str, RefusalCase] = {
     ),
     "accept": RefusalCase(("accept", "--mission", "{M}", "--owned-checkout", "{R}", "--json")),
     "agent mission accept": RefusalCase(("agent", "mission", "accept", "--mission", "{M}", "--owned-checkout", "{R}", "--json")),
-    "charter generate": RefusalCase(("charter", "generate", "--mission-handle", "{M}", "--owned-checkout", "{R}", "--json")),
     "dispatch": RefusalCase(("dispatch", "probe request", "--owned-checkout", "{R}", "--json")),
     "invocations list": RefusalCase(("invocations", "list", "--owned-checkout", "{R}", "--json")),
     "profile-invocation complete": RefusalCase(

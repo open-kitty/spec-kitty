@@ -1,10 +1,16 @@
-"""Architectural gate: relative cross-links in built-in doctrine markdown
+"""Architectural gate: relative cross-links in Core's shipped asset markdown
 must resolve on disk.
+
+Re-scoped by mission ``core-consumes-only-01MA3P9W`` (WP05 T020): the scanned
+root is ``src/specify_cli/assets/`` (skills, templates and READMEs that WP01
+moved out of the deleted ``src/charter/offering/``); ``packs/built-in/`` is no
+longer part of the in-boundary set because Core no longer ships it (FR-002).
 
 Narrowed (mission ``doctrine-consumer-surface-missions-extraction-01KZ6G6H``
 WP01, FR-001) to Gate C alone -- the only ``_OFFERING_ROOT``-scoped gate of
 the three this file used to carry. Gate A and Gate B (both ``src/``-wide, not
-doctrine-scoped) moved to ``test_no_dead_cli_paths.py``; Gate D
+doctrine-scoped) moved to ``test_no_dead_cli_paths.py``, since retired with the
+DRG and pack layers they guarded (core-consumes-only-01MA3P9W, WP05); Gate D
 (``docs/``-scoped) moved to ``test_dead_builtin_doc_paths.py``. This file
 keeps its original name because, after the split, the name means what it
 says: doctrine-content-scoped only.
@@ -37,8 +43,7 @@ from pathlib import Path
 import pytest
 
 from tests.architectural._dead_path_scan import (
-    _OFFERING_ROOT,
-    _PACKS_ROOT,
+    _ASSETS_ROOT,
     Site,
     _read_lines,
     _rel,
@@ -207,21 +212,15 @@ def scan_built_in_cross_links(
 
 
 def scan_built_in_cross_links_shipped() -> CrossLinkScan:
-    """Gate C over core's own shipped doctrine markdown, ``src/charter/offering/``.
+    """Gate C over Core's shipped asset markdown, ``src/specify_cli/assets/``.
 
-    The in-boundary set is still the union of ``src/charter/offering/`` and the
-    pinned ``packs/built-in/`` tree (mission
-    ``doctrine-consumer-surface-missions-extraction-01KZ6G6H`` WP02 cycle-2, B1): a
-    link from core's markdown into the built-in pack is resolution-checked like any
-    in-boundary link, and is a ``boundary_escape`` only when it lands outside both.
-
-    The pack's own markdown is no longer scanned here: relative links inside a pack
-    are checked where the pack is authored, by ``scripts/ci/check_relative_links.py``
-    in ``spec-kitty-open-packs`` (open-packs #413), which also fails a link that
-    leaves the pack.
+    The asset tree is its own boundary: a link that leaves it (into the
+    repository's ``docs/``, or to a pack path Core no longer ships) is a
+    ``boundary_escape`` (C3), not resolution-checked. Pack markdown is checked
+    where it is authored, by ``scripts/ci/check_relative_links.py`` in
+    ``spec-kitty-open-packs`` (open-packs #413).
     """
-    boundary_roots = (_OFFERING_ROOT, _PACKS_ROOT)
-    return scan_built_in_cross_links(_OFFERING_ROOT, boundary_roots)
+    return scan_built_in_cross_links(_ASSETS_ROOT, (_ASSETS_ROOT,))
 
 
 # ---------------------------------------------------------------------------
@@ -235,24 +234,24 @@ def test_every_built_in_cross_link_resolves() -> None:
     assert not scan.unresolved, "Broken relative cross-links in doctrine markdown:\n" + _render(scan.unresolved)
 
 
-def test_code_example_links_would_false_red_without_their_discriminator() -> None:
-    """NFR-003 proof for discriminator C1, with its effect set pinned."""
-    scan = scan_built_in_cross_links_shipped()
-    excluded = sorted({(site.path, site.text) for site in scan.code_examples})
-    # Only ``src/charter/offering/`` is scanned (the pack's own markdown is checked
-    # upstream, open-packs #413). ``spk-practice-show-me`` carries portable copies of
-    # the two diagramming toolguides, so their fenced link examples appear here.
-    assert excluded == [
-        ("src/charter/offering/skills/spk-charter-spdd-reasons/references/reasons-canvas-workflow.md", "../spec.md#x"),
-        (
-            "src/charter/offering/skills/spk-practice-show-me/assets/MERMAID_DIAGRAMMING.md",
-            "diagram.svg",
-        ),
-        (
-            "src/charter/offering/skills/spk-practice-show-me/assets/PLANTUML_DIAGRAMMING.md",
-            "diagram.svg",
-        ),
-    ], f"C1's effect set moved: {excluded}"
+def test_code_example_links_would_false_red_without_their_discriminator(tmp_path: Path) -> None:
+    """NFR-003 proof for discriminator C1 on a fixture.
+
+    The live asset tree has no fenced or inline-code link examples any more (the
+    show-me diagramming guides and the SPDD skill that carried them were retired,
+    rounds 10 and 11), so the proof plants them: the same dead target is excluded
+    inside a fence and an inline code span, and unresolved outside them.
+    """
+    root = tmp_path / "c1"
+    root.mkdir()
+    (root / "guide.md").write_text(
+        "```markdown\n[x](missing.md)\n```\nUse `[y](missing.md)` to link.\nSee [z](missing.md).\n",
+        encoding="utf-8",
+    )
+    scan = scan_built_in_cross_links(root)
+    assert [(site.line, site.text) for site in scan.code_examples] == [(2, "missing.md"), (4, "missing.md")]
+    assert [(site.line, site.text) for site in scan.unresolved] == [(5, "missing.md")]
+    assert scan_built_in_cross_links_shipped().code_examples == (), "C1 has a live effect again: pin it"
 
 
 def test_placeholder_links_would_false_red_without_their_discriminator() -> None:
@@ -260,9 +259,9 @@ def test_placeholder_links_would_false_red_without_their_discriminator() -> None
     scan = scan_built_in_cross_links_shipped()
     excluded = sorted({(site.path, site.text) for site in scan.placeholders})
     assert excluded == [
-        ("src/charter/offering/templates/guides/HOW-TO.template.md", "../explanation/{topic}.md"),
-        ("src/charter/offering/templates/guides/HOW-TO.template.md", "../reference/{file}.md"),
-        ("src/charter/offering/templates/guides/HOW-TO.template.md", "./{related-guide}.md"),
+        ("src/specify_cli/assets/templates/guides/HOW-TO.template.md", "../explanation/{topic}.md"),
+        ("src/specify_cli/assets/templates/guides/HOW-TO.template.md", "../reference/{file}.md"),
+        ("src/specify_cli/assets/templates/guides/HOW-TO.template.md", "./{related-guide}.md"),
     ], f"C2's effect set moved: {excluded}"
 
 
@@ -272,7 +271,7 @@ def test_boundary_escaping_link_would_false_red_without_its_discriminator(tmp_pa
     ``doctrine-consumer-surface-missions-extraction-01KZ6G6H`` WP02, FR-002,
     US2-AS3) rather than a live corpus pin.
 
-    Unlike A2 (see the sibling proof in ``test_no_dead_cli_paths.py``), C3 has
+    Unlike A2 (the sibling proof in the retired ``test_no_dead_cli_paths.py``), C3 has
     no pre-existing live-pinned assertion to redrive: it is added here to
     close the same coupling shape before it becomes a live defect. A doctrine
     markdown file legitimately cross-referencing something outside its own
@@ -393,7 +392,10 @@ def test_boundary_escape_live_count_has_a_floor() -> None:
     and resolution-checked like any other link, not exempted. Pinned at
     ``>= 12``: comfortably below 18 so ordinary content churn does not red
     this, but high enough that a collapse toward zero -- a wholesale
-    silencing move -- still fails.
+    silencing move -- still fails. Re-measured 2026-12-20 over the re-scoped
+    asset root (core-consumes-only-01MA3P9W): 22 (links into the repository's
+    ``docs/`` and into the ``packs/built-in/`` paths Core no longer ships); the
+    floor stays.
     """
     scan = scan_built_in_cross_links_shipped()
     assert len(scan.boundary_escapes) >= 12, (
@@ -407,27 +409,21 @@ def test_boundary_escape_live_count_has_a_floor() -> None:
 
 
 def test_cross_link_scope_is_pinned() -> None:
-    """The one scope exclusion is the mission-tier template subtree, whose
-    links resolve at the mission directory they are copied into.
+    """Gate C scans every markdown file of the shipped asset tree.
 
-    Gate C scans core's own ``src/charter/offering/`` markdown (skills, templates,
-    package READMEs — the ``missions`` subtree still lives here and is still
-    excluded). The ``packs/built-in/`` markdown is checked upstream (open-packs
-    #413) and is only part of the in-boundary set here.
+    The ``missions`` subtree exclusion (mission-tier templates whose links resolve
+    where they are copied) has no subtree under the asset root today, so nothing
+    is skipped. Floor lowered from 135 (143 under ``src/charter/offering``) to the
+    measured 111 under ``src/specify_cli/assets`` (core-consumes-only-01MA3P9W,
+    WP05): the governance package's markdown was deleted and the retired skills
+    went with it (rounds 3, 9, 10, 11). Moving files out of scope must re-pin it.
     """
-    skipped = _OFFERING_ROOT / _DEPLOYMENT_RELATIVE_SUBTREE
-    in_scope = {_rel(path, _OFFERING_ROOT) for path in _OFFERING_ROOT.rglob("*.md") if skipped not in path.parents}
-    assert _OFFERING_ROOT.is_dir() and _PACKS_ROOT.is_dir()
-    assert not any(path.startswith("src/charter/offering/missions/") for path in in_scope)
-    # Pinned near the live count (143 under src/charter/offering, measured
-    # 2026-12-17 when the pack half moved upstream), not at a token floor. The
-    # exclusion is subtree-shaped, so this assertion is the only thing standing
-    # between Gate C and a silencing move: at a floor of 20, most files could be
-    # relocated under a skipped subtree before anything noticed. The gap to 143 is
-    # slack for ordinary authoring, not for a migration.
-    assert len(in_scope) >= 135, (
-        f"Gate C's in-scope set fell to {len(in_scope)} from a measured 143. "
-        "Moving files under a skipped `missions/` subtree removes them from link "
+    skipped = _ASSETS_ROOT / _DEPLOYMENT_RELATIVE_SUBTREE
+    in_scope = {_rel(path, _ASSETS_ROOT) for path in _ASSETS_ROOT.rglob("*.md") if skipped not in path.parents}
+    assert _ASSETS_ROOT.is_dir()
+    assert len(in_scope) >= 111, (
+        f"Gate C's in-scope set fell to {len(in_scope)} from a measured 111. "
+        "Moving files out of the asset tree or under a skipped `missions/` subtree removes them from link "
         "checking entirely — if that is intended, say why and re-pin."
     )
 

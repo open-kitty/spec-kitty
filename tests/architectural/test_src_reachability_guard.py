@@ -1,6 +1,6 @@
 """Src-reachability honesty guard (FR-002) — two shrink-only baselines.
 
-Enumerates every importable src package under the 6 wheel roots (fs-walk of
+Enumerates every importable src package under the wheel roots (fs-walk of
 ``__init__.py`` subpackages + loose top-level modules, data-only packages
 excluded per F18) and partitions them against the committed MEASURED baseline in
 ``.github/ci-foreign-coverage-baseline.json``. Source code may import only the root of
@@ -89,8 +89,11 @@ def test_no_new_in_matrix_dark_package(lib: ModuleType, partition: tuple[list[st
 def test_data_only_packages_are_excluded(lib: ModuleType) -> None:
     """F18: data-shipping packages (no testable module) are not enumerated."""
     packages = set(lib.enumerate_src_packages())
+    # ``charter.activation.corpus`` left with the governance package
+    # (core-consumes-only-01MA3P9W); ``specify_cli.assets`` ships the asset tree
+    # that moved out of it (WP01) and holds no importable module.
     for data_pkg in (
-        "charter.activation.corpus",
+        "specify_cli.assets",
         "specify_cli.skills.data",
     ):
         assert lib.is_data_only_package(data_pkg), f"{data_pkg} should be classified data-only (ships only data files)"
@@ -104,7 +107,10 @@ def test_enumeration_includes_real_packages_and_loose_modules(lib: ModuleType) -
     packages = set(lib.enumerate_src_packages())
     assert "specify_cli.consolidation" in packages  # a real subpackage
     assert "specify_cli.mission" in packages  # a loose top-level *.py module
-    assert len(packages) > 200, "enumeration collapsed — too few packages found"
+    # Floor lowered from > 200 to the measured count after the cut
+    # (core-consumes-only-01MA3P9W, WP05): deleting charter and glossary left
+    # 156 enumerated packages under the four wheel roots.
+    assert len(packages) >= 156, "enumeration collapsed — too few packages found"
 
 
 def test_baselines_are_not_vacuous(baseline: dict[str, Any]) -> None:

@@ -159,25 +159,6 @@ class TestAgentIgnoreEntries:
     def test_secrets_stay_ignored_without_any_agent(self, tmp_path: Path, secret: str) -> None:
         assert secret in agent_ignore_entries(tmp_path, ())
 
-    def test_projected_agent_profiles_are_listed(self, tmp_path: Path) -> None:
-        payload = {
-            "schema_version": 1,
-            "entries": [
-                {
-                    "profile_urn": "agent_profile:architect",
-                    "source_layer": "built-in",
-                    "tool_key": "claude",
-                    "output_path": ".claude/agents/architect.md",
-                    "format": "claude-agent",
-                    "file_hash": "0" * 64,
-                }
-            ],
-        }
-        (tmp_path / ".kittify").mkdir()
-        (tmp_path / ".kittify" / "agent_profiles_manifest.json").write_text(json.dumps(payload), encoding="utf-8")
-
-        assert ".claude/agents/architect.md" in agent_ignore_entries(tmp_path, ("claude",))
-
     def test_unreadable_profile_manifest_contributes_nothing(self, tmp_path: Path) -> None:
         (tmp_path / ".kittify").mkdir()
         (tmp_path / ".kittify" / "agent_profiles_manifest.json").write_text("not json", encoding="utf-8")

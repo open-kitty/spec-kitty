@@ -46,10 +46,8 @@ def _fetches_services(run: str) -> bool:
 def test_the_release_fetches_and_checks_the_service_assets_before_the_build() -> None:
     fetch = _index(_fetches_services, "fetches the service assets")
     check = _index(lambda run: "scripts/sync_services.py --service all --check" in run, "checks the service assets")
-    packs_check = _index(lambda run: "scripts/sync_packs.py --pack all --check" in run, "checks the packs")
     build = _index(lambda run: run.strip() == "python -m build", "builds the distributions")
     assert fetch < check < build
-    assert abs(check - packs_check) <= 2, "the service check sits beside the packs check"
     assert not _steps()[check].get("continue-on-error"), "a pin mismatch must fail the release"
 
 

@@ -6,7 +6,7 @@ via ``monkeypatch.setenv`` or ``os.environ`` mutations (FR-016 enforcement).
 
 Tests here cover:
 - One-warning-per-process budget (NFR-006)
-- Durable config/charter wins over env var (FR-015)
+- The env vars override nothing and the notice names no config key (Core reads none; Operator round-7 ruling)
 - ``SPEC_KITTY_NO_DEPRECATION_WARNINGS=1`` suppresses Rich stderr but NOT Python
   ``DeprecationWarning`` (T031)
 - Source-map records ``<env:...>`` attribution when env is the only opinion (T005/WP01)
@@ -30,7 +30,7 @@ import pytest
 
 from specify_cli.retrospective.deprecation import (
     _DOCS_URL,
-    REPLACEMENT_KEYS,
+    GOVERNED_DECISIONS,
     reset_emitted_for_testing,
     warn_env_var_deprecated,
 )
@@ -81,12 +81,12 @@ class TestOneWarningPerProcess:
             warnings.simplefilter("always")
             warn_env_var_deprecated(
                 "SPEC_KITTY_RETROSPECTIVE",
-                REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"],
+                GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"],
                 _DOCS_URL,
             )
             warn_env_var_deprecated(
                 "SPEC_KITTY_RETROSPECTIVE",
-                REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"],
+                GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"],
                 _DOCS_URL,
             )
 
@@ -133,21 +133,24 @@ class TestOneWarningPerProcess:
         assert len(retro_warnings) == 1
         assert len(mode_warnings) == 1
 
-    def test_warning_message_contains_replacement_key(self) -> None:
-        """The DeprecationWarning message mentions the canonical replacement key."""
-        with pytest.warns(DeprecationWarning, match="retrospective.enabled"):
-            warn_env_var_deprecated(
-                "SPEC_KITTY_RETROSPECTIVE",
-                REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"],
-                _DOCS_URL,
-            )
+    def test_warning_message_says_governance_or_the_operator_decides(self) -> None:
+        """Round-7 ruling: the notice says who decides and names no config key Core no longer reads."""
+        for var in ("SPEC_KITTY_RETROSPECTIVE", "SPEC_KITTY_MODE"):
+            reset_emitted_for_testing()
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                warn_env_var_deprecated(var, GOVERNED_DECISIONS[var], _DOCS_URL)
+            message = str(caught[0].message)
+            assert "Governance or the operator decides" in message
+            assert "retrospective." not in message  # no retrospective.enabled / .timing / .failure_policy key
+            assert ".kittify/config.yaml" not in message
 
     def test_warning_message_contains_docs_url(self) -> None:
         """The DeprecationWarning message includes the docs URL."""
         with pytest.warns(DeprecationWarning, match="use-retrospective-learning"):
             warn_env_var_deprecated(
                 "SPEC_KITTY_RETROSPECTIVE",
-                REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"],
+                GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"],
                 _DOCS_URL,
             )
 
@@ -157,54 +160,8 @@ class TestOneWarningPerProcess:
 # ---------------------------------------------------------------------------
 
 
-class TestDurableConfigWinsOverEnvVar:
-    """FR-015: durable config/charter wins; env var is observed but never overrides."""
-
-    def test_config_enabled_false_wins_over_env_true(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Config ``retrospective.enabled: false`` wins even when env var says 1."""
-        _write_config(tmp_path, "retrospective:\n  enabled: false\n")
-        monkeypatch.setenv("SPEC_KITTY_RETROSPECTIVE", "1")
-
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            policy, source_map = resolve_policy(tmp_path)
-
-        # Policy respects config (enabled=False)
-        assert policy.enabled is False
-
-        # Warning still fires — env var is set regardless of whether it wins
-        deprecation_warnings = [
-            w for w in caught if issubclass(w.category, DeprecationWarning)
-            and "SPEC_KITTY_RETROSPECTIVE" in str(w.message)
-        ]
-        assert len(deprecation_warnings) == 1
-
-    def test_charter_enabled_false_wins_over_env_true(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Charter ``retrospective.enabled: false`` wins over env var."""
-        charter_dir = tmp_path / ".kittify" / "charter"
-        charter_dir.mkdir(parents=True, exist_ok=True)
-        (charter_dir / "charter.md").write_text(
-            "---\nretrospective:\n  enabled: false\n---\n# Charter\n",
-            encoding="utf-8",
-        )
-        monkeypatch.setenv("SPEC_KITTY_RETROSPECTIVE", "1")
-
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            policy, source_map = resolve_policy(tmp_path)
-
-        assert policy.enabled is False
-
-        # Warning fires (env var is set)
-        deprecation_warnings = [
-            w for w in caught if issubclass(w.category, DeprecationWarning)
-            and "SPEC_KITTY_RETROSPECTIVE" in str(w.message)
-        ]
-        assert len(deprecation_warnings) == 1
+class TestEnvVarOverridesNothing:
+    """FR-015: the env var is observed but never overrides the policy."""
 
     def test_no_durable_config_env_var_observed_in_source_map(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -220,21 +177,6 @@ class TestDurableConfigWinsOverEnvVar:
         assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
         # Policy remains at default (env var is observed, not applied)
         assert policy.enabled is True  # built-in default is True
-
-    def test_config_wins_source_map_does_not_record_env(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """When config sets the field, source_map points to config, not env."""
-        _write_config(tmp_path, "retrospective:\n  enabled: false\n")
-        monkeypatch.setenv("SPEC_KITTY_RETROSPECTIVE", "1")
-
-        with warnings.catch_warnings(record=True):
-            warnings.simplefilter("always")
-            policy, source_map = resolve_policy(tmp_path)
-
-        # Source map should show config, not env
-        assert "<env:" not in source_map["enabled"]
-        assert ".kittify/config.yaml" in source_map["enabled"]
 
 
 # ---------------------------------------------------------------------------
@@ -254,7 +196,7 @@ class TestRichStderrSuppression:
         with pytest.warns(DeprecationWarning, match="SPEC_KITTY_RETROSPECTIVE"):
             warn_env_var_deprecated(
                 "SPEC_KITTY_RETROSPECTIVE",
-                REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"],
+                GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"],
                 _DOCS_URL,
             )
 
@@ -281,7 +223,7 @@ class TestRichStderrSuppression:
             warnings.simplefilter("always")
             warn_env_var_deprecated(
                 "SPEC_KITTY_RETROSPECTIVE",
-                REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"],
+                GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"],
                 _DOCS_URL,
             )
 
@@ -300,7 +242,7 @@ class TestRichStderrSuppression:
             warnings.simplefilter("always")
             warn_env_var_deprecated(
                 "SPEC_KITTY_RETROSPECTIVE",
-                REPLACEMENT_KEYS["SPEC_KITTY_RETROSPECTIVE"],
+                GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"],
                 _DOCS_URL,
             )
 
@@ -317,7 +259,7 @@ class TestRichStderrSuppression:
         with pytest.warns(DeprecationWarning, match="SPEC_KITTY_MODE"):
             warn_env_var_deprecated(
                 "SPEC_KITTY_MODE",
-                REPLACEMENT_KEYS["SPEC_KITTY_MODE"],
+                GOVERNED_DECISIONS["SPEC_KITTY_MODE"],
                 _DOCS_URL,
             )
 

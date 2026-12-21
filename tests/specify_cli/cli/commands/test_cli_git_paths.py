@@ -22,7 +22,6 @@ from specify_cli.cli.commands._coordination_doctor import (
     _coord_worktree_dirty_finding,
 )
 from specify_cli.cli.commands.accept import _commit_residual_acceptance_artifacts, _dirty_paths_with_prefix
-from specify_cli.cli.commands.charter_bundle import _is_git_tracked
 from specify_cli.cli.commands.implement_planning_commit import _ensure_planning_artifacts_committed_git
 from specify_cli.cli.commands.implement_cores import (
     _feature_dir_status_entries,
@@ -250,7 +249,7 @@ def test_support_status_failure_is_a_task_error(not_a_repo: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# mission_type / charter_bundle / doctor / ports / dead-code
+# mission_type / doctor / ports / dead-code
 # ---------------------------------------------------------------------------
 
 
@@ -260,17 +259,6 @@ def test_mission_type_meta_dirtiness_with_spaced_directory(repo: Path) -> None:
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "meta")
     assert _meta_has_uncommitted_changes(repo, meta) is False
-
-
-def test_charter_bundle_tracking_with_quoted_path(repo: Path) -> None:
-    _write(repo, ".kittify/charter/é doc.md")
-    assert _is_git_tracked(repo, ".kittify/charter/é doc.md") is False
-    _git(repo, "add", ".")
-    assert _is_git_tracked(repo, ".kittify/charter/é doc.md") is True
-
-
-def test_charter_bundle_tracking_degrades_to_untracked_outside_a_repository(not_a_repo: Path) -> None:
-    assert _is_git_tracked(not_a_repo, "x") is False
 
 
 def test_doctor_flags_tracked_worktree_content_with_spaced_path(repo: Path) -> None:

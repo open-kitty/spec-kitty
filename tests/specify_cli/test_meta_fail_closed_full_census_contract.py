@@ -165,12 +165,6 @@ def _drive_cli_identity_audit(feature_dir: Path) -> Any:
     return _read_stored_topology(feature_dir)
 
 
-def _drive_cli_agent_setup_plan(feature_dir: Path) -> Any:
-    from specify_cli.cli.commands.agent.mission_setup_plan import _resolve_plan_template
-
-    return _resolve_plan_template(feature_dir.parent.parent, feature_dir)
-
-
 def _drive_doc_read(feature_dir: Path) -> Any:
     from specify_cli.doc_analysis.doc_state import read_documentation_state
 
@@ -255,7 +249,6 @@ def _routed_readers() -> list[RoutedReader]:
         RoutedReader("diagnostics", "project._resolve_mission_from_feature", _drive_diagnostics, _RETURNS, expected=None),
         RoutedReader("cli", "mission_type._safe_load_meta", _drive_cli_mission_type, _RETURNS, expected=None),
         RoutedReader("cli", "_identity_audit._read_stored_topology", _drive_cli_identity_audit, _RETURNS),
-        RoutedReader("cli/agent", "mission_setup_plan._resolve_plan_template", _drive_cli_agent_setup_plan, _RAISES_TYPED),
         RoutedReader("doc_analysis", "doc_state.read_documentation_state", _drive_doc_read, _RAISES_TYPED),
         RoutedReader("doc_analysis", "doc_state.set_audit_metadata", _drive_doc_write, _RAISES_TYPED),
         RoutedReader("acceptance", "_commit_acceptance_meta", _drive_acceptance, _RAISES_TYPED),

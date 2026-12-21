@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import supply_mission_types
+
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 RunCli = Callable[..., subprocess.CompletedProcess[str]]
@@ -64,6 +66,7 @@ def _protected_main_with_completed_mission(tmp_path: Path, run_cli: RunCli, isol
     _git(repo, "config", "user.email", "qa@example.com")
     _git(repo, "config", "commit.gpgsign", "false")
     _ok(run_cli(repo, "init", "--ai", "claude", "--non-interactive"), "init")
+    supply_mission_types(repo)  # FR-003: the project supplies the Mission Type it creates
     (repo / "src").mkdir()
     (repo / "src" / "app.py").write_text("A = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")

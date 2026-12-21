@@ -29,21 +29,19 @@ runner = CliRunner()
 
 
 def _invoke_next(tmp_path: pathlib.Path, args: list[str]):
-    """Invoke ``next`` with project-root + charter-preflight patched out.
+    """Invoke ``next`` with the project-root resolution patched out.
 
     The mission-resolution seam under test (``_resolve_mission_slug`` →
     placement seam) raises before any mission state is read, so a bare
-    directory fixture is enough; the two patched boundaries are the only
-    earlier gates that would otherwise exit first outside a provisioned repo.
+    directory fixture is enough; the project root is the only earlier gate
+    that would otherwise exit first outside a provisioned repo (the governance
+    consultation runs only after the Mission resolves, for ``--result``).
     """
     from specify_cli.cli.commands import next_cmd
 
     app = typer.Typer()
     app.command()(next_cmd.next_step)
-    with (
-        patch.object(next_cmd, "locate_project_root", return_value=tmp_path),
-        patch.object(next_cmd, "_run_charter_preflight_for_next", lambda *a, **k: None),
-    ):
+    with patch.object(next_cmd, "locate_project_root", return_value=tmp_path):
         return runner.invoke(app, args)
 
 

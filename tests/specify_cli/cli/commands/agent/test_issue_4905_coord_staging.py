@@ -49,15 +49,8 @@ from specify_cli.analysis_report import check_analysis_report_current, write_ana
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+from tests._support.mission_definition import record_mission_type
 from tests.lane_test_utils import derive_mission_id
-from tests.specify_cli.charter_preflight._fixtures import (
-    seed_bundle_files,
-    seed_charter,
-    seed_charter_yaml,
-    seed_graph,
-    seed_manifest,
-    write_metadata,
-)
 from tests.utils import _seed_canonical_wp_state, write_wp
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -145,13 +138,6 @@ def _build_two_lane_coord_mission(
     (repo_root / ".kittify").mkdir()
     (repo_root / "README.md").write_text("seed\n", encoding="utf-8")
 
-    charter_path, metadata_path = seed_charter(repo_root)
-    write_metadata(metadata_path, charter_path)
-    seed_bundle_files(repo_root)
-    seed_charter_yaml(repo_root)
-    seed_manifest(repo_root, built_in_only=False)
-    seed_graph(repo_root)
-
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "anchor")
     anchor_sha = _rev_parse(repo_root)
@@ -223,6 +209,7 @@ def _build_two_lane_coord_mission(
         "created_at": "2026-01-01T00:00:00+00:00",
     }
     (target_feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    record_mission_type(target_feature_dir)
 
     # WP files land on PRIMARY only -- seed_canonical=False so no *primary*
     # status.events.jsonl copy is written (canonical status lives on coord
@@ -309,13 +296,6 @@ def _build_flat_two_lane_mission(
     (repo_root / ".kittify").mkdir()
     (repo_root / "README.md").write_text("seed\n", encoding="utf-8")
 
-    charter_path, metadata_path = seed_charter(repo_root)
-    write_metadata(metadata_path, charter_path)
-    seed_bundle_files(repo_root)
-    seed_charter_yaml(repo_root)
-    seed_manifest(repo_root, built_in_only=False)
-    seed_graph(repo_root)
-
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "seed")
 
@@ -352,6 +332,7 @@ def _build_flat_two_lane_mission(
         "created_at": "2026-01-01T00:00:00+00:00",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir)
 
     write_wp(repo_root, mission_dirname, "planned", "WP01")
     write_wp(repo_root, mission_dirname, "planned", "WP02")

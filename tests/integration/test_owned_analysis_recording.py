@@ -20,8 +20,6 @@ REPORT = f"kitty-specs/{SLUG}/analysis-report.md"
 
 @pytest.fixture
 def analysis_checkouts(request, monkeypatch, tmp_path, protected):
-    from specify_cli.runtime import resolver
-
     roots = request.getfixturevalue("pr_bound_checkouts" if protected else "checkouts")
     for root, marker in ((roots[0], "canonical"), (roots[1], "owned")):
         charter = root / ".kittify/charter/charter.yaml"
@@ -31,7 +29,6 @@ def analysis_checkouts(request, monkeypatch, tmp_path, protected):
         config.write_text(config.read_text(encoding="utf-8") + "charter: .kittify/charter/charter.yaml\n", encoding="utf-8")
         git(root, "add", str(charter), str(config))
         git(root, "commit", "-qm", "fixture: analysis charter")
-    monkeypatch.setattr(resolver, "get_kittify_home", lambda: tmp_path / "runtime-home")
     monkeypatch.delenv("SPECIFY_REPO_ROOT", raising=False)
     monkeypatch.delenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", raising=False)
     return roots
@@ -52,7 +49,6 @@ def record(owned: Path, *, explicit: bool, report_only: bool, claim: Path | None
 def test_analysis_records_in_owned_write_branch(analysis_checkouts, monkeypatch, explicit, report_only):
     from specify_cli.core import checkout_ownership
     from specify_cli.frontmatter import FrontmatterManager
-    from specify_cli.analysis_report import collect_input_artifact_hashes
 
     primary, owned, sibling = analysis_checkouts
     monkeypatch.chdir(sibling if explicit else owned)
@@ -85,11 +81,9 @@ def test_analysis_records_in_owned_write_branch(analysis_checkouts, monkeypatch,
         assert repeated.exit_code == 0, repeated.output
         assert json.loads(repeated.output)["commit_status"] == "unchanged"
         assert git(owned, "rev-parse", "HEAD") == qualified_head
-    # #6846 (88ca02dbd), #7434: a validated owned checkout records and checks its OWN
-    # charter, with or without --report-only; the repository-root charter stays the
-    # default only off the owned path.
-    assert metadata["input_artifacts"]["charter"] == collect_input_artifact_hashes(meta_path.parent, owned, charter_root=owned)["charter"]
-    assert check_analysis_report_current(meta_path.parent, owned, charter_root=owned).ok
+    # FR-001: the incumbent charter beside the Mission is not an analysis input.
+    assert "charter" not in metadata["input_artifacts"]
+    assert check_analysis_report_current(meta_path.parent, owned).ok
 
 
 @pytest.mark.parametrize("protected", [False, True])
@@ -114,16 +108,15 @@ def test_report_only_preserves_unrelated_partial_staging(analysis_checkouts, mon
     assert application.read_text(encoding="utf-8") == "staged\nunstaged\n"
     assert (owned / "untracked.txt").read_text(encoding="utf-8") == "untracked\n"
     assert (snapshot(primary), snapshot(sibling)) == before
-    assert check_analysis_report_current(owned / "kitty-specs" / SLUG, owned, charter_root=owned).ok
+    assert check_analysis_report_current(owned / "kitty-specs" / SLUG, owned).ok
 
 
 @pytest.mark.parametrize("protected", [False, True])
-@pytest.mark.parametrize("where", ["owned_spec", "owned_charter", "owned_config"])
+@pytest.mark.parametrize("where", ["owned_spec", "owned_config"])
 def test_report_only_material_dirt_refuses_before_write(analysis_checkouts, monkeypatch, where):
     primary, owned, sibling = analysis_checkouts
     paths = {
         "owned_spec": owned / "kitty-specs" / SLUG / "spec.md",
-        "owned_charter": owned / ".kittify/charter/charter.yaml",
         "owned_config": owned / ".kittify/config.yaml",
     }
     path = paths[where]
@@ -162,12 +155,11 @@ def test_invalid_claim_refuses_before_writes(analysis_checkouts, tmp_path, monke
 
 
 @pytest.mark.parametrize("protected", [True])
-@pytest.mark.parametrize("where", ["owned_spec", "owned_charter"])
-def test_material_race_keeps_written_report_unqualified(analysis_checkouts, monkeypatch, where):
+def test_material_race_keeps_written_report_unqualified(analysis_checkouts, monkeypatch):
     from specify_cli.git import report_transaction
 
     primary, owned, sibling = analysis_checkouts
-    path = owned / "kitty-specs" / SLUG / "spec.md" if where == "owned_spec" else owned / ".kittify/charter/charter.yaml"
+    path = owned / "kitty-specs" / SLUG / "spec.md"
     original = report_transaction.write_analysis_report
 
     def race(*args, **kwargs):
@@ -185,7 +177,7 @@ def test_material_race_keeps_written_report_unqualified(analysis_checkouts, monk
     assert "concurrent material change" in path.read_text(encoding="utf-8")
     assert git(owned, "rev-parse", "HEAD") == head
     assert snapshot(sibling) == sibling_before
-    assert not check_analysis_report_current(owned / "kitty-specs" / SLUG, owned, charter_root=owned).ok
+    assert not check_analysis_report_current(owned / "kitty-specs" / SLUG, owned).ok
 
 
 @pytest.mark.parametrize("protected", [False, True])
@@ -241,47 +233,27 @@ def test_transaction_rejects_foreign_mission_directory(analysis_checkouts):
 
 
 @pytest.mark.parametrize("protected", [True])
-@pytest.mark.parametrize("fallback", ["markdown", "absent"])
-def test_owned_charter_deletion_refuses_before_write(analysis_checkouts, monkeypatch, fallback):
-    """A dirty deletion of the hashed (owned) charter never becomes a clean fallback.
+@pytest.mark.parametrize("checkout", ["repository_root", "owned"])
+@pytest.mark.parametrize("dirt", ["markdown", "yaml", "yaml_deleted"])
+def test_incumbent_charter_dirt_is_not_an_analysis_input(analysis_checkouts, monkeypatch, dirt, checkout):
+    """FR-001: incumbent charter files, in either checkout, neither key nor block an owned recording.
 
-    The fixture's config points at the owned charter, which carries the Mission-type
-    activation, so its deletion refuses before any write as invalid activation; the
-    charter-dirt gate is not reached here (its unit test covers the deletion branch).
+    The control is ``test_report_only_material_dirt_refuses_before_write``: dirt on
+    the Mission's own spec refuses on the same fixture.
     """
     primary, owned, sibling = analysis_checkouts
-    if fallback == "markdown":
-        markdown = owned / ".kittify/charter/charter.md"
-        markdown.write_text("# Owned charter fallback\n", encoding="utf-8")
-        git(owned, "add", str(markdown))
-        git(owned, "commit", "-qm", "fixture: charter fallback")
-    (owned / ".kittify/charter/charter.yaml").unlink()
-    monkeypatch.chdir(owned)
-    before = tuple(snapshot(root) for root in (primary, owned, sibling))
-    result = record(owned, explicit=True, report_only=True)
-    assert result.exit_code == 1, result.output
-    payload = json.loads(result.output)
-    assert (payload["success"], payload["commit_status"]) == (False, "failed_before_write")
-    assert payload["error"] == "Configured charter activation is invalid"
-    assert tuple(snapshot(root) for root in (primary, owned, sibling)) == before
-    assert not (owned / REPORT).exists()
-
-
-@pytest.mark.parametrize("protected", [True])
-@pytest.mark.parametrize("dirt", ["markdown", "yaml", "yaml_deleted"])
-def test_repository_root_charter_dirt_is_unrelated(analysis_checkouts, monkeypatch, dirt):
-    """#7434: an owned recording hashes the owned charter, so repository-root charter dirt is not an input."""
-    primary, owned, sibling = analysis_checkouts
+    root = primary if checkout == "repository_root" else owned
     if dirt == "markdown":
-        (primary / ".kittify/charter/charter.md").write_text("# Unselected pending charter\n", encoding="utf-8")
+        (root / ".kittify/charter/charter.md").write_text("# Unselected pending charter\n", encoding="utf-8")
     elif dirt == "yaml_deleted":
-        (primary / ".kittify/charter/charter.yaml").unlink()
+        (root / ".kittify/charter/charter.yaml").unlink()
     else:
-        charter = primary / ".kittify/charter/charter.yaml"
-        charter.write_text(charter.read_text(encoding="utf-8") + "\n# pending root charter edit\n", encoding="utf-8")
+        charter = root / ".kittify/charter/charter.yaml"
+        charter.write_text(charter.read_text(encoding="utf-8") + "\n# pending charter edit\n", encoding="utf-8")
     monkeypatch.chdir(owned)
     before = snapshot(primary), snapshot(sibling)
     result = record(owned, explicit=True, report_only=True)
     assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["commit_status"] == "committed"
     assert (snapshot(primary), snapshot(sibling)) == before
-    assert check_analysis_report_current(owned / "kitty-specs" / SLUG, owned, charter_root=owned).ok
+    assert check_analysis_report_current(owned / "kitty-specs" / SLUG, owned).ok

@@ -28,10 +28,12 @@ from specify_cli.core.agent_config import load_agent_config
 from specify_cli.core.config import AGENT_COMMAND_CONFIG
 from specify_cli.runtime.agent_commands import get_global_command_dir
 from specify_cli.template.asset_generator import render_command_template
+from tests._support.mission_definition import PINNED_DEFINITIONS
 
 pytestmark = pytest.mark.integration
 
-TEMPLATES_DIR = Path(__file__).resolve().parents[4] / "packs" / "built-in" / "missions" / "mission-steps" / "software-dev"
+#: Core ships no step prompts (FR-002): render the pinned Open Packs software-dev ones.
+STEPS_DIR = PINNED_DEFINITIONS / "software-dev" / "steps"
 
 
 def _make_app() -> tuple[Typer, io.StringIO]:
@@ -63,7 +65,7 @@ def _render_llxprt(command: str) -> str:
     """Render *command* for llxprt through the production command-file path."""
     config = AGENT_COMMAND_CONFIG["llxprt"]
     return render_command_template(
-        template_path=TEMPLATES_DIR / command / "prompt.md",
+        template_path=STEPS_DIR / f"{command}.prompt.md",
         script_type="sh",
         agent_key="llxprt",
         arg_format=str(config["arg_format"]),
@@ -132,7 +134,7 @@ def test_llxprt_uses_the_same_toml_schema_as_gemini() -> None:
     """LLxprt is a Gemini CLI fork, so both hosts get the same TOML key set."""
     gemini_config = AGENT_COMMAND_CONFIG["gemini"]
     gemini = render_command_template(
-        template_path=TEMPLATES_DIR / "specify" / "prompt.md",
+        template_path=STEPS_DIR / "specify.prompt.md",
         script_type="sh",
         agent_key="gemini",
         arg_format=str(gemini_config["arg_format"]),

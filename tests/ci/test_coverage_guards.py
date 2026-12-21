@@ -184,17 +184,12 @@ def test_enumerate_includes_real_and_loose_modules(lib: ModuleType) -> None:
 
 def test_enumerate_excludes_data_only_packages(lib: ModuleType) -> None:
     packages = set(lib.enumerate_src_packages())
-    for data_pkg in (
-        "charter.activation.corpus",
-        "specify_cli.skills.data",
-    ):
-        assert data_pkg not in packages
+    assert "specify_cli.skills.data" not in packages
     assert "specify_cli.schemas" not in packages  # no __init__.py → not enumerated
 
 
 def test_is_data_only_package(lib: ModuleType) -> None:
     # ships only *.yaml / *.json + __init__.py → data-only
-    assert lib.is_data_only_package("charter.activation.corpus") is True
     assert lib.is_data_only_package("specify_cli.skills.data") is True
     # a real code package is NOT data-only
     assert lib.is_data_only_package("specify_cli.consolidation") is False

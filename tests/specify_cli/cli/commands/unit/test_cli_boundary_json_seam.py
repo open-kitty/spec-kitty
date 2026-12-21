@@ -13,7 +13,6 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from kernel.repo_root import GitCommonDirUnavailableError, NotInsideRepositoryError
 from specify_cli.cli import helpers
 from specify_cli.cli.commands import _doctor_shared, doctor
 
@@ -41,43 +40,19 @@ def test_root_helper_success_preserves_path(json_output: bool, monkeypatch: pyte
     assert helpers.get_project_root_or_exit(tmp_path, json_output=json_output) == tmp_path
 
 
-@pytest.mark.parametrize("missing_git", [False, True])
-@pytest.mark.parametrize("json_output", [False, True])
-def test_git_failure_stream_and_exit(missing_git: bool, json_output: bool, tmp_path: Path) -> None:
-    error = GitCommonDirUnavailableError(tmp_path, "git unavailable") if missing_git else NotInsideRepositoryError(tmp_path)
-    app = typer.Typer()
-
-    @app.command()
-    def command() -> None:
-        helpers.exit_git_resolution_failure(error, tmp_path, json_output=json_output)
-
-    result = runner.invoke(app, [])
-    assert result.exit_code == 1
-    expected_message = helpers.git_resolution_failure_message(error, tmp_path)
-    if json_output:
-        assert json.loads(result.stdout) == {"ok": False, "error": {"code": "git_resolution_failed", "message": expected_message}}
-        assert result.stderr == ""
-    else:
-        assert "Error:" in result.stdout
-        assert "git" in result.stdout
-
-
 _DOCTORS = [
     ("state-roots", "doctor", 1, ()),
     ("workspaces", "doctor", 1, ()),
     ("identity", "doctor", 1, ()),
     ("topology", "doctor", 1, ()),
-    ("mission-type", "doctor", 1, ()),
     ("contracts", "doctor", 2, ()),
     ("invocation-pairing", "doctor", 1, ()),
     ("ops", "doctor", 1, ()),
-    ("charter-packs", "doctor", 1, ()),
     ("cutover", "doctor", 1, ()),
     ("review-cycle-reconcile", "doctor", 1, ()),
     ("skills", "doctor", 2, ()),
     ("command-files", "_command_surface_doctor", 1, ()),
     ("tool-surfaces", "_command_surface_doctor", 2, ()),
-    ("provenance", "_provenance_doctor", 1, ()),
     ("env-file", "_env_file_doctor", 1, ()),
     ("coordination", "_coordination_doctor", 1, ()),
     ("mission-state", "doctor", 1, ("--audit",)),

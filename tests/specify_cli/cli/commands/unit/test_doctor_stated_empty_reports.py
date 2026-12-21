@@ -103,7 +103,7 @@ def test_doctor_skills_still_reports_healthy_for_an_installed_agent(tmp_path: Pa
     output = _flat(result.output)
     assert result.exit_code == 0, result.output
     assert "all manifest entries healthy" in output
-    assert f"({len(command_installer.CANONICAL_COMMANDS)} file(s))" in output
+    assert f"({len(command_installer.RENDERED_COMMANDS)} file(s))" in output
     assert "no cli-managed agents" not in output.lower()
 
 
@@ -183,7 +183,7 @@ def test_doctor_skills_json_envelope_is_unchanged_for_stated_empty_project(tmp_p
         "repair_errors",
         "ok",
         "slash_commands",
-        "pack_skills",
+        # ``pack_skills`` left with pack skills (core-consumes-only WP03, a stated loss).
         "tool_folders",
         # Additive (#5281, #7723).
         "outdated",

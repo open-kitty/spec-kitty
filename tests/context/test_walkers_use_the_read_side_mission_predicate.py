@@ -34,7 +34,6 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.charter_activate import _collect_inflight_missions
 from specify_cli.cli.commands import _coordination_doctor as coordination
 from specify_cli.cli.commands import _identity_audit as identity_audit
 from specify_cli.cli.commands import _review_cycle_reconcile_doctor as review_cycle
@@ -136,16 +135,6 @@ def test_mission_dirs_to_process_keeps_tracked_idless_missions(tmp_path: Path, m
 
     assert sorted(slug for slug, _status_dir in targets) == sorted(child.name for child in children)
     assert len(calls) <= 1
-
-
-def test_collect_inflight_missions_skips_residue(tmp_path: Path) -> None:
-    """The charter-activate in-flight warning names Missions only."""
-    fixture = seed_mission_and_residue(tmp_path)
-
-    affected = _collect_inflight_missions(fixture.repo_root / "kitty-specs")
-
-    assert {mission.mission_slug for mission in affected} == {MISSION_SLUG}
-    assert all(mission.mission_slug != RESIDUE_SLUG for mission in affected)
 
 
 def test_changelog_excludes_residue_folder(tmp_path: Path) -> None:

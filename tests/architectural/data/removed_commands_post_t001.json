@@ -1,0 +1,130 @@
+{
+  "mission": "core-consumes-only-01MA3P9W",
+  "work_package": "WP03",
+  "what": "commands removed after removed_commands.json was pinned (T001), by a later Operator ruling; WP05's tree check reads these as part of 'removed'",
+  "base_sha": "37ebc75699db60089e3cde51c4ca004a28c05609",
+  "commands": [
+    {
+      "path": "glossary",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary conflicts",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary list",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary resolve",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary show",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "glossary validate",
+      "reason": "the glossary pipeline (src/glossary) and its command group left Core; the capability is routed to Charter/Open Packs",
+      "backend_module": "specify_cli.cli.commands.glossary, glossary",
+      "ruling": "Operator round-7 ruling, 2026-12-19: the glossary pipeline is governance and leaves Core (spec.md, Decisions recorded, Round 7)"
+    },
+    {
+      "path": "regen",
+      "reason": "regenerated committed fixtures from the built-in pack's mission-step prompt templates, which Core no longer pins or fetches (WP01); mission-step commands are not rendered until WP09, so the command had nothing left to regenerate",
+      "backend_module": "specify_cli.cli.commands.regen",
+      "ruling": "Operator round 8, 2026-12-19"
+    },
+    {
+      "path": "doctor provenance",
+      "reason": "it read leak detection from the 3.2.7_heal_provenance_paths and 4_0_0rc5_heal_template_set_provenance migrations, which WP04's census retired with the governance package; it scanned .kittify/charter/charter.yaml, an incumbent governance path nothing reads after the cut",
+      "backend_module": "specify_cli.cli.commands._provenance_doctor, specify_cli.upgrade.migrations.m_3_2_7_heal_provenance_paths, specify_cli.upgrade.migrations.m_4_0_0rc5_heal_template_set_provenance",
+      "ruling": "Operator round-8 ruling: doctor provenance follows WP04's census; its backing heal migrations are retired, so the command is removed (contracts/cli-surface.md, Removed)",
+      "work_package": "WP04"
+    },
+    {
+      "path": "orchestrator-api answer-decision",
+      "reason": "it answered a `decision_required` moment raised by a `requires_inputs` or audit step of the run template; that mechanism is retired, so the verb is withdrawn and the orchestrator-api contract moves to 2.0.0",
+      "backend_module": "specify_cli.orchestrator_api.decision_verbs, runtime.next.runtime_bridge_query",
+      "ruling": "Operator ruling (c), 2026-12-20: the runtime decision-input mechanism is retired for 4.0.0 (spec.md, Decisions recorded)",
+      "work_package": "WP05"
+    }
+  ],
+  "removed_behaviours": [
+    {
+      "path": "migrate",
+      "option": "(bare invocation: centralisation move)",
+      "reason": "bare `spec-kitty migrate` no longer moves shared .kittify/ files into .kittify/overrides/ by comparing them with a user-global home: Core keeps no user-global mission assets, so the move has no target. The `migrate` group and every subcommand stay; bare `migrate` shows the group help and exits 0 (on Windows it still runs the legacy runtime-state move first).",
+      "backend_module": "specify_cli.runtime.migrate",
+      "ruling": "Operator round 12, 2026-12-19"
+    },
+    {
+      "path": "next",
+      "option": "--answer",
+      "reason": "`--answer` supplied the answer to a pending `decision_required` moment of the retired runtime decision-input mechanism; `next` no longer returns that kind, so the option is removed. The command stays.",
+      "backend_module": "specify_cli.cli.commands.next_cmd",
+      "ruling": "Operator ruling (c), 2026-12-20: the runtime decision-input mechanism is retired for 4.0.0 (spec.md, Decisions recorded)",
+      "work_package": "WP05"
+    },
+    {
+      "path": "next",
+      "option": "--decision-id",
+      "reason": "`--decision-id` supplied the answer to a pending `decision_required` moment of the retired runtime decision-input mechanism; `next` no longer returns that kind, so the option is removed. The command stays.",
+      "backend_module": "specify_cli.cli.commands.next_cmd",
+      "ruling": "Operator ruling (c), 2026-12-20: the runtime decision-input mechanism is retired for 4.0.0 (spec.md, Decisions recorded)",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api next",
+      "option": "--answer",
+      "reason": "`--answer` supplied the answer to a pending `decision_required` moment of the retired runtime decision-input mechanism; `next` no longer returns that kind, so the option is removed. The command stays.",
+      "backend_module": "specify_cli.orchestrator_api.runtime_next",
+      "ruling": "Operator ruling (c), 2026-12-20: the runtime decision-input mechanism is retired for 4.0.0 (spec.md, Decisions recorded)",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api next",
+      "option": "--decision-id",
+      "reason": "`--decision-id` supplied the answer to a pending `decision_required` moment of the retired runtime decision-input mechanism; `next` no longer returns that kind, so the option is removed. The command stays.",
+      "backend_module": "specify_cli.orchestrator_api.runtime_next",
+      "ruling": "Operator ruling (c), 2026-12-20: the runtime decision-input mechanism is retired for 4.0.0 (spec.md, Decisions recorded)",
+      "work_package": "WP05"
+    },
+    {
+      "path": "config",
+      "option": "--show-origin",
+      "reason": "`--show-origin` no longer names a project override file (.kittify/overrides/...) as a template's source, and the resolver behind it (specify_cli.runtime.resolver) no longer reads that tier: a Mission's templates come only from its recorded definition. Override files are left untouched; WP10's upgrade notice reports them as no longer consumed. The option stays.",
+      "backend_module": "specify_cli.runtime.show_origin",
+      "ruling": "Operator ruling (b), 2026-12-20: the Core template override tier is retired (spec.md, Decisions recorded)",
+      "work_package": "WP07"
+    },
+    {
+      "path": "dispatch",
+      "option": "--dry-run",
+      "reason": "FR-015/FR-001: `--dry-run` previewed which profile and action Core's local free-text router would route a request to, without recording an Op. The router left Core with the governance package, and Charter's contract has no free-text routing read (profile selection is by role, or by Mission Type and step only), so nothing can supply the preview. `dispatch` stays record-only.",
+      "backend_module": "specify_cli.invocation.router, specify_cli.cli.commands.dispatch",
+      "ruling": "Operator ruling, 2026-12-21 (T047, \"Retire both\"; supersedes round 8's restoration): dispatch --dry-run and --brief are retired (spec.md, Decisions recorded)",
+      "work_package": "WP08"
+    },
+    {
+      "path": "dispatch",
+      "option": "--brief",
+      "reason": "FR-015/FR-001: `--brief` replaced the governance panel `dispatch` printed with a digest reference. Under FR-015 `dispatch` loads no governance, so there is no panel to shorten. `dispatch` stays record-only.",
+      "backend_module": "specify_cli.cli.commands.dispatch",
+      "ruling": "Operator ruling, 2026-12-21 (T047, \"Retire both\"; supersedes round 8's restoration): dispatch --dry-run and --brief are retired (spec.md, Decisions recorded)",
+      "work_package": "WP08"
+    }
+  ],
+  "removed_behaviours_note": "Behaviours removed from a command that stays in the tree. Kept apart from `commands` on purpose: the tree check subtracts `commands` paths from cli_tree_base.json, and `migrate` must remain in the tree."
+}

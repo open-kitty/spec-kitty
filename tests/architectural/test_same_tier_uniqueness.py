@@ -91,27 +91,20 @@ _COLLECTS_UNIVERSE = pytest.mark.timeout(_UNIVERSE_TIMEOUT_S)
 _PACKS_CORPUS = "packs.yml::built-in-corpus-suite"
 
 # Reviewed overlaps, each a (job, other job or family) pair bounded by a marker or file scope. The Packs lane fires on
-# pack / kitty-specs / .kittify DATA diffs (#3008: a data-only PR used to skip every corpus reader), the module rows and
+# kitty-specs / .kittify DATA diffs (#3008: a data-only PR used to skip every corpus reader), the module rows and
 # the code-scoped battery on CODE diffs, so a PR touching both runs the overlapping readers twice. Folding the overlay
 # concept into the same-tier relation itself is tracked in #3315.
 ALLOWLIST: tuple[lu.OverlapAllowance, ...] = (
     lu.OverlapAllowance(
         job_a=_PACKS_CORPUS,
-        job_b_family="ci-modules.yml::test[charter]",
-        scope_marker="corpus",
-        scope_files=_NO_FILES,
+        job_b_family="ci-modules.yml::test[cli]",
+        scope_marker=None,
+        scope_files=frozenset({"tests/specify_cli/assets/test_generic_artifact_language_bias.py"}),
         reason=(
-            "corpus-reader overlay: the Packs lane fires on pack / kitty-specs / .kittify data diffs and on unmatched src, the charter row on "
-            "src/charter/**; re-judging the readers against changed data is the point (#3008), so a PR touching both runs them twice"
+            "corpus-reader overlay: the Packs lane fires on kitty-specs / .kittify data diffs and on unmatched src, the cli row on "
+            "src/specify_cli/assets/**; re-judging the asset reader against changed data is the point (#3008), so a PR touching both "
+            "runs it twice. It ran in the retired charter row before the asset tree moved (core-consumes-only-01MA3P9W)"
         ),
-        issue="#3315",
-    ),
-    lu.OverlapAllowance(
-        job_a=_PACKS_CORPUS,
-        job_b_family="ci-modules.yml::test[glossary]",
-        scope_marker="corpus",
-        scope_files=_NO_FILES,
-        reason="same overlay for the glossary gate-terms reader (tests/glossary/test_gate_terms.py): data-diff trigger on Packs, code-diff trigger on the row",
         issue="#3315",
     ),
     lu.OverlapAllowance(
@@ -131,17 +124,6 @@ ALLOWLIST: tuple[lu.OverlapAllowance, ...] = (
             "them from every code PR (C-001) while removing them from Packs would blind data-only PRs"
         ),
         issue="#3315",
-    ),
-    lu.OverlapAllowance(
-        job_a="packs.yml::built-in-pack-manifest",
-        job_b_family=_BATTERY,
-        scope_marker=None,
-        scope_files=frozenset({"tests/architectural/test_pack_manifest_no_author_edit.py"}),
-        reason=(
-            "blocking pack-manifest guard on built-in data diffs (Packs); the battery copy covers code diffs (C-001). Four fast tests, "
-            "so the duplicated runner-minutes are negligible next to splitting the guard's trigger"
-        ),
-        issue="#5510",
     ),
 )
 
@@ -166,7 +148,6 @@ _ANCHOR_JOBS: tuple[tuple[str, str], ...] = (
     ("ci-router.yml", "layer-rules"),
     ("ci-router.yml", "archive-freeze"),
     ("ci-router.yml", "tests-corpus-blocking"),
-    ("packs.yml", "built-in-pack-manifest"),
 )
 
 

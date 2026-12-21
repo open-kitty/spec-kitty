@@ -421,33 +421,6 @@ class TestConfigEnvFilePointer:
 
         assert resolved == state_home / ".kitty.env"
 
-    def test_env_file_key_lives_outside_the_doctrine_org_extra_forbid_block(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo_dir: Path
-    ) -> None:
-        """The env_file pointer must not break ``charter.offering.drg.org_pack_config.PackRegistry``.
-
-        That model's ``model_config = ConfigDict(extra="forbid")``
-        (src/charter/offering/drg/org_pack_config.py:307) validates ONLY the
-        ``charter_packs.org`` subsection of config.yaml -- a sibling top-level
-        ``env_file:`` key must be invisible to it (C-LDR-5).
-        """
-        from charter.offering.drg.org_pack_config import load_pack_registry
-
-        state_home = tmp_path / "state-home"
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(state_home))
-        (repo_dir / ".kittify" / "config.yaml").write_text(
-            "env_file: ${SPEC_KITTY_HOME}/.kitty.env\n"
-            "charter_packs:\n"
-            "  org:\n"
-            "    packs: []\n",
-            encoding="utf-8",
-        )
-
-        registry = load_pack_registry(repo_dir)  # must not raise ValidationError
-
-        assert registry.packs == []
-        resolved = env_file._resolve_home_tier_path(repo_dir, {})
-        assert resolved == state_home / ".kitty.env"
 
     def test_unset_locator_default_does_not_raise(self, monkeypatch: pytest.MonkeyPatch, repo_dir: Path) -> None:
         """${SPEC_KITTY_HOME} unset must resolve to the state-root default, never raise."""

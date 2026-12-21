@@ -237,20 +237,17 @@ def test_migrate_project_root_names_a_below_floor_project_from_outside(project: 
     """``--project-root`` must be judged too, not only the project the current directory is in (second review of #8171)."""
     root, env = project
     _record_version(root, _BELOW_FLOOR)
-    charter = root / ".kittify" / "charter" / "charter.md"
-    charter.parent.mkdir(parents=True, exist_ok=True)
-    charter.write_bytes("# Charter\n".encode("utf-16"))
-    _git(root, "add", "-A")
-    _git(root, "commit", "-qm", "a UTF-16 charter the encoding repair would rewrite")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
+    # ``migrate backfill-provenance`` takes ``--project-root``; ``migrate charter-encoding``, the
+    # command this test first used, was removed with the governance package (removed_commands.json).
 
-    repair = _sk(elsewhere, env, "migrate", "charter-encoding", "--yes", "--project-root", str(root))
+    repair = _sk(elsewhere, env, "migrate", "backfill-provenance", "--project-root", str(root))
 
     assert repair.returncode == 1 and _GATE_TEXT in repair.stdout + repair.stderr, repair.stdout + repair.stderr
     # The command writes the current directory by default, whatever SPECIFY_REPO_ROOT names.
     redirected = subprocess.run(
-        [*_CLI, "migrate", "charter-encoding", "--yes"], cwd=root, env={**env, "SPECIFY_REPO_ROOT": str(elsewhere)}, capture_output=True, text=True, timeout=300
+        [*_CLI, "migrate", "backfill-provenance"], cwd=root, env={**env, "SPECIFY_REPO_ROOT": str(elsewhere)}, capture_output=True, text=True, timeout=300
     )
     assert redirected.returncode == 1 and _GATE_TEXT in redirected.stdout + redirected.stderr, redirected.stdout + redirected.stderr
     assert _git(root, "status", "--porcelain", "--untracked-files=all") == "", "a refused repair must not write"

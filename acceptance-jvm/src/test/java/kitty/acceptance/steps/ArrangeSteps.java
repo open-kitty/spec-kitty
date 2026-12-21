@@ -196,22 +196,6 @@ public final class ArrangeSteps {
         }
     }
 
-    @Given("the charter interview has been answered with its defaults")
-    public void theCharterInterviewHasBeenAnsweredWithItsDefaults() {
-        succeed(List.of("spec-kitty", "charter", "interview", "--defaults", "--profile", "minimal", "--json"),
-                "Answering the charter interview with its defaults");
-    }
-
-    @Given("a charter has been generated from the interview")
-    public void aCharterHasBeenGeneratedFromTheInterview() {
-        succeed(List.of("spec-kitty", "charter", "generate", "--from-interview"), "Generating the charter");
-    }
-
-    @Given("the charter has been synthesized")
-    public void theCharterHasBeenSynthesized() {
-        succeed(List.of("spec-kitty", "charter", "synthesize", "--json"), "Synthesizing the charter");
-    }
-
     private void succeed(List<String> args, String what) {
         CliResult result = context.run(args);
         assertThat(result.exitCode()).as("%s failed:%n%s", what, result).isZero();

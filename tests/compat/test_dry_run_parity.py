@@ -1,7 +1,7 @@
 """FR-009 (#3336, WP10): the ``upgrade --dry-run`` preview must be honest.
 
 ``spec-kitty upgrade --dry-run`` (and ``--dry-run --json``) has to report the
-*same* pending work a real run would apply. Two historical divergences made the
+*same* pending work a real run would apply. A historical divergence made the
 preview under-report:
 
 1. **Pending migrations.** The ``--json`` preview routed through the
@@ -11,15 +11,12 @@ preview under-report:
    ``MigrationRegistry.get_applicable``. A stale-but-schema-OK project could
    therefore preview ``[]`` while the real run applied migrations.
 
-2. **Provisioning.** ``_provision_missing_mission_type_activations`` never runs
-   under ``--dry-run`` (it returns early), so the preview never signalled the
-   pending ``mission_type_activations`` seed the real run performs.
-
-These tests pin parity for both divergences: the ``--json`` preview's
-``pending_migrations`` is driven through the exact selector the real run uses
-(``MigrationRegistry.get_applicable``), and the provisioning seed is surfaced on
-the human ``--dry-run`` preview (the frozen ``compat-planner.json`` machine
-contract, ``additionalProperties: false``, owns no provisioning field).
+These tests pin parity: the ``--json`` preview's ``pending_migrations`` is
+driven through the exact selector the real run uses
+(``MigrationRegistry.get_applicable``). The second divergence, the
+``mission_type_activations`` provisioning seed, left with the governance package
+(Mission core-consumes-only-01MA3P9W, WP04): a real run no longer seeds it, so
+there is nothing for the preview to report.
 """
 
 from __future__ import annotations
@@ -93,17 +90,6 @@ def _run_dry_run_json(project: Path, monkeypatch: pytest.MonkeyPatch, *, expect_
     return json.loads(result.output)
 
 
-def _run_dry_run_human(project: Path, monkeypatch: pytest.MonkeyPatch) -> str:
-    """Invoke the human ``upgrade --dry-run --no-nag`` preview; return its output.
-
-    The provisioning divergence is surfaced on the human preview (the frozen
-    ``compat-planner.json`` machine contract owns no provisioning field).
-    """
-    result = _invoke_upgrade(project, ["--dry-run", "--no-nag", "--no-worktrees"], monkeypatch)
-    assert result.exit_code == 0, result.output
-    return result.output
-
-
 def _real_applied_ids(project: Path, target_version: str, from_version: str) -> list[str]:
     """The migration ids a real ``upgrade`` run would apply (upgrade.py:751)."""
     auto_discover_migrations()
@@ -164,58 +150,3 @@ def test_a_below_floor_project_is_refused_by_the_real_run_and_by_the_preview(tmp
     assert payload["pending_migrations"] == []
     assert payload["exit_code"] == real.exit_code, "the preview must not report a refused upgrade as allowed"
     assert str(payload["rendered_human"]).startswith(UPGRADE_FLOOR_REFUSED)
-
-
-# ---------------------------------------------------------------------------
-# Divergence #2 — provisioning parity
-# ---------------------------------------------------------------------------
-
-
-_PROVISION_NOTICE = "Would provision missing mission_type_activations"
-
-
-def test_dry_run_reflects_pending_provisioning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A project missing ``mission_type_activations`` previews the pending seed.
-
-    The real run seeds the key (``_provision_missing_mission_type_activations``);
-    the pre-fix dry-run skipped it silently. The preview must surface it so the
-    reported pending work matches what a real run performs.
-    """
-    project = tmp_path / "unprovisioned"
-    _write_project(
-        project,
-        version=__version__,  # current version → isolate provisioning from migrations
-        config_body="vcs:\n  type: git\n",  # no mission_type_activations key
-    )
-
-    output = _run_dry_run_human(project, monkeypatch)
-
-    assert _PROVISION_NOTICE in output
-
-
-def test_dry_run_no_provisioning_when_key_present(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An already-provisioned project previews no pending provisioning."""
-    project = tmp_path / "provisioned"
-    _write_project(
-        project,
-        version=__version__,
-        config_body="vcs:\n  type: git\nmission_type_activations:\n  - software-development\n",
-    )
-
-    output = _run_dry_run_human(project, monkeypatch)
-
-    assert _PROVISION_NOTICE not in output
-
-
-def test_dry_run_no_provisioning_for_authored_empty_list(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An authored empty list is a deliberate state — never a pending seed."""
-    project = tmp_path / "empty-authored"
-    _write_project(
-        project,
-        version=__version__,
-        config_body="vcs:\n  type: git\nmission_type_activations: []\n",
-    )
-
-    output = _run_dry_run_human(project, monkeypatch)
-
-    assert _PROVISION_NOTICE not in output

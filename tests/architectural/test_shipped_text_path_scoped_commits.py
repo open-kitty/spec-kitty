@@ -1,6 +1,6 @@
 """FR-015 (#5443): shipped guidance must teach path-scoped staging only.
 
-Scans shipped skills, the built-in git toolguide and the two upgrade docs for
+Scans shipped skills and the two upgrade docs for
 sweeping ``git add`` forms (``-A``, ``--all``, ``-u``, ``.``, directory adds).
 Directive 033 (Targeted Staging Policy) requires explicit file paths.
 
@@ -19,9 +19,11 @@ import pytest
 pytestmark = [pytest.mark.architectural, pytest.mark.regression, pytest.mark.unit, pytest.mark.fast]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SKILLS_ROOT = "src/charter/offering/skills"
+# The skills moved out of the deleted src/charter/offering/ (core-consumes-only-01MA3P9W
+# WP01); the built-in git toolguide left Core with packs/built-in (FR-002) and is
+# Open Packs' to check.
+SKILLS_ROOT = "src/specify_cli/assets/skills"
 NAMED_FILES = (
-    "packs/built-in/toolguides/GIT_WORKTREE_PR_WORKFLOW.md",
     "docs/api/upgrade-lifecycle.md",
     "docs/guides/how-to/installation/upgrade-project.md",
 )

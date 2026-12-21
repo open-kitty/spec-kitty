@@ -59,7 +59,8 @@ _QUOTED_RE = re.compile(r'"([\w-]+)"')
 # has left the workflow, or which has become live, reds until it is deleted —
 # the ledger cannot outlive its subject. (#6480 emptied it: the pack content globs
 # #6451 left dead moved to gate_selection.PACK_CONTENT_SCOPES.)
-VESTIGIAL_FILTER_GLOBS: dict[tuple[str, str, str], str] = {}
+VESTIGIAL_FILTER_GLOBS: dict[tuple[str, str, str], str] = {
+}
 
 # NFR-007 fault-injection pair: a make target whose NAME shares nothing with
 # the live ``test-fast`` one, so a resolver that matched the literal string

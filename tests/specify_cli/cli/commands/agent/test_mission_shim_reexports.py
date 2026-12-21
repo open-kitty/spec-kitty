@@ -100,7 +100,6 @@ _CROSS_CUTTING = (  # lower-layer re-exports patched/imported via mission
     "run_git_preflight",
     "validate_feature_structure",
     "resolve_mission_handle",
-    "resolve_template",
     "_enforce_git_preflight",
 )
 

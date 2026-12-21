@@ -32,7 +32,8 @@ from pathlib import Path
 from specify_cli.runtime.asset_preparation import digest
 from specify_cli.skills.skill_frontmatter import SKILL_FILENAME, project_skill_bytes
 
-SOURCE_ROOTS = ("src/doctrine/skills", "src/charter/offering/skills")
+# Every root shipped skill sources have lived under, oldest first; the history walk reads them all.
+SOURCE_ROOTS = ("src/doctrine/skills", "src/charter/offering/skills", "src/specify_cli/assets/skills")
 DATA_PATH = Path("src/specify_cli/skills/data/historical_skill_renders.json")
 SCHEMA_VERSION = 1
 

@@ -121,54 +121,6 @@ def test_commit_mission_event_log_reports_a_refusal_instead_of_raising(tmp_path:
     assert "commit it before consolidate" in warning
 
 
-def test_answer_decision_commits_the_row_and_surfaces_a_refusal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """``orchestrator-api answer-decision`` mirrors ``next``: it commits the row it wrote
-    into a coordination worktree through the same committer and reports a refusal in
-    its ``warnings``. Driven through the existing answer-decision harness (a flat
-    Mission); the emitter is wrapped to report a coordination-worktree write.
-    """
-    from runtime.next import next_invocation_lifecycle
-    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
-    from tests.specify_cli.orchestrator_api import test_answer_decision as harness
-
-    mission_slug = "wp03-answer-decision-row"
-    mission_type = "wp03-answer-decision-row-mission"
-    repo_root = harness._scaffold_project(tmp_path, mission_slug=mission_slug, mission_type=mission_type, mission_id="01HWP03ROWCOMMITULID00001")
-    harness._write_input_requiring_mission(repo_root, mission_type)
-    agent = "wp03-agent"
-    harness._next(repo_root, agent, mission_slug)
-    decision_id = harness._next(repo_root, agent, mission_slug)["decision_id"]
-
-    real_emit = next_invocation_lifecycle.emit_mission_next_invoked
-    committed: list[tuple[str, Path]] = []
-
-    def _emit_in_coordination(*args, **kwargs):
-        write = real_emit(*args, **kwargs)
-        assert write is not None
-        return MissionNextInvokedWrite(write.log_path, write.surface_root, in_coordination_worktree=True)
-
-    def _refusing_commit(_repo_root: Path, slug: str, log_path: Path, _checkout_root: Path) -> str:
-        from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
-
-        committed.append((slug, log_path))
-        raise SafeCommitRecoveryFailed("restore failed", orphan_stash_ref="refs/stash-orphan-answer", commit_sha=None)
-
-    # ``answer-decision`` imports the seam function-locally, so patch it at its home.
-    monkeypatch.setattr(next_invocation_lifecycle, "emit_mission_next_invoked", _emit_in_coordination)
-    monkeypatch.setattr("specify_cli.mission_v1.events.commit_mission_event_log", _refusing_commit)
-
-    result = harness._run_answer_decision(
-        repo_root,
-        ["--mission", mission_slug, "--agent", agent, "--result", "success", "--answer", "yes", "--decision-id", decision_id, "--policy", harness._POLICY],
-    )
-
-    envelope = harness._envelope(result)
-    assert envelope["success"] is True, envelope
-    assert [slug for slug, _ in committed] == [mission_slug]
-    # The recovery failure (not just a plain refusal) reaches ``warnings`` with its orphan stash ref.
-    assert any("refs/stash-orphan-answer" in warning for warning in envelope["data"]["warnings"]), envelope["data"]["warnings"]
-
-
 def test_next_commits_its_row_in_the_repository_root_checkout_too(tmp_path: Path) -> None:
     """On a single_branch Mission the row is written into the repository root checkout: committed there as well."""
     repo, env = init_repo(tmp_path)
@@ -261,7 +213,7 @@ def test_next_dispatch_surfaces_a_recovery_failure_with_its_stash_ref_on_stderr(
     monkeypatch.setattr(next_cmd, "_write_issuance_lifecycle_record", lambda *a, **k: None)
     monkeypatch.setattr(next_cmd, "_print_decision", lambda *a, **k: None)
 
-    next_cmd._dispatch_advancing_mode("claude", "m", "success", tmp_path, False, None, None, owned=None)
+    next_cmd._dispatch_advancing_mode("claude", "m", "success", tmp_path, False, owned=None)
 
     err = capsys.readouterr().err
     assert "refs/stash-orphan-next" in err

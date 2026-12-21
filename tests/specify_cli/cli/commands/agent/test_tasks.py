@@ -53,6 +53,7 @@ from tests import _click_universe as typer_click
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
 from tests.utils import run
+from tests._support.mission_definition import record_mission_type, write_definition
 
 pytestmark = pytest.mark.fast
 
@@ -1374,6 +1375,8 @@ class TestLaneGuardErrorMessage:
 
         if meta is not None:
             (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        # FR-003: whether the Mission produces code is read from its recorded definition.
+        record_mission_type(feature_dir)
 
         fake_worktree = tmp_path / "worktree"
         fake_worktree.mkdir(exist_ok=True)
@@ -1496,6 +1499,7 @@ class TestLaneGuardErrorMessage:
             json.dumps({"mission_type": "software-dev", "target_branch": "fix/pr-branch"}),
             encoding="utf-8",
         )
+        record_mission_type(feature_dir)  # FR-003
         fake_worktree = tmp_path / "worktree"
         fake_worktree.mkdir()
         (fake_worktree / ".git").write_text("gitdir: mocked\n", encoding="utf-8")
@@ -1597,6 +1601,11 @@ def _init_real_git_mission_repo(tmp_path: Path, mission_slug: str) -> tuple[Path
         # Recorded: placement refuses a write for a Mission folder nothing records (#8176).
         meta = {"mission_slug": mission_slug, "mission_id": "01KXFXTR000000000000000000", "target_branch": "main", "topology": "single_branch"}
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    # FR-003: the Mission records the definition it was created from. The meta names no
+    # Mission Type, which the base revision treated as not code-producing; the recorded
+    # definition keeps that (no work-package step), so no lane worktree check applies.
+    plain = write_definition(tmp_path / ".kittify" / "mission-types" / "plain", "plain", ("specify",))
+    record_mission_type(feature_dir, source=plain)
     run(["git", "add", "."], cwd=tmp_path)
     run(["git", "commit", "-m", "init"], cwd=tmp_path)
     return feature_dir, wp01_file

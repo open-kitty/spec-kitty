@@ -28,6 +28,7 @@ from mission_runtime import MissionTopology, OwnedCheckout, OwnedRefusalCode
 from runtime.next import runtime_bridge_decision_mapping as decision_mapping
 from specify_cli.cli.commands.agent.mission import app as mission_app
 from specify_cli.core.owned_mission import NEXT_OWNED_TOPOLOGIES, resolve_owned_mission
+from tests._support.mission_definition import record_mission_type
 from tests._factories import provision_test_charter
 from tests.integration.conftest import OwnedCheckouts
 from tests.runtime._next_mission_scaffold import advance_to_step, analysis_is_current, seed_wp_lane
@@ -151,6 +152,49 @@ class TestFr023RuntimeTwin:
         assert decision.mission_slug == checkouts.mission_slug
 
         snap.assert_unchanged(before, snap.take())
+
+
+class TestRecordedDefinitionIsReadFromP:
+    """FR-003 through an owned checkout: the run reads the definition recorded in
+    P's copy of the Mission, never R's (the owned definition home).
+
+    The two rows are each other's control on one fixture shape: R's stale copy
+    and P's copy differ only in which of them records the definition.
+    """
+
+    def test_query_runs_from_ps_definition_when_r_records_none(self, owned_checkouts, stale_root_copy) -> None:
+        import shutil
+
+        from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+        from runtime.next.runtime_bridge import query_current_state
+
+        checkouts = owned_checkouts
+        shutil.rmtree(stale_root_copy() / FROZEN_DEFINITION_DIRNAME)
+        assert (checkouts.mission_dir / FROZEN_DEFINITION_DIRNAME).is_dir()
+
+        decision = query_current_state("claude", checkouts.mission_slug, checkouts.repository_root, owned=_mint(checkouts))
+
+        assert decision.kind == "query", decision
+        assert decision.mission_slug == checkouts.mission_slug
+
+    def test_query_refuses_when_only_r_records_a_definition(self, owned_checkouts, stale_root_copy) -> None:
+        import shutil
+
+        from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+        from runtime.next.runtime_bridge_query import QueryModeValidationError
+        from runtime.next.runtime_bridge import query_current_state
+
+        checkouts = owned_checkouts
+        assert (stale_root_copy() / FROZEN_DEFINITION_DIRNAME).is_dir()
+        shutil.rmtree(checkouts.mission_dir / FROZEN_DEFINITION_DIRNAME)
+        subprocess.run(["git", "commit", "-qam", "P records no definition"], cwd=checkouts.owned_root, check=True)
+
+        with pytest.raises(QueryModeValidationError) as refusal:
+            query_current_state("claude", checkouts.mission_slug, checkouts.repository_root, owned=_mint(checkouts))
+
+        message = str(refusal.value)
+        assert "records no mission-type definition" in message
+        assert str(checkouts.mission_dir / FROZEN_DEFINITION_DIRNAME) in message
 
 
 class TestFr007StaleRootCopyBoard:
@@ -396,19 +440,6 @@ class TestO8CoordinationWorkspaceUnavailable:
         assert decision.error_code == OwnedRefusalCode.OWNED_COORDINATION_WORKSPACE_UNAVAILABLE.value
 
 
-def _requested_payload() -> Any:
-    from spec_kitty_events.mission_next import DecisionInputRequestedPayload, RuntimeActorIdentity
-
-    return DecisionInputRequestedPayload(
-        run_id="run-001",
-        decision_id="dec-001",
-        step_id="specify",
-        question="Which approach?",
-        options=("A", "B"),
-        actor=RuntimeActorIdentity(actor_id="test-agent", actor_type="llm"),
-    )
-
-
 class TestOwnedDecisionGitLogAnchor:
     """T060 step 4 / NFR-001 (review cycle 1 finding 6): an owned mission's
     ``DecisionGitLog`` is anchored on the owned checkout P (coord-less) or on
@@ -427,10 +458,8 @@ class TestOwnedDecisionGitLogAnchor:
         wrapped = _wrap_with_decision_git_log(NullEmitter(), checkouts.mission_slug, checkouts.repository_root, owned=fact)
         assert wrapped._repo_root == fact.owned_root
         assert wrapped._worktree_root == fact.owned_root
+        assert wrapped._decisions_file == fact.owned_root / "kitty-specs" / checkouts.mission_slug / "decisions.events.jsonl"
 
-        wrapped.emit_decision_input_requested(_requested_payload())
-
-        assert (fact.owned_root / "kitty-specs" / checkouts.mission_slug / "decisions.events.jsonl").is_file()
         assert not (checkouts.repository_root / "kitty-specs" / checkouts.mission_slug / "decisions.events.jsonl").exists()
         snap.assert_unchanged(before, snap.take(), tolerate_status_mutex_for=checkouts.mission_slug)
 
@@ -477,7 +506,6 @@ class TestFr008NoWedge:
         action, wp_id, workspace_path, blocked_reason, mission_state = decision_mapping._wp_iteration_action_and_state(
             "implement",
             checkouts.mission_slug,
-            "software-dev",
             checkouts.owned_root / "kitty-specs" / checkouts.mission_slug,
             checkouts.repository_root,
             owned=fact,
@@ -517,7 +545,7 @@ class TestFr008NoWedge:
 
         decision = decision_mod.decide_next("claude", "control-mission-01M2D900", "success", repo_root)
         assert decision.mission_slug == "control-mission-01M2D900"
-        assert decision.kind in ("step", "terminal", "blocked", "decision_required")
+        assert decision.kind in ("step", "terminal", "blocked")
 
 
 def _walk_to_tasks(checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> OwnedCheckout:
@@ -526,8 +554,9 @@ def _walk_to_tasks(checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -
     completes ``tasks`` and must issue ``implement WP01`` in P (O5)."""
     _provision_charter(checkouts)
     _finalize(checkouts, monkeypatch)
-    advance_to_step(checkouts.owned_root, checkouts.mission_slug, "software-dev", "tasks")
-    return _mint(checkouts)
+    fact = _mint(checkouts)
+    advance_to_step(checkouts.owned_root, checkouts.mission_slug, "software-dev", "tasks", owned=fact)
+    return fact
 
 
 def _walk_to_analyze(checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch) -> OwnedCheckout:
@@ -537,8 +566,9 @@ def _walk_to_analyze(checkouts: OwnedCheckouts, monkeypatch: pytest.MonkeyPatch)
     ``analyze`` and must issue ``implement WP01`` in P (O5)."""
     _provision_charter(checkouts)
     _finalize(checkouts, monkeypatch)
-    advance_to_step(checkouts.owned_root, checkouts.mission_slug, "software-dev", "analyze")
-    return _mint(checkouts)
+    fact = _mint(checkouts)
+    advance_to_step(checkouts.owned_root, checkouts.mission_slug, "software-dev", "analyze", owned=fact)
+    return fact
 
 
 def _r_snapshot(checkouts: OwnedCheckouts) -> Any:
@@ -661,60 +691,13 @@ class TestPreFinalizeFallbackPin:
         # WP01 as planned on P's own status surface.
         seed_wp_lane(feature_dir, checkouts.mission_slug, "WP01", "planned")
 
-        action, wp_id, workspace = _state_to_action("implement", checkouts.mission_slug, feature_dir, checkouts.repository_root, "software-dev", owned=fact)
+        action, wp_id, workspace = _state_to_action("implement", checkouts.mission_slug, feature_dir, checkouts.repository_root, owned=fact)
         assert (action, wp_id) == ("implement", "WP01")
         assert workspace is not None and Path(workspace).resolve() == fact.owned_root.resolve()
 
-        board = decision_mapping._wp_iteration_action_and_state(
-            "implement", checkouts.mission_slug, "software-dev", feature_dir, checkouts.repository_root, owned=fact
-        )
+        board = decision_mapping._wp_iteration_action_and_state("implement", checkouts.mission_slug, feature_dir, checkouts.repository_root, owned=fact)
         assert board[0] == "implement" and board[3] is None
         assert board[2] is not None and Path(board[2]).resolve() == fact.owned_root.resolve()
-
-
-class TestFr009CompositionSeams:
-    """T057 step 4 / FR-009 (review cycle 1 finding 1): reached through the
-    REAL ``decide_next`` entry, the composition seams receive the fact and P
-    -- ``kwargs["owned"] is fact`` and ``repo_root == fact.owned_root`` for
-    dispatch, and ``owned is fact`` for the run-state advance. The spies call
-    through, so the walk itself is unchanged."""
-
-    def test_composition_seams_receive_the_fact_and_p(
-        self,
-        make_owned_checkouts,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        from runtime.next import decision as decision_mod
-        from runtime.next import runtime_bridge
-        from runtime.next import runtime_bridge_composition as composition
-
-        checkouts = make_owned_checkouts(topology="single_branch")
-        fact = _walk_to_tasks(checkouts, monkeypatch)
-        seen: dict[str, dict[str, Any]] = {}
-
-        def _spy(name: str, real: Any) -> Any:
-            def _call(*args: Any, **kwargs: Any) -> Any:
-                seen[name] = {"args": args, "kwargs": kwargs}
-                return real(*args, **kwargs)
-
-            return _call
-
-        monkeypatch.setattr(composition, "_composition_dispatch_inputs", _spy("inputs", composition._composition_dispatch_inputs))
-        monkeypatch.setattr(composition, "_dispatch_via_composition", _spy("dispatch", composition._dispatch_via_composition))
-        monkeypatch.setattr(
-            runtime_bridge._engine_adapter,
-            "advance_run_state_after_composition",
-            _spy("advance", runtime_bridge._engine_adapter.advance_run_state_after_composition),
-        )
-
-        decision_mod.decide_next("claude", checkouts.mission_slug, "success", checkouts.repository_root, owned=fact)
-
-        assert seen["dispatch"]["kwargs"]["owned"] is fact
-        assert Path(seen["dispatch"]["kwargs"]["repo_root"]) == fact.owned_root
-        assert seen["advance"]["kwargs"]["owned"] is fact
-        assert Path(seen["advance"]["kwargs"]["repo_root"]) == checkouts.repository_root
-        inputs_repo_root = seen["inputs"]["kwargs"].get("repo_root", seen["inputs"]["args"][0] if seen["inputs"]["args"] else None)
-        assert Path(inputs_repo_root) == fact.owned_root
 
 
 class TestOwnedRunIdentity:
@@ -756,7 +739,11 @@ class TestOwnedRunIdentity:
         checkouts = owned_checkouts
         _provision_charter(checkouts)
         fact = _mint(checkouts)
-        legacy = get_or_start_run(checkouts.mission_slug, checkouts.owned_root, "software-dev")  # pre-fix owned shape
+        # The pre-fix owned shape started the run without the fact, reading the Mission at
+        # R, where only the definition is recorded (no meta.json, so no identity: the run
+        # is keyed ``legacy-<slug>``).
+        record_mission_type(checkouts.repository_root / "kitty-specs" / checkouts.mission_slug)
+        legacy = get_or_start_run(checkouts.mission_slug, checkouts.owned_root, "software-dev")
         index_path = checkouts.owned_root / ".kittify" / "runtime" / "feature-runs.json"
         assert list(json.loads(index_path.read_text(encoding="utf-8"))) == [f"legacy-{checkouts.mission_slug}"]
 

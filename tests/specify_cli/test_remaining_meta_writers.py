@@ -59,11 +59,11 @@ class Case:
     seed: dict[str, Any] = field(default_factory=dict)
 
 
-class _Repo:
-    """A profile repository stub that resolves every key."""
+class _Definitions:
+    """A recorded-definitions stub that backs every Mission Type id."""
 
-    def get(self, key: str) -> object:
-        return object()
+    def backs(self, feature_dir: Path, key: str) -> bool:
+        return True
 
 
 def _run(**attrs: Any) -> SimpleNamespace:
@@ -220,7 +220,7 @@ CASES: list[Case] = [
     Case(
         MIGRATION_FAMILY,
         "backfill_mission_mission_type",
-        _migration("specify_cli.migration.backfill_mission_type", "backfill_mission_mission_type", repo=_Repo()),
+        _migration("specify_cli.migration.backfill_mission_type", "backfill_mission_mission_type", definitions=_Definitions()),
         lambda m: m.get("mission_type") == "software-dev",
         seed={"mission": "software-dev"},
     ),

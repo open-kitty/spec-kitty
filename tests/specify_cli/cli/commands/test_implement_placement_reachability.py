@@ -46,6 +46,7 @@ from specify_cli.coordination.planning_commit import (
 )
 from specify_cli.lanes.persistence import MissingLanesError
 from specify_cli.missions._read_path_resolver import CoordState, probe_coord_state
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -154,6 +155,7 @@ def _init_repo(root: Path, *, target: str, protect_main: bool) -> Path:
     if protect_main:
         config += "\nprotection:\n  protected_branches:\n    - main\n"
     (root / ".kittify" / "config.yaml").write_text(config, encoding="utf-8")
+    supply_mission_types(root)  # FR-003: the project supplies its definitions
     (root / ".gitignore").write_text(".worktrees/\n.kittify/derived/\n.kittify/workspaces/\n*.lock\n.kittify/runtime/\n", encoding="utf-8")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "base")

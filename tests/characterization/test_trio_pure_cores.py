@@ -1039,7 +1039,8 @@ class TestCollectFeatureSummaryWiring:
         monkeypatch.setattr(acceptance_module, "_find_unchecked_tasks", lambda _f: [])
         monkeypatch.setattr(acceptance_module, "_check_needs_clarification", lambda _files: [])
         monkeypatch.setattr(acceptance_module, "_missing_artifacts", lambda *_a: ([], []))
-        monkeypatch.setattr(acceptance_module, "get_mission_for_feature", lambda _fd: (_ for _ in ()).throw(acceptance_module.MissionError("no mission.yaml")))
+        # No definition is recorded in the planning dir, so the Mission's conventions read
+        # as absent (``recorded_mission`` -> ``None``), as the old no-mission.yaml stub arranged.
         # WP02 (accept-fails-closed): ``_check_lane_gates`` now returns a
         # ``LaneGateOutcome`` (never a bare ``None``) -- ``collect_feature_summary``
         # unconditionally reads ``.matrix_dir``/``.skip_reason`` off it.
@@ -1206,7 +1207,8 @@ class TestCollectFeatureSummaryWiring:
         monkeypatch.setattr(acceptance_module, "_find_unchecked_tasks", lambda _f: [])
         monkeypatch.setattr(acceptance_module, "_check_needs_clarification", lambda _files: [])
         monkeypatch.setattr(acceptance_module, "_missing_artifacts", lambda *_a: ([], []))
-        monkeypatch.setattr(acceptance_module, "get_mission_for_feature", lambda _fd: (_ for _ in ()).throw(acceptance_module.MissionError("no mission.yaml")))
+        # No definition is recorded in the planning dir, so the Mission's conventions read
+        # as absent (``recorded_mission`` -> ``None``), as the old no-mission.yaml stub arranged.
 
         lane_gate_calls: list[Path] = []
 

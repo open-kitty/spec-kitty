@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from tests.integration.test_5939_single_branch_autowalk_guards import _commit_specs, _env, _git, _sk
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -63,6 +64,7 @@ def _setup(tmp_path: Path, shape: str) -> tuple[Path, dict[str, str], str, Path]
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk(repo, env, "init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")

@@ -71,7 +71,9 @@ import yaml
 from tests.contract import _module_relocations
 from tests.contract._module_relocations import (
     HISTORICAL_TO_CANONICAL,
+    RETIRED_MODEL_MODULES,
     import_contract_module,
+    is_retired_model_module,
 )
 
 pytestmark = [pytest.mark.contract, pytest.mark.fast, pytest.mark.corpus]
@@ -275,10 +277,10 @@ _LEGACY_CONTRACT_ALLOWLIST: frozenset[str] = frozenset(
 # ---------------------------------------------------------------------------
 _INLINE_NEGATIVE_FIXTURES: list[tuple[str, str, str, str, str | None]] = [
     # Sanity: a pydantic model with a required field, given an empty dict.
-    # Uses charter.offering.drg.models.DRGNode (always available; part of core doctrine).
+    # Uses the runtime's WorkflowSequence (a surviving model in core).
     (
         "<inline:sanity-negative-fixture>",
-        "charter.offering.drg.models.DRGNode",
+        "runtime.next._internal_runtime.workflow_schema.WorkflowSequence",
         "invalid",
         "{}",  # Missing required fields -> ValidationError
         None,
@@ -576,7 +578,23 @@ def _discover_skip_marked_blocks() -> frozenset[str]:
 # ---------------------------------------------------------------------------
 # Collect parametrize cases at module-import time (pytest requires this)
 # ---------------------------------------------------------------------------
-_DISCOVERED: list[tuple[str, str, str, str, str | None]] = _discover_examples()
+def _model_module(model_path: str) -> str:
+    return model_path.rpartition(".")[0]
+
+
+def _partition_retired(
+    cases: list[tuple[str, str, str, str, str | None]],
+) -> tuple[list[tuple[str, str, str, str, str | None]], list[tuple[str, str, str, str, str | None]]]:
+    """Split cases into (live, retired): retired cases name a model under a retired module."""
+    live = [c for c in cases if not is_retired_model_module(_model_module(c[1]))]
+    retired = [c for c in cases if is_retired_model_module(_model_module(c[1]))]
+    return live, retired
+
+
+# Archived examples whose model was deleted on purpose (FR-001) are not executed:
+# there is no model left to validate them against. ``RETIRED_MODEL_MODULES`` is
+# guarded below so that it can only ever name modules that are really gone.
+_DISCOVERED, _RETIRED_MODEL_CASES = _partition_retired(_discover_examples())
 _ALL_CASES: list[tuple[str, str, str, str, str | None]] = _DISCOVERED + _INLINE_NEGATIVE_FIXTURES
 
 # Set of permanently-non-executable (``# round-trip: skip:``) blocks in
@@ -846,6 +864,54 @@ def test_module_relocation_targets_are_importable() -> None:
                 f"relocation row {historical!r} -> {canonical!r} names a "
                 f"canonical module that is not importable: {exc}"
             )
+
+
+def _importable_modules(modules: frozenset[str]) -> list[str]:
+    """Return the members of ``modules`` that still import."""
+    importable: list[str] = []
+    for module in sorted(modules):
+        try:
+            importlib.import_module(module)
+        except ImportError:
+            continue
+        importable.append(module)
+    return importable
+
+
+def test_retired_model_modules_are_really_gone() -> None:
+    """A retired module that still imports would hide a live model from the gate."""
+    still_importable = _importable_modules(RETIRED_MODEL_MODULES)
+    assert not still_importable, (
+        f"RETIRED_MODEL_MODULES lists modules that still import: {still_importable}. "
+        "Remove them from tests/contract/_module_relocations.py so their archived "
+        "examples round-trip again."
+    )
+
+
+def test_retired_model_guard_catches_a_live_module() -> None:
+    """The guard reports a listed module that imports (planted: ``json``)."""
+    assert _importable_modules(frozenset({"json", "no_such_module_for_this_check"})) == ["json"]
+
+
+def test_retired_model_modules_are_referenced_by_an_archived_contract() -> None:
+    """Every retired module exists because an archived contract still names it."""
+    referenced = {_model_module(model_path) for _, model_path, *_ in _RETIRED_MODEL_CASES}
+    for root in RETIRED_MODEL_MODULES:
+        assert any(m == root or m.startswith(f"{root}.") for m in referenced), (
+            f"retired module {root!r} is a dead row: no archived contract names a model under it"
+        )
+
+
+def test_retired_partition_keeps_live_models_executing() -> None:
+    """Only models under a retired module leave the executed set; whole segments only."""
+    cases = [
+        ("a", "charter.drg.OrgDRGFragment", "valid", "{}", None),
+        ("b", "charterhouse.models.Thing", "valid", "{}", None),
+        ("c", "runtime.next._internal_runtime.workflow_schema.WorkflowSequence", "valid", "{}", None),
+    ]
+    live, retired = _partition_retired(cases)
+    assert [c[0] for c in live] == ["b", "c"]
+    assert [c[0] for c in retired] == ["a"]
 
 
 def test_module_relocation_keys_are_referenced_by_an_archived_contract() -> None:

@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from specify_cli.bulk_edit.gate import _git_diff_files
-from specify_cli.charter_runtime.preflight.runner import _detect_dirty_artifacts
 from specify_cli.core.mission_creation import (
     MissionCreationError,
     _mint_protected_single_branch_mission_branch,
@@ -208,39 +207,6 @@ def test_retrospective_dirty_probe_is_fail_open_outside_a_repo(tmp_path: Path) -
     target = _write(tmp_path / "plain", "f.md")
 
     assert _paths_with_uncommitted_changes(tmp_path / "plain", [target]) == ()
-
-
-# ---------------------------------------------------------------------------
-# charter preflight: exact dirty paths, advisory error reasons
-# ---------------------------------------------------------------------------
-
-
-def test_preflight_reports_quoted_dirty_path_exactly(tmp_path: Path) -> None:
-    repo = _init(tmp_path / "repo")
-    _write(repo, ".kittify/charter/charter.md")
-    _commit(repo)
-    _write(repo, ".kittify/charter/café notes.md")
-
-    is_dirty, paths, reason = _detect_dirty_artifacts(repo)
-
-    assert (is_dirty, paths, reason) == (True, [".kittify/charter/café notes.md"], None)
-
-
-def test_preflight_clean_scope_is_not_dirty(tmp_path: Path) -> None:
-    repo = _init(tmp_path / "repo")
-    _write(repo, ".kittify/charter/charter.md")
-    _commit(repo)
-    _write(repo, "elsewhere/file.txt")
-
-    assert _detect_dirty_artifacts(repo) == (False, [], None)
-
-
-def test_preflight_git_failure_is_an_error_reason_not_an_exception(tmp_path: Path) -> None:
-    is_dirty, paths, reason = _detect_dirty_artifacts(tmp_path / "not-a-repo")
-
-    assert is_dirty is False
-    assert paths == []
-    assert reason is not None and "git" in reason
 
 
 # ---------------------------------------------------------------------------

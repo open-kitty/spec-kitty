@@ -103,8 +103,6 @@ def _drive_dispatch(fact: OwnedCheckout, monkeypatch: pytest.MonkeyPatch, *, jso
             "success",
             fact.repository_root,
             json_output,
-            None,
-            None,
             owned=fact,
         )
     except BaseException as exc:  # noqa: BLE001 - the rows assert on WHAT escaped

@@ -5,17 +5,15 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from charter.activation.mission_type_profiles import ResolvedMissionType
+from tests._support.mission_definition import supply_mission_types, write_definition
 from specify_cli.core.mission_creation import (
     MissionCreationError,
     MissionCreationResult,
     create_mission_core,
 )
-from specify_cli.runtime.resolver import TemplateConfigurationError
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -42,16 +40,6 @@ def _init_git_repo(repo: Path) -> None:
     kittify_dir = repo / ".kittify"
     kittify_dir.mkdir(exist_ok=True)
     (repo / "kitty-specs").mkdir(exist_ok=True)
-    # WP04 fail-closed (C-A1): create_mission_core requires a non-empty
-    # activated mission-type set, and mission types used in this file with
-    # REAL (unmocked) resolve_mission_type_context resolution -- software-dev
-    # (default) and documentation (test_documentation_mission_resolves_
-    # authored_spec_template) -- must each be activated for their real
-    # resolution to succeed.
-    (kittify_dir / "config.yaml").write_text(
-        "mission_type_activations:\n  - software-dev\n  - documentation\n",
-        encoding="utf-8",
-    )
     subprocess.run(
         ["git", "init", "-b", "main"],
         cwd=repo,
@@ -76,6 +64,8 @@ def _init_git_repo(repo: Path) -> None:
         capture_output=True,
         check=True,
     )
+    # FR-003: creation records a definition the project supplies.
+    supply_mission_types(repo)
 
 
 def _mission_summary(slug: str) -> dict[str, str]:
@@ -91,19 +81,6 @@ def _mission_summary(slug: str) -> dict[str, str]:
     }
 
 
-def _configured_mission_context(
-    template_set: dict[str, str] | None,
-    *,
-    mission_type: str = "software-dev",
-) -> ResolvedMissionType:
-    """Build an activated context while leaving filesystem resolution real."""
-    return ResolvedMissionType(
-        mission_type=mission_type,
-        governance_text="",
-        action_sequence=[],
-        provenance="test",
-        _template_set_thunk=lambda: template_set,
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -111,118 +88,12 @@ def _configured_mission_context(
 # ---------------------------------------------------------------------------
 
 
-def test_create_uses_configured_non_conventional_spec_override(tmp_path: Path) -> None:
-    """Mission creation copies the configured filename, not a manufactured default."""
-    _init_git_repo(tmp_path)
-    mapped_name = "mission-blueprint.md"
-    mapped_content = "# Project override selected through mission configuration\n"
-    override = tmp_path / ".kittify" / "overrides" / "templates" / mapped_name
-    override.parent.mkdir(parents=True)
-    override.write_text(mapped_content, encoding="utf-8")
-
-    with (
-        patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=_configured_mission_context({"spec": mapped_name}),
-        ),
-    ):
-        result = create_mission_core(tmp_path, "mapped-spec", **_mission_summary("mapped-spec"))
-
-    spec_file = result.feature_dir / "spec.md"
-    assert spec_file.read_text(encoding="utf-8") == mapped_content
-    assert result.created_files.count(spec_file) == 1
 
 
-def test_create_uses_configured_package_default_spec(tmp_path: Path) -> None:
-    """The configured filename reaches the existing package-default tier."""
-    _init_git_repo(tmp_path)
-    mapped_name = "package-mission-blueprint.md"
-    mapped_content = "# Package mission template\n"
-    package_root = tmp_path / "package-missions"
-    package_template = package_root / "software-dev" / "templates" / mapped_name
-    package_template.parent.mkdir(parents=True)
-    package_template.write_text(mapped_content, encoding="utf-8")
-
-    with (
-        patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=_configured_mission_context({"spec": mapped_name}),
-        ),
-        patch(
-            "specify_cli.runtime.resolver.get_kittify_home",
-            return_value=tmp_path / "empty-home",
-        ),
-        patch(
-            "specify_cli.runtime.resolver.get_package_asset_root",
-            return_value=package_root,
-        ),
-    ):
-        result = create_mission_core(tmp_path, "package-spec", **_mission_summary("package-spec"))
-
-    assert (result.feature_dir / "spec.md").read_text(encoding="utf-8") == mapped_content
 
 
-@pytest.mark.parametrize(
-    "template_set",
-    [None, {"plan": "plan-template.md"}],
-    ids=["null-template-set", "missing-spec-key"],
-)
-def test_create_fails_before_scaffolding_for_invalid_spec_mapping(
-    tmp_path: Path,
-    template_set: dict[str, str] | None,
-) -> None:
-    """Invalid activated configuration cannot leave a partially created mission."""
-    _init_git_repo(tmp_path)
-
-    with (
-        patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=_configured_mission_context(
-                template_set,
-                mission_type="documentation",
-            ),
-        ),
-        pytest.raises(TemplateConfigurationError) as exc_info,
-    ):
-        create_mission_core(
-            tmp_path,
-            "invalid-spec-config",
-            mission="documentation",
-            **_mission_summary("invalid-spec-config"),
-        )
-
-    assert exc_info.value.mission_type == "documentation"
-    assert exc_info.value.artifact_kind == "spec"
-    assert not any((tmp_path / "kitty-specs").iterdir())
 
 
-def test_create_fails_before_scaffolding_for_unresolved_mapped_spec(tmp_path: Path) -> None:
-    """An unresolved configured filename is actionable and produces no mission state."""
-    _init_git_repo(tmp_path)
-    mapped_name = "missing-mission-blueprint.md"
-
-    with (
-        patch(
-            "charter.activation.mission_type_profiles.resolve_mission_type_context",
-            return_value=_configured_mission_context({"spec": mapped_name}),
-        ),
-        patch(
-            "specify_cli.runtime.resolver.get_kittify_home",
-            return_value=tmp_path / "empty-home",
-        ),
-        patch(
-            "specify_cli.runtime.resolver.get_package_asset_root",
-            side_effect=FileNotFoundError("no package templates"),
-        ),
-        pytest.raises(TemplateConfigurationError) as exc_info,
-    ):
-        create_mission_core(tmp_path, "missing-spec", **_mission_summary("missing-spec"))
-
-    assert exc_info.value.mission_type == "software-dev"
-    assert exc_info.value.artifact_kind == "spec"
-    assert exc_info.value.mapped_filename == mapped_name
-    assert mapped_name in str(exc_info.value)
-    assert not any((tmp_path / "kitty-specs").iterdir())
 
 
 def _refuse_commits_on(repo: Path, branch: str, message: str) -> None:
@@ -454,25 +325,6 @@ def test_target_branch_defaults_to_current(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_documentation_mission_resolves_authored_spec_template(tmp_path: Path) -> None:
-    """documentation is creatable: its authored spec mapping resolves (#2689).
-
-    Before the mission-step-creatability slice the shipped documentation type
-    carried a null spec mapping and creation failed closed; it now resolves the
-    per-type authored spec template. The fail-closed contract for a genuinely
-    unmapped kind is covered by ``tests/runtime/test_resolver_unit.py``.
-    """
-    _init_git_repo(tmp_path)
-
-    result = create_mission_core(
-        tmp_path,
-        "docs-feature",
-        mission="documentation",
-        **_mission_summary("docs-feature"),
-    )
-
-    assert result.meta["mission_type"] == "documentation"
-    assert any((tmp_path / "kitty-specs").iterdir())
 
 
 def test_default_mission_is_software_dev(tmp_path: Path) -> None:
@@ -509,6 +361,8 @@ def test_meta_json_commit_hard_failure_raises_for_documentation_mission(
     with "DID NOT RAISE".
     """
     _init_git_repo(tmp_path)
+    # Core ships no documentation type: the project supplies a minimal one (FR-003).
+    write_definition(tmp_path / ".kittify" / "mission-types" / "documentation", "documentation", ("specify", "plan"))
     subprocess.run(["git", "checkout", "-q", "-b", "develop"], cwd=tmp_path, check=True)
     # A real hard git failure (a ``pre-commit`` hook refusing the scaffold
     # commit on the planning branch) instead of a stubbed ``_commit_feature_file``.

@@ -33,7 +33,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.slow]
 
 _runner = CliRunner()
 
-_SKILL_REL = ".agents/skills/spec-kitty-plan/SKILL.md"
+_SKILL_REL = ".agents/skills/spec-kitty-status/SKILL.md"
 _DRIFT_BANNER = "Not updated, your local edit was kept"
 _STALE_HASH = "0" * 64
 

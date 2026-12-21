@@ -20,7 +20,6 @@ from prose_only import is_prose_only
 # a change anywhere else in lanes produced an empty scored diff).
 CRITICAL_PATHS = (
     "src/kernel/*",
-    "src/charter/*",
     "src/specify_cli/status/*",
     "src/specify_cli/lanes/*",
     "src/specify_cli/consolidation/*",

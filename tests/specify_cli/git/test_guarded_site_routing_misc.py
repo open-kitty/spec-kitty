@@ -14,8 +14,6 @@ from types import SimpleNamespace
 import pytest
 
 from kernel.tree_removal import ToolOwnedPathUnproven
-from specify_cli.charter_packs.sources import git_source
-from specify_cli.charter_packs.sources.git_source import GitSource
 from specify_cli.cli.commands import mission_type
 from specify_cli.coordination import coord_seed
 from specify_cli.git.destructive_guard import DestructiveOpRefused
@@ -325,83 +323,7 @@ def test_seed_scratch_removal_of_missing_path_is_a_noop(tmp_path: Path) -> None:
     coord_seed._remove_tree(tmp_path / "gone", tool_root=tmp_path)
 
 
-# --------------------------------------------------------------------------- charter pack git source
-
-
 def _pack_remote(tmp_path: Path) -> Path:
     remote = _init_repo(tmp_path / "remote")
     _commit_file(remote, "pack.yaml", "id: demo\n")
     return remote
-
-
-def test_git_source_first_install_then_update_resets_through_guard(tmp_path: Path) -> None:
-    remote = _pack_remote(tmp_path)
-    target = tmp_path / "cache" / "pack"
-    source = GitSource(url=str(remote), inject_token=False)
-
-    first = source.fetch(target)
-    assert first.ok, first.errors
-    _commit_file(remote, "second.yaml", "id: two\n")
-
-    second = source.fetch(target)
-
-    assert second.ok, second.errors
-    assert (target / "second.yaml").exists()
-    assert not list((tmp_path / "cache").glob(".tmp-*"))
-    assert not list((tmp_path / "cache").glob(".old-*"))
-
-
-def test_git_source_update_keeps_uncommitted_pack_edit(tmp_path: Path) -> None:
-    remote = _pack_remote(tmp_path)
-    target = tmp_path / "cache" / "pack"
-    source = GitSource(url=str(remote), inject_token=False)
-    assert source.fetch(target).ok
-    (target / "pack.yaml").write_text("id: hand-edited\n", encoding="utf-8")
-
-    result = source.fetch(target)
-
-    assert not result.ok
-    assert (target / "pack.yaml").read_text(encoding="utf-8") == "id: hand-edited\n"
-
-
-def test_git_source_update_reports_guard_refusal_without_resetting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    remote = _pack_remote(tmp_path)
-    target = tmp_path / "cache" / "pack"
-    source = GitSource(url=str(remote), inject_token=False)
-    assert source.fetch(target).ok
-
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise DestructiveOpRefused(error_code="DESTRUCTIVE_OP_ONLY_COPY", remediation="keep it")
-
-    monkeypatch.setattr(git_source, "guarded_reset_hard", refuse)
-
-    result = source.fetch(target)
-
-    assert not result.ok
-    assert "DESTRUCTIVE_OP_ONLY_COPY" in result.errors[0]
-
-
-def test_discard_tool_owned_tree_removes_clone_and_plain_scratch(tmp_path: Path) -> None:
-    clone = _init_repo(tmp_path / "cache" / ".tmp-clone")
-    plain = tmp_path / "cache" / ".tmp-plain"
-    plain.mkdir()
-    (plain / "partial").write_text("x", encoding="utf-8")
-
-    git_source._discard_tool_owned_tree(clone)
-    git_source._discard_tool_owned_tree(plain)
-
-    assert not clone.exists()
-    assert not plain.exists()
-
-
-def test_discard_tool_owned_tree_swallows_refusals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    clone = _init_repo(tmp_path / "cache" / ".tmp-clone")
-
-    def refuse(*_args: object, **_kwargs: object) -> None:
-        raise DestructiveOpRefused(error_code="DESTRUCTIVE_OP_ONLY_COPY", remediation="keep it")
-
-    monkeypatch.setattr(git_source, "guarded_tree_delete", refuse)
-
-    git_source._discard_tool_owned_tree(clone)
-
-    assert clone.exists()

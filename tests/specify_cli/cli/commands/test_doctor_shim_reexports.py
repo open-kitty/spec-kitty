@@ -24,14 +24,6 @@ _CONTRACTED_SYMBOLS = [
     # Slash / command-skill (WP05)
     "_load_slash_command_state",
     "_repair_slash_command_state",
-    # Doctrine collectors (WP03)
-    "_collect_profile_health",
-    "_collect_org_layer_data",
-    "_build_pack_entries",
-    "_count_pack_artifacts",
-    "_resolve_pack_version",
-    # Doctrine render (pre-existing #1623 extraction)
-    "_render_org_layer_section",
     # Coordination (WP07)
     "DoctorFinding",
     "_check_git_version",

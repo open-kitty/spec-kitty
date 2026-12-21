@@ -12,7 +12,7 @@ from unittest.mock import patch
 import pytest
 import typer
 from typer.testing import CliRunner
-from tests._factories import provision_test_charter
+from tests._support.mission_definition import record_mission_type, supply_mission_types
 from tests.specify_cli.orchestrator_api.test_specify_plan_tasks_verbs import _POLICY, _SUBSTANTIVE_SPEC, _init_repo, _specify
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -21,10 +21,11 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-b", "main", str(tmp_path)], check=True, capture_output=True)
-    provision_test_charter(tmp_path)
+    supply_mission_types(tmp_path, ("software-dev", "research"))
     mission = tmp_path / "kitty-specs" / "example"
     mission.mkdir(parents=True)
     (mission / "meta.json").write_text(json.dumps({"mission_id": "01KTEST_MISSION_ID_000001", "mission_slug": "example", "mission_type": "software-dev"}))
+    record_mission_type(mission, "software-dev")
     return tmp_path
 
 
@@ -35,7 +36,8 @@ def context_module():
 def test_context_before_creation_discovers_activated_types_and_bounded_templates(project: Path) -> None:
     context = context_module().build_design_context(project, None, "specify", "software-dev")
     assert "software-dev" in context["mission_types"]
-    assert context["templates"]["spec"]["content"].startswith("#")
+    # Templates are keyed by the artifact keys the recorded definition declares.
+    assert context["templates"]["input.spec.main"]["content"].startswith("#")
     assert context["questions"][0]["question_id"] == "problem_statement"
     assert len(context["context_sha256"]) == 64
     assert context["limits"]["artifact_bytes"] == 262144
@@ -45,12 +47,7 @@ def test_digest_stable_and_template_change_invalidates_context(project: Path) ->
     module = context_module()
     before = module.planning_context_digest(project, "example", "specify")
     assert before == module.planning_context_digest(project, "example", "specify")
-    bundle = module.resolve_mission_type_context(project, feature_dir=project / "kitty-specs" / "example")
-    selected = module.resolve_configured_template("spec", project, bundle)
-    with (
-        patch.object(module, "resolve_configured_template", return_value=selected),
-        patch.object(module, "_read_template", return_value="changed semantic template"),
-    ):
+    with patch.object(module, "_read_template", return_value="changed semantic template"):
         assert before != module.planning_context_digest(project, "example", "specify")
 
 
@@ -250,7 +247,7 @@ def test_context_and_interview_command_boundary_preserves_native_ids(project: Pa
     result, before = _invoke_boundary(project, ["design-context", "--mission-type", "software-dev"])
     assert result.exit_code == 0
     assert before["data"]["mission_slug"] is None
-    assert "content" in before["data"]["templates"]["spec"]
+    assert "content" in before["data"]["templates"]["input.spec.main"]
     answers = {question["id"]: f"Concrete {question['id']}" for question in before["data"]["questions"]}
     with patch("specify_cli.decisions.emit.emit_decision_opened", return_value=1), patch("specify_cli.decisions.emit.emit_decision_resolved", return_value=2):
         result, recorded = _invoke_boundary(

@@ -35,6 +35,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -91,6 +92,7 @@ def test_consolidate_must_not_ship_rejected_then_canceled_dependency_content(tmp
     _git(repo, "config", "commit.gpgsign", "false")
 
     _sk(repo, env, "init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("X = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")

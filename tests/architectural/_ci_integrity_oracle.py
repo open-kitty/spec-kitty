@@ -81,7 +81,6 @@ MUST_RUN_ALWAYS_ON_GATES = frozenset(
     {
         # Ruff's configured TID251 rule is the single import-boundary carrier.
         "ruff",
-        "regen-check",
         "terminology",
         "layer-rules",
         "archive-freeze",

@@ -37,9 +37,7 @@ from specify_cli.coordination.transaction import (
 from specify_cli.decisions.emit import emit_decision_opened
 from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
 from specify_cli.migration.rebuild_state import rebuild_event_log
-from specify_cli.retrospective.events import ProposalGeneratedPayload, emit_retrospective_event
 from specify_cli.retrospective.lifecycle_events import Actor, _append_retro_lifecycle_event, emit_capture_failed
-from specify_cli.retrospective.schema import ActorRef
 from specify_cli.review.artifacts import ReviewCycleArtifact
 from specify_cli.status import (
     TransitionRequest,
@@ -301,20 +299,6 @@ def _family_2_lifecycle_appender(tmp_path: Path) -> Path:
     return fd
 
 
-def _family_4_retro_run_terminus(tmp_path: Path) -> Path:
-    fd = _flat_mission(tmp_path)
-    emit_retrospective_event(
-        feature_dir=fd,
-        mission_slug=fd.name,
-        mission_id=MISSION_ID,
-        mid8=MID8,
-        actor=ActorRef(kind="runtime", id="pin"),
-        event_name="retrospective.failed",
-        payload=ProposalGeneratedPayload(proposal_id="p1", kind="pin", record_path="r"),
-    )
-    return fd
-
-
 def _family_5_retro_lifecycle(tmp_path: Path) -> Path:
     fd = _flat_mission(tmp_path)
     emit_capture_failed(
@@ -396,7 +380,6 @@ def _family_9_rebuild_state(tmp_path: Path) -> Path:
         pytest.param(_family_1_emit_single, id="1-emit-single"),
         pytest.param(_family_1_inner_state, id="1-inner-state"),
         pytest.param(_family_2_lifecycle_appender, id="2-lifecycle-appender"),
-        pytest.param(_family_4_retro_run_terminus, id="4-retro-run-terminus"),
         pytest.param(_family_5_retro_lifecycle, id="5-retro-lifecycle"),
         pytest.param(_family_6_verdict_backfill, id="6-verdict-backfill"),
         pytest.param(_family_7_runtime_backfill, id="7-runtime-backfill"),

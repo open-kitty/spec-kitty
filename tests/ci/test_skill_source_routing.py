@@ -1,6 +1,7 @@
 """A shipped-skill edit runs the skill tests per PR (#7788, #7790).
 
-#7769 edited two shipped skill files under ``src/charter/offering/skills/**`` and did
+#7769 edited two shipped skill files under ``src/charter/offering/skills/**`` (now
+``src/specify_cli/assets/skills/**``, moved by core-consumes-only-01MA3P9W WP01) and did
 not regenerate ``src/specify_cli/skills/data/historical_skill_renders.json``. The
 assertion that catches this, ``test_every_current_render_is_listed`` in
 ``tests/specify_cli/skills/test_historical_renders.py``, sat in an
@@ -23,7 +24,6 @@ import yaml
 from scripts.ci.gate_selection import (
     ASSET_SURFACE_MODULE_FANOUT,
     DEFAULT_REGISTRY_PATH,
-    PACK_PIN_GLOB,
     load_router,
     out_of_matrix_test_paths,
     select_gates,
@@ -35,12 +35,13 @@ pytestmark = pytest.mark.fast
 GROUP = "skill_sources"
 DIGEST_TEST = "tests/specify_cli/skills/test_historical_renders.py"
 
-#: #7769's changed-file list (the PR whose unregenerated digest list reddened the nightly).
+#: #7769's changed-file list (the PR whose unregenerated digest list reddened the nightly), with the
+#: skill paths at their current home (WP01 moved src/charter/offering/skills to src/specify_cli/assets/skills).
 PR_7769_PATHS: tuple[str, ...] = (
     "docs/api/agent-subcommands.md",
     "docs/changelog/unreleased/7677-review-skills-rejection-refused.fixed.md",
-    "src/charter/offering/skills/spec-kitty-implement-review/references/rejection-loop-checklist.md",
-    "src/charter/offering/skills/spec-kitty-runtime-review/SKILL.md",
+    "src/specify_cli/assets/skills/spec-kitty-implement-review/references/rejection-loop-checklist.md",
+    "src/specify_cli/assets/skills/spec-kitty-runtime-review/SKILL.md",
     "src/specify_cli/_completion_manifest.json",
     "src/specify_cli/cli/commands/agent/tasks.py",
     "tests/cli/test_move_task_lane_help_7677.py",
@@ -49,9 +50,9 @@ PR_7769_PATHS: tuple[str, ...] = (
 
 #: Paths whose edit changes what the digest assertion checks, each alone.
 SKILL_SOURCE_PATHS: tuple[str, ...] = (
-    "src/charter/offering/skills/spec-kitty-runtime-review/SKILL.md",
-    "src/charter/offering/skills/spec-kitty-implement-review/references/rejection-loop-checklist.md",
-    "src/charter/offering/skills/README.md",
+    "src/specify_cli/assets/skills/spec-kitty-runtime-review/SKILL.md",
+    "src/specify_cli/assets/skills/spec-kitty-implement-review/references/rejection-loop-checklist.md",
+    "src/specify_cli/assets/skills/README.md",
     "scripts/skills/build_historical_skill_digests.py",
     "src/specify_cli/skills/data/historical_skill_renders.json",
 )
@@ -95,7 +96,7 @@ def test_group_is_non_src_and_wired() -> None:
     globs = router.filters[GROUP]
     assert globs and not any(glob.startswith("src/") for glob in globs), globs
     assert GROUP not in router.src_backed_groups
-    selection = select_gates(["src/charter/offering/skills/spec-kitty-runtime-review/SKILL.md"], router=router)
+    selection = select_gates(["src/specify_cli/assets/skills/spec-kitty-runtime-review/SKILL.md"], router=router)
     assert GROUP in selection.matched_groups
     assert not selection.unmatched_src
 
@@ -103,24 +104,14 @@ def test_group_is_non_src_and_wired() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "src/charter/offering/templates/README.md",
-        "src/charter/offering/drg/merge.py",
+        "src/specify_cli/assets/templates/README.md",
+        "src/specify_cli/skills/__init__.py",
         "scripts/ci/gate_selection.py",
     ],
 )
 def test_a_neighbouring_path_does_not_match_the_group(path: str) -> None:
     """Negative controls: a glob matching everything cannot satisfy the positives vacuously."""
     assert GROUP not in select_gates([path], router=load_router()).matched_groups
-
-
-def test_a_built_in_pin_bump_runs_the_skill_tests() -> None:
-    """Review M1 on #7853: the command-skill snapshots in tests/specify_cli/skills render from
-    packs/built-in/missions/mission-steps/**, whose only in-repo signal is the pin lockfile.
-
-    The pin routes through the census-scoped ``mission_pack_content`` fan-out (the pin may trigger
-    only the PACK_CONTENT_SCOPES groups), so a pin bump must select a module that runs the tests.
-    """
-    assert select_modules([PACK_PIN_GLOB]) & _digest_test_owners()
 
 
 def test_asset_surface_fanout_key_set_is_pinned() -> None:

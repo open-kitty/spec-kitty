@@ -876,14 +876,14 @@ def test_public_next_writes_real_lifecycle_record_files(
     from specify_cli import app
     from tests.specify_cli.next.test_next_invocation_lifecycle_seam import (
         _scaffold_project,
-        _write_three_step_input_mission,
+        _write_three_step_mission,
     )
 
     # Reuse the established fixture's identity/runtime setup, retaining the
     # real preflight (including its uninitialized-charter warning).
-    slug, mission_type = "wp12-lifecycle-mission", "wp12-lifecycle-input"
+    slug, mission_type = "wp12-lifecycle-mission", "wp12-lifecycle-steps"
     repo = _scaffold_project(tmp_path, mission_slug=slug, mission_type=mission_type)
-    _write_three_step_input_mission(repo, mission_type=mission_type)
+    _write_three_step_mission(repo, mission_type, slug)
     monkeypatch.chdir(repo)
     lifecycle = append_legacy(repo, "wp12::existing-proof")
     before = lifecycle.read_bytes()
@@ -900,15 +900,11 @@ def test_public_next_writes_real_lifecycle_record_files(
     assert issue.exit_code == 0, issue.output
     assert json.loads(issue.stdout)["kind"] == "step"
     # The requested fixture action has no output contract; record its actual
-    # completion before reporting success, then answer the issued decision.
+    # completion before reporting success, then advance to the next step.
     (repo / "step-one-complete.txt").write_text("Executed fixture step_one.\n", encoding="utf-8")
-    decision = runner.invoke(app, [*args, "--result", "success"])
-    assert decision.exit_code == 0, decision.output
-    payload = json.loads(decision.stdout)
-    assert payload["kind"] == "decision_required"
-    answer = runner.invoke(app, [*args, "--result", "success", "--answer", "yes", "--decision-id", payload["decision_id"]])
-    assert answer.exit_code == 0, answer.output
-    assert json.loads(answer.stdout)["kind"] == "step"
+    advance = runner.invoke(app, [*args, "--result", "success"])
+    assert advance.exit_code == 0, advance.output
+    assert json.loads(advance.stdout)["kind"] == "step"
     # #7003: the legacy log is read-only; every new record is its own file.
     assert lifecycle.read_bytes() == before
     record_files = sorted((repo / "kitty-ops" / "lifecycle").glob("*.json"))
