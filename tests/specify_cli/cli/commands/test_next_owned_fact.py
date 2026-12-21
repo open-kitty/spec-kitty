@@ -87,48 +87,45 @@ def test_resolve_mission_slug_with_a_fact_returns_its_slug_without_any_resolver(
     assert next_cmd._resolve_mission_slug(None, fact.repository_root, owned=fact) == _SLUG
 
 
-# -- charter preflight root --------------------------------------------------
+# -- governance consultation root ---------------------------------------------
 
 
 class _StopAfterPreflight(Exception):
     pass
 
 
-def _capture_governance_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, owned: OwnedCheckout | None) -> dict[str, Any]:
-    """Stub ``next`` up to the governance consultation and record the root it is asked about."""
-    seen: dict[str, Any] = {}
+def _governance_root_asked(monkeypatch: pytest.MonkeyPatch, repo_root: Path, owned: OwnedCheckout | None) -> Path:
+    """Run ``next``'s step-scoped governance gate and return the root it asks the provider about.
 
-    def _capture(root: Path, *_args: Any) -> None:
+    WP08 (d54ee3beed) moved the consultation from ``next_cmd`` into the runtime's
+    gate before the advance (``runtime_bridge._dn_governance_gate``); the root rule
+    it must keep is the same: the owned checkout's own governance, else the ambient root.
+    """
+    from runtime.next import runtime_bridge
+
+    seen: dict[str, Path] = {}
+
+    def _capture(root: Path) -> None:
         seen["governance_root"] = root
         raise _StopAfterPreflight
 
-    monkeypatch.setattr(next_cmd, "locate_project_root", lambda: tmp_path)
-    monkeypatch.setattr(next_cmd, "_resolve_next_owned", lambda *_a, **_k: owned)
-    monkeypatch.setattr(next_cmd, "_maybe_emit_runtime_notice", lambda *_: None)
-    monkeypatch.setattr(next_cmd, "_resolve_slug_or_exit", lambda *_a, **_k: _SLUG)
-    monkeypatch.setattr(next_cmd, "_maybe_emit_experimental_notice", lambda *_a, **_k: None)
-    monkeypatch.setattr(next_cmd, "_refuse_without_governance", _capture)
-    return seen
+    monkeypatch.setattr("specify_cli.core.governance_provider.provider_state", _capture)
+    ctx: Any = SimpleNamespace(owned=owned, repo_root=repo_root)  # the gate reads only these before it asks
+    plan = SimpleNamespace(decision=SimpleNamespace(step_id="specify"))
+    with pytest.raises(_StopAfterPreflight):
+        runtime_bridge._dn_governance_gate(ctx, plan)
+    return seen["governance_root"]
 
 
 def test_governance_is_consulted_for_the_owned_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The governance an advancing ``next`` consults is P's (T103 step 6); the runtime root stays R."""
     fact = _fact(tmp_path)
-    seen = _capture_governance_root(monkeypatch, tmp_path, fact)
 
-    with pytest.raises(_StopAfterPreflight):
-        next_cmd.next_step(mission=_SLUG, result="success", json_output=True, owned_checkout=fact.owned_root)
-
-    assert seen["governance_root"] == fact.owned_root
+    assert _governance_root_asked(monkeypatch, fact.repository_root, fact) == fact.owned_root
 
 
 def test_governance_is_consulted_for_the_ambient_root_when_not_owned(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen = _capture_governance_root(monkeypatch, tmp_path, None)
-
-    with pytest.raises(_StopAfterPreflight):
-        next_cmd.next_step(mission=_SLUG, result="success", json_output=True)
-
-    assert seen["governance_root"] == tmp_path
+    assert _governance_root_asked(monkeypatch, tmp_path, None) == tmp_path
 
 
 def test_next_step_without_a_project_root_exits_after_the_ownership_resolution(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
