@@ -1,9 +1,8 @@
 """Public API for the invocation package.
 
 This package provides the core primitives for profile-governed invocations:
-- ProfileInvocationExecutor — the single execution entry point
+- ProfileInvocationExecutor — opens, records and closes standalone Ops
 - OpStartedEvent / OpCompletedEvent — the v2 JSONL audit trail event models
-- ProfileRegistry — thin wrapper over AgentProfileRepository
 - InvocationWriter — append-only JSONL writer
 - Structured error types
 - MinimalViableTrailPolicy — three-tier trail contract
@@ -16,12 +15,9 @@ from typing import TYPE_CHECKING, Any
 
 from specify_cli.invocation.errors import (
     AlreadyClosedError,
-    ContextUnavailableError,
     InvocationError,
     InvocationWriteError,
     LegacyRecordError,
-    ProfileNotFoundError,
-    RouterAmbiguityError,
 )
 from specify_cli.invocation.lifecycle import (
     LIFECYCLE_LOG_RELATIVE_PATH,
@@ -56,32 +52,24 @@ from specify_cli.invocation.record import (
 )
 from specify_cli.invocation.writer import InvocationWriter
 
-# ``executor`` and ``registry`` are the heavy submodules of this package: the
-# executor (~224 ms cold) transitively pulls the action router + doctrine
-# machinery, and ``registry`` (~143 ms cold) wraps ``AgentProfileRepository``,
-# which pulls the agent-profile/tool-surface/doctrine stack. Importing ANY
-# submodule of this package runs this ``__init__``; eagerly re-exporting from
-# those modules here dragged the whole router/doctrine stack into CLI
-# cold-start on the ``next`` hot path (NFR-003 regression, #614). Defer those
-# re-exports via PEP 562 so the cheap submodules (errors, record, writer,
-# lifecycle) stay eager while the executor/registry stacks load only when an
-# actual profile invocation accesses them.
+# ``executor`` is the heaviest submodule of this package (it reaches the git
+# commit helpers). Importing ANY submodule runs this ``__init__``, so its
+# re-exports are deferred via PEP 562 to keep the ``next`` hot path's cold start
+# lean (NFR-003, #614).
 if TYPE_CHECKING:
     from specify_cli.invocation.executor import (
         InvocationPayload,
         ProfileInvocationExecutor,
     )
-    from specify_cli.invocation.registry import ProfileRegistry
 
 _LAZY_EXPORTS: dict[str, str] = {
     "InvocationPayload": "executor",
     "ProfileInvocationExecutor": "executor",
-    "ProfileRegistry": "registry",
 }
 
 
 def __getattr__(name: str) -> Any:
-    """Lazily resolve the heavy ``executor`` / ``registry`` re-exports (PEP 562)."""
+    """Lazily resolve the ``executor`` re-exports (PEP 562)."""
     submodule = _LAZY_EXPORTS.get(name)
     if submodule is not None:
         import importlib
@@ -95,7 +83,6 @@ def __getattr__(name: str) -> Any:
 
 __all__ = [
     "AlreadyClosedError",
-    "ContextUnavailableError",
     "EvidenceArtifact",
     "InvocationError",
     "InvocationPayload",
@@ -111,9 +98,6 @@ __all__ = [
     "ProfileInvocationExecutor",
     "ProfileInvocationPhase",
     "ProfileInvocationRecord",
-    "ProfileNotFoundError",
-    "ProfileRegistry",
-    "RouterAmbiguityError",
     "TIER_3_ACTIONS",
     "TierEligibility",
     "TierPolicy",

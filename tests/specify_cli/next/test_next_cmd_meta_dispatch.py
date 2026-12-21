@@ -34,11 +34,11 @@ def _raise_meta_error(*_args: object, **_kwargs: object) -> None:
 
 
 def _call_query(json_output: bool) -> None:
-    next_cmd._dispatch_query_mode("test-agent", _SLUG, Path("."), json_output, None, None, owned=None)
+    next_cmd._dispatch_query_mode("test-agent", _SLUG, Path("."), json_output, owned=None)
 
 
 def _call_advancing(json_output: bool) -> None:
-    next_cmd._dispatch_advancing_mode("test-agent", _SLUG, "success", Path("."), json_output, None, None, owned=None)
+    next_cmd._dispatch_advancing_mode("test-agent", _SLUG, "success", Path("."), json_output, owned=None)
 
 
 @pytest.fixture

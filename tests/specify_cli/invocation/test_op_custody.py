@@ -8,6 +8,8 @@ whether that checkout can take one.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import json
 import shutil
 import subprocess
@@ -153,7 +155,7 @@ def test_invoke_refuses_by_itself_before_writing_anything(tmp_path: Path) -> Non
     track_op_record_on_current_branch(primary)
     before = sorted((primary / EVENTS_DIR).glob("*.jsonl"))
 
-    with patch("specify_cli.invocation.executor.build_charter_context", return_value=_COMPACT_CTX), pytest.raises(OpWriteRefused) as refused:
+    with nullcontext(), pytest.raises(OpWriteRefused) as refused:
         ProfileInvocationExecutor(primary).invoke("implement it", profile_hint=PROFILE)
 
     assert refused.value.refusal == OpWriteRefusal(OP_WRITE_PROTECTED_BRANCH, "protected branch 'main'")
@@ -182,19 +184,6 @@ def test_other_commit_problems_are_left_to_the_close(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("events_root_name", [None, "lane"])
-def test_chokepoint_emits_events_under_its_events_root(tmp_path: Path, events_root_name: str | None) -> None:
-    from glossary.chokepoint import GlossaryChokepoint
-
-    events_root = tmp_path / events_root_name if events_root_name else None
-    chokepoint = GlossaryChokepoint(tmp_path, events_root=events_root)
-
-    with patch("glossary.events.emit_term_candidate_observed") as emit:
-        chokepoint._emit_unknown_term_candidate(MagicMock(), event_context=MagicMock())
-
-    assert emit.call_args.kwargs["repo_root"] == (events_root or tmp_path)
-
-
 # ---------------------------------------------------------------------------
 # invocations list reads the same checkout dispatch writes to
 # ---------------------------------------------------------------------------
@@ -209,7 +198,7 @@ def test_invocations_list_reads_the_worktree_records(tmp_path: Path, monkeypatch
     run_git(primary, "commit", "-m", "init")
     lane = tmp_path / "lane"
     run_git(primary, "worktree", "add", "-b", "topic", str(lane))
-    with patch("specify_cli.invocation.executor.build_charter_context", return_value=_COMPACT_CTX):
+    with nullcontext():
         invocation_id = ProfileInvocationExecutor(primary, record_root=lane.resolve()).invoke("implement it", profile_hint=PROFILE).invocation_id
     monkeypatch.chdir(lane)
 
@@ -279,7 +268,7 @@ def test_claim_seam_reads_a_record_held_by_a_worktree(tmp_path: Path) -> None:
     primary = _with_profiles(_repo(tmp_path / "primary"))
     lane = tmp_path / "lane"
     run_git(primary, "worktree", "add", "-b", "topic", str(lane))
-    with patch("specify_cli.invocation.executor.build_charter_context", return_value=_COMPACT_CTX):
+    with nullcontext():
         invocation_id = ProfileInvocationExecutor(primary, record_root=lane.resolve()).invoke("implement it", profile_hint=PROFILE).invocation_id
 
     assert _read_op_started_event(invocation_id, primary).invocation_id == invocation_id

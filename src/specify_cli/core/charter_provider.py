@@ -37,6 +37,7 @@ from specify_cli.core.governance_provider import (
     Established,
     Guidance,
     NothingApplies,
+    ProfileAnswered,
     ProviderRefused,
     Unavailable,
     UnavailableCode,
@@ -48,6 +49,8 @@ CREDENTIAL_PATH_ENV = "SPEC_KITTY_CHARTER_TOKEN_FILE"
 REQUEST_TIMEOUT = (3.05, 30.0)
 
 MISSION_TYPE_NOT_IN_FORCE = "CHARTER_MISSION_TYPE_NOT_IN_FORCE"
+#: An agent profile the activation does not put in force (FR-020): its read answers, but it does not govern.
+AGENT_PROFILE_NOT_IN_FORCE = "CHARTER_AGENT_PROFILE_NOT_IN_FORCE"
 DEFINITION_UNRECORDABLE = "CHARTER_DEFINITION_UNRECORDABLE"
 MISSION_TYPE_KIND = "mission_type"
 #: The header every pack read carries: the digest of the source it was answered from.
@@ -116,6 +119,29 @@ def consult(state: Established, *, mission_type: str | None, action: str | None)
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
         return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+
+
+def read_profile(state: Established, profile_id: str) -> ProfileAnswered | ProviderRefused | Unavailable:
+    """The agent profile ``profile_id`` in force under the project's activation (FR-020).
+
+    Charter's ``getEffectiveAgentProfile`` read
+    (``GET /activations/{activation}/artifacts/agent_profile/{id}``); the profile's
+    fields are passed through as served. A profile the activation does not put in
+    force is a refusal, never shown as if it governed.
+    """
+    assert state.pointer is not None
+    activation = state.pointer.activation_id
+    try:
+        session = _Session.open()
+        api = session.module.EffectiveAgentProfilesApi(session.api_client)
+        read = session.call(api.get_effective_agent_profile, activation, profile_id)
+    except _Refused as refusal:
+        return ProviderRefused(activation, refusal.code, refusal.detail)
+    except _NoAnswer as missing:
+        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+    if str(getattr(read.state, "value", read.state)) != "active":
+        return ProviderRefused(activation, AGENT_PROFILE_NOT_IN_FORCE, f"agent profile {profile_id!r} is not in force under activation {activation}")
+    return ProfileAnswered(read.activation_id, read.revision, read.governance_fingerprint, read.artifact_id, read.agent_profile.to_dict())
 
 
 def obtain_definition(state: Established, mission_type: str, destination: Path) -> RecordedDefinition | ProviderRefused | Unavailable | Unrecordable:
