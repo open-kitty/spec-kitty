@@ -126,8 +126,6 @@ def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:
     return tuple(found[slug] for slug in sorted(found))
 
 
-
-
 @dataclass(frozen=True)
 class BranchMission:
     """A Mission read from its own Mission branch (no checkout), with the facts the stop needs."""
@@ -229,11 +227,15 @@ def _primary_dir(repo_root: Path, slug: str) -> Path:
     from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
     from specify_cli.status.read_surface import resolve_primary_partition_dir
 
+    held: Path | None
     try:
         held = resolve_primary_partition_dir(repo_root, slug)
     except (MissionMetaReadError, OSError, ValueError):
         held = None
-    return held if held is not None else candidate_feature_dir_for_mission(repo_root, slug)
+    if held is not None:
+        return held
+    fallback: Path = candidate_feature_dir_for_mission(repo_root, slug)
+    return fallback
 
 
 def _records_definition(primary_dir: Path) -> bool:
