@@ -133,7 +133,7 @@
       "wp": null
     },
     "#7584": {
-      "evidence_ref": "WP06 Planning refresh class 5: archive member refusal and atomic placement",
+      "evidence_ref": "Subject removed: pack_fetch and the open-packs cache left Core (FR-002, WP01); Mission Type supply stages, validates, then renames into place with rollback (WP06 test_mission_type_supply)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -141,7 +141,7 @@
       "scope": null,
       "source_file": null,
       "title": null,
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP06"
     },
     "#810": {
