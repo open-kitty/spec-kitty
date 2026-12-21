@@ -237,7 +237,7 @@ def _iter_requirement_refs(text: str, *, grammar: RequirementGrammarLike, missio
     foreign, else the canonical (kind-uppercase, suffix-lowercase) string.
     No case change happens here: the grammar already canonicalised it.
     """
-    # Interim limitation (4.0.0): research requirement kinds by id (grammar._kinds_for).
+    # Transitional limitation (4.0.0): research requirement kinds by id (grammar._kinds_for).
     matches = grammar.find_all(text, spec_scan=False, mission_type=mission_type) if mission_type == "research" else grammar.find_all(text, spec_scan=False)
     return [str(requirement_id) for requirement_id in matches]
 
@@ -387,7 +387,7 @@ def _classify_wp_refs(
     accepted: list[str] = []
     rejected: list[tuple[str, str]] = []
     for raw in refs:
-        # Interim limitation (4.0.0): research requirement kinds by id (grammar._kinds_for).
+        # Transitional limitation (4.0.0): research requirement kinds by id (grammar._kinds_for).
         verdict = grammar.classify(raw, declared, mission_type=mission_type) if mission_type == "research" else grammar.classify(raw, declared)
         if isinstance(verdict, _AcceptedLike):
             accepted.append(verdict.requirement_id.canonical)
