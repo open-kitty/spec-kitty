@@ -63,7 +63,7 @@ OVERRIDES_ROOT = ".kittify/overrides"
 _STILL_READ_OVERRIDES: frozenset[str] = frozenset({"workflows"})
 
 #: The re-authoring and Charter establishment route (WP11).
-GUIDE = "docs/how-to/core-consumes-only.md"
+GUIDE = "docs/guides/how-to/installation/upgrade-to-4-0.md"
 
 #: RC9 integrity class 1: static text, no inspection.
 CAVEAT = (

@@ -1,0 +1,285 @@
+---
+title: Upgrade a project to Spec Kitty 4.0
+description: Supply the Mission Types a project runs, upgrade a project that has unfinished Missions, and re-author governance and template overrides that Spec Kitty 4.0 no longer reads.
+doc_status: active
+kind: How-To
+updated: '2026-12-21T00:00:00Z'
+related:
+- guides/how-to/installation/upgrade-project
+- guides/how-to/installation/install-and-upgrade
+- guides/how-to/governance/connect-to-a-charter-service
+audience:
+- profile: external/project-owner
+  guidance_text: Written for the Project Owner reader.
+---
+# Upgrade a project to Spec Kitty 4.0
+
+Spec Kitty 4.0 runs Missions and consumes governance. It no longer authors, resolves or stores governance
+itself, and it no longer bundles Mission Types. This guide covers the four things that change for an
+existing project:
+
+1. [Supply the Mission Types the project runs](#1-supply-the-mission-types-the-project-runs).
+2. [Upgrade a project that has unfinished Missions](#2-upgrade-a-project-that-has-unfinished-missions).
+3. [Re-author governance and template overrides](#3-re-author-governance-and-template-overrides).
+4. [Recover governance files a release candidate overwrote](#4-recover-governance-files-a-release-candidate-overwrote).
+
+The full list of removed commands and ended capabilities is in the release notes
+([changelog](../../../changelog/CHANGELOG.md)).
+
+Three words are used precisely here:
+
+- **Charter** (capitalized) is the governance service, `spec-kitty-charter`, which holds and establishes a
+  project's governance.
+- **`.kittify/charter/`** is a directory in your project. Spec Kitty 4.0 reads only one file there:
+  `charter-service.json`, the pointer that connects the project to Charter.
+- **`spec-kitty charter`** is a command group. In 4.0 it has one command, `spec-kitty charter context`.
+
+---
+
+## What changes in 4.0
+
+- **A Mission runs only from the Mission Type definition recorded in it.** `agent mission create` copies the
+  definition into `kitty-specs/<mission>/mission-type/`, and every later step reads that copy. Editing or
+  deleting the supplied definition afterwards does not change a Mission already created.
+- **Spec Kitty bundles no Mission Type.** A definition comes from the project (you supply it) or, in a project
+  connected to Charter, from Charter. Spec Kitty fetches nothing.
+- **Governance comes only from Charter.** A project whose `.kittify/charter/charter-service.json` names a
+  Charter activation is governed through Charter: see
+  [How to connect a project to a Charter service](../governance/connect-to-a-charter-service.md).
+  A project without that file is ungoverned, which is an ordinary, supported arrangement: Missions run, and
+  `spec-kitty charter context` says that no provider is established.
+- **Files the earlier governance machinery wrote are no longer read.** They stay on disk unchanged.
+
+---
+
+## 1. Supply the Mission Types the project runs
+
+Mission Type definitions are published in Open Packs
+([open-kitty/open-packs](https://github.com/open-kitty/open-packs)), for example:
+
+| Mission Type | Location in Open Packs |
+|---|---|
+| `software-dev`, `research`, `plan` | `packs/foundation/missions/<id>/` |
+| `documentation` | `packs/writing/missions/documentation/` |
+| `qa` | `packs/qa/missions/qa/` |
+
+Get a copy at a revision you choose (a clone or a downloaded archive). Spec Kitty does not download it for you.
+
+### In a new project
+
+Name each definition when you initialize the project. `--mission-type` takes a mission-type directory, or a
+`.tar.gz` or `.zip` archive of mission-type directories, and can be repeated:
+
+```bash
+spec-kitty init my-project --ai claude \
+  --mission-type ~/open-packs/packs/foundation/missions/software-dev
+```
+
+### In an existing project
+
+```bash
+spec-kitty mission-type add ~/open-packs/packs/foundation/missions/software-dev
+spec-kitty mission-type list
+```
+
+Both commands validate every definition before anything is placed, and copy it to
+`.kittify/mission-types/<id>/`. The project's copy is what `agent mission create` records.
+
+### When supplying refuses
+
+Nothing is copied when supplying refuses.
+
+| Code | What happened |
+|---|---|
+| `MISSION_DEFINITION_DUPLICATE` | A definition with that id is already supplied. It is left as it is. |
+| `MISSION_DEFINITION_ID_MISMATCH` | The definition's id does not match its directory name. |
+| `MISSION_DEFINITION_SUPPLY_UNSAFE` | The archive or directory holds an absolute path, a `..` path, a link, a device or a pipe, or a link that leaves the supplied directory. |
+| `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition declares a field Spec Kitty does not execute, for example `work_package_lifecycle`. The message names the field. |
+
+Creating a Mission of a type the project has not supplied refuses with `MISSION_DEFINITION_NOT_FOUND`, and the
+message names the supply command.
+
+### Limitations of supplied Mission Types
+
+- **Decision inputs are not run.** A definition's `requires_inputs`, `audit_steps` and per-step `raci` keys are
+  not read: the definition loads, its audit steps do not run, and a step that declared inputs is issued like
+  any other. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
+  being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.
+- **Research requirement references (interim).** The `DR`, `AR` and `QR` requirement-reference kinds apply
+  only to a Mission Type whose id is `research`, until Spec Kitty consumes Charter's requirement system
+  (open-kitty/spec-kitty-charter#826; related: open-kitty/open-packs#443).
+- **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,
+  and says which it could not. Open Packs' `research` type does not yet link its templates
+  (open-kitty/open-packs#427).
+- **Steps named like a guarded step get its guard.** Guards are keyed on the step id. A definition that declares
+  a step named, for example, `validate`, `publish`, `audit` or `design` gets that step's guard and its required
+  file (`release.md`, `audit-report.md`, `gap-analysis.md`, `plan.md` and so on).
+
+---
+
+## 2. Upgrade a project that has unfinished Missions
+
+A Mission an earlier release created records no definition. Once it is finished (its landing is recorded, or
+every work package is `done` or `canceled`) it needs none, and its history stays readable. An unfinished one
+cannot be continued by 4.0 until a definition is recorded for it.
+
+So `spec-kitty upgrade` from a release before 4.0.0 first looks for unfinished Missions that record no
+definition, including Missions that live only on their own Mission branch. When it finds any, it names them,
+changes nothing, and exits 1 with `UPGRADE_IN_FLIGHT_MISSIONS`. Choose one of two options.
+
+### Option A: finish the work first (`wait`)
+
+```bash
+spec-kitty upgrade --in-flight wait
+```
+
+This exits 0 and changes nothing. Finish the named Missions with the release that created them, then upgrade.
+To keep working with the last release candidate, install it explicitly:
+
+```bash
+uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc9"
+```
+
+### Option B: upgrade, then record a definition per Mission (`salvage`)
+
+```bash
+spec-kitty upgrade --in-flight salvage
+spec-kitty mission-type record <mission> ~/open-packs/packs/foundation/missions/software-dev
+spec-kitty next --agent <agent> --mission <mission>
+```
+
+`mission-type record` records the definition you supply into the Mission, marked
+`recorded_after_creation: true`, so `next` can continue it. It refuses, and writes nothing, when:
+
+| Code | What happened |
+|---|---|
+| `MISSION_ALREADY_RECORDED` | The Mission records a definition already. |
+| `SALVAGE_STEP_NOT_IN_DEFINITION` | The Mission's run is at a step the definition does not declare. That Mission cannot be continued with this definition. |
+| `MISSION_DEFINITION_ID_MISMATCH` | The definition's id is not the Mission's type. |
+| `MISSION_NOT_FOUND` | The Mission lives only on its Mission branch. Run `git switch <branch>` as the message says, then record it there. |
+
+A project whose earlier Missions are all finished upgrades without asking.
+
+### What else the upgrade reports
+
+The upgrade prints, and lists in `--json` output, what it found but does not change:
+
+- `incumbent_governance_paths` and `overrides_no_longer_read`: see the next section.
+- `generated_copies_kept`: copies of commands or agent-profile files Spec Kitty no longer generates that it could
+  not prove unchanged (an edited copy, or one no manifest records). The upgrade removes only copies it can prove
+  it generated unchanged; the others are kept and stay ignored by git.
+- `release_notes`: for an upgrade that crosses into 4.0.0, the withdrawn decision-input mechanism and the
+  `orchestrator-api` contract 2.0.0.
+
+Edited copies of retired skills or dropped diagramming guides are kept and reported as a warning; the upgrade
+still exits 0.
+
+---
+
+## 3. Re-author governance and template overrides
+
+### What the upgrade reports
+
+The upgrade lists, by existence only, the files the earlier governance machinery wrote or read:
+
+- `.kittify/charter/charter.md`, `charter.yaml`, `graph.yml`, `interview/`, `provenance/`,
+  `synthesis-manifest.yaml` and `activation.yaml`
+- `.kittify/charter-packs/`
+- `.kittify/glossaries/`
+- `.kittify/doctrine/`
+
+and every file under `.kittify/overrides/` except `workflows/` (which `spec-kitty workflow` still reads).
+
+Spec Kitty does not read, compare or change any of them, does not stop, and records no acknowledgement: the next
+upgrade lists the same files again. An org pack named in `.kittify/config.yaml` is not listed, but it is not read
+either.
+
+**Keep the files.** They are the record of what your team decided, and git keeps their history. Nothing in
+4.0 needs them removed.
+
+### What happens until you re-author
+
+Without a Charter pointer the project runs ungoverned: Missions run from their recorded definitions, and no
+command refuses or warns because these files exist. Agent guidance that tells an agent to read
+`.kittify/charter/charter.md` keeps working as plain prose, because the agent reads the file itself.
+
+### Re-author what still applies
+
+Governance now reaches a project through Charter, which establishes it from packs. Re-author each piece of
+material by where it belongs:
+
+| Material | Where to put it |
+|---|---|
+| Reusable: directives, tactics, styleguides, toolguides, glossary terms or Mission Types other teams could use | Contribute it to Open Packs. |
+| Specific to this project: its own rules, terms, template text and overrides | Author a project-local pack (`pack_level: project`) in the packs-contract layout. |
+
+Charter registers and establishes both kinds of pack; registering a pack does not by itself establish
+governance. See the Charter documentation in
+[open-kitty/spec-kitty-charter](https://github.com/open-kitty/spec-kitty-charter), then connect the project with
+[How to connect a project to a Charter service](../governance/connect-to-a-charter-service.md).
+
+Re-authoring means writing native pack material. The earlier project layout (no `pack.yaml`, singular folder
+names, a different graph format) is not a pack Charter accepts as it is.
+
+The same route applies to template overrides under `.kittify/overrides/`. Spec Kitty 4.0 has no override tier:
+a Mission's templates come only from its recorded definition.
+
+### How agents get governance
+
+Three routes complement each other; none is the only one:
+
+- **Spec Kitty's step-scoped delivery.** In a governed project, `next`, `agent action implement` and
+  `agent action review` ask Charter for the step and put its answer in the performer's prompt.
+- **Direct Charter consultation.** An agent or a person can ask Charter directly, with no Mission and no
+  Spec Kitty command. `spec-kitty charter context --action <action>` and `spec-kitty agent profile show <id>`
+  return Charter's answer, or say that no provider is established (`CHARTER_PROVIDER_NOT_ESTABLISHED`).
+  They never show anything local.
+- **The harness's native guidance**, such as an `AGENTS.md` or `CLAUDE.md` file, which may itself point to
+  Charter.
+
+### Limitations in other domains
+
+These are known gaps outside Spec Kitty, each tracked where it belongs:
+
+- Charter's adoption flow cannot yet carry a team's own material as it stands; re-authoring as native pack
+  material is the route.
+- Open Packs' `software-dev` `analyze` step prompt tells the agent to read `.kittify/charter/charter.md` itself.
+  Spec Kitty's analyze step states "No provider established: no governance alignment checked." when no provider
+  is established. The prompt's wording is Open Packs' to change.
+- Open Packs' `qa` Mission Type loads, but its instructions that run `spec-kitty charter pack asset path` cannot
+  run: that command is removed.
+- Open Packs does not yet declare the `contracts/` output some steps expect (open-kitty/open-packs#436).
+
+---
+
+## 4. Recover governance files a release candidate overwrote
+
+Some 4.0 release-candidate tools could overwrite governance files a team had authored, such as
+`.kittify/charter/charter.md`. The 4.0 upgrade does not write any of these files, but if one no longer holds
+what your team wrote, recover the earlier content:
+
+1. Find the commits that changed the file:
+
+   ```bash
+   git log --follow --oneline -- .kittify/charter/charter.md
+   ```
+
+2. Show the content at a commit before the overwrite, and restore it if it is the version you want:
+
+   ```bash
+   git show <commit>:.kittify/charter/charter.md
+   git restore --source=<commit> -- .kittify/charter/charter.md
+   ```
+
+3. If the file was never committed, look in `.kittify/backups/`, where present: some earlier upgrades saved
+   copies there before changing files.
+
+Recovered content is input to re-authoring (section 3); Spec Kitty 4.0 does not read it.
+
+---
+
+## See also
+
+- [Upgrade an existing Spec Kitty project](upgrade-project.md)
+- [How to connect a project to a Charter service](../governance/connect-to-a-charter-service.md)
+- [CLI command reference](../../../api/cli-commands.md)
