@@ -59,6 +59,7 @@ from tests.architectural._content_identity import (
     resolve_allowlist,
 )
 from tests.architectural._loop_aware_resolution_scan import Violation
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 from tests.architectural._ratchet_keys import CompositeKey, ContentDescriptor, composite_key
 
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
@@ -163,13 +164,12 @@ def _split_findings(sources: Mapping[str, str], allowed: Counter[CompositeKey]) 
     return unexpected, suppressed, unused
 
 
-def test_scanned_file_floor_is_met() -> None:
-    """A detector silently scanning zero (or near-zero) files must go red, not green."""
-    scanned = scan.iter_python_files()
+def test_scan_reads_every_tracked_source_file() -> None:
+    """A detector silently scanning zero files (or losing a subtree) must go red, not green.
 
-    assert len(scanned) > scan.MIN_SCANNED_FILES, (
-        f"only {len(scanned)} files scanned under {scan.SRC_ROOT} -- the loop-aware resolution gate would otherwise pass vacuously."
-    )
+    The primitive module is the gate's one declared exclusion (the sanctioned door).
+    """
+    assert_scan_covers_tracked(scan.iter_python_files(), scan.SRC_ROOT, excluded=lambda path: path == scan.PRIMITIVE_MODULE.resolve())
 
 
 def test_no_unallowlisted_hand_rolled_loop_translation() -> None:

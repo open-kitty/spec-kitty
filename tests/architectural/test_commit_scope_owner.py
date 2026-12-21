@@ -30,7 +30,7 @@ files** -- ``lanes/auto_rebase.py`` x2, ``lanes/consolidation.py`` x4,
 ``cli/commands/agent/workflow.py`` x1 -- every one a merge/revert conclusion or
 the consolidation amend. The WP closes at **0**.
 
-Non-vacuity (standing order 5): a scanned-file floor, one planted case per
+Non-vacuity (standing order 5): a walk that must read every git-tracked source file (``_scan_non_vacuity``), one planted case per
 form with its exact ``kind``, negative controls for the non-committing forms,
 and positive controls proving both owners really contain what the gate would
 otherwise report and that the exemption is keyed by symbol, not by file.
@@ -57,11 +57,9 @@ from tests.architectural._commit_scope_census import (
     src_files,
 )
 from tests.architectural._destructive_op_census import REPO_ROOT
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = pytest.mark.architectural
-
-#: 90% of the 1397 ``src/**/*.py`` files measured at the planning base.
-_SCANNED_FILE_FLOOR = 1257
 
 _FIX_HINT = "route merge/revert/squash conclusions through specify_cli.git.merge_conclusion; commit written paths through safe_commit"
 
@@ -93,9 +91,8 @@ def test_no_sweeping_or_hook_bypassing_commit_outside_the_owner() -> None:
     )
 
 
-def test_gate_scans_a_non_trivial_number_of_files() -> None:
-    scanned = src_files()
-    assert len(scanned) >= _SCANNED_FILE_FLOOR, f"only {len(scanned)} source files scanned; the gate is vacuous below {_SCANNED_FILE_FLOOR}"
+def test_gate_scans_every_tracked_source_file() -> None:
+    assert_scan_covers_tracked(src_files(), REPO_ROOT / "src")
 
 
 _PLANTED: list[tuple[str, str, list[str]]] = [

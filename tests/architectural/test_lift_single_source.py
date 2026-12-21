@@ -69,11 +69,10 @@ SOURCELESS_LIFTS: dict[str, str] = {
     ),
 }
 
-#: Non-vacuity floors (the census of 2026-10-22, less the evidence
-#: lift retired with its source): a glob or docstring regression
-#: that silently drops lifts or pairs fails instead of passing on nothing.
-_LIFT_FLOOR = 23
-_PAIR_FLOOR = 22
+#: Non-vacuity anchor: a named lift the glob must find, so a glob regression
+#: fails instead of passing on nothing. (Pairs are checked against the lifts:
+#: every lift not in SOURCELESS_LIFTS must yield at least one pair.)
+_LIFT_ANCHOR = "test_lifted_cli_accept_birth_cutover.py"
 
 
 @dataclass(frozen=True)
@@ -288,7 +287,7 @@ def pair_violations(
 
 def test_every_lift_names_an_existing_source() -> None:
     lifts = lift_paths()
-    assert len(lifts) >= _LIFT_FLOOR, f"only {len(lifts)} lifts found (floor {_LIFT_FLOOR}); if a lift was retired on purpose, lower _LIFT_FLOOR to match"
+    assert _LIFT_ANCHOR in {lift.name for lift in lifts}, f"the lift glob no longer finds {_LIFT_ANCHOR}"
     unnamed = [lift.name for lift in lifts if lift.name not in SOURCELESS_LIFTS and not names_live_source(lift)]
     assert not unnamed, (
         "these lifts name no existing ``tests/...py`` source in their docstring; name the source the lift re-runs, "
@@ -304,9 +303,10 @@ def test_sourceless_allowlist_is_live() -> None:
 
 def test_no_lift_copies_its_source() -> None:
     pairs = lift_pairs()
-    assert len(pairs) >= _PAIR_FLOOR, (
-        f"only {len(pairs)} lift/source pairs found (floor {_PAIR_FLOOR}); if a lift was retired on purpose, lower _PAIR_FLOOR to match"
-    )
+    sourced = {lift for lift in lift_paths() if lift.name not in SOURCELESS_LIFTS}
+    unpaired = sorted(lift.name for lift in sourced - {pair.lift for pair in pairs})
+    assert sourced, "no lift with a source was found; the gate would pass on nothing"
+    assert not unpaired, f"these lifts yield no lift/source pair, so their copies go unchecked: {unpaired}"
     offenders: dict[str, list[str]] = {}
     for pair in pairs:
         lift, source = parse_file(pair.lift), parse_file(pair.source)

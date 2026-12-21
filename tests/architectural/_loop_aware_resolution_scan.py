@@ -62,16 +62,7 @@ SRC_ROOT = REPO_ROOT / "src"
 #: The loop-aware resolution primitive (WP01). Its own body is the sanctioned
 #: door this gate exists to force everything else through, so it is excluded
 #: by scan root rather than by allowlist entry.
-_PRIMITIVE_MODULE = SRC_ROOT / "kernel" / "resolution.py"
-
-#: NOTE (mirrors the no-follow-symlinks-apply gate's NOTE-3): a detector
-#: silently scanning zero files must go red, not pass vacuously. 1318 ``.py``
-#: files live under ``src/`` at T016 landing time (observed via
-#: ``find src -name '*.py' -not -path '*__pycache__*' | wc -l``); the floor
-#: stays comfortably below that so ordinary file churn does not flake the
-#: gate, while still catching a scan-root typo or an accidentally-emptied
-#: ``SRC_ROOT``.
-MIN_SCANNED_FILES = 1000
+PRIMITIVE_MODULE = SRC_ROOT / "kernel" / "resolution.py"
 
 _RESOLUTION_ATTRS = frozenset({"resolve", "realpath"})
 _LOOP_CALL_NAME = "resolve_rejecting_loops"
@@ -108,7 +99,7 @@ def iter_python_files() -> list[Path]:
     for path in SRC_ROOT.rglob("*.py"):
         if "__pycache__" in path.parts:
             continue
-        if path.resolve() == _PRIMITIVE_MODULE:
+        if path.resolve() == PRIMITIVE_MODULE:
             continue
         files.append(path)
     return sorted(files)

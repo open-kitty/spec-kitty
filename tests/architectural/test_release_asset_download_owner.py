@@ -38,7 +38,7 @@ rule 1 applies to them: none of them may build a release-asset URL.
 calling ``kernel.release_assets.download`` / ``asset_url``, or
 ``kernel.service_artifacts.fetch_asset`` for a pinned asset.
 
-Non-vacuity (standing order 5): a scanned-file floor, a planted violation per
+Non-vacuity (standing order 5): a walk that must read every git-tracked source file (``_scan_non_vacuity``), a planted violation per
 rule and import form, a negative control for out-of-scope imports, and a
 positive control proving the scan sees the owner's own literal and import.
 """
@@ -52,6 +52,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = pytest.mark.architectural
 
@@ -68,9 +70,6 @@ _HTTP_CLIENT_PACKAGES = frozenset({"httpx", "requests"})
 _HTTP_CLIENT_MODULE = "http.client"
 #: Program names that download when run.
 _DOWNLOAD_PROGRAMS = frozenset({"curl", "curl.exe", "wget", "wget.exe"})
-
-# 1389 files under src/ at the planning base of WP02 (owner included); leave ~10% headroom.
-_SCANNED_FILE_FLOOR = 1250
 
 _FIX_HINT = "Download release assets only through kernel.release_assets (download / asset_url) or kernel.service_artifacts.fetch_asset"
 
@@ -221,9 +220,8 @@ def test_no_release_asset_download_outside_the_owner() -> None:
     )
 
 
-def test_scan_covers_enough_files() -> None:
-    scanned = [p for p in src_files() if p.resolve() != OWNER.resolve()]
-    assert len(scanned) >= _SCANNED_FILE_FLOOR, f"only {len(scanned)} source files scanned; the gate is vacuous below {_SCANNED_FILE_FLOOR}"
+def test_scan_covers_every_tracked_source_file() -> None:
+    assert_scan_covers_tracked(src_files(), SRC_ROOT)
 
 
 def test_owner_positive_control_is_seen_and_excluded() -> None:

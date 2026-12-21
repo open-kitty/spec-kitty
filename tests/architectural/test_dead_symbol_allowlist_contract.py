@@ -184,8 +184,11 @@ def test_m11_gate_reads_the_allowlist_file_it_is_given(tmp_path: Path) -> None:
 
     (a) A scratch copy with one live entry removed makes that symbol an
     offender. (b) A scratch copy with one bogus entry added reports that entry
-    stale GONE. The control (the real file, unmodified) is clean, so (a) and
-    (b) are caused by the edits alone.
+    stale GONE. Each is judged against the control (the real file,
+    unmodified): the finding is absent there, so (a) and (b) are caused by the
+    edits alone. The control is not required to be clean: whether the live
+    tree passes is the gate's own verdict (``test_no_dead_symbols``), and
+    repeating it here only doubled that red.
 
     Cost: the real inputs come from the session-cached
     ``_real_tree_inputs()`` walk. Sharing a process with the gate adds no
@@ -208,8 +211,6 @@ def test_m11_gate_reads_the_allowlist_file_it_is_given(tmp_path: Path) -> None:
         )
 
     control = evaluate(allowlist_mod.load_allowlist())
-    assert control.offenders == [], control.offenders
-    assert control.stale == [], [finding.render() for finding in control.stale]
 
     # (a) Removed entry -> that symbol is an offender again.
     removed = _removable_entry(raw)
@@ -218,7 +219,9 @@ def test_m11_gate_reads_the_allowlist_file_it_is_given(tmp_path: Path) -> None:
     removed_path = tmp_path / "removed.yaml"
     removed_path.write_text(yaml.safe_dump(without_entry, sort_keys=False), encoding="utf-8")
     result_a = evaluate(allowlist_mod.load_allowlist(removed_path))
-    assert f"{removed['module']}::{removed['name']}" in result_a.offenders
+    removed_key = f"{removed['module']}::{removed['name']}"
+    assert removed_key not in control.offenders, f"control: {removed_key} is already an offender with its entry in place"
+    assert removed_key in result_a.offenders
 
     # (b) Bogus entry -> stale GONE naming it.
     with_bogus = copy.deepcopy(raw)
@@ -226,5 +229,7 @@ def test_m11_gate_reads_the_allowlist_file_it_is_given(tmp_path: Path) -> None:
     bogus_path = tmp_path / "bogus.yaml"
     bogus_path.write_text(yaml.safe_dump(with_bogus, sort_keys=False), encoding="utf-8")
     result_b = evaluate(allowlist_mod.load_allowlist(bogus_path))
-    bogus_findings = _findings_for(result_b, allowlist_mod.DeadSymbolKey("specify_cli", _BOGUS_NAME))
+    bogus_key = allowlist_mod.DeadSymbolKey("specify_cli", _BOGUS_NAME)
+    assert _findings_for(control, bogus_key) == [], "control: the real file already reports the bogus entry"
+    bogus_findings = _findings_for(result_b, bogus_key)
     assert [finding.verdict for finding in bogus_findings] == [allowlist_mod.StaleVerdict.GONE]

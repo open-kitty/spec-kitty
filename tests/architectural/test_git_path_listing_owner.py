@@ -22,7 +22,7 @@ no longer exist outside the owner.
 Baseline: over the planning base ``b99f6f41`` the census reported **119 hits in
 51 files** (1336 source files scanned). The mission closes at **0**.
 
-Non-vacuity (standing order 5): a scanned-file floor, one planted-hit test per
+Non-vacuity (standing order 5): a walk that must read every git-tracked source file (``_scan_non_vacuity``), one planted-hit test per
 census form, the ``worktree list --porcelain`` negative control, and a positive
 control proving the census does find hits inside the owner when the owner
 exclusion is bypassed.
@@ -34,12 +34,11 @@ from pathlib import Path
 
 import pytest
 
-from tests.architectural._destructive_op_census import iter_py_files, parse
+from tests.architectural._destructive_op_census import SRC_ROOT, iter_py_files, parse
 from tests.architectural._git_path_listing_census import OWNER_ROOT, Hit, census, census_source, classify_argv, src_files
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = pytest.mark.architectural
-
-_SCANNED_FILE_FLOOR = 1200
 
 _FIX_HINT = (
     "Ask kernel.git (status_entries / tree_paths / changed_paths / ...) instead of building a path-listing "
@@ -66,9 +65,8 @@ def test_no_path_listing_or_git_output_parsing_outside_kernel_git() -> None:
     )
 
 
-def test_gate_scans_a_non_trivial_number_of_files() -> None:
-    scanned = [p for p in src_files() if OWNER_ROOT not in p.resolve().parents]
-    assert len(scanned) >= _SCANNED_FILE_FLOOR, f"only {len(scanned)} source files scanned; the gate is vacuous below {_SCANNED_FILE_FLOOR}"
+def test_gate_scans_every_tracked_source_file() -> None:
+    assert_scan_covers_tracked(src_files(), SRC_ROOT)
 
 
 def test_positive_control_census_finds_hits_inside_the_owner_when_exclusion_is_off() -> None:

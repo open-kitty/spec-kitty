@@ -67,11 +67,7 @@ def router() -> Router:
 
 def test_the_declarations_are_non_vacuous() -> None:
     declared = _declared()
-    # The #6994 inventory found 95; core-consumes-only-01MA3P9W deleted 13 declared gates with their
-    # subjects (FR-001/FR-002) and 7 more read only the removed pack tree, leaving 72; WP05 then retired
-    # the dead-path Gates A/B (test_no_dead_cli_paths.py) and the cache-key collision gate that existed
-    # for their lru_cache, leaving 70.
-    assert len(declared) >= 70, f"only {len(declared)} gates declare a scan scope; 70 are declared after the cut"
+    # Named anchors, not a count: a count went red whenever a gate was retired with its subject.
     assert set(_CLOCK_BANS) <= set(declared)
     for gate, globs in declared.items():
         assert (gs._REPO_ROOT / gate).is_file(), f"declared gate {gate} does not exist"

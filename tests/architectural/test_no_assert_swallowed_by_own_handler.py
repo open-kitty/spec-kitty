@@ -39,14 +39,13 @@ from pathlib import Path
 
 import pytest
 
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
+
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCAN_ROOTS: tuple[Path, ...] = (REPO_ROOT / "src", REPO_ROOT / "tests")
 
-#: Per-root floors: a detector silently scanning zero files (or losing one
-#: root) must go red, not pass vacuously.
-MIN_SCANNED_FILES: dict[str, int] = {"src": 1000, "tests": 3000}
 
 _SCOPE_BARRIERS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
 
@@ -104,11 +103,10 @@ def collect_violations(paths: list[Path]) -> list[tuple[Path, int]]:
     return violations
 
 
-@pytest.mark.parametrize("root", sorted(MIN_SCANNED_FILES))
-def test_scanned_file_floor_is_met(root: str) -> None:
-    scanned = [path for path in iter_python_files() if path.is_relative_to(REPO_ROOT / root)]
-
-    assert len(scanned) > MIN_SCANNED_FILES[root], f"only {len(scanned)} files scanned under {root}/ -- the gate would pass vacuously."
+@pytest.mark.parametrize("root", SCAN_ROOTS, ids=lambda root: root.name)
+def test_scan_reads_every_tracked_file(root: Path) -> None:
+    """A detector silently scanning zero files (or losing a root or a subtree) must go red, not pass vacuously."""
+    assert_scan_covers_tracked(iter_python_files(), root)
 
 
 def test_no_assert_swallowed_by_own_handler() -> None:

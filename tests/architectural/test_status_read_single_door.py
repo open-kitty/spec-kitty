@@ -255,8 +255,9 @@ DOOR_ONLY_MODULES: frozenset[str] = frozenset(
     }
 )
 
-#: The live scan must see at least this many hits (anti-vacuity floor; lower it as the allowlist drains).
-_LIVE_HIT_FLOOR = 33
+#: A named live read the scan must see (anti-vacuity anchor). A count floor fought the
+#: shrink-only allowlist; when this read moves onto the door, anchor another live one.
+_LIVE_HIT_ANCHOR = "src/mission_runtime/resolution.py::_resolve_status_surface_dir::resolve_status_surface"
 
 
 def test_no_status_read_bypasses_the_door() -> None:
@@ -287,7 +288,7 @@ def test_door_only_module_reads_no_path_typed_status(module: str) -> None:
 
 
 def test_scan_sees_the_real_tree() -> None:
-    assert len(_scan_tree()) >= _LIVE_HIT_FLOOR
+    assert _LIVE_HIT_ANCHOR in {hit.key for hit in _scan_tree()}, f"the scan no longer sees {_LIVE_HIT_ANCHOR}"
 
 
 # ---------------------------------------------------------------------------
