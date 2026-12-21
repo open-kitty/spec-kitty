@@ -25,13 +25,6 @@ from pathlib import Path, PurePath, PurePosixPath
 #: consumers take it from here or through the ``specify_cli.paths`` re-export.
 RUNTIME_STATE_DIR_NAME = ".spec-kitty"
 
-#: PUBLIC: the project's charter document and structured charter, relative to the
-#: project root. Path constants only: Core reads neither file's content as
-#: governance (Mission core-consumes-only-01MA3P9W, FR-018; moved from the deleted
-#: ``charter.bundle``).
-CHARTER_MD = Path(".kittify/charter/charter.md")
-CHARTER_YAML = Path(".kittify/charter/charter.yaml")
-
 
 def is_windows() -> bool:
     """Return True when running on Windows.
@@ -192,8 +185,6 @@ def repo_tree_path(file_path: Path, repo_root: Path) -> tuple[Path, str]:
 
 
 __all__ = [
-    "CHARTER_MD",
-    "CHARTER_YAML",
     "get_runtime_state_root",
     "is_windows",
     "repo_tree_path",

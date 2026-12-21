@@ -171,10 +171,9 @@ _RETIRED_SURFACE_RE = re.compile(
 # anywhere in a matched surface file), these keys are only ever *top-level*
 # YAML mapping keys re-appearing in a ``mission.yaml`` — so the detector is
 # scoped to that filename and anchored to column 0, and it does not fire on
-# the words appearing in prose or nested/indented YAML. Third-party packs and
-# project ``.kittify/overrides`` mission.yaml files are intentionally out of
-# scope: MISSION_COMPAT_IGNORED_FIELDS tolerates the keys there by design
-# (src/specify_cli/mission.py); this gate governs only our shipped surface.
+# the words appearing in prose or nested/indented YAML. Files outside this
+# repository are out of scope (Core no longer loads any mission.yaml); this gate
+# governs only our shipped surface.
 _MISSION_DSL_V1_KEY_RE = re.compile(r"^(mission|initial|states|transitions|guards|inputs|outputs):")
 
 

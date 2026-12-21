@@ -6,10 +6,13 @@ import warnings
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
 
 from kernel.git_anchor import checkout_root_containing
 from specify_cli.config.path_conventions import ARTIFACT_ROUTED_KEYS
-from specify_cli.mission import Mission
+
+if TYPE_CHECKING:
+    from specify_cli.acceptance.recorded_conventions import RecordedMission
 
 __all__ = [
     "PathValidationError",
@@ -69,11 +72,11 @@ class PathValidationResult:
     #: path is left out: creating an empty ``src/`` only silences the check, and
     #: the ``project.path_conventions`` remap is the remedy named for it instead.
     creatable_missing_paths: list[str] = field(default_factory=list)
-    #: #6633: the mission-type slug (``<...>/missions/<type>``'s last segment,
-    #: e.g. ``software-dev``) that keys the per-type ``project.path_conventions``
-    #: remap example in the failure text. ``None`` when the slug cannot be derived from the
-    #: mission's resolver path -- ``format_errors`` then renders a generic
-    #: ``<mission-type>`` placeholder rather than guessing.
+    #: #6633: the Mission Type id (e.g. ``software-dev``) that keys the per-type
+    #: ``project.path_conventions`` remap example in the failure text: the caller's
+    #: ``mission_type``, else the recorded definition's id. ``None`` when neither is
+    #: known -- ``format_errors`` then renders a generic ``<mission-type>`` placeholder
+    #: rather than guessing.
     mission_type: str | None = None
 
     @property
@@ -231,10 +234,10 @@ def normalize_path_token(token: str) -> str:
     return str(token).strip().strip("/")
 
 
-def artifact_tokens_for_mission(mission: Mission) -> set[str]:
+def artifact_tokens_for_mission(mission: RecordedMission) -> set[str]:
     """Return the normalized set of a mission's declared artifact tokens.
 
-    Defensive: a real ``MissionConfig`` always carries ``artifacts``, but a
+    Defensive: a recorded definition always carries ``artifacts``, but a
     partial mock/config may not — treat its absence as "no artifact paths"
     (the same fallback ``validate_mission_paths`` already applies).
     """
@@ -296,26 +299,6 @@ def _drop_overrides_colliding_with_artifacts(
             )
             del safe_overrides[key]
     return safe_overrides
-
-
-def _mission_type_slug(mission: Mission) -> str | None:
-    """Return the mission-type slug from a resolver-style mission path (#6633).
-
-    ``Mission.path`` is ``<...>/missions/<type>`` on every resolver tier
-    (package, global, legacy project, org, override), so its last segment is
-    the type slug the project mission-override route is keyed by. Derive it
-    ONLY when the path genuinely sits inside a ``missions`` directory -- a
-    descriptive marker path elsewhere (a feature directory, a hand-built stub
-    with no path at all) yields ``None``, and the failure text renders a
-    generic ``<mission-type>`` placeholder instead of guessing.
-    """
-    mission_path = getattr(mission, "path", None)
-    if not isinstance(mission_path, Path):
-        return None
-    if mission_path.parent.name != "missions":
-        return None
-    slug = mission_path.name
-    return slug or None
 
 
 def _record_missing_path(
@@ -396,7 +379,7 @@ def _miss_frame(full_path: Path, project_root: Path, relative_path: str, holding
 
 
 def validate_mission_paths(
-    mission: Mission,
+    mission: RecordedMission,
     project_root: Path,
     *,
     strict: bool = False,
@@ -411,7 +394,7 @@ def validate_mission_paths(
     """Validate that project directories follow mission-defined conventions.
 
     Args:
-        mission: Mission containing declared path conventions.
+        mission: The Mission's recorded definition, as acceptance reads it (its path conventions and artifacts).
         project_root: Root of the active workspace/worktree.
         strict: When True, raise PathValidationError if paths are missing.
         path_prefix: Optional project-relative prefix to apply before checking
@@ -451,7 +434,8 @@ def validate_mission_paths(
             to it. ``None`` keeps the project-relative frame.
         mission_type: The Mission's type id (#7566), as the caller resolved it from
             ``meta.json``. Names the per-type remap in the failure text; ``None``
-            falls back to the type slug of the mission's resolver path.
+            falls back to the recorded definition's id (``mission.domain``), or no
+            name when the mission carries none.
 
     Returns:
         PathValidationResult summarising the state of each required path.
@@ -479,7 +463,7 @@ def validate_mission_paths(
     result = PathValidationResult(
         mission_name=mission.name,
         required_paths=required_paths,
-        mission_type=mission_type or _mission_type_slug(mission),
+        mission_type=mission_type or getattr(mission, "domain", None),
     )
 
     if not required_paths:

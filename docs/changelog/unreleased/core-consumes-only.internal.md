@@ -1,1 +1,2 @@
 - **The calibration gate is retired.** `specify_cli.calibration` walked the deleted doctrine-graph resolver over the built-in pack graphs; it and its tests were removed with the governance package.
+- **The `Mission` / `MissionConfig` loader is removed from `specify_cli.mission`.** Nothing in Core constructed it once Missions run only from their recorded definition; `validators.paths` is typed by the recorded definition instead, and the per-Mission readers (`get_mission_type`, `get_deliverables_path`, `validate_deliverables_path`) stay.

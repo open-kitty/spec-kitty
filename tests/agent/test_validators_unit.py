@@ -168,12 +168,12 @@ class _MissionStub:
         *,
         required_artifacts: tuple[str, ...] = (),
         optional_artifacts: tuple[str, ...] = (),
-        mission_path: Path | None = None,
+        domain: str | None = None,
     ) -> None:
         self.name = name
-        # #6633: optional resolver-style marker path (``<...>/missions/<type>``)
-        # so tests can exercise the mission-type slug in the failure guidance.
-        self.path = mission_path
+        # The recorded definition's id (``RecordedMission.domain``), which names the
+        # per-type remap in the failure guidance when the caller passes no mission type.
+        self.domain = domain
         self.config = SimpleNamespace(
             paths=paths,
             artifacts=SimpleNamespace(
@@ -323,7 +323,7 @@ def test_mission_artifact_path_without_feature_dir_misses_at_repo_root(
 
 def test_artifact_tokens_for_mission_defensive_fallback_when_artifacts_missing() -> None:
     """``artifact_tokens_for_mission`` is explicitly defensive (see its own
-    docstring): a real ``MissionConfig`` always carries ``artifacts``, but a
+    docstring): a recorded definition always carries ``artifacts``, but a
     partial mock/config that omits it entirely must fall back to "no artifact
     paths" (empty set) via the ``getattr`` chain, not raise ``AttributeError`` —
     the same fallback ``validate_mission_paths`` already applies elsewhere.
@@ -551,12 +551,12 @@ def _go_style_repo(tmp_path: Path) -> Path:
     return repo_root
 
 
-def _software_dev_stub(mission_path: Path | None = None) -> _MissionStub:
+def _software_dev_stub(domain: str | None = None) -> _MissionStub:
     return _MissionStub(
         "Software Dev Kitty",
         {"workspace": "src/", "tests": "tests/", "documentation": "docs/"},
         optional_artifacts=("contracts/",),
-        mission_path=mission_path,
+        domain=domain,
     )
 
 
@@ -571,9 +571,7 @@ def test_strict_failure_names_project_path_conventions_and_drop_route(tmp_path: 
     """
     repo_root = _go_style_repo(tmp_path)
     feature_dir = repo_root / "kitty-specs" / "010-mission"
-    missions_dir = repo_root / ".kittify" / "missions"
-    missions_dir.mkdir(parents=True)
-    mission = _software_dev_stub(missions_dir / "software-dev")
+    mission = _software_dev_stub("software-dev")
 
     with pytest.raises(PathValidationError) as excinfo:
         validate_mission_paths(mission, repo_root, strict=True, feature_dir=feature_dir)
@@ -637,10 +635,8 @@ def test_lenient_warning_names_remap_and_drops_mkdir_for_build_paths(tmp_path: P
     ``mkdir -p`` for them."""
     repo_root = _go_style_repo(tmp_path)
     feature_dir = repo_root / "kitty-specs" / "010-mission"
-    missions_dir = repo_root / ".kittify" / "missions"
-    missions_dir.mkdir(parents=True)
 
-    result = validate_mission_paths(_software_dev_stub(missions_dir / "software-dev"), repo_root, strict=False, feature_dir=feature_dir)
+    result = validate_mission_paths(_software_dev_stub("software-dev"), repo_root, strict=False, feature_dir=feature_dir)
     output = result.format_warnings()
 
     assert result.missing_paths == ["src/", "tests/", "docs/"]
@@ -754,11 +750,9 @@ def test_first_remedy_is_the_per_type_remap_for_the_failing_type(tmp_path: Path)
     assert output.index("software-dev:") < output.index("--waive-path-conventions") < output.index("--lenient")
 
 
-def test_explicit_mission_type_wins_over_the_resolver_path_slug(tmp_path: Path) -> None:
+def test_explicit_mission_type_wins_over_the_recorded_definition_id(tmp_path: Path) -> None:
     repo_root = _go_style_repo(tmp_path)
-    missions_dir = repo_root / ".kittify" / "missions"
-    missions_dir.mkdir(parents=True)
-    mission = _software_dev_stub(missions_dir / "software-dev")
+    mission = _software_dev_stub("software-dev")
 
     result = validate_mission_paths(mission, repo_root, feature_dir=repo_root / "kitty-specs" / "010-mission", mission_type="docs-audit")
 
