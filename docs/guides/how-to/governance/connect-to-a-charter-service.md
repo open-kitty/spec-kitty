@@ -125,8 +125,8 @@ its place.
 `next` asks Charter about the step it is about to issue, for the Mission's type and that step's action, so whether
 it refuses depends on what Charter says about that step. It asks before it records the step just completed or
 advances the run, so a refused `next` leaves the run where it was. What happens before the question still happens:
-the invocation is recorded in the Mission's `mission-events.jsonl`, as every `next` invocation is, an `--answer` to
-a pending decision is saved, and a Mission's first `next` starts its run.
+the invocation is recorded in the Mission's `mission-events.jsonl`, as every `next` invocation is, and a Mission's
+first `next` starts its run.
 
 ### When Charter cannot be reached
 

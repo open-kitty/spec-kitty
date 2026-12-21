@@ -106,9 +106,10 @@ Each proposal in the `proposals` list has `id`, `kind`, `payload`, `rationale`, 
 `provenance`. Proposal IDs and evidence event IDs are ULIDs. `state.status` is one of `pending`,
 `accepted`, `rejected`, `applied`, or `superseded`.
 
-The synthesizer applies the **effective batch**: accepted proposal IDs plus every
-`flag_not_helpful` proposal. `flag_not_helpful` is auto-included in that batch, but no proposal
-mutates project state unless the operator passes `--apply`.
+Proposals are recorded, not applied. Before 4.0.0, `spec-kitty agent retrospect synthesize`
+applied accepted proposals to the project's governance; Core 4.0.0 removed it with the governance
+machinery, so a proposal is input for whoever maintains the governance (Open Packs or the
+project's Charter material). The kinds below describe the recorded payloads.
 
 ### add_glossary_term
 
@@ -182,18 +183,9 @@ Create or update project-local doctrine artifacts.
 | `payload.scope.actions` | No | Action scope list |
 | `payload.scope.profiles` | No | Profile scope list |
 
-### Synthesizer acceptance criteria
+### Synthesizer acceptance criteria (retired)
 
-The synthesizer accepts a proposal when:
-- All required fields are present and valid
-- No conflicting proposal exists in the same batch (same target with different values)
-- The referenced artifacts (evidence event IDs) still resolve in the event log
-
-The synthesizer rejects a proposal when:
-- Required fields are missing
-- Referenced evidence event IDs no longer resolve in the source mission event log
-- The term key or artifact ID is malformed
-- A conflicting proposal exists (fail-closed: the entire conflicting set is rejected)
+The synthesizer that judged and applied proposals was removed in 4.0.0.
 
 ---
 
@@ -218,26 +210,9 @@ both required. Neither alone is sufficient to record a valid skip.
 
 ---
 
-## Synthesizer exit codes
+## Synthesizer exit codes (retired)
 
-`spec-kitty agent retrospect synthesize` uses the following exit codes:
-
-| Exit code | Meaning | Action required |
-|---|---|---|
-| 0 | Success — dry-run complete (no changes, including an empty generator-shape batch, which is reported through `diagnostics`) or proposals applied successfully | None |
-| 1 | Invalid project root, unresolvable mission handle, or other command error | Fix invocation/project state |
-| 2 | I/O error reading retrospective data | Inspect filesystem permissions and paths |
-| 3 | Retrospective record missing or malformed | Create or repair `.kittify/missions/<mission_id>/retrospective.yaml` |
-| 4 | Conflicts present during `--apply` | Resolve conflicts before applying |
-| 5 | Stale evidence or invalid payload rejection during `--apply` | Refresh evidence or fix proposal payloads |
-
-The `--apply` flag is required for any mutations. Omitting `--apply` always exits 0 on a valid
-dry-run regardless of proposal count or detected conflicts.
-
-For the current exit code list, run:
-```bash
-uv run spec-kitty agent retrospect synthesize --help
-```
+`spec-kitty agent retrospect synthesize` was removed in 4.0.0; there are no synthesizer exit codes.
 
 ---
 

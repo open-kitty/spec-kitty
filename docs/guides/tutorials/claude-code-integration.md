@@ -176,9 +176,7 @@ Spec Kitty enforces a specific sequence that prevents common AI coding failures:
 
 After merge, run `/spec-kitty-mission-review`, then review the retrospective
 captured at the runtime terminus: `spec-kitty retrospect summary`
-(cross-mission view) and
-`spec-kitty agent retrospect synthesize --mission <slug>` to apply staged
-proposals (dry-run by default; add `--apply` to mutate).
+(cross-mission view).
 
 **Why This Matters**: Git main branch stays clean. Every feature that lands has:
 spec + plan + approved WPs + acceptance validation + post-merge learning.

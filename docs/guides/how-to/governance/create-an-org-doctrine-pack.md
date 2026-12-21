@@ -1,9 +1,9 @@
 ---
 title: How to Create an Org Charter Pack
 description: Author, validate, assemble, publish, and consume a spec-kitty org Charter Pack.
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-11-01T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -13,6 +13,8 @@ related:
 - migrations/doctrine-local-overlay-to-org-layer
 ---
 # How to Create an Org Charter Pack
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../installation/upgrade-to-4-0.md).
 
 This guide walks a governance system maintainer through producing an org Charter Pack,
 validating it, optionally assembling several packs into a single distributable, publishing

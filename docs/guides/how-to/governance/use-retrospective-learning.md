@@ -1,9 +1,9 @@
 ---
 title: How to Use Retrospective Learning
-description: Understand the four retrospective commands, configure policy, author records on demand, backfill historical missions, and apply proposals to governance.
+description: Understand the retrospective commands, the policy Spec Kitty 4.0 applies, author records on demand, backfill historical missions, and read their proposals.
 doc_status: active
 kind: How-To
-updated: '2026-06-03T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -21,18 +21,18 @@ bounded contexts, see
 
 | What | Where it lives | Authored by |
 |---|---|---|
-| **Policy** (whether / when / how-to-fail) | `.kittify/config.yaml#retrospective` or charter frontmatter | Operator (durable config) |
+| **Policy** (whether / when / how-to-fail) | Spec Kitty's default; no project setting is read in 4.0.0 | Governance or the operator |
 | **Record** (`retrospective.yaml`) | `.kittify/missions/<mission_id>/` | Runtime (default), or `spec-kitty retrospect create` / `backfill` |
 | **Summary** (aggregation across records) | stdout / JSON | `spec-kitty retrospect summary` — **read-only** |
-| **Proposal application** | Doctrine / DRG / glossary mutations gated by human approval | `spec-kitty agent retrospect synthesize` (preview / apply) |
+| **Proposals** | Suggested governance changes inside a record | Read by people; not applied by Spec Kitty 4.0.0 |
 
-The key distinction: **`create` authors; `summary` aggregates; `synthesize` applies.**
+The key distinction: **`create` authors; `summary` aggregates.**
 
 ---
 
 ## The default path (you do nothing)
 
-With no `retrospective:` block in `.kittify/config.yaml`, every completed mission produces a
+Every completed mission produces a
 `retrospective.yaml` automatically when `spec-kitty consolidate` runs:
 
 ```bash
@@ -56,38 +56,13 @@ blocked. Author later with `spec-kitty retrospect create --mission <handle>`.
 
 ---
 
-## The opt-out path
+## Policy in 4.0.0
 
-To turn off all retrospective behavior:
-
-```yaml
-# .kittify/config.yaml
-retrospective:
-  enabled: false
-```
-
-No generator runs at any boundary. No warnings. No events.
-
----
-
-## The strict path (governed projects)
-
-To require a successful retrospective before mission completion can proceed:
-
-```yaml
-# .kittify/config.yaml  OR  charter frontmatter
-retrospective:
-  enabled: true
-  timing: before_completion
-  failure_policy: block
-```
-
-Mission completion blocks if generation fails. The block message cites the resolved policy source
-so operators know which file or key drives the gate.
-
-> **Charter wins by default.** When both `.kittify/config.yaml` and charter frontmatter define
-> `retrospective:` settings, the charter takes precedence. Use
-> `retrospective.precedence: config` in charter frontmatter to delegate authority to config.
+Spec Kitty 4.0.0 applies its default policy (generate a record after completion, warn and never
+block when generation fails) and reads no project setting for it: the `retrospective:` block in
+`.kittify/config.yaml` and the charter frontmatter are no longer read, so `enabled: false`,
+`timing: before_completion` and `failure_policy: block` have no effect. Whether a retrospective
+runs, and whether it gates completion, is for the project's governance or the operator to decide.
 
 ---
 
@@ -138,86 +113,21 @@ Existing records are never silently overwritten by backfill. Use
 
 ---
 
-## Reviewing and applying proposals
+## Reading proposals
 
-A `retrospective.yaml` may contain `proposals[]` with suggested changes to glossary, DRG,
-doctrine, and so on. Applying them is always human-approved:
-
-```bash
-# Preview proposals (dry-run — no mutations)
-spec-kitty agent retrospect synthesize --mission my-feature-01J6XW9K
-
-# Apply a specific proposal
-spec-kitty agent retrospect synthesize --mission my-feature-01J6XW9K --apply p-001
-```
-
-Low-risk proposals (`flag_not_helpful`) may auto-apply when policy explicitly enables it:
-
-```yaml
-# .kittify/config.yaml
-retrospective:
-  apply_proposals: low_risk_auto
-  permissions:
-    apply_low_risk_changes: true
-```
-
-> **`synthesize` does not author records.** If invoked on a mission with no record, it errors
-> with a pointer to `retrospect create`. The legacy "fabricate empty record" path is preserved
-> behind `--fabricate-empty` but is no longer the default.
-
-### What `create` → `synthesize` can do today
-
-`retrospect create` writes the **generator record shape**. That shape numbers proposals
-`p-001`, `p-002`, … and describes each with a free-text `suggested_action`. `synthesize` applies
-the **nested** proposal shape, which needs a structured `payload` saying exactly what to change.
-
-A generator-shape proposal is therefore planned only when it carries a `payload` block, validated
-by the same union `synthesize` applies (`synthesize_directive`, `synthesize_tactic`,
-`synthesize_procedure`, `rewire_edge`, `add_edge`, `remove_edge`, `add_glossary_term`,
-`update_glossary_term`, `flag_not_helpful`):
-
-```yaml
-proposals:
-  - id: p-001
-    category: glossary
-    risk_class: low
-    summary: name the record shapes in the glossary
-    evidence_refs: [e-001]
-    suggested_action: "add_glossary_term: generator-shape-record"
-    auto_applicable: true
-    payload:
-      kind: add_glossary_term
-      term_key: generator-shape-record
-      definition: The dataclass record shape `retrospect create` writes.
-      definition_hash: sha256:aaaa
-      related_terms: []
-```
-
-A translated proposal is always *pending*, whatever `auto_applicable` says: it joins no default
-batch, so name it with `--proposal-id p-001` (plus `--apply` to mutate). An unknown or
-untranslatable id is refused with the JSON error `proposal_not_selectable`. `retrospect create` still writes **no** proposals of its own — grading
-findings into payloads is tracked in #3947 — so a freshly created record usually carries none.
-
-When there is nothing to plan, `synthesize` says so instead of reporting a bare empty batch: both
-surfaces carry a `diagnostics` block naming the record shape, the finding counts, how many
-proposals were translated and planned, every proposal it could not translate with the reason, and
-the next action. Exit codes do not change: a valid dry-run still exits 0.
+A `retrospective.yaml` may contain `proposals[]` suggesting changes to glossary, doctrine and
+similar governance material. Spec Kitty 4.0.0 records them and does not apply them:
+`spec-kitty agent retrospect synthesize` was removed with the governance machinery. Take the
+proposals you want to keep to whoever maintains the governance: Open Packs for reusable material,
+the project's own pack for project-specific material, established by Charter.
 
 ---
 
-## Migration from env vars (deprecated)
+## Deprecated environment variables
 
-If your shell or CI sets `SPEC_KITTY_RETROSPECTIVE=1` or `SPEC_KITTY_MODE=autonomous`:
-
-| Old env var | New durable config |
-|---|---|
-| `SPEC_KITTY_RETROSPECTIVE=1` | `retrospective.enabled: true` (this is now the default — usually just unset the env var) |
-| `SPEC_KITTY_RETROSPECTIVE=0` | `retrospective.enabled: false` |
-| `SPEC_KITTY_MODE=autonomous` | `retrospective.timing: before_completion` AND `retrospective.failure_policy: block` |
-
-Env vars still work this release cycle but emit a one-time deprecation warning per process.
-Durable config wins when both are present. Suppress the warning in CI with
-`SPEC_KITTY_NO_DEPRECATION_WARNINGS=1` once you have migrated.
+`SPEC_KITTY_RETROSPECTIVE` and `SPEC_KITTY_MODE` are observed only: they change nothing and emit a
+one-time deprecation warning per process. Unset them. Suppress the warning in CI with
+`SPEC_KITTY_NO_DEPRECATION_WARNINGS=1`.
 
 ---
 
@@ -225,11 +135,8 @@ Durable config wins when both are present. Suppress the warning in CI with
 
 - **`spec-kitty retrospect summary`** — read-only aggregation. Does NOT author or mutate any
   record.
-- **`spec-kitty agent retrospect synthesize`** — preview and apply proposals from an *existing*
-  record. Does NOT author records. If invoked on a mission with no record, it errors with a
-  pointer to `retrospect create`.
-- **The runtime** — does NOT mutate doctrine, DRG, or glossary automatically. Generation
-  produces a record with proposals; application is a separate human-approved step.
+- **The runtime** — does NOT mutate doctrine or glossary. Generation produces a record with
+  proposals; nothing in Spec Kitty applies them.
 
 ---
 
@@ -240,8 +147,7 @@ Durable config wins when both are present. Suppress the warning in CI with
 | `RETROSPECTIVE_RECORD_EXISTS` | Existing record on disk; called `create` without flag | Pass `--overwrite` or `--update` |
 | `MISSION_NOT_COMPLETED` | Some WPs still in non-terminal lanes | Complete the mission first, or accept open WPs as known |
 | `MISSION_AMBIGUOUS_SELECTOR` | Handle resolves to multiple missions | Use `mission_id` (ULID) or `mid8` instead of slug |
-| Mission completion blocks with `RETROSPECTIVE_GATE_BLOCKED` | Policy is `before_completion + block` and generation failed | Inspect `RetrospectiveCaptureFailed` event in `status.events.jsonl` for `remediation_hint`; address and retry |
-| Deprecation warning keeps firing | Env var set in shell or CI | Unset the env var; rely on `.kittify/config.yaml` |
+| Deprecation warning keeps firing | Env var set in shell or CI | Unset the env var |
 | `cannot import name 'normalize_event_id' from 'spec_kitty_events'` during pytest collection (locally only) | Local PEP 420 namespace-package corruption from a partial pip uninstall — NOT a wheel bug | `uv sync --reinstall-package spec-kitty-events` (see [CONTRIBUTING.md](../../../development/contributing.md)) |
 
 ---

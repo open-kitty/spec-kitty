@@ -64,7 +64,7 @@ Terms describing operating principles for glossary-semantic-integrity execution.
 
 | | |
 |---|---|
-| **Definition** | Under the default `medium` glossary strictness, generation is blocked only when high-severity semantic conflicts remain unresolved. `max` strictness blocks on any unresolved conflict and `off` never blocks (`should_block` in `src/glossary/strictness.py`). |
+| **Definition** | Under the default `medium` glossary strictness, generation is blocked only when high-severity semantic conflicts remain unresolved. `max` strictness blocks on any unresolved conflict and `off` never blocks (`should_block` in `glossary.strictness`). (removed in 4.0.0) |
 | **Context** | Practices & Principles |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |

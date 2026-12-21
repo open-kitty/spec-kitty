@@ -1,6 +1,6 @@
 ---
 title: The Runtime Loop Explained
-description: "How spec-kitty next inverts control so the runtime picks the next action: query versus advancing mode and the four decisions, step, decision_required, blocked, and terminal."
+description: "How spec-kitty next inverts control so the runtime picks the next action: query versus advancing mode and the three decisions, step, blocked, and terminal."
 doc_status: active
 kind: Explanation
 updated: '2026-11-12T00:00:00Z'
@@ -83,21 +83,19 @@ Use query mode when you want to inspect the current run state without changing i
 
 Every query envelope keeps `kind: "query"`, and `mission_state` keeps its values. Two fields tell you how to proceed:
 
-- **`next_command`** names the command to run next. It is additive: it appears only when set. A query sets it on every envelope except two:
-  - a pending decision on a run that has already started, which you answer with `--answer` (see `decision_required` below);
-  - a landed Mission, which has nothing left to run.
+- **`next_command`** names the command to run next. It is additive: it appears only when set. A query sets it on every envelope except a landed Mission, which has nothing left to run.
 
   | What the query sees | `next_command` |
   |---|---|
-  | A fresh Mission (`not_started`), a first decision, an in-flight or blocked run, a board previewing `implement` or `review`, a `blocked:*` board, an unreadable WP task file | `spec-kitty next --agent <agent> --mission <slug> --result success` |
+  | A fresh Mission (`not_started`), an in-flight or blocked run, a board previewing `implement` or `review`, a `blocked:*` board, an unreadable WP task file | `spec-kitty next --agent <agent> --mission <slug> --result success` |
   | A finished software-dev board, not accepted, or accepted before the board's latest WP transition | `spec-kitty accept --mission <slug>` |
   | A finished software-dev board, accepted after the board's latest WP transition | `spec-kitty consolidate --mission <slug>` |
   | A run that completed (`mission_state: "done"`) with no finished board, for example a Mission with no work packages | `accept`, or `consolidate` once accepted |
 
   A query without `--agent` never invents an identity: the command carries the literal placeholder `<agent>`. A finished board of another Mission type (documentation, research, plan, custom) names the advance command, because its runtime still has steps after the work packages.
-- **`question` and `decision_id`** come together or not at all. When they are set, `options` or `input_key` is set too, so the decision can be answered. This holds by construction: an envelope that breaks it cannot be built.
+**The start handshake.** A fresh Mission has no run yet. Its query previews the first step (`mission_state: "not_started"`, `preview_step`) and names the advance command. Run the advance command (`--result success`) to start the run and issue that step.
 
-**The start handshake.** A fresh Mission has no run yet. Its query previews the first step (`mission_state: "not_started"`, `preview_step`) and names the advance command. When the first step needs input, the query also shows that decision's `decision_id`, `question` and `input_key`. The decision is not pending yet, so `--answer` would be refused: run the advance command (`--result success`) first. It starts the run and returns the decision as `decision_required`, which you can then answer.
+**Retired in 4.0.0: declared decision inputs.** Earlier releases let a Mission Type declare steps that paused the run for an answer (`requires_inputs`, audit steps), returned them as `decision_required`, and took the answer through `next --answer` or `orchestrator-api answer-decision`. Operator ruling (c), 20 December 2026, retired that mechanism without a replacement: a run no longer pauses for declared inputs. A definition that still declares `requires_inputs`, `audit_steps` or `raci` is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key: remove the key to run it. Decisions recorded through `spec-kitty agent decision` are unaffected.
 
 Use advancing mode when an agent is actively executing the loop. In this mode, `--result` reports the outcome of the previous issued step and the runtime may advance mission state.
 
@@ -168,19 +166,6 @@ The runtime has identified work to do. The decision includes an `action` (such a
   "step_id": "implement"
 }
 ```
-
-### `decision_required` -- The runtime needs input
-
-The runtime has reached a point where it cannot proceed without a choice. It provides a question, a set of options, and a `decision_id` that you use to send back your answer.
-
-**What to do:** Read the question and options. Answer with:
-
-```bash
-spec-kitty next --agent <agent> --mission <slug> \
-  --answer "<your choice>" --decision-id "<decision_id>" --json
-```
-
-If the agent cannot determine the answer, escalate to the user.
 
 ### `blocked` -- Cannot proceed
 
@@ -276,11 +261,10 @@ At a conceptual level, an agent running the runtime loop follows this pattern:
 1. Call `spec-kitty next --agent <name> --mission <slug> --json`
 2. Read the decision kind
 3. If **step**: read the prompt file, do the work, report the result
-4. If **decision_required**: answer the question (or escalate to the user)
-5. If **blocked**: diagnose the blocker, attempt to resolve it
-6. If **terminal**: run `accept` if the Mission is not accepted, then `consolidate` if it has not landed, and exit
-7. Report the result of the previous step with `--result success` (or `failed` or `blocked`)
-8. Go back to step 1
+4. If **blocked**: diagnose the blocker, attempt to resolve it
+5. If **terminal**: run `accept` if the Mission is not accepted, then `consolidate` if it has not landed, and exit
+6. Report the result of the previous step with `--result success` (or `failed` or `blocked`)
+7. Go back to step 1
 
 The loop continues until the runtime returns `terminal` or the agent hits a blocker it cannot resolve.
 

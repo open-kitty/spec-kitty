@@ -63,7 +63,7 @@ tracked project files and event logs alone:
   commands;
 - `spec-kitty migrate repin-hooks`, which rewrites only this clone's `.git/hooks`. Use it if
   commits fail after you reinstalled Spec Kitty;
-- `spec-kitty agent tasks status`, `spec-kitty charter status`, `spec-kitty agent config list`,
+- `spec-kitty agent tasks status`, `spec-kitty agent config list`,
   `spec-kitty agent config status`, `spec-kitty verify-setup` and `spec-kitty service status`;
 - the read-only `spec-kitty orchestrator-api` queries (for example `mission-state`). A verb
   that changes state is refused with text on stderr and exit code 1, without its JSON envelope;
@@ -72,7 +72,7 @@ tracked project files and event logs alone:
 Every other command refuses until the project is upgraded through 3.2.7. A command that
 changes the project would work on files that no supported upgrade produced. A command runs
 here only once it is known to write nothing, so a few commands that write only local files
-are refused as well (for example `spec-kitty charter lint`, which saves a report).
+are refused as well.
 
 `spec-kitty init` refuses too. Running it on an existing project below 3.2.7 used to record the
 current release's version without upgrading anything, after which `spec-kitty upgrade` skipped
@@ -94,24 +94,14 @@ backs up existing content and proceeds. `spec-kitty upgrade` refuses it unless i
 ledger shows 3.2.7 or later (see below), so run `spec-kitty upgrade` before you rely on a project
 in that state.
 
-## After the two hops: check the charter's languages
+## After the two hops: the charter's languages (releases before 4.0.0)
 
 The 3.2.7 upgrade can record `catalog.languages: []` in `.kittify/charter/charter.yaml` for a
-project whose older charter files named no languages (#5335). An empty list means "no
-language-scoped guidance applies", so language-specific styleguides and toolguides stay off. If
-you did not choose that, regenerate the charter from your interview answers with the current
-release:
-
-```bash
-spec-kitty charter generate --force
-```
-
-If the project has no charter interview answers, that command refuses; run
-`spec-kitty charter interview` first, then `spec-kitty charter generate --force`.
-(`charter generate --no-from-interview` keeps the empty list.)
-
-The regenerated charter no longer records an empty list, so language-scoped guidance is admitted
-again. The current release itself never turns missing languages into an empty list.
+project whose older charter files named no languages (#5335). That mattered while Spec Kitty read
+`charter.yaml`; from 4.0.0 it reads no local governance file, and `charter generate` and
+`charter interview` are removed. If your project continues to 4.0.0, re-author the governance you
+want in force as pack material for the Charter service instead: see
+[Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 ## Projects from very old releases
 

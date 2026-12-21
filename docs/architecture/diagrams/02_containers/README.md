@@ -114,7 +114,7 @@ flowchart LR
       lifecycle["Service launch and lifecycle — planned"]
     end
 
-    subgraph Planned["Charter layer (src/charter) — planned"]
+    subgraph Planned["Charter layer (charter package, removed in 4.0.0) — planned"]
       seam["Charter API seam — planned (#645): transport client only"]
     end
 
@@ -149,7 +149,7 @@ flowchart LR
     status ~~~ Java
 ```
 
-The seam is code under `src/charter/` and holds only a transport client. Service launch and
+The seam was planned as code under the `charter` package (removed in 4.0.0, which consumes Charter through `specify_cli.core.governance_provider` instead) and holds only a transport client. Service launch and
 lifecycle live in `specify_cli`, so `charter` gains no outbound edge to `specify_cli`.
 The document projection is an implementation detail and not the rejected design where
 Java only serves a permanent Python-compiled projection. The Mission Status Read
@@ -290,8 +290,8 @@ flowchart TB
       ledger[("<b>Event ledger</b><br/>status.events.jsonl<br/>append-only · sole lane authority<br/><i>open-core · exists</i>")]
       reducer["<b>Status reducer</b><br/>status.reducer.materialize_snapshot<br/>wall clock (at, event_id)<br/><i>open-core · exists</i>"]
       statusapi["<b>Mission-Status Read API</b><br/>Java service · spec-kitty-events service/<br/>pinned: pins/read-service.source.yaml<br/>overview + mission detail<br/><i>open-core · released in spec-kitty-events · pinned by core (CI conformance only)</i>"]
-      charter["<b>Charter</b><br/>src/charter/offering/<br/>governance / doctrine / DRG<br/><i>open-core · extracting</i>"]
-      packsrc["<b>Fetched packs</b><br/>packs/built-in<br/><i>open-core · exists (pinned, fetched from open-packs)</i>"]
+      charter["<b>Charter</b><br/>spec-kitty-charter service<br/>governance / doctrine / DRG<br/><i>consumed through the provider seam since 4.0.0</i>"]
+      packsrc["<b>Fetched packs</b><br/>packs/built-in<br/><i>retired in 4.0.0: no pack is pinned or fetched</i>"]
     end
     events["spec-kitty-events<br/><i>pkg (wheel) · exists</i>"]
     tracker["spec-kitty-tracker<br/><i>pkg (wheel) · exists</i>"]

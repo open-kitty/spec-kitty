@@ -1,9 +1,9 @@
 ---
 title: Governance Files Reference
 description: Authoritative reference for every file under .kittify/charter/ — who writes it, what it contains, and whether you can edit it.
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-11-13T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Use this table to see which governance file to edit, which command owns it and what to commit.
@@ -14,6 +14,8 @@ related:
 - architecture/charter-pack-usage-journey
 ---
 # Governance Files Reference
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 The Charter governance layer lives primarily in `.kittify/charter/`, with the promoted project layer
 under `.kittify/charter-packs/`. Most files are runtime-managed or agent-generated inputs and

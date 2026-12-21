@@ -118,11 +118,6 @@ on a local machine. In a cloud session it:
 
 - runs `uv sync --frozen --all-extras`, which installs the test extras and
   `pytest-xdist`;
-- syncs the pinned pack, as `make sync-packs` does, so `packs/built-in` is in
-  place before any `spec-kitty` command runs. Without it a command fails with `BuiltInPackMissing` or reports a charter context
-  error. It first checks the placed trees offline and fetches only when one is
-  missing or stale. The trees come from `open-kitty/open-packs`, so the
-  environment needs `github.com` reachable. A failed fetch stops the script;
 - fetches the pinned service extras, as `make sync-services ARGS=--extras-only`
   (part of `make dev-setup`) does. The contract and conformance tests read them
   and fail without them. The CLI does not need them, so a failure here prints a

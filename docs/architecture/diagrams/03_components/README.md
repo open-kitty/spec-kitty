@@ -121,7 +121,7 @@ The Python charter API seam, planned under #645, stays outside this hexagon. See
 
 ```mermaid
 flowchart TB
-    python["Python charter API seam (src/charter) — planned (#645), transport client only"]
+    python["Python charter API seam (charter package, removed in 4.0.0) — planned (#645), transport client only"]
     agent["Agent harness — planned MCP client"]
 
     subgraph Inbound["Inbound infrastructure"]

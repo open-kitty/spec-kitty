@@ -413,7 +413,7 @@ What the maintainer reads the diff for, beyond the checks:
 - **Canonical sources** — does the change edit the source of truth, or a
   generated mirror/agent copy? (Agent directories under `.claude/`,
   `.amazonq/`, etc. are generated; sources live under `packs/built-in/` and
-  `src/charter/offering/`.)
+  `charter.offering`.) (removed in 4.0.0)
 - **SSOT / duplication** — does new code near-copy an existing canonical seam
   or resolver? Justified divergence must be adjudicated explicitly (name the
   contract difference), never assumed.

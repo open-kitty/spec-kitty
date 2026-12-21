@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-17'
-updated: '2026-10-30T00:00:00Z'
+updated: '2026-12-19T00:00:00Z'
 ---
 
 **Status:** Accepted (2026-10-17).
@@ -891,3 +891,134 @@ and rc8. The issue records both routes as considered and rejected.
 - The "stale pending listing" residual of Amendment 2026-10-25b is unchanged and now covers the
   successor's own `success` record too: the read surface reports what the record says, and the
   settlement authority is the selection view.
+
+## Amendment 2026-12-19 (Mission core-consumes-only-01MA3P9W, FR-019: retiring shipped migrations with the code they need)
+
+**Problem.** The Mission deletes Core's governance package (the `charter` package and its ring,
+including `kernel.charter_pack_paths`, `kernel.activation_ledger_store` and `kernel.pack_tiers`)
+and the built-in pack Core used to read. Every shipped migration whose module imports that code
+fails to import, and `auto_discover_migrations()` raises `MigrationDiscoveryError` on the first
+such module, which stops `init`, `upgrade`, `migrate` and every caller of the registry. Others
+still import but read the retired pack through `get_package_asset_root()`, which now refuses. This
+ADR said, until now, that a shipped migration is never edited (§4, DIRECTIVE_044) and that one is
+retired only by supersession (Amendment 2026-10-25) or below the upgrade floor
+(`docs/migrations/upgrade-floor.md`). Neither fits a migration above the floor whose code is gone.
+
+**Decision.**
+
+1. **Retire by removal, above or below the floor.** A shipped migration is retired, at any
+   `target_version`, when the production registry cannot import it once the deleted code is
+   absent, or when it reads files of a retired pack, and its effect serves only what was deleted.
+   Retiring removes its module and its `order_manifest.txt` entry. Its module is never edited
+   (DIRECTIVE_044, spec C-006). Where its effect is still needed, the helper it imports is repaired
+   instead and the migration stays registered; this census found no such case among the failing
+   migrations. An effect post-retirement Core still needs goes into the one consolidated 4.0.0
+   migration (spec FR-006), never into an edited shipped module, and that migration never rewrites
+   an incumbent governance path.
+2. **History stays in the ledger.** Retiring a migration removes no ledger record. A record whose
+   id is no longer declared is listed by `spec-kitty migrate ledger` (and `--json`, key `retired`)
+   as a step this release no longer ships, with its partition, result and the CLI release that
+   wrote it (`upgrade/ledger.py::retired_records`, FR-007). Such a record never settles anything
+   and is never selected. The upgrade floor reads it unchanged: any well-formed record written at
+   or above the floor still shows the floor (`floor.py::_ledger_floor_shortfall`), whether or not
+   its migration is still declared. The floor stays 3.2.7 (Operator ruling).
+3. **The manifest rule.** A retired id is removed from `order_manifest.txt` together with its
+   module. The gate (`tests/architectural/test_migration_order_manifest.py`) already refuses an
+   entry no registered migration resolves (rule 2, "resolves"); it now also checks this against
+   the census: the real manifest plus any one retired id fails with exactly that dangling entry.
+   A `# tie:` annotation that described a neighbour which was retired is dropped with it
+   (`3.2.8_provision_kitty_env`, `4.0.0rc8_command_skill_hyphen_names`).
+4. **The lead block.** The runs-first lead block (Amendment 2026-10-22) is now the ledger
+   backfill alone: its second entry, `charter_pack_cutover`, is retired. That was also the only
+   migration that set the `runs_first` ClassVar, so no shipped migration uses the structural
+   reselection of Amendment 2026-10-30 (#6613) now. The mechanism stays, unused, for a later
+   migration that needs it; the gate's "at most one `runs_first`" rule still holds.
+5. **Supersession pairs retired at both ends.** `unify_charter_activation_promote_answers` was a
+   superseded no-op (Amendment 2026-10-25, #6629) whose successor
+   `4.0.0rc8_promote_interview_selections` is retired too. The pair is removed from
+   `SUPERSEDED_MIGRATIONS`: neither end is registered, so there is nothing to substitute, and the
+   records of both read as retired. The successor-settlement rule of Amendment 2026-10-30 (#6688)
+   is unaffected: it applies only to a registered migration that declares `predecessor_id`, and
+   the one that does (`4.0.0rc8_stamp_globalize_commands`, predecessor
+   `3.1.2_globalize_commands`) is kept.
+6. **Below-floor retirements.** Two of the retired migrations target versions below the floor
+   (`unify_charter_activation_promote_answers` at 3.2.6rc1, `3.2.7_heal_provenance_paths` at
+   3.2.6rc2). The manifest kept them with a `# kept below the 3.2.7 upgrade floor` line naming the
+   live responsibility (historical evidence for the promotion; leak detection for
+   `doctor provenance`). Both responsibilities were retired with the governance package, so both
+   lines go with their entries, and the ledger records them retired like the rest.
+   `doctor provenance` is removed with its backing migrations (Operator ruling, round 8; recorded
+   in `tests/architectural/data/removed_commands_post_t001.json`).
+
+**Census (WP04 T015).** Method: with the lane environment after WP03, import every module under
+`src/specify_cli/upgrade/migrations/`, `src/specify_cli/upgrade/`, `src/specify_cli/migration/`
+and `src/specify_cli/cli/commands/migrate*`, and search the same modules for
+`get_package_asset_root()` and `packs/built-in` reads. 19 modules failed to import; two more read
+the retired pack. The retired migration ids are also recorded as test data in
+`tests/specify_cli/upgrade/data/retired_migrations.json`, which the gate and the upgrade fixtures
+read.
+
+| Migration id | Module | `target_version` | Why it failed | Effect | Outcome |
+|---|---|---|---|---|---|
+| `unify_charter_activation_promote_answers` | `m_unify_charter_activation` | 3.2.6rc1 (below floor) | imports `charter.activation` | promoted interview answers into activation keys | retired (superseded no-op; pair retired) |
+| `3.2.7_heal_provenance_paths` | `m_3_2_7_heal_provenance_paths` | 3.2.6rc2 (below floor) | imports `charter.bundle`, `charter.provenance` | rewrote source paths in `.kittify/charter/charter.yaml` and the agent-profile manifest | retired; `doctor provenance` removed |
+| `4_0_0rc5_heal_template_set_provenance` | `m_4_0_0rc5_heal_template_set_provenance` | 4.0.0rc5 | imports `charter.missions`, `charter.provenance` | rewrote template-set source paths in `charter.yaml` | retired |
+| `4.0.0rc5_retire_single_owner_doctrine_ids` | `m_4_0_0rc5_retire_single_owner_doctrine_ids` | 4.0.0rc5 | imports `charter` through `_retired_activation` | rewrote `activated_<kind>` lists | retired |
+| `charter_pack_cutover` | `m_4_0_0rc6_charter_pack_cutover` | 4.0.0rc6 | imports `kernel.charter_pack_paths`, `charter` | moved `.kittify/doctrine` to `.kittify/charter-packs`, renamed charter keys; runs-first | retired |
+| `4.0.0rc7_pack_level_backfill` | `m_4_0_0rc7_pack_level_backfill` | 4.0.0rc7 | imports `kernel.charter_pack_paths`, `kernel.pack_tiers` | wrote `pack.yaml` under `.kittify/charter-packs/` | retired |
+| `4.0.0rc7_track_charter_pack_yaml` | `m_4_0_0rc7_track_charter_pack_yaml` | 4.0.0rc7 | imports `kernel.charter_pack_paths` | `.gitignore` allow rule that kept the project pack's `pack.yaml` tracked | retired |
+| `4.0.0rc8_project_intent_directive_rename` | `m_4_0_0rc8_project_intent_directive_rename` | 4.0.0rc8 | imports `charter.activation.api` | renamed a directive in activation surfaces | retired |
+| `4.0.0rc8_activation_ledger` | `m_4_0_0rc8_activation_ledger` | 4.0.0rc8 | imports `charter.activation.api` | moved activation keys into `.kittify/charter/activation.yaml` | retired; `migrate activation-ledger` removed |
+| `4.0.0rc8_promote_interview_selections` | `m_4_0_0rc8_promote_interview_selections` | 4.0.0rc8 | imports `charter.activation.api`, `charter.drg` | promoted interview selections into the activation ledger | retired (successor of the pair above) |
+| `4.0.0rc8_retire_stale_mission_template_forks` | `m_4_0_0rc8_retire_stale_mission_template_forks` | 4.0.0rc8 | imports; reads the retired pack | replaced or removed stale documentation/research template forks | retired (see Consequences) |
+| `4.0.0rc8_repair_historical_sweep_overrides` | `m_4_0_0rc8_repair_historical_sweep_overrides` | 4.0.0rc8 | imports; proves ownership against the retired pack | removed sweep-created overrides equal to the shipped files | retired |
+
+Other modules the census found failing or reading retired code, and what happened to them.
+Re-run at WP04's parent (`937a51ab^`, WP05): four modules this table first listed as failing to
+import imported there (`_charter_pack_cutover_report`, `_charter_pack_cutover_skills`,
+`cli/commands/migrate/charter_encoding`, `cli/commands/upgrade`); the Failure column now says
+what each actually did.
+
+| Module | Failure | Outcome |
+|---|---|---|
+| `migrations/_charter_pack_cutover_{resets,snapshots}`, `_charter_pack_gitignore`, `_retired_activation` | fails to import: `charter`, `kernel.charter_pack_paths` | removed: they served only retired migrations |
+| `migrations/_charter_pack_cutover_{report,skills}` | imported; `_skills` read the built-in pack's skill catalog (`resolve_builtin_skill_catalog`), and both served only the cutover | removed with the cutover |
+| `migration/legacy_charter_layout` | `kernel.charter_pack_paths` | removed: it served only the cutover and the deleted legacy-charter gate |
+| `migration/rewrite_opposed_by`, `cli/commands/migrate/charter_encoding` | `rewrite_opposed_by` fails to import (`charter.drg`); `charter_encoding` imported (it names `charter.activation._io` only under `TYPE_CHECKING` and inside the command) and failed when run | removed with `migrate rewrite-opposed-by` and `migrate charter-encoding` (pinned in `removed_commands.json`) |
+| `migration/backfill_mission_type` | `charter.activation.mission_type_profile_repository` | repaired: `migrate backfill-mission-type` writes a `mission_type` only when a recorded definition backs it (the Mission's `mission-type/` or `.kittify/mission-types/<id>/`) |
+| `upgrade/assessment`, `cli/commands/upgrade` | `assessment` fails to import (`charter`); `upgrade` imported (it imports `charter.activation.compiler` inside the finalizer) and failed when run | repaired: the mission-type activation provisioning step (it wrote `.kittify/charter/activation.yaml` or `config.yaml`) is removed from the finalizer, with its dry-run notice, the `activation_errors` outcome field and the `activation_error` failure reason |
+| `cli/commands/migrate_cmd` | `kernel.activation_ledger_store`; the removed `legacy_upgrade_scope` | repaired: `migrate ledger` runs without the legacy activation scope |
+
+**Kept migrations whose behaviour changed through an edited helper.** These modules are
+byte-identical, so their `content_hash` is unchanged and the drift audit (§4) cannot show the
+change. They are listed here instead; none was edited (C-006), and adding `content_hash_sources`
+to them would itself be an edit and read as drift.
+
+| Migration id | Helper changed (work package) | Behaviour change |
+|---|---|---|
+| `4.0.0rc8_command_skill_hyphen_names` | `skills.command_installer` (WP03) | renders only the commands Core ships; keeps unrecorded dotted command-skill copies instead of retiring them |
+| `4.0.0rc8_retire_antigravity_workflows` | `skills.command_installer` (WP03) | installs Antigravity's command skills for the commands Core ships only |
+| `4.0.0rc8_narrow_agent_gitignore` | `agent_utils.ignore_entries` (WP02) | the Spec Kitty block no longer lists agent-profile files (the profile projection is deleted) |
+| `4.0.0rc8_stamp_globalize_commands` | `runtime.agent_commands` (WP03) | a global replacement exists only for the commands Core ships, so a per-project copy of a removed command is kept, not removed |
+| every migration | `migrations/base.py` (WP01/WP02) | no longer runs inside the upgrade-only legacy activation scope; no kept migration reads the activation surface, so nothing observable changes |
+
+**Consequences.**
+
+- The production registry imports with the deleted package blocked
+  (`tests/specify_cli/upgrade/test_migration_discovery_without_retired_modules.py` blocks
+  `charter` and the three kernel modules), and `init` seeds the ledger again
+  (`tests/upgrade/test_init_ledger_seed_idempotency.py`).
+- A project upgraded by 3.2.7, rc8 or rc9 keeps its records of retired migrations; `migrate ledger`
+  lists them as retired and the incumbent governance paths are left byte-identical by the upgrade
+  (`tests/specify_cli/upgrade/test_retirement_upgrade.py`).
+- A project never upgraded through a retired migration does not get its effect: nothing replays
+  the charter-pack cutover, the activation-ledger move or the provenance heals. That is the intent:
+  those effects serve governance Core no longer reads, and the files they would have rewritten are
+  inert records the project re-authors (spec FR-008).
+- `4.0.0rc8_retire_stale_mission_template_forks` also removed stale fork copies from
+  `.kittify/overrides/missions/<type>/templates/`, a tree Core's resolver still reads ahead of a
+  Mission's recorded definition. That half needs only the migration's recorded hash list, not the
+  pack; whether the consolidated 4.0.0 migration carries it is for that migration's review
+  (FR-006, WP10).
+- The order-manifest gate's "real lead block" check now expects the backfill alone, and its
+  `runs_first` check expects no shipped migration to set the ClassVar.

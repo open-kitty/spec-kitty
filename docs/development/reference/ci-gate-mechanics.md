@@ -278,11 +278,6 @@ for these is `PYTHONPATH=src -o addopts=""` so collection matches CI.
   from the call-ban): a raw `import datetime` / `from datetime import ...`
   anywhere outside `src/kernel/clock.py` fails. Import from `kernel.clock`, or
   add an exemption line under `tests/architectural/_exemptions/`.
-- **Charter facade table** (`tests/architectural/test_charter_facades_reexport_offering.py`):
-  this self-discovers every `src/charter/*.py`, so a new charter facade that
-  re-exports a `charter.offering` symbol in its `__all__` must be registered in the
-  facade table. It runs in an architectural shard, invisible to fast-shard local
-  runs.
 - **Environment-fragile absolute counts:** integration jobs run
   `uv sync --frozen --all-extras`, which installs and imports more optional
   dependencies than a local checkout. An absolute module-count or import-count
@@ -960,9 +955,6 @@ exactly what they expect.
 - **`spec-kitty consolidate` refuses a dirty coordination worktree** — commit the
   status files and clear ignored `.kittify/` state in the coordination worktree,
   then `--resume`.
-- **The graph-manifest check verifies the pack manifest, not just the graph
-  files.** Regenerating the reference graph alone leaves the manifest stale; run
-  the full `spec-kitty charter pack regenerate-graph`, which regenerates both.
 - **The post-merge stale-assertion analyzer** flags test string-literals tied to
   removed code even when the test still passes. Confirm the test is green, then
   refresh the docstring or literal.

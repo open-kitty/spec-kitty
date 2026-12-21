@@ -1,15 +1,17 @@
 ---
 title: 'pack.yaml reference'
 description: 'Field reference for a Charter Pack pack.yaml descriptor: identity, lineage, the declared pack_level, requires_core and layout pointers, plus regenerate-graph --pack-root.'
-doc_status: active
+doc_status: deprecated
 kind: Reference
-updated: '2026-10-11T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 related:
 - adr/4.x/2026-10-11-2-a-pack-declares-its-level-in-pack-yaml
 - guides/how-to/governance/create-an-org-doctrine-pack
 - configuration
 ---
 # `pack.yaml` reference
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 Every Charter Pack carries an authored `pack.yaml` at its root. The model is
 `PackDescriptor` (`src/charter/offering/packs/pack_descriptor.py`); unknown

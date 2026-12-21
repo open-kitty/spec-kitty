@@ -948,6 +948,24 @@
       "source": "plans/engineering-notes/architectural-review/2026-09-27-kitty-shared-architecture-alignment.md",
       "target": "../../../architecture/team-kitty-saas.md",
       "reason": "unpublished by #6932 (operator ruling 2026-11-09); #6933 redirects the route to the section hub"
+    },
+    {
+      "gate": "relative-links",
+      "source": "adr/3.x/2026-08-31-1-expected-artifacts-loader-relocation.md",
+      "target": "../../../src/charter/activation/manifest_loader.py",
+      "reason": "deleted by core-consumes-only-01MA3P9W (FR-001, Operation Saving Grace); ADR text is historical record and is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "adr/3.x/2026-08-31-1-expected-artifacts-loader-relocation.md",
+      "target": "../../../src/charter/offering/missions/repository.py",
+      "reason": "deleted by core-consumes-only-01MA3P9W (FR-001, Operation Saving Grace); ADR text is historical record and is never rewritten"
+    },
+    {
+      "gate": "relative-links",
+      "source": "adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md",
+      "target": "../../../tests/charter/conformance/activation_ledger_cases.yaml",
+      "reason": "deleted by core-consumes-only-01MA3P9W (FR-001, Operation Saving Grace); ADR text is historical record and is never rewritten"
     }
   ]
 }

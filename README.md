@@ -62,7 +62,7 @@ It is probably overkill for one-off edits, tiny scripts, or teams that do not us
 | Keep quality visible | Review, accept, merge, and retrospective gates |
 | See progress | Lane-by-lane mission status with `spec-kitty agent tasks status` (`--json` for tools) |
 | Integrate agents | Slash commands or skills for Claude Code, Codex, Cursor, Gemini, Copilot, Windsurf, OpenCode, and more |
-| Learn from missions | Every completed mission generates a retrospective by default. Tune via `.kittify/config.yaml#retrospective` or charter; see [how-to](docs/guides/how-to/governance/use-retrospective-learning.md). |
+| Learn from missions | Retrospective records per mission (`spec-kitty retrospect create`) and a cross-mission summary (`spec-kitty retrospect summary`) |
 
 ## Common Use Cases
 
@@ -76,14 +76,19 @@ It is probably overkill for one-off edits, tiny scripts, or teams that do not us
 
 Spec Kitty keeps runtime governance in the repo instead of treating it as
 agent-only prompt text. The trail model in [docs/architecture/trail-model.md](docs/architecture/trail-model.md)
-describes how `spec-kitty dispatch "<request>"` maps operator intent to
-runtime behavior, while
-[docs/architecture/host-surface-parity.md](docs/architecture/host-surface-parity.md) tracks parity across
-CLI, slash-command, and hosted surfaces.
+describes how `spec-kitty dispatch "<request>"` records operator intent as an Op, while
+[docs/architecture/host-surface-parity.md](docs/architecture/host-surface-parity.md) records the
+host-surface parity matrix as it stood before 4.0.0 (retired with the skills it listed).
 
 The primary standalone governance command is:
 
-- `spec-kitty dispatch "<request>"` - loads governance context, opens an Op record, and returns the context the agent must use before doing the work
+- `spec-kitty dispatch "<request>"` - opens and records an Op for the request (a profile you name is recorded as stated, unverified); close it with `spec-kitty profile-invocation complete`
+
+Spec Kitty does not author or store governance itself. A project connected to a Charter service
+gets its governance from Charter
+([connect a project to Charter](docs/guides/how-to/governance/connect-to-a-charter-service.md));
+a project without one runs ungoverned. Upgrading from 4.0.0rc9 or earlier: see
+[Upgrade a project to Spec Kitty 4.0](docs/guides/how-to/installation/upgrade-to-4-0.md).
 
 ## Quick Start
 
@@ -111,20 +116,23 @@ uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kit
 python -m pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
 ```
 
-Create or initialize a project:
+Create or initialize a project, supplying the Mission Types it will run. Spec Kitty bundles none:
+take a definition from [Open Packs](https://github.com/open-kitty/open-packs), for example
+`packs/foundation/missions/software-dev`, and name it with `--mission-type` (repeatable):
 
 ```bash
-spec-kitty init my-project --ai claude
+spec-kitty init my-project --ai claude --mission-type ~/open-packs/packs/foundation/missions/software-dev
 cd my-project
 spec-kitty verify-setup
 ```
+
+Supply more later with `spec-kitty mission-type add <path>`.
 
 Replace `claude` with your agent key when needed. Common choices include `codex`, `cursor`, `gemini`, `copilot`, `opencode`, `qwen`, `windsurf`, `kiro`, `vibe`, `pi`, `letta`, `antigravity`, and `llxprt`. See [Supported Agents](docs/api/supported-agents.md) for the current list.
 
 Open your AI coding agent in the project and run the core workflow:
 
 ```text
-/spec-kitty.charter
 /spec-kitty.specify Build a small task list app.
 /spec-kitty.plan
 /spec-kitty.tasks
@@ -149,9 +157,7 @@ Review, accept, merge, and close the loop:
 After merge, run `/spec-kitty-mission-review`. The mission's
 `retrospective.yaml` is authored during the runtime terminus (HiC prompt or
 autonomous facilitator), not by `merge`. Once it exists, use
-`spec-kitty retrospect summary` for the cross-mission view and
-`spec-kitty agent retrospect synthesize --mission <mission-slug>` to apply any
-staged proposals (dry-run by default — pass `--apply` to mutate).
+`spec-kitty retrospect summary` for the cross-mission view.
 
 For the full walkthrough, see [Your First Mission](docs/guides/tutorials/your-first-mission.md).
 
@@ -202,7 +208,7 @@ Spec Kitty supports common AI coding agents and coding harnesses including Claud
 
 ### How is Spec Kitty different from prompt templates or Spec Kit?
 
-Spec Kitty is inspired by spec-driven development workflows, but adds repo-native mission state, work-package lanes, git worktree isolation, governance commands, and an explicit `next -> review -> accept -> merge` runtime loop.
+Spec Kitty is inspired by spec-driven development workflows, but adds repo-native mission state, work-package lanes, git worktree isolation, governance consumed from a Charter service, and an explicit `next -> review -> accept -> merge` runtime loop.
 
 ### Does Spec Kitty require a SaaS service?
 

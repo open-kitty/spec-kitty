@@ -1,9 +1,9 @@
 ---
 title: Create a doctrine artifact
 description: A concrete, followable walkthrough for authoring a new doctrine artifact end to end — file location, schema, activation, and the loose-contract asset kind.
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -17,6 +17,8 @@ related:
 - development/how-to/review-gates
 ---
 # Create a doctrine artifact
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../../guides/how-to/installation/upgrade-to-4-0.md).
 
 This guide walks through authoring one new doctrine artifact — from picking a kind through
 verifying it is live in governed mission context. It uses a **tactic** as the worked example

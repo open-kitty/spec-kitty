@@ -18,11 +18,13 @@ related:
 ---
 ## Context: Charter
 
+> **Spec Kitty 4.0.0.** Core no longer carries the charter machinery these terms describe: the `charter` and `glossary` packages were removed (Mission `core-consumes-only-01MA3P9W`), and governance is established by the Charter service (`spec-kitty-charter`) and consumed through its provider. The terms stay as the shared domain vocabulary; module names written `charter.<module>` refer to the removed package.
+
 The canonical Terminology-Canon entry for the governing `charter` term (glossary
 authority 3 — see `.kittify/glossaries/spec_kitty_core.yaml` and
 `packs/built-in/glossary_packs/spec-kitty-core.glossary-pack.yaml` for
 authorities 1/2), followed by terms describing the Doctrine domain model and
-doctrine artifact taxonomy (kept domain vocabulary — the `src/charter/offering/`
+doctrine artifact taxonomy (kept domain vocabulary — the `charter.offering` (removed in 4.0.0)
 package, artifact kinds, and the DRG are unaffected by the governing-term
 flip; see mission `retire-doctrine-term-01M0JMK9`).
 
@@ -34,7 +36,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
-| **Do NOT use when** | The concept is the `.kittify/charter/` directory tree and its files (activation state, DRG cache, synthesis manifest) as a unit — use [Charter Bundle](#charter-bundle). The concept is a distributable bundle of charter components offered to a project — use [Charter Pack](#charter-pack); everything offered to a project, packs and project layer together, is the [Charter offering](#charter-offering). The concept is a named, ready-made set of activations a pack ships (`default`, `minimal`) — use [Activation preset](#activation-preset). The concept is what a project has activated (its `activated_<kind>` keys, `activated_kinds` and `mission_type_activations`) — use [Active charter](#active-charter). The concept is a single artifact's own per-project state (the **Active-Inactive Charter** distinction) — say "an active directive" or "an inactive tactic": "active" and "inactive" alone describe one artifact, "active charter" names the project's activated set as a whole, and the `.kittify/charter/` tree is never called "active" ([ADR 2026-10-06-2](../adr/4.x/2026-10-06-2-charter-offering-active-charter-and-activation-presets.md) §1). The concept is the `src/charter/` Python package (facades, resolver, synthesis, activation engine) — use **the `src/charter/` package**. The concept is the `spec-kitty charter ...` CLI command group (`interview`, `generate`, `context`, `activate`, `deactivate`, `pack`, ...) — use **the `spec-kitty charter` CLI group**. Never use bare "doctrine" for any of these senses; the governing term is `charter`. |
+| **Do NOT use when** | The concept is the `.kittify/charter/` directory tree and its files (activation state, DRG cache, synthesis manifest) as a unit — use [Charter Bundle](#charter-bundle). The concept is a distributable bundle of charter components offered to a project — use [Charter Pack](#charter-pack); everything offered to a project, packs and project layer together, is the [Charter offering](#charter-offering). The concept is a named, ready-made set of activations a pack ships (`default`, `minimal`) — use [Activation preset](#activation-preset). The concept is what a project has activated (its `activated_<kind>` keys, `activated_kinds` and `mission_type_activations`) — use [Active charter](#active-charter). The concept is a single artifact's own per-project state (the **Active-Inactive Charter** distinction) — say "an active directive" or "an inactive tactic": "active" and "inactive" alone describe one artifact, "active charter" names the project's activated set as a whole, and the `.kittify/charter/` tree is never called "active" ([ADR 2026-10-06-2](../adr/4.x/2026-10-06-2-charter-offering-active-charter-and-activation-presets.md) §1). The concept is the `charter` Python package (facades, resolver, synthesis, activation engine) — use **the `charter` package**. The concept is the `spec-kitty charter ...` CLI command group (`interview`, `generate`, `context`, `activate`, `deactivate`, `pack`, ...) — use **the `spec-kitty charter` CLI group**. Never use bare "doctrine" for any of these senses; the governing term is `charter`. (removed in 4.0.0) |
 | **Related terms** | [Charter offering](#charter-offering), [Charter Pack](#charter-pack), [Activation preset](#activation-preset), [Active charter](#active-charter), [Project layer](#project-layer), [Charter Bundle](#charter-bundle), [Charter-Mediated Selection](#charter-mediated-selection), [Charter Facade](#charter-facade) |
 
 ---
@@ -47,7 +49,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Location** | `src/charter/offering/`, `packs/` |
+| **Location** | `charter.offering`, `packs/` (removed in 4.0.0) |
 | **Related terms** | [Charter Pack](#charter-pack), [Project layer](#project-layer), [Active charter](#active-charter), [Organization Tier](#organization-tier) |
 | **Do NOT use when** | The concept is what the project has activated from the offering — use [Active charter](#active-charter). The concept is one distributable bundle — use [Charter Pack](#charter-pack). |
 
@@ -61,7 +63,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Location** | `packs/built-in/`, `charter_packs.org.packs[]`, `src/charter/offering/packs/` |
+| **Location** | `packs/built-in/`, `charter_packs.org.packs[]`, `charter.offering.packs` (removed in 4.0.0) |
 | **Related terms** | [Charter offering](#charter-offering), [Activation preset](#activation-preset), [Project layer](#project-layer), [Activation Registry](#activation-registry), [Organization Tier](#organization-tier) |
 | **Do NOT use when** | The concept is a named starting set of activations — use [Activation preset](#activation-preset). The concept is the project's own activation state — use [Active charter](#active-charter). The concept is the `.kittify/charter/` tree — use [Charter Bundle](#charter-bundle). |
 
@@ -103,7 +105,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Location** | `.kittify/charter/activation.yaml`, `src/charter/activation/` |
+| **Location** | `.kittify/charter/activation.yaml`, `charter.activation` (removed in 4.0.0) |
 | **Related terms** | [activated_&lt;kind&gt;](#activated_kind), [Activation preset](#activation-preset), [Charter offering](#charter-offering), [Charter-Mediated Selection](#charter-mediated-selection) |
 | **Do NOT use when** | The concept is what is offered rather than activated — use [Charter offering](#charter-offering). The concept is the materialized `.kittify/charter/` tree — use [Charter Bundle](#charter-bundle). The concept is a ready-made set of activations — use [Activation preset](#activation-preset). |
 
@@ -117,7 +119,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Location** | `.kittify/charter/activation.yaml`, `src/charter/activation/` |
+| **Location** | `.kittify/charter/activation.yaml`, `charter.activation` (removed in 4.0.0) |
 | **Related terms** | [Active charter](#active-charter), [Exclusion](#exclusion), [Effective deny](#effective-deny), [Required floor](#required-floor), [activated_&lt;kind&gt;](#activated_kind) |
 | **Do NOT use when** | The concept is the applied-migration record (`.kittify/migration-ledger.jsonl`, which says which upgrade migrations have run) — use the Migration Ledger ([ADR 2026-10-17-1](../adr/4.x/2026-10-17-1-explicit-migration-ledger.md)). The concept is the record of Decision Moments (`decisions/`) — use the decision ledger. The concept is the append-only per-Mission status-lane history (`status.events.jsonl`) — use the status event log. The concept is the set of artifacts a project has activated, as a whole — use [Active charter](#active-charter); the ledger is the file that stores it. |
 
@@ -145,7 +147,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Location** | `src/charter/activation/`, `PackContext.denied` |
+| **Location** | `charter.activation`, `PackContext.denied` (removed in 4.0.0) |
 | **Related terms** | [Exclusion](#exclusion), [Required floor](#required-floor), [Activation ledger](#activation-ledger) |
 | **Do NOT use when** | The concept is the raw `deactivated_<plural>` list as written in the file — use [Exclusion](#exclusion). The concept is the final set of artifacts in force — say "effective set" (allow state minus effective deny). |
 
@@ -159,7 +161,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context** | Charter |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Location** | `org-charter.yaml` (`required_<plural>`), `src/charter/activation/org_pack_discovery.py` |
+| **Location** | `org-charter.yaml` (`required_<plural>`), `charter.activation.org_pack_discovery` (removed in 4.0.0) |
 | **Related terms** | [Effective deny](#effective-deny), [Exclusion](#exclusion), [Charter Pack](#charter-pack) |
 | **Do NOT use when** | The concept is the project charter's own top-level `required_directives` list, which is not an org-pack requirement. The concept is a kind's default while its allow key is absent (`effective_when_absent`) — say "absent default". |
 
@@ -201,7 +203,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context**       | Doctrine                                                                                                                                                                                                                                |
 | **Status**        | canonical                                                                                                                                                                                                                               |
 | **Applicable to** | `1.x`, `2.x` |
-| **Location**      | `src/charter/offering/`                                                                                                                                                                                                                         |
+| **Location**      | `charter.offering` (removed in 4.0.0) |
 | **Related terms** | [Paradigm](#paradigm), [Directive](#directive), [Tactic](#tactic), [Template Set](#template-set), [Styleguide](#styleguide), [Toolguide](#toolguide), [Governance](./governance.md)                                                |
 
 ---
@@ -214,7 +216,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context**       | Doctrine                                                                                                                                                                                                                                |
 | **Status**        | canonical                                                                                                                                                                                                                               |
 | **Applicable to** | `1.x`, `2.x` |
-| **Location**      | Precedence concept in governance model (no dedicated `guidelines/` directory in the current `src/charter/offering/` tree)                                                                                                                           |
+| **Location**      | Precedence concept in governance model (no dedicated `guidelines/` directory in the current `charter.offering` tree) (removed in 4.0.0) |
 | **Related terms** | [Directive](#directive), [Active charter](#active-charter), [Precedence Hierarchy](./governance.md)                                                                                                                  |
 
 ---
@@ -279,7 +281,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context**       | Doctrine                                                                                                                                                                                                                                |
 | **Status**        | canonical                                                                                                                                                                                                                               |
 | **Applicable to** | `1.x`, `2.x` |
-| **Location**      | `src/charter/offering/templates/sets/`                                                                                                                                                                                                         |
+| **Location**      | `charter.offering.templates.sets` (removed in 4.0.0) |
 | **Related terms** | [Procedure](#procedure), [Tactic](#tactic), [Active charter](#active-charter)                                                                                                                                         |
 
 ---
@@ -318,7 +320,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context**       | Doctrine                                                                                                                                                                                                                                |
 | **Status**        | canonical                                                                                                                                                                                                                               |
 | **Applicable to** | `1.x`, `2.x` |
-| **Location**      | `src/charter/offering/schemas/`                                                                                                                                                                                                                |
+| **Location**      | `charter.offering.schemas` (removed in 4.0.0) |
 | **Related terms** | [Directive](#directive), [Tactic](#tactic), [Styleguide](#styleguide), [Toolguide](#toolguide)                                                                                                                                        |
 
 ---
@@ -331,7 +333,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 | **Context**       | Doctrine                                                                                                                                                                                |
 | **Status**        | canonical                                                                                                                                                                               |
 | **Applicable to** | `1.x`, `2.x` |
-| **Location**      | `src/charter/offering/import_candidates/`                                                                                                                             |
+| **Location**      | `charter.offering.import_candidates` (removed in 4.0.0) |
 | **Related terms** | [Directive](#directive), [Tactic](#tactic), [Schema (Doctrine Artifact)](#schema-doctrine-artifact), [ADR (Architectural Decision Record)](./governance.md)                          |
 
 ---
@@ -453,7 +455,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | Canonical frozenset of agent-action tokens (e.g. `write_comment`, `write_docstring`, `rename_identifier`, `add_dependency`) the prompt builder knows how to emit "when you <token>, …" stanzas for. It is `REGISTERED_TRIGGERS` in `src/charter/activation/activations.py`: the ten `ALLOWED_ACTIONS` tokens plus four fine-grained ones (`write_comment`, `write_docstring`, `rename_identifier`, `add_dependency`). An Activation Registry entry's `action` must be a member or a wildcard (`any`, `generic`). No test checks the `triggers:` values on shipped doctrine artifacts against it today: the architectural test that did, `test_trigger_registry_coverage.py`, was removed in #3285 (2026-08-12). Mission B's WP05 populated the initial set. |
+| **Definition** | Canonical frozenset of agent-action tokens (e.g. `write_comment`, `write_docstring`, `rename_identifier`, `add_dependency`) the prompt builder knows how to emit "when you <token>, …" stanzas for. It is `REGISTERED_TRIGGERS` in `charter.activation.activations`: the ten `ALLOWED_ACTIONS` tokens plus four fine-grained ones (`write_comment`, `write_docstring`, `rename_identifier`, `add_dependency`). An Activation Registry entry's `action` must be a member or a wildcard (`any`, `generic`). No test checks the `triggers:` values on shipped doctrine artifacts against it today: the architectural test that did, `test_trigger_registry_coverage.py`, was removed in #3285 (2026-08-12). Mission B's WP05 populated the initial set. |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x` |
@@ -465,7 +467,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A `src/charter/<facade>.py` module that re-exports (or thinly wraps) a doctrine surface so runtime callers can consume it as `from charter.<facade> import X` instead of `from doctrine.<x> import X`. Examples: `charter.profiles`, `charter.mission_steps`, `charter.drg`, `charter.resolution`, `charter.versioning`. The set of facades is the runtime → charter → doctrine boundary's public surface. |
+| **Definition** | A `charter.<facade>` module that re-exports (or thinly wraps) a doctrine surface so runtime callers can consume it as `from charter.<facade> import X` instead of `from doctrine.<x> import X`. Examples: `charter.profiles`, `charter.mission_steps`, `charter.drg`, `charter.resolution`, `charter.versioning`. The set of facades is the runtime → charter → doctrine boundary's public surface. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x` |
@@ -530,7 +532,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A symmetric, non-transitive [Three-layer DRG](#three-layer-drg) relation marking two co-valid, co-activatable artifacts that compete on the same decision. Stored as a single canonical edge (lexicographically-smaller URN as source) and queryable from either endpoint; it does not imply that either side is deprecated, superseded, or wrong — both remain valid rules until an operator deactivates one side or activates a reconciler ([Reconciliation](#reconciliation--reconciles_tension-drg-relation)). Canonical source: `RELATION_DESCRIPTIONS[Relation.IN_TENSION_WITH]` in `src/charter/offering/drg/models.py`; human-readable mirror and worked examples in `docs/architecture/doctrine-relationships.md` ("Tension vocabulary"). **Retired from the external contract (2026-10-19):** the `spec-kitty-charter` contract 1.0 `Relation` enum carries `impacts` and drops `in_tension_with`; use `impacts` (a signed, authored relation; tension is `impacts < 0`, [ADR 2026-07-26-3](../adr/3.x/2026-07-26-3-impacts-edge-subsumes-in-tension-with.md)). Core's seam maps an `in_tension_with` edge to a negative `impacts` until core's edge migration (B2) removes the relation from the DRG (`spec-kitty-charter` ADR-0009 and ADR-0014). |
+| **Definition** | A symmetric, non-transitive [Three-layer DRG](#three-layer-drg) relation marking two co-valid, co-activatable artifacts that compete on the same decision. Stored as a single canonical edge (lexicographically-smaller URN as source) and queryable from either endpoint; it does not imply that either side is deprecated, superseded, or wrong — both remain valid rules until an operator deactivates one side or activates a reconciler ([Reconciliation](#reconciliation--reconciles_tension-drg-relation)). Canonical source: `RELATION_DESCRIPTIONS[Relation.IN_TENSION_WITH]` in `charter.offering.drg.models`; human-readable mirror and worked examples in `docs/architecture/doctrine-relationships.md` ("Tension vocabulary"). **Retired from the external contract (2026-10-19):** the `spec-kitty-charter` contract 1.0 `Relation` enum carries `impacts` and drops `in_tension_with`; use `impacts` (a signed, authored relation; tension is `impacts < 0`, [ADR 2026-07-26-3](../adr/3.x/2026-07-26-3-impacts-edge-subsumes-in-tension-with.md)). Core's seam maps an `in_tension_with` edge to a negative `impacts` until core's edge migration (B2) removes the relation from the DRG (`spec-kitty-charter` ADR-0009 and ADR-0014). (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | deprecated |
 | **Applicable to** | `3.x` |
@@ -542,7 +544,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation linking an active reconciliation artifact to one side of a declared [Tension](#tension--in_tension_with-drg-relation) pair. A tension pair is treated as resolved only when an active artifact carries this edge to **both** sides of the pair — an edge to just one side leaves the pair half-reconciled and still flagged. It is authored explicitly and is never inferred from an `in_tension_with` edge. Canonical source: `RELATION_DESCRIPTIONS[Relation.RECONCILES_TENSION]` in `src/charter/offering/drg/models.py`; human-readable mirror in `docs/architecture/doctrine-relationships.md` ("Tension vocabulary"). |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation linking an active reconciliation artifact to one side of a declared [Tension](#tension--in_tension_with-drg-relation) pair. A tension pair is treated as resolved only when an active artifact carries this edge to **both** sides of the pair — an edge to just one side leaves the pair half-reconciled and still flagged. It is authored explicitly and is never inferred from an `in_tension_with` edge. Canonical source: `RELATION_DESCRIPTIONS[Relation.RECONCILES_TENSION]` in `charter.offering.drg.models`; human-readable mirror in `docs/architecture/doctrine-relationships.md` ("Tension vocabulary"). (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `3.x` |
@@ -554,7 +556,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a good artifact to a marked anti-pattern or smell node (`NodeKind.ANTI_PATTERN`), expressing rejection of a named bad practice. It is distinct from [Tension](#tension--in_tension_with-drg-relation) — the target is not a competing equal, it is a bad practice — and from `replaces`/supersession, since the target was never a valid rule to begin with. Canonical source: `RELATION_DESCRIPTIONS[Relation.REJECTS]` in `src/charter/offering/drg/models.py`; human-readable mirror in `docs/architecture/doctrine-relationships.md` ("Tension vocabulary"). |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a good artifact to a marked anti-pattern or smell node (`NodeKind.ANTI_PATTERN`), expressing rejection of a named bad practice. It is distinct from [Tension](#tension--in_tension_with-drg-relation) — the target is not a competing equal, it is a bad practice — and from `replaces`/supersession, since the target was never a valid rule to begin with. Canonical source: `RELATION_DESCRIPTIONS[Relation.REJECTS]` in `charter.offering.drg.models`; human-readable mirror in `docs/architecture/doctrine-relationships.md` ("Tension vocabulary"). (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `3.x` |
@@ -580,7 +582,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation marking a mandatory prerequisite: the source artifact cannot be meaningfully resolved without the target also being present and considered. Governance-context resolution for a mission-step action walks `requires` edges transitively (no hop limit) once it has collected the action's [scoped](#governance-scope--scope-drg-relation) artifacts, and the charter activation cascade follows the same edge to pull in artifacts that must also be active. It is the most heavily used relation in the built-in graph. Canonical source: `RELATION_DESCRIPTIONS[Relation.REQUIRES]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation marking a mandatory prerequisite: the source artifact cannot be meaningfully resolved without the target also being present and considered. Governance-context resolution for a mission-step action walks `requires` edges transitively (no hop limit) once it has collected the action's [scoped](#governance-scope--scope-drg-relation) artifacts, and the charter activation cascade follows the same edge to pull in artifacts that must also be active. It is the most heavily used relation in the built-in graph. Canonical source: `RELATION_DESCRIPTIONS[Relation.REQUIRES]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -592,7 +594,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation pointing at content that is relevant but optional. Unlike [Hard Dependency](#hard-dependency--requires-drg-relation), which is walked transitively with no depth limit, governance-context resolution only follows `suggests` edges a bounded number of hops, and the charter activation cascade treats a `suggests` target as something an operator may accept or decline. It is emitted more often than any other relation in the built-in graph, but that volume is incidental — the depth-bounded walk, not the count, is what separates it from `requires`. Canonical source: `RELATION_DESCRIPTIONS[Relation.SUGGESTS]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation pointing at content that is relevant but optional. Unlike [Hard Dependency](#hard-dependency--requires-drg-relation), which is walked transitively with no depth limit, governance-context resolution only follows `suggests` edges a bounded number of hops, and the charter activation cascade treats a `suggests` target as something an operator may accept or decline. It is emitted more often than any other relation in the built-in graph, but that volume is incidental — the depth-bounded walk, not the count, is what separates it from `requires`. Canonical source: `RELATION_DESCRIPTIONS[Relation.SUGGESTS]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -604,7 +606,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from an agent profile to the concrete procedure or tactic it executes as its operating workflow. The built-in graph contains **zero** `applies` edges and authoring one into the shipped tree is refused by `tests/architectural/test_no_authored_applies_edge.py`: nothing traverses `applies` — not governance-context resolution, not the charter cascade, not the reference walk — so an authored edge names a relationship no reader follows. Use `requires` when the profile must actually reach the artifact. The relation itself is not retired, but project-tier synthesis no longer emits it for tactics: a synthesized tactic is linked from its directive with `suggests`, and legacy tactic `applies` edges are replaced on re-synthesis. Distinct from [Governance Scope](#governance-scope--scope-drg-relation): `applies` names what a profile *does*, `scope` names what an action is *governed by*; the two edge-roles are never interchangeable even though both link an actor-adjacent node to guidance content. Canonical source: `RELATION_DESCRIPTIONS[Relation.APPLIES]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from an agent profile to the concrete procedure or tactic it executes as its operating workflow. The built-in graph contains **zero** `applies` edges and authoring one into the shipped tree is refused by `tests/architectural/test_no_authored_applies_edge.py`: nothing traverses `applies` — not governance-context resolution, not the charter cascade, not the reference walk — so an authored edge names a relationship no reader follows. Use `requires` when the profile must actually reach the artifact. The relation itself is not retired, but project-tier synthesis no longer emits it for tactics: a synthesized tactic is linked from its directive with `suggests`, and legacy tactic `applies` edges are replaced on re-synthesis. Distinct from [Governance Scope](#governance-scope--scope-drg-relation): `applies` names what a profile *does*, `scope` names what an action is *governed by*; the two edge-roles are never interchangeable even though both link an actor-adjacent node to guidance content. Canonical source: `RELATION_DESCRIPTIONS[Relation.APPLIES]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -616,7 +618,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a mission-step action node to the directives and tactics that govern performing that action. It is the entry point of governance-context resolution: the resolver first walks `scope` edges from the action node, then expands through [Hard Dependency](#hard-dependency--requires-drg-relation) and [Soft Recommendation](#soft-recommendation--suggests-drg-relation) edges from what it found. It is one of the most heavily emitted relations tied to action nodes in the built-in graph. Distinct from [Workflow Application](#workflow-application--applies-drg-relation) — see that entry for the contrast. Canonical source: `RELATION_DESCRIPTIONS[Relation.SCOPE]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a mission-step action node to the directives and tactics that govern performing that action. It is the entry point of governance-context resolution: the resolver first walks `scope` edges from the action node, then expands through [Hard Dependency](#hard-dependency--requires-drg-relation) and [Soft Recommendation](#soft-recommendation--suggests-drg-relation) edges from what it found. It is one of the most heavily emitted relations tied to action nodes in the built-in graph. Distinct from [Workflow Application](#workflow-application--applies-drg-relation) — see that entry for the contrast. Canonical source: `RELATION_DESCRIPTIONS[Relation.SCOPE]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -628,7 +630,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a resolved doctrine artifact to a glossary-scope node, meant to surface which glossary sections are relevant once governance context has been resolved for an action. The traversal step exists and is exercised by tests, but no built-in or org-pack artifact currently emits a `vocabulary` edge — treat it as intended-but-dormant rather than actively exercised. Canonical source: `RELATION_DESCRIPTIONS[Relation.VOCABULARY]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a resolved doctrine artifact to a glossary-scope node, meant to surface which glossary sections are relevant once governance context has been resolved for an action. The traversal step exists and is exercised by tests, but no built-in or org-pack artifact currently emits a `vocabulary` edge — treat it as intended-but-dormant rather than actively exercised. Canonical source: `RELATION_DESCRIPTIONS[Relation.VOCABULARY]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -640,7 +642,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a mission-step action node to the template it produces as its concrete output. It appears only between `action` and `template` nodes in the built-in graph, in modest numbers, and is distinct from [Governance Scope](#governance-scope--scope-drg-relation): `scope` links an action to content it must follow, `instantiates` links it to content it produces. Canonical source: `RELATION_DESCRIPTIONS[Relation.INSTANTIATES]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation from a mission-step action node to the template it produces as its concrete output. It appears only between `action` and `template` nodes in the built-in graph, in modest numbers, and is distinct from [Governance Scope](#governance-scope--scope-drg-relation): `scope` links an action to content it must follow, `instantiates` links it to content it produces. Canonical source: `RELATION_DESCRIPTIONS[Relation.INSTANTIATES]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -652,7 +654,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation asserting that the source artifact fully supersedes the target, which stops applying once the source is active. It is retained for backward compatibility with older, hand-authored fragments; no built-in artifact emits it today, since current practice either deactivates the superseded artifact directly or, for pack overlays, expresses supersession through [Overlay Override](#overlay-override--overrides-drg-relation). Distinct from [Tension](#tension--in_tension_with-drg-relation), which never implies either side is deprecated or wrong. Canonical source: `RELATION_DESCRIPTIONS[Relation.REPLACES]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation asserting that the source artifact fully supersedes the target, which stops applying once the source is active. It is retained for backward compatibility with older, hand-authored fragments; no built-in artifact emits it today, since current practice either deactivates the superseded artifact directly or, for pack overlays, expresses supersession through [Overlay Override](#overlay-override--overrides-drg-relation). Distinct from [Tension](#tension--in_tension_with-drg-relation), which never implies either side is deprecated or wrong. Canonical source: `RELATION_DESCRIPTIONS[Relation.REPLACES]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -664,7 +666,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation expressing a *runtime* handoff: one agent profile hands work to another at execution time. It is kept deliberately separate from [Lineage](#lineage--specializes_from-drg-relation) so a static "derives from" relationship never gets conflated with a live work handoff. No built-in artifact emits a `delegates_to` edge today — delegation is currently expressed in profile `collaboration.handoff_to` prose rather than as a graph edge, so treat this relation as intended-but-dormant. Canonical source: `RELATION_DESCRIPTIONS[Relation.DELEGATES_TO]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation expressing a *runtime* handoff: one agent profile hands work to another at execution time. It is kept deliberately separate from [Lineage](#lineage--specializes_from-drg-relation) so a static "derives from" relationship never gets conflated with a live work handoff. No built-in artifact emits a `delegates_to` edge today — delegation is currently expressed in profile `collaboration.handoff_to` prose rather than as a graph edge, so treat this relation as intended-but-dormant. Canonical source: `RELATION_DESCRIPTIONS[Relation.DELEGATES_TO]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -676,7 +678,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional, static [Three-layer DRG](#three-layer-drg) relation: a profile or artifact derives from a parent, narrowing or extending it. In the built-in graph this appears only between `agent_profile` nodes (e.g. a language-specialist implementer profile specializing from the generic implementer profile), and is resolved through `AgentProfileRepository.resolve_profile` graph traversal at composition time. Deliberately distinct from [Delegation](#delegation--delegates_to-drg-relation) so inheritance never leaks into runtime handoff traversal. Canonical source: `RELATION_DESCRIPTIONS[Relation.SPECIALIZES_FROM]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional, static [Three-layer DRG](#three-layer-drg) relation: a profile or artifact derives from a parent, narrowing or extending it. In the built-in graph this appears only between `agent_profile` nodes (e.g. a language-specialist implementer profile specializing from the generic implementer profile), and is resolved through `AgentProfileRepository.resolve_profile` graph traversal at composition time. Deliberately distinct from [Delegation](#delegation--delegates_to-drg-relation) so inheritance never leaks into runtime handoff traversal. Canonical source: `RELATION_DESCRIPTIONS[Relation.SPECIALIZES_FROM]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -688,7 +690,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional org-pack overlay relation: a pack artifact field-merges additional content into a built-in artifact, preserving the built-in's existing action sequence and step I/O rather than discarding them. No built-in artifact emits this edge — by design, `enhances` only ever originates from an org- or project-tier pack fragment layered on top of a shipped artifact, never between two built-in nodes. Distinct from [Overlay Override](#overlay-override--overrides-drg-relation), which replaces rather than merges. Canonical source: `RELATION_DESCRIPTIONS[Relation.ENHANCES]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional org-pack overlay relation: a pack artifact field-merges additional content into a built-in artifact, preserving the built-in's existing action sequence and step I/O rather than discarding them. No built-in artifact emits this edge — by design, `enhances` only ever originates from an org- or project-tier pack fragment layered on top of a shipped artifact, never between two built-in nodes. Distinct from [Overlay Override](#overlay-override--overrides-drg-relation), which replaces rather than merges. Canonical source: `RELATION_DESCRIPTIONS[Relation.ENHANCES]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -700,7 +702,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional org-pack overlay relation: a pack artifact declares a full replacement of a built-in artifact's content rather than a field-merge. Like [Overlay Enhancement](#overlay-enhancement--enhances-drg-relation), no built-in artifact emits this edge by design — it only ever originates from an org- or project-tier overlay. Silently dropping steps or stripping step input/output when applying an `overrides` edge is rejected rather than tolerated. Canonical source: `RELATION_DESCRIPTIONS[Relation.OVERRIDES]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional org-pack overlay relation: a pack artifact declares a full replacement of a built-in artifact's content rather than a field-merge. Like [Overlay Enhancement](#overlay-enhancement--enhances-drg-relation), no built-in artifact emits this edge by design — it only ever originates from an org- or project-tier overlay. Silently dropping steps or stripping step input/output when applying an `overrides` edge is rejected rather than tolerated. Canonical source: `RELATION_DESCRIPTIONS[Relation.OVERRIDES]` in `charter.offering.drg.models`. (removed in 4.0.0) |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |
@@ -712,7 +714,7 @@ flip; see mission `retire-doctrine-term-01M0JMK9`).
 
 | | |
 |---|---|
-| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation: an artifact narrows or sharpens the applicability or meaning of a parent or built-in target without replacing it. It is a first-class, traversable relation in its own right — never a stand-in for [Workflow Application](#workflow-application--applies-drg-relation) or [Lineage](#lineage--specializes_from-drg-relation). No built-in artifact currently emits a `refines` edge, so treat it as intended-but-dormant; an earlier version of the org-to-DRG bridge silently downgraded authored `refines` edges to `applies`, but that lossy downgrade has since been removed. Canonical source: `RELATION_DESCRIPTIONS[Relation.REFINES]` in `src/charter/offering/drg/models.py`. |
+| **Definition** | A directional [Three-layer DRG](#three-layer-drg) relation: an artifact narrows or sharpens the applicability or meaning of a parent or built-in target without replacing it. It is a first-class, traversable relation in its own right — never a stand-in for [Workflow Application](#workflow-application--applies-drg-relation) or [Lineage](#lineage--specializes_from-drg-relation). No built-in artifact currently emits a `refines` edge, so treat it as intended-but-dormant; an earlier version of the org-to-DRG bridge silently downgraded authored `refines` edges to `applies`, but that lossy downgrade has since been removed. Canonical source: `RELATION_DESCRIPTIONS[Relation.REFINES]` in `charter.offering.drg.models`. |
 | **Context** | Doctrine |
 | **Status** | canonical |
 | **Applicable to** | `2.x`, `3.x` |

@@ -48,22 +48,22 @@ PyYAML's `yaml.safe_load` is a single-call read with no write path. It is approp
 
 | Site | Line | Pattern | Purpose |
 |------|------|---------|---------|
-| `src/charter/offering/drg/org_pack_config.py` | 216–218 | `_yaml()` factory: `YAML(); yaml.preserve_quotes = True` | Read and write `.kittify/config.yaml` — the operator-facing pack registry |
+| `charter.offering.drg.org_pack_config` | 216–218 | `_yaml()` factory: `YAML(); yaml.preserve_quotes = True` | Read and write `.kittify/config.yaml` — the operator-facing pack registry (removed in 4.0.0) |
 | `src/specify_cli/frontmatter.py` | 16–18 | `from ruamel.yaml import YAML, CommentedMap` | `FrontmatterManager` — read and write WP frontmatter files in place (rule 1: always use ruamel.yaml; rule 4: preserve comments) |
-| `src/charter/offering/yaml_utils.py` | 21 | `from ruamel.yaml import YAML` | `canonical_yaml()` — deterministic sorted-key serializer for hashing; uses ruamel for consistent output |
-| `src/charter/offering/drg/loader.py` | 12–13 | `from ruamel.yaml import YAML, YAMLError` | Doctrine relationship graph (DRG) loader — round-trip parse |
-| `src/charter/activation/pack_manager.py` | 453–454 | `YAML(); yaml.preserve_quotes = True` | `_load_config()` / `_save_config()` — read + write `.kittify/config.yaml` in `ActiveCharterManager` |
+| `charter.offering.yaml_utils` | 21 | `from ruamel.yaml import YAML` | `canonical_yaml()` — deterministic sorted-key serializer for hashing; uses ruamel for consistent output (removed in 4.0.0) |
+| `charter.offering.drg.loader` | 12–13 | `from ruamel.yaml import YAML, YAMLError` | Doctrine relationship graph (DRG) loader — round-trip parse (removed in 4.0.0) |
+| `charter.activation.pack_manager` | 453–454 | `YAML(); yaml.preserve_quotes = True` | `_load_config()` / `_save_config()` — read + write `.kittify/config.yaml` in `ActiveCharterManager` (removed in 4.0.0) |
 | `src/specify_cli/review/artifacts.py` | 20 | `from ruamel.yaml import YAML` | Review artifact serialization — preserve existing frontmatter style |
 
 ### 2.2 PyYAML `safe_load` sites (read-only)
 
 | Site | Line | What is read |
 |------|------|-------------|
-| `src/charter/offering/drg/org_pack_loader.py` | 504 | `fragment.yaml` from an org pack's `drg/` subdirectory — generated, no comments |
-| `src/charter/offering/drg/org_pack_loader.py` | 617 | Individual doctrine artifact YAML files — read-only inspection of `id` key |
-| `src/charter/offering/drg/override_policy.py` | 130 | Override policy file — read-only load |
-| `src/charter/offering/packs/pack_assembler.py` | 667–669 | Generated graph fragment and `org-charter.yaml` — write path uses `pyyaml.safe_dump`, not round-trip |
-| `src/runtime/next/_internal_runtime/discovery.py` | 128, 191 | Runtime discovery config files — read-only |
+| `charter.offering.drg.org_pack_loader` | 504 | `fragment.yaml` from an org pack's `drg/` subdirectory — generated, no comments (removed in 4.0.0) |
+| `charter.offering.drg.org_pack_loader` | 617 | Individual doctrine artifact YAML files — read-only inspection of `id` key (removed in 4.0.0) |
+| `charter.offering.drg.override_policy` | 130 | Override policy file — read-only load (removed in 4.0.0) |
+| `charter.offering.packs.pack_assembler` | 667–669 | Generated graph fragment and `org-charter.yaml` — write path uses `pyyaml.safe_dump`, not round-trip (removed in 4.0.0) |
+| `runtime.next._internal_runtime.discovery` | 128, 191 | Runtime discovery config files — read-only (removed in 4.0.0) |
 
 ---
 
@@ -77,8 +77,8 @@ PyYAML's `yaml.safe_load` is a single-call read with no write path. It is approp
 
 **The same `.kittify/config.yaml` data is read via two different libraries:**
 
-- `src/charter/offering/drg/org_pack_config.py` (line 216–218): uses **ruamel.yaml** with `preserve_quotes=True`. This is the **write** path — `save_pack_registry()` writes back via the same ruamel instance.
-- `src/charter/activation/pack_manager.py` (line 447–476): uses **ruamel.yaml** for reads *and* writes (`_load_config()` / `_save_config()`). This is consistent with the criterion.
+- `charter.offering.drg.org_pack_config` (line 216–218): uses **ruamel.yaml** with `preserve_quotes=True`. This is the **write** path — `save_pack_registry()` writes back via the same ruamel instance. (removed in 4.0.0)
+- `charter.activation.pack_manager` (line 447–476): uses **ruamel.yaml** for reads *and* writes (`_load_config()` / `_save_config()`). This is consistent with the criterion. (removed in 4.0.0)
 
 However, several *other* callers read `config.yaml`-class data via PyYAML `safe_load`:
 
@@ -89,7 +89,7 @@ These callers are read-only (no write-back) so PyYAML `safe_load` does not corru
 
 ### 3.2 Secondary: `pack_assembler.py` dual-use
 
-`src/charter/offering/packs/pack_assembler.py` imports both ruamel (top-level, line 38) for the main assembly pipeline and PyYAML (`import yaml as pyyaml`, lines 667–669) for write-back of generated `graph.yaml` and `org-charter.yaml`. The generated files have no user-authored comments, so `safe_dump` is acceptable. (A former `# ruamel.yaml or pyyaml` ambiguity in the local dashboard's glossary handler went away when the bundled dashboard was removed.)
+`charter.offering.packs.pack_assembler` imports both ruamel (top-level, line 38) for the main assembly pipeline and PyYAML (`import yaml as pyyaml`, lines 667–669) for write-back of generated `graph.yaml` and `org-charter.yaml`. The generated files have no user-authored comments, so `safe_dump` is acceptable. (A former `# ruamel.yaml or pyyaml` ambiguity in the local dashboard's glossary handler went away when the bundled dashboard was removed.)
 
 ---
 

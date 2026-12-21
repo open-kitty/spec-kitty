@@ -1,9 +1,9 @@
 ---
 title: Activation Ledger and the Charter Contract
 description: 'Impact assessment of the proposed charter activation contract on core''s activation ledger: the ACL seam, content alignment, divergences, rc8 gaps and remaining work.'
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-10-20T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -19,6 +19,8 @@ external_references:
   title: kitty-specs/persistent-deactivation-ledger-01M59YAA/plan.md
 ---
 # Activation Ledger and the Charter Contract
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 > **Status: assessment, 2026-10-20.** The charter-side design this page measures against is
 > **Proposed** (spec-kitty-charter PR #123: ADR-0020, ADR-0021, ADR-0022 and

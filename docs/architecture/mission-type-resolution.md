@@ -1,9 +1,9 @@
 ---
 title: Mission-Type Resolution — the doctrine → charter → core seam
 description: "Why per-mission-type behaviour resolves through one doctrine → charter → core seam keyed off mission_type in meta.json."
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-12-13T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -15,6 +15,8 @@ related:
 - adr/3.x/2026-07-14-2-doctrine-to-core-mission-type-resolution-unification
 ---
 # Mission-Type Resolution — the doctrine → charter → core seam
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 This page explains *why* Spec Kitty resolves per-mission-type behaviour through a
 single seam, and how that seam is shaped to grow. It is background and rationale,
