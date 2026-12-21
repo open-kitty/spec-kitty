@@ -1486,9 +1486,9 @@ ignore = [
 # that tree, which made the previous "new sha256 still requires a # noqa" policy
 # unenforceable (the scope hole closed in this change). Every raw ``hashlib.sha256`` in
 # a test must instead carry an inline ``# noqa: TID251 — <justification>`` describing the
-# legitimate non-charter use (PKCE, body/file-integrity checksums, the synthesizer's own
+# legitimate other use (PKCE, body/file-integrity checksums, the synthesizer's own
 # manifest scheme, fingerprint-definition tests, migration sentinel checks, …), OR call
-# ``charter.hasher.hash_content()`` when it genuinely mirrors the charter freshness hash.
+# ``tests._support.hasher.hash_content()`` when it genuinely mirrors Core's content hash.
 #
 # Production code has legitimate raw SHA-256 owners, but file-level TID251
 # ignores also disarm the Gap-5 click.exceptions ban for those files. Keep
@@ -1512,8 +1512,8 @@ ignore = [
 [tool.ruff.lint.flake8-tidy-imports]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-# Gap 3: Tests must not reimplement the charter hash algorithm.
-# Call charter.hasher.hash_content() instead of rolling a raw sha256 — a hand-rolled copy
+# Gap 3: Tests must not reimplement Core's content-hash algorithm.
+# Call tests._support.hasher.hash_content() instead of rolling a raw sha256 — a hand-rolled copy
 # silently diverges whenever the production algorithm changes (e.g. normalization, encoding).
 "hashlib.sha256".msg = "Use tests._support.hasher.hash_content() in tests instead of reimplementing the content hash (TID251 / Gap 3). Add '# noqa: TID251' with a justification comment only for other uses (PKCE, body checksums, file-integrity checks, etc.)."
 # Gap 5: Tests must not catch click.exceptions.* directly.

@@ -13489,6 +13489,45 @@
       "subject": "bundled Mission Type and doctrine template trees",
       "reason": "Guarantee: the bundled task-prompt templates carried branch-contract metadata. Consumers: none; this Mission deleted the scanned trees (src/specify_cli/missions/*/, src/charter/offering/, packs/built-in/), so the test failed or passed over an empty set. Consequence: retired; task-prompt templates come with each recorded definition (Open Packs), outside Core.",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/runtime/test_frozen_migration_template_sources.py",
+      "kind": "retired",
+      "subject": "specify_cli.mission.Mission (the mission.yaml loader)",
+      "reason": "Operator answer 21 December 2026: the old Mission/MissionConfig loader in specify_cli.mission is removed in closeout. Guarantee: a project Mission directory's templates_dir resolved to its own templates/ through the loader. Consumers: none in Core; nothing constructed the class (validators.paths only annotated with it, now typed by the recorded definition). Consequence: the loader is deleted; Missions read templates from their recorded definition.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "test": "test_missing_required_field_raises_error",
+      "kind": "retired",
+      "subject": "specify_cli.mission.MissionConfig schema validation",
+      "reason": "Operator answer 21 December 2026: the old Mission/MissionConfig loader in specify_cli.mission is removed in closeout. Guarantee: a mission.yaml missing a required MissionConfig field was refused. Consumers: none in Core; nothing constructed the class (validators.paths only annotated with it, now typed by the recorded definition). Consequence: the schema and loader are deleted; a definition's contract is the closed-world reader's (runtime.next.mission_definition), tested in tests/next/test_mission_definition.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "test": "test_typo_field_reports_extra_input",
+      "kind": "retired",
+      "subject": "specify_cli.mission.MissionConfig schema validation",
+      "reason": "Operator answer 21 December 2026: the old Mission/MissionConfig loader in specify_cli.mission is removed in closeout. Guarantee: a typo'd mission.yaml root field was reported with the valid field list. Consumers: none in Core; nothing constructed the class (validators.paths only annotated with it, now typed by the recorded definition). Consequence: the schema and loader are deleted; a definition's contract is the closed-world reader's (runtime.next.mission_definition), tested in tests/next/test_mission_definition.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "test": "test_invalid_version_type_is_reported",
+      "kind": "retired",
+      "subject": "specify_cli.mission.MissionConfig schema validation",
+      "reason": "Operator answer 21 December 2026: the old Mission/MissionConfig loader in specify_cli.mission is removed in closeout. Guarantee: a non-semver mission.yaml version was reported. Consumers: none in Core; nothing constructed the class (validators.paths only annotated with it, now typed by the recorded definition). Consequence: the schema and loader are deleted; a definition's contract is the closed-world reader's (runtime.next.mission_definition), tested in tests/next/test_mission_definition.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/missions/test_mission_schema_unit.py",
+      "test": "test_hybrid_config_ignores_v1_compatibility_fields",
+      "kind": "retired",
+      "subject": "specify_cli.mission.MissionConfig schema validation",
+      "reason": "Operator answer 21 December 2026: the old Mission/MissionConfig loader in specify_cli.mission is removed in closeout. Guarantee: retired v1 DSL keys in a mission.yaml were tolerated (MISSION_COMPAT_IGNORED_FIELDS). Consumers: none in Core; nothing constructed the class (validators.paths only annotated with it, now typed by the recorded definition). Consequence: the schema and loader are deleted; a definition's contract is the closed-world reader's (runtime.next.mission_definition), tested in tests/next/test_mission_definition.py.",
+      "work_package": "pre-PR review"
     }
   ]
 }

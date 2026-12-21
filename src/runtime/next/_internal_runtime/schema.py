@@ -221,11 +221,11 @@ class PromptStep(BaseModel):
         default=None,
         validation_alias=AliasChoices("agent-profile", "agent_profile"),
         serialization_alias="agent-profile",
-        description="Profile id used as profile_hint when this step dispatches via composition.",
+        description="Profile id carried as this step's profile hint.",
     )
     contract_ref: str | None = Field(
         default=None,
-        description="Optional ID of an existing MissionStepContract; when set, contract_synthesis skips this step.",
+        description="Optional ID of a step contract this step refers to (carried as authored).",
     )
 
 class MissionPolicySnapshot(BaseModel):
