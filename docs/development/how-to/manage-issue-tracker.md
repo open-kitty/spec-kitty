@@ -1,9 +1,9 @@
 ---
 title: Managing the Issue Tracker
-description: 'Conventions for the Spec Kitty issue tracker: epics vs meta-trackers, sub-issue parenting, dependencies, triage, and the label taxonomy.'
+description: 'Conventions for the Spec Kitty issue tracker: sub-issue parenting, dependencies, triage, functional milestones, and the label taxonomy.'
 doc_status: active
 kind: How-To
-updated: '2026-12-17T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -34,12 +34,16 @@ The tracker has two distinct kinds of parent issue. Telling them apart is the
 first decision in any hygiene pass.
 
 - A **functional epic** is a real domain or slice of work. It owns
-  **native GitHub sub-issue children**, carries the `epic` label, and has a
-  body that describes the work (see [Epic bodies](#epic-bodies-describe-work-not-children)).
+  **native GitHub sub-issue children** and has a body that describes the work
+  (see [Epic bodies](#epic-bodies-describe-work-not-children)).
 - A **meta-tracker** is a convenience rollup — a release go/no-go list, a
-  stabilization checklist, or a dashboard view. It carries the `meta-tracker`
-  label, its body is a checklist that *references* issues owned elsewhere, and
-  it has **no native children of its own**.
+  stabilization checklist, or a dashboard view. Its body is a checklist that
+  *references* issues owned elsewhere, and it has **no native children of its own**.
+
+**Parents are native sub-issues only** (operator ruling 2026-12-21, shared with the
+Charter and Open Packs trackers). The `epic` and `meta-tracker` labels are legacy:
+do not apply them to new issues, and do not rely on them to find a parent. Older
+issues still carry them until they are reworked.
 
 **The distinguishing test is native children, not the title.** An issue titled
 `Umbrella: …` that owns native sub-issues is a functional epic; an issue that
@@ -113,7 +117,8 @@ already records the children).
 
 ## Meta-tracker lifecycle
 
-- Label a meta-tracker `meta-tracker`, never `epic`.
+- Do not create new meta-trackers; for release timing use the tools in
+  [Milestones are functional](#milestones-are-functional). An existing one keeps its legacy label.
 - Its body checklist is by design. Do **not** audit a meta-tracker for
   "no in-body children" and do **not** native-link its checklist entries — the
   real issues live under their own epics.
@@ -140,9 +145,9 @@ in the repository that owns it, not here:
 
 | Concern | Repository |
 | --- | --- |
-| Doctrine content: directives, tactics, styleguides, toolguides, procedures, paradigms, agent profiles as content, mission-step prompts and templates, pack manifests and DRG fragments | `spec-kitty/spec-kitty-open-packs` |
-| The charter service: pack registration and composition, the DRG model and its relations, artifact kinds and schemas, profile resolution and the mission-type API | `spec-kitty/spec-kitty-charter` |
-| The events domain: the envelope and payload schemas, the `spec_kitty_events` reducers and conformance fixtures, the `mission-status` and `mission-write` contracts and the Java read and write services | `spec-kitty/spec-kitty-events` |
+| Doctrine content: directives, tactics, styleguides, toolguides, procedures, paradigms, agent profiles as content, mission-step prompts and templates, pack manifests and DRG fragments | `open-kitty/open-packs` |
+| The charter service: pack registration and composition, the DRG model and its relations, artifact kinds and schemas, profile resolution and the mission-type API | `open-kitty/spec-kitty-charter` |
+| The events domain: the envelope and payload schemas, the `spec_kitty_events` reducers and conformance fixtures, the `mission-status` and `mission-write` contracts and the Java read and write services | `open-kitty/spec-kitty-events` |
 
 File it here when the change lands in this repository. That covers the CLI and
 runtime, migrations, `charter.activation`, the in-core Python charter code until it is
@@ -155,9 +160,13 @@ will later replace that code. A new capability for the charter service, or a cha
 to pack content, goes to the owning repository from the start.
 
 A triage pass that finds a misfiled issue applies the same rule. If the issue can be
-moved, recreate it in the owning repository with a `Moved from spec-kitty/spec-kitty#N`
+moved, recreate it in the owning repository with a `Moved from open-kitty/spec-kitty#N`
 header, its full body and a summary of its comments. Then close the original as
-`not_planned` with a link forward. If only half of it belongs elsewhere, split it: open
+`not_planned` with a link forward. (GitHub's native transfer is GraphQL-only and
+needs both repositories in one organisation; recreating works everywhere.) While a
+move is pending, mark the issue with the `home:*` label of its right home
+(`home:charter`, `home:open-packs`, `home:events`, `home:wayfinder`, or `home:core`
+in the other trackers), and remove the label once it has moved. If only half of it belongs elsewhere, split it: open
 the other half there, and put a "Scope narrowed" note at the top of the original. The
 operator ruled this on 2026-11-12, after the scope-migration sweep of the open core
 issues (Op records `01M776T1`, `01M77BZ3`).
@@ -286,28 +295,52 @@ applies. Three points are easy to miss:
   `status:triage` until the operator's ruling is applied. Report any other status label
   that looks stale.
 - **Check liveness against the canonical remote.** Judge "still exists" or "already
-  shipped" against `main` of `spec-kitty/spec-kitty`, fetched now, not a fork's
-  `origin/main`, which can lag far behind.
+  shipped" against `main` of `open-kitty/spec-kitty`, fetched now, not a fork's
+  `origin/main`, which can lag far behind. While a large removal PR is open, also
+  check its branch: an issue whose surface that PR removes is closed through the PR
+  (`closes #N` in its body, with the operator's confirmation), not ahead of it.
+- **Give every issue a functional milestone.** Propose the one whose "Done when"
+  the issue serves (see [Milestones are functional](#milestones-are-functional)), and
+  flag it when the fit is unclear. An issue that fits none is either a close candidate
+  or evidence that a milestone is missing; put it to the operator.
+- **For a large batch, assess read-only and apply centrally.** Subagents write their
+  verdicts to files; the orchestrator re-checks each issue and applies the writes after
+  the operator confirms closes, transfers, body edits and P0 escalations.
 
-## Milestones and release cycles
+## Milestones are functional
 
-Milestones carry release scope; labels carry kind, priority, and domain. The
-active cycle is **4.0.0**, currently at the release-candidate stage on `main`.
-The [4.0.0 milestone roadmap](../../plans/4-0-0-milestone-roadmap.md) is the
-authority for what each milestone means. In short:
+A milestone names a **capability or outcome**, defined by what is true when it
+closes ("Done when …"), never a release number (operator ruling 2026-12-21, on the
+model of the Charter tracker's `docs/plans/milestones.md`). **Every open issue has
+exactly one milestone**; an issue that fits none is a close candidate or shows that
+a milestone is missing. Each milestone's description on GitHub carries its full
+"Done when".
 
-- **4.0.0 release scope** — the GA gate: issues that must close before a non-rc
-  `4.0.0` ships. Put an issue here only if it truly blocks GA.
-- **CLI 4.x stable** — stable 4.x work after the 4.0.0 launch. Post-4.0.0
-  deferrals go here.
-- **4.x Work** — the former `4.0.0` milestone; now hosted-collaboration and
-  product work beyond the stabilization release. Being on it does not make an
-  issue a GA blocker.
+| Milestone | Done when (short) |
+| --- | --- |
+| M1 Core consumes governance (4.0.0rc10) | #8393 is merged, Core runs on the rc.7 Charter client, and declared requirement kinds are consumed (#8389) |
+| M2 Governed Charter integration qualified (4.0.0) | Core passes the governed Charter integration qualification and no open P0 Bug remains |
+| M3 Missions land honestly | A Mission lands and records its landing on every supported topology, target and clone arrangement with spec-kitty commands alone |
+| M4 Review and approval say what happened | Approvals, review independence, guards and attestations record the review actually performed, with an unforced route for every legitimate case |
+| M5 Upgrade and project identity | Every project state is identified and has a supported upgrade or salvage route |
+| M6 Release and distribution integrity | Release artefacts, tags, checksums and install routes are reproducible, verifiable and cannot resolve foreign packages |
+| M7 Successor architecture | Keystone D8 definition-driven execution and Events-service integration; not a 4.0.0 gate |
+| M8 CI and verification tell the truth | Every gate and lane runs what it claims, every red is escalated, and every test can fail when the product breaks |
+| M9 Agent harnesses and skills | Each supported harness installs, renders and runs the Mission loop with no writes outside the project |
+| M10 Cross-platform parity | Windows and macOS keep the guarantees Linux has |
+| M11 Operator experience and authoring | Messages, remedies, help, docs and authoring steps lead to the next correct action |
+| M12 Maintainable core | Structural debt ratchets are at zero and the remaining debt is listed |
+| M13 Responsive CLI | Startup and the status, doctor and `next` paths scale with what the command needs, proven by a benchmark with a threshold |
 
-The 3.x milestones are closed: 3.2.7 was the last 3.x release, and the 3.3.x
-milestone was retired on 2026-08-23 without shipping. An issue whose text says
-"deferred to 3.3.x" needs re-triage onto one of the milestones above; do not
-reopen or reuse the 3.x milestones.
+**Release timing is not a milestone.** Which issues must close before a given
+release, and when it ships, is planned in GitHub Projects or on the docsite's
+planning pages. A milestone says what an issue is for, not when it ships.
+
+The release-numbered and non-delivery milestones (`4.0.0 release scope`,
+`CLI 4.x stable`, `4.x Work`, `5.0 successor architecture`, `Infra & Enablers`,
+`Backlog`, `Live Work NOW`) and every 3.x milestone are closed. Do not reopen or
+reuse them; an issue whose text points at one needs re-homing to a functional
+milestone.
 
 ## Label taxonomy
 
@@ -319,7 +352,8 @@ Two orthogonal axes carry the load and are documented above: the **native type**
 `type:thesis`) duplicated the native issue type as a parallel, drift-prone kind
 carrier and are **retired**: the native GitHub type is the single canonical
 authority for kind. These labels were deleted from the repository on 2026-10-19;
-if one reappears, strip it and set the native type. The former `type:decision`
+if one reappears, strip it and set the native type (`bug` and `type:bug` reappeared
+and were deleted again on 2026-12-21). The former `type:decision`
 label is now `triage:needs-decision` (see
 [Triage-state labels](#triage-state-labels--transient-hygiene-state-not-classification)).
 Beyond type and
@@ -391,7 +425,6 @@ below.
 | `domain:acceptance` | `src/specify_cli/acceptance/` — the `accept` gate: acceptance matrix, verify, `summary_core` path conventions |
 | `domain:orchestrator` | `src/specify_cli/orchestrator_api/` — the `orchestrator-api` external machine contract (JSON envelope + subcommands), documented in `docs/api/orchestrator-api.md` |
 | `domain:contracts` | `src/specify_cli/contracts/` + `docs/contracts/` — payload / handoff-packet contract registry |
-| `domain:tracker` | Retired with the tracker integration (ADR 2026-12-17-1); kept for historical issues only, not for new ones |
 | `domain:docs` | `docs/` + `scripts/docs/` + `src/specify_cli/docs/` + `cli/commands/docs.py` — documentation content, docs build/freshness tooling, and the `docs query` retrieval index |
 | `domain:ci` | GitHub Actions workflows (`.github/workflows/`) + `scripts/ci/` — pipeline, gate selection, coverage aggregation |
 | `domain:onboarding` | first-run setup spanning modules (init, charter, remote, first mission) |
@@ -410,8 +443,9 @@ below.
 
 `legacy:sync` (the local sync transport, deleted in The Convergence, ADR
 [`2026-09-06-1-convergence-retirement-and-client-repo-inversion`](../../adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md))
-and `legacy:hosted` (the hosted Team Kitty client packages and the auth
-package, removed in #6164; formerly `domain:hosted`) mark
+`legacy:hosted` (the hosted Team Kitty client packages and the auth
+package, removed in #6164; formerly `domain:hosted`) and `legacy:tracker` (the
+tracker integration, retired by ADR 2026-12-17-1; formerly `domain:tracker`) mark
 closed issues for history. Never apply them; re-home any live issue to the
 `domain:*` label whose code the fix edits. The earlier renames of the
 non-namespaced labels (`dashboard`, `saas`, `agent-profiles`,
@@ -491,36 +525,44 @@ These live on pull requests, not issues.
 
 ### Lifecycle & community labels
 
-- `deferred` — Work paused pending an activation trigger.
 - `feedback-welcome` — Community feedback & brainstorming welcome; comment
   ideas/objections, no code needed.
 - `good first issue` — a good *entry point* (see
   [What "good first issue" means here](#what-good-first-issue-means-here)); not a
   difficulty signal.
 - `release` — Release engineering: tagging, publishing, release-pipeline
-  integrity. Release and launch *scope* lives in milestones, not labels.
+  integrity. Release and launch *scope and timing* live in GitHub Projects or the
+  docsite's planning pages, not in labels or milestones.
+- `follow-up` — Filed by a Mission, an Op or a squad as follow-up to landed work.
+  Each one is assessed on its own merits; there is no automatic close.
+- `home:core`, `home:charter`, `home:open-packs`, `home:events`, `home:wayfinder` —
+  the issue's right home is that repository and a move is pending (see
+  [File an issue in the repository that owns the concern](#file-an-issue-in-the-repository-that-owns-the-concern)).
+  Remove it once the issue has moved. The same labels exist in the Charter and Open
+  Packs trackers.
 - `duplicate` — A confirmed duplicate; pair it with the native "Close as
   duplicate". `invalid`, `wontfix`, `question` and `help wanted` are retired:
   use the native close reason "not planned", or a `triage:*` label.
 - Docs work is routed by `domain:docs` (the former `documentation` label was
   merged into it); doctrine prose is routed by `domain:charter`.
 
-### Grouping labels (documented above)
+### Legacy grouping labels
 
-`epic` and `meta-tracker` are covered in
-[Functional epics versus meta-trackers](#functional-epics-versus-meta-trackers) —
-they are not free-floating classification labels and carry structural obligations
-(native children vs. a body checklist).
+`epic` and `meta-tracker` are legacy: parents are native sub-issues only (see
+[Functional epics versus meta-trackers](#functional-epics-versus-meta-trackers)).
+Do not apply them to new issues.
 
 ## Issue workflow-state labels
 
-The issue-side `status:*` labels are workflow state set by a person:
+The issue-side `status:*` labels are workflow state set by a person. They are shared
+with the Charter and Open Packs trackers (Open Packs also keeps `status:claimed`):
 
 | Label | Meaning |
 | --- | --- |
 | `status:triage` | New, untriaged work |
 | `status:ready` | Triaged, de-duplicated, and resolvable without a pending decision; ready to pick up |
-| `status:blocked` | Blocked, with a **Depends on:** #`<n>` line naming the gating issue |
+| `status:blocked` | Blocked on something a native `blocked_by` link cannot name (external or non-issue); prefer `blocked_by` |
+| `status:deferred` | Open but not scheduled; the body's **Reopen when:** line names the trigger (formerly `deferred`) |
 
 Who is working an issue is recorded by its GitHub assignee, not by a label. Assign
 yourself when you start, and unassign yourself when you stop.
