@@ -99,7 +99,7 @@ def test_scan_is_not_vacuous() -> None:
     scanned = {path.relative_to(REPO_ROOT).as_posix() for path in _scanned_files()}
     assert "src/specify_cli/assets/skills/spec-kitty-implement-review/SKILL.md" in scanned
     assert "src/specify_cli/assets/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md" in scanned
-    assert _ALLOWED_FILES <= scanned
+    assert scanned >= _ALLOWED_FILES
 
 
 @pytest.mark.parametrize(
