@@ -186,12 +186,12 @@
     },
     {
       "criterion_id": "FR-019",
-      "description": "Verify FR-019 is satisfied",
+      "description": "Core's migration-ledger ADR (2026-10-17-1) is amended to allow retiring shipped migrations above the floor when their code is retired, history kept by the ledger, with the order-manifest rules adjusted.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "lane-b 91b740f88f: docs/adr/4.x/2026-10-17-1-explicit-migration-ledger.md has 'Amendment 2026-12-19 (Mission core-consumes-only-01MA3P9W, FR-019 ...)'; tests/architectural/test_migration_order_manifest.py 25 passed incl. test_a_retired_id_left_in_the_manifest_fails_the_gate (negative case) and test_real_manifest_passes_every_rule.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:29:24.847809+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
