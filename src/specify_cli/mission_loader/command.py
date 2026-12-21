@@ -88,7 +88,7 @@ def run_custom_mission(mission_key: str, mission_slug: str, repo_root: Path) -> 
 
     try:
         run_ref = runtime_bridge.get_or_start_run(mission_slug=mission_slug, repo_root=repo_root, mission_type=mission_key)
-    except Exception as exc:  # noqa: BLE001 -- infrastructure boundary: reported as RUN_START_FAILED, exit 1
+    except Exception as exc:  # the run start's whole boundary: any failure is reported as RUN_START_FAILED, exit 1
         return _refusal(_RUN_START_FAILED_CODE, str(exc), {"mission_key": mission_key, "mission_slug": mission_slug}, exit_code=1)
 
     mission_id = load_meta_or_empty(feature_dir).get("mission_id")

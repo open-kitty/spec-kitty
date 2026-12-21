@@ -89,6 +89,7 @@ from runtime.next._internal_runtime.schema import (
     MissionTemplate,
     load_mission_template_file,
 )
+from runtime.invocation_context import build_operational_context
 from runtime.next import run_index
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity
@@ -804,8 +805,6 @@ def build_operational_context_for_claim(
     stack from one (no profile repository exists without a provider). Read-only:
     no worktree allocation and no status event (NFR-004).
     """
-    from runtime.invocation_context import build_operational_context  # noqa: PLC0415
-
     return build_operational_context(
         active_model=active_model,
         active_profile=active_profile,
@@ -825,8 +824,6 @@ def _build_operational_context_for_decision(
     The agent is the model and role; the issued step (or the Mission state) is the
     current activity. Read-only; no side effects (NFR-004).
     """
-    from runtime.invocation_context import build_operational_context  # noqa: PLC0415
-
     return build_operational_context(
         active_model=agent,
         active_role=agent,

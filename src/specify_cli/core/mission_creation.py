@@ -213,6 +213,13 @@ from specify_cli.core.mission_creation_scaffold import (
     _scaffold_mission_dir as _scaffold_mission_dir,
 )
 from specify_cli.meta_keys import TopologySource
+from runtime.next.mission_definition import (
+    SUPPLIED_DEFINITIONS_DIR,
+    MissionDefinitionNotFoundError,
+    load_mission_definition,
+    supplied_definition,
+)
+from specify_cli.core.governance_provider import provided_definition
 from specify_cli.core.mission_creation_meta import (
     _refuse_inconsistent_topology_inputs as _refuse_inconsistent_topology_inputs,
     _META_KEY_MISSION_TYPE as _META_KEY_MISSION_TYPE,
@@ -272,14 +279,6 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> tu
     definition it supplies explicitly (``.kittify/mission-types/<id>/``, FR-003).
     Refused before anything is written.
     """
-    from runtime.next.mission_definition import (  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
-        SUPPLIED_DEFINITIONS_DIR,
-        MissionDefinitionNotFoundError,
-        load_mission_definition,
-        supplied_definition,
-    )
-    from specify_cli.core.governance_provider import provided_definition  # noqa: PLC0415 -- lazy: only a governed create consults the provider
-
     recorded = provided_definition(governance_root, mission_type, operation="agent mission create")
     if recorded is not None:
         provenance = {

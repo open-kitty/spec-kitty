@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from runtime.next.mission_definition import freeze_definition, frozen_paths
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from mission_runtime import (
     CommitTarget,
@@ -212,8 +213,6 @@ def _scaffold_mission_dir(
         + (() if coordination_routed else (feature_dir / "status.events.jsonl",))
         + (feature_dir / "tasks" / "README.md", feature_dir / "tasks" / ".gitkeep")
     )
-    from runtime.next.mission_definition import frozen_paths  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
-
     scaffold_paths += frozen_paths(definition, feature_dir)
     # Validate before scaffold writes using the same authority as safe_commit.
     # Main permits these bootstrap refusals and discloses the uncommitted
@@ -257,8 +256,6 @@ def _scaffold_mission_dir(
         render_tasks_readme_content(planning_branch),
         encoding="utf-8",
     )
-
-    from runtime.next.mission_definition import freeze_definition  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
 
     # The Mission records the definition it was created from (FR-003); the spec
     # scaffold is the template that definition names for ``spec.md``, if any.

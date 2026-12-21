@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from runtime.next.mission_definition import recorded_code_producing
 
 __all__ = [
     "GateBinding",
@@ -67,8 +68,6 @@ def _code_producing(mission_dir: Path) -> bool:
     (round 5): a missing definition is not the gate failing to run, so it is not
     degraded to "not gated".
     """
-    from runtime.next.mission_definition import recorded_code_producing  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
-
     return recorded_code_producing(mission_dir)
 
 

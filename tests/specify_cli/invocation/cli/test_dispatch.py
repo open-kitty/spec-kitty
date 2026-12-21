@@ -16,9 +16,8 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from click.testing import Result
 from typer import Typer
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from specify_cli import app as cli_app
 from specify_cli.invocation.modes import ModeOfWork, derive_mode
@@ -28,15 +27,16 @@ pytestmark = [pytest.mark.non_sandbox, pytest.mark.fast]
 
 
 class ArgvCliRunner(CliRunner):
-    def invoke(  # type: ignore[override]  # narrows the base signature to the Typer app the tests drive
+    def invoke(
         self,
         app: Typer,
         args: str | Sequence[str] | None = None,
+        *rest: Any,
         **kwargs: Any,
     ) -> Result:
         argv = ["spec-kitty", *(list(args) if args is not None and not isinstance(args, str) else [])]
         with patch.object(sys, "argv", argv):
-            return super().invoke(app, args, **kwargs)
+            return super().invoke(app, args, *rest, **kwargs)
 
 
 runner = ArgvCliRunner()
@@ -55,7 +55,8 @@ def _run(project: Path, args: list[str]) -> Result:
 def _invoke_json(project: Path, args: list[str]) -> dict[str, Any]:
     result = _run(project, args)
     assert result.exit_code == 0, result.output
-    return json.loads(result.output)
+    payload: dict[str, Any] = json.loads(result.output)
+    return payload
 
 
 def _read_op_record(project: Path, invocation_id: str) -> list[dict[str, Any]]:

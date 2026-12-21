@@ -458,7 +458,7 @@ def _child_cli_tree(tree: Path) -> list[dict[str, Any]]:
     # Lazy on purpose: this module is also the parent driver, imported by tests whose
     # own ``specify_cli`` is the working tree; only this child entry, started with
     # PYTHONPATH naming the captured tree, may bind ``specify_cli`` (checked below).
-    import specify_cli  # noqa: PLC0415 - must resolve to the captured tree, not the importer's
+    import specify_cli  # imported here: it must resolve to the captured tree, not the importer's
 
     if not Path(specify_cli.__file__).resolve().is_relative_to(tree.resolve()):
         raise SystemExit(f"specify_cli imported from {specify_cli.__file__}, not from {tree}")
