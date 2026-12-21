@@ -106,13 +106,13 @@
     },
     {
       "criterion_id": "FR-011",
-      "description": "Verify FR-011 is satisfied",
+      "description": "Every harness's commands and command skills are Core's own shells (each invokes a real spec-kitty subcommand that parses), name no removed command, carry no step guidance, and step guidance reaches the agent from the recorded definition at runtime; rc9 generated copies of removed commands are left with none.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "tests/specify_cli/skills/test_core_shells.py 17 passed (run on a clean git-archive export of lane-b HEAD; in the lane-b worktree 2 fail only on the precondition 'no pack is present' because an ignored packs/built-in/ leftover dated 19 Dec sits there: environmental). tests/specify_cli/regression/test_twelve_agent_parity.py, test_init_vibe.py, test_init_pi_letta.py, test_init_manifest_coexistence.py, test_init_command_skills.py, tests/specify_cli/runtime/test_startup_no_silent_agent_install.py: all passed (179 passed in that batch excl. the 2 env failures); tests/specify_cli/upgrade/test_consolidated_migration.py 6 passed (rc9 orphan copies removed).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:01.881925+00:00",
+      "notes": "Recommend removing the ignored packs/built-in/ directory from the lane-b worktree; it is not tracked and does not reach the wheel."
     },
     {
       "criterion_id": "FR-012",
