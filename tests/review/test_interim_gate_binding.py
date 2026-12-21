@@ -14,7 +14,7 @@ installed degrades to an unverified warning and the move proceeds). A Mission
 with no recorded definition is not a gate failure: it is refused
 ``MISSION_DEFINITION_NOT_FOUND`` (Operator ruling, round 5), even under
 ``--force``, which skips review readiness. The failing/passing gate pair and the
-research case are in ``test_interim_gate_binding_fr016.py``.
+research case are in ``test_interim_gate_binding_outcomes.py``.
 
 Everything runs for real through ``move-task``'s orchestrator, as in
 ``test_pre_review_gate_integration.py`` whose fixture helpers this reuses.

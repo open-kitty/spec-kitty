@@ -52,7 +52,7 @@ def error_payload(result: Result, code: str | None = None) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("app,args", ROUTES[:2])
-def test_issue_4598_aliases_list_the_supplied_roster(project: Path, app: Any, args: list[str]) -> None:
+def test_both_aliases_list_the_supplied_roster(project: Path, app: Any, args: list[str]) -> None:
     result = runner.invoke(app, [*args, "--json"])
     assert result.exit_code == 0, repr(result.exception)
     assert [row["id"] for row in json.loads(result.stdout)["mission_types"]] == ["software-dev"]

@@ -6893,7 +6893,7 @@
       "file": "tests/review/test_gate_bindings.py",
       "kind": "retired",
       "subject": "activation x binding gate join (review/gate_bindings, pre-cut)",
-      "reason": "tested the deleted DRG activation join; the interim constant binding is covered by tests/review/test_interim_gate_binding_fr016.py (FR-016)",
+      "reason": "tested the deleted DRG activation join; the interim constant binding is covered by tests/review/test_interim_gate_binding_outcomes.py (FR-016)",
       "work_package": "WP03"
     },
     {
@@ -12208,7 +12208,7 @@
       "file": "tests/specify_cli/review/test_gate_bindings_origin_strict.py",
       "kind": "retired",
       "subject": "specify_cli.review.gate_bindings._activated_msc_urns",
-      "reason": "FR-001 (retired functionality): gate bindings are no longer joined against activated org-pack step contracts; Core keeps one interim constant binding (research R-06), so an unfetched org pack cannot shorten the chain. The constant's behaviour is tested in tests/review/test_interim_gate_binding_fr016.py.",
+      "reason": "FR-001 (retired functionality): gate bindings are no longer joined against activated org-pack step contracts; Core keeps one interim constant binding (research R-06), so an unfetched org pack cannot shorten the chain. The constant's behaviour is tested in tests/review/test_interim_gate_binding_outcomes.py.",
       "test": "test_declared_but_unfetched_pack_fails_closed",
       "work_package": "WP05"
     },
@@ -12216,7 +12216,7 @@
       "file": "tests/specify_cli/review/test_gate_bindings_origin_strict.py",
       "kind": "retired",
       "subject": "specify_cli.review.gate_bindings._activated_msc_urns",
-      "reason": "FR-001 (retired functionality): gate bindings are no longer joined against activated org-pack step contracts; Core keeps one interim constant binding (research R-06), so an unfetched org pack cannot shorten the chain. The constant's behaviour is tested in tests/review/test_interim_gate_binding_fr016.py.",
+      "reason": "FR-001 (retired functionality): gate bindings are no longer joined against activated org-pack step contracts; Core keeps one interim constant binding (research R-06), so an unfetched org pack cannot shorten the chain. The constant's behaviour is tested in tests/review/test_interim_gate_binding_outcomes.py.",
       "test": "test_no_declared_pack_does_not_raise",
       "work_package": "WP05"
     },
