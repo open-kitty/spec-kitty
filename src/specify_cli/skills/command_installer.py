@@ -1525,6 +1525,12 @@ def _verify_entries(repo_root: Path, manifest: manifest_store.SkillsManifest, re
             # out of the project; reported read-only here, never as drift/unsafe (R-m5).
             report.legacy.append(entry.path)
             continue
+        if parse_command_skill_rel_path(entry.path, UNRENDERED_COMMANDS) is not None:
+            # A command Core no longer renders (``charter``): its record stays as the ownership
+            # proof other clones use to remove their unchanged copy (the 4.0.0 consolidated
+            # migration). Nothing is installed for it, so a removed copy is not a gap and an
+            # edited one is the user's, not drift.
+            continue
         abs_path = repo_root / entry.path
         try:
             _ensure_project_confined(repo_root, entry.path, abs_path)

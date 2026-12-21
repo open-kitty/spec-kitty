@@ -912,9 +912,13 @@ def _commit_plan_if_substantive(
     target_branch: str,
     json_output: bool,
     plan_template: Path | None,
+    mission_type: str | None,
     owned: OwnedCheckout | None = None,
 ) -> tuple[CommitToBranchResult | None, str | None, bool]:
     """Commit plan.md when substantive; otherwise resolve blocked vs. scaffold_only.
+
+    ``mission_type`` is the one the caller read from the Mission's PRIMARY planning dir;
+    it is threaded here, never re-read from ``plan_file.parent`` (a coord-aware dir).
 
     Returns ``(commit_result, blocked_reason, scaffold_only)``. Routes
     ``_commit_to_branch`` through the ``mission`` module so the
@@ -928,7 +932,6 @@ def _commit_plan_if_substantive(
     from specify_cli.cli.commands.agent import mission as _mission
     from specify_cli.missions._substantive import is_committed, is_substantive
 
-    mission_type = get_mission_type(plan_file.parent)
     if plan_file.exists() and is_substantive(plan_file, "plan", mission_type=mission_type):
         # #3933: record PlanCompleted BEFORE the commit so the plan and every lifecycle
         # event this command appended (SpecifyCompleted, PlanStarted, PlanCompleted)
@@ -1557,7 +1560,8 @@ def setup_plan(
 
         from specify_cli.missions._substantive import is_substantive
 
-        plan_is_substantive = plan_file.exists() and is_substantive(plan_file, "plan", mission_type=get_mission_type(plan_read_dir))
+        plan_mission_type = get_mission_type(plan_read_dir)
+        plan_is_substantive = plan_file.exists() and is_substantive(plan_file, "plan", mission_type=plan_mission_type)
         plan_commit_result, plan_blocked_reason, plan_scaffold_only = _commit_plan_if_substantive(
             plan_file,
             status_dir,
@@ -1566,6 +1570,7 @@ def setup_plan(
             target_branch=target_branch,
             json_output=json_output,
             plan_template=plan_template,
+            mission_type=plan_mission_type,
             owned=owned,
         )
 

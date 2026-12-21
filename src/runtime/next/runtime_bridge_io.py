@@ -517,9 +517,13 @@ def _recorded_run_template(mission_slug: str, repo_root: Path, owned: OwnedCheck
 def recorded_definition(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> MissionDefinition | None:
     """``mission_slug``'s recorded definition, read from its definition home; ``None`` when it records none.
 
-    The one place a step's definition is read for ``next``: the run start, the guards and
-    the step prompt all read it here, so a Mission whose status lives in a coordination
-    worktree is never read from that worktree's copy of the Mission directory.
+    Where ``next`` reads a step's definition: the run start, the action mapping
+    (``decision._state_to_action``) and the step prompt read it here, so a Mission whose
+    status lives in a coordination worktree is never read from that worktree's copy of the
+    Mission directory. One fallback still reads ``feature_dir``:
+    ``runtime_bridge._declares_wp_iteration``, used only by a ``_check_cli_guards`` caller
+    that threads no run (runtime callers pass the run, which is the first source, #6330);
+    that function takes no Mission handle, by design.
     """
     return frozen_definition(_definition_home(repo_root, mission_slug, owned))
 

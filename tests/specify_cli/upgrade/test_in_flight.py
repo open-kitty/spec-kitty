@@ -252,7 +252,7 @@ def test_next_refuses_before_salvage_and_continues_after(tmp_path: Path, monkeyp
     assert code == 0, output
     assert json.loads(output)["recorded_after_creation"] is True
     provenance = yaml.safe_load((mission_dir / "mission-type" / "provenance.yaml").read_text(encoding="utf-8"))
-    assert provenance["recorded_after_creation"] == "true" and provenance["source"] == "supplied"
+    assert provenance["recorded_after_creation"] is True and provenance["source"] == "supplied"
 
     code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", _SLUG, "--result", "success", "--json")
     assert code == 0, output
@@ -336,3 +336,62 @@ def test_a_coordination_topology_mission_continues_after_salvage(tmp_path: Path,
     code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
     assert code == 0, output
     assert json.loads(output)["kind"] == "step", output
+
+
+# --------------------------------------------------------------------------- Missions on their own branch (review cycle 1)
+
+_BRANCH_SLUG = "topic-mission-01MABS26"
+_BRANCH = f"kitty/mission-{_BRANCH_SLUG}"
+
+
+def _mission_on_its_branch(project: Path, env: Mapping[str, str], lanes: Mapping[str, str], *, held_by_worktree: bool = False) -> None:
+    """A default (rc5+) Mission: its meta.json and status live only on ``kitty/mission-<slug>``; upgrade runs from main."""
+    _commit(project, env)
+    git(project, env, "checkout", "-q", "-b", _BRANCH)
+    mission_dir = _write_mission(project, _BRANCH_SLUG, lanes)
+    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
+    meta.update({"mission_branch": _BRANCH, "topology": "single_branch", "topology_source": "default", "mid8": "01MABS26"})
+    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    git(project, env, "add", "-A")
+    git(project, env, "commit", "-q", "-m", "the Mission on its topic branch")
+    git(project, env, "checkout", "-q", "main")
+    shutil.rmtree(project / "kitty-specs", ignore_errors=True)  # main holds no copy of it
+    if held_by_worktree:
+        git(project, env, "worktree", "add", "-q", str(project.parent / "topic-checkout"), _BRANCH)
+
+
+@pytest.mark.parametrize("held_by_worktree", [False, True], ids=["no-checkout", "held-by-worktree"])
+def test_a_mission_on_its_own_branch_stops_the_upgrade(tmp_path: Path, held_by_worktree: bool) -> None:
+    project, env = _project(tmp_path)
+    _mission_on_its_branch(project, env, {"WP01": "in_progress"}, held_by_worktree=held_by_worktree)
+
+    result = run_upgrade(project, env, "--json")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["error_code"] == UPGRADE_IN_FLIGHT_MISSIONS
+    assert [row["mission"] for row in payload["in_flight_missions"]] == [_BRANCH_SLUG]
+    assert _BRANCH in payload["in_flight_missions"][0]["reason"]
+    assert _version(project) == "3.2.7"
+
+
+def test_control_a_finished_mission_on_its_own_branch_does_not_stop(tmp_path: Path) -> None:
+    project, env = _project(tmp_path)
+    _mission_on_its_branch(project, env, {"WP01": "done", "WP02": "canceled"})
+
+    result = run_upgrade(project, env)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert UPGRADE_IN_FLIGHT_MISSIONS not in result.stdout + result.stderr
+
+
+def test_record_from_main_names_the_mission_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project, env = _project(tmp_path)
+    _mission_on_its_branch(project, env, {"WP01": "planned"})
+
+    code, output = _cli(project, monkeypatch, "mission-type", "record", _BRANCH_SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--json")
+
+    assert code == 1, output
+    error = json.loads(output)["error"]
+    assert error["code"] == "MISSION_NOT_FOUND" and f"git switch {_BRANCH}" in error["message"], error
+    assert not (project / "kitty-specs").exists(), "a refused record wrote something"

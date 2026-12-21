@@ -30,9 +30,9 @@ another clone still holds never shows as untracked.
 
 Clone-local: the copies are git-ignored per-clone output, so every clone removes its
 own on its next ``upgrade``. ``apply()`` is idempotent: a second run finds nothing
-proven left to remove. When a command-skill copy is removed its manifest entry is
-dropped (a tracked change, committed with the upgrade); another clone then finds its
-own copy unrecorded and keeps it with a warning.
+proven left to remove. Neither manifest is edited: the tracked records are the proof
+every other clone needs to remove its own unchanged copy (the command installer reads
+a retired command's record as neither a gap nor drift, so nothing is re-rendered).
 """
 
 from __future__ import annotations
@@ -110,15 +110,34 @@ def _command_skill_copies(project_path: Path) -> tuple[list[GeneratedCopy], list
     return copies, problems
 
 
-def _profile_copies(project_path: Path) -> list[GeneratedCopy]:
-    from specify_cli.agent_utils.ignore_entries import recorded_profile_copies
+def _profile_copies(project_path: Path) -> tuple[list[GeneratedCopy], list[str]]:
+    """Recorded profile copies; one outside a configured agent's profile location is never a candidate.
 
-    return [GeneratedCopy(path, _AGENT_PROFILE, digest) for path, digest in recorded_profile_copies(project_path)]
+    The manifest is a tracked file: what it names is only a claim. A copy counts only at
+    ``<agent root>/agents/<name><suffix>`` of an agent the project configures; any other
+    recorded path (``.kittify/``, the project root, another agent's folder) is kept and reported.
+    """
+    from specify_cli.agent_utils.ignore_entries import ignored_agent_keys, profile_location_agent, recorded_profile_copies
+    from specify_cli.core.agent_config import AgentConfigError
+
+    try:
+        configured = set(ignored_agent_keys(project_path))
+    except AgentConfigError as exc:
+        return [], [f".kittify/config.yaml is unreadable ({exc}); no agent-profile copy is removed"]
+    copies: list[GeneratedCopy] = []
+    problems: list[str] = []
+    for path, digest in recorded_profile_copies(project_path):
+        if profile_location_agent(path) in configured:
+            copies.append(GeneratedCopy(path, _AGENT_PROFILE, digest))
+        elif (project_path / path).exists() or (project_path / path).is_symlink():
+            problems.append(f"Kept {path}: the agent-profile manifest records it, but it is not a profile location of a configured agent")
+    return copies, problems
 
 
 def _candidates(project_path: Path) -> tuple[list[GeneratedCopy], list[str]]:
     commands, problems = _command_skill_copies(project_path)
-    return [*commands, *_profile_copies(project_path)], problems
+    profiles, profile_problems = _profile_copies(project_path)
+    return [*commands, *profiles], [*problems, *profile_problems]
 
 
 def _present(project_path: Path, copy: GeneratedCopy) -> bool:
@@ -153,18 +172,6 @@ def _remove_copy(project_path: Path, copy: GeneratedCopy) -> None:
         parent.rmdir()
 
 
-def _drop_command_records(project_path: Path, removed: list[GeneratedCopy]) -> None:
-    from specify_cli.skills import manifest_store
-
-    paths = [copy.path for copy in removed if copy.surface == _COMMAND_SKILL]
-    if not paths:
-        return
-    manifest = manifest_store.load(project_path)
-    for path in paths:
-        manifest.remove_path(path)
-    manifest_store.save(project_path, manifest)
-
-
 @MigrationRegistry.register
 class RemovePackRenderedCopiesMigration(BaseMigration):
     """Remove the manifest-proven, unchanged copies of surfaces Core 4.0.0 no longer generates."""
@@ -190,19 +197,11 @@ class RemovePackRenderedCopiesMigration(BaseMigration):
             return MigrationResult(success=True, changes_made=[f"Would remove {copy.path}" for copy in proven], warnings=warnings)
         changes: list[str] = []
         errors: list[str] = []
-        removed: list[GeneratedCopy] = []
         for copy in proven:
             try:
                 _remove_copy(project_path, copy)
             except OSError as exc:
                 errors.append(f"Could not remove {copy.path}: {exc}")
                 continue
-            removed.append(copy)
             changes.append(f"Removed {copy.path} ({copy.surface} Spec Kitty no longer generates; unchanged since it was generated)")
-        from specify_cli.skills.manifest_errors import ManifestError
-
-        try:
-            _drop_command_records(project_path, removed)
-        except (ManifestError, OSError, ValueError) as exc:
-            errors.append(f"Could not update .kittify/command-skills-manifest.json: {exc}")
         return MigrationResult(success=not errors, changes_made=changes, errors=errors, warnings=warnings)

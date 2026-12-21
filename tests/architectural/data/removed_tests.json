@@ -13100,7 +13100,7 @@
       "test": "test_frozen_template_sources_are_unchanged_and_nothing_new_appears",
       "kind": "retired",
       "subject": "frozen migration-only template forks under specify_cli/missions/*/templates",
-      "reason": "Operator ruling (b): WP10 deleted the frozen template trees under src/specify_cli/missions/{documentation,research,plan}/templates/ (19 files and a .gitkeep). Guarantee: those bytes stayed fixed so the 4.0.0rc8 stale-fork cleanup could recognise project copies by fingerprint. Consumers: only that cleanup, retired under Operator ruling (b) of 20 December 2026; nothing in src reads the trees (no caller of Mission.templates_dir, get_template or list_templates for a packaged Mission, no package-data include). Consequence: none; the wheel and init never shipped or installed them as delivered files.",
+      "reason": "Operator ruling (b): WP10 deleted the frozen template trees under src/specify_cli/missions/{documentation,research,plan}/templates/ (19 files and a .gitkeep). Guarantee: those bytes stayed fixed so the 4.0.0rc8 stale-fork cleanup could recognise project copies by fingerprint. Consumers: only that cleanup, retired under Operator ruling (b) of 20 December 2026; nothing in src reads the trees (no caller of Mission.templates_dir, get_template or list_templates for a packaged Mission, no package-data include). Consequence: the wheel, which shipped them as package data, no longer does; init never installed them (its output is unchanged).",
       "work_package": "WP10"
     },
     {
@@ -13108,7 +13108,7 @@
       "test": "test_runtime_resolution_never_serves_a_frozen_template",
       "kind": "retired",
       "subject": "frozen migration-only template forks under specify_cli/missions/*/templates",
-      "reason": "Operator ruling (b): WP10 deleted the frozen template trees under src/specify_cli/missions/{documentation,research,plan}/templates/ (19 files and a .gitkeep). Guarantee: those bytes stayed fixed so the 4.0.0rc8 stale-fork cleanup could recognise project copies by fingerprint. Consumers: only that cleanup, retired under Operator ruling (b) of 20 December 2026; nothing in src reads the trees (no caller of Mission.templates_dir, get_template or list_templates for a packaged Mission, no package-data include). Consequence: none; the wheel and init never shipped or installed them as delivered files.",
+      "reason": "Operator ruling (b): WP10 deleted the frozen template trees under src/specify_cli/missions/{documentation,research,plan}/templates/ (19 files and a .gitkeep). Guarantee: those bytes stayed fixed so the 4.0.0rc8 stale-fork cleanup could recognise project copies by fingerprint. Consumers: only that cleanup, retired under Operator ruling (b) of 20 December 2026; nothing in src reads the trees (no caller of Mission.templates_dir, get_template or list_templates for a packaged Mission, no package-data include). Consequence: the wheel, which shipped them as package data, no longer does; init never installed them (its output is unchanged).",
       "work_package": "WP10"
     },
     {

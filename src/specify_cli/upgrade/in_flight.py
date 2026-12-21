@@ -22,13 +22,20 @@ its status log through the status read door, and whether its recorded-definition
 directory exists. A Mission whose status cannot be read is reported as in flight
 (the safe direction: an unknown state is never read as finished).
 
-Scope limit: the Missions found are those the repository root checkout lists
-(``kitty-specs/``, plus a default Mission's topic branch where a checkout holds
-it). A Mission that lives only on a branch no checkout holds is not seen.
+Where Missions are found: the Missions the repository root checkout lists
+(``kitty-specs/``, plus a default Mission's topic branch where a checkout holds it),
+and every Mission that lives only on its own Mission branch (``refs/heads/kitty/mission-*``,
+the topic branch an rc5+ ``agent mission create`` mints; lane branches excluded). A
+branch Mission is read from the branch tip through git, never checked out: its
+``meta.json``, whether its recorded-definition directory exists, and its status log
+through the status read door's ``MISSION_BRANCH_REF`` surface. A branch whose Mission
+cannot be read is reported as in flight.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +50,8 @@ __all__ = [
     "RECORDED_DEFINITION_RELEASE",
     "UPGRADE_IN_FLIGHT_MISSIONS",
     "InFlightMission",
+    "BranchMission",
+    "branch_missions",
     "find_in_flight_missions",
     "in_flight_payload",
     "in_flight_stop_message",
@@ -96,18 +105,123 @@ def _below_release(version: str) -> bool:
 
 
 def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:
-    """The in-flight Missions of ``repo_root``, in slug order."""
+    """The in-flight Missions of ``repo_root``, in slug order: checkout-listed and branch-only."""
     from specify_cli.context.mission_resolver import list_missions_for_selection
 
-    found: list[InFlightMission] = []
+    found: dict[str, InFlightMission] = {}
+    listed: set[str] = set()
     for listing in list_missions_for_selection(repo_root):
+        listed.add(listing.mission_slug)
         primary_dir = _primary_dir(repo_root, listing.mission_slug)
         if _records_definition(primary_dir):
             continue
         reason = _unfinished_reason(repo_root, listing.mission_slug, primary_dir)
         if reason is not None:
-            found.append(InFlightMission(listing.mission_slug, reason))
+            found[listing.mission_slug] = InFlightMission(listing.mission_slug, reason)
+    for mission in branch_missions(repo_root):
+        if mission.slug in listed or mission.slug in found:
+            continue
+        reason = mission.unfinished_reason(repo_root)
+        if reason is not None:
+            found[mission.slug] = InFlightMission(mission.slug, f"{reason}; on branch {mission.branch}")
+    return tuple(found[slug] for slug in sorted(found))
+
+
+_MISSION_BRANCH_PATTERN = "refs/heads/kitty/mission-*"
+_LANE_BRANCH = re.compile(r"-lane-[a-z0-9]+$")
+
+
+@dataclass(frozen=True)
+class BranchMission:
+    """A Mission read from its own Mission branch (no checkout), with the facts the stop needs."""
+
+    slug: str
+    branch: str
+    meta: Mapping[str, Any]
+    records_definition: bool
+    problem: str | None = None
+
+    @property
+    def ref(self) -> str:
+        return f"refs/heads/{self.branch}"
+
+    def matches(self, handle: str) -> bool:
+        return handle in {self.slug, str(self.meta.get("mid8") or ""), str(self.meta.get("mission_id") or "")}
+
+    def unfinished_reason(self, repo_root: Path) -> str | None:
+        """``None`` when finished or recorded, else why it is unfinished (an unreadable branch is unfinished)."""
+        if self.problem is not None:
+            return self.problem
+        if self.records_definition:
+            return None
+        from specify_cli.status.lifecycle import merge_marker_at
+
+        if merge_marker_at(dict(self.meta)) is not None:
+            return None
+        return _lanes_reason(self._lanes(repo_root))
+
+    def _lanes(self, repo_root: Path) -> Mapping[str, str] | str:
+        from mission_runtime import MissionTopology
+
+        from specify_cli.status.read_surface import StatusReadSource, StatusReadSurface, materialize_status
+        from specify_cli.status.store import StoreError
+
+        try:
+            topology = MissionTopology(str(self.meta.get("topology") or MissionTopology.SINGLE_BRANCH.value))
+            surface = StatusReadSurface(
+                topology=topology,
+                source=StatusReadSource.MISSION_BRANCH_REF,
+                mission_dir_name=self.slug,
+                path=None,
+                repo_root=repo_root,
+                ref=self.ref,
+            )
+            snapshot = materialize_status(surface)
+        except (OSError, ValueError, RuntimeError, StoreError) as exc:
+            return f"its status on {self.branch} cannot be read ({exc})"
+        return {wp: _lane(state) for wp, state in snapshot.work_packages.items()}
+
+
+def branch_missions(repo_root: Path) -> tuple[BranchMission, ...]:
+    """Every Mission whose own Mission branch records it, read from the branch tips (no checkout)."""
+    from kernel.git.runner import GitCommandError, run_git
+
+    try:
+        listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", _MISSION_BRANCH_PATTERN)
+    except GitCommandError:
+        return ()
+    found: list[BranchMission] = []
+    for ref in listing.stdout.decode("utf-8", "replace").split():
+        branch = ref.removeprefix("refs/heads/")
+        if _LANE_BRANCH.search(branch):
+            continue
+        found.extend(_missions_on(repo_root, branch))
     return tuple(found)
+
+
+def _missions_on(repo_root: Path, branch: str) -> list[BranchMission]:
+    """The Missions on ``branch`` whose ``meta.json`` names ``branch`` as their Mission branch."""
+    from kernel.git.runner import GitCommandError, run_git
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+
+    ref = f"refs/heads/{branch}"
+    try:
+        names = run_git(repo_root, "ls-tree", "-r", "--name-only", ref, "--", "kitty-specs").stdout.decode("utf-8", "replace").splitlines()
+    except GitCommandError as exc:
+        return [BranchMission(branch.removeprefix("kitty/mission-"), branch, {}, False, f"branch {branch} cannot be read ({exc})")]
+    slugs = sorted({name.split("/")[1] for name in names if name.count("/") == 2 and name.endswith("/meta.json")})
+    found: list[BranchMission] = []
+    for slug in slugs:
+        try:
+            meta = json.loads(run_git(repo_root, "show", f"{ref}:kitty-specs/{slug}/meta.json").stdout)
+        except (GitCommandError, ValueError) as exc:
+            found.append(BranchMission(slug, branch, {}, False, f"its meta.json on {branch} cannot be read ({exc})"))
+            continue
+        if not isinstance(meta, dict) or meta.get("mission_branch") != branch:
+            continue
+        recorded = any(name.startswith(f"kitty-specs/{slug}/{FROZEN_DEFINITION_DIRNAME}/") for name in names)
+        found.append(BranchMission(slug, branch, meta, recorded))
+    return found
 
 
 def _primary_dir(repo_root: Path, slug: str) -> Path:
@@ -134,7 +248,11 @@ def _unfinished_reason(repo_root: Path, slug: str, primary_dir: Path) -> str | N
 
     if mission_has_landed(primary_dir):
         return None
-    lanes = _work_package_lanes(repo_root, slug)
+    return _lanes_reason(_work_package_lanes(repo_root, slug))
+
+
+def _lanes_reason(lanes: Mapping[str, str] | str) -> str | None:
+    """Why a Mission with these work-package lanes is unfinished, or ``None`` when every one is done or canceled."""
     if isinstance(lanes, str):
         return lanes
     if not lanes:

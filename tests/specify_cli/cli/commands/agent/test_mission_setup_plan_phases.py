@@ -312,6 +312,7 @@ def test_commit_plan_scaffold_only_when_pristine(monkeypatch: pytest.MonkeyPatch
         target_branch="main",
         json_output=True,
         plan_template=resolution,
+        mission_type="software-dev",
     )
     assert commit_result is None
     assert blocked_reason is None
@@ -337,6 +338,7 @@ def test_commit_plan_blocked_when_populated_but_insufficient(monkeypatch: pytest
         target_branch="main",
         json_output=True,
         plan_template=resolution,
+        mission_type="software-dev",
     )
     assert commit_result is None
     assert blocked_reason is not None
@@ -364,6 +366,7 @@ def test_commit_plan_substantive_commits_with_no_scaffold_flag(monkeypatch: pyte
         target_branch="main",
         json_output=True,
         plan_template=tmp_path / "unused.md",
+        mission_type="software-dev",
     )
     assert commit_result is not None
     assert commit_result.status == "committed"

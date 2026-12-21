@@ -49,6 +49,7 @@ __all__ = [
     "STATE_DIR_ENTRIES",
     "agent_ignore_entries",
     "ignored_agent_keys",
+    "profile_location_agent",
     "recorded_profile_copies",
 ]
 
@@ -115,7 +116,7 @@ def agent_ignore_entries(project_path: Path, agent_keys: Sequence[str]) -> list[
         generated.update(_agent_generated_entries(key))
     generated.update(_builtin_skill_dirs(agents))
     generated.update(_manifest_skill_dirs(project_path, agents))
-    generated.update(path for path, _digest in recorded_profile_copies(project_path))
+    generated.update(path for path, _digest in recorded_profile_copies(project_path) if profile_location_agent(path) is not None)
     fixed = [*_SECRET_ENTRIES, *STATE_DIR_ENTRIES]
     return fixed + sorted(generated - set(fixed))
 
@@ -199,6 +200,32 @@ def recorded_profile_copies(project_path: Path) -> tuple[tuple[str, str], ...]:
         if isinstance(path, str) and isinstance(digest, str) and _is_project_relative(path):
             found[PurePosixPath(path).as_posix()] = digest
     return tuple(sorted(found.items()))
+
+
+#: Where earlier releases projected agent profiles, per agent: ``(agent root, file suffix)``.
+#: A frozen historical record (the capability matrix that defined them was deleted with the
+#: governance package); a profile file is ``<agent root>/agents/<name><suffix>``.
+_PROFILE_LOCATIONS: dict[str, tuple[str, str]] = {
+    "claude": (".claude", ".md"),
+    "copilot": (".github", ".agent.md"),
+    "codex": (".codex", ".toml"),
+    "auggie": (".augment", ".md"),
+}
+
+
+def profile_location_agent(path: str) -> str | None:
+    """The agent whose profile location ``path`` is (``<agent root>/agents/<name><suffix>``), else ``None``.
+
+    Nothing under ``.kittify/``, at the project root or anywhere else is a profile location,
+    whatever a profile manifest records.
+    """
+    parts = PurePosixPath(path).parts
+    if len(parts) != 3 or parts[1] != "agents":
+        return None
+    for agent, (root, suffix) in _PROFILE_LOCATIONS.items():
+        if parts[0] == root and parts[2].endswith(suffix) and len(parts[2]) > len(suffix):
+            return agent
+    return None
 
 
 def _is_project_relative(path: str) -> bool:

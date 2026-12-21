@@ -67,8 +67,26 @@ def _mission_dir(repo_root: Path, mission: str) -> Path:
     except StatusReadPathNotFound as exc:
         raise SalvageRefused(MISSION_NOT_FOUND, f"Mission {mission!r} cannot be found: {exc}") from exc
     if not (directory / "meta.json").is_file():
-        raise SalvageRefused(MISSION_NOT_FOUND, f"Mission {mission!r} has no meta.json at {directory}")
+        raise SalvageRefused(MISSION_NOT_FOUND, _not_here_message(repo_root, mission, directory))
     return directory
+
+
+def _not_here_message(repo_root: Path, mission: str, directory: Path) -> str:
+    """Why the Mission is not in this checkout; for a Mission on its own branch, the branch to check out.
+
+    Recording onto a branch no checkout holds would need a commit made without a checkout;
+    salvage records only in a checkout, so the operator switches to the Mission branch.
+    """
+    from specify_cli.upgrade.in_flight import branch_missions
+
+    for found in branch_missions(repo_root):
+        if found.matches(mission):
+            return (
+                f"Mission {found.slug!r} lives on its Mission branch {found.branch}, not in this checkout. "
+                f"Check it out (`git switch {found.branch}`, or run this in the worktree that holds it), "
+                "run `spec-kitty mission-type record` there and commit the record on that branch."
+            )
+    return f"Mission {mission!r} has no meta.json at {directory}."
 
 
 def _mission_type(mission_dir: Path) -> str | None:
@@ -128,7 +146,7 @@ def record_supplied_definition(repo_root: Path, mission: str, source: Path, *, r
                 SALVAGE_STEP_NOT_IN_DEFINITION,
                 f"Mission {slug!r} is at step {issued!r}, which {source} does not declare; it cannot be resumed from that definition",
             )
-        provenance = {"source": "supplied", "location": str(source), "recorded_after_creation": "true", "recorded_at": recorded_at}
+        provenance: dict[str, object] = {"source": "supplied", "location": str(source), "recorded_after_creation": True, "recorded_at": recorded_at}
         written = freeze_definition(definition, mission_dir, provenance)
     return slug, definition.id, written
 

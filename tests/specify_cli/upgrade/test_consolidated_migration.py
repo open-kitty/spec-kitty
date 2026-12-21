@@ -13,17 +13,22 @@ bytes and its ``command-skills-manifest.json`` entry, copied from an rc9 ``init`
   by git, so no generated file shows as untracked (WP09 review finding);
 * incumbent governance paths and ``.kittify/config.yaml`` are not written by the
   migration (the #4893 surface-repair fingerprint window stays closed to it);
-* ``apply()`` is idempotent.
+* ``apply()`` is idempotent;
+* the tracked records stay, so a second clone proves and removes its own unchanged copy;
+* a manifest entry outside a configured agent's profile location is never removed.
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
 import pytest
 
+from specify_cli.skills.manifest_store import fingerprint_file
 from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import RemovePackRenderedCopiesMigration, removable_copies
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
@@ -104,7 +109,7 @@ def test_upgrade_removes_proven_copies_and_keeps_the_rest(tmp_path: Path) -> Non
     assert result.returncode == 0, output
     assert not (project / _CHARTER_SKILL).exists() and not (project / _CHARTER_SKILL).parent.exists()
     manifest = json.loads((project / ".kittify" / "command-skills-manifest.json").read_text(encoding="utf-8"))
-    assert _CHARTER_SKILL not in {entry["path"] for entry in manifest["entries"]}
+    assert _CHARTER_SKILL in {entry["path"] for entry in manifest["entries"]}, "the record other clones need was dropped"
     assert [path for path in profiles if (project / path).exists()] == [_PROFILE], "only the edited profile copy stays"
     for relative, content in kept_bytes.items():
         assert (project / relative).read_bytes() == content, f"{relative} was changed"
@@ -143,3 +148,52 @@ def test_an_unreadable_command_manifest_proves_nothing(tmp_path: Path) -> None:
     assert (project / _CHARTER_SKILL).is_file(), "an unproven copy was removed"
     assert any("unreadable" in warning for warning in result.warnings), result.warnings
     assert any(f"Kept {_CHARTER_SKILL}" in warning for warning in result.warnings), result.warnings
+
+
+def test_a_manifest_naming_non_profile_paths_removes_nothing_there(tmp_path: Path) -> None:
+    """A tracked manifest is a claim: ``.kittify/`` files and user files it names stay byte-identical."""
+    project, _env = _rc9_project(tmp_path)
+    manifest_path = project / ".kittify" / "agent_profiles_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    (project / "README.md").write_text("the team's readme\n", encoding="utf-8")
+    claimed = (".kittify/charter/charter.md", "README.md")
+    for relative in claimed:
+        digest = fingerprint_file(project / relative)  # the sha256 a profile manifest records
+        manifest["entries"].append({**manifest["entries"][0], "output_path": relative, "file_hash": digest})
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    before = {relative: (project / relative).read_bytes() for relative in claimed}
+
+    result = RemovePackRenderedCopiesMigration().apply(project)
+
+    assert result.success
+    for relative, content in before.items():
+        assert (project / relative).read_bytes() == content, f"{relative} was removed or changed"
+        assert any(relative in warning and "not a profile location" in warning for warning in result.warnings), result.warnings
+    assert not (project / _PROFILE).exists(), "control: a real recorded, unchanged profile copy is removed"
+
+
+def test_a_second_clone_proves_and_removes_its_own_copy(tmp_path: Path) -> None:
+    """The tracked charter record survives the first clone's upgrade, so the next clone can prove its copy."""
+    first, env = _rc9_project(tmp_path)
+    assert run_upgrade(first, env).returncode == 0
+    again = run_upgrade(first, env)  # the kept record causes no repair loop or warning in the first clone
+    assert again.returncode == 0 and "spec-kitty-charter" not in again.stdout + again.stderr, again.stdout + again.stderr
+    doctor = subprocess.run([sys.executable, "-m", "specify_cli", "doctor", "skills", "--json"], cwd=first, env=env, text=True, capture_output=True, check=False)
+    report = json.loads(doctor.stdout)
+    assert doctor.returncode == 0 and report["gaps"] == [] and report["ok"], report  # a retired command's record is not a gap
+    rendered = (_CHARTER_FIXTURE / "SKILL.md").read_bytes()
+    clones = {}
+    for name, content in (("unchanged", rendered), ("edited", rendered + b"\nA line the team added.\n")):
+        clone = tmp_path / name
+        git(tmp_path, env, "clone", "-q", str(first), str(clone))
+        git(clone, env, "config", "user.email", "fixture@example.com")
+        git(clone, env, "config", "user.name", "Fixture")
+        (clone / _CHARTER_SKILL).parent.mkdir(parents=True)
+        (clone / _CHARTER_SKILL).write_bytes(content)  # this clone's own generated copy (git-ignored)
+        clones[name] = clone
+
+        result = run_upgrade(clone, env)
+        assert result.returncode == 0, result.stdout + result.stderr
+
+    assert not (clones["unchanged"] / _CHARTER_SKILL).exists(), "the second clone's unchanged copy was not removed"
+    assert (clones["edited"] / _CHARTER_SKILL).read_bytes() == rendered + b"\nA line the team added.\n"

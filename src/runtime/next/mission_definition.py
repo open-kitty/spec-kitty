@@ -452,7 +452,7 @@ def _load_named(directory: Path, expected_id: str) -> MissionDefinition:
     return definition
 
 
-def freeze_definition(definition: MissionDefinition, feature_dir: Path, provenance: Mapping[str, str]) -> tuple[Path, ...]:
+def freeze_definition(definition: MissionDefinition, feature_dir: Path, provenance: Mapping[str, object]) -> tuple[Path, ...]:
     """Record ``definition`` in ``feature_dir``: the files it names, and where it came from."""
     if definition.root is None:
         raise MissionDefinitionError("A definition with no directory cannot be frozen")
