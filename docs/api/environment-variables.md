@@ -42,31 +42,10 @@ spec-kitty verify-setup
 
 ### SPEC_KITTY_PACKS_ROOT
 
-Override the root directory the CLI resolves the built-in Charter Pack from.
-
-**Purpose**: Committed governance files (`charter.yaml`'s catalog,
-`agent_profiles_manifest.json`) store built-in pack paths as the portable token
-`${SPEC_KITTY_PACKS_ROOT}/built-in/...`, never a resolved absolute path, so the same
-committed file is byte-identical across an editable checkout, an installed wheel, or a
-future externally-extracted pack. `SPEC_KITTY_PACKS_ROOT` is the *resolution* override for
-that token on one machine; leaving it unset resolves through the normal built-in-pack
-discovery (`get_built_in_pack_root()`), and the token in committed files is unaffected
-either way.
-
-**Do not set this in the provisioned `.kitty.env` scaffold.** The `spec-kitty upgrade`
-provision migration deliberately never seeds it: an always-present
-`SPEC_KITTY_PACKS_ROOT` would silently flip the `kernel/paths.py` TEMPLATE_ROOT presence
-gate for every subsequent invocation of the project, even for an operator who never meant
-to override the pack root. Set it explicitly, only when you actually need a non-default
-pack root.
-
-**Example**:
-```bash
-export SPEC_KITTY_PACKS_ROOT=/opt/spec-kitty-packs
-spec-kitty doctor provenance
-```
-
-**See also**: [ADR: operator config env-expansion seam](../adr/3.x/2026-08-16-5-operator-config-env-expansion-seam.md).
+**Retired in 4.0.0.** It overrode where the CLI resolved the built-in Charter Pack. Core 4.0.0
+pins, fetches and resolves no pack, so the variable has no effect on governance or Mission
+Types. Mission Type definitions are supplied explicitly (`spec-kitty mission-type add <path>`)
+or come from the project's Charter provider.
 
 ### SPEC_KITTY_TEMPLATE_ROOT
 
@@ -82,32 +61,10 @@ spec-kitty init my-project --ai claude
 
 ### SPEC_KITTY_PACK_HOME
 
-Not read directly by Spec Kitty — this is the conventional variable name used
-in org-pack `local_path` indirection examples (see
-[Create an Org Charter Pack](../guides/how-to/governance/create-an-org-doctrine-pack.md)). Any
-environment variable name works; `${VAR}`/`$VAR` tokens in
-`charter_packs.org.packs[].local_path` are expanded at pack-resolution time, not stored expanded on disk.
-
-**Purpose**: Let each operator/machine point a shared, portable
-`.kittify/config.yaml` at a machine-local org-pack checkout without editing
-the config file per machine.
-
-**Example**:
-```bash
-export SPEC_KITTY_PACK_HOME=/opt/acme-doctrine
-```
-```yaml
-# .kittify/config.yaml
-charter_packs:
-  org:
-    packs:
-      - name: acme
-        local_path: "${SPEC_KITTY_PACK_HOME}/acme-doctrine"
-```
-
-If the referenced variable is unset or empty, resolution fails closed with a
-named error identifying the variable and the pack — it never silently
-produces a literal `${...}`-token path or an empty org layer.
+**Retired in 4.0.0.** It was the conventional variable in org-pack `local_path` examples
+(`charter_packs.org.packs[].local_path` in `.kittify/config.yaml`). Core 4.0.0 loads no org
+pack, so nothing expands it; org and project packs are registered and established by the
+Charter service.
 
 ### SPECIFY_TEMPLATE_REPO
 

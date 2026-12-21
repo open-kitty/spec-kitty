@@ -101,9 +101,8 @@ message names the supply command.
 
 ### Limitations of supplied Mission Types
 
-- **Decision inputs are not run.** A definition's `requires_inputs`, `audit_steps` and per-step `raci` keys are
-  not read: the definition loads, its audit steps do not run, and a step that declared inputs is issued like
-  any other. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
+- **Decision inputs are withdrawn.** A definition that declares `requires_inputs`, `audit_steps` or a per-step
+  `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
   being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.
 - **Research requirement references (interim).** The `DR`, `AR` and `QR` requirement-reference kinds apply
   only to a Mission Type whose id is `research`, until Spec Kitty consumes Charter's requirement system

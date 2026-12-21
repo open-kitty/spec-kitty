@@ -176,19 +176,15 @@ Mission review verifies requirement coverage and drift after landing.
 
 ## 9. Run the Retrospective Loop
 
-Verify the retrospective record and inspect synthesis proposals:
+Verify the retrospective record and review its proposals:
 
 ```bash
 spec-kitty retrospect create --mission <mission-slug>
 spec-kitty retrospect summary
-spec-kitty agent retrospect synthesize --mission <mission-slug>
 ```
 
-Apply an individual proposal only after review:
-
-```bash
-spec-kitty agent retrospect synthesize --mission <mission-slug> --apply <proposal-id>
-```
+Spec Kitty 4.0.0 does not apply proposals to governance; take the ones you want to keep to
+Open Packs or the project's Charter material.
 
 ## See Also
 
