@@ -60,7 +60,7 @@ import tarfile
 import tempfile
 import zipfile
 import zlib
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import IO, Any
@@ -473,6 +473,25 @@ def frozen_paths(definition: MissionDefinition, feature_dir: Path) -> tuple[Path
     """The paths :func:`freeze_definition` would write, without writing them."""
     target = feature_dir / FROZEN_DEFINITION_DIRNAME
     return (*(target / relative for relative in definition.files), target / PROVENANCE_FILE)
+
+
+def record_is_complete(feature_dir: Path) -> bool:
+    """Whether ``feature_dir`` holds a complete recorded definition: one definition file and its provenance.
+
+    A ``mission-type/`` directory a failed write left without either is not a record.
+    """
+    directory = feature_dir / FROZEN_DEFINITION_DIRNAME
+    return (directory / PROVENANCE_FILE).is_file() and len(list(directory.glob(f"*{DEFINITION_SUFFIX}"))) == 1
+
+
+def record_names_are_complete(names: Iterable[str], prefix: str) -> bool:
+    """:func:`record_is_complete` over a listing of repository paths (a branch read through git).
+
+    ``prefix`` is the record directory's path with a trailing slash, for example
+    ``kitty-specs/<mission>/mission-type/``.
+    """
+    entries = [name.removeprefix(prefix) for name in names if name.startswith(prefix)]
+    return PROVENANCE_FILE in entries and sum(1 for entry in entries if "/" not in entry and entry.endswith(DEFINITION_SUFFIX)) == 1
 
 
 def frozen_definition(feature_dir: Path) -> MissionDefinition | None:

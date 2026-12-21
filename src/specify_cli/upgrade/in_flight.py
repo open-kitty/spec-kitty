@@ -212,7 +212,7 @@ def branch_missions(repo_root: Path) -> tuple[BranchMission, ...]:
 def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[BranchMission]:
     """The Missions on ``branch`` whose ``meta.json`` names ``branch`` as their Mission branch."""
     from kernel.git.runner import GitCommandError, run_git
-    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, record_names_are_complete
 
     ref = f"refs/heads/{branch}"
     try:
@@ -229,7 +229,7 @@ def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[BranchM
             continue
         if not isinstance(meta, dict) or meta.get("mission_branch") != branch:
             continue
-        recorded = any(name.startswith(f"kitty-specs/{slug}/{FROZEN_DEFINITION_DIRNAME}/") for name in names)
+        recorded = record_names_are_complete(names, f"kitty-specs/{slug}/{FROZEN_DEFINITION_DIRNAME}/")
         found.append(BranchMission(slug, branch, meta, recorded))
     return found
 
@@ -252,9 +252,10 @@ def _primary_dir(repo_root: Path, slug: str) -> Path:
 
 
 def _records_definition(primary_dir: Path) -> bool:
-    from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
+    """Whether the Mission holds a complete recorded definition (a partial ``mission-type/`` does not count)."""
+    from runtime.next.mission_definition import record_is_complete
 
-    return (primary_dir / FROZEN_DEFINITION_DIRNAME).is_dir()
+    return record_is_complete(primary_dir)
 
 
 def _unfinished_reason(repo_root: Path, slug: str, primary_dir: Path) -> str | None:
