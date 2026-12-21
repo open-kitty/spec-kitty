@@ -33,14 +33,20 @@ resolution (``find_repo_root`` is NOT patched), so the production worktree->
 primary walk is exercised. The shipped research templates are seeded under
 ``<root>/.kittify/templates/`` (the canonical resolver's LEGACY tier) in both R
 and P so the scaffold actually writes -- #4926 otherwise suppresses a 0-byte
-fabrication when no template resolves, which would mask placement.
+fabrication when no template resolves, which would mask placement. (Since
+core-consumes-only the templates come only from the Mission's recorded
+definition, so the fixture records the pinned research definition instead.)
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import re
+import shutil
+import subprocess
 from collections.abc import Callable
+from typing import Any
 from pathlib import Path
 from unittest import mock
 
@@ -48,7 +54,9 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 from specify_cli.cli.commands import research as research_mod
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 from tests.integration.conftest import OwnedCheckouts
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
@@ -61,14 +69,55 @@ _RESEARCH_ASSETS = (
 )
 
 
-def _seed_research_templates(root: Path) -> None:
-    """Seed the shipped research templates under the LEGACY resolver tier."""
-    templates_dir = root / ".kittify" / "templates"
-    (templates_dir / "research").mkdir(parents=True, exist_ok=True)
-    (templates_dir / "research-template.md").write_text("# Research\n\nSeeded.\n", encoding="utf-8")
-    (templates_dir / "data-model-template.md").write_text("# Data Model\n\nSeeded.\n", encoding="utf-8")
-    (templates_dir / "research" / "evidence-log.csv").write_text("timestamp,source_type,citation,key_finding,confidence,notes\n", encoding="utf-8")
-    (templates_dir / "research" / "source-register.csv").write_text("source_id,citation,url,accessed_date,relevance,status\n", encoding="utf-8")
+#: The templates ``research`` scaffolds, relative to the definition's ``templates/``.
+_RESEARCH_TEMPLATES = (
+    Path("research-template.md"),
+    Path("data-model-template.md"),
+    Path("research") / "evidence-log.csv",
+    Path("research") / "source-register.csv",
+)
+_NOT_SUPPLIED = "is not supplied by the Mission's recorded definition"
+
+
+def _record_research_definition(mission_dir: Path, *, commit: bool, supply_templates: bool) -> None:
+    """Make ``mission_dir`` a research Mission recorded from the pinned research definition.
+
+    ``research`` scaffolds only the templates the Mission's recorded definition
+    supplies (FR-003; round-7 ruling: Core does not compensate). The pinned Open
+    Packs definition links none of the four research templates (open-packs#427),
+    so ``supply_templates`` adds them to the recorded copy, as a definition whose
+    pack links them would carry them.
+    """
+    shutil.rmtree(mission_dir / FROZEN_DEFINITION_DIRNAME, ignore_errors=True)
+    record_mission_type(mission_dir, "research")
+    if supply_templates:
+        for rel in _RESEARCH_TEMPLATES:
+            target = mission_dir / FROZEN_DEFINITION_DIRNAME / "templates" / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(PINNED_DEFINITIONS / "research" / "templates" / rel, target)
+    if commit:
+        root = mission_dir.parents[1]
+        subprocess.run(["git", "add", "-A", str(mission_dir)], cwd=root, check=True)
+        subprocess.run(["git", "commit", "-qm", "record the research definition"], cwd=root, check=True)
+
+
+def _plain(output: str) -> str:
+    """The command output with Rich box drawing removed and whitespace collapsed."""
+    return " ".join(re.sub(r"[│╭╮╰╯─├└●○]", " ", output).split())
+
+
+def _assert_missing_templates_named(result: Any, mission_dir: Path) -> None:
+    """Nothing is scaffolded, and each missing template is named as not supplied."""
+    assert result.exit_code == 0, result.output
+    text = _plain(result.output)
+    assert _NOT_SUPPLIED in text, result.output
+    for rel in _RESEARCH_TEMPLATES:
+        assert (Path("templates") / rel).as_posix() in text, f"{rel} not named as missing:\n{result.output}"
+    for rel in _RESEARCH_ASSETS:
+        assert not (mission_dir / rel).exists(), f"{rel} was scaffolded though no template is supplied"
+
+
+_PINNED_RESEARCH_TEMPLATE = PINNED_DEFINITIONS / "research" / "templates" / "research-template.md"
 
 
 def _invoke_research(args: list[str], *, cwd: Path, home: Path) -> object:
@@ -94,22 +143,25 @@ def test_research_accepts_owned_checkout_and_scaffolds_into_owned(
     """``research --owned-checkout P`` scaffolds into P and never touches R."""
     r_root = owned_checkouts.repository_root
     p_root = owned_checkouts.owned_root
-    _seed_research_templates(p_root)
+    owned_mission_dir = p_root / "kitty-specs" / owned_checkouts.mission_slug
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
+    args = ["--mission", owned_checkouts.mission_slug, "--owned-checkout", str(p_root)]
 
+    # The definition as Open Packs links it supplies no research template: say so, scaffold nothing.
+    _record_research_definition(owned_checkouts.mission_dir, commit=True, supply_templates=False)
     before = r_snapshot.take()
-    result = _invoke_research(
-        ["--mission", owned_checkouts.mission_slug, "--owned-checkout", str(p_root)],
-        cwd=r_root,
-        home=home,
-    )
+    _assert_missing_templates_named(_invoke_research(args, cwd=r_root, home=home), owned_mission_dir)
+    r_snapshot.assert_unchanged(before, r_snapshot.take())
+    # Control: the same Mission once its recorded definition supplies them.
+    _record_research_definition(owned_checkouts.mission_dir, commit=True, supply_templates=True)
+    before = r_snapshot.take()
+    result = _invoke_research(args, cwd=r_root, home=home)
 
     assert result.exit_code == 0, result.output
-    owned_mission_dir = p_root / "kitty-specs" / owned_checkouts.mission_slug
     for rel in _RESEARCH_ASSETS:
         assert (owned_mission_dir / rel).exists(), f"{rel} not scaffolded into the owned checkout"
-    assert (owned_mission_dir / "research.md").read_text(encoding="utf-8") == "# Research\n\nSeeded.\n"
+    assert (owned_mission_dir / "research.md").read_bytes() == _PINNED_RESEARCH_TEMPLATE.read_bytes()
     # R must be byte-for-byte unchanged: no research artifacts, no stray mission dir.
     r_snapshot.assert_unchanged(before, r_snapshot.take())
 
@@ -121,24 +173,26 @@ def test_research_from_owned_cwd_does_not_redirect_into_dirty_primary(
     tmp_path: Path,
 ) -> None:
     """Flagless ``research`` run from inside P auto-adopts P; R's stale copy is untouched."""
-    r_root = owned_checkouts.repository_root
     p_root = owned_checkouts.owned_root
-    stale_root_copy()  # R now holds a same-slug, filled-plan copy research could redirect into
-    _seed_research_templates(r_root)
-    _seed_research_templates(p_root)
+    owned_mission_dir = p_root / "kitty-specs" / owned_checkouts.mission_slug
+    # R now holds a same-slug, filled-plan research copy the scaffold could redirect into.
+    _record_research_definition(stale_root_copy(), commit=False, supply_templates=True)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
+    args = ["--mission", owned_checkouts.mission_slug]
 
+    # P's definition supplies no research template: nothing is scaffolded, in P or R.
+    _record_research_definition(owned_checkouts.mission_dir, commit=True, supply_templates=False)
     before = r_snapshot.take()
-    result = _invoke_research(
-        ["--mission", owned_checkouts.mission_slug],
-        cwd=p_root,
-        home=home,
-    )
+    _assert_missing_templates_named(_invoke_research(args, cwd=p_root, home=home), owned_mission_dir)
+    r_snapshot.assert_unchanged(before, r_snapshot.take())
+    # Control: P's definition supplies them.
+    _record_research_definition(owned_checkouts.mission_dir, commit=True, supply_templates=True)
+    before = r_snapshot.take()
+    result = _invoke_research(args, cwd=p_root, home=home)
 
     assert result.exit_code == 0, result.output
     # The owned checkout received the artifacts...
-    owned_mission_dir = p_root / "kitty-specs" / owned_checkouts.mission_slug
     assert (owned_mission_dir / "research.md").exists()
     # ...the operator is told R's copy is stale, like every sibling owned command...
     assert "holds a stale copy of mission" in " ".join(result.output.split()), result.output
@@ -179,21 +233,23 @@ def test_research_explicit_owned_checkout_wins_over_stale_root_copy(
     """Run from R with ``--owned-checkout P`` while R holds a stale copy: only P is written."""
     r_root = owned_checkouts.repository_root
     p_root = owned_checkouts.owned_root
-    stale_root_copy()
-    _seed_research_templates(r_root)
-    _seed_research_templates(p_root)
+    owned_mission_dir = p_root / "kitty-specs" / owned_checkouts.mission_slug
+    _record_research_definition(stale_root_copy(), commit=False, supply_templates=True)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
+    args = ["--mission", owned_checkouts.mission_slug, "--owned-checkout", str(p_root)]
 
+    # R's copy supplies the templates, P's does not: P's definition decides, so nothing is written.
+    _record_research_definition(owned_checkouts.mission_dir, commit=True, supply_templates=False)
     before = r_snapshot.take()
-    result = _invoke_research(
-        ["--mission", owned_checkouts.mission_slug, "--owned-checkout", str(p_root)],
-        cwd=r_root,
-        home=home,
-    )
+    _assert_missing_templates_named(_invoke_research(args, cwd=r_root, home=home), owned_mission_dir)
+    r_snapshot.assert_unchanged(before, r_snapshot.take())
+    # Control: P's definition supplies them.
+    _record_research_definition(owned_checkouts.mission_dir, commit=True, supply_templates=True)
+    before = r_snapshot.take()
+    result = _invoke_research(args, cwd=r_root, home=home)
 
     assert result.exit_code == 0, result.output
-    owned_mission_dir = p_root / "kitty-specs" / owned_checkouts.mission_slug
     for rel in _RESEARCH_ASSETS:
         assert (owned_mission_dir / rel).exists(), f"{rel} not scaffolded into the owned checkout"
     r_snapshot.assert_unchanged(before, r_snapshot.take())
@@ -207,7 +263,7 @@ def test_research_refuses_repository_root_as_owned_checkout_without_writing(
     """``--owned-checkout R`` is refused before any write in R or P."""
     r_root = owned_checkouts.repository_root
     p_root = owned_checkouts.owned_root
-    _seed_research_templates(r_root)
+    _record_research_definition(owned_checkouts.mission_dir, commit=True, supply_templates=True)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
     p_files_before = sorted(path.relative_to(p_root).as_posix() for path in p_root.rglob("*") if ".git" not in path.parts)

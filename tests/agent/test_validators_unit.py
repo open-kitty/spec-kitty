@@ -587,8 +587,9 @@ def test_strict_failure_names_project_path_conventions_and_drop_route(tmp_path: 
     # version-fragile literal snapshot of the whole text.
     for key in ("workspace", "tests", "documentation"):
         assert f"{key}:" in output
-    # The drop lever is named with the real mission-type directory (FR-002).
-    assert ".kittify/overrides/missions/software-dev/mission.yaml" in output
+    # The former drop lever (a mission.yaml copy under .kittify/overrides/) is not
+    # offered: the override tier is retired (Operator ruling (b)).
+    assert ".kittify/overrides" not in output
     # The #3783 lever survives the addition (FR-003).
     assert "--lenient" in output
     # #7512: no fake-green remedy for a build-layout path.
@@ -646,7 +647,7 @@ def test_lenient_warning_names_remap_and_drops_mkdir_for_build_paths(tmp_path: P
     assert "project.path_conventions" in output
     for key in ("workspace", "tests", "documentation"):
         assert f"      {key}: <real-directory>/" in output
-    assert ".kittify/overrides/missions/software-dev/mission.yaml" in output
+    assert ".kittify/overrides" not in output
     assert "mkdir -p" not in output
     assert "Suggestions:" not in output
 
@@ -776,15 +777,18 @@ def test_failure_names_both_narrow_waivers_before_lenient(tmp_path: Path) -> Non
     assert output.index("--waive-path-conventions") < output.index("--lenient")
 
 
-def test_mission_yaml_copy_is_only_a_last_resort(tmp_path: Path) -> None:
+def test_no_remedy_sends_the_operator_to_the_retired_override_tier(tmp_path: Path) -> None:
+    """Ruling (b): Core reads nothing under .kittify/overrides/, so neither text offers a copy there."""
     repo_root = _go_style_repo(tmp_path)
     with pytest.raises(PathValidationError) as excinfo:
         validate_mission_paths(_software_dev_stub(), repo_root, strict=True, feature_dir=repo_root / "kitty-specs" / "010-mission", mission_type="software-dev")
-    output = str(excinfo.value)
-    copy_line = next(line for line in output.splitlines() if ".kittify/overrides/missions/software-dev/mission.yaml" in line)
-    assert copy_line.startswith("Last resort:")
-    assert "freezes" in copy_line
-    assert output.index("--lenient") < output.index("Last resort:")
+    strict = str(excinfo.value)
+    advisory = excinfo.value.result.format_warnings()
+
+    for output in (strict, advisory):
+        assert "project.path_conventions" in output
+        assert ".kittify/overrides" not in output
+        assert "mission.yaml" not in output
 
 
 def test_missing_contracts_names_the_contracts_none_waiver_beside_mkdir(tmp_path: Path) -> None:
@@ -804,4 +808,4 @@ def test_advisory_text_carries_the_per_type_remap_but_no_waiver_lines(tmp_path: 
     assert "      software-dev:" in output
     assert "--waive-path-conventions" not in output
     assert "--lenient" not in output
-    assert "Last resort:" in output
+    assert ".kittify/overrides" not in output

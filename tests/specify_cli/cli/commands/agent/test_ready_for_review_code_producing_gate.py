@@ -15,24 +15,27 @@ pre-existing entry point and prove:
 * the built-in families keep today's verdicts (C-002 / SC-003);
 * ``--force`` short-circuits before the capability is consulted (C-003).
 
-The mission type is resolved through the **real** layered charter chain (a
-throwaway org pack on disk), never by stubbing the capability, so a green test
-means the production path works.
+The capability is read from the Mission's **recorded** definition (FR-003,
+research R-10: a definition that declares the ``implement`` step produces code),
+recorded the way ``agent mission create`` records it, never by stubbing the
+capability, so a green test means the production path works. A Mission that
+recorded no definition is refused (ADR-0007 D-1a).
 """
 
 from __future__ import annotations
 
 import json
 import subprocess
-from contextlib import ExitStack
-from dataclasses import dataclass
+from collections.abc import Sequence
 from pathlib import Path
+
 import pytest
 
 from specify_cli.cli.commands.agent.tasks_parsing_validation import (
     _validate_ready_for_review,
 )
 from specify_cli.workspace.context import ResolvedWorkspace
+from tests._support.mission_definition import record_mission_type, write_definition
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -60,8 +63,11 @@ def _git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
-def _make_repo(tmp_path: Path, mission_type: str) -> tuple[Path, str, str]:
+def _make_repo(tmp_path: Path, mission_type: str, *, steps: Sequence[str] | None = None) -> tuple[Path, str, str]:
     """A clean repo with a base commit and one implementation commit after it.
+
+    The Mission records ``mission_type``'s definition: the pinned Open Packs
+    copy, or, when ``steps`` is given, a custom definition with those steps.
 
     Returns ``(repo, base_sha, head_sha)``. ``base_sha`` is the ref the lane
     diverges from (so a commit beyond it exists); ``head_sha`` is the tip (so a
@@ -78,6 +84,8 @@ def _make_repo(tmp_path: Path, mission_type: str) -> tuple[Path, str, str]:
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_type": mission_type}), encoding="utf-8")
     (feature_dir / "spec.md").write_text("# Mission Specification\n\nReal content.\n", encoding="utf-8")
+    source = None if steps is None else write_definition(tmp_path / "definition" / mission_type, mission_type, steps)
+    record_mission_type(feature_dir, mission_type, source=source)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "base")
     base_sha = _git(repo, "rev-parse", "HEAD")
@@ -133,62 +141,32 @@ def _run_preflight(
 
 
 # ---------------------------------------------------------------------------
-# A custom code-producing type, resolved through a real layered org pack
+# A custom code-producing type, recorded the way ``agent mission create`` does
 # ---------------------------------------------------------------------------
 
-
-@dataclass(frozen=True)
-class _StubPack:
-    pack_roots: tuple[Path, ...]
-    repo_root: Path
+_CODE_STEPS = ("specify", "implement", "review")
 
 
 def _run_custom_type_preflight(
     tmp_path: Path,
     *,
-    declared: bool | None,
+    steps: Sequence[str],
     commit_beyond_base: bool,
 ) -> tuple[bool, list[str]]:
-    """Pre-flight for the custom org-layer type ``qa``."""
-    from unittest.mock import patch
-
-    from charter.offering.missions.mission_type_repository import resolve_layered_mission_types
-
-    repo, base_sha, head_sha = _make_repo(tmp_path, "qa")
-    org = tmp_path / "org"
-    (org / "mission_types").mkdir(parents=True, exist_ok=True)
-    extra = "" if declared is None else f"code_producing: {str(declared).lower()}\n"
-    (org / "mission_types" / "qa.yaml").write_text(f"schema_version: 1\nid: qa\ndisplay_name: Qa\n{extra}", encoding="utf-8")
-    (org / "missions" / "qa").mkdir(parents=True, exist_ok=True)
-    steps = "".join(f"  - id: {step}\n    title: {step}\n" for step in ("specify", "implement", "review"))
-    (org / "missions" / "qa" / "mission-runtime.yaml").write_text(f"mission:\n  key: qa\nsteps:\n{steps}", encoding="utf-8")
-    ctx = _StubPack(pack_roots=(Path("/nonexistent-builtin-pack"), org), repo_root=repo)
-
+    """Pre-flight for the custom type ``qa`` whose recorded definition has ``steps``."""
+    repo, base_sha, head_sha = _make_repo(tmp_path, "qa", steps=steps)
     # Both fixtures hold a real implementation commit; only the ref the gate is
     # asked to diff against varies, which is exactly the gate's contract ("a
     # commit beyond *its* base"). ``commit_beyond_base=True`` points the base at
     # the commit BEFORE the implementation; ``False`` points it at the tip, so
     # no commit lies beyond it.
     review_base_ref = base_sha if commit_beyond_base else head_sha
-
-    resolve_layered_mission_types.cache_clear()
-    try:
-        with ExitStack() as stack:
-            stack.enter_context(
-                patch(
-                    "charter.activation.mission_type_profiles.existing_mission_types",
-                    return_value=["qa"],
-                )
-            )
-            stack.enter_context(patch("charter.activation.pack_context.PackContext.from_config", return_value=ctx))
-            return _run_preflight(repo, "qa", review_base_ref=review_base_ref)
-    finally:
-        resolve_layered_mission_types.cache_clear()
+    return _run_preflight(repo, "qa", review_base_ref=review_base_ref)
 
 
 def test_custom_code_producing_type_without_lane_commit_is_refused(tmp_path: Path) -> None:
     """FR-006 / SC-001: the defect. Red before the capability-keyed guard."""
-    passed, guidance = _run_custom_type_preflight(tmp_path, declared=True, commit_beyond_base=False)
+    passed, guidance = _run_custom_type_preflight(tmp_path, steps=_CODE_STEPS, commit_beyond_base=False)
     assert passed is False, "a code-producing custom type must not pass review-readiness with an empty lane"
     text = "\n".join(guidance)
     assert "No implementation commits on lane branch!" in text
@@ -196,19 +174,19 @@ def test_custom_code_producing_type_without_lane_commit_is_refused(tmp_path: Pat
 
 def test_custom_code_producing_type_with_lane_commit_passes(tmp_path: Path) -> None:
     """Same-fixture positive control: the refusal above is not vacuous."""
-    passed, guidance = _run_custom_type_preflight(tmp_path, declared=True, commit_beyond_base=True)
+    passed, guidance = _run_custom_type_preflight(tmp_path, steps=_CODE_STEPS, commit_beyond_base=True)
     assert passed is True, f"a code-producing custom type WITH a lane commit must pass, got {guidance}"
 
 
-@pytest.mark.parametrize("declared", [False, None])
-def test_custom_non_code_type_is_not_applied(tmp_path: Path, declared: bool | None) -> None:
-    """FR-007: a custom type that declares false (or nothing) keeps bypassing."""
-    passed, guidance = _run_custom_type_preflight(tmp_path, declared=declared, commit_beyond_base=False)
+@pytest.mark.parametrize("steps", [("specify", "review"), ("research",)], ids=["no-implement-step", "single-step"])
+def test_custom_non_code_type_is_not_applied(tmp_path: Path, steps: tuple[str, ...]) -> None:
+    """FR-007: a custom type whose definition declares no ``implement`` step keeps bypassing."""
+    passed, guidance = _run_custom_type_preflight(tmp_path, steps=steps, commit_beyond_base=False)
     assert passed is True, f"a non-code custom type must not be gated, got {guidance}"
 
 
 # ---------------------------------------------------------------------------
-# Built-in parity ratchet (SC-003 / C-002)
+# Pinned Open Packs definitions keep their verdicts (SC-003 / C-002)
 # ---------------------------------------------------------------------------
 
 
@@ -217,12 +195,11 @@ def test_custom_non_code_type_is_not_applied(tmp_path: Path, declared: bool | No
     [
         ("software-dev", True),
         ("research", False),
-        ("documentation", False),
         ("plan", False),
     ],
 )
 def test_builtin_verdicts_are_unchanged(tmp_path: Path, mission_type: str, expect_blocked: bool) -> None:
-    """SC-003: the four built-ins keep exactly the verdicts they have on main."""
+    """SC-003: the pinned Open Packs definitions keep the verdicts the built-ins had."""
     repo, _base_sha, head_sha = _make_repo(tmp_path, mission_type)
     passed, guidance = _run_preflight(repo, mission_type, review_base_ref=head_sha)
     if expect_blocked:
@@ -234,13 +211,13 @@ def test_builtin_verdicts_are_unchanged(tmp_path: Path, mission_type: str, expec
 
 def test_force_short_circuits_before_the_capability(tmp_path: Path) -> None:
     """C-003: ``--force`` returns success without consulting any check."""
-    repo, _base_sha, head_sha = _make_repo(tmp_path, "qa")
+    repo, _base_sha, head_sha = _make_repo(tmp_path, "qa", steps=_CODE_STEPS)
 
     def _explode(*_args: object, **_kwargs: object) -> bool:
         raise AssertionError("force must not consult the capability")
 
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr("charter.activation.api.code_producing_for", _explode)
+        mp.setattr("specify_cli.cli.commands.agent.tasks_parsing_validation._is_code_producing", _explode)
         passed, guidance = _run_preflight(repo, "qa", review_base_ref=head_sha, force=True)
     assert (passed, guidance) == (True, [])
 
@@ -256,4 +233,14 @@ def test_review_readiness_path_has_no_family_name_literal() -> None:
 
     source = Path(module.__file__).read_text(encoding="utf-8")
     assert "MISSION_TYPE_SOFTWARE_DEV" not in source, "the review-readiness path must ask the code_producing capability, not compare the family name"
-    assert "code_producing_for" in source, "the capability must be reached through the activation api seam"
+
+
+def test_unrecorded_definition_is_refused(tmp_path: Path) -> None:
+    """ADR-0007 D-1a: with no recorded definition the capability is unknown, so readiness refuses."""
+    repo, _base_sha, head_sha = _make_repo(tmp_path, "qa", steps=_CODE_STEPS)
+    definition = repo / "kitty-specs" / _SLUG / "mission-type"
+    assert definition.is_dir()
+    _git(repo, "rm", "-r", "-q", str(definition))
+    passed, guidance = _run_preflight(repo, "qa", review_base_ref=head_sha)
+    assert passed is False
+    assert "MISSION_DEFINITION_NOT_FOUND" in "\n".join(guidance)

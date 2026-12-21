@@ -60,6 +60,7 @@ from tests.terminus.conftest import (
 )
 from tests.terminus.conftest import _git as git
 from tests.terminus.mixed_lane_support import transition
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -433,6 +434,7 @@ def _build_route_mission(tmp_path: Path, *, mid8: str = "01M7WW07") -> tuple[Coo
     mission = _init_fixture_repo(tmp_path, mid8=mid8, slug=slug, target_branch="main", extra_base_files={POPUP: SEED})
     (mission.feature_dir / "tasks").mkdir(parents=True)
     _write_meta(mission)
+    record_mission_type(mission.feature_dir)  # FR-003: the Mission runs from the definition recorded at create
 
     def _lane(lane_id: str, wp: str) -> ExecutionLane:
         return ExecutionLane(lane_id=lane_id, wp_ids=(wp,), write_scope=("src/**",), predicted_surfaces=("ui",), depends_on_lanes=(), parallel_group=0)

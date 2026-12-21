@@ -814,3 +814,15 @@ def test_status_reports_a_symlinked_copy_as_corrupt_and_keeps_it(repo: Path, rel
 
     assert _assets(json.loads(_invoke("status", "--json").stdout))["linux-x64"] == "corrupt"
     assert cached.is_symlink()
+
+
+def test_stopping_charter_reports_that_the_cli_never_launches_it(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Core holds no launch policy for Charter (WP08 T046), so stop starts and signals nothing."""
+
+    def no_launcher(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("the launcher must not be reached for Charter")
+
+    monkeypatch.setattr(service_module, "ServiceLauncher", no_launcher)
+    result = _invoke("stop", "--service", "charter-service")
+    assert result.exit_code == 0, result.output
+    assert "never launches charter-service" in result.output

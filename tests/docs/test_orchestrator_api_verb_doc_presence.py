@@ -7,8 +7,9 @@ RED-then-GREEN discipline, this small check stands in for that missing
 automation: it asserts each of the 11 new verbs landed by WP03-WP08
 (``specify``, ``plan``, ``tasks``, ``check-prerequisites``,
 ``record-analysis``, ``open-decision``, ``resolve-decision``,
-``defer-decision``, ``cancel-decision``, ``design-status``,
-``answer-decision``) appears as its own markdown heading in
+``defer-decision``, ``cancel-decision``, ``design-status``; the eleventh,
+``answer-decision``, was withdrawn by ruling (c) in contract 2.0.0) appears as
+its own markdown heading in
 ``docs/api/orchestrator-api.md``. It was RED before WP09's doc content was
 written (the headings did not exist yet) and is GREEN after.
 
@@ -43,7 +44,6 @@ NEW_VERBS = (
     "defer-decision",
     "cancel-decision",
     "design-status",
-    "answer-decision",
     "artifact-read",
     "artifact-submit",
     "design-validate",

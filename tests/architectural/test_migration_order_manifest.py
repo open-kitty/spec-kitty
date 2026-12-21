@@ -17,11 +17,15 @@ migration set:
 
 This module asserts the REAL manifest passes all four, and that each rule FAILs
 over a planted-fixture negative (orphan / dangling / non-monotonic / a
-runs-first entry outside the lead block / two runs_first).
+runs-first entry outside the lead block / two runs_first). A migration retired
+with the code it needed (ADR 2026-10-17-1, Amendment 2026-12-19, FR-019) is
+removed from the manifest: leaving any of the census's retired ids in it fails
+the dangling-entry rule.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -32,6 +36,10 @@ from specify_cli.upgrade.migrations import auto_discover_migrations
 from specify_cli.upgrade.registry import MigrationRegistry
 
 pytestmark = [pytest.mark.architectural]
+
+#: WP04's census of retired migrations (the same table is in the ledger ADR amendment).
+_RETIRED_CENSUS = Path(__file__).resolve().parents[1] / "specify_cli" / "upgrade" / "data" / "retired_migrations.json"
+_RETIRED_IDS = tuple(entry["id"] for entry in json.loads(_RETIRED_CENSUS.read_text(encoding="utf-8"))["retired"])
 
 
 # --------------------------------------------------------------------------- #
@@ -103,11 +111,25 @@ def test_real_manifest_passes_every_rule() -> None:
     assert runs_first_count(migrations) <= 1
 
 
-def test_real_registry_has_exactly_one_runs_first_reselection_migration() -> None:
-    """The ``runs_first`` ClassVar governs reselection, not order (the manifest's lead block does)."""
+def test_real_registry_has_no_runs_first_reselection_migration() -> None:
+    """The ``runs_first`` ClassVar governs reselection, not order (the manifest's lead block does).
+
+    Its only user, ``charter_pack_cutover``, was retired with the governance package
+    (Amendment 2026-12-19), so no shipped migration sets it now.
+    """
     migrations = _live_registry()
     first = [m.migration_id for m in migrations if getattr(m, "runs_first", False)]
-    assert first == ["charter_pack_cutover"]
+    assert first == []
+
+
+@pytest.mark.parametrize("retired_id", _RETIRED_IDS)
+def test_a_retired_id_left_in_the_manifest_fails_the_gate(tmp_path: Path, retired_id: str) -> None:
+    """FR-019 negative case: the real manifest plus one retired id has exactly that dangling entry."""
+    registry_ids = [m.migration_id for m in _live_registry()]
+    assert retired_id not in registry_ids
+    planted = _write_manifest(tmp_path, MANIFEST_PATH.read_text(encoding="utf-8") + f"\n{retired_id}\n")
+    orphans, danglers, duplicates = check_resolution([e.id for e in load_manifest_entries(planted)], registry_ids)
+    assert (orphans, danglers, duplicates) == (set(), {retired_id}, [])
 
 
 # --------------------------------------------------------------------------- #
@@ -192,13 +214,12 @@ def test_lead_block_length_is_the_annotated_prefix(tmp_path: Path, body: str, ex
     assert lead_block_length(load_manifest_entries(path)) == expected
 
 
-def test_real_lead_block_is_the_backfill_then_the_cutover() -> None:
-    """ADR 2026-10-17-1 §2, Amendment 2026-10-22: the ledger adoption leads, then the
-    charter-pack cutover runs before every other pending migration (FR-012, #3732).
+def test_real_lead_block_is_the_backfill() -> None:
+    """ADR 2026-10-17-1 §2, Amendment 2026-10-22: the ledger adoption leads (§6).
 
-    The v1 bundle upgrade (``3.2.0rc35_charter_bundle_v2``) that once sat between them was
-    removed with the migrations below the 3.2.7 upgrade floor: every project the CLI still
-    upgrades already ran it, so its bundle is v2 or later when the cutover parses it."""
+    The charter-pack cutover that followed it was retired with the governance package
+    (Amendment 2026-12-19), and the v1 bundle upgrade before that with the migrations
+    below the 3.2.7 upgrade floor, so the lead block is the backfill alone."""
     entries = load_manifest_entries(MANIFEST_PATH)
     lead = [entry.id for entry in entries[: lead_block_length(entries)]]
-    assert lead == ["4.0.0rc8_backfill_migration_ledger", "charter_pack_cutover"]
+    assert lead == ["4.0.0rc8_backfill_migration_ledger"]

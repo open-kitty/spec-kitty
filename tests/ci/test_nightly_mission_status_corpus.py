@@ -23,7 +23,6 @@ WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 NIGHTLY = WORKFLOWS / "ci-nightly.yml"
 JOB = "mission-status-corpus"
 SYNC_SERVICES = "./.github/actions/sync-services"
-SYNC_PACKS = "./.github/actions/sync-packs"
 COMPARE = "scripts/ci/mission_status_corpus_compare.py"
 #: The workflows the cut-over deletes with ``contracts/`` itself (WP06); until then they still run their own copy.
 RETIRING_WORKFLOWS = frozenset({"contracts.yml", "contracts-release.yml", "mission-status-api.yml"})
@@ -59,11 +58,10 @@ def _runs(step: dict[str, Any], needle: str) -> bool:
     return needle in str(step.get("run") or "")
 
 
-def test_the_job_checks_out_full_history_installs_everything_and_syncs_packs(job: dict[str, Any]) -> None:
+def test_the_job_checks_out_full_history_and_installs_everything(job: dict[str, Any]) -> None:
     checkout = _steps(job)[_index(job, lambda s: str(s.get("uses", "")).startswith("actions/checkout@"), "checks out")]
     assert (checkout.get("with") or {}).get("fetch-depth") == 0, "the oracle reads git history and `git ls-files`"
     _index(job, lambda s: _runs(s, "uv sync --frozen --all-extras"), "installs the fully synced environment")
-    _index(job, lambda s: s.get("uses") == SYNC_PACKS, "syncs the packs")
 
 
 def test_the_job_fetches_the_service_build_not_only_the_extras(job: dict[str, Any]) -> None:

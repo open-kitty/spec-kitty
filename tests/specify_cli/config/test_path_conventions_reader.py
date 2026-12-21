@@ -260,19 +260,15 @@ def test_section_values_are_trimmed(tmp_path: Path) -> None:
     assert _load(tmp_path).for_mission_type("software-dev") == {"workspace": "packs/"}
 
 
-def test_default_roster_is_the_layered_roster(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import specify_cli.cli.commands.charter.mission_type as mission_type_cmd
-
-    seen: list[Path] = []
-
-    def _fake_roster(repo_root: Path) -> dict[str, object]:
-        seen.append(repo_root)
-        return {"software-dev": object()}
-
-    monkeypatch.setattr(mission_type_cmd, "resolve_layered_roster", _fake_roster)
+def test_default_roster_is_the_supplied_mission_types(tmp_path: Path) -> None:
+    """With no roster passed, a per-type section may name only a Mission Type the project supplies."""
+    (tmp_path / ".kittify" / "mission-types" / "software-dev").mkdir(parents=True)
     _write_config(tmp_path, "project:\n  path_conventions:\n    software-dev:\n      workspace: packs/\n")
     assert load_project_path_conventions(tmp_path).for_mission_type("software-dev") == {"workspace": "packs/"}
-    assert seen == [tmp_path]
+
+    _write_config(tmp_path, "project:\n  path_conventions:\n    research:\n      workspace: notes/\n")
+    with pytest.raises(PathConventionsConfigError, match="research"):
+        load_project_path_conventions(tmp_path)
 
 
 # Review cycle 1 (WP01): ``documentation`` is both a mission-type id and a path key. The value's

@@ -1810,8 +1810,13 @@ def test_the_started_record_is_served_or_left_out_field_by_field() -> None:
     # retirement explicitly — every declared field is still classified, and exactly
     # one of them is gone on purpose rather than unnoticed.
     left_out_on_the_record = set(FIVE_LEFT_OUT) - {"model_id"}
+    # ``profile_verified`` is a Core-only field (FR-015, R-7: a stated ``--profile``
+    # is recorded as stated and marked unverified). The service vocabulary does not
+    # name it, so the reader leaves it out like the five above; it is classified
+    # here so that a field added later without a decision still fails this pin.
+    core_only_left_out = {"profile_verified"}
     declared = set(OpStartedEvent.model_fields)
-    assert declared == served | left_out_on_the_record | {"event"}
+    assert declared == served | left_out_on_the_record | core_only_left_out | {"event"}
     assert "model_id" not in declared
 
 

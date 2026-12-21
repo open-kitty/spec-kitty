@@ -19,9 +19,6 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from charter.activation.pack_context import PackContext
-from charter.offering.drg.models import DRGGraph, DRGNode, NodeKind
-from charter.offering.drg.org_pack_config import OrgPackEnvVarUnsetError
 from specify_cli.agent_tasks_ports import (
     CommitArtifactResult,
     CommitStatusResult,
@@ -1582,10 +1579,9 @@ def test_2534_no_binding_arm_never_touches_internal_gate_coverage(tmp_path: Path
         scope_source_root=tmp_path,
     )
     not_activated = GateBindingResolution(
-        coverage=GateCoverage.NOT_ACTIVATED,
+        coverage=GateCoverage.NO_BINDING,
         edge_key="in_progress->for_review",
-        owning_contract_urn="mission_step_contract:software-dev/review",
-        reason="gate binding present for edge in_progress->for_review but owning contract is not activated",
+        reason="NO_COVERAGE: edge in_progress->for_review is gated only for a code-producing Mission",
     )
     tasks_stub = SimpleNamespace(console=SimpleNamespace(print=lambda *_a, **_k: None))
     with patch.object(tasks_move_task_gates, "_mt_resolve_active_gate_bindings", return_value=not_activated):
@@ -1593,7 +1589,7 @@ def test_2534_no_binding_arm_never_touches_internal_gate_coverage(tmp_path: Path
 
     assert len(verdicts) == 1
     assert verdicts[0].outcome is pre_review_gate.GateOutcome.NO_COVERAGE
-    assert "not activated" in (verdicts[0].reason or "")
+    assert "code-producing Mission" in (verdicts[0].reason or "")
 
 
 def test_2534_erroneous_activation_degrades_without_importing_gate_coverage(tmp_path: Path) -> None:
@@ -1707,20 +1703,6 @@ def _build_binding_resolution_fixture(tmp_path: Path) -> tuple[TasksPorts, _Reco
     return ports, router
 
 
-def _minimal_review_drg() -> DRGGraph:
-    """A real (non-fabricated) DRG carrying the owning review-contract node."""
-    return DRGGraph(
-        schema_version="1.0",
-        generated_at="2026-01-01T00:00:00Z",
-        generated_by="test",
-        nodes=[
-            DRGNode(urn="mission_step_contract:software-dev/review", kind=NodeKind.MISSION_STEP_CONTRACT),
-            DRGNode(urn="mission_type:software-dev", kind=NodeKind.MISSION_TYPE),
-        ],
-        edges=[],
-    )
-
-
 def _invoke_for_review(tmp_path: Path, ports: TasksPorts, *seams: Any) -> Any:
     """Drive the real Typer ``move-task --to for_review`` under the given seam patches."""
     with ExitStack() as stack:
@@ -1757,53 +1739,35 @@ def _assert_warned_and_proceeded(result: Any, router: _RecordingCoordRouter) -> 
     assert "unverified" in (metadata.get("reason") or "").lower()
 
 
-def test_org_pack_env_unset_during_resolution_warns_and_proceeds(tmp_path: Path) -> None:
-    """An ``OrgPackEnvVarUnsetError`` (``_resolve_pack_context`` fail-closed re-raise)
-    degrades to a NO_COVERAGE warn — the incumbent behaviour — not a refused move."""
-    ports, router = _build_binding_resolution_fixture(tmp_path)
-    result = _invoke_for_review(
-        tmp_path,
-        ports,
-        patch.object(gate_bindings, "load_validated_graph", return_value=_minimal_review_drg()),
-        patch.object(
-            PackContext,
-            "from_config",
-            side_effect=OrgPackEnvVarUnsetError("org-pack", "$UNSET_TOKEN/path", "UNSET_TOKEN"),
-        ),
-    )
-    _assert_warned_and_proceeded(result, router)
+def test_unreadable_recorded_definition_during_resolution_is_refused(tmp_path: Path) -> None:
+    """A recorded definition that cannot be read while the binding is resolved is refused
+    with its own code and the move is not recorded (WP07 review cycle 1, coordinator
+    decision): it is a definition fault, not the gate failing to run, so it is not
+    degraded to a NO_COVERAGE warn. Control: any other fault of the same resolution
+    call still warns and proceeds (fail-open, round 5)."""
+    from runtime.next.mission_definition import MissionDefinitionMalformedError
 
-
-def test_graph_load_error_during_resolution_warns_and_proceeds(tmp_path: Path) -> None:
-    """A malformed/invalid DRG (``load_validated_graph`` raises) degrades to a
-    NO_COVERAGE warn instead of escaping unwrapped and refusing the move."""
     ports, router = _build_binding_resolution_fixture(tmp_path)
     result = _invoke_for_review(
         tmp_path,
         ports,
         patch.object(
             gate_bindings,
-            "load_validated_graph",
-            side_effect=RuntimeError("malformed DRG graph"),
+            "_code_producing",
+            side_effect=MissionDefinitionMalformedError("malformed software-dev.mission-type.yaml"),
         ),
     )
-    _assert_warned_and_proceeded(result, router)
+    assert result.exit_code == 1, result.output
+    assert router.status_calls == []
+    assert "MISSION_DEFINITION_MALFORMED" in result.output
 
-
-def test_malformed_contract_during_resolution_warns_and_proceeds(tmp_path: Path) -> None:
-    """A malformed project ``*.step-contract.yaml`` (repository construction raises)
-    degrades to a NO_COVERAGE warn instead of a fail-closed refusal."""
-    ports, router = _build_binding_resolution_fixture(tmp_path)
-    result = _invoke_for_review(
-        tmp_path,
-        ports,
-        patch.object(
-            gate_bindings,
-            "_build_repository",
-            side_effect=ValueError("malformed spec-kitty-pre-review.step-contract.yaml"),
-        ),
+    control_ports, control_router = _build_binding_resolution_fixture(tmp_path / "control")
+    control = _invoke_for_review(
+        tmp_path / "control",
+        control_ports,
+        patch.object(gate_bindings, "_code_producing", side_effect=RuntimeError("gate tooling cannot run")),
     )
-    _assert_warned_and_proceeded(result, router)
+    _assert_warned_and_proceeded(control, control_router)
 
 
 def test_keyboard_interrupt_during_resolution_is_terminal_cancelled_not_130(tmp_path: Path) -> None:
@@ -1813,7 +1777,7 @@ def test_keyboard_interrupt_during_resolution_is_terminal_cancelled_not_130(tmp_
     result = _invoke_for_review(
         tmp_path,
         ports,
-        patch.object(gate_bindings, "load_validated_graph", side_effect=KeyboardInterrupt),
+        patch.object(gate_bindings, "_code_producing", side_effect=KeyboardInterrupt),
     )
     assert result.exit_code == 1
     assert result.exit_code != 130

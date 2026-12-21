@@ -37,6 +37,7 @@ from specify_cli.core.mission_creation import (
     create_mission_core,
 )
 from specify_cli.status import adapters as status_adapters
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -72,6 +73,8 @@ def _init_repo(repo: Path) -> None:
     subprocess.run(
         ["git", "config", "user.name", "Test"], cwd=repo, capture_output=True, check=True
     )
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
+    subprocess.run(["git", "add", "-A"], cwd=repo, capture_output=True, check=True)
     subprocess.run(
         ["git", "commit", "-m", "init", "--allow-empty"], cwd=repo, capture_output=True, check=True
     )

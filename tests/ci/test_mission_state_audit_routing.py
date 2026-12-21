@@ -337,7 +337,7 @@ def _apply_root_app_command_mutation(repo_root: Path) -> None:
     ``doctor.app`` audit run deterministically exercises ``helpers.py`` on its parse
     path on EVERY run -- no longer only when an unrelated sibling test happened to build
     the root app earlier in the same xdist worker (the #6244 order-dependence). The
-    one-time startup side effects (runtime + global agent command/skill installs +
+    one-time startup side effects (global agent command/skill installs +
     project gates) are suppressed so the warm-up neither writes to the real home nor
     pulls bootstrap modules (``__init__.py`` main_callback, ``_owned_checkout.py``) into
     the subsequent profile; profiling ``doctor.app`` directly keeps the captured set
@@ -356,7 +356,6 @@ def _apply_root_app_command_mutation(repo_root: Path) -> None:
         contextlib.chdir(repo_root),
         patch.object(specify_cli, "root_callback", _noop),
         patch.object(specify_cli, "_run_startup_project_gates", _noop),
-        patch("specify_cli.runtime.bootstrap.ensure_runtime", _noop),
         patch("specify_cli.runtime.agent_skills.refresh_installed_global_agent_skills", _noop),
         patch("specify_cli.runtime.agent_commands.ensure_global_agent_commands", _noop),
     ):

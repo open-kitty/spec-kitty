@@ -22,13 +22,7 @@ cd "${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel)}"
 
 # Python dev environment, pinned to uv.lock (idempotent; cached after first run).
 uv sync --frozen --all-extras
-# The pinned packs/built-in tree (`make sync-packs`). Every
-# spec-kitty command needs them, so a failed sync fails the script, like `uv sync`.
-# The offline check re-hashes the placed trees (well under a second); only a
-# missing or stale tree triggers the fetch.
-if ! PYTHONPATH="$PWD/src" uv run --frozen --no-sync python scripts/sync_packs.py --pack all --check >/dev/null 2>&1; then
-  PYTHONPATH="$PWD/src" uv run --frozen --no-sync python scripts/sync_packs.py --pack all
-fi
+# No pack sync: core holds no packs/built-in tree and no pin (core-consumes-only-01MA3P9W FR-002).
 # The pinned service extras (`make sync-services ARGS=--extras-only`, as `make dev-setup`
 # runs it): the contract and conformance tests read them and fail closed without them.
 # The CLI does not need them, so a failure is only a note. Cached extras verify in ~2 s.

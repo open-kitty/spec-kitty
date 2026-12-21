@@ -250,7 +250,6 @@ def router_workflow() -> dict[str, Any]:
 _ALWAYS_ON_JOB_NAMES = (
     "ruff",
     "uv-lock",
-    "regen-check",
     "terminology",
     "layer-rules",
     "archive-freeze",

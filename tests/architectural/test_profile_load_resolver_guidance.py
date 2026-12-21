@@ -1,4 +1,9 @@
-"""Keep shipped profile-loading guidance resolver-first."""
+"""Keep shipped profile-loading guidance resolver-first.
+
+Core ships its own agent-facing text under ``src/specify_cli/assets/``; the
+profiles and the doctrine that once shipped under ``src/charter/offering`` and
+``packs/built-in`` come from Open Packs since Mission core-consumes-only-01MA3P9W.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +15,7 @@ import pytest
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_SHIPPED_ROOTS = (_REPO_ROOT / "src" / "charter" / "offering", _REPO_ROOT / "packs" / "built-in")
+_SHIPPED_ROOTS = (_REPO_ROOT / "src" / "specify_cli" / "assets",)
 _TEXT_SUFFIXES = frozenset({".md", ".yaml", ".yml"})
 _GUIDANCE_MARKERS = ("profile load", "profile-loaded", "agent profile show", ".agent.yaml")
 _RAW_READ = re.compile(

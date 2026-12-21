@@ -1,9 +1,8 @@
 """rc3 M5 WP03 pins: write/echo/audit boundaries + reader-allowlist integrity.
 
 The runtime READ readers converged onto read_mission_type (WP02). This module
-pins the NON-read boundaries:
-  * the audit tool stays field-aware (legacy-only is still its own bucket);
-  * the reader-gate allow-list carries a rationale + issue for every exemption.
+pins the reader-gate allow-list: it carries a rationale + issue for every exemption.
+(The field-aware audit-tool pins went with ``doctor mission-type``, removed by the cut.)
 """
 
 from __future__ import annotations
@@ -16,23 +15,6 @@ import yaml
 pytestmark = [pytest.mark.unit]
 
 _ALLOWLIST = Path(__file__).resolve().parents[1] / "architectural" / "mission_type_reader_allowlist.yaml"
-
-
-class TestAuditToolStaysFieldAware:
-    """The census/audit tool reads legacy `mission` BY DESIGN (not converged)."""
-
-    def test_legacy_only_classifies_as_legacy_key_only(self) -> None:
-        from specify_cli.cli.commands._mission_type_audit import _classify_absent_key
-
-        resolved_key, state = _classify_absent_key("research")
-        assert resolved_key == "research"
-        assert state == "legacy-key-only"
-
-    def test_absent_and_blank_are_typeless(self) -> None:
-        from specify_cli.cli.commands._mission_type_audit import _classify_absent_key
-
-        assert _classify_absent_key(None) == (None, "typeless")
-        assert _classify_absent_key("") == (None, "typeless")
 
 
 class TestReaderAllowlistIntegrity:

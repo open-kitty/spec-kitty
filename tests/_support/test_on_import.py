@@ -25,11 +25,10 @@ pytestmark = pytest.mark.fast
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
-#: The modules the three root seams patch (``tests/conftest.py``).
+#: The modules the two root seams patch (``tests/conftest.py``).
 _SEAM_MODULES = (
     "specify_cli.cli.console",
     "specify_cli.core.context_validation",
-    "charter.activation._io",
 )
 
 
@@ -141,7 +140,7 @@ def test_a_kernel_test_run_alone_imports_no_application_seam_module(tmp_path: Pa
     """The root seams must not import the application to set up a kernel test.
 
     ``tests/kernel/test_clock.py`` uses ``kernel.clock`` only. Before the seams
-    waited for their module, this run ended with all three seam modules loaded.
+    waited for their module, this run ended with every seam module loaded.
     """
     (tmp_path / "seam_report_plugin.py").write_text(_REPORT_PLUGIN.format(names=_SEAM_MODULES), encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}
@@ -173,7 +172,7 @@ def test_a_kernel_test_run_alone_imports_no_application_seam_module(tmp_path: Pa
     assert result.returncode == 0, result.stdout + result.stderr
     report = [line for line in result.stdout.splitlines() if line.startswith("SEAM-MODULES-LOADED:")]
     assert report == ["SEAM-MODULES-LOADED:"], result.stdout
-    # The seams are three names; the guarantee is wider. Any other application module in
+    # The seams are two names; the guarantee is wider. Any other application module in
     # this run means the root conftest (or something it imports) reaches up again.
     application = [line for line in result.stdout.splitlines() if line.startswith("APPLICATION-MODULES-LOADED:")]
     assert len(application) == 1, result.stdout

@@ -3,7 +3,7 @@
 T017: DecisionGitLog._decisions_file rooted under worktree_root (not repo_root).
 T018: _wrap_with_decision_git_log passes coord worktree path when it exists.
 T019: _wrap_with_decision_git_log falls back to repo_root when coord absent.
-T020: DecisionGitLog.safe_commit uses worktree_root as worktree_root arg.
+T020 (DecisionGitLog commits) was retired with the runtime decision-input mechanism (ruling (c)).
 """
 
 from __future__ import annotations
@@ -482,95 +482,6 @@ class TestWorktreeRootPreservedThroughKindDrain:
         # The ref-only carrier still routes to the coordination branch ref.
         assert captured["target"] is not None
         assert captured["target"].ref == coord_branch
-
-
-# ---------------------------------------------------------------------------
-# T020: safe_commit called with correct worktree_root
-# ---------------------------------------------------------------------------
-
-
-class TestDecisionGitLogSafeCommitWorktreeRoot:
-    """DecisionGitLog passes worktree_root (not repo_root) to safe_commit (T020)."""
-
-    def test_safe_commit_uses_worktree_root(self, tmp_path: Path) -> None:
-        """safe_commit is called with worktree_root matching what was passed in."""
-        from spec_kitty_events.mission_next import (
-            DecisionInputAnsweredPayload,
-            DecisionInputRequestedPayload,
-            RuntimeActorIdentity,
-        )
-
-        repo_root = tmp_path / "repo"
-        worktree_root = tmp_path / "coord-worktree"
-        repo_root.mkdir()
-        worktree_root.mkdir()
-
-        # Pre-create decisions directory
-        decisions_dir = worktree_root / "kitty-specs" / "my-mission"
-        decisions_dir.mkdir(parents=True)
-
-        log = _make_log(repo_root, worktree_root)
-
-        actor = RuntimeActorIdentity(actor_id="test-agent", actor_type="llm", provider=None, model=None, tool=None)
-        req_payload = DecisionInputRequestedPayload(
-            run_id="run-001",
-            decision_id="dec-001",
-            step_id="implement",
-            question="Should I proceed?",
-            actor=actor,
-            input_key=None,
-        )
-        ans_payload = DecisionInputAnsweredPayload(
-            run_id="run-001",
-            decision_id="dec-001",
-            answer="yes",
-            actor=actor,
-        )
-
-        safe_commit_calls: list[dict[str, Any]] = []
-
-        def _mock_safe_commit(**kwargs: Any) -> bool:
-            safe_commit_calls.append(kwargs)
-            return True
-
-        with patch("specify_cli.events.decision_log.safe_commit", side_effect=_mock_safe_commit):
-            log.emit_decision_input_requested(req_payload)
-            log.emit_decision_input_answered(ans_payload)
-
-        # Exactly one safe_commit call (for the answered event)
-        assert len(safe_commit_calls) == 1
-        call = safe_commit_calls[0]
-        assert call["worktree_root"] == worktree_root
-        assert call["repo_root"] == repo_root
-
-    def test_safe_commit_not_called_for_request_only(self, tmp_path: Path) -> None:
-        """safe_commit is NOT called for DecisionInputRequested (only for Answered)."""
-        from spec_kitty_events.mission_next import (
-            DecisionInputRequestedPayload,
-            RuntimeActorIdentity,
-        )
-
-        decisions_dir = tmp_path / "kitty-specs" / "my-mission"
-        decisions_dir.mkdir(parents=True)
-
-        log = _make_log(tmp_path, tmp_path)
-
-        actor = RuntimeActorIdentity(actor_id="test-agent", actor_type="llm", provider=None, model=None, tool=None)
-        req_payload = DecisionInputRequestedPayload(
-            run_id="run-001",
-            decision_id="dec-001",
-            step_id="implement",
-            question="Should I proceed?",
-            actor=actor,
-            input_key=None,
-        )
-
-        safe_commit_calls: list[Any] = []
-
-        with patch("specify_cli.events.decision_log.safe_commit", side_effect=lambda **kw: safe_commit_calls.append(kw) or True):
-            log.emit_decision_input_requested(req_payload)
-
-        assert len(safe_commit_calls) == 0
 
 
 # ---------------------------------------------------------------------------

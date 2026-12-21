@@ -110,8 +110,8 @@ def test_init_vibe_installs_command_skills(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    """init --ai vibe must write SKILL.md for every canonical command."""
-    from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+    """init --ai vibe must write SKILL.md for every command Core renders (``charter`` has no shell, FR-011)."""
+    from specify_cli.skills.command_installer import RENDERED_COMMANDS
 
     app, console = _make_app()
     monkeypatch.chdir(tmp_path)
@@ -125,8 +125,8 @@ def test_init_vibe_installs_command_skills(
     skills_root = project_path / ".agents" / "skills"
     assert skills_root.is_dir(), ".agents/skills/ was not created"
 
-    # Every canonical command must produce a SKILL.md.
-    for command in CANONICAL_COMMANDS:
+    # Every command Core renders must produce a SKILL.md.
+    for command in RENDERED_COMMANDS:
         skill_md = skills_root / f"spec-kitty-{command}" / "SKILL.md"
         assert skill_md.is_file(), f"Missing {skill_md.relative_to(project_path)}"
 
@@ -137,7 +137,7 @@ def test_init_vibe_installs_command_skills(
 
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     assert manifest["schema_version"] == 1
-    assert len(manifest["entries"]) == len(CANONICAL_COMMANDS)
+    assert len(manifest["entries"]) == len(RENDERED_COMMANDS)
     for entry in manifest["entries"]:
         assert entry["agents"] == ["vibe"], entry
 

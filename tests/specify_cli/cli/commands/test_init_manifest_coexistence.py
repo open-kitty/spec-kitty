@@ -41,7 +41,7 @@ def _new_manifest_path(project: Path) -> Path:
 def _expected_command_skill_paths() -> set[str]:
     return {
         f".agents/skills/spec-kitty-{command}/SKILL.md"
-        for command in command_installer.CANONICAL_COMMANDS
+        for command in command_installer.RENDERED_COMMANDS
     }
 
 

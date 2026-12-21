@@ -22,6 +22,5 @@ from tests.architectural._lifted_specify_cli_docs_readme_governance import (
 from tests.architectural._lifted_specify_cli_docs_readme_governance import (
     test_governance_section_mentions_dispatch_only as test_governance_section_mentions_dispatch_only,
 )
-from tests.architectural._lifted_specify_cli_docs_readme_governance import test_runtime_next_skill_references_resolve as test_runtime_next_skill_references_resolve
 
 pytestmark = [pytest.mark.architectural]

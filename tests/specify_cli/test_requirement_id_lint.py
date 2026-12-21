@@ -7,9 +7,10 @@ to a case the same code path accepts.
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
+
+from tests._support.mission_definition import PINNED_DEFINITIONS
 
 from specify_cli.requirement_mapping import find_undeclared_requirement_citations, grammar, parse_requirement_ids_from_spec_md
 from specify_cli.requirement_mapping.lint import (
@@ -23,7 +24,9 @@ from specify_cli.requirement_mapping.lint import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-_LIVE_TEMPLATE_PATH = Path(__file__).resolve().parents[2] / "packs/built-in/missions/software-dev/templates/spec-template.md"
+# The spec template now ships in Open Packs; this checks Core's lint against the pinned copy
+# (tests/_support/mission_definition.py names the pin).
+_LIVE_TEMPLATE_PATH = PINNED_DEFINITIONS / "software-dev" / "templates" / "spec-template.md"
 
 
 # --------------------------------------------------------------------------- #

@@ -111,12 +111,6 @@ runs:
         cache-dependency-glob: "uv.lock"
         cache-suffix: "warmup-venv-${{ inputs.mode }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.resolve-rev.outputs.resolved-events-rev }}"
 
-    # The editable install's hatch build hook fetches packs/built-in when the
-    # tree is missing, so warm the clone cache before `uv sync` can trigger it.
-    # `sync-packs` below still places and re-verifies every tree against its pin.
-    - name: Restore the open-packs cache before the build hook can fetch packs
-      uses: ./.github/actions/restore-open-packs
-
     - name: Sync the editable environment (every run, no cache-hit shortcut)
       id: sync-env
       shell: bash
@@ -160,15 +154,6 @@ runs:
           exit 1
         fi
         echo "warmup-venv-$WARMUP_MODE: verified spec-kitty-events $installed (expected $rev)"
-
-    # #6451: packs/built-in is fetched from the pinned open-packs commit, never
-    # checked in; every shard that reads a pack needs it placed.
-    # Runs after the sync (the script needs the environment) and re-verifies each
-    # tree against its pinned digest, whether it was fetched or cache-restored.
-    - name: Sync packs
-      uses: ./.github/actions/sync-packs
-      with:
-        python: .venv/bin/python
 
     - name: Expose the built environment for downstream reuse
       id: expose-env

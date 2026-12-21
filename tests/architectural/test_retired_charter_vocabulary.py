@@ -37,17 +37,15 @@ Exemptions are path-based only, never content-based:
   bold headline starts ``Charter pack cutover:`` are exempt (the FR-017 Before/After
   must spell the old names). The other files under ``docs/changelog/`` that hold
   released notes are listed by name in :data:`_RELEASED_CHANGELOG_FILES`;
-* by file, the cutover migration module and its ``_charter_pack_cutover_*``
-  helpers and the legacy-state predicate module;
 * the tombstone files, each with its reason in :data:`_TOMBSTONE_FILES`, and every
   ``src/specify_cli/upgrade/migrations/m_*.py`` module (historical migrations whose
   ``migration_id`` values are recorded in consumer projects).
 
-Two exemptions are orchestrator rulings beyond the spec's closed list (escalated to
-the owner, mission ``charter-pack-cutover-01M491G6``, WP22/WP24/WP25):
+One exemption is an orchestrator ruling beyond the spec's closed list (escalated to
+the owner, mission ``charter-pack-cutover-01M491G6``, WP22/WP25; the WP24 glossary-pack
+exemption and the by-file cutover-migration exemptions went with the built-in pack and
+the retired migrations, core-consumes-only-01MA3P9W FR-002 and WP04):
 
-* the built-in glossary pack, by file (:data:`_GLOSSARY_PACK`): FR-013 requires its
-  deprecated-term redirect entries to spell the retired terms;
 * the generated docs retrieval index (:data:`_RETRIEVAL_INDEX`), section-aware: a
   page block is scanned only when the page it indexes is itself a living surface,
   so the index's copies of historical pages are not, and its living pages are.
@@ -201,30 +199,16 @@ _RELEASED_CHANGELOG_FILES: tuple[str, ...] = (
 
 _MIGRATIONS = "src/specify_cli/upgrade/migrations/"
 
-#: The cutover migration and its helpers, and the legacy-state predicate module (by file).
-_CUTOVER_FILES: tuple[str, ...] = (
-    f"{_MIGRATIONS}_charter_pack_cutover_report.py",
-    f"{_MIGRATIONS}_charter_pack_cutover_snapshots.py",
-    f"{_MIGRATIONS}_charter_pack_cutover_resets.py",
-    f"{_MIGRATIONS}_charter_pack_cutover_skills.py",
-    "src/specify_cli/migration/legacy_charter_layout.py",
-)
-_CUTOVER_MODULE = re.compile(r"^src/specify_cli/upgrade/migrations/m_[^/]*charter_pack_cutover[^/]*\.py$")
-
 #: Tombstone files: their job is to name retired things.
 _TOMBSTONE_FILES: dict[str, str] = {
     "src/specify_cli/skills/retired.py": "RETIRED_CANONICAL_SKILL_NAMES lists the removed skill ids",
     "src/specify_cli/skills/data/historical_skill_renders.json": (
         "frozen digests of every render each skill ever shipped, retired ids included, so the sync can prove and drain them (#7700)"
     ),
-    "src/charter/offering/packs/retired_fields.py": "names the retired pack fields to refuse them (RETIRED_PACK_FIELD)",
     "src/specify_cli/upgrade/metadata.py": "recorded migration ids of consumer projects",
 }
 #: Historical migrations: their ``migration_id`` values are recorded in consumer projects.
 _HISTORICAL_MIGRATION = re.compile(r"^src/specify_cli/upgrade/migrations/m_[^/]*\.py$")
-
-#: Orchestrator ruling (WP24, escalated): FR-013's deprecated-term redirects spell the old terms.
-_GLOSSARY_PACK = "packs/built-in/glossary_packs/spec-kitty-core.glossary-pack.yaml"
 
 #: Orchestrator ruling (WP22, escalated): generated from every docs page; only the
 #: blocks of living pages are scanned (``scripts/docs/docs_index.py``).
@@ -249,7 +233,10 @@ _C004_NAMES: tuple[str, ...] = ("doctrine-daphne", "DIRECTIVE_039")
 #: ``spec-kitty-open-packs``: the trees are synced at a pinned commit and no longer
 #: tracked here, so they leave this tracked-file scope; their vocabulary is the authoring
 #: repository's concern. Re-floored to the measured count on the #6451 branch (1825).
-_FILE_FLOOR = 1825
+#: core-consumes-only-01MA3P9W deleted the governance package (src/charter, its ring and
+#: their tests, FR-001) and the glossary pipeline (round 7); re-floored to the measured
+#: living-surface count on its lane (1531).
+_FILE_FLOOR = 1531
 
 
 @dataclass(frozen=True)
@@ -279,9 +266,9 @@ def _is_archive(path: str) -> bool:
 
 
 def _exempt_file(path: str) -> bool:
-    if path in _CUTOVER_FILES or path in _TOMBSTONE_FILES or path in _RELEASED_CHANGELOG_FILES or path == _GLOSSARY_PACK:
+    if path in _TOMBSTONE_FILES or path in _RELEASED_CHANGELOG_FILES:
         return True
-    return bool(_CUTOVER_MODULE.match(path) or _HISTORICAL_MIGRATION.match(path))
+    return bool(_HISTORICAL_MIGRATION.match(path))
 
 
 def in_scope(path: str) -> bool:
@@ -410,10 +397,9 @@ def test_allowlist_is_empty_except_c004() -> None:
 
 
 def test_every_listed_exempt_file_exists() -> None:
-    listed = (*_RELEASED_CHANGELOG_FILES, *_CUTOVER_FILES, *_TOMBSTONE_FILES, _CHANGELOG, _GLOSSARY_PACK, _RETRIEVAL_INDEX)
+    listed = (*_RELEASED_CHANGELOG_FILES, *_TOMBSTONE_FILES, _CHANGELOG, _RETRIEVAL_INDEX)
     missing = [path for path in listed if not (_REPO_ROOT / path).is_file()]
     assert missing == [], missing
-    assert any(_CUTOVER_MODULE.match(p) for p in _tracked_regular_files(_REPO_ROOT)), "the cutover module is gone"
 
 
 def test_token_list_is_closed() -> None:

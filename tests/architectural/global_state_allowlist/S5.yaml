@@ -7,7 +7,6 @@ owns:
   - tests/specify_cli/integration/test_context_lifecycle.py
   - tests/specify_cli/next/test_runtime_bridge_dispatch.py
   - tests/specify_cli/next/test_runtime_bridge_documentation_composition.py
-  - tests/specify_cli/orchestrator_api/test_answer_decision.py
   - tests/specify_cli/orchestrator_api/test_check_prerequisites_record_analysis.py
   - tests/specify_cli/orchestrator_api/test_decision_verbs.py
   - tests/specify_cli/orchestrator_api/test_design_status.py

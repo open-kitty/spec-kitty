@@ -29,14 +29,6 @@
     "upgrade::specify_cli.task_utils"
   ],
   "truly_dark_packages": [
-    "charter.assets",
-    "charter.glossary_packs",
-    "charter.offering.import_candidates",
-    "charter.provenance",
-    "charter.spdd_reasons",
-    "charter.template_catalog",
-    "charter.versioning",
-    "glossary.semantic_events",
     "mission_runtime.mission_resolver_port",
     "specify_cli.__main__",
     "specify_cli.agent_upgrade_prompt",
@@ -45,20 +37,15 @@
   "in_matrix_dark_packages": [
     "specify_cli.ast_analysis",
     "specify_cli.bytecode_heal",
-    "specify_cli.charter_packs.template_render",
     "specify_cli.cli.commands.migrate",
     "specify_cli.compat._adapters",
-    "specify_cli.completion",
     "specify_cli.configured_command",
     "specify_cli.diagnostics",
-    "specify_cli.doctor",
-    "specify_cli.drg_writers",
     "specify_cli.intake_sources",
     "specify_cli.plan_validation",
     "specify_cli.verify_enhanced"
   ],
   "excluded_data_packages": [
-    "charter.activation.corpus",
     "specify_cli.skills.data"
   ]
 }

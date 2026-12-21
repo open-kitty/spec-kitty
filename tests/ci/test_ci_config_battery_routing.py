@@ -101,7 +101,6 @@ def test_ci_config_leaves_the_module_selection_unchanged(router: Router, path: s
         pytest.param("docs/x.md", "scoped", id="docs-only"),
         pytest.param("uv.lock", "none", id="uv.lock"),
         pytest.param("tests/conftest.py", "whole", id="tests/conftest.py"),
-        pytest.param("packs/built-in/missions/foo.md", "scoped", id="packs-prose"),
     ],
 )
 def test_out_of_scope_paths_stay_outside_ci_config(router: Router, path: str, battery: str) -> None:

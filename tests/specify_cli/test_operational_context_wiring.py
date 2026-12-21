@@ -29,13 +29,12 @@ from __future__ import annotations
 import ast
 import inspect
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
 pytestmark = [pytest.mark.integration]
 
-from charter.activation.invocation_context import (
+from runtime.invocation_context import (
     ContextPreconditionError,
     OperationalContext,
 )
@@ -44,7 +43,6 @@ from runtime.next.runtime_bridge import build_operational_context_for_claim
 from runtime.next.runtime_bridge_io import (
     _build_operational_context_for_decision,
     _resolve_run_dir_for_mission,
-    _resolve_tech_stack_for_profile,
 )
 
 
@@ -58,9 +56,6 @@ class TestBuildOperationalContextForClaim:
 
     def test_populated_context_no_all_none(self, tmp_path: Path) -> None:
         ctx = build_operational_context_for_claim(
-            repo_root=tmp_path,
-            feature_dir=tmp_path / "kitty-specs" / "feat",
-            mission_slug="feat",
             wp_id="WP01",
             actor="claude",
             active_model="claude",
@@ -82,9 +77,6 @@ class TestBuildOperationalContextForClaim:
 
     def test_active_role_falls_back_to_actor(self, tmp_path: Path) -> None:
         ctx = build_operational_context_for_claim(
-            repo_root=tmp_path,
-            feature_dir=tmp_path,
-            mission_slug="feat",
             wp_id="WP01",
             actor="implement-command",
             active_model="claude",
@@ -96,9 +88,6 @@ class TestBuildOperationalContextForClaim:
 
     def test_guard_raises_when_role_absent(self, tmp_path: Path) -> None:
         ctx = build_operational_context_for_claim(
-            repo_root=tmp_path,
-            feature_dir=tmp_path,
-            mission_slug="feat",
             wp_id="WP01",
             actor=None,
             active_model="claude",
@@ -118,12 +107,8 @@ class TestBuildOperationalContextForDecision:
     """The extracted decision helper produces a populated context."""
 
     def test_populated_context_at_decision(self, tmp_path: Path) -> None:
-        run_ref = SimpleNamespace(run_id="run-1", run_dir=str(tmp_path / "run"))
         ctx = _build_operational_context_for_decision(
             agent="codex",
-            run_ref=run_ref,  # type: ignore[arg-type]
-            feature_dir=tmp_path / "kitty-specs" / "feat",
-            repo_root=tmp_path,
             step_id="implement",
             mission_state="implement",
         )
@@ -138,12 +123,8 @@ class TestBuildOperationalContextForDecision:
         )
 
     def test_activity_falls_back_to_mission_state(self, tmp_path: Path) -> None:
-        run_ref = SimpleNamespace(run_id="run-1", run_dir=str(tmp_path / "run"))
         ctx = _build_operational_context_for_decision(
             agent="codex",
-            run_ref=run_ref,  # type: ignore[arg-type]
-            feature_dir=tmp_path,
-            repo_root=tmp_path,
             step_id=None,
             mission_state="plan",
         )
@@ -159,13 +140,7 @@ class TestReadOnlyResolvers:
     def test_run_dir_returns_none_without_index(self, tmp_path: Path) -> None:
         assert _resolve_run_dir_for_mission(tmp_path, "feat") is None
 
-    def test_tech_stack_empty_without_profile(self, tmp_path: Path) -> None:
-        assert _resolve_tech_stack_for_profile(tmp_path, None) == frozenset()
 
-    def test_tech_stack_resilient_to_missing_doctrine(self, tmp_path: Path) -> None:
-        # Unresolvable profile / missing doctrine dir → empty, never raises.
-        result = _resolve_tech_stack_for_profile(tmp_path, "does-not-exist")
-        assert result == frozenset()
 
 
 # ---------------------------------------------------------------------------
@@ -209,9 +184,6 @@ class TestPreconditionFailureNoSideEffects:
         # Build a claim context with no resolvable role, then run the guard the
         # live claim path runs before any worktree/status side effect.
         ctx = build_operational_context_for_claim(
-            repo_root=tmp_path,
-            feature_dir=feature_dir,
-            mission_slug="feat",
             wp_id="WP01",
             actor=None,
             active_model=None,

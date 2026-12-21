@@ -47,6 +47,7 @@ from specify_cli.dossier.models import ArtifactRef, MissionDossier
 from specify_cli.dossier.snapshot import compute_snapshot
 from specify_cli.dossier import hasher as hasher_module
 from tests._support.eacces import deny_open_in
+from tests._support.mission_definition import record_mission_type
 from specify_cli.dossier.hasher import hash_file
 
 
@@ -63,6 +64,7 @@ def minimal_feature_dir(tmp_path):
     """Create minimal feature with spec.md, plan.md, tasks.md."""
     feature_dir = tmp_path / "feature"
     feature_dir.mkdir()
+    record_mission_type(feature_dir)
     (feature_dir / "spec.md").write_text("# Specification\n\nCore specification details.\n", encoding='utf-8')
     (feature_dir / "plan.md").write_text("# Plan\n\nImplementation steps.\n", encoding='utf-8')
     (feature_dir / "tasks.md").write_text("# Tasks\n\nWP01: Model layer\nWP02: API\n", encoding='utf-8')
@@ -74,6 +76,7 @@ def realistic_feature_dir(tmp_path):
     """Create realistic feature with 50+ artifacts and nested structure."""
     feature_dir = tmp_path / "feature"
     feature_dir.mkdir()
+    record_mission_type(feature_dir)
 
     # Required artifacts
     (feature_dir / "spec.md").write_text("# Specification\n\n" + "Detail paragraph.\n" * 20, encoding='utf-8')
@@ -123,6 +126,7 @@ class TestMissingRequiredArtifactDetection:
         # Create feature at "specify" step (requires spec.md)
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # No artifacts created - spec.md will be missing at 'specify' step
 
@@ -153,6 +157,7 @@ class TestMissingRequiredArtifactDetection:
         """Multiple missing artifacts all detected (not just first one)."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create only spec.md (missing plan.md and tasks.md at 'plan' step)
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -181,6 +186,7 @@ class TestMissingRequiredArtifactDetection:
         """Completeness status is 'incomplete' when required artifacts missing."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create only spec.md (missing plan.md, tasks.md)
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -239,6 +245,7 @@ class TestOptionalArtifactHandling:
         """gap-analysis.md is optional and doesn't block completeness."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create required artifacts
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -251,10 +258,25 @@ class TestOptionalArtifactHandling:
 
         assert dossier.completeness_status == 'complete'
 
+    def test_recorded_definition_is_not_inventoried(self, tmp_path):
+        """The recorded mission-type definition is the manifest's source, not a Mission artifact."""
+        feature_dir = tmp_path / "feature"
+        feature_dir.mkdir()
+        record_mission_type(feature_dir)
+        (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
+
+        dossier = Indexer(ManifestRegistry()).index_feature(feature_dir, 'software-dev', step_id='specify')
+
+        assert (feature_dir / "mission-type").is_dir()
+        assert dossier.manifest is not None
+        assert [a.relative_path for a in dossier.artifacts if a.is_present] == ["spec.md"]
+        assert dossier.completeness_status == 'complete'
+
     def test_lint_report_indexes_as_runtime_class(self, tmp_path):
         """#2481: a staged lint-report.json indexes as runtime.charter-lint.decay."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
         (feature_dir / "lint-report.json").write_text(
@@ -289,6 +311,7 @@ class TestUnreadableArtifactHandling:
         """Artifact with no read permission is recorded with error_reason='unreadable'."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create readable artifact
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -311,6 +334,7 @@ class TestUnreadableArtifactHandling:
         """Invalid UTF-8 artifact recorded with error_reason='invalid_utf8'."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create spec.md (readable)
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -332,6 +356,7 @@ class TestUnreadableArtifactHandling:
         """All artifacts recorded in dossier (no silent skips per FR-009)."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create mix of readable, unreadable, and invalid UTF-8
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -366,6 +391,7 @@ class TestUnreadableArtifactHandling:
         """Scan completes gracefully with unreadable artifacts (no crash)."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create unreadable artifact
         unreadable = feature_dir / "protected.md"
@@ -391,6 +417,7 @@ class TestLargeArtifactHandling:
         """Large artifact (100MB) indexed without memory crash or full load."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create spec.md for minimal completeness
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -416,6 +443,7 @@ class TestLargeArtifactHandling:
         """Large artifacts (>5MB) properly detected and flagged."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create 6MB artifact
         large_file = feature_dir / "large.txt"
@@ -461,6 +489,7 @@ class TestFullScanWorkflowIntegration:
         """Workflow with missing required artifacts results in 'incomplete' status."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Only create spec.md (missing plan.md, tasks.md)
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -504,6 +533,7 @@ class TestDeepNestingAndSpecialCharacters:
         """Deeply nested directories (30+ levels) scanned correctly."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create minimal required artifacts
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -528,6 +558,7 @@ class TestDeepNestingAndSpecialCharacters:
         """Filenames with special characters handled correctly."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Create spec.md for minimal completeness
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -556,6 +587,7 @@ class TestConcurrentFileModification:
         """File modified during scan—hash captures pre-modification state."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         test_file = feature_dir / "changing.md"
         original_content = "# Original\n"
@@ -578,6 +610,7 @@ class TestConcurrentFileModification:
         """Snapshot captures point-in-time state of files."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         test_file = feature_dir / "spec.md"
         test_file.write_text("# Specification\n", encoding='utf-8')
@@ -613,6 +646,7 @@ class TestManifestVersionMismatch:
         """Manifest version change is detectable."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
         (feature_dir / "plan.md").write_text("# Plan\n", encoding='utf-8')
@@ -630,6 +664,7 @@ class TestManifestVersionMismatch:
         """Same content and manifest → same hash (reproducibility)."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
 
@@ -657,6 +692,7 @@ class TestEdgeCasesCombined:
         """Scanning empty directory completes gracefully."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         indexer = Indexer(ManifestRegistry())
         # When no step_id is specified, completeness checking without step-specific requirements
@@ -671,6 +707,7 @@ class TestEdgeCasesCombined:
         """Mix of readable and unreadable artifacts all indexed."""
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Readable
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -722,6 +759,7 @@ class TestEdgeCasesCombined:
         """
         feature_dir = tmp_path / "feature"
         feature_dir.mkdir()
+        record_mission_type(feature_dir)
 
         # Start incomplete (only spec.md, at 'plan' step which requires plan.md)
         (feature_dir / "spec.md").write_text("# Spec\n", encoding='utf-8')
@@ -737,15 +775,15 @@ class TestEdgeCasesCombined:
         assert dossier2.manifest is not None
         assert dossier2.completeness_status == 'complete'
 
-        # The 'tasks_outline' step is gated on its own artifact, wps.yaml; tasks.md
-        # belongs to the later 'tasks_packages' step (#6112), so it does not satisfy it.
+        # The 'tasks-outline' step (the recorded definition's step id) is gated on its own
+        # artifact, wps.yaml; tasks.md belongs to a later step (#6112), so it does not satisfy it.
         (feature_dir / "tasks.md").write_text("# Tasks\n", encoding='utf-8')
-        dossier3 = indexer.index_feature(feature_dir, 'software-dev', step_id='tasks_outline')
+        dossier3 = indexer.index_feature(feature_dir, 'software-dev', step_id='tasks-outline')
         assert dossier3.manifest is not None
         assert dossier3.completeness_status == 'incomplete'
 
         (feature_dir / "wps.yaml").write_text("work_packages: []\n", encoding='utf-8')
-        dossier4 = indexer.index_feature(feature_dir, 'software-dev', step_id='tasks_outline')
+        dossier4 = indexer.index_feature(feature_dir, 'software-dev', step_id='tasks-outline')
         assert dossier4.manifest is not None
         assert dossier4.completeness_status == 'complete'
 

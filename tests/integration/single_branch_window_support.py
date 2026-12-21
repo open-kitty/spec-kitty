@@ -25,6 +25,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.status import app as status_app
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from tests._support.ansi import strip_ansi
+from tests._support.mission_definition import supply_mission_types
 
 TARGET = "main"
 _CLI = [sys.executable, "-m", "specify_cli"]
@@ -81,6 +82,7 @@ def build_template(base: Path, *, commit_to_target: bool) -> tuple[Path, str]:
     git(repo, "config", "user.email", "qa@example.invalid")
     git(repo, "config", "commit.gpgsign", "false")
     _sk(repo, env, "init", "--ai", "claude", "--non-interactive")
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir()
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     git(repo, "add", "-A")

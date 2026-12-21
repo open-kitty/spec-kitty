@@ -345,12 +345,6 @@ class TestNoIssuanceWhenDecisionIsNotAStep:
             _FakeDecision(
                 kind="blocked", mission_state="implement", action="implement", wp_id="WP01"
             ),
-            _FakeDecision(
-                kind="decision_required",
-                mission_state="implement",
-                action=None,
-                wp_id="WP01",
-            ),
         ],
     )
     def test_non_step_decisions_do_not_write_started(

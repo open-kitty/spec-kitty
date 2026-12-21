@@ -61,9 +61,9 @@ _EXCLUDED_PATH_FRAGMENTS: tuple[str, ...] = (
 # skill form "spec-kitty.analyze", nor "$spec-kitty.analyze" / "/skill:...").
 _BARE_ANALYZE_COMMAND_RE = re.compile(r"spec-kitty\s+analyze\b")
 
-_CANONICAL_PROMPT = Path(
-    "packs/built-in/missions/mission-steps/software-dev/analyze/prompt.md"
-)
+# Core's analyze command shell (Mission core-consumes-only-01MA3P9W, FR-011): the
+# source ``command_renderer.py`` renders into every agent's analyze SKILL.md.
+_CANONICAL_PROMPT = Path("src/specify_cli/assets/commands/analyze.md")
 _CANONICAL_COMMAND = "agent mission record-analysis"
 
 # The generated ``analyze`` SKILL.md agents receive is rendered fresh via the
@@ -139,23 +139,6 @@ def test_no_bare_spec_kitty_analyze_cli_reference_in_canonical_surfaces() -> Non
         )
 
 
-def test_canonical_analyze_prompt_source_names_record_analysis() -> None:
-    """The doctrine source (rendered into every agent's skill/command file)
-
-    must positively name the canonical ``agent mission record-analysis``
-    command as the persistence step, not merely avoid the bad pattern.
-    """
-    root = _repo_root()
-    text = (root / _CANONICAL_PROMPT).read_text(encoding="utf-8")
-    assert _CANONICAL_COMMAND in text, (
-        f"{_CANONICAL_PROMPT} must direct users to `spec-kitty {_CANONICAL_COMMAND}` "
-        "(the supported, staleness-gated persistence flow)."
-    )
-    assert not _BARE_ANALYZE_COMMAND_RE.search(text), (
-        f"{_CANONICAL_PROMPT} must not advertise a bare `spec-kitty analyze` "
-        "CLI invocation — only the dotted skill form or "
-        f"`spec-kitty {_CANONICAL_COMMAND}`."
-    )
 
 
 @pytest.mark.parametrize("agent_key", _SKILL_RENDER_AGENTS)
@@ -174,7 +157,7 @@ def test_rendered_skill_snapshot_names_record_analysis(agent_key: str) -> None:
 
     root = _repo_root()
     template = root / _CANONICAL_PROMPT
-    assert template.exists(), f"canonical analyze prompt missing: {template}"
+    assert template.exists(), f"analyze command shell missing: {template}"
     text = render(template, agent_key, FIXTURE_SKILL_RENDER_VERSION).to_skill_md()
     assert _CANONICAL_COMMAND in text, (
         f"rendered {agent_key} analyze SKILL.md must direct users to "

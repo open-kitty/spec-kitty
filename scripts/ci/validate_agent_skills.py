@@ -6,7 +6,7 @@ non-conformant ``SKILL.md`` fails the PR. The script
 1. runs ``spec-kitty init --ai codex,claude --non-interactive`` in a scratch
    project with an isolated ``HOME`` and collects every skill folder it wrote,
    in the project and in the home directory;
-2. projects the shipped skills (``src/charter/offering/skills/*``) for the
+2. projects the shipped skills (``src/specify_cli/assets/skills/*``) for the
    shared root through :func:`specify_cli.skills.skill_frontmatter.project_skill_bytes`
    into a scratch directory;
 3. validates each **shared-root** folder with the reference validator
@@ -63,7 +63,7 @@ _REFERENCE_PROGRAM = "import json, pathlib, sys\nfrom skills_ref import validate
 #: The agents a fresh ``init`` is run for: one shared-root agent and one native-root agent.
 INIT_AGENTS = "codex,claude"
 
-DEFAULT_SHIPPED_ROOT = _REPO_ROOT / "src" / "charter" / "offering" / "skills"
+DEFAULT_SHIPPED_ROOT = _REPO_ROOT / "src" / "specify_cli" / "assets" / "skills"
 
 _SKILLS_DIRNAME = "skills"
 _EXIT_OK, _EXIT_VIOLATION, _EXIT_ENVIRONMENT = 0, 1, 2

@@ -391,99 +391,6 @@ def test_render_command_template_markdown_preserves_body(tmp_path: Path) -> None
     assert "Run echo hi $ARGUMENTS source env for claude." in output
 
 
-def test_render_command_template_strips_spdd_block_when_inactive(tmp_path: Path) -> None:
-    template_path = tmp_path / "demo.md"
-    template_path.write_text(
-        """---
-description: Demo Template
-scripts:
-  sh: echo hi
----
-Before
-
-<!-- spdd:reasons-block:start -->
-
-### REASONS Guidance
-
-Hidden unless active.
-
-<!-- spdd:reasons-block:end -->
-
-After {SCRIPT}
-""",
-        encoding="utf-8",
-    )
-    repo_root = tmp_path / "project"
-    repo_root.mkdir()
-
-    output = render_command_template(
-        template_path,
-        script_type="sh",
-        agent_key="claude",
-        arg_format="$ARGUMENTS",
-        extension="md",
-        repo_root=repo_root,
-    )
-
-    assert "Before\n\nAfter echo hi" in output
-    assert "REASONS Guidance" not in output
-    assert "spdd:reasons-block" not in output
-
-
-def test_render_command_template_keeps_spdd_block_when_active(tmp_path: Path) -> None:
-    template_path = tmp_path / "demo.md"
-    template_path.write_text(
-        """---
-description: Demo Template
-scripts:
-  sh: echo hi
----
-Before
-
-<!-- spdd:reasons-block:start -->
-
-### REASONS Guidance
-
-Visible when active.
-
-<!-- spdd:reasons-block:end -->
-
-After {SCRIPT}
-""",
-        encoding="utf-8",
-    )
-    repo_root = tmp_path / "project"
-    kittify_dir = repo_root / ".kittify"
-    kittify_dir.mkdir(parents=True)
-    # spdd-reasons-activation-split-brain-01M1K6VN (WP01): SPDD-active
-    # detection (charter.offering.spdd_reasons.activation) now reads the
-    # project's real activation authority -- `.kittify/config.yaml`'s (or a
-    # resolved `charter:` pointer target's) top-level `activated_<kind>`
-    # keys -- not the charter-authored `governance.doctrine.selected_*`
-    # declaration surface. `selected_paradigms` records what was once
-    # selected; `activated_paradigms` is what PackContext.from_config
-    # actually resolves and is the field this helper's rewrite reads.
-    (kittify_dir / "config.yaml").write_text(
-        "activated_paradigms:\n"
-        "  - structured-prompt-driven-development\n",
-        encoding="utf-8",
-    )
-
-    output = render_command_template(
-        template_path,
-        script_type="sh",
-        agent_key="claude",
-        arg_format="$ARGUMENTS",
-        extension="md",
-        repo_root=repo_root,
-    )
-
-    assert "REASONS Guidance" in output
-    assert "Visible when active." in output
-    assert "spdd:reasons-block" not in output
-    assert "After echo hi" in output
-
-
 def test_render_command_template_markdown_without_frontmatter_still_emits_marker(tmp_path: Path) -> None:
     """Templates without YAML frontmatter still receive a version marker (legacy fallback)."""
     template_path = tmp_path / "no_frontmatter.md"
@@ -500,29 +407,6 @@ def test_render_command_template_markdown_without_frontmatter_still_emits_marker
     # Without frontmatter, the marker is the first line (no description to preserve).
     assert output.splitlines()[0].startswith("<!-- spec-kitty-command-version:")
     assert "Body content for claude." in output
-
-
-def test_bundled_software_dev_templates_have_descriptions(tmp_path: Path) -> None:
-    """Every shipped command-template must declare a description in its frontmatter."""
-    from specify_cli.template.renderer import parse_frontmatter
-
-    repo_root = Path(__file__).resolve().parents[2]
-    legacy_templates_dir = repo_root / "src" / "specify_cli" / "missions" / "software-dev" / "command-templates"
-    # Mission doctrine-consumer-surface-missions-extraction-01KZ6G6H (FR-005)
-    # relocated mission-steps/ from src/charter/offering/missions/mission-steps to
-    # packs/built-in/missions/mission-steps.
-    doctrine_templates_dir = repo_root / "packs" / "built-in" / "missions" / "mission-steps" / "software-dev"
-    template_files = (
-        sorted(legacy_templates_dir.glob("*.md"))
-        if legacy_templates_dir.is_dir()
-        else sorted(doctrine_templates_dir.glob("*/prompt.md"))
-    )
-    assert template_files, "no command templates discovered — fixture is wrong"
-
-    for template_file in template_files:
-        meta, _body, _raw = parse_frontmatter(template_file.read_text(encoding="utf-8"))
-        description = str(meta.get("description", "")).strip()
-        assert description, f"{template_file.name} missing 'description' in YAML frontmatter — slash-command pickers will show garbage"
 
 
 def test_render_command_template_fails_when_script_missing_and_required(tmp_path: Path) -> None:

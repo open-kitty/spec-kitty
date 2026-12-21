@@ -44,11 +44,16 @@ _CHARTER_YAML_PATH = _REPO_ROOT / ".kittify" / "charter" / "charter.yaml"
 _MANIFEST_PATH = _REPO_ROOT / ".kittify" / "agent_profiles_manifest.json"
 
 
-def _built_in_marker() -> str:
-    """Return the ``packs/built-in/`` textual marker, derived from the owned kernel constant."""
-    from kernel.paths import BUILT_IN_PACK_SIBLING_PATTERN
+#: The ``packs/built-in/`` textual marker. Spelled here since the kernel constant
+#: that owned it was deleted with the pack machinery (Mission
+#: core-consumes-only-01MA3P9W, FR-002); committed provenance written before the
+#: cut can still carry it.
+_BUILT_IN_MARKER = "packs/built-in/"
 
-    return f"{BUILT_IN_PACK_SIBLING_PATTERN.as_posix()}/"
+
+def _built_in_marker() -> str:
+    """Return the ``packs/built-in/`` textual marker."""
+    return _BUILT_IN_MARKER
 
 
 def _is_absolute_built_in_shape(value: object) -> bool:

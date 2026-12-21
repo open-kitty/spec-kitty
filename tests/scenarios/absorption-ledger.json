@@ -288,11 +288,10 @@
     {
       "retired": "tests/integration/test_legacy_feature_alias.py",
       "replaced_by": [
-        "tests/contract/test_terminology_guards.py::test_no_visible_feature_alias_in_cli_commands",
-        "tests/specify_cli/cli/commands/test_charter_lint.py"
+        "tests/contract/test_terminology_guards.py::test_no_visible_feature_alias_in_cli_commands"
       ],
       "issue": 6101,
-      "note": "Duplicate. Its scan that --feature options are hidden is subsumed by the stricter static guard (no --feature option at all); its check that charter lint declares --mission is exercised by the charter lint tests that invoke `lint --mission`."
+      "note": "Duplicate. Its scan that --feature options are hidden is subsumed by the stricter static guard (no --feature option at all). Its other check, that charter lint declares --mission, lost its subject: `charter lint` is removed (FR-001, removed_commands.json) and its tests (tests/specify_cli/cli/commands/test_charter_lint.py) with it."
     },
     {
       "retired": "tests/integration/retrospective/test_hic_terminus_e2e.py",
@@ -412,11 +411,12 @@
     },
     {
       "retired": "tests/integration/test_charter_synthesize_built_in_only.py",
-      "replaced_by": [
-        "tests/charter/synthesizer/test_charter_synthesize_built_in_only.py"
-      ],
-      "issue": 6101,
-      "note": "Moved, not absorbed: it integrates nothing (no git, no CLI process; pure functions or in-process APIs on temporary files), so it belongs in the unit tier of its module's tree, where it runs on every pull request instead of only nightly. Its integration marker became unit."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/charter/synthesizer/test_charter_synthesize_built_in_only.py",
+      "last_carried_by": "tests/charter/synthesizer/test_charter_synthesize_built_in_only.py",
+      "note": "Moved to tests/charter/synthesizer/ (#6101); its subject, charter synthesis (charter.activation.synthesizer), is deleted with the governance package and the `charter synthesize` command (removed_commands.json)."
     },
     {
       "retired": "tests/integration/test_deferral_enforcement_and_disclosure.py",
@@ -437,10 +437,10 @@
     {
       "retired": "tests/integration/test_internal_runtime_engine.py",
       "replaced_by": [
-        "tests/next/test_internal_runtime_engine.py"
+        "tests/next/test_internal_runtime_units.py::test_start_mission_run_then_next_step_full_flow"
       ],
       "issue": 6101,
-      "note": "Moved, not absorbed: it integrates nothing (no git, no CLI process; pure functions or in-process APIs on temporary files), so it belongs in the unit tier of its module's tree, where it runs on every pull request instead of only nightly. Its integration marker became unit."
+      "note": "Moved to tests/next/test_internal_runtime_engine.py (#6101), which core-consumes-only-01MA3P9W removed: its discovery and load-by-key cases drove the deleted template discovery (FR-003; a run starts only from the recorded definition). Its surviving guarantee, that a run started from a supplied template persists and issues the template's first step, is asserted by the listed test."
     },
     {
       "retired": "tests/integration/test_lane_db_isolation.py",
@@ -452,19 +452,21 @@
     },
     {
       "retired": "tests/integration/test_monorepo_charter_scope.py",
-      "replaced_by": [
-        "tests/charter/test_monorepo_charter_scope.py"
-      ],
-      "issue": 6101,
-      "note": "Moved, not absorbed: it integrates nothing (no git, no CLI process; pure functions or in-process APIs on temporary files), so it belongs in the unit tier of its module's tree, where it runs on every pull request instead of only nightly. Its integration marker became unit."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/charter/test_monorepo_charter_scope.py",
+      "last_carried_by": "tests/charter/test_monorepo_charter_scope.py",
+      "note": "Moved to tests/charter/ (#6101); its subject, per-package charter scope (charter.activation.scope), is deleted with the governance package. The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
     },
     {
       "retired": "tests/integration/test_pack_enhances_partial_fields.py",
-      "replaced_by": [
-        "tests/charter_offering/test_pack_enhances_partial_fields.py"
-      ],
-      "issue": 6101,
-      "note": "Moved, not absorbed: it integrates nothing (no git, no CLI process; pure functions or in-process APIs on temporary files), so it belongs in the unit tier of its module's tree, where it runs on every pull request instead of only nightly. Its integration marker became unit."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/charter_offering/test_pack_enhances_partial_fields.py",
+      "last_carried_by": "tests/charter_offering/test_pack_enhances_partial_fields.py",
+      "note": "Moved to tests/charter_offering/ (#6101); its subject, pack `enhances` field merging in the doctrine offering (charter.offering), is deleted with the governance package."
     },
     {
       "retired": "tests/integration/test_planning_artifact_wp.py",
@@ -476,11 +478,12 @@
     },
     {
       "retired": "tests/integration/test_post_merge_custom_mission_loader.py",
-      "replaced_by": [
-        "tests/unit/mission_loader/test_post_merge_custom_mission_loader.py"
-      ],
-      "issue": 6101,
-      "note": "Moved, not absorbed: it integrates nothing (no git, no CLI process; pure functions or in-process APIs on temporary files), so it belongs in the unit tier of its module's tree, where it runs on every pull request instead of only nightly. Its integration marker became unit."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/unit/mission_loader/test_post_merge_custom_mission_loader.py",
+      "last_carried_by": "tests/unit/mission_loader/test_post_merge_custom_mission_loader.py",
+      "note": "Moved to tests/unit/mission_loader/ (#6101); its subject, the discovery-based custom mission loader (validator, registry, contract synthesis, retrospective marker), is deleted: `mission run` starts only from the definition the Mission recorded at create."
     },
     {
       "retired": "tests/integration/test_render_parity_golden.py",
@@ -492,19 +495,21 @@
     },
     {
       "retired": "tests/integration/test_three_layer_drg_end_to_end.py",
-      "replaced_by": [
-        "tests/charter/test_three_layer_drg_end_to_end.py"
-      ],
-      "issue": 6101,
-      "note": "Moved, not absorbed: it integrates nothing (no git, no CLI process; pure functions or in-process APIs on temporary files), so it belongs in the unit tier of its module's tree, where it runs on every pull request instead of only nightly. Its integration marker became unit."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/charter/test_three_layer_drg_end_to_end.py",
+      "last_carried_by": "tests/charter/test_three_layer_drg_end_to_end.py",
+      "note": "Moved to tests/charter/ (#6101); its subject, three-layer DRG activation (charter.activation.drg_activation, charter.drg), is deleted with the governance package. The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
     },
     {
       "retired": "tests/integration/test_workflow_sequence_runtime.py",
-      "replaced_by": [
-        "tests/next/test_workflow_sequence_runtime.py"
-      ],
-      "issue": 6101,
-      "note": "Moved, not absorbed: it integrates nothing (no git, no CLI process; pure functions or in-process APIs on temporary files), so it belongs in the unit tier of its module's tree, where it runs on every pull request instead of only nightly. Its integration marker became unit."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/next/test_workflow_sequence_runtime.py",
+      "last_carried_by": "tests/next/test_workflow_sequence_runtime.py",
+      "note": "Moved to tests/next/ (#6101), which core-consumes-only-01MA3P9W removed: Core ships no workflows and the workflow_id resolver was deleted (Operator rounds 5 and 8); a Mission runs the steps its recorded definition declares."
     },
     {
       "retired": "tests/integration/test_fail_loud_uninitialized_repo.py",
@@ -680,92 +685,111 @@
     },
     {
       "retired": "tests/integration/test_charter_synthesize_fresh.py::test_synthesize_on_fresh_project_via_public_cli",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Synthesizing a fresh project seeds the built-in charter packs",
-        "tests/agent/cli/commands/test_charter_synthesize_cli.py"
-      ],
-      "issue": 6101,
-      "note": "Same assertions (result success, mode fresh_project_seed, PROVENANCE.md and synthesis-manifest.yaml written and listed, built_in_only: true, a seed entry, no PROJECT_000) through the built CLI after a real init; the interview is answered with `charter interview --defaults --profile minimal` instead of a hand-written answers.yaml under .kittify/. The per-entry field shape of written_artifacts is pinned by the synthesize CLI tests. The scenario asserts the full `.kittify/...` spelling the envelope reports, which is POSIX on every platform (#6277)."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_charter_synthesize_fresh.py",
+      "note": "Its carriers were the scenario 'Synthesizing a fresh project seeds the built-in charter packs' and tests/agent/cli/commands/test_charter_synthesize_cli.py; `charter synthesize` and its synthesizer are deleted (removed_commands.json), and the pytest carrier with them. The scenario still drives the removed command and is reported separately."
     },
     {
       "retired": "tests/integration/test_charter_synthesize_fresh.py::test_synthesize_dry_run_on_fresh_project_does_not_fall_through",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::A dry run of synthesize plans the seed and writes nothing"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: result dry_run, mode fresh_project_seed_dry_run, both files planned, no charter-packs folder written. through the built CLI after a real init; the interview is answered with `charter interview --defaults --profile minimal` instead of a hand-written answers.yaml under .kittify/. The scenario asserts the full `.kittify/...` spelling the envelope reports, which is POSIX on every platform (#6277)."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::A dry run of synthesize plans the seed and writes nothing",
+      "note": "Absorbed by the scenario 'A dry run of synthesize plans the seed and writes nothing' (#6101); its subject, `charter synthesize` (charter.activation.synthesizer), is deleted with Core's local governance (removed_commands.json; ruling: interview/synthesis retired).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_synthesize_fresh.py::test_synthesize_is_idempotent",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Synthesizing again changes nothing"
-      ],
-      "issue": 6101,
-      "note": "Same assertion: a second synthesize leaves .kittify/charter-packs and synthesis-manifest.yaml byte-identical. through the built CLI after a real init; the interview is answered with `charter interview --defaults --profile minimal` instead of a hand-written answers.yaml under .kittify/."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Synthesizing again changes nothing",
+      "note": "Absorbed by the scenario 'Synthesizing again changes nothing' (#6101); its subject, `charter synthesize` (charter.activation.synthesizer), is deleted with Core's local governance (removed_commands.json; ruling: interview/synthesis retired).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_synthesize_fresh.py::test_synthesize_without_charter_md_fails_actionably",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Synthesizing before a charter is generated is refused with the way forward"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: a non-zero exit, and the output names the charter and the remedy (`spec-kitty charter generate`). through the built CLI after a real init; the interview is answered with `charter interview --defaults --profile minimal` instead of a hand-written answers.yaml under .kittify/."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Synthesizing before a charter is generated is refused with the way forward",
+      "note": "Absorbed by the scenario 'Synthesizing before a charter is generated is refused with the way forward' (#6101); its subject, `charter synthesize` (charter.activation.synthesizer), is deleted with Core's local governance (removed_commands.json; ruling: interview/synthesis retired).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_status_freshness.py::test_payload_includes_freshness_with_three_sub_objects",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet"
-      ],
-      "issue": 6101,
-      "note": "Same assertions on a real fresh project (no patched bundle or repository root): the three freshness entries are present with state, last_change and remediation, plus the 'no charter at all' detail."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet",
+      "note": "Absorbed by the scenario 'Charter status reports every layer, with what to run, on a project with no charter yet' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_charter_status_freshness.py::test_freshness_state_missing_when_no_synthesis_artifacts",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Charter status names synthesize when only synthesis is missing"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: synthesized_drg is missing and its remediation is `spec-kitty charter synthesize`, on a charter generated through the CLI."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Charter status names synthesize when only synthesis is missing",
+      "note": "Absorbed by the scenario 'Charter status names synthesize when only synthesis is missing' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep1_FreshnessAndLint::test_step1_charter_status_json_has_freshness_shape",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet"
-      ],
-      "issue": 6101,
-      "note": "Same freshness-shape assertions through the built CLI."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Charter status reports every layer, with what to run, on a project with no charter yet",
+      "note": "Absorbed by the scenario 'Charter status reports every layer, with what to run, on a project with no charter yet' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep1_FreshnessAndLint::test_step1_charter_lint_runs_on_fresh_checkout",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\""
-      ],
-      "issue": 6101,
-      "note": "Same assertion: `charter lint --json` emits a JSON object on a built-in-only charter, here reached through interview, generate and synthesize instead of hand-written charter files."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"",
+      "note": "Absorbed by the scenario 'Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"' (#6101); its subject, `charter preflight`/`charter lint` over a local charter, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep3_SynthesizePostCondition::test_step3_built_in_only_state_is_recognised_by_freshness",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run"
-      ],
-      "issue": 6101,
-      "note": "Same assertions: synthesized_drg is built_in_only with a null remediation, after a real synthesize instead of a hand-written manifest."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run",
+      "note": "Absorbed by the scenario 'After synthesis a built-in-only charter is reported as such, with nothing left to run' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep5_NoShippedLayerLabel::test_step5_charter_status_json_has_no_shipped_layer_label",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run"
-      ],
-      "issue": 6101,
-      "note": "Stronger: the word 'shipped' appears nowhere in the status output, not only at the layer-label keys."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::After synthesis a built-in-only charter is reported as such, with nothing left to run",
+      "note": "Absorbed by the scenario 'After synthesis a built-in-only charter is reported as such, with nothing left to run' (#6101); its subject, `charter status` and the layer-freshness report, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_quickstart_end_to_end.py::TestStep5_NoShippedLayerLabel::test_step5_preflight_json_has_no_shipped_layer_label",
-      "replaced_by": [
-        "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\""
-      ],
-      "issue": 6101,
-      "note": "Stronger: preflight succeeds and the word 'shipped' appears nowhere in its output."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/scenarios/charter/charter.feature",
+      "last_carried_by": "tests/scenarios/charter/charter.feature::Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"",
+      "note": "Absorbed by the scenario 'Preflight and lint run on a built-in-only charter and never label a layer \"shipped\"' (#6101); its subject, `charter preflight`/`charter lint` over a local charter, is deleted with Core's local governance (removed_commands.json).",
+      "issue": 6101
     },
     {
       "retired": "tests/integration/test_specify_plan_commit_boundary.py::test_mission_create_does_not_commit_spec_md",
@@ -836,12 +860,12 @@
     },
     {
       "retired": "tests/integration/retrospective/test_next_mission_sees_change.py",
-      "replaced_by": [
-        "tests/charter_pack_synthesizer/test_apply.py::TestAddGlossaryTerm::test_apply_success",
-        "tests/charter_pack_synthesizer/test_apply.py::TestAddGlossaryTerm::test_provenance_sidecar_written"
-      ],
-      "issue": 8032,
-      "note": "Its live half (apply_proposals writes the glossary term and a provenance sidecar naming the source mission and proposal) is asserted by the listed tests. The rest drove run_terminus, removed as production-unreachable."
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/charter_pack_synthesizer/test_apply.py",
+      "last_carried_by": "tests/charter_pack_synthesizer/test_apply.py::TestAddGlossaryTerm::test_apply_success",
+      "note": "Its live half was carried by tests/charter_pack_synthesizer/test_apply.py (apply_proposals writes a glossary term and a provenance sidecar); the retrospective-to-governance synthesizer is deleted with the governance package, and those tests with it. The rest drove run_terminus, removed earlier as production-unreachable (#8032)."
     },
     {
       "retired": "tests/integration/retrospective/test_silent_auto_run_blocked.py",
@@ -869,6 +893,174 @@
       ],
       "issue": 8032,
       "note": "Its claim (a strict policy with a failing capture blocks completion and no MissionRunCompleted is written) is asserted on the live path by the listed tests. The retired test reached it through run_terminus and MissionCompletionBlocked, removed as production-unreachable."
+    },
+    {
+      "retired": "tests/integration/retrospective/test_opt_out.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "Operator ruling round 7",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/retrospective/test_opt_out.py",
+      "note": "The .kittify/config.yaml retrospective.enabled opt-out is dropped: whether a retrospective runs is decided by governance or the operator; Core no longer reads the key (WP11 states the loss)."
+    },
+    {
+      "retired": "tests/integration/test_analysis_template_mirrors.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_analysis_template_mirrors.py",
+      "note": "Global and package template tiers are no longer analysis inputs: analyze reads only the Mission's recorded definition and the project's planning files (T007). The recorded definition as a material input is verified by tests/specify_cli/cli/commands/agent/test_analysis_report_transaction.py."
+    },
+    {
+      "retired": "tests/integration/test_catalog_miss_cli_visibility.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_catalog_miss_cli_visibility.py",
+      "note": "Spec Kitty holds no local governance, so the local charter compile's catalog-miss warning has no subject; `charter context` reads the established provider (FR-012)."
+    },
+    {
+      "retired": "tests/integration/test_charter_lint_lints_all_layers.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_charter_lint_lints_all_layers.py",
+      "note": "`charter lint` and the DRG layers it linted are deleted with the governance package. The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
+    },
+    {
+      "retired": "tests/integration/test_charter_status_freshness.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_charter_status_freshness.py",
+      "note": "The rest of the file: `charter status` and the charter bundle it reported are deleted (removed_commands.json). The two rows above retire its first two tests onto scenarios that still drive the removed command; that is reported separately."
+    },
+    {
+      "retired": "tests/integration/test_charter_status_reports_three_layers.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_charter_status_reports_three_layers.py",
+      "note": "`charter status` and the DRG layers it reported are removed; the charter group keeps only `context`."
+    },
+    {
+      "retired": "tests/integration/test_charter_synthesize_fresh.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_charter_synthesize_fresh.py",
+      "note": "The rest of the file: interview and synthesis end with no replacement in Core (research R-11); `charter synthesize` is removed."
+    },
+    {
+      "retired": "tests/integration/test_custom_mission_runtime_walk.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_custom_mission_runtime_walk.py",
+      "note": "`mission run` starts only from the definition the Mission recorded at create; discovery by key across tiers, its validator, registry and contract synthesis are deleted. The new command is verified by tests/unit/mission_loader/test_command.py."
+    },
+    {
+      "retired": "tests/integration/test_documentation_runtime_walk.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_documentation_runtime_walk.py",
+      "note": "The composed-action dispatch and guard it walked are deleted, and the pinned Open Packs revision carries no documentation definition to record. The runtime walk on a recorded definition is verified by tests/integration/test_research_runtime_walk.py."
+    },
+    {
+      "retired": "tests/integration/test_mission_run_command.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_mission_run_command.py",
+      "note": "The discovery-based custom mission loader behind `mission run` is deleted; the command starts only from the recorded definition (tests/unit/mission_loader/test_command.py)."
+    },
+    {
+      "retired": "tests/integration/test_mission_type_profile_live_wiring.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_mission_type_profile_live_wiring.py",
+      "note": "The mission-type governance profile resolver (charter.activation.mission_type_profiles) is deleted with the governance package; prompt governance comes only from the provider."
+    },
+    {
+      "retired": "tests/integration/test_mission_type_resolution_integration.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-003",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_mission_type_resolution_integration.py",
+      "note": "Mission-type governance profiles (charter.activation.mission_type_profiles, charter.resolution) are deleted; a Mission runs from its recorded definition and governance comes only from the provider."
+    },
+    {
+      "retired": "tests/integration/test_org_pack_artifact_lifecycle.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_org_pack_artifact_lifecycle.py",
+      "note": "Org-pack doctrine artifacts in prompts (charter.activation.context, org_charter). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
+    },
+    {
+      "retired": "tests/integration/test_org_pack_chain_delivery.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_org_pack_chain_delivery.py",
+      "note": "Org-pack DRG chain delivery (charter.activation.drg_activation, charter.offering.drg). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
+    },
+    {
+      "retired": "tests/integration/test_org_pack_missing_path_hard_fails.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_org_pack_missing_path_hard_fails.py",
+      "note": "The org-pack missing-path refusal (charter.drg.OrgPackMissingError). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
+    },
+    {
+      "retired": "tests/integration/test_org_pack_subdir_e2e.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_org_pack_subdir_e2e.py",
+      "note": "The org-pack registry and its config-schema contract (charter.offering.drg.org_pack_config). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
+    },
+    {
+      "retired": "tests/integration/test_owned_charter_generation.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_owned_charter_generation.py",
+      "note": "`charter generate` is removed with its backend (removed_commands.json: charter generate, charter.activation.compiler); every case drove that command."
+    },
+    {
+      "retired": "tests/integration/test_pack_skill_lifecycle.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_pack_skill_lifecycle.py",
+      "note": "The charter-activated pack skill lifecycle: its subject is a charter CLI command deleted by WP03; only the thin `charter context` remains (FR-012)."
+    },
+    {
+      "retired": "tests/integration/test_quickstart_end_to_end.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_quickstart_end_to_end.py",
+      "note": "The rest of the file: the charter-ux quickstart (charter command preflight, pack validator vocabulary). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11). Its per-test rows above point at scenarios that still drive the removed commands; that is reported separately."
+    },
+    {
+      "retired": "tests/integration/test_slice_f_cross_axis.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_slice_f_cross_axis.py",
+      "note": "Org-pack DRG fragments and per-package CharterScope (charter.drg, charter.activation.scope). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
+    },
+    {
+      "retired": "tests/integration/test_user_doctrine_artifact_lifecycle.py",
+      "kind": "subject_retired",
+      "replaced_by": [],
+      "retired_by": "FR-001",
+      "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_user_doctrine_artifact_lifecycle.py",
+      "note": "Project-layer doctrine artifacts in prompts (charter.activation.context). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
     }
   ]
 }

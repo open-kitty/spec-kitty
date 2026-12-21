@@ -20,13 +20,13 @@ structural properties against whatever rows are actually there:
 2. every parsed row carries exactly one recognised resolution token
    (``home:`` / ``already-home:`` / ``learned-fact:`` / ``keep-private`` /
    ``charter-candidate``);
-3. every path-bearing token (``home:``, ``already-home:``,
-   ``learned-fact:``) resolves to a real file on disk; the two pathless
-   tokens (``keep-private``, ``charter-candidate``) are recognised without a
-   path.
+3. the two pathless tokens (``keep-private``, ``charter-candidate``) are
+   recognised without a path. (Whether each path-bearing home exists on disk is
+   no longer checked: the homes were built-in pack and governance-package
+   files, which left Core with Mission core-consumes-only-01MA3P9W.)
 
-A manifest edited to drop a cluster, leave a row unresolved, or point a
-path-bearing token at a file that doesn't exist goes red here &#8212; the
+A manifest edited to drop a cluster or leave a row unresolved goes red
+here &#8212; the
 whole point being that the manifest's claims are checked, not merely
 displayed.
 """
@@ -244,34 +244,6 @@ class TestEveryRowResolved:
         assert not unresolved, f"Row(s) with no recognised resolution token ({', '.join(_RESOLUTION_TOKENS)}): " + "; ".join(
             f"[{row.cluster}] {row.entry_cell!r} -> {row.resolution_cell!r}" for row in unresolved
         )
-
-
-class TestPathBearingResolutionsExist:
-    """Property (3a): every ``home:``/``already-home:``/``learned-fact:`` path exists."""
-
-    def test_every_path_bearing_resolution_exists_on_disk(self, manifest_rows: list[ManifestRow]) -> None:
-        path_rows = [row for row in manifest_rows if _resolution_token(row.resolution_cell) in _PATH_TOKENS]
-        assert path_rows, (
-            "Expected at least one path-bearing resolution across the "
-            "manifest — found none. Either the manifest lost its "
-            "home:/already-home:/learned-fact: rows or the parser regressed."
-        )
-
-        missing: list[str] = []
-        for row in path_rows:
-            raw_path = _extract_home_path(row.resolution_cell)
-            if raw_path is None:
-                missing.append(f"[{row.cluster}] {row.entry_cell!r}: path-bearing resolution has no parseable markdown link in {row.resolution_cell!r}")
-                continue
-
-            # Manifest links are relative to docs/development/ (the
-            # manifest's own directory), matching how the file renders on
-            # GitHub and any static-site docs build.
-            resolved = (_MANIFEST_PATH.parent / raw_path).resolve()
-            if not resolved.exists():
-                missing.append(f"[{row.cluster}] {row.entry_cell!r}: path {raw_path!r} does not exist (resolved: {resolved})")
-
-        assert not missing, "Broken path-bearing resolution(s) in manifest:\n" + "\n".join(missing)
 
 
 class TestPathlessTokensRecognisedWithoutPath:

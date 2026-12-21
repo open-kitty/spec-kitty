@@ -82,13 +82,11 @@ modules:
   - src/specify_cli/mission.py
   - src/specify_cli/mission_metadata.py
   - src/specify_cli/missions/**
-  - src/charter/offering/missions/**
   - src/specify_cli/acceptance/**
   - src/specify_cli/doc_analysis/**
   - src/specify_cli/git/**
   - src/specify_cli/invocation/**
   - src/specify_cli/migration/**
-  - src/specify_cli/mission_step_contracts/**
   - src/specify_cli/mission_v1/**
   - src/specify_cli/retrospective/**
   - src/specify_cli/task_utils/**
@@ -96,27 +94,26 @@ modules:
   - specify_cli.mission
   - specify_cli.mission_metadata
   - specify_cli.missions
-  - charter.offering.missions
   - specify_cli.acceptance
   - specify_cli.doc_analysis
   - specify_cli.git
   - specify_cli.invocation
   - specify_cli.migration
-  - specify_cli.mission_step_contracts
   - specify_cli.mission_v1
   - specify_cli.retrospective
   - specify_cli.task_utils
   tier: standard
   shard_count: 1
-  # issue #6221: claim tests/specify_cli/mission_step_contracts (previously out_of_matrix, so it ran in
-  # no per-PR shard -- only the nightly interpreter sweep) into per-PR execution. Its tests exercise
-  # charter.offering.missions.step_contracts (this row's cov_target) and specify_cli.mission_step_contracts;
-  # the `missions` row is a clean, shard_count=1 home (no LPT split, so no committed-durations drift).
-  # Naming an explicit test_dirs list REPLACES the tests/missions fallback claim, so tests/missions is
-  # named explicitly alongside it or the coverage guard reds.
+  # issue #6221 claimed tests/specify_cli/mission_step_contracts here; that tree was deleted with the step-contract
+  # executor (core-consumes-only-01MA3P9W, WP01). Naming an explicit test_dirs list REPLACES the tests/missions
+  # fallback claim, so tests/missions is named explicitly or the coverage guard reds.
+  # core-consumes-only-01MA3P9W (WP05): tests/specify_cli/invocation (with its cli/ subdirectory, collected recursively) is promoted from
+  # out_of_matrix_test_dirs (nightly-only). This row roots src/specify_cli/invocation/**, and with the step-contract
+  # tests gone no test here imported it. 490 tests, about 11 s on 4 local workers. Untimed node ids take the module
+  # median until the nightly recapture records them.
   test_dirs:
   - tests/missions
-  - tests/specify_cli/mission_step_contracts
+  - tests/specify_cli/invocation
 - module: post_merge
   roots:
   - src/specify_cli/post_merge/**
@@ -188,7 +185,6 @@ modules:
   - src/specify_cli/agent_tasks_ports.py
   - src/specify_cli/git/**
   - src/specify_cli/migration/**
-  - src/specify_cli/mission_step_contracts/**
   - src/specify_cli/requirement_mapping/**
   - src/specify_cli/workspace/**
   cov_targets:
@@ -196,7 +192,6 @@ modules:
   - specify_cli.agent_tasks_ports
   - specify_cli.git
   - specify_cli.migration
-  - specify_cli.mission_step_contracts
   - specify_cli.requirement_mapping
   - specify_cli.workspace
   tier: standard
@@ -296,8 +291,6 @@ modules:
   roots:
   - src/specify_cli/cli/**
   - src/specify_cli/agent_tasks_ports.py
-  - src/specify_cli/charter_activate.py
-  - src/specify_cli/charter_packs/**
   - src/specify_cli/context/**
   - src/specify_cli/git/**
   - src/specify_cli/gitignore_manager.py
@@ -307,15 +300,13 @@ modules:
   - src/specify_cli/retrospective/**
   - src/specify_cli/shims/**
   - src/specify_cli/skills/**
+  - src/specify_cli/assets/**
   - src/specify_cli/state/**
-  - src/specify_cli/task_utils/**
   - src/specify_cli/template/**
   - src/specify_cli/workspace/**
   cov_targets:
   - specify_cli.cli
   - specify_cli.agent_tasks_ports
-  - specify_cli.charter_activate
-  - specify_cli.charter_packs
   - specify_cli.context
   - specify_cli.git
   - specify_cli.gitignore_manager
@@ -326,7 +317,6 @@ modules:
   - specify_cli.shims
   - specify_cli.skills
   - specify_cli.state
-  - specify_cli.task_utils
   - specify_cli.template
   - specify_cli.workspace
   tier: standard
@@ -361,103 +351,18 @@ modules:
   # apply. They use no subprocess, no git and no integration fixture. Claimed here the way
   # execution_context claims the sibling commands/agent. Untimed node ids take the module
   # median until the nightly recapture records them.
+  # core-consumes-only-01MA3P9W (WP05): src/specify_cli/task_utils/** left this row. Its only importers here
+  # were the deleted charter command tests (tests/cli/commands/test_charter_*); task_utils stays routed to the
+  # eight rows whose tests import it (missions, status, upgrade, agent, kernel, execution_context, core_misc, unit).
   test_dirs:
   - tests/cli
   - tests/init
   - tests/specify_cli/skills
+  # core-consumes-only-01MA3P9W: the asset tests moved here with src/specify_cli/assets (WP01); this row owns
+  # that root, so it runs them per PR (they ran in the retired charter row's tests/charter_offering before).
+  - tests/specify_cli/assets
   - tests/specify_cli/cli/commands/review
   - tests/specify_cli/cli/commands/unit
-- module: charter
-  roots:
-  - src/charter/**
-  - src/specify_cli/charter_runtime/**
-  # spec-kitty#6336: the activation ledger's kernel-side floor (ADR 2026-10-19-1). Its readers are
-  # tests/charter/activation/** + tests/charter/conformance/, i.e. this row's own test dirs, so the
-  # floor edit must select this shard. Transcribed verbatim from the scrub `charter` row (the kernel
-  # group still owns src/kernel/**; overlapping src roots are the scrub's existing shape). test_dirs,
-  # cov_targets, tier and shard_count are unchanged by that addition.
-  - src/kernel/activation_ledger_store.py
-  - src/specify_cli/analysis_inputs.py
-  - src/specify_cli/charter_packs/**
-  - src/specify_cli/doc_analysis/**
-  - src/specify_cli/frontmatter.py
-  - src/specify_cli/invocation/**
-  - src/specify_cli/migration/**
-  - src/specify_cli/mission_step_contracts/**
-  - src/specify_cli/ownership/**
-  - src/specify_cli/provisioning/**
-  - src/specify_cli/skills/**
-  - src/specify_cli/task_utils/**
-  - src/specify_cli/template/**
-  cov_targets:
-  - charter
-  - specify_cli.charter_runtime
-  - specify_cli.analysis_inputs
-  - specify_cli.charter_packs
-  - specify_cli.doc_analysis
-  - specify_cli.frontmatter
-  - specify_cli.invocation
-  - specify_cli.migration
-  - specify_cli.mission_step_contracts
-  - specify_cli.ownership
-  - specify_cli.provisioning
-  - specify_cli.skills
-  - specify_cli.task_utils
-  - specify_cli.template
-  tier: standard
-  # shard_count=5 (WP05 T024, spec-kitty#4865; corrected per operator ruling,
-  # Decision Moment 01M3584PY5A6F79DWX1QFDHW87 -- see mission decisions/):
-  # durations recaptured 2026-09-22 via scripts/ci/capture_shard_timings.py
-  # --module charter --write (run-id wp02-durations-20260922T174952Z; 6156
-  # collected/passed, 1134.188s summed per-test durations -- ci-shard-timings.json),
-  # then RE-CAPTURED 2026-09-23 during the PR #4948 landing pass (run-id
-  # landing-pr4948; 6161 collected) because rebasing onto current main pulled in
-  # 5 new charter tests, so the anchor was recaptured to keep committed == collected.
-  # The committed list length (now 6161) equals what
-  # the consumer actually collects (pytest tests/charter tests/charter_offering -m
-  # "not performance and not stress" --collect-only -q -> 6161), so
-  # module-tests.yml's positional nodeid/duration pairing now weights this
-  # module's shards by MEASURED time instead of silently falling back to
-  # uniform weights (its length-mismatch fallback) -- that fallback, not
-  # skew, is what #4864's observed 31m13s long pole (run 35756657364)
-  # needed fixed. LPT bin-packing (_lpt_bin_pack/_skew_of,
-  # test_module_shard_registry.py) of these durations gives skew=0.000% at
-  # shard_count=5; skew does not discriminate a good shard_count here (it
-  # stays ~0% across the whole practical range on both the pre- and
-  # post-recapture data), so it is NOT the basis for the value below.
-  # shard_count=5 is chosen as the smallest value whose worst shard,
-  # projected onto real GitHub Actions wall-clock via the empirical
-  # CI/local ratio measured in dispatch run 35756657364 (7624s CI /
-  # 1134.188s local ~= 6.72x), lands safely under module-tests.yml's
-  # 40-minute per-shard timeout (~25m vs ~32m projected at shard_count=4,
-  # which leaves almost no margin) -- not the manual wall-clock/test-count
-  # heuristic C-002 rejects as a precedent.
-  #
-  # shard_count=7 (#5378 per-PR half): at 5 shards the suite outgrew the 40m
-  # cap. Per-PR runs measured on GitHub Actions put the slowest shard at
-  # >=38:03 (PR #5383, cancelled at the cap), with a whole-suite serial total
-  # of up to ~176m across 43 complete 5-shard charter runs
-  # (2026-09-28..29). All of those runs used the uniform-weight fallback,
-  # because the committed durations (6235) no longer matched collection
-  # (6641). Measured the same way, 7 shards gives a mean of ~25m per shard.
-  # Even stacking the worst total on the worst per-run max/mean imbalance
-  # seen (1.51x) gives ~38m. That is the pessimistic bound, and it still
-  # fits under module-tests.yml's re-derived 58m cap, which is sized from
-  # the 5-shard maximum. The extra shards add margin under the cap and
-  # shorten the PR critical path. Durations were recaptured in the same change
-  # (run-id landing-5378-per-pr-charter-headroom; 6641 collected, 6629
-  # passed, 12 skipped, exit 0; 1233.204s summed). Committed now equals
-  # collected, so main's shards are weighted by measured time again.
-  shard_count: 7
-  # DUAL test tree: `charter` is covered by tests/charter/ and by
-  # tests/charter_offering/ (the offering's test tree, renamed by mission
-  # charter-pack-cutover-01M491G6), so both dirs cover `charter`. This pair
-  # was previously hardcoded inside module-tests.yml's selection step as an extra_dirs special case;
-  # promoted into the registry (spec-kitty#4369) so the registry alone
-  # determines every module's test directories.
-  test_dirs:
-  - tests/charter
-  - tests/charter_offering
 - module: dossier
   roots:
   - src/specify_cli/dossier/**
@@ -533,21 +438,12 @@ modules:
   - specify_cli.task_utils
   tier: standard
   shard_count: 1
-- module: glossary
-  roots:
-  - src/glossary/**
-  # the pins name the torn-tail repair goldens (the pinned conformance-fixtures of spec-kitty-events,
-  # #6915) that tests/glossary re-checks Python against, so a pin bump selects this row
-  - pins/**
-  cov_targets:
-  - glossary
-  tier: standard
-  shard_count: 1
 - module: execution_context
   roots:
   - src/mission_runtime/**
   - src/specify_cli/status/**
   - src/runtime/next/**
+  - src/runtime/invocation_context.py
   - src/specify_cli/cli/commands/agent/**
   - src/specify_cli/acceptance/**
   - src/specify_cli/agent_tasks_ports.py
@@ -564,7 +460,6 @@ modules:
   - src/specify_cli/meta_keys.py
   - src/specify_cli/migration/**
   - src/specify_cli/mission_loader/**
-  - src/specify_cli/mission_step_contracts/**
   - src/specify_cli/orchestrator_api/**
   - src/specify_cli/ownership/**
   - src/specify_cli/requirement_mapping/**
@@ -595,7 +490,6 @@ modules:
   - specify_cli.meta_keys
   - specify_cli.migration
   - specify_cli.mission_loader
-  - specify_cli.mission_step_contracts
   - specify_cli.orchestrator_api
   - specify_cli.ownership
   - specify_cli.requirement_mapping
@@ -644,10 +538,8 @@ modules:
 - module: core_misc
   roots:
   - src/kernel/**
-  - src/charter/offering/**
   - src/specify_cli/core/**
   - src/specify_cli/coordination/**
-  - src/specify_cli/charter_pack_synthesizer/**
   - src/specify_cli/status/**
   - src/specify_cli/tool_surface/**
   # pinned-service-binaries-01M64N66 (#6590, research R-8): the service launcher,
@@ -665,7 +557,6 @@ modules:
   - src/specify_cli/analysis_report.py
   - src/specify_cli/asset_preservation/**
   - src/specify_cli/bootstrap/**
-  - src/specify_cli/calibration/**
   - src/specify_cli/compat/**
   - src/specify_cli/config/**
   - src/specify_cli/context/**
@@ -695,13 +586,11 @@ modules:
   - src/specify_cli/workspace/**
   cov_targets:
   - specify_cli
-  - glossary
   - mission_runtime
   - specify_cli.agent_tasks_ports
   - specify_cli.analysis_report
   - specify_cli.asset_preservation
   - specify_cli.bootstrap
-  - specify_cli.calibration
   - specify_cli.compat
   - specify_cli.config
   - specify_cli.context
@@ -746,7 +635,6 @@ modules:
   - tests/coordination
   - tests/specify_cli/coordination
   - tests/decisions
-  - tests/charter_pack_synthesizer
   - tests/specify_cli/tool_surface
   # ownership-boundary-preservation-01M32KEN: the new asset-preservation guard's
   # unit tests, claimed alongside its tool_surface sibling so they run per-PR.
@@ -755,7 +643,7 @@ modules:
   # previously out-of-matrix trees into this aggregate row's per-PR execution so
   # the src packages they exercise leave the in-matrix-dark baseline. This row's
   # cov_target `specify_cli` legitimately covers every specify_cli.* subpackage
-  # below (calibration -> specify_cli.calibration, live_work ->
+  # below (live_work ->
   # specify_cli.live_work.adapters, config/tasks_authoring/bootstrap ->
   # specify_cli.<pkg>). live_work is ENROLLED here rather than minting a dedicated
   # row (a new row needs a scrub-group + ci-router filter guarded by
@@ -763,7 +651,6 @@ modules:
   # achieves FR-005's per-PR-execution intent. Each dir's matching
   # out_of_matrix_test_dirs entry is removed in the same change (no double-claim).
   # shard_count re-measured in T009 (capture_shard_timings.py --module core_misc).
-  - tests/calibration
   - tests/specify_cli/config
   - tests/specify_cli/tasks_authoring
   - tests/specify_cli/bootstrap
@@ -794,7 +681,6 @@ modules:
   roots:
   - src/specify_cli/status/**
   - src/runtime/next/**
-  - src/charter/offering/missions/**
   - src/kernel/**
   - src/specify_cli/contracts/**
   - src/specify_cli/frontmatter.py
@@ -807,7 +693,6 @@ modules:
   cov_targets:
   - specify_cli.status
   - runtime.next
-  - charter.offering.missions
   - kernel
   - specify_cli.contracts
   - specify_cli.frontmatter
@@ -834,7 +719,6 @@ modules:
 - module: specify_cli_runtime
   roots:
   - src/specify_cli/runtime/**
-  - src/charter/offering/missions/**
   - src/specify_cli/core/**
   - src/specify_cli/acceptance/**
   - src/specify_cli/analysis_report.py
@@ -842,7 +726,6 @@ modules:
   - src/specify_cli/skills/**
   cov_targets:
   - specify_cli.runtime
-  - charter.offering.missions
   - specify_cli.core
   - specify_cli.acceptance
   - specify_cli.analysis_report
@@ -990,46 +873,10 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/docs
 
 - reason: >-
-    Lift-invariant (spec-kitty#4374 T006/WP02, #4715 pattern): single-topic registry-
-    completeness invariant extracted to
-    tests/architectural/test_lifted_drg_writers_registry_completeness.py.
-  dirs:
-  - tests/specify_cli/drg_writers
-
-- reason: >-
     Lift-invariant (spec-kitty#4374 T006/WP02, #4715 pattern): single-topic import-hygiene
     invariant extracted to tests/architectural/test_lifted_mission_v1_import_hygiene.py.
   dirs:
   - tests/specify_cli/mission_v1
-
-- reason: >-
-    Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
-    charter (cov_targets charter, specify_cli.charter_runtime; roots src/charter/**,
-    src/specify_cli/charter_runtime/**; import census confirms specify_cli.charter_runtime.*
-    / charter.* as top imports). Not in the Phase-S capped promotion set (merge/status/
-    dashboard/auth only) -- promotion warranted; deferred to a follow-up (#4732)
-    to respect the bounded single-PR cap, never silently absorbed.
-  dirs:
-  - tests/specify_cli/charter
-  - tests/specify_cli/charter_freshness
-  - tests/specify_cli/charter_lint
-  - tests/specify_cli/charter_lint/checks
-  - tests/specify_cli/charter_preflight
-  - tests/specify_cli/charter_runtime
-
-- reason: >-
-    Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
-    cli (cov_targets specify_cli.cli; roots src/specify_cli/cli/**). Each leaf is itself
-    PC1-clean (does not nest the excluded tests/specify_cli/cli/commands dir or the
-    execution_context-claimed commands/agent sibling, which are separate registry
-    entries). A real EG1 coverage-diff capture over commands/charter was started but
-    exceeded a reasonable WP01 analysis budget (aborted after >8min on a 29-test set,
-    heavy CliRunner/project-init fixture overhead) -- no fabricated mirror-equivalence
-    verdict is recorded. Not in the Phase-S capped promotion set -- promotion
-    warranted; deferred to a follow-up (#4732), never silently absorbed. The sibling
-    commands/review, once listed here, has since been promoted into the cli row.
-  dirs:
-  - tests/specify_cli/cli/commands/charter
 
 - reason: >-
     Deferred-promotion (spec-kitty#4374 disposition ledger, WP01): existing owning row
@@ -1102,7 +949,6 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/acceptance
   - tests/specify_cli/audit
   - tests/specify_cli/bulk_edit
-  - tests/specify_cli/charter_packs
   - tests/specify_cli/compat
   - tests/specify_cli/context
   - tests/specify_cli/contracts
@@ -1112,8 +958,6 @@ out_of_matrix_test_dirs:
   - tests/specify_cli/git
   - tests/specify_cli/identity
   - tests/specify_cli/integration
-  - tests/specify_cli/invocation
-  - tests/specify_cli/invocation/cli
   - tests/specify_cli/migration
   - tests/specify_cli/ownership
   - tests/specify_cli/regression
@@ -1263,13 +1107,12 @@ out_of_matrix_test_dirs:
     Lift-invariant (spec-kitty#4374 T006/WP02, #4715 pattern): single-topic
     invariant/regression-freeze checks extracted to always-on architectural gates:
     tests/lint -> test_lifted_lint.py;
-    tests/mission_metadata -> test_lifted_mission_metadata.py; tests/reviews -> test_lifted_reviews.py; tests/state ->
+    tests/mission_metadata -> test_lifted_mission_metadata.py; tests/state ->
     test_lifted_state.py; tests/task_utils -> test_lifted_task_utils.py. Each dir below
     maps 1:1 to its named gate under tests/architectural/.
   dirs:
   - tests/lint
   - tests/mission_metadata
-  - tests/reviews
   - tests/state
   - tests/task_utils
 
@@ -1291,7 +1134,8 @@ out_of_matrix_test_dirs:
     .../cli/commands/agent, .../runtime). Its ~70 direct files (excluding the
     separately-dispositioned pop-(a) subtrees) are overwhelmingly single-topic
     regression/guard/contract/migration checks; a representative subset was extracted to
-    always-on architectural gates: test_lifted_root_command_template_cleanliness.py,
+    always-on architectural gates (test_lifted_root_command_template_cleanliness.py was
+    retired with the packs/built-in prompts it read, core-consumes-only-01MA3P9W FR-002):
     test_lifted_root_gitignore_contract.py, test_lifted_root_meta_fail_closed_census.py,
     test_lifted_root_no_checklist_surface.py,
     test_lifted_root_validate_mission_paths_single_caller.py. The set is TOO LARGE
@@ -1316,21 +1160,17 @@ out_of_matrix_test_dirs:
   - tests/_support/coverage_safety
   - tests/_support/git_template
   - tests/acceptance
-  - tests/acceptance/charter_pack_cutover
   - tests/adversarial
   - tests/ast_analysis
   - tests/cli_gate
   - tests/compat
-  - tests/concurrency
   - tests/context
   - tests/cross_branch
   - tests/cross_cutting/packaging
   - tests/cross_cutting/versioning
   - tests/git_ops
   - tests/invocation
-  - tests/migrate
   - tests/perf
-  - tests/prompts
   - tests/readiness
   - tests/research
   - tests/scripts
@@ -1432,9 +1272,9 @@ special_tiers:
     # `arch_scan_scope` filter group (ci-router.yml must list exactly that union, pinned by
     # tests/architectural/test_battery_scan_scope_routing.py) and which gates a scope-only diff selects. A diff
     # that matches only scan scopes runs, in each heavy leg, only the gates whose scope it touches;
-    # a code diff still runs every gate. Globs use gate_selection's fnmatch semantics. A glob under an
-    # untracked pack tree (packs/built-in/**) is triggered by that tree's pin
-    # lockfile, the only in-repo change that alters the fetched content. A roster (always-on) gate
+    # a code diff still runs every gate. Globs use gate_selection's fnmatch semantics. Core holds no pack
+    # tree and no pin (core-consumes-only-01MA3P9W FR-002), and no gate reads packs/built-in any more
+    # (the dead-path gates scan src/ only since WP05 T020). A roster (always-on) gate
     # needs no trigger; its scope is declared for the record. Inventory and cost:
     # kitty-ops/research/01M6B968RTCCE2EZ0GD8ZM7DMT/research.md. A new gate that reads outside its
     # code scope adds its row here, or the property test cannot see it. Completeness is checked
@@ -1451,8 +1291,6 @@ special_tiers:
       - {gate: tests/architectural/test_archive_root_byte_identical.py, globs: ['docs/archive/program-evidence/**', 'kitty-specs/**']}
       - {gate: tests/architectural/test_bare_prose_corpus_ratchet.py, globs: ['kitty-specs/**', 'tests/fixtures/bare_prose_corpus_baseline.json']}
       - {gate: tests/architectural/test_battery_scan_scope_routing.py, globs: ['scripts/**', 'tests/**']}
-      - {gate: tests/architectural/test_charter_offering_public_surface.py, globs: ['kitty-specs/**']}
-      - {gate: tests/architectural/test_charter_pack_path_authority.py, globs: ['.gitignore']}
       - {gate: tests/architectural/test_charter_sole_door_inner_reacharound.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_ci_corpus_trigger_completeness.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_ci_router_transcription_guards.py, globs: ['tests/release/ci_retirement_scrub.json']}
@@ -1460,31 +1298,22 @@ special_tiers:
       - {gate: tests/architectural/test_cli_commands_routing.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_clock_call_ban.py, globs: ['scripts/**', 'tests/**']}
       - {gate: tests/architectural/test_clock_import_ban.py, globs: ['scripts/**', 'tests/**']}
-      - {gate: tests/architectural/test_consumer_census_routing.py, globs: ['packs/built-in/**', 'tests/**']}
+      - {gate: tests/architectural/test_consumer_census_routing.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_coord_read_residuals_closeout.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_coverage_breadth.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_dead_builtin_doc_paths.py, globs: ['docs/**', 'packs/built-in/**']}
+      - {gate: tests/architectural/test_dead_builtin_doc_paths.py, globs: ['docs/**']}
       - {gate: tests/architectural/test_dead_port_snapshot_recovery.py, globs: ['kitty-specs/**', 'kitty-ops/**', '.kittify/missions/**', 'docs/archive/program-evidence/**']}
-      - {gate: tests/architectural/test_deny_list_survives_upgrade.py, globs: ['packs/built-in/presets/**']}
       - {gate: tests/architectural/test_docs_cli_reference_parity.py, globs: ['docs/api/**']}
-      - {gate: tests/architectural/test_doctrine_census.py, globs: ['kitty-specs/**']}
-      - {gate: tests/architectural/test_doctrine_regenerate_graph_roundtrip.py, globs: ['packs/built-in/**']}
       - {gate: tests/architectural/test_dossier_sha_provenance.py, globs: ['kitty-specs/**']}
       - {gate: tests/architectural/test_events_cutover_absent.py, globs: ['contracts/**']}
       - {gate: tests/architectural/test_fast_tier_marker_completeness.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_first_party_hosts_are_owned.py, globs: ['scripts/**', 'packs/built-in/**']}
+      - {gate: tests/architectural/test_first_party_hosts_are_owned.py, globs: ['scripts/**']}
       - {gate: tests/architectural/test_gate_os_tier.py, globs: ['.python-version']}
-      - {gate: tests/architectural/test_gate_selection_authority.py, globs: ['packs/built-in/**']}
-      - {gate: tests/architectural/test_glossary_authority_parity.py, globs: ['.kittify/glossaries/**', 'packs/built-in/glossary_packs/**', 'docs/context/**']}
-      - {gate: tests/architectural/test_glossary_pack_parity.py, globs: ['.kittify/glossaries/**', 'packs/built-in/glossary_packs/**']}
+      - {gate: tests/architectural/test_gate_selection_authority.py, globs: ['scripts/ci/**']}
       - {gate: tests/architectural/test_interpreter_shard_coverage.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_issue_matrix_json_migration_completeness.py, globs: ['packs/built-in/glossary_packs/**']}
       - {gate: tests/architectural/test_lift_single_source.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_lifted_cli_accept_birth_cutover.py, globs: ['tests/_support/**']}
-      - {gate: tests/architectural/test_lifted_cli_bytecode_heal_startup.py, globs: ['packs/built-in/**']}
       - {gate: tests/architectural/test_lifted_lint.py, globs: ['scripts/lint_canonical_producers.py']}
-      - {gate: tests/architectural/test_lifted_reviews.py, globs: ['packs/built-in/missions/**']}
-      - {gate: tests/architectural/test_lifted_root_command_template_cleanliness.py, globs: ['packs/built-in/missions/**']}
       - {gate: tests/architectural/test_lifted_root_gitignore_contract.py, globs: ['.gitignore']}
       - {gate: tests/architectural/test_lifted_root_meta_fail_closed_census.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_lifted_specify_cli_docs_host_surface_inventory.py, globs: ['docs/architecture/**']}
@@ -1492,51 +1321,38 @@ special_tiers:
       - {gate: tests/architectural/test_lifted_specify_cli_docs_trail_model.py, globs: ['docs/architecture/**']}
       - {gate: tests/architectural/test_marker_job_completeness.py, globs: ['docs/reports/**']}
       - {gate: tests/architectural/test_merge_reconciliation_class_guard.py, globs: ['.gitattributes']}
-      - {gate: tests/architectural/test_mission_type_vocabulary_coherence.py, globs: ['packs/built-in/missions/**']}
       - {gate: tests/architectural/test_module_length_agreement.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_module_shard_registry.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_absolute_event_timestamp_mixture.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_absolute_pack_paths.py, globs: ['.kittify/charter/charter.yaml', '.kittify/agent_profiles_manifest.json']}
       - {gate: tests/architectural/test_no_assert_swallowed_by_own_handler.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_no_authored_applies_edge.py, globs: ['packs/built-in/**']}
-      - {gate: tests/architectural/test_no_config_key_spelled_as_module_path.py, globs: ['docs/**', 'packs/**', 'tests/_support/**']}
-      - {gate: tests/architectural/test_no_dead_cli_paths.py, globs: ['packs/built-in/**', '.kittify/glossaries/**']}
-      - {gate: tests/architectural/test_no_dead_doctrine_paths.py, globs: ['packs/built-in/**']}
       - {gate: tests/architectural/test_no_dead_src_path_literals.py, globs: ['docs/**']}
-      - {gate: tests/architectural/test_no_deprecated_doctrine_command_in_guidance.py, globs: ['packs/**', 'docs/**', 'scripts/**', 'README.md', 'CLAUDE.md', 'AGENTS.md', 'tests/_support/**']}
-      - {gate: tests/architectural/test_no_inert_schema_slots.py, globs: ['packs/built-in/**']}
+      - {gate: tests/architectural/test_no_deprecated_doctrine_command_in_guidance.py, globs: ['docs/**', 'scripts/**', 'README.md', 'CLAUDE.md', 'AGENTS.md', 'tests/_support/**']}
       - {gate: tests/architectural/test_no_invalid_windows_filenames.py, globs: ['**']}
       - {gate: tests/architectural/test_no_op_stable_writes.py, globs: ['tests/charter/fixtures/**']}
       - {gate: tests/architectural/test_no_pack_presence_skipif.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_no_retired_subsystems.py, globs: ['tests/**', 'scripts/**', 'packs/**', 'docs/api/**', 'README.md', 'ruff.toml']}
+      - {gate: tests/architectural/test_no_retired_subsystems.py, globs: ['tests/**', 'scripts/**', 'docs/api/**', 'README.md', 'ruff.toml']}
       - {gate: tests/architectural/test_no_root_vacuous_denial_tests.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_no_stale_charter_path_literals.py, globs: ['tests/**', 'docs/**']}
       - {gate: tests/architectural/test_no_sys_modules_patch_dict.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_tmp_paths_in_tests.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_no_unsandboxed_agent_dispatch.py, globs: ['packs/**']}
-      - {gate: tests/architectural/test_operating_procedures_resolve.py, globs: ['packs/built-in/**']}
       - {gate: tests/architectural/test_out_of_matrix_evidence.py, globs: ['tests/**', 'kitty-specs/**']}
       - {gate: tests/architectural/test_owned_checkout_single_authority.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_pack_manifest_no_author_edit.py, globs: ['packs/built-in/**']}
-      - {gate: tests/architectural/test_pack_trees_untracked.py, globs: ['.gitignore', 'packs/**']}
+      - {gate: tests/architectural/test_pack_trees_untracked.py, globs: ['.gitignore']}
       - {gate: tests/architectural/test_perf_limit_authority.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_performance_marker_guard.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_profile_load_resolver_guidance.py, globs: ['packs/built-in/**']}
       - {gate: tests/architectural/test_pyproject_shape.py, globs: ['uv.lock', '.kittify/release/shared-package-compatibility.json', 'scripts/release/build_simple_index.py']}
-      - {gate: tests/architectural/test_retired_charter_vocabulary.py, globs: ['docs/**', 'AGENTS.md', 'CLAUDE.md', 'packs/**']}
+      - {gate: tests/architectural/test_retired_charter_vocabulary.py, globs: ['docs/**', 'AGENTS.md', 'CLAUDE.md']}
       - {gate: tests/architectural/test_retirement_scrub.py, globs: ['tests/release/ci_retirement_scrub.json', 'docs/api/**', 'ruff.toml']}
       - {gate: tests/architectural/test_review_claim_no_frontmatter.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_ruff_pytest_style_baseline.py, globs: ['ruff.toml', 'tests/**']}
-      - {gate: tests/architectural/test_runtime_charter_doctrine_boundary.py, globs: ['kitty-specs/**']}
       - {gate: tests/architectural/test_runtime_emitter_seam.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_same_tier_uniqueness.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_scanner_parse_fail_closed.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_scenario_contract.py, globs: ['.github/CODEOWNERS', 'acceptance-jvm/src/test/java/**', 'tests/scenarios/**']}
       - {gate: tests/architectural/test_shard_capture_provenance.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_shipped_text_path_scoped_commits.py, globs: ['docs/api/**', 'docs/guides/**', 'packs/built-in/**']}
+      - {gate: tests/architectural/test_shipped_text_path_scoped_commits.py, globs: ['docs/api/**', 'docs/guides/**']}
       - {gate: tests/architectural/test_status_path_ordering_claims.py, globs: ['docs/adr/4.x/**']}
       - {gate: tests/architectural/test_timing_coverage_invariant.py, globs: ['tests/**']}
-      - {gate: tests/architectural/test_tmp_path_cache_key_collision_risk.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_transition_guard_shrink_only.py, globs: ['**']}
       - {gate: tests/architectural/test_universe_store.py, globs: ['.gitignore']}
       - {gate: tests/architectural/test_upgrade_recovery_preservation.py, globs: ['kitty-specs/**', 'kitty-ops/**', '.kittify/missions/**', 'docs/archive/program-evidence/**']}

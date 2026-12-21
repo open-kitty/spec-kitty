@@ -171,27 +171,6 @@ def legacy_mission_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path
     return repo_root
 
 
-@pytest.fixture
-def _bypass_dashboard_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Patch the charter preflight hooks so ``next`` reaches discovery listing.
-
-    Mirrors ``tests/next/test_next_missing_mission_discovery.py``'s bypass; only
-    ``next`` (query mode) runs the dashboard preflight, so this is scoped to the
-    T031 test that invokes it.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    ok = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_a, **_kw: ok,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_a, **_kw: ok,
-    )
-
-
 # ---------------------------------------------------------------------------
 # T028 — one canonical message across every FIXED command
 # ---------------------------------------------------------------------------
@@ -275,7 +254,7 @@ def test_reconcile_envelope_is_preserved(two_mission_repo: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_legacy_mission_population_agrees_across_next_and_plan_tasks(legacy_mission_repo: Path, _bypass_dashboard_preflight: None) -> None:
+def test_legacy_mission_population_agrees_across_next_and_plan_tasks(legacy_mission_repo: Path) -> None:
     """``next`` discovery and plan/tasks auto-detect see the SAME missions.
 
     Including the legacy (no ``mission_id``) one — the shared-population

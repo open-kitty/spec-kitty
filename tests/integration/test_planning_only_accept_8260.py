@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import pinned_with_outputs
 
 # Each case drives a dozen real CLI calls on a fresh repository (pytest.ini: mark, never raise the default).
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(900)]
@@ -106,6 +107,9 @@ def _approved_planning_only_mission(tmp_path: Path, *, topology: str | None = No
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk(repo, env, "init", "--ai", "claude", "--non-interactive", check=True)
+    # FR-003: the project supplies its definition; ``contracts/`` stays an optional
+    # artifact as the packaged software-dev declared it on the base.
+    pinned_with_outputs(repo / ".kittify" / "mission-types" / "software-dev", "software-dev", ("contracts/",))
     # The software-dev path conventions (src/, tests/) exist before the Mission starts.
     for keep in ("README.md", "src/.gitkeep", "tests/.gitkeep"):
         (repo / keep).parent.mkdir(parents=True, exist_ok=True)

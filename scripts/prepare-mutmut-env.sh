@@ -30,8 +30,7 @@ echo "Step 2: Copying missing source files..."
 python3 -m tests.mutmut_env \
     --repo-root "$REPO_ROOT" \
     --mutants-root "$REPO_ROOT/mutants" \
-    --require "src/specify_cli/frontmatter.py" \
-    --require "src/charter/offering"
+    --require "src/specify_cli/frontmatter.py"
 
 echo "✅ Environment prepared successfully!"
 echo ""

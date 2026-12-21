@@ -180,10 +180,6 @@ def test_implement_json_ambiguous_mission_uses_stdout_envelope(
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(tmp_path))
     monkeypatch.chdir(tmp_path)
 
-    from specify_cli.charter_runtime.preflight import hook as preflight_hook
-
-    monkeypatch.setattr(preflight_hook, "run_preflight_or_abort", lambda *_args, **_kwargs: None)
-
     app = typer.Typer()
     app.command()(implement_command)
     result = CliRunner().invoke(

@@ -63,18 +63,8 @@ def _bypass_preflight_and_context(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     from pathlib import Path as _Path
 
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
     from specify_cli.core.context_validation import CurrentContext, ExecutionContext
 
-    ok = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_a, **_kw: ok,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_a, **_kw: ok,
-    )
     _fake_ctx = CurrentContext(
         location=ExecutionContext.MAIN_REPO,
         cwd=_Path.cwd(),

@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import supply_mission_types
 from tests.integration.test_6715_consolidate_lane_evidence import _CLI, _commit_specs, _env, _git, _Mission, _sk, _wp_file, drive
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1500)]
@@ -39,6 +40,7 @@ def _setup(tmp_path: Path) -> _Mission:
     for key, value in (("user.name", "QA"), ("user.email", "qa@example.invalid"), ("commit.gpgsign", "false")):
         _git(repo, "config", key, value)
     _sk((repo, env), "init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its Mission definition
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")

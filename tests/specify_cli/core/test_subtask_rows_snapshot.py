@@ -268,43 +268,6 @@ def test_fail_closed_on_silent_snapshot_blocks(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# T054.7 — no ``- [ ] T###`` checkbox remains in the SOURCE tasks templates
-# WP13 edited. (This mission's own tasks.md checkbox strip is a closeout data
-# step per the live-mission runner contract, so it is NOT asserted here.)
-# ---------------------------------------------------------------------------
-
-_REPO_ROOT = Path(__file__).resolve().parents[3]
-# Mission doctrine-consumer-surface-missions-extraction-01KZ6G6H (FR-005)
-# relocated missions/ from src/charter/offering/missions to packs/built-in/missions.
-_EDITED_TASKS_TEMPLATES = (
-    "packs/built-in/missions/software-dev/templates/tasks-template.md",
-    "packs/built-in/missions/documentation/templates/tasks-template.md",
-    "packs/built-in/missions/research/templates/tasks-template.md",
-    # src/specify_cli/missions/{documentation,research}/templates/ are frozen,
-    # migration-only forks (#5280; tests/runtime/test_frozen_migration_template_sources.py).
-)
-
-
-@pytest.mark.parametrize("rel_path", _EDITED_TASKS_TEMPLATES)
-def test_source_tasks_templates_have_no_checkbox_rows(rel_path: str) -> None:
-    template = _REPO_ROOT / rel_path
-    text = template.read_text(encoding="utf-8")
-    offenders = [
-        line for line in text.splitlines() if UNCHECKED_SUBTASK_ROW.match(line.strip())
-    ]
-    assert offenders == [], (
-        f"{rel_path} still emits canonical checkbox tracking rows: {offenders!r} — "
-        "SC-010 requires reference rows tracked by mark-status, no checkbox glyph"
-    )
-
-
-def test_source_tasks_prompt_directs_mark_status() -> None:
-    prompt = _REPO_ROOT / "packs/built-in/missions/mission-steps/software-dev/tasks/prompt.md"
-    text = prompt.read_text(encoding="utf-8")
-    assert "mark-status" in text, "the tasks prompt must direct agents to mark-status"
-
-
-# ---------------------------------------------------------------------------
 # T054.8 — seed-before-remove (C-010): the migration reader still folds
 # legacy checkboxes to the snapshot. This fixture DELIBERATELY has checkboxes.
 # ---------------------------------------------------------------------------

@@ -118,14 +118,6 @@ from specify_cli import app as root_app
 from specify_cli.analysis_report import write_analysis_report
 from tests.characterization._normalize import normalize_envelope, normalize_json_value
 from tests.lane_test_utils import commit_lane_implementation, commit_reviewed_wp01, derive_mission_id, write_single_lane_manifest
-from tests.specify_cli.charter_preflight._fixtures import (
-    seed_bundle_files,
-    seed_charter,
-    seed_charter_yaml,
-    seed_graph,
-    seed_manifest,
-    write_metadata,
-)
 from tests.terminus.conftest import declare_owned_files, pin_planning_commit
 from tests.utils import write_wp
 
@@ -174,20 +166,6 @@ def _build_mission_repo(
     (repo_root / ".kittify").mkdir()
     (repo_root / "README.md").write_text("seed\n", encoding="utf-8")
 
-    # ``agent action implement``/``review`` gate on a synced charter bundle
-    # (charter_runtime preflight) before rendering the prompt. Reuse the
-    # canonical charter_preflight test fixtures to materialise a minimal
-    # fresh bundle rather than hand-rolling the synthesis-manifest shape.
-    charter_path, metadata_path = seed_charter(repo_root)
-    write_metadata(metadata_path, charter_path)
-    seed_bundle_files(repo_root)
-    # consolidate-charter-bundle WP06 re-pointed charter_runtime freshness at
-    # ``charter.yaml`` (the sole resolving source); seed it BEFORE the manifest
-    # so ``seed_manifest``'s auto-compute stamps a matching bundle_content_hash
-    # and all three freshness sub-states read ``fresh``.
-    seed_charter_yaml(repo_root)
-    seed_manifest(repo_root, built_in_only=False)
-    seed_graph(repo_root)
 
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-q", "-m", "seed")

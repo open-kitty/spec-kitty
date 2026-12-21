@@ -31,6 +31,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.git_env import remove_inherited_git_config_env
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
 
@@ -62,10 +63,15 @@ _TOPIC = "work"
 #: taken from the working-tree file when it hashes to the committed blob id, else read once per
 #: blob id. What remains is one ``ls-tree`` per commit that names the log on a new HEAD, which the
 #: guarantee needs: only HEAD's tree says which blob is committed there.
+#: Mission core-consumes-only (FR-003) records the Mission Type definition in the Mission at create
+#: (``kitty-specs/<m>/mission-type/``, 21 files for the pinned software-dev), and the landing reads
+#: each committed Mission file's tree entry once (one ``ls-tree`` per path): 531 -> 552, every one
+#: of the 21 extra spawns an ``ls-tree`` of a ``mission-type/`` path (argv diff against 09c76ee62f).
+#: The cost is linear in the Mission's files, not a lost cache or a repeated read.
 #: Headroom 13 (about 2.5%): enough for the next ordinary change (+1 to +3) or one more check the
 #: size of #7302's, while the regressions this test was written for (671 with the read cache lost,
 #: 834 with one ``worktree list`` per read) stay far above it.
-SPAWN_CEILING = 544
+SPAWN_CEILING = 565
 
 #: Runs the CLI with every git process start counted; the count lands in ``SPAWN_COUNT_FILE``.
 _COUNTING_SHIM = """
@@ -174,6 +180,7 @@ def test_consolidate_of_one_approved_work_package_stays_under_the_git_spawn_ceil
     _git(root, env, "init", "-q", "-b", "main")
     _git(root, env, "commit", "-q", "--allow-empty", "-m", "init")
     cli("init", "--non-interactive", "--ai", "claude")
+    supply_mission_types(root)  # FR-003: the project supplies its Mission definition
     if _git(root, env, "status", "--porcelain"):
         _commit_all(root, env, "set up spec-kitty")
     _git(root, env, "checkout", "-q", "-b", _TOPIC)

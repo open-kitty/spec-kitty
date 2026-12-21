@@ -25,12 +25,11 @@ import yaml
 from tests._support.import_origin import assert_checkout_source
 from tests._support.lock_pins import lock_pin_constraints
 from tests._support.on_import import run_when_imported
-from tests._support.pack_tree_guard import assert_pack_tree_current
 
 from kernel.clock import now_utc
 from kernel.locks import LockAcquireTimeout, machine_file_lock
 from runtime.next._tmp_namespace import prompt_tmp_dir
-from tests._support.builtin_missions import copy_builtin_missions
+from tests._support.mission_definition import PINNED_MISSION_TYPES, supply_mission_types
 from tests._support.fixture_pollution import scrub_repo_mission_overrides
 from tests._support.quarantine import (
     QUARANTINE_MARKER,
@@ -54,7 +53,7 @@ from tests.utils import REPO_ROOT, run, write_wp
 
 # Red-first reproductions of open P0 bugs (``p0_repro``) are deselected from
 # every run except the nightly p0-repro lane; see tests/_support/p0_repro.py.
-pytest_plugins = ["tests._support.p0_repro", "tests._support.charter_cwd", "tests._support.charter_cwd_tripwire", "tests._support.orchestrator_experimental"]
+pytest_plugins = ["tests._support.p0_repro", "tests._support.orchestrator_experimental"]
 
 # ---------------------------------------------------------------------------
 # WP04 — Per-worker HOME and state isolation (master enabler, FR-002)
@@ -228,8 +227,6 @@ def pytest_configure(config: pytest.Config) -> None:
     import specify_cli
 
     assert_checkout_source(specify_cli.__file__, Path(__file__).resolve().parents[1])
-    # #6451: a pin bump pulled without `make sync-packs` must not run against the old tree.
-    assert_pack_tree_current(Path(__file__).resolve().parents[1])
 
     # TEST-M2-03 (xdist-order-sensitive families): promote a silently-scattered
     # bare `-n <N>` to `--dist loadfile`. See
@@ -447,15 +444,15 @@ def canonical_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 # Suites of the layers below ``specify_cli`` (the enforced chain is ``kernel <-
-# charter <- {glossary, runtime, mission_runtime} <- specify_cli``, authority:
+# {runtime, mission_runtime} <- specify_cli``, authority:
 # ``tests/architectural/test_layer_rules.py``; ``mission_runtime`` and most
 # modules of ``runtime`` import ``specify_cli``, so their suites are not
-# listed). In these suites the three seams below do not import
+# listed). In these suites the two seams below do not import
 # the module they patch: they patch it if it is loaded, or at the moment a test
 # loads it. So the suite, run alone, does not import the application for setup,
 # and a test in it that does use the application is still covered. Every other
 # suite imports the module up front, as before.
-_SUITES_BELOW_THE_APPLICATION = frozenset({"kernel", "charter", "charter_offering", "glossary"})
+_SUITES_BELOW_THE_APPLICATION = frozenset({"kernel"})
 _TESTS_ROOT = Path(__file__).resolve().parent
 
 
@@ -479,39 +476,6 @@ def _apply_seam(
         apply(importlib.import_module(module_name))
         return
     request.addfinalizer(run_when_imported(module_name, apply))
-
-
-@pytest.fixture(autouse=True)
-def _isolate_global_encoding_provenance(
-    request: pytest.FixtureRequest,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    """Keep relative charter provenance writes inside each test sandbox.
-
-    ``charter.activation._io`` intentionally routes non-mission inputs to the relative
-    ``.kittify/encoding-provenance/global.jsonl`` sink.  Tests commonly load
-    absolute files from ``tmp_path`` while pytest's process CWD remains the
-    source checkout; under xdist those otherwise append the same ignored
-    source file while source-pollution tests inventory it.  Redirect only that
-    canonical relative sink.  Absolute and per-mission routes keep exercising
-    the production resolver unchanged, and CLI subprocesses retain their own
-    project CWD.
-    """
-    isolated_sink = tmp_path / ".kittify" / "encoding-provenance" / "global.jsonl"
-
-    def _isolate(charter_io: ModuleType) -> None:
-        original_route = charter_io._route_provenance_path
-
-        def _isolated_route(source_path: Path | None) -> Path:
-            routed = original_route(source_path)
-            if routed == Path(".kittify/encoding-provenance/global.jsonl"):
-                return isolated_sink
-            return routed
-
-        monkeypatch.setattr(charter_io, "_route_provenance_path", _isolated_route)
-
-    _apply_seam(request, "charter.activation._io", _isolate)
 
 
 # ---------------------------------------------------------------------------
@@ -700,10 +664,7 @@ def _neutralize_worktree_detection(request, monkeypatch: pytest.MonkeyPatch) -> 
     Tests that explicitly test worktree detection should use the
     ``@pytest.mark.real_worktree_detection`` marker to opt out.
 
-    This stubs the detector. For the charter write guard, do not copy that
-    approach: ``tests/_support/charter_cwd.py`` (``charter_cwd_isolation``) and
-    the tripwire ``tests/_support/charter_cwd_tripwire.py`` keep the real guard
-    running and fix the test's working directory instead.
+    This stubs the detector.
     """
     if "real_worktree_detection" in {m.name for m in request.node.iter_markers()}:
         return
@@ -1444,11 +1405,8 @@ def test_project(tmp_path: Path) -> Path:
     )
     scrub_repo_mission_overrides(project)
 
-    # Copy the built-in missions (src/specify_cli/missions/ -> .kittify/missions/),
-    # with the canonical packs templates in place of the frozen forks (#5280).
-    missions_dest = project / ".kittify" / "missions"
-    if not missions_dest.exists():
-        copy_builtin_missions(missions_dest)
+    # Supply the pinned Mission Type definitions the project runs (FR-003).
+    supply_mission_types(project, PINNED_MISSION_TYPES)
 
     (project / ".gitignore").write_text("__pycache__/\n", encoding="utf-8")
 

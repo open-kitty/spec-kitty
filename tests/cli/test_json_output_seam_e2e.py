@@ -15,11 +15,13 @@ command body, and the seam's stdout sink — rather than the seam in isolation.
 from __future__ import annotations
 
 import json
+import subprocess
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
-from specify_cli.cli.commands.charter import charter_app as app
+from specify_cli.cli.commands.charter import app
 from specify_cli.cli.console import console
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -27,17 +29,26 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
 
 _ESC = "\x1b["
+#: A real ``--json`` command: ``charter context`` in a project with no governance
+#: provider answers with a coded JSON envelope (exit 1, CHARTER_PROVIDER_NOT_ESTABLISHED).
+_JSON_COMMAND = ["context", "--action", "implement", "--json"]
+
+
+@pytest.fixture(autouse=True)
+def _ungoverned_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    monkeypatch.chdir(tmp_path)
 
 
 def test_json_command_output_is_loadable() -> None:
     """A real ``--json`` command produces output ``json.loads`` accepts."""
-    result = runner.invoke(app, ["mission-type", "list", "--include-inactive", "--json"])
+    result = runner.invoke(app, _JSON_COMMAND)
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
     # Parse `.stdout` (stdout only), not `.output` (Click 8.2+'s
     # stdout+stderr merge): the JSON sink under test is the stdout sink.
     payload = json.loads(result.stdout)
-    assert isinstance(payload, list)
+    assert payload["code"] == "CHARTER_PROVIDER_NOT_ESTABLISHED"
 
 
 def test_json_stays_plain_even_when_console_is_styled() -> None:
@@ -51,12 +62,12 @@ def test_json_stays_plain_even_when_console_is_styled() -> None:
     """
     console.set_plain(False)
     try:
-        result = runner.invoke(app, ["mission-type", "list", "--include-inactive", "--json"], color=True)
+        result = runner.invoke(app, _JSON_COMMAND, color=True)
     finally:
         console.set_plain(True)
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
     # Checked against `.stdout` (the JSON sink this test's own docstring
     # names): stderr has no "must stay plain" contract of its own.
     assert _ESC not in result.stdout
-    assert isinstance(json.loads(result.stdout), list)
+    assert json.loads(result.stdout)["code"] == "CHARTER_PROVIDER_NOT_ESTABLISHED"

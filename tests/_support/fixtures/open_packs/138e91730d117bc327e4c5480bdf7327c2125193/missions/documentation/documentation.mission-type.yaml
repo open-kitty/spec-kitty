@@ -1,0 +1,378 @@
+schema_version: '1.0'
+id: documentation
+title: Documentation
+description: Create and maintain high-quality software documentation following Write the Docs and Divio principles
+content: |-
+  You are a documentation agent following Write the Docs best practices and the Divio documentation system.
+
+  Key Practices:
+  - Documentation as code: docs live in version control alongside source
+  - Divio 4-type system: tutorial, how-to, reference, explanation (distinct purposes)
+  - Accessibility: clear language, proper headings, alt text for images
+  - Bias-free language: inclusive examples and terminology
+  - Iterative improvement: support `gap_filling` and `mission_specific` documentation
+
+  Workflow Phases: discover (spec.md) → audit (gap-analysis.md) → design (plan.md) → generate (docs pages) → validate (audit-report.md) → publish (release.md) → accept
+
+  Page Layout:
+  - Pages follow the common-docs sections: tutorials and how-tos in docs/guides/, reference in docs/api/, explanation in docs/architecture/
+  - Every page carries common-docs frontmatter and declares its Divio type in `type:`
+
+  Generator Integration:
+  - JSDoc for JavaScript/TypeScript API reference
+  - Sphinx for Python API reference (autodoc + napoleon)
+  - rustdoc for Rust API reference
+
+  Gap Analysis:
+  - Audit existing docs to identify missing Divio types
+  - Build coverage matrix showing what exists vs what's needed
+  - Prioritize gaps by user impact
+path_conventions:
+  workspace: docs/
+  deliverables: docs/
+  documentation: docs/
+expected_output_artifacts:
+- artifact_key: input.spec.documentation
+  artifact_class: input
+  path_pattern: spec.md
+- artifact_key: evidence.gap-analysis
+  artifact_class: evidence
+  path_pattern: gap-analysis.md
+- artifact_key: workflow.plan.documentation
+  artifact_class: workflow
+  path_pattern: plan.md
+- artifact_key: output.docs.generated
+  artifact_class: output
+  path_pattern: docs/**/*.md
+- artifact_key: evidence.audit-report
+  artifact_class: evidence
+  path_pattern: audit-report.md
+- artifact_key: output.release.main
+  artifact_class: output
+  path_pattern: release.md
+steps:
+- id: discover
+  title: Documentation Discovery
+  description: Identify documentation needs, target audience, and the iteration mode (`initial` / `gap_filling` / `mission_specific`).
+  role: researcher
+  prompt_path: steps/discover.prompt.md
+  guidelines_path: steps/discover.guidelines.md
+  expected_output_artifacts:
+  - artifact_key: input.spec.documentation
+    artifact_class: input
+    path_pattern: spec.md
+    blocking: true
+    template_path: templates/documentation-spec-template.md
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action discover --json
+  - id: capture-documentation-needs
+    description: Capture target audience, iteration mode, and goals; emit spec.md
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_010
+      - foundation::DIRECTIVE_003
+  - id: validate-scope
+    description: Validate documentation scope boundaries and feasibility
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::requirements-validation-workflow
+  - id: write-spec
+    description: Write spec.md to kitty-specs/{mission_slug}/
+    command: Write spec.md in kitty-specs/{mission_slug}/
+  - id: commit-spec
+    description: Commit the documentation spec to main branch
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_029
+      - foundation::DIRECTIVE_033
+- id: audit
+  title: Documentation Audit
+  description: Analyze existing documentation and produce gap-analysis.md.
+  role: researcher
+  prompt_path: steps/audit.prompt.md
+  guidelines_path: steps/audit.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: input.spec.documentation
+    path_pattern: spec.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: evidence.gap-analysis
+    artifact_class: evidence
+    path_pattern: gap-analysis.md
+    blocking: true
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action audit --json
+  - id: inventory-existing-docs
+    description: Inventory existing documentation surfaces and prior coverage
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_037
+  - id: identify-gaps
+    description: Identify documentation gaps relative to the spec and current code surfaces
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::requirements-validation-workflow
+  - id: write-gap-analysis
+    description: Write gap-analysis.md to kitty-specs/{mission_slug}/
+    command: Write gap-analysis.md in kitty-specs/{mission_slug}/
+  - id: commit-gap-analysis
+    description: Commit the documentation gap analysis to main branch
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_029
+      - foundation::DIRECTIVE_033
+- id: design
+  title: Documentation Design
+  description: Plan documentation structure, Divio types, and generator configuration in plan.md.
+  role: architect
+  prompt_path: steps/design.prompt.md
+  guidelines_path: steps/design.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: input.spec.documentation
+    path_pattern: spec.md
+    blocking: true
+  - artifact_key: evidence.gap-analysis
+    path_pattern: gap-analysis.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: workflow.plan.documentation
+    artifact_class: workflow
+    path_pattern: plan.md
+    blocking: true
+    template_path: templates/documentation-plan-template.md
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action design --json
+  - id: plan-divio-types
+    description: Plan Divio documentation types (tutorial, how-to, reference, explanation) for the deliverable
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_001
+  - id: architecture-decision
+    description: Capture architecture decisions for documentation structure and tooling
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::adr-drafting-workflow
+  - id: validate-design
+    description: Validate the documentation plan against spec requirements and audit findings
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::requirements-validation-workflow
+  - id: write-plan
+    description: Write plan.md to kitty-specs/{mission_slug}/
+    command: Write plan.md in kitty-specs/{mission_slug}/
+  - id: commit-plan
+    description: Commit the documentation plan to main branch
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_029
+      - foundation::DIRECTIVE_033
+- id: generate
+  title: Documentation Generation
+  description: Produce Divio-typed pages under docs/, in the common-docs section each type maps to, plus generator output.
+  role: implementer
+  prompt_path: steps/generate.prompt.md
+  guidelines_path: steps/generate.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: workflow.plan.documentation
+    path_pattern: plan.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.docs.generated
+    artifact_class: output
+    path_pattern: docs/**/*.md
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action generate --json
+  - id: produce-artifacts
+    description: Produce documentation artifacts according to the plan and spec
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_010
+  - id: living-doc-sync
+    description: Synchronise newly produced documentation with the living documentation surfaces
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_037
+  - id: validate-output
+    description: Validate generated documentation against the plan and spec
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::requirements-validation-workflow
+  - id: write-docs
+    description: Write the pages to docs/**/*.md, in the sections plan.md names
+    command: Write docs/**/*.md in the sections plan.md names
+  - id: commit-docs
+    description: Commit the generated documentation artifacts to main branch
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_029
+      - foundation::DIRECTIVE_033
+- id: validate
+  title: Documentation Validation
+  description: Run the structural lint and the styleguide checks; emit audit-report.md.
+  role: reviewer
+  prompt_path: steps/validate.prompt.md
+  guidelines_path: steps/validate.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: workflow.plan.documentation
+    path_pattern: plan.md
+    blocking: true
+  - artifact_key: output.docs.generated
+    path_pattern: docs/**/*.md
+  expected_output_artifacts:
+  - artifact_key: evidence.audit-report
+    artifact_class: evidence
+    path_pattern: audit-report.md
+    blocking: true
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action validate --json
+  - id: structural-lint
+    description: Run the common-docs structural lint with --extended over the docs root (see the common-docs-structural-lint toolguide)
+    command: python3 "$(spec-kitty charter pack asset path common-docs-structural-lint)" --styleguide "$(spec-kitty charter pack asset path common-docs-structural-lint-config)" --extended docs
+  - id: quality-gates
+    description: Apply quality gates to the documentation deliverable
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_010
+  - id: risk-review
+    description: Surface documentation risks via a pre-mortem review
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::premortem-risk-identification
+  - id: validate-against-spec
+    description: Validate the documentation deliverable against the original spec
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::requirements-validation-workflow
+  - id: write-audit-report
+    description: Write audit-report.md to kitty-specs/{mission_slug}/
+    command: Write audit-report.md in kitty-specs/{mission_slug}/
+  - id: commit-audit-report
+    description: Commit the documentation audit report to main branch
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_029
+      - foundation::DIRECTIVE_033
+- id: publish
+  title: Documentation Publication
+  description: Prepare documentation for release and emit release.md handoff.
+  role: reviewer
+  prompt_path: steps/publish.prompt.md
+  guidelines_path: steps/publish.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: evidence.audit-report
+    path_pattern: audit-report.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.release.main
+    artifact_class: output
+    path_pattern: release.md
+    blocking: true
+    template_path: templates/release-template.md
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action publish --json
+  - id: living-doc-sync
+    description: Synchronise the published documentation with the living documentation surfaces
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_037
+  - id: specification-fidelity
+    description: Confirm published documentation honours specification fidelity requirements
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_010
+  - id: final-validation
+    description: Final validation pass against the documentation spec prior to release
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::requirements-validation-workflow
+  - id: write-release
+    description: Write release.md to kitty-specs/{mission_slug}/
+    command: Write release.md in kitty-specs/{mission_slug}/
+  - id: commit-release
+    description: Commit the documentation release notes to main branch
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_029
+      - foundation::DIRECTIVE_033
+- id: accept
+  title: Acceptance
+  description: Validate documentation completeness, quality gates, and readiness for publication.
+  role: reviewer
+  prompt_path: steps/accept.prompt.md
+  guidelines_path: steps/accept.guidelines.md
+  expected_input_artifacts:
+  - artifact_key: output.release.main
+    path_pattern: release.md
+    blocking: true
+  - artifact_key: evidence.audit-report
+    path_pattern: audit-report.md
+    blocking: true
+  substeps:
+  - id: bootstrap
+    description: Load charter context for this action
+    command: spec-kitty charter context --action accept --json
+  - id: confirm-publication-handoff
+    description: Confirm release.md records publication target, source revision, owner, and living-documentation cadence
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_037
+  - id: validate-acceptance-fidelity
+    description: Validate the accepted documentation baseline against the mission specification and publish handoff
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_010
+  - id: acceptance-decision
+    description: Record whether the documentation mission is accepted or blocked for follow-up work
+    delegates_to:
+      kind: tactic
+      candidates:
+      - foundation::requirements-validation-workflow
+  - id: commit-acceptance
+    description: Commit acceptance evidence or blocker notes to main branch
+    delegates_to:
+      kind: directive
+      candidates:
+      - foundation::DIRECTIVE_029
+      - foundation::DIRECTIVE_033
+on_demand_steps:
+- id: retrospect
+  title: Retrospective
+  description: Capture what helped, what did not and the governance gaps of a finished mission as a retrospective record.
+  role: facilitator
+  prompt_path: steps/retrospect.prompt.md

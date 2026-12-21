@@ -34,7 +34,7 @@ from typer.testing import CliRunner
 
 import specify_cli.cli.commands._command_surface_doctor as surface_doctor_mod
 import specify_cli.cli.commands.doctor as doctor_mod
-from charter.hasher import hash_content
+from tests._support.hasher import hash_content
 from specify_cli.cli.commands.doctor import app
 from specify_cli.core import agent_config
 from specify_cli.skills import command_installer
@@ -66,7 +66,8 @@ COMMANDS = (
     "tasks-packages",
 )
 
-#: ``doctor skills --json`` on the legacy fixture, captured on 6f73b2a98e.
+#: ``doctor skills --json`` on the legacy fixture, captured on 6f73b2a98e; ``pack_skills``
+#: left with pack skills (core-consumes-only WP03, a stated loss).
 SKILLS_JSON_KEYS = frozenset(
     {
         "canonical_commands",
@@ -81,7 +82,6 @@ SKILLS_JSON_KEYS = frozenset(
         "old_root_leftovers",
         "orphans",
         "outdated",
-        "pack_skills",
         "pruned",
         "repair_errors",
         "repaired_agents",
@@ -195,7 +195,7 @@ def test_stated_agent_list_still_reports_a_real_gap(tmp_path: Path, monkeypatch:
     _write_legacy_project(tmp_path)
     _write_stated_list(tmp_path, "codex")
     command_installer.install(tmp_path, "codex")
-    (tmp_path / ".agents" / "skills" / "spec-kitty-tasks" / "SKILL.md").unlink()
+    (tmp_path / ".agents" / "skills" / "spec-kitty-status" / "SKILL.md").unlink()  # a rendered command (WP03)
 
     result = _invoke(monkeypatch, tmp_path, "skills")
 
@@ -207,14 +207,14 @@ def test_stated_agent_list_still_reports_a_real_gap(tmp_path: Path, monkeypatch:
 def test_legacy_real_finding_still_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A real finding in the legacy shape is reported, not replaced by the honest line."""
     _write_legacy_project(tmp_path)
-    collision = tmp_path / ".agents" / "skills" / "spec-kitty-plan" / "SKILL.md"
+    collision = tmp_path / ".agents" / "skills" / "spec-kitty-status" / "SKILL.md"  # a rendered command (WP03)
     collision.parent.mkdir(parents=True)
     collision.write_text("user content\n", encoding="utf-8")
 
     result = _invoke(monkeypatch, tmp_path, "skills")
 
     assert result.exit_code == 1, result.output
-    assert "spec-kitty-plan" in result.output
+    assert "spec-kitty-status" in result.output
     assert "nothing to check" not in result.output
 
 

@@ -27,6 +27,7 @@ from specify_cli.cli.commands.agent.status import app as status_app
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.status import lane_head
 from tests._support.ansi import strip_ansi
+from tests._support.mission_definition import supply_mission_types
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -83,6 +84,7 @@ def _build_template(base: Path, *, commit_to_target: bool) -> tuple[Path, str]:
     _git(repo, "config", "user.email", "qa@example.invalid")
     _git(repo, "config", "commit.gpgsign", "false")
     _sk(repo, env, "init", "--ai", "claude", "--non-interactive")
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir()
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     _git(repo, "add", "-A")

@@ -15,7 +15,7 @@ from specify_cli.cli.commands import init as init_module
 from specify_cli.cli.commands.init import register_init_command
 from specify_cli.template.manager import TemplateCopyResult
 from specify_cli.core.agent_config import load_agent_config
-from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+from specify_cli.skills.command_installer import RENDERED_COMMANDS
 
 pytestmark = pytest.mark.integration
 
@@ -72,7 +72,7 @@ def test_init_pi_letta_installs_command_skills_and_prints_next_steps(
     assert agent_key in load_agent_config(project_path).available
 
     skills_root = project_path / ".agents" / "skills"
-    for command in CANONICAL_COMMANDS:
+    for command in RENDERED_COMMANDS:
         assert (skills_root / f"spec-kitty-{command}" / "SKILL.md").is_file()
 
     manifest = json.loads(
@@ -80,7 +80,7 @@ def test_init_pi_letta_installs_command_skills_and_prints_next_steps(
             encoding="utf-8"
         )
     )
-    assert len(manifest["entries"]) == len(CANONICAL_COMMANDS)
+    assert len(manifest["entries"]) == len(RENDERED_COMMANDS)
     for entry in manifest["entries"]:
         assert entry["agents"] == [agent_key]
 

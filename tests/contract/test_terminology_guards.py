@@ -44,7 +44,8 @@ INSCOPE_FEATURE_FREE_FILES: tuple[str, ...] = (
     "src/specify_cli/cli/commands/agent/workflow.py",
     "src/specify_cli/cli/commands/agent/context.py",
     "src/specify_cli/cli/commands/agent/mission.py",
-    "src/specify_cli/cli/commands/charter/lint.py",
+    # src/specify_cli/cli/commands/charter/lint.py left with ``charter lint`` (core-consumes-only,
+    # removed_commands.json).
     "src/specify_cli/cli/commands/materialize.py",
     "src/specify_cli/cli/commands/validate_encoding.py",
     "src/specify_cli/cli/commands/validate_tasks.py",
@@ -66,7 +67,9 @@ INSCOPE_FEATURE_FREE_FILES: tuple[str, ...] = (
 )
 
 CLI_COMMAND_GLOBS = ("src/specify_cli/cli/commands/**/*.py",)
-DOCTRINE_SKILL_GLOBS = ("src/charter/offering/skills/**/*.md",)
+# The doctrine skill SOURCE left Core with the governance package (core-consumes-only WP01);
+# the skills Core ships live under specify_cli/assets.
+DOCTRINE_SKILL_GLOBS = ("src/specify_cli/assets/skills/**/*.md",)
 AGENT_DOC_GLOBS = ("docs/**/*.md",)
 TOP_LEVEL_DOCS = ("README.md", "CONTRIBUTING.md")
 # Exempt roots (FORBIDDEN_SCAN_ROOTS) live in tests/_support/terminology_scope.py;

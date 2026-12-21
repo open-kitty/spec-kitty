@@ -105,30 +105,14 @@ pytestmark = pytest.mark.architectural
 # ``test_research_py_removal_literals_are_never_allowlisted`` for the
 # explicit fail-closed guard this asymmetry requires.
 #
-# runtime/migrate.py (mission asset-preservation-migrate-fetch, #4961) routes
-# its per-project asset removal through ``guard_destructive_removal`` (the
-# guard performs the delete on a proven byte-identical counterpart, preserving
-# any differing/unprovable file), so it JOINS ``_ROUTED_MODULES`` — its one raw
-# literal is an empty-only ``Path.rmdir`` (allowlisted below).
-#
-# charter_packs/sources/git_source.py (#4960/#4989) preserves hand-authored packs
-# via a temp-clone + move-aside pattern and a dirty/ahead-guarded reset — NOT
-# the removal guard — so it is scanned for raw literals but deliberately NEVER
-# joins ``_ROUTED_MODULES``. Its only raw removals are ephemeral-temp cleanups
-# (allowlisted below); see ``test_git_source_removal_literals_only_target_ephemeral_temps``
-# for the explicit fail-closed guard that a user-content removal can never be
-# allowlisted for it.
 # ---------------------------------------------------------------------------
 _INIT_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "init.py"
 _AGENT_CONFIG_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "agent" / "config.py"
 _RESEARCH_PY = SPECIFY_CLI_ROOT / "cli" / "commands" / "research.py"
-_MIGRATE_PY = SPECIFY_CLI_ROOT / "runtime" / "migrate.py"
-_GIT_SOURCE_PY = SPECIFY_CLI_ROOT / "charter_packs" / "sources" / "git_source.py"
 _MIGRATIONS_DIR = SPECIFY_CLI_ROOT / "upgrade" / "migrations"
 
 _GUARD_CALL = "guard_destructive_removal("
 _RESEARCH_PY_REL = "src/specify_cli/cli/commands/research.py"
-_GIT_SOURCE_REL = "src/specify_cli/charter_packs/sources/git_source.py"
 
 
 def _module_set() -> list[Path]:
@@ -136,8 +120,6 @@ def _module_set() -> list[Path]:
         _INIT_PY,
         _AGENT_CONFIG_PY,
         _RESEARCH_PY,
-        _MIGRATE_PY,
-        _GIT_SOURCE_PY,
         *iter_py_files(_MIGRATIONS_DIR),
     ]
 
@@ -271,21 +253,6 @@ def _census_keys(sources: Mapping[str, str]) -> dict[CensusKey, int]:
 # prose that cites an old line ("Re-pinned from :1596") is history, not a key.
 # ---------------------------------------------------------------------------
 _ALLOWLIST: dict[CensusKey, str] = {
-    # --- runtime/migrate.py (1): empty-only rmdir after routed removal -----
-    CensusKey(
-        rel="src/specify_cli/runtime/migrate.py",
-        qualname="_cleanup_empty_dirs",
-        token_line="dirpath . rmdir ( )",
-        op="Path.rmdir",
-        op_ordinal=0,
-    ): (
-        "empty-only rmdir (raises OSError on non-empty): _cleanup_empty_dirs prunes a "
-        "now-empty SHARED_ASSET_DIRS directory ONLY inside an `if not any(dirpath.iterdir())` "
-        "emptiness check, after execute_migration's routed guard_destructive_removal already "
-        "removed the proven byte-identical files and preserved every differing one (#4961) — "
-        "cannot lose content."
-    ),
-    # --- charter_packs/sources/git_source.py (4): ephemeral temp-clone teardown -
     # --- cli/commands/agent/config.py (1): empty-only rmdir after guard ----
     CensusKey(
         rel="src/specify_cli/cli/commands/agent/config.py", qualname="_remove_project_agent_surface", token_line="root . rmdir ( )", op="Path.rmdir", op_ordinal=0
@@ -362,34 +329,22 @@ _ALLOWLIST: dict[CensusKey, str] = {
 
 # ---------------------------------------------------------------------------
 # Pinned routed-module set (WP02-WP08 authoritative_surface). Paths relative to
-# src/specify_cli. Completeness-checked against the live set below.
+# src/specify_cli. Completeness-checked against the live set below. Four former pins
+# went with the migrations core-consumes-only-01MA3P9W retired (FR-006, WP04): the
+# rc6 charter-pack cutover and its skills helper, the stale-fork retirement and the
+# sweep-override repair.
 # ---------------------------------------------------------------------------
 _ROUTED_MODULES: frozenset[str] = frozenset(
     {
         "cli/commands/init.py",
         "cli/commands/agent/config.py",
-        "runtime/migrate.py",
         "upgrade/migrations/m_4_0_0rc5_retire_bundled_dashboard.py",
-        # #3732: the charter-pack cutover moves .kittify/doctrine/** file by file and
-        # removes each source (and the emptied root) through guard_destructive_removal.
-        "upgrade/migrations/m_4_0_0rc6_charter_pack_cutover.py",
-        # #3732 (WP12): the cutover's skills step removes installed copies of removed
-        # skills through guard_destructive_removal (manifest or frozen-hash proof).
-        "upgrade/migrations/_charter_pack_cutover_skills.py",
         # #6470: proven Spec Kitty .agent/workflows files are archived (copy, then
         # remove) through the guard's backup_parent branch, never deleted.
         "upgrade/migrations/m_4_0_0rc8_retire_antigravity_workflows.py",
-        # #5280: stale documentation/research fork copies are removed through
-        # guard_destructive_removal (known-fork hash proof) and replaced only
-        # after guard_destructive_overwrite proves the same.
-        "upgrade/migrations/m_4_0_0rc8_retire_stale_mission_template_forks.py",
         # #6954: proven generated command files and empty command directories
         # are removed through the guard, preserving every unproven user file.
         "upgrade/migrations/m_4_0_0rc8_stamp_globalize_commands.py",
-        # #6548: a historical sweep-created mission override is removed through
-        # guard_destructive_removal only when its bytes are proven equal to the
-        # shipped counterpart; a differing one is preserved and named.
-        "upgrade/migrations/m_4_0_0rc8_repair_historical_sweep_overrides.py",
     }
 )
 
@@ -442,8 +397,10 @@ def _census_partition(sources: Mapping[str, str]) -> tuple[set[CensusKey], set[C
 #: removed, and 55 after the rebase onto #8088 (which had removed the 3.2.5 and
 #: 3.2.6rc3 gitignore migrations), and 54 once the lifecycle-envelope migration was
 #: retired (#8095), and 53 once the retired-hosted-target migration was removed
-#: (open-kitty move, 2026-12-15). A scan that silently shrinks below it is vacuous.
-_FILES_SCANNED_FLOOR = 53
+#: (open-kitty move, 2026-12-15), and 33 once core-consumes-only-01MA3P9W deleted
+#: charter_packs/sources/git_source.py (FR-001) and retired 18 migration modules and
+#: helpers (FR-006, WP04). A scan that silently shrinks below it is vacuous.
+_FILES_SCANNED_FLOOR = 33
 
 #: Every file carrying an allowlisted site; the line-drift test runs per file.
 _DRIFT_FILES: tuple[str, ...] = tuple(sorted({key.rel for key in _ALLOWLIST}))
@@ -496,41 +453,6 @@ def test_research_py_removal_literals_are_never_allowlisted() -> None:
         "fabrication must be routed through guard_destructive_overwrite (T021), "
         f"never allowlisted: {research_keys}"
     )
-
-
-def _git_source_removal_targets() -> dict[int, str | None]:
-    """Map each git_source.py destructive-removal literal line -> the name of its
-    first positional argument (``None`` when it is not a bare ``Name``).
-
-    Used by the fail-closed never-allowlist guard below to prove that every
-    allowlisted git_source.py removal targets an ephemeral temp/backup variable,
-    never ``target_dir``.
-    """
-    tree = parse(_GIT_SOURCE_PY)
-    module_aliases = import_alias_map(tree)
-    from_imports = from_import_map(tree)
-    targets: dict[int, str | None] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and _classify_op(node, module_aliases, from_imports) is not None:
-            first = node.args[0] if node.args else None
-            targets[node.lineno] = first.id if isinstance(first, ast.Name) else None
-    return targets
-
-
-def test_git_source_removal_literals_only_target_ephemeral_temps() -> None:
-    """git_source.py (#4960/#4989, routed by #5965/#5966) carries NO raw removal literal.
-
-    Its removals of the ephemeral ``.tmp-<uuid>`` clone and the ``.old-<uuid>``
-    move-aside backup THIS fetch created go through ``_discard_tool_owned_tree`` (a
-    ``guarded_tree_delete`` / ``remove_tool_owned_tree`` call that proves ownership at
-    run time), and the persistent pack clone is only ever reset through
-    ``guarded_reset_hard``. So: no ``shutil.rmtree`` or other destructive-removal call
-    is left in the module, and none may be allowlisted -- the previous per-variable
-    check (first argument is ``tmp_dir``/``old_dir``, never ``target_dir``) became a
-    runtime proof. The recursive-deletion gate in ``test_destructive_op_routing`` keeps
-    a raw ``shutil.rmtree`` out of this module for good."""
-    assert _git_source_removal_targets() == {}, "git_source.py grew a raw destructive-removal call; route it through the tool-owned helpers"
-    assert not [key for key in _ALLOWLIST if key.rel == _GIT_SOURCE_REL], "git_source.py must never be allowlisted: route the removal"
 
 
 def test_allowlisted_files_exist() -> None:
@@ -774,9 +696,10 @@ def _site_linenos(rel: str, op: str | None = None) -> list[int]:
 
 
 def test_mutation_drift_files_cover_the_allowlist() -> None:
-    """Companion floor: the drift test runs over at least the 6 allowlisted files
-    (21 before the migrations below the 3.2.7 upgrade floor were removed)."""
-    assert len(_DRIFT_FILES) >= 6, _DRIFT_FILES
+    """Companion floor: the drift test runs over at least the 5 allowlisted files
+    (21 before the migrations below the 3.2.7 upgrade floor were removed; 6 before
+    runtime/migrate.py was removed with the bare ``migrate`` move, Operator round 12)."""
+    assert len(_DRIFT_FILES) >= 5, _DRIFT_FILES
 
 
 @pytest.mark.parametrize("rel", _DRIFT_FILES)

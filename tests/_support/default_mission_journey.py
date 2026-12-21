@@ -17,6 +17,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from tests._support.mission_definition import supply_mission_types
+
 __all__ = ["Journey", "git", "start_default_mission"]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
@@ -123,6 +125,7 @@ def start_default_mission(tmp_path: Path, owned: Mapping[str, str], *, base_file
     git(repo, "config", "commit.gpgsign", "false")
     bootstrap = Journey(repo, env, "")
     bootstrap.sk("init", "--ai", "claude", "--non-interactive", check=True)
+    supply_mission_types(repo)  # FR-003: the project supplies its definitions
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "shared.py").write_text("A = 1\n", encoding="utf-8")
     for rel, text in (base_files or {}).items():

@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import subprocess
-from pathlib import Path
 
 import pytest
-import typer
 
 from specify_cli.agent_utils import status as status_module
-from specify_cli.cli.commands import glossary as glossary_module
 from specify_cli.core import git_ops
 from specify_cli.status import Lane
 
@@ -57,24 +54,6 @@ def test_nested_rich_renderables_are_sanitized(monkeypatch: pytest.MonkeyPatch) 
         progress_pct=0.0,
         parallel_info={"ready_wps": [], "parallel_groups": []},
     )
-
-    _assert_clean(buffer.getvalue())
-
-
-def test_glossary_validation_errors_are_sanitized(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    console, buffer = _console()
-    monkeypatch.setattr(glossary_module, "console", console)
-    seed = tmp_path / f"{SAFE_TEXT}.yaml"
-    seed.write_text(
-        f"terms:\n  - surface: {HOSTILE_TEXT}\n",
-        encoding="utf-8",
-    )
-
-    with pytest.raises(typer.Exit):
-        glossary_module._validate_single_file(seed, json_output=False)
 
     _assert_clean(buffer.getvalue())
 

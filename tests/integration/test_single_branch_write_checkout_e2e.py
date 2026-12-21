@@ -42,14 +42,6 @@ from mission_runtime import MissionTopology
 from specify_cli import app as root_app
 from specify_cli.lanes.claim_base import read_claim_base
 from tests._factories import make_mission
-from tests.specify_cli.charter_preflight._fixtures import (
-    seed_bundle_files,
-    seed_charter,
-    seed_charter_yaml,
-    seed_graph,
-    seed_manifest,
-    write_metadata,
-)
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -84,12 +76,6 @@ def _seed_repo(tmp_path: Path, *, name: str) -> Path:
     _git(repo, "config", "user.name", "Issue 5100 Regression")
     _git(repo, "config", "commit.gpgsign", "false")
     (repo / ".kittify").mkdir()
-    charter_path, metadata_path = seed_charter(repo)
-    write_metadata(metadata_path, charter_path)
-    seed_bundle_files(repo)
-    seed_charter_yaml(repo)
-    seed_manifest(repo, built_in_only=False)
-    seed_graph(repo)
     (repo / "README.md").write_text("seed\n", encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "init")

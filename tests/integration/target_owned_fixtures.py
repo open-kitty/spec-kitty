@@ -174,8 +174,12 @@ class LanesProject:
         return _harness.run_terminus(self.mission, list(args), env=env)
 
     def upgrade(self) -> subprocess.CompletedProcess[str]:
-        """Run today's ``spec-kitty upgrade --yes`` in the project."""
-        return self.run("upgrade", "--yes")
+        """Run today's ``spec-kitty upgrade --yes --in-flight salvage`` in the project.
+
+        The fixture's Mission is unfinished and records no definition (an older
+        version's Mission), so an upgrade to 4.0.0 needs the operator's choice (FR-009).
+        """
+        return self.run("upgrade", "--yes", "--in-flight", "salvage")
 
     def remove_lane_worktrees(self) -> None:
         """Remove every lane worktree but keep the lane branches (WP04 AS-2)."""

@@ -31,7 +31,6 @@ gap between the two missions (FR-005).
 |-------------------------------------------------------|---------|----------|
 | next_cmd.py `_pair_previous_lifecycle_record`  (~:190)| ROUTE   | this file: test_pairing_* (end-to-end domain value) |
 | next_cmd.py `_write_issuance_lifecycle_record` (~:260)| ROUTE   | this file: test_issuance_* (end-to-end domain value) |
-| next_cmd.py `_handle_answer` get_mission_type    | ROUTE   | this file: test_answer_flow_type_* (captured type) |
 | implement.py `implement` json-output identity (~:1404)| ROUTE   | FR-007 call-shape arm (static): clean post-route; |
 |                                                       |         |  shares the next_cmd primary-fold pattern |
 | workflow.py sparse-checkout preflight mission_id      | ROUTE   | FR-007 call-shape arm (static) |
@@ -58,7 +57,6 @@ the next_cmd sites prove behaviorally below.
 from __future__ import annotations
 
 import types
-from typing import NoReturn
 
 import pytest
 
@@ -267,62 +265,3 @@ def test_pairing_lifecycle_completion_fails_closed_without_mission_id(
         "mission_id (the pre-fix code paired the slug-keyed started and stamped it)."
     )
 
-
-# ---------------------------------------------------------------------------
-# next_cmd `_handle_answer` get_mission_type (ROUTE — :619)
-# ---------------------------------------------------------------------------
-
-
-class _StopProbe(BaseException):
-    """Raised by the fake runtime bridge to short-circuit after capturing type.
-
-    Subclasses ``BaseException`` (not ``Exception``) so it propagates THROUGH the
-    ``except Exception`` handler in ``_handle_answer`` — the capture has already
-    happened, and we only want to stop before the real runtime work.
-    """
-
-
-def test_answer_flow_get_mission_type_reads_primary_type(
-    coord_topology_mission_sentinel_meta: CoordTopologyContext,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """``_handle_answer`` reads the PRIMARY mission TYPE for ``get_or_start_run``.
-
-    The runtime bridge's ``get_or_start_run`` is faked to CAPTURE the
-    ``mission_type`` argument (a returned domain value) and short-circuit. Routed →
-    ``get_mission_type`` reads the PRIMARY meta.json → ``software-dev``.
-
-    RED-first: reverting the routed read lands on the husk (sentinel
-    ``mission_type = research``) → the captured type is ``research`` → FAILS.
-    """
-    from specify_cli.cli.commands import next_cmd
-
-    ctx = coord_topology_mission_sentinel_meta
-    captured: dict[str, str] = {}
-
-    def _fake_get_or_start_run(
-        mission_slug: str, repo_root: object, mission_type: str
-    ) -> NoReturn:
-        captured["mission_type"] = mission_type
-        raise _StopProbe
-
-    fake_bridge = types.SimpleNamespace(get_or_start_run=_fake_get_or_start_run)
-    monkeypatch.setattr(next_cmd, "_runtime_bridge_module", lambda: fake_bridge)
-
-    with pytest.raises(_StopProbe):
-        next_cmd._handle_answer(
-            agent=_AGENT,
-            mission_slug=ctx.slug,
-            answer="yes",
-            decision_id=None,
-            repo_root=ctx.repo,
-        )
-
-    assert captured.get("mission_type") == _PRIMARY_MISSION_TYPE, (
-        "get_or_start_run must receive the PRIMARY mission type read off the PRIMARY "
-        f"meta.json.\n  Expected : {_PRIMARY_MISSION_TYPE}\n"
-        f"  Got      : {captured.get('mission_type')!r}\n"
-        "Got the husk sentinel type — get_mission_type regressed to the coord-aware "
-        "resolver (the STATUS-only husk)."
-    )
-    assert captured["mission_type"] != SENTINEL_HUSK_MISSION_TYPE

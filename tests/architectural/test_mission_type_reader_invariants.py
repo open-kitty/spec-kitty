@@ -88,16 +88,6 @@ def _adapt_get_mission_type(meta: dict[str, Any], tmp_path: Path) -> str | None:
     return _norm(get_mission_type(feature_dir))
 
 
-def _adapt_charter_resolve(meta: dict[str, Any], tmp_path: Path) -> str | None:
-    """``charter.mission_type_profiles.resolve_mission_type_key`` — file-based."""
-    from charter.activation.mission_type_profiles import resolve_mission_type_key
-
-    feature_dir = tmp_path / "charter_resolve"
-    feature_dir.mkdir(parents=True, exist_ok=True)
-    (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    return _norm(resolve_mission_type_key(feature_dir=feature_dir))
-
-
 def _adapt_mission_identity(meta: dict[str, Any], tmp_path: Path) -> str | None:
     """``specify_cli.mission_metadata.resolve_mission_identity`` — file-based, ``""``-neutral."""
     from specify_cli.mission_metadata import resolve_mission_identity
@@ -117,7 +107,6 @@ _DICT_ADAPTERS: dict[str, Callable[[dict[str, Any]], str | None]] = {
 # File-based adapters (need a tmp feature_dir).
 _FILE_ADAPTERS: dict[str, Callable[[dict[str, Any], Path], str | None]] = {
     "specify_cli.mission.get_mission_type": _adapt_get_mission_type,
-    "charter.mission_type_profiles.resolve_mission_type_key": _adapt_charter_resolve,
     "specify_cli.mission_metadata.resolve_mission_identity": _adapt_mission_identity,
 }
 
@@ -145,7 +134,6 @@ def test_file_reader_parity_with_shared_seam(name: str, meta: dict[str, Any], tm
 # ``"software-dev"`` fallback — unless carried in the allow-list.
 IN_SCOPE_READER_MODULES: tuple[str, ...] = (
     "src/specify_cli/mission.py",
-    "src/charter/activation/mission_type_profiles.py",
     "src/specify_cli/diagnostics/project.py",
     "src/specify_cli/mission_metadata.py",
     "src/specify_cli/retrospective/generator.py",

@@ -24,7 +24,7 @@ from specify_cli.skills import command_installer, manifest_store
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 _runner = CliRunner()
-_COMMAND = "accept"
+_COMMAND = "status"  # a command skill Core still renders (core-consumes-only WP03)
 _SKILL_REL = f".agents/skills/spec-kitty-{_COMMAND}/SKILL.md"
 _REPAIR_COMMAND = "spec-kitty doctor tool-surfaces --fix"
 _AUDIT_ARGS = ["tool-surfaces", "--kind", "command-skill", "--json"]

@@ -99,8 +99,10 @@ def test_init_next_steps_names_spec_kitty_next(
     assert "Spec Kitty command skills are now named spec-kitty-<command>" in " ".join(output.split())
     assert "Required:" in output
     assert "git init" in output
-    assert "4. Run the mission loop" in output
-    assert "5." not in output
+    # FR-004: no Mission Type is defined by default, so supplying one is a required step.
+    assert "3. Required before creating a Mission: supply a Mission Type with spec-kitty mission-type add <path>" in " ".join(output.replace("│", " ").split())
+    assert "5. Run the mission loop" in output
+    assert "6." not in output
 
     # #4123: both non-git warning surfaces name the full affected command
     # set, not just "agent" — the user's next command after init is often

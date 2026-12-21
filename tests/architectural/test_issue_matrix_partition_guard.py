@@ -54,7 +54,8 @@ HELPER_NAME = "resolve_issue_matrix_partition"
 
 REVIEW_GATE = "src/specify_cli/cli/commands/review/__init__.py"
 MERGE_GATES = "src/specify_cli/policy/merge_gates.py"
-GATE4_SKILL = "src/charter/offering/skills/spec-kitty-mission-review/SKILL.md"
+# Moved out of the deleted src/charter/offering/ by core-consumes-only-01MA3P9W WP01.
+GATE4_SKILL = "src/specify_cli/assets/skills/spec-kitty-mission-review/SKILL.md"
 
 # Guarded gate functions that must resolve the partition through the helper.
 HELPER_CALLERS: dict[str, tuple[str, ...]] = {

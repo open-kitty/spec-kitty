@@ -171,9 +171,6 @@ jobs:
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
       - name: Set up environment
         run: uv sync --frozen --all-extras
-      # Collection needs the same fetched inputs the capture does (#7654).
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Sync the pinned service extras
         uses: ./.github/actions/sync-services
         with:
@@ -231,8 +228,6 @@ jobs:
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
       - name: Set up environment
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       - name: Sync the pinned service extras
         uses: ./.github/actions/sync-services
         with:
@@ -389,8 +384,6 @@ jobs:
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
       - name: Set up environment
         run: uv sync --frozen --all-extras
-      - name: Sync packs
-        uses: ./.github/actions/sync-packs
       # Only when the recapture job ran (on main); a topic-branch dispatch skips it and
       # the gates check the committed tables. A missing artefact fails this step: the
       # strict check never falls back to the committed tables silently.

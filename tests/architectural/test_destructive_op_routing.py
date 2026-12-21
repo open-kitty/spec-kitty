@@ -10,7 +10,7 @@ closed BY CONSTRUCTION, not by reviewer goodwill. There is **no allowlist**
 either routed through the one guard (``git/destructive_guard.py``) or it fails.
 
 1. **Routing gate.** Every command LITERAL below under ``src/specify_cli/``,
-   ``src/runtime/``, ``src/charter/`` and ``src/kernel/`` is a failure, except
+   ``src/runtime/``, ``src/mission_runtime/`` and ``src/kernel/`` is a failure, except
    inside the guard's own implementation (``git/destructive_guard.py`` and
    ``git/ref_advance.py``, the named :data:`_GUARD_INTERNAL_MODULES`):
 
@@ -133,16 +133,20 @@ _GUARD_INTERNAL_MODULES: dict[str, str] = {
 
 #: Roots the census scans (the destructive set can live in any layer that shells out to git).
 #: Every source layer is scanned -- the enforced chain is
-#: ``kernel <- charter <- {glossary, runtime, mission_runtime} <- specify_cli`` -- so that
+#: ``kernel <- {runtime, mission_runtime} <- specify_cli`` (charter and glossary were deleted by
+#: core-consumes-only-01MA3P9W, FR-001 and the round-7 ruling) -- so that
 #: a destructive op added under any of them is seen by the no-allowlist gate, not just the
 #: four layers that hold one today.
-_SCAN_ROOTS: tuple[Path, ...] = tuple(SRC_ROOT / name for name in ("specify_cli", "runtime", "mission_runtime", "charter", "glossary", "kernel"))
+_SCAN_ROOTS: tuple[Path, ...] = tuple(SRC_ROOT / name for name in ("specify_cli", "runtime", "mission_runtime", "kernel"))
 
-#: Files-scanned floor (NFR-002): the six-layer scan covers 1330 files after
+#: Files-scanned floor (NFR-002): the six-layer scan covered 1330 files after
 #: issue-6164-remove-hosted-from-core (#6164) deleted the frozen hosted/sync/drain
-#: source packages (was 1433 / floor 1428 before the removal).
-#: A scan that silently shrinks below it is vacuous.
-_FILES_SCANNED_FLOOR = 1325
+#: source packages (was 1433 / floor 1428 before the removal); the four-layer scan
+#: covers 975 after core-consumes-only-01MA3P9W deleted src/charter, src/glossary and
+#: the specify_cli governance packages (FR-001), and 969 after WP05 retired the decision-input
+#: mechanism (ruling (c): raci.py, significance.py) and four dead writers (kernel hasher and
+#: sibling_paths, two retrospective modules). A scan that silently shrinks below it is vacuous.
+_FILES_SCANNED_FLOOR = 965
 
 
 def _is_forced_clean(tokens: list[str | None]) -> bool:
@@ -459,7 +463,6 @@ _RMTREE_PERMITTED: dict[str, str] = {
     "src/kernel/tree_removal.py": "remove_tool_owned_tree proves the path lies inside the owned root and holds no .git",
     "src/specify_cli/git/destructive_guard.py": "guarded_tree_delete deletes a checkout only after the only-copy scan",
     "src/specify_cli/asset_preservation/guard.py": "the asset-preservation guard removes only a path the manifest prover owns",
-    "src/charter/activation/synthesizer/path_guard.py": "PathGuard.rmtree confines the delete to the synthesizer's allowed write surface",
 }
 
 
@@ -558,7 +561,6 @@ def test_a_rmtree_planted_in_the_live_tree_turns_the_gate_red() -> None:
 _TOOL_OWNED_PERMITTED: dict[str, str] = {
     "src/specify_cli/coordination/coherence.py": "defines the role and its is_disposable_residue rule",
     "src/specify_cli/consolidation/workspace.py": "the merge/baseline/numbering scratch worktrees and the merge workspace",
-    "src/specify_cli/charter_packs/sources/git_source.py": "the pack-source cache clone under the tool's own cache root",
     "src/specify_cli/core/mission_creation_rollback.py": "rollback deletes only the directories this very Mission creation just made",
 }
 

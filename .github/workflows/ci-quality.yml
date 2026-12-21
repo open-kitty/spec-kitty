@@ -57,9 +57,6 @@ jobs:
       - name: Install the locked Python environment (pack sync dependencies)
         if: steps.package-scope.outputs.build-required != 'false'
         run: uv sync --frozen --no-install-project
-      - name: Sync packs
-        if: steps.package-scope.outputs.build-required != 'false'
-        uses: ./.github/actions/sync-packs
       - name: Build wheel
         if: steps.package-scope.outputs.build-required != 'false'
         run: |

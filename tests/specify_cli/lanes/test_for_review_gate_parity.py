@@ -28,6 +28,8 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+
+from tests._support.mission_definition import record_mission_type
 from typer.testing import CliRunner
 
 from specify_cli.lanes.for_review_gate import GateDecision, evaluate_for_review_gate
@@ -151,6 +153,7 @@ def _build_mission(repo: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir)
     (feature_dir / "tasks" / "WP01.md").write_text(_WP_FILE, encoding="utf-8")
     (feature_dir / "tasks.md").write_text(
         "# Tasks\n\n## WP01 Test WP01\n\n- [x] T001 subtask for WP01\n- [x] T002 subtask for WP01\n",

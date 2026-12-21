@@ -11,7 +11,7 @@ crash. The ``skills`` subcommand already routes this path through the shared
 
 This is a class-closing gate. The defect spans the whole ``doctor`` command
 family, not just the seven subcommands named in the issue — including siblings
-that live in separate modules (``provenance``, ``env-file``, ``coordination``,
+that live in separate modules (``env-file``, ``coordination``,
 ``command-files``). All of them now route their not-in-project guard through the
 single canonical renderer ``_doctor_shared._emit_not_in_project``. The seam that
 resolves the project root is bound per-module, so each command is exercised by
@@ -37,7 +37,6 @@ from typer.testing import CliRunner
 import specify_cli.cli.commands._command_surface_doctor as cmdsurf_mod
 import specify_cli.cli.commands._coordination_doctor as coord_mod
 import specify_cli.cli.commands._env_file_doctor as env_mod
-import specify_cli.cli.commands._provenance_doctor as prov_mod
 import specify_cli.cli.commands.doctor as doctor_mod
 from specify_cli.cli.commands.doctor import app
 
@@ -50,22 +49,19 @@ runner = CliRunner()
 #  extra CLI args needed to reach the resolve path — e.g. mission-state's
 #  mode flag)
 _NONE_PATH_COMMANDS: list[tuple[str, object, int, tuple[str, ...]]] = [
-    # The seven enumerated in the issue.
+    # The seven enumerated in the issue, less ``mission-type`` (removed with the governance package).
     ("state-roots", doctor_mod, 1, ()),
     ("workspaces", doctor_mod, 1, ()),
     ("identity", doctor_mod, 1, ()),
     ("topology", doctor_mod, 1, ()),
-    ("mission-type", doctor_mod, 1, ()),
     ("contracts", doctor_mod, 2, ()),
     # Same defect class in doctor.py — closed together.
     ("invocation-pairing", doctor_mod, 1, ()),
     ("ops", doctor_mod, 1, ()),
-    ("charter-packs", doctor_mod, 1, ()),
     ("cutover", doctor_mod, 1, ()),
     ("review-cycle-reconcile", doctor_mod, 1, ()),
     # Same defect class in sibling modules — each owns its own locate seam.
     ("command-files", cmdsurf_mod, 1, ()),
-    ("provenance", prov_mod, 1, ()),
     ("env-file", env_mod, 1, ()),
     ("coordination", coord_mod, 1, ()),
     # Dedup fold (#4242 follow-up): tool-surfaces' raise-branch used to emit

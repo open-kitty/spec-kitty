@@ -3,52 +3,13 @@
 
 from __future__ import annotations
 
-import subprocess
 import json
 from pathlib import Path
 
 import pytest
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]  # non_sandbox: run_cli subprocess fixture
-@pytest.fixture
-def research_project_root(tmp_path: Path) -> Path:
-    """Create a test research mission project."""
-    project_dir = tmp_path / "test-research"
-    project_dir.mkdir()
 
-    # Initialize git
-    subprocess.run(["git", "init"], cwd=project_dir, check=True, capture_output=True)
-    subprocess.run(
-        ["git", "config", "user.email", "test@example.com"],
-        cwd=project_dir,
-        check=True,
-        capture_output=True,
-    )
-    subprocess.run(["git", "config", "user.name", "Test User"], cwd=project_dir, check=True, capture_output=True)
-
-    # Create .kittify structure with research mission
-    kittify = project_dir / ".kittify"
-    kittify.mkdir()
-
-    # Copy the built-in missions, with the canonical packs templates in place
-    # of the frozen forks (#5280)
-    from tests._support.builtin_missions import copy_builtin_missions
-
-    copy_builtin_missions(kittify / "missions")
-
-    # Set research as active mission
-    active_link = kittify / "active-mission"
-    try:
-        active_link.symlink_to(Path("missions") / "research")
-    except (OSError, NotImplementedError):
-        # Fallback for systems without symlink support
-        active_link.write_text("research\n")
-
-    # Initial commit
-    subprocess.run(["git", "add", "."], cwd=project_dir, check=True, capture_output=True)
-    subprocess.run(["git", "commit", "-m", "Init research project"], cwd=project_dir, check=True, capture_output=True)
-
-    return project_dir
 
 def test_citation_validation_with_valid_data(tmp_path: Path) -> None:
     """Citation validation should pass with valid citations."""
@@ -125,6 +86,11 @@ def test_full_research_workflow_via_cli(tmp_path: Path, run_cli) -> None:
         ),
         encoding="utf-8",
     )
+    # FR-003: a Mission runs only from the definition recorded at its creation;
+    # a hand-written meta.json records it the way create would.
+    from tests._support.mission_definition import record_mission_type
+
+    record_mission_type(feature_dir, "research")
 
     # Verify research mission active for the explicit feature.
     result = run_cli(project_dir, "mission", "current", "--mission", mission_slug)

@@ -24,7 +24,6 @@ from pathlib import Path
 import pytest
 
 from scripts.ci.gate_selection import (
-    ACTIVATION_STORE_MODULE_FANOUT,
     ASSET_SURFACE_MODULE_FANOUT,
     BATTERY_SCOPE_GROUP,
     CLI_COMMAND_MODULE_FANOUT,
@@ -32,12 +31,10 @@ from scripts.ci.gate_selection import (
     DEPENDENCY_MODULE_FANOUT,
     GROUP_MODULE_FANOUT,
     HEAVY_BATTERY_JOB,
-    PACK_PIN_GLOB,
     GateSelection,
     Router,
     _registry_module_names,
     load_router,
-    pack_content_groups,
     select_battery_gates,
     select_gates,
     select_modules,
@@ -46,22 +43,6 @@ from scripts.ci.gate_selection import (
 pytestmark = pytest.mark.architectural
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _pack_edit_selects(router: Router, path: str) -> frozenset[str]:
-    """The modules a change to built-in pack content ``path`` selects (#6480).
-
-    packs/built-in is untracked since #6451, so a content change reaches a PR only as a
-    pin-lockfile bump. The path's content groups (gate_selection.PACK_CONTENT_SCOPES)
-    must all be triggered by the pin; the answer is the pin's module selection narrowed
-    to those groups' fan-out, so a guard still reds when the path's OWN group loses a
-    module that another pack group happens to carry.
-    """
-    assert (_REPO_ROOT / path).is_file(), f"{path} is not on disk (run `make sync-packs`): the pin would be vacuous"
-    groups = pack_content_groups(path)
-    assert groups, f"{path} is in no PACK_CONTENT_SCOPES group"
-    assert groups <= select_gates([PACK_PIN_GLOB], router=router).matched_groups, f"the pin does not trigger {sorted(groups)}"
-    return select_modules([PACK_PIN_GLOB], router=router) & frozenset().union(*(GROUP_MODULE_FANOUT[g] for g in groups))
 
 
 @pytest.fixture(scope="module")
@@ -220,7 +201,7 @@ def test_non_vacuity_floor(router: Router) -> None:
     against an empty or truncated parse.
     """
     # Representative code groups must be present (content check, not a count).
-    assert {"consolidation", "status", "cli", "charter", "kernel"} <= router.src_backed_groups
+    assert {"consolidation", "status", "cli", "dossier", "kernel"} <= router.src_backed_groups
     # The non-src data groups must be present and classified as non-code.
     assert {"docs", "corpus"} <= (router.routing_groups - router.src_backed_groups)
     assert router.code_shard_jobs  # at least one code shard is wired
@@ -274,68 +255,36 @@ PINS_ONLY_PATH = "pins/read-service.source.yaml"
 
 
 def test_a_pins_only_diff_selects_the_ci_module_and_the_contract_tests(router: Router) -> None:
-    """#6915: the contract bundle, tools and conformance fixtures the contract, corpus and glossary suites read are the
+    """#6915: the contract bundle, tools and conformance fixtures the contract and corpus suites read are the
     spec-kitty-events extras named by ``pins/*.source.yaml``. A pin bump changes what those suites read, so a diff confined
-    to the pin must select the ``ci`` module (the pin gate and the sync tests), the glossary module (the torn-tail goldens)
-    and both router jobs that run tests/contract; it is not src, so it never reaches the fail-closed catch-all."""
+    to the pin must select the ``ci`` module (the pin gate and the sync tests) and both router jobs that run
+    tests/contract; it is not src, so it never reaches the fail-closed catch-all. (The glossary module and its
+    torn-tail goldens left core with the glossary pipeline, core-consumes-only-01MA3P9W round 7, WP03.)"""
     assert (_REPO_ROOT / PINS_ONLY_PATH).is_file(), "control: the read-service pin is committed"
     contract_jobs = frozenset(job for job, groups in router.job_gates.items() if "contract_tools" in groups)
     assert "tests-contract-tools" in contract_jobs, "non-vacuity: the contract-tools router job gates on the group"
 
     selection = select_gates([PINS_ONLY_PATH], router=router)
 
-    assert {"ci", "contract_tools", "corpus", "glossary"} <= selection.matched_groups
+    assert {"ci", "contract_tools", "corpus"} <= selection.matched_groups
     assert contract_jobs | {"tests-corpus-blocking"} <= selection.selected_jobs
-    assert {"ci", "glossary"} <= select_modules([PINS_ONLY_PATH], router=router)
+    assert "ci" in select_modules([PINS_ONLY_PATH], router=router)
     assert not selection.unmatched_src
     unrelated = select_gates(["docs/README.md"], router=router)
     assert not contract_jobs & unrelated.selected_jobs, "control: a docs-only diff does not run the contract tests"
 
 
-def test_manifest_edit_cannot_mask_an_unmapped_src_change(router: Router) -> None:
-    """#6125 fail-closed: a pack pin bump never masks unmapped ``src/**``.
-
-    The pin glob rides NON-src groups, so it stays out of the ``unmatched`` union:
-    pin + a ``src/**`` path no named group owns is still run-all, not the pack
-    groups' narrow module set.
-    """
-    unmapped = "src/specify_cli/__unmapped_probe__/thing.py"
-    manifest = PACK_PIN_GLOB
-    assert select_gates([unmapped, manifest], router=router).unmatched_src is True
-    assert select_modules([unmapped, manifest], router=router) == select_modules([], router=router, mode="full")
-
-
-_MANIFESTS = sorted((_REPO_ROOT / "packs/built-in/missions").glob("*/expected-artifacts.yaml"))
-
-
-@pytest.mark.parametrize("manifest", [m.relative_to(_REPO_ROOT).as_posix() for m in _MANIFESTS])
-def test_manifest_edit_selects_charter_dossier_and_runtime(router: Router, manifest: str) -> None:
-    """#6125: a mission-manifest diff selects the modules whose tests read it, per-PR.
-
-    Before, it matched only the non-module ``corpus`` group and selected zero modules.
-    """
-    assert "mission_manifest" in pack_content_groups(manifest)
-    assert frozenset({"charter", "dossier", "specify_cli_runtime"}) <= _pack_edit_selects(router, manifest)
-
-
 def test_group_module_fanout_is_wired(router: Router) -> None:
     """The fan-out is non-vacuous and points at real groups and registry modules.
 
-    Kept out of the parametrized test above: an empty manifest glob would turn that
-    test into a single skip, so this is where an empty glob must fail.
+    The pack fan-out groups (mission_manifest, mission_pack_content,
+    mission_type_definitions) and the charter activation-store fan-out left with the
+    pack tree and the governance package (core-consumes-only-01MA3P9W FR-001/FR-002).
     """
-    assert len(_MANIFESTS) >= 4, "the manifest glob matched too little: the selection gate would be vacuous"
-    assert GROUP_MODULE_FANOUT["mission_manifest"] == frozenset({"charter", "dossier", "specify_cli_runtime"})
-    # #6166: the chosen target sets, pinned so a future routing change cannot silently shrink them
+    # #6166: the chosen target set, pinned so a future routing change cannot silently shrink it
     # (DIRECTIVE_003 -- the PR records the set + the per-module reason in gate_selection.py).
-    assert GROUP_MODULE_FANOUT["mission_pack_content"] == frozenset(
-        {"charter", "next", "missions", "execution_context", "dossier", "specify_cli_runtime", "review", "upgrade", "cli"}
-    )
     assert GROUP_MODULE_FANOUT["cli_lifecycle"] == frozenset({"agent", "core_misc"})
-    assert GROUP_MODULE_FANOUT["mission_type_definitions"] == frozenset({"charter", "core_misc", "upgrade"})
-    # #6336: the activation store + internal-pack pin fan out to the charter module only
-    # (the non-census table, like CLI_COMMAND_MODULE_FANOUT above).
-    assert {"charter_activation": frozenset({"charter"})} == ACTIVATION_STORE_MODULE_FANOUT
+    assert set(GROUP_MODULE_FANOUT) == {"cli_lifecycle"}
     # #6238 / #6605: the dependency fan-out is census-derived; its floor and drift gate live in
     # tests/ci/test_reducer_lock_census.py::test_live_fanout_keys_and_floor.
     # #6221: the non-census cli/commands fan-out is non-empty and generalises cli_lifecycle.
@@ -344,7 +293,6 @@ def test_group_module_fanout_is_wired(router: Router) -> None:
         *GROUP_MODULE_FANOUT.items(),
         *DEPENDENCY_MODULE_FANOUT.items(),
         *CLI_COMMAND_MODULE_FANOUT.items(),
-        *ACTIVATION_STORE_MODULE_FANOUT.items(),
         *ASSET_SURFACE_MODULE_FANOUT.items(),
     ):
         assert group in router.filters, f"fan-out group {group!r} is not a router filter group"
@@ -352,7 +300,8 @@ def test_group_module_fanout_is_wired(router: Router) -> None:
 
 
 # ---------------------------------------------------------------------------
-# #6166 — consumer fanout for mission-pack content and cli/commands/lifecycle.py.
+# #6166 — consumer fanout for cli/commands/lifecycle.py (the mission-pack content pins
+# left with the pack tree, core-consumes-only-01MA3P9W FR-002).
 # Each pin fixes a historical path (the #6166 Problem table) to the module whose
 # test broke because the router selected zero / too-few modules for it. One
 # failed shard cancels the matrix, so each regression cost several CI cycles and
@@ -360,30 +309,6 @@ def test_group_module_fanout_is_wired(router: Router) -> None:
 # are RED on current `main` (recorded before the task-A/B fix); the
 # expected-artifacts.yaml pin is already green and is kept as a regression guard.
 # ---------------------------------------------------------------------------
-def test_manifest_edit_still_selects_dossier_regression_guard(router: Router) -> None:
-    """#6166 T0 (green guard): an ``expected-artifacts.yaml`` edit selects ``dossier``.
-
-    Closed by #6131 (issue #6125) via the ``mission_manifest`` fan-out; the #6153
-    symptom was a ``dossier`` manifest assertion reaching ``main`` unrun. Pinned to
-    the exact historical path so a future routing change cannot silently drop it.
-    """
-    manifest = "packs/built-in/missions/software-dev/expected-artifacts.yaml"
-    assert "dossier" in _pack_edit_selects(router, manifest)
-
-
-def test_mission_step_prompt_edit_selects_next(router: Router) -> None:
-    """#6166 T0 (red-first): a mission-step ``prompt.md`` edit selects the ``next`` module.
-
-    ``tests/next/test_discovery_step_contract.py`` executes the software-dev research
-    prompt through runtime resolution (it never names the pack path). #6114 edited the
-    prompt and #6156 broke on ``main`` because the router selected zero modules for
-    ``packs/built-in/missions/mission-steps/**`` (only the non-module ``corpus`` group
-    matched). RED on ``main`` (``select_modules`` == ``frozenset()``); green after task A.
-    """
-    prompt = "packs/built-in/missions/mission-steps/software-dev/research/prompt.md"
-    assert "next" in _pack_edit_selects(router, prompt)
-
-
 def test_lifecycle_command_edit_selects_agent(router: Router) -> None:
     """#6166 T0 (red-first): a ``cli/commands/lifecycle.py`` edit selects the ``agent`` module.
 
@@ -398,55 +323,6 @@ def test_lifecycle_command_edit_selects_agent(router: Router) -> None:
     assert "agent" in selected
     # The fan-out ADDS consumers; it must never displace the owning `cli` module.
     assert "cli" in selected
-
-
-# #6166 landing review: the first cut of task A routed only mission-steps/**, the
-# per-type templates/** and mission.yaml, leaving 59 of the 177 tracked files under
-# packs/built-in/missions selecting zero modules -- consumed sub-trees among them.
-# One representative path per consumed sub-tree, pinned to a module whose test dirs
-# (.github/ci-module-registry.yml) read that sub-tree from the real built-in pack.
-_CONSUMED_PACK_SUBTREE_CASES = [
-    # runtime/next/runtime_bridge_io.py reads it; tests/next/test_plan_composition_cli.py
-    # drives the real plan mission through the CLI.
-    ("packs/built-in/missions/plan/mission-runtime.yaml", "next"),
-    # tests/runtime/test_bridge_io.py + test_pack_runtime_template_parity.py (execution_context).
-    ("packs/built-in/missions/software-dev/mission-runtime.yaml", "execution_context"),
-    # tests/charter_offering/missions/test_repository.py asserts the real
-    # built-in/software-dev/actions/implement/index.yaml origin.
-    ("packs/built-in/missions/software-dev/actions/implement/index.yaml", "charter"),
-    # tests/charter_offering/mission_step_contracts + test_* load the shipped step contracts.
-    ("packs/built-in/missions/built_in_step_contracts/implement.step-contract.yaml", "charter"),
-    # tests/missions/test_mission_type_profile_resolution.py loads the shipped profiles.
-    ("packs/built-in/missions/software-dev/governance-profile.yaml", "missions"),
-    ("packs/built-in/missions/research/governance-profile.yaml", "charter"),
-    # tests/charter* (MissionTypeRepository.default), tests/core/test_mission_creation_identity.py
-    # (core_misc; default_missions_root()/"mission_types"), and
-    # tests/upgrade/test_activate_builtin_types_migration.py (copies the shipped *.yaml).
-    ("packs/built-in/missions/mission_types/software-dev.yaml", "charter"),
-    ("packs/built-in/missions/mission_types/software-dev.yaml", "core_misc"),
-    ("packs/built-in/missions/mission_types/plan.yaml", "upgrade"),
-    # #6637: tests/upgrade/migrations/test_m_4_0_0rc8_retire_stale_mission_template_forks.py
-    # asserts the migration leaves the real pack template bytes in place.
-    ("packs/built-in/missions/research/templates/task-prompt-template.md", "upgrade"),
-]
-
-
-@pytest.mark.parametrize(("path", "module"), _CONSUMED_PACK_SUBTREE_CASES)
-def test_consumed_pack_subtree_edit_selects_its_consumer(router: Router, path: str, module: str) -> None:
-    """#6166 landing review (red-first): each consumed pack sub-tree selects its consumer module."""
-    assert module in _pack_edit_selects(router, path)
-
-
-def test_non_consumed_pack_readme_still_selects_zero_modules(router: Router) -> None:
-    """A pack README no module test reads keeps selecting zero modules (no blanket glob).
-
-    ``packs/built-in/missions/README.md`` is named only in a docstring of an
-    architectural sweep (the always-on battery, not a module); no module test reads it.
-    """
-    readme = "packs/built-in/missions/README.md"
-    assert (_REPO_ROOT / readme).is_file()
-    assert pack_content_groups(readme) == frozenset()
-    assert select_modules([readme], router=router) == frozenset()
 
 
 def test_select_modules_single_src_group_selects_only_that_module(router: Router) -> None:

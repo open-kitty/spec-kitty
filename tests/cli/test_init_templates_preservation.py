@@ -108,10 +108,10 @@ def _patch_package_init(monkeypatch: pytest.MonkeyPatch, copy_fake: object) -> N
 
 def _build_local_repo(repo_root: Path) -> None:
     """Build a minimal local-checkout template source tree for `copy_specify_base_from_local`."""
-    templates_src = repo_root / "src" / "charter" / "offering" / "templates" / "command-templates"
+    templates_src = repo_root / "src" / "specify_cli" / "assets" / "templates" / "command-templates"
     templates_src.mkdir(parents=True)
     (templates_src / "sample.md").write_text("fresh local content\n", encoding="utf-8")
-    (repo_root / "src" / "charter" / "offering" / "templates" / "AGENTS.md").write_text("agents\n", encoding="utf-8")
+    (repo_root / "src" / "specify_cli" / "assets" / "templates" / "AGENTS.md").write_text("agents\n", encoding="utf-8")
 
 
 def _find_backed_up(backup_root: Path, *relative_parts: str) -> Path | None:
@@ -201,10 +201,11 @@ def test_package_full_copy_backs_up_pre_existing_operator_templates(monkeypatch:
     `copy_specify_base_from_local` instead (because `get_local_repo_root()`
     finds this very checkout), hiding the pip-installed default's destroyer."""
     fake_pkg = tmp_path / "package_data"
-    templates_root = fake_pkg / "templates" / "command-templates"
+    # Core's scaffold templates ship at ``specify_cli/assets/templates`` (FR-018).
+    templates_root = fake_pkg / "assets" / "templates" / "command-templates"
     templates_root.mkdir(parents=True)
     (templates_root / "sample.md").write_text("fresh packaged content\n", encoding="utf-8")
-    (fake_pkg / "templates" / "AGENTS.md").write_text("agents\n", encoding="utf-8")
+    (fake_pkg / "assets" / "templates" / "AGENTS.md").write_text("agents\n", encoding="utf-8")
     monkeypatch.setattr(manager, "files", lambda _: fake_pkg)
 
     project_path = tmp_path / "pkg-project"
