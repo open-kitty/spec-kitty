@@ -368,6 +368,9 @@
       "last_event_id": "01MABR8MQDBF54XDAJ0FWH1ZJC",
       "last_transition_at": "2026-12-21T07:32:41.325445+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP10: 4.0.0 with re-pinned install diffs; consolidated migration removing only manifest-proven unchanged copies; in-flight gate with wait/salvage and mission-type record; existence-only notice; salvage fixed for coordination topology; frozen template trees retired. Real upgrades from 3.2.7, rc5, rc9."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 27821,
