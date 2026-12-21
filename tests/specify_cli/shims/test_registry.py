@@ -149,3 +149,21 @@ class TestIsCliDriven:
 
     def test_returns_false_for_unknown(self) -> None:
         assert is_cli_driven("nonexistent-xyz") is False
+
+
+@pytest.mark.parametrize(
+    ("table", "value"),
+    [
+        ("CLI_COMMAND_CALLS", {}),
+        ("CLI_DRIVEN_COMMANDS", frozenset({"specify", "implement", "review", "accept", "consolidate", "status", "tasks-finalize"})),
+    ],
+    ids=["missing-call", "overlapping-classification"],
+)
+def test_inconsistent_command_tables_are_refused_without_assert(monkeypatch: pytest.MonkeyPatch, table: str, value: object) -> None:
+    """N2: the import-time invariants are explicit checks, so they also hold under ``python -O``."""
+    from specify_cli.shims import registry
+
+    registry._check_command_tables()  # control: the shipped tables are consistent
+    monkeypatch.setattr(registry, table, value)
+    with pytest.raises(registry.CommandRegistryInconsistent):
+        registry._check_command_tables()

@@ -29,7 +29,7 @@ from specify_cli.shims.registry import CLI_COMMAND_CALLS, CLI_COMMAND_DESCRIPTIO
 # Human-readable one-line descriptions shown by agent slash-command pickers
 # (e.g. Claude Code's UI populates its description column from frontmatter).
 # The registry holds them, shared with the command skills.
-SHIM_DESCRIPTIONS: dict[str, str] = CLI_COMMAND_DESCRIPTIONS
+SHIM_DESCRIPTIONS: dict[str, str] = dict(CLI_COMMAND_DESCRIPTIONS)
 
 
 def _get_cli_version() -> str:
