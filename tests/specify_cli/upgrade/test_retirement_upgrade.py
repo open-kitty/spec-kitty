@@ -1,7 +1,7 @@
 """Projects set up by released 3.2.7, rc8 and rc9 upgrade on the cut tree (Mission core-consumes-only-01MA3P9W, WP04).
 
 SC-003, FR-006, FR-007, FR-019. The migrations the governance package's deletion broke
-are retired (``data/retired_migrations.json`` is WP04's census; the same table is in the
+are retired (``data/retired_migrations.json`` is the census of them; the same table is in the
 ledger ADR, Amendment 2026-12-19). Each fixture under ``fixtures/retirement/`` is a
 project a RELEASED spec-kitty set up (``generate.sh`` records how), with a charter it
 generated and team-authored files under the incumbent governance paths. On each:

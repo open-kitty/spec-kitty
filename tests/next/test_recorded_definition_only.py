@@ -7,7 +7,8 @@ the issued prompt still carries the recorded sentinel and never the edit.
 
 This is a regression guard for FR-003, not proof that no other source exists: it
 also holds on the base revision since #8316. The non-vacuous evidence that no
-incumbent resolution path survives is WP05's capability census. The positive
+incumbent resolution path survives is the capability census in
+tests/architectural/test_governance_package_absent.py. The positive
 control is the first issue: the sentinel reaches the agent through ``next`` at all.
 """
 
