@@ -46,25 +46,18 @@ if TYPE_CHECKING:
     from runtime.next.mission_definition import MissionDefinition
 
 __all__ = [
-    "MISSION_ALREADY_RECORDED",
-    "MISSION_NOT_FOUND",
-    "MISSION_RECORD_INCOMPLETE",
-    "MISSION_RECORD_WRITE_FAILED",
-    "SALVAGE_STEP_NOT_IN_DEFINITION",
-    "SalvageRefused",
     "record_mission_type",
-    "record_supplied_definition",
 ]
 
-MISSION_ALREADY_RECORDED = "MISSION_ALREADY_RECORDED"
-MISSION_RECORD_INCOMPLETE = "MISSION_RECORD_INCOMPLETE"
-MISSION_RECORD_WRITE_FAILED = "MISSION_RECORD_WRITE_FAILED"
-SALVAGE_STEP_NOT_IN_DEFINITION = "SALVAGE_STEP_NOT_IN_DEFINITION"
-MISSION_NOT_FOUND = "MISSION_NOT_FOUND"
-MISSION_META_UNREADABLE = "MISSION_META_UNREADABLE"
+_MISSION_ALREADY_RECORDED = "MISSION_ALREADY_RECORDED"
+_MISSION_RECORD_INCOMPLETE = "MISSION_RECORD_INCOMPLETE"
+_MISSION_RECORD_WRITE_FAILED = "MISSION_RECORD_WRITE_FAILED"
+_SALVAGE_STEP_NOT_IN_DEFINITION = "SALVAGE_STEP_NOT_IN_DEFINITION"
+_MISSION_NOT_FOUND = "MISSION_NOT_FOUND"
+_MISSION_META_UNREADABLE = "MISSION_META_UNREADABLE"
 
 
-class SalvageRefused(Exception):
+class _SalvageRefused(Exception):
     """A salvage refused before anything was written; ``error_code`` names why."""
 
     def __init__(self, error_code: str, message: str) -> None:
@@ -81,9 +74,9 @@ def _mission_dir(repo_root: Path, mission: str) -> Path:
     try:
         directory: Path = placement_seam(repo_root, mission).read_dir(MissionArtifactKind.PRIMARY_METADATA)
     except StatusReadPathNotFound as exc:
-        raise SalvageRefused(MISSION_NOT_FOUND, f"Mission {mission!r} cannot be found: {exc}") from exc
+        raise _SalvageRefused(_MISSION_NOT_FOUND, f"Mission {mission!r} cannot be found: {exc}") from exc
     if not (directory / "meta.json").is_file():
-        raise SalvageRefused(MISSION_NOT_FOUND, _not_here_message(repo_root, mission, directory))
+        raise _SalvageRefused(_MISSION_NOT_FOUND, _not_here_message(repo_root, mission, directory))
     return directory
 
 
@@ -112,8 +105,8 @@ def _mission_type(mission_dir: Path) -> str | None:
     try:
         meta = load_meta_fail_closed(mission_dir) or {}
     except MissionMetaReadError as exc:
-        raise SalvageRefused(
-            MISSION_META_UNREADABLE,
+        raise _SalvageRefused(
+            _MISSION_META_UNREADABLE,
             f"Mission {mission_dir.name!r}: {mission_dir / 'meta.json'} cannot be read ({exc.cause}), so its Mission Type cannot be checked",
         ) from exc
     value = meta.get("mission_type")
@@ -127,10 +120,10 @@ def _issued_step(repo_root: Path, slug: str) -> str | None:
     try:
         return issued_step_id_for_mission(slug, repo_root)
     except (OSError, ValueError, RuntimeError) as exc:
-        raise SalvageRefused(SALVAGE_STEP_NOT_IN_DEFINITION, f"Mission {slug!r}: its run state cannot be read ({exc}); it is not resumed") from exc
+        raise _SalvageRefused(_SALVAGE_STEP_NOT_IN_DEFINITION, f"Mission {slug!r}: its run state cannot be read ({exc}); it is not resumed") from exc
 
 
-def record_supplied_definition(repo_root: Path, mission: str, source: Path, *, recorded_at: str) -> tuple[str, str, tuple[Path, ...]]:
+def _record_supplied_definition(repo_root: Path, mission: str, source: Path, *, recorded_at: str) -> tuple[str, str, tuple[Path, ...]]:
     """Record the one definition at ``source`` into ``mission``; returns (slug, definition id, written paths).
 
     Raises:
@@ -159,8 +152,8 @@ def record_supplied_definition(repo_root: Path, mission: str, source: Path, *, r
         issued = _issued_step(repo_root, slug)
         declared = {step.id for step in (*definition.steps, *definition.on_demand_steps)}
         if issued is not None and issued not in declared:
-            raise SalvageRefused(
-                SALVAGE_STEP_NOT_IN_DEFINITION,
+            raise _SalvageRefused(
+                _SALVAGE_STEP_NOT_IN_DEFINITION,
                 f"Mission {slug!r} is at step {issued!r}, which {source} does not declare; it cannot be resumed from that definition",
             )
         provenance: dict[str, object] = {"source": "supplied", "location": str(source), "recorded_after_creation": True, "recorded_at": recorded_at}
@@ -174,13 +167,13 @@ def _refuse_present_record(mission_dir: Path, slug: str) -> None:
 
     record = mission_dir / FROZEN_DEFINITION_DIRNAME
     if record_is_complete(mission_dir):
-        raise SalvageRefused(
-            MISSION_ALREADY_RECORDED,
+        raise _SalvageRefused(
+            _MISSION_ALREADY_RECORDED,
             f"Mission {slug!r} already records a Mission Type definition ({FROZEN_DEFINITION_DIRNAME}/); a recorded definition is never replaced",
         )
     if record.exists() or record.is_symlink():
-        raise SalvageRefused(
-            MISSION_RECORD_INCOMPLETE,
+        raise _SalvageRefused(
+            _MISSION_RECORD_INCOMPLETE,
             f"Mission {slug!r} holds {FROZEN_DEFINITION_DIRNAME}/ without a complete record (one definition file and its provenance); "
             "it is not overwritten. Check what it holds, remove it, then record again",
         )
@@ -198,12 +191,12 @@ def _write_record(definition: MissionDefinition, mission_dir: Path, provenance: 
     try:
         staging = Path(tempfile.mkdtemp(prefix=".mission-type-record-", dir=mission_dir))
     except OSError as exc:
-        raise SalvageRefused(MISSION_RECORD_WRITE_FAILED, f"the record could not be staged in {mission_dir} ({exc})") from exc
+        raise _SalvageRefused(_MISSION_RECORD_WRITE_FAILED, f"the record could not be staged in {mission_dir} ({exc})") from exc
     try:
         staged = freeze_definition(definition, staging, provenance)
         os.rename(staging / FROZEN_DEFINITION_DIRNAME, mission_dir / FROZEN_DEFINITION_DIRNAME)
     except OSError as exc:
-        raise SalvageRefused(MISSION_RECORD_WRITE_FAILED, f"the record could not be written into {mission_dir} ({exc})") from exc
+        raise _SalvageRefused(_MISSION_RECORD_WRITE_FAILED, f"the record could not be written into {mission_dir} ({exc})") from exc
     finally:
         remove_tool_owned_tree(staging, tool_root=mission_dir, reason="mission-type record staging", best_effort=True)
     return tuple(mission_dir / path.relative_to(staging) for path in staged)
@@ -230,8 +223,8 @@ def record_mission_type(
     project_root = get_main_repo_root(get_project_root_or_exit(json_output=json_output))
     with json_output_guard(json_output):
         try:
-            slug, definition_id, written = record_supplied_definition(project_root, mission, source.expanduser(), recorded_at=now_utc().isoformat())
-        except (SalvageRefused, MissionDefinitionError) as exc:
+            slug, definition_id, written = _record_supplied_definition(project_root, mission, source.expanduser(), recorded_at=now_utc().isoformat())
+        except (_SalvageRefused, MissionDefinitionError) as exc:
             if json_output:
                 console.emit_json(json_error(exc.error_code, str(exc)))
             else:
