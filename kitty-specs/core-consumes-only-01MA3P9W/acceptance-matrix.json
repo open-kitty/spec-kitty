@@ -56,12 +56,12 @@
     },
     {
       "criterion_id": "FR-006",
-      "description": "Verify FR-006 is satisfied",
+      "description": "Projects last upgraded by 3.2.7 (incl. partial records), rc8 and rc9 upgrade; the production registry imports with the deleted package blocked; retired migrations follow the scope rule; the consolidated 4.0.0 migration carries only needed effects and never rewrites incumbent governance paths.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_retirement_upgrade.py 8 passed (3.2.7, 3.2.7-partial, rc8, rc9 upgrade; incumbent paths byte-identical; below-floor refused UPGRADE_FLOOR_REFUSED); tests/specify_cli/upgrade/test_migration_discovery_without_retired_modules.py 2 passed (registry imports with charter/kernel ring blocked by a meta_path hook, plus its control); tests/specify_cli/upgrade/test_consolidated_migration.py 6 passed (4.0.0_remove_pack_rendered_commands: removes proven copies only, idempotent, never writes config or governance paths).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:11.794943+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
