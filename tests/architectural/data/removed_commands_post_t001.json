@@ -59,6 +59,78 @@
       "backend_module": "specify_cli.orchestrator_api.decision_verbs, runtime.next.runtime_bridge_query",
       "ruling": "Operator ruling (c), 2026-12-20: the runtime decision-input mechanism is retired for 4.0.0 (spec.md, Decisions recorded)",
       "work_package": "WP05"
+    },
+    {
+      "path": "tracker",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker bind",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker map",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker map add",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker map list",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker providers",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker status",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker sync",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker sync pull",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker sync push",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker sync run",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "tracker unbind",
+      "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
+      "backend_module": "specify_cli.cli.commands.tracker",
+      "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
     }
   ],
   "removed_behaviours": [
