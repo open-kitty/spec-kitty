@@ -193,7 +193,8 @@ class _Session:
             raise _NoAnswer(
                 UnavailableCode.CONTRACT_MISMATCH,
                 f"the service answers contract {info.contract_version}; this Core is qualified on contract {client_contract} "
-                "(client openkitty-charter-client) and reads no other version",
+                "(client openkitty-charter-client) and reads no other version; run the Charter service release "
+                "qualified on that contract (docs/guides/how-to/governance/connect-to-a-charter-service.md)",
             )
 
     def call(self, operation: Any, *args: Any, **kwargs: Any) -> Any:
@@ -239,9 +240,10 @@ def _contract_compatible(client_contract: str, served_contract: str) -> bool:
     ``__version__`` is that document's version in PEP 440 form), so it names the
     contract this build is qualified on. Only that exact version is read,
     prerelease included (operator ruling 2026-12-21: land on rc.6, then adopt
-    rc.7). A major.minor match is not enough: Charter's contract 0.2.0-rc.7 added
-    fields (``requirementKinds``, a profile's ``excluding``) that the 0.2.0rc6
-    client drops without error, so reading it would record incomplete
+    rc.7; this build is on rc.7). A major.minor match is not enough: a contract
+    prerelease can add or retire fields (0.2.0-rc.7 added a Mission Type's
+    ``requirementKinds`` and retired a profile's ``excluding``), which a client of
+    another prerelease drops or fails on, so reading it could record incomplete
     definitions silently. An unreadable version is never compatible.
     """
     try:
@@ -354,6 +356,11 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         "steps": [_step(step, files) for step in steps if not step.on_demand],
         "on_demand_steps": [_step(step, files) for step in steps if step.on_demand],
     }
+    # Recorded as served, so the frozen definition holds what Charter declared (ADR-0092); a type
+    # that declares none omits the key, as ADR-0092 decision 3 writes it. Core's requirement IDs
+    # do not read it yet (#8389).
+    if definition.requirement_kinds:
+        record["requirement_kinds"] = [_requirement_kind(kind) for kind in definition.requirement_kinds]
     if definition.content:
         record["content"] = definition.content
     if definition.path_conventions is not None:
@@ -446,6 +453,10 @@ def _skeleton_name(path: str) -> str:
     """A skeleton's one-segment name: its path under templates/, '~' as '~0', then '/' as '~1'."""
     relative = path.removeprefix("templates/")
     return relative.replace("~", "~0").replace("/", "~1")
+
+
+def _requirement_kind(kind: Any) -> dict[str, str]:
+    return {"prefix": kind.prefix, "term": kind.term, "coverage": str(getattr(kind.coverage, "value", kind.coverage))}
 
 
 def _artifact(artifact: Any) -> dict[str, Any]:

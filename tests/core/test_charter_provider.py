@@ -75,7 +75,7 @@ class _ApiException(Exception):
 class _Service:
     """What the fake service answers; each field is one read."""
 
-    contract: str = "0.2.0-rc.6"
+    contract: str = "0.2.0-rc.7"
     context: _Context | Exception = field(default_factory=lambda: _Context([_Item("DIRECTIVE_010"), _Item("tdd", kind="tactic", enforcement=None)]))
     mission_type_state: _State = _State.ACTIVE
     #: The revision each successive list read answers at; the last one repeats.
@@ -87,6 +87,11 @@ class _Service:
     moved_source_at: str | None = None
     step_ids: tuple[str, ...] = ("specify", "plan", "retro")
     skeleton_path: str = "templates/spec-template.md"
+    #: The requirement kinds the type declares (prefix, term, coverage).
+    requirement_kinds: tuple[tuple[str, str, str], ...] = (
+        ("FR", "term:spec-kitty-core/functional-requirement", "gated"),
+        ("NFR", "term:spec-kitty-core/non-functional-requirement", "untracked"),
+    )
     list_reads: int = 0
 
 
@@ -121,6 +126,7 @@ class _EffectiveMissionTypesApi:
             id=mission_type, schema_version="1.0", title="Checks", description="d", content=None,
             requires_substantive_spec=True, path_conventions=None, expected_output_artifacts=[artifact("output.report", "report.md", False)],
             steps=steps, skeletons=[types.SimpleNamespace(path=self.service.skeleton_path)],
+            requirement_kinds=[types.SimpleNamespace(prefix=p, term=t, coverage=c) for p, t, c in self.service.requirement_kinds],
         )  # fmt: skip
         return types.SimpleNamespace(mission_type=definition, pack_id="foundation")
 
@@ -136,7 +142,7 @@ class _EffectiveMissionTypesApi:
         )  # fmt: skip
 
 
-def _client_module(service: _Service, version: str = "0.2.0rc6") -> types.ModuleType:
+def _client_module(service: _Service, version: str = "0.2.0rc7") -> types.ModuleType:
     module = types.ModuleType("openkitty_charter_client")
     module.__version__ = version  # type: ignore[attr-defined]
     module.exceptions = types.SimpleNamespace(ApiException=_ApiException)  # type: ignore[attr-defined]
@@ -203,7 +209,7 @@ def established(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> gp.Establish
     return gp.Established(pointer=gp.Pointer(activation_id="proj", revision="r1", on_unavailable="report"))
 
 
-def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc6") -> None:
+def _install(monkeypatch: pytest.MonkeyPatch, service: _Service, version: str = "0.2.0rc7") -> None:
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", _client_module(service, version))
 
 
@@ -316,20 +322,22 @@ def test_a_service_on_another_contract_is_not_read(established: gp.Established, 
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
 
 
-def test_a_newer_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Charter rc.7 adds fields the rc.6 client drops silently; major.minor alone cannot tell them apart.
-    _install(monkeypatch, _Service(contract="0.2.0-rc.7", context=AssertionError("read after a failed handshake")))
+@pytest.mark.parametrize("served", ["0.2.0-rc.6", "0.2.0-rc.8"])
+def test_another_prerelease_contract_on_the_same_minor_is_not_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch, served: str) -> None:
+    # A contract prerelease can add or retire fields (rc.7 added requirementKinds and retired excluding);
+    # major.minor alone cannot tell them apart.
+    _install(monkeypatch, _Service(contract=served, context=AssertionError("read after a failed handshake")))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
     assert isinstance(guidance, gp.Unavailable)
     assert guidance.code is gp.UnavailableCode.CONTRACT_MISMATCH
-    assert "0.2.0-rc.7" in guidance.detail
-    assert "0.2.0rc6" in guidance.detail
+    assert served in guidance.detail
+    assert "0.2.0rc7" in guidance.detail
 
 
 def test_the_contract_the_client_was_generated_for_is_read(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
-    _install(monkeypatch, _Service(contract="0.2.0-rc.6"))
+    _install(monkeypatch, _Service(contract="0.2.0-rc.7"))
 
     guidance = cp.consult(established, mission_type="software-dev", action="implement")
 
@@ -379,6 +387,30 @@ def test_a_supplied_definition_reads_as_the_executor_reads_any(established: gp.E
     assert definition.step("specify").guidelines == "GUIDE"
     assert definition.blocking_outputs("plan") == {"plan.md"}
     assert definition.spec_template().read_text(encoding="utf-8") == "# Spec\n"
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        (("FR", "term:spec-kitty-core/functional-requirement", "gated"), ("NFR", "term:spec-kitty-core/non-functional-requirement", "untracked")),
+        (),
+    ],
+    ids=["declared", "none"],
+)
+def test_the_recorded_definition_carries_the_requirement_kinds_charter_serves(
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, declared: tuple[tuple[str, str, str], ...]
+) -> None:
+    # Charter ADR-0092: the type declares its kinds; none declared means none, never a default set.
+    _install(monkeypatch, _Service(requirement_kinds=declared))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    definition = load_mission_definition(recorded.directory)
+    assert [(kind.prefix, kind.term, kind.coverage) for kind in definition.requirement_kinds] == list(declared)
+    # A type that declares none records no key at all (ADR-0092 decision 3), never an empty list.
+    recorded_text = "".join(path.read_text(encoding="utf-8") for path in recorded.directory.iterdir() if path.is_file())
+    assert ("requirement_kinds" in recorded_text) == bool(declared)
 
 
 def test_a_definition_not_in_force_is_refused(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

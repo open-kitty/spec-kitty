@@ -16,6 +16,7 @@ import yaml
 
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
+    MissionDefinitionError,
     MissionDefinitionIdMismatchError,
     MissionDefinitionMalformedError,
     MissionDefinitionNotFoundError,
@@ -360,3 +361,63 @@ def test_absent_requires_substantive_spec_is_false(tmp_path: Path) -> None:
 @pytest.mark.parametrize("mission_type", ["research", "plan", "documentation"])
 def test_types_without_work_package_steps_are_not_code_producing(mission_type: str) -> None:
     assert load_mission_definition(PINNED_DEFINITIONS / mission_type).code_producing() is False
+
+
+# -- Requirement kinds (Charter ADR-0092): carried and checked, not yet acted on (#8389) --------
+
+#: software-dev's declaration in Open Packs v0.3.0 (packs/foundation/missions/software-dev).
+_SOFTWARE_DEV_KINDS = [
+    {"prefix": "FR", "term": "term:spec-kitty-core/functional-requirement", "coverage": "gated"},
+    {"prefix": "NFR", "term": "term:spec-kitty-core/non-functional-requirement", "coverage": "untracked"},
+    {"prefix": "C", "term": "term:spec-kitty-core/constraint", "coverage": "untracked"},
+    {"prefix": "SC", "term": "term:spec-kitty-core/success-criterion", "coverage": "reported"},
+]
+
+
+def test_declared_requirement_kinds_load_in_declared_order(tmp_path: Path) -> None:
+    directory = _pinned(tmp_path, "software-dev")
+    _edit_pinned(directory, lambda data: data.update({"requirement_kinds": _SOFTWARE_DEV_KINDS}))
+
+    definition = load_mission_definition(directory)
+
+    assert [(kind.prefix, kind.term, kind.coverage) for kind in definition.requirement_kinds] == [
+        (entry["prefix"], entry["term"], entry["coverage"]) for entry in _SOFTWARE_DEV_KINDS
+    ]
+
+
+def test_a_definition_that_declares_no_requirement_kinds_has_none(tmp_path: Path) -> None:
+    # An absent list means the type declares none; the reader supplies no default set.
+    assert load_mission_definition(_pinned(tmp_path, "software-dev")).requirement_kinds == ()
+
+
+@pytest.mark.parametrize(
+    ("entry", "problem"),
+    [
+        ({"prefix": "FR", "term": "t", "coverage": "gated", "zz_unrecognised": 1}, "'zz_unrecognised'"),
+        ({"prefix": "fr", "term": "t", "coverage": "gated"}, "must be 1 to 8 capital letters"),
+        ({"prefix": "REQUIREMENT", "term": "t", "coverage": "gated"}, "must be 1 to 8 capital letters"),
+        ({"prefix": "FR", "term": "t", "coverage": "audited"}, "coverage 'audited' is not one this Core knows"),
+        ({"prefix": "FR", "coverage": "gated"}, "'term' must be a non-empty string"),
+    ],
+    ids=["unknown-key", "lowercase-prefix", "long-prefix", "unknown-coverage", "no-term"],
+)
+def test_a_requirement_kind_the_reader_cannot_carry_is_refused(tmp_path: Path, entry: dict, problem: str) -> None:
+    directory = _pinned(tmp_path, "software-dev")
+    _edit_pinned(directory, lambda data: data.update({"requirement_kinds": [entry]}))
+
+    with pytest.raises(MissionDefinitionError) as refused:
+        load_mission_definition(directory)
+
+    assert "requirement_kinds[0]" in str(refused.value)
+    assert problem in str(refused.value)
+
+
+def test_a_requirement_prefix_declared_twice_is_refused(tmp_path: Path) -> None:
+    directory = _pinned(tmp_path, "software-dev")
+    twice = [*_SOFTWARE_DEV_KINDS, {"prefix": "FR", "term": "term:other", "coverage": "reported"}]
+    _edit_pinned(directory, lambda data: data.update({"requirement_kinds": twice}))
+
+    with pytest.raises(MissionDefinitionError) as refused:
+        load_mission_definition(directory)
+
+    assert "prefix 'FR' is declared twice" in str(refused.value)
