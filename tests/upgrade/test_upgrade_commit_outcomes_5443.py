@@ -9,6 +9,7 @@ Everything runs through ``python -m specify_cli upgrade --yes`` in a hermetic sa
 
 from __future__ import annotations
 
+import os
 import shutil
 from collections.abc import Mapping
 from pathlib import Path
@@ -33,6 +34,10 @@ from tests.upgrade._legacy_upgrade_fixture import (
     status_z,
 )
 
+#: The fixture's Mission is unfinished and records no definition, so a writing upgrade to 4.0.0 needs the operator's choice (FR-009).
+_SALVAGE = ("--in-flight", "salvage")
+
+
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
 _TOKEN = "tok-5443-secret"
@@ -44,8 +49,53 @@ _FAILED_RUN_REASON = getattr(
 _IMPLEMENT = ".claude/commands/spec-kitty.implement.md"
 _CUSTOM = ".claude/commands/spec-kitty.custom.md"
 _CUSTOM_BODY = "# my own command\nhand written, no version marker\n"
-#: A config the activation-ledger migration refuses: a legacy deny-list key it will not move.
-_CONFIG_WITH_LEGACY_DENY_KEY = "agents:\n  available: [claude]\nmission_type_activations: [software-dev]\ndeactivated_directives: [DIRECTIVE_001]\n"
+#: A failing migration and a worktree-detect failure used to come from shipped migrations that were
+#: retired with the governance package (``4.0.0rc8_activation_ledger`` refused a legacy deny key;
+#: ``4.0.0rc7_track_charter_pack_yaml`` let ``GitignorePathError`` escape ``detect()``). No kept
+#: migration fails that way, so the child process registers a planted one through ``sitecustomize``
+#: and orders it right after the ledger backfill, which has written its records by then.
+_PLANTED_MIGRATION_ID = "4.0.0rc9_planted_failure"
+_PLANTED_SITECUSTOMIZE = f"""
+import os
+
+from specify_cli.gitignore_manager import read_gitignore_text
+from specify_cli.upgrade import registry as _registry
+from specify_cli.upgrade.migrations.base import BaseMigration, MigrationResult
+from specify_cli.upgrade.registry import MigrationRegistry
+
+_load = _registry.load_order_manifest
+_registry.load_order_manifest = lambda: [*_load()[:1], "{_PLANTED_MIGRATION_ID}", *_load()[1:]]
+
+
+@MigrationRegistry.register
+class PlantedFailure(BaseMigration):
+    migration_id = "{_PLANTED_MIGRATION_ID}"
+    description = "test double: detect() reads .gitignore without catching; apply() fails when asked to"
+    target_version = "4.0.0rc9"
+
+    def detect(self, project_path):
+        read_gitignore_text(project_path / ".gitignore")  # raises GitignorePathError on a symlink
+        return True
+
+    def can_apply(self, project_path):
+        return True, ""
+
+    def apply(self, project_path, dry_run=False):
+        if os.environ.get("PLANTED_MIGRATION_FAILS") == "1":
+            return MigrationResult(success=False, errors=["planted failure"])
+        return MigrationResult(success=True)
+"""
+
+
+def _plant_migration(sandbox: Path, env: dict[str, str], *, apply_fails: bool) -> None:
+    if apply_fails:
+        env["PLANTED_MIGRATION_FAILS"] = "1"
+    site = sandbox / "planted-site"
+    site.mkdir()
+    (site / "sitecustomize.py").write_text(_PLANTED_SITECUSTOMIZE, encoding="utf-8")
+    env["PYTHONPATH"] = f"{site}{os.pathsep}{env['PYTHONPATH']}"
+
+
 _DEBRIS = {".migration-backup", "kitty-specs-backup", "gitignore-backup", "gitignore-absent"}
 _WORKTREE = "001-demo-lane-a"
 
@@ -77,10 +127,7 @@ def test_failed_upgrade_commits_nothing_and_cleans_up(tmp_path: Path, ignore_set
         tmp_path,
         agents=["claude"],
         gitignore=gitignore,
-        # A legacy deny-list key in config.yaml: ``4.0.0rc8_activation_ledger`` refuses to move
-        # the activation keys and records a failure, after earlier migrations wrote their changes.
         extra_files={
-            ".kittify/config.yaml": _CONFIG_WITH_LEGACY_DENY_KEY,
             "kitty-specs/001-demo/status.json": "{}\n",
             **{_IMPLEMENT: MARKED_COMMAND_FILE},
         },
@@ -95,9 +142,10 @@ def test_failed_upgrade_commits_nothing_and_cleans_up(tmp_path: Path, ignore_set
     assert git(project, env, "check-ignore", "-q", ".kittify/workspaces/token.json", check=False).returncode == 0
     head0 = head(project, env)
     before = _kittify_names(project)
+    _plant_migration(tmp_path, env, apply_fails=True)
     gitignore_before = (project / ".gitignore").read_bytes() if gitignore is not None else None
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     assert _TOKEN not in all_history_blob_text(project, env), "the ignored token reached history"
     assert "token.json" not in {path.rsplit("/", 1)[-1] for _status, path in new_commit_files(project, env, head0)}
@@ -114,12 +162,8 @@ def test_failed_upgrade_commits_nothing_and_cleans_up(tmp_path: Path, ignore_set
     # (``.kittify/migrations/clone-local.jsonl``, ADR 2026-10-17-1): a clone-local
     # migration that applied its effect before the failing step legitimately
     # records it there, and that record is local-only (never committed), so it is
-    # an expected runtime artifact of a failed run, not debris. ``charter`` holds the
-    # activation ledger the finalizer's provisioning writes for this keyless project
-    # (pass-8 M3, FR-019), as it wrote ``config.yaml``'s mission types before the ledger.
-    assert after <= before | {"skills-manifest.json", "migrations", "charter"}
-    if "charter" in after - before:
-        assert {entry.name for entry in (project / ".kittify" / "charter").iterdir()} == {"activation.yaml"}
+    # an expected runtime artifact of a failed run, not debris.
+    assert after <= before | {"skills-manifest.json", "migrations"}
 
 
 @pytest.mark.regression
@@ -131,7 +175,7 @@ def test_ignored_operator_file_is_never_committed(tmp_path: Path) -> None:
     token.write_text(f'{{"token": "{_TOKEN}"}}\n', encoding="utf-8")
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     committed = new_commit_files(project, env, head0)
     assert committed, "the upgrade's own work is still committed"
@@ -157,7 +201,7 @@ def test_clean_legacy_upgrade_commits(tmp_path: Path, agents: list[str], home: H
     project, env = build_legacy(tmp_path, agents=agents, gitignore="*.pyc\n", home=home, extra_files={_IMPLEMENT: MARKED_COMMAND_FILE})
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     revs = new_commits(project, env, head0)
     assert len(revs) == 1
@@ -187,7 +231,7 @@ def test_customised_command_file_is_held_and_named(tmp_path: Path) -> None:
     )
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     revs = new_commits(project, env, head0)
     assert len(revs) == 1, "the upgrade commits the rest even though one file is held"
@@ -225,7 +269,7 @@ def test_upgraded_worktree_follows_main_rules(tmp_path: Path) -> None:
     head0 = head(project, env)
 
     # The worktree is not a Mission worktree: opt it in explicitly (#7173).
-    result = run_upgrade(project, env, "--all-worktrees")
+    result = run_upgrade(project, env, "--all-worktrees", *_SALVAGE)
     output = flat(result.stdout + result.stderr)
 
     revs = git(project, env, "rev-list", "--reverse", f"{tip0}..lane-a").stdout.split()
@@ -248,11 +292,12 @@ def test_worktree_migration_error_commits_nothing_and_reports_reason(tmp_path: P
     (worktree / ".gitignore").symlink_to("elsewhere.ignore")
     git(worktree, env, "add", "--", ".gitignore")
     git(worktree, env, "commit", "-q", "-m", "symlink the ignore file")
+    _plant_migration(tmp_path, env, apply_fails=False)
     tip0 = git(project, env, "rev-parse", "lane-a").stdout.strip()
     head0 = head(project, env)
 
     # The worktree is not a Mission worktree: opt it in explicitly (#7173).
-    result = run_upgrade(project, env, "--all-worktrees")
+    result = run_upgrade(project, env, "--all-worktrees", *_SALVAGE)
     output = flat(result.stdout + result.stderr)
 
     assert "Cannot safely detect" in output, "the symlinked ignore file must make a worktree migration raise"
@@ -351,7 +396,7 @@ def test_metadata_dirty_at_baseline_is_left_out_with_reason(tmp_path: Path) -> N
     metadata.write_text(metadata.read_text(encoding="utf-8") + "# operator note\n", encoding="utf-8")
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     committed_paths = {path for _status, path in new_commit_files(project, env, head0)}
     assert committed_paths, "the rest of the upgrade is still committed"

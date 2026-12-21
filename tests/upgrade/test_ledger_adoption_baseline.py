@@ -81,8 +81,8 @@ def test_empty_applied_list_settles_every_tracked_migration_below_the_version(tm
 
 def test_a_migration_at_the_recorded_version_stays_pending(tmp_path: Path) -> None:
     """The retired window still selected a same-version migration when its detect() held."""
-    at_version = next(m for m in MigrationRegistry.get_all() if m.target_version == "4.0.0rc7" and not m.clone_local_effect)
-    project = _project(tmp_path, version="4.0.0rc7")
+    at_version = next(m for m in MigrationRegistry.get_all() if m.target_version == "4.0.0rc5" and not m.clone_local_effect)
+    project = _project(tmp_path, version="4.0.0rc5")
 
     BackfillMigrationLedgerMigration().apply(project)
 

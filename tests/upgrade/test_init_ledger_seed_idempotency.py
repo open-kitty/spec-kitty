@@ -25,7 +25,6 @@ selection / upgrade idempotency. Both FAIL on the pre-fix HEAD (no init seed).
 from __future__ import annotations
 
 import io
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -40,20 +39,11 @@ from specify_cli.template.manager import TemplateCopyResult
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_BUILT_IN = Path(__file__).resolve().parents[2] / "packs" / "built-in"
 
 _MISSION_TYPE_MIGRATION_IDS = (
     "3.2.0rc35_activate_builtin_mission_types",
     "consolidate_charter_bundle_fold",
 )
-
-
-def _copied_pack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A tmp copy of ``packs/built-in`` resolved through ``SPEC_KITTY_PACKS_ROOT``."""
-    packs_root = tmp_path / "packs-root"
-    shutil.copytree(_BUILT_IN, packs_root / "built-in")
-    monkeypatch.setenv("SPEC_KITTY_PACKS_ROOT", str(packs_root))
-    return packs_root / "built-in"
 
 
 def _fake_copy_package(project_path: Path) -> TemplateCopyResult:
@@ -84,7 +74,6 @@ def cli_app() -> tuple[Typer, Console]:
 def _init_fresh_project(app: Typer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> Path:
     monkeypatch.chdir(tmp_path)
     _patch_common_init_seams(monkeypatch)
-    _copied_pack(tmp_path, monkeypatch)
     result = CliRunner().invoke(app, ["init", name, "--ai", "claude", "--non-interactive"], catch_exceptions=True)
     assert result.exit_code == 0, result.output
     return tmp_path / name
@@ -205,7 +194,6 @@ def test_second_upgrade_changes_no_bytes_with_every_agent_and_auto_commit_off(
 
     monkeypatch.chdir(tmp_path)
     _patch_common_init_seams(monkeypatch)
-    _copied_pack(tmp_path, monkeypatch)
     every_agent = ",".join(sorted(AI_CHOICES))
     result = CliRunner().invoke(cli_app[0], ["init", "all-agents", "--ai", every_agent, "--non-interactive"], catch_exceptions=True)
     assert result.exit_code == 0, result.output

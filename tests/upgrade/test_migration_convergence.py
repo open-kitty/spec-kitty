@@ -4,7 +4,7 @@ Two checks, on representative fixture projects:
 
 * **Per migration.** Each registered migration runs twice on its own copy of a
   fixture, the way the runner runs it (``detect()``, then ``can_apply()``, then
-  ``apply()``, inside the upgrade-only legacy activation scope). The second run
+  ``apply()``). The second run
   must leave the project byte-for-byte as the first run left it. The ledger is
   not consulted here on purpose: a clone-local record never travels, a failed or
   skipped record does not settle, and a structural reselection re-runs a recorded
@@ -43,7 +43,7 @@ from typer.testing import CliRunner
 
 from specify_cli import __version__
 from specify_cli.upgrade.migrations import auto_discover_migrations
-from specify_cli.upgrade.migrations.base import BaseMigration, legacy_upgrade_scope
+from specify_cli.upgrade.migrations.base import BaseMigration
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner
 
@@ -75,9 +75,10 @@ KNOWN_EXTRA_PASS: Mapping[str, Mapping[str, str]] = {}
 #: fixture -> the fewest registered migrations whose first run must reach ``apply()``
 #: (13 and 38 of 140 when this floor was set; 4 and 13 of 42 since the migrations below
 #: the 3.2.7 upgrade floor were removed; 3 and 13 of 41 since ``migrate_lifecycle_envelope``
-#: was retired, #8095: on a fresh init it detected the live writer's own rows as legacy),
-#: so the per-migration check is never vacuous.
-APPLY_PATH_FLOOR: Mapping[str, int] = {"fresh_init": 3, "legacy_3_2_7": 13}
+#: was retired, #8095: on a fresh init it detected the live writer's own rows as legacy;
+#: 2 and 13 of 27 since the migrations the governance package's deletion broke were
+#: retired, Mission core-consumes-only-01MA3P9W, WP04), so the per-migration check is never vacuous.
+APPLY_PATH_FLOOR: Mapping[str, int] = {"fresh_init": 2, "legacy_3_2_7": 13}
 
 
 def _git(project: Path, *args: str) -> str:
@@ -210,17 +211,16 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[P
 
 def run_like_the_runner(migration: BaseMigration, project: Path) -> str:
     """One run of *migration* as the runner performs it; returns what happened, for the failure message."""
-    with legacy_upgrade_scope(project):
-        try:
-            if not migration.detect(project):
-                return "not needed"
-            can_apply, reason = migration.can_apply(project)
-            if not can_apply:
-                return f"cannot apply ({reason})"
-            result = migration.apply(project, dry_run=False)
-        except Exception as exc:
-            # The harness reports any outcome for the failure message; it never decides on it.
-            return f"raised {type(exc).__name__}: {exc}"
+    try:
+        if not migration.detect(project):
+            return "not needed"
+        can_apply, reason = migration.can_apply(project)
+        if not can_apply:
+            return f"cannot apply ({reason})"
+        result = migration.apply(project, dry_run=False)
+    except Exception as exc:
+        # The harness reports any outcome for the failure message; it never decides on it.
+        return f"raised {type(exc).__name__}: {exc}"
     return "applied" if result.success else f"apply failed: {result.errors}"
 
 
@@ -260,8 +260,7 @@ def test_fixtures_exercise_the_apply_path(fixture: str, templates: dict[str, Pat
     monkeypatch.chdir(project)
     before = snapshot(project)
 
-    with legacy_upgrade_scope(project):
-        selected = [migration.migration_id for migration in _registered() if migration.detect(project)]
+    selected = [migration.migration_id for migration in _registered() if migration.detect(project)]
 
     assert len(selected) >= APPLY_PATH_FLOOR[fixture], selected
     assert snapshot(project) == before, "detect() must not write"

@@ -43,7 +43,6 @@ from specify_cli.upgrade.migrations.m_0_9_1_complete_lane_migration import Compl
 from specify_cli.upgrade.migrations.m_3_1_2_globalize_commands import GlobalizeCommandsMigration
 from specify_cli.upgrade.migrations.m_4_0_0rc8_narrow_agent_gitignore import NarrowAgentGitignoreMigration
 from specify_cli.upgrade.migrations.m_4_0_0rc9_report_newly_visible_agent_files import ReportNewlyVisibleAgentFilesMigration
-from specify_cli.upgrade.migrations.m_unify_charter_activation import UnifyCharterActivationMigration
 from specify_cli.upgrade.registry import MigrationRegistry
 from specify_cli.upgrade.runner import MigrationRunner
 from specify_cli.upgrade.supersession import _REMOVED_SUCCESSORS, SUPERSEDED_MIGRATIONS
@@ -66,14 +65,13 @@ class _RemovedBackfill:
 NARROW = NarrowAgentGitignoreMigration.migration_id
 TARGET = "4.0.0rc8"
 
-#: Every shipped class in SUPERSEDED_MIGRATIONS (the #6589 gitignore backfills, the #6669 residue-aware
-#: lane migration, the #6629 charter-activation promotion, the #6954 command-globalization predecessor
-#: and the #7878 agent-folder notice).
+#: Every shipped class in SUPERSEDED_MIGRATIONS (the #6669 residue-aware lane migration, the #6954
+#: command-globalization predecessor and the #7878 agent-folder notice; the #6629 charter-activation
+#: pair was retired at both ends with the governance package).
 SHIPPED_SUPERSEDED: dict[str, type[BaseMigration]] = {
     cls.migration_id: cls
     for cls in (
         CompleteLaneMigration,
-        UnifyCharterActivationMigration,
         GlobalizeCommandsMigration,
         ReportNewlyVisibleAgentFilesMigration,
     )

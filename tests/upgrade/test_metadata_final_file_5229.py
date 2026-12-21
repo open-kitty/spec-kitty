@@ -17,6 +17,10 @@ import yaml
 from specify_cli.migration.schema_version import CURRENT_SCHEMA_CAPABILITIES, CURRENT_SCHEMA_VERSION
 from tests.upgrade._legacy_upgrade_fixture import build_legacy, flat, git, run_upgrade
 
+#: The fixture's Mission is unfinished and records no definition, so a writing upgrade to 4.0.0 needs the operator's choice (FR-009).
+_SALVAGE = ("--in-flight", "salvage")
+
+
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.regression]
 
 _LEGACY_ID = "4.0.0rc8_backfill_migration_ledger"
@@ -43,7 +47,7 @@ def _final(project: Path) -> dict[str, object]:
 
 
 def _upgrade_ok(project: Path, env: dict[str, str]) -> None:
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
     assert result.returncode == 0, flat(result.stdout + result.stderr)
 
 

@@ -9,8 +9,10 @@ crash of `spec-kitty upgrade` for any project whose `.gitignore` happens to
 be a symlink (a normal pattern for dotfile managers / monorepos), not only
 for a malicious repo checkout. These tests pin the fix at each call site the
 squad named: ``MigrationRunner._apply_migration``, the worktree loop, and
-``MigrationRegistry.get_applicable`` -- plus one end-to-end reproduction with
-the real migration the squad's repro used.
+``MigrationRegistry.get_applicable``. (The end-to-end reproduction with a real
+shipped migration was retired with its last subject,
+``4.0.0rc7_track_charter_pack_yaml``, Mission core-consumes-only-01MA3P9W: every
+shipped migration now catches ``GitignorePathError`` in ``detect()`` itself.)
 """
 
 from __future__ import annotations
@@ -214,67 +216,6 @@ class TestRegistryGetApplicableGuard:
         # The failed migration is recorded in the ledger (the applied authority).
         record = next(r for r in MigrationLedger(migration_project).read_all() if r.id == "3.2.8_detect_raises")
         assert record.result == "failed"
-
-
-class TestRealMigrationEndToEnd:
-    """Exact reproduction of the squad's repro on PR #636 with a shipped
-    migration: the real ``TrackCharterPackYamlMigration``, whose ``detect()``
-    lets ``GitignorePathError`` propagate, against a symlinked ``.gitignore``,
-    driven through the same ``MigrationRunner.upgrade()`` entry point
-    ``spec-kitty upgrade`` uses. (The original subject,
-    ``2.0.9_state_gitignore``, was removed below the 3.2.7 upgrade floor.)"""
-
-    def test_symlinked_gitignore_does_not_crash_upgrade(self, tmp_path: Path, registry_restore: Any) -> None:
-        from specify_cli.upgrade.migrations._charter_pack_gitignore import CHARTER_PACK_BLANKET_RULE
-        from specify_cli.upgrade.migrations.m_4_0_0rc7_track_charter_pack_yaml import (
-            TrackCharterPackYamlMigration,
-        )
-
-        _register(TrackCharterPackYamlMigration)
-
-        project = tmp_path / "project"
-        project.mkdir()
-        kittify_dir = project / ".kittify"
-        kittify_dir.mkdir(parents=True)
-        metadata = ProjectMetadata(
-            version="3.2.7",
-            initialized_at=now_utc(),
-            python_version="3.11",
-            platform="test",
-            platform_version="test",
-        )
-        metadata.save(kittify_dir)
-
-        outside_target = tmp_path / "outside-target.txt"
-        outside_target.write_text("do-not-touch\n")
-        (project / ".gitignore").symlink_to(outside_target)
-
-        runner = MigrationRunner(project)
-        result = runner.upgrade("4.0.0rc7", include_worktrees=False, force=True)
-
-        assert not result.success
-        assert any("4.0.0rc7_track_charter_pack_yaml" in e for e in result.errors)
-        # The guard must not have followed the symlink.
-        assert outside_target.read_text() == "do-not-touch\n"
-
-        reloaded = ProjectMetadata.load(kittify_dir)
-        assert reloaded is not None
-        # A migration the runner could not safely evaluate must NOT strand
-        # the project at the target version -- metadata.version stays put so
-        # the next `spec-kitty upgrade` re-attempts it once the symlink is
-        # gone, instead of it becoming permanently unreachable.
-        assert reloaded.version == "3.2.7"
-
-        # Replace the symlink with a real file that carries the blanket
-        # charter-pack rule and retry: the migration must still be selected
-        # (never permanently stranded) and now applies.
-        (project / ".gitignore").unlink()
-        (project / ".gitignore").write_text(f"# real file\n{CHARTER_PACK_BLANKET_RULE}\n")
-
-        result2 = runner.upgrade("4.0.0rc7", include_worktrees=False, force=True)
-
-        assert result2.success
-        assert "4.0.0rc7_track_charter_pack_yaml" in result2.migrations_applied
 
 
 _test_app = typer.Typer(add_completion=False)

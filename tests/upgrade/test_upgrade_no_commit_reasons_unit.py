@@ -81,11 +81,10 @@ def test_unavailable_baseline_returns_no_reason_here(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _outcome(*, success: bool = True, committed: bool = False, activation: bool = False, prepare: bool = False, held: tuple[str, ...] = ()) -> UpgradeOutcome:
+def _outcome(*, success: bool = True, committed: bool = False, prepare: bool = False, held: tuple[str, ...] = ()) -> UpgradeOutcome:
     return UpgradeOutcome(
         result=UpgradeResult(success=success, from_version="2.1.0", to_version="4.0.0"),
         committed=committed,
-        activation_errors=["boom"] if activation else [],
         repair_preparation_errors=["boom"] if prepare else [],
         manual_review_paths=[Path(path) for path in held],
     )
@@ -104,7 +103,6 @@ _DEFAULTS = {"dry_run": False, "should_commit_main": True, "baseline_available":
         ({"success": False}, {"baseline_available": False, "churn_present": True}, autocommit.FAILED_RUN_LEFT_UNCOMMITTED_WARNING),
         ({}, {"should_commit_main": False, "churn_present": True}, None),
         ({}, {"baseline_available": False}, autocommit.BASELINE_UNAVAILABLE_WARNING),
-        ({"activation": True}, {}, autocommit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING),
         ({"prepare": True}, {}, autocommit.REPAIR_ERRORS_LEFT_UNCOMMITTED_WARNING),
         ({}, {"metadata_dirty_at_baseline": True}, autocommit.METADATA_DIRTY_AT_BASELINE_WARNING),
         ({}, {"metadata_dirty_at_baseline": True, "churn_present": True}, None),

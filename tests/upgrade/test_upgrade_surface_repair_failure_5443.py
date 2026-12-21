@@ -22,6 +22,10 @@ from specify_cli.upgrade.outcome import SurfaceRepairReport, UpgradeOutcome
 from specify_cli.upgrade.runner import UpgradeResult
 from tests.upgrade._legacy_upgrade_fixture import MARKED_COMMAND_FILE, build_legacy, flat, head, run_upgrade, status_z
 
+#: The fixture's Mission is unfinished and records no definition, so a writing upgrade to 4.0.0 needs the operator's choice (FR-009).
+_SALVAGE = ("--in-flight", "salvage")
+
+
 _INPUT_ROOT_CHANGED = "Profile source/config input root changed"
 _SHIM = f'''\
 """Test shim: every tool-surface repair batch reports a changed precondition (no writes)."""
@@ -62,7 +66,7 @@ def test_failed_surface_repair_commits_nothing(tmp_path: Path) -> None:
     (project / _UNTRACKED_NOTE).write_text("operator scratch\n", encoding="utf-8")
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
     output = flat(result.stdout + result.stderr)
 
     assert _INPUT_ROOT_CHANGED in output, "the shim must make the surface repair fail"

@@ -1,10 +1,9 @@
 """Shared post-migration finalizer for ``spec-kitty upgrade`` (FR-007/FR-011, C4).
 
-``finalize_upgrade`` owns the ORDERING of the shared upgrade tail — activation
-provisioning, surface repair, the single churn commit, and scoped mission-state
-repair — but not the step implementations themselves. Those live one layer up
-in ``cli.commands.upgrade`` (``_provision_missing_mission_type_activations``,
-``_finalizer_step_surface_repair``, ...) and are supplied here as **injected
+``finalize_upgrade`` owns the ORDERING of the shared upgrade tail — surface
+repair, the single churn commit, and scoped mission-state repair — but not the
+step implementations themselves. Those live one layer up in
+``cli.commands.upgrade`` (``_finalizer_step_surface_repair``, ...) and are supplied here as **injected
 callables**. This module MUST NOT import ``cli.commands`` — the dependency
 direction is ``cli.commands -> upgrade``, and the finalizer reaching back up
 would both invert that layering and recreate the WP03<->WP04 cycle the split
@@ -27,7 +26,6 @@ from .outcome import MergeDriverConfigState, MissionStateReportOutcome, SurfaceR
 def finalize_upgrade(
     outcome: UpgradeOutcome,
     *,
-    provision_activations: Callable[[], Sequence[str]],
     run_surface_repair: Callable[[], SurfaceRepairReport],
     report_mission_state: Callable[[], MissionStateReportOutcome],
     commit_churn: Callable[[], bool],
@@ -39,10 +37,9 @@ def finalize_upgrade(
 
     Ordered steps (C4/D-4):
       0. ``repair_preflight`` — the repair preparation and preflight errors feed
-         ``outcome.repair_preparation_errors``; when any exist, steps 1-3 are skipped.
-      1. ``provision_activations()`` — mission-type activation provisioning
-         (+ any dry-run notice the callable itself prints, D-11). Its
-         returned error strings feed ``outcome.activation_errors``.
+         ``outcome.repair_preparation_errors``; when any exist, steps 2-3 are skipped.
+         (Step 1, mission-type activation provisioning, was retired with the
+         governance package: Mission core-consumes-only-01MA3P9W, WP04.)
       2. ``run_surface_repair()`` — surface-repair writes. The
          ``SurfaceRepairReport`` it returns is recorded on the outcome
          (drifted files, a repair that was not applied, an incomplete
@@ -75,11 +72,9 @@ def finalize_upgrade(
     with repair_preflight if repair_preflight is not None else nullcontext(()) as errors:
         outcome.repair_preparation_errors = list(errors)
         if not outcome.repair_preparation_errors:
-            outcome.activation_errors = list(provision_activations())
-        if not outcome.repair_preparation_errors and not outcome.activation_errors:
             outcome.record_surface_repair(run_surface_repair())
 
-    if should_commit and not outcome.repair_preparation_errors and not outcome.activation_errors:
+    if should_commit and not outcome.repair_preparation_errors:
         outcome.committed = bool(commit_churn())
 
     outcome.repair = _run_report_isolated(report_mission_state)

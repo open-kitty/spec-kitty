@@ -1,4 +1,8 @@
-"""Migration discovery survives the modules the charter-pack cutover deletes (#3732, WP10 T052).
+"""Migration discovery survives the modules the charter-pack cutover and the governance deletion removed.
+
+#3732 (WP10 T052) first; Mission core-consumes-only-01MA3P9W (WP04, FR-006/SC-003)
+blocks the deleted governance package and kernel modules too: the production
+registry must import with them absent.
 
 ``auto_discover_migrations()`` raises ``MigrationDiscoveryError`` on any
 ``ImportError`` in an ``m_*.py`` module, which blocks every upgrade. Each check
@@ -20,7 +24,15 @@ pytestmark = [pytest.mark.unit]
 
 #: Modules the mission deletes that no migration may import at module level.
 #: Later work packages extend this list as they delete modules.
-RETIRED_MODULES: tuple[str, ...] = ("specify_cli.charter_pack_registry",)
+RETIRED_MODULES: tuple[str, ...] = (
+    "specify_cli.charter_pack_registry",
+    "charter",
+    "kernel.charter_pack_paths",
+    "kernel.activation_ledger_store",
+    "kernel.pack_tiers",
+)
+
+_CENSUS = Path(__file__).resolve().parent / "data" / "retired_migrations.json"
 
 _HARNESS = textwrap.dedent(
     """
@@ -82,10 +94,11 @@ def test_discovery_succeeds_without_retired_modules() -> None:
     assert outcome["ok"] is True, outcome
     ids = outcome["ids"]
     assert isinstance(ids, list)
-    # Charter-pack migrations that still ship (the earlier probes, 3.2.0rc35_default_charter_pack
-    # and normalize_activation_absence, were removed below the 3.2.7 upgrade floor).
-    assert "charter_pack_cutover" in ids
-    assert "4.0.0rc7_pack_level_backfill" in ids
+    # The registry is the production one: its ledger backfill and a kept rc9 migration are
+    # registered, and none of the ids WP04's census retired is.
+    assert {"4.0.0rc8_backfill_migration_ledger", "4.0.0rc9_migration_backup_gitignore_backfill"} <= set(ids)
+    retired = {entry["id"] for entry in json.loads(_CENSUS.read_text(encoding="utf-8"))["retired"]}
+    assert retired.isdisjoint(ids)
 
 
 def test_harness_sees_a_module_level_import_of_a_retired_module(tmp_path: Path) -> None:

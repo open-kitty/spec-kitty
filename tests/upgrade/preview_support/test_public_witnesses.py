@@ -66,7 +66,6 @@ def test_original_p6_preview_discloses_supporting_repairs(tmp_path: Path, machin
     effects = net_delta(apply_before, after_apply)
     paths = {effect.path for effect in effects if effect.root == "project"}
     assert any(path.startswith(".agents/skills/") for path in paths), paths
-    assert any(path.startswith(".claude/agents/") for path in paths), paths
     assert ".kittify/command-skills-manifest.json" in paths, paths
     assert_unchanged(before, after_preview)
     text = str(preview.json()["rendered_human"]) if machine else preview.stdout
