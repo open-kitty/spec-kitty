@@ -222,3 +222,10 @@ Follow-ups:
 ## Pending: decision-queue pass, after #8393 lands
 
 The Operator asked for it on 21 Dec, to run once Saving Grace lands. For each issue that carries `triage:needs-decision`: state the decision in one line, give the options, mark any that today's rulings have already answered, and recommend one. The Operator answers in batches of four. Record each ruling on its issue and remove the label. 35 issues carry the label.
+
+## Applied: M12 disposition and P1 escalations (21 Dec 2026, Op `01MAD4YE`)
+
+- On the Operator's instruction, #8397 and #7905 were raised to P1 (not P0).
+- The Operator revised M12's "Done when". Ratchets at zero presupposed that the ratchets are legitimate, which contradicts the findings of Saving Grace, Operation Canary and #8399. The new criterion: Core's structural liabilities have been assessed and either retired, remediated or explicitly accepted, and retained constraints and verification protect identifiable, relevant guarantees without obstructing legitimate evolution.
+- The milestone description now carries the disposition principles. Every open M12 issue (77) received a note: its presence in M12 does not commit anyone to its originally proposed solution.
+- No remediation work is commissioned.
