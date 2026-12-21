@@ -390,9 +390,6 @@ entries:
 - module: specify_cli.ownership.validation
   name: validate_no_overlap
   category: category_b_grandfathered_legacy
-- module: specify_cli.plan_validation
-  name: detect_unfilled_plan
-  category: category_b_grandfathered_legacy
 - module: specify_cli.runtime
   name: OriginEntry
   category: category_b_grandfathered_legacy
@@ -736,8 +733,6 @@ widened_grandfathered_470:
       was deleted in the dead-code sweep 2026-09-30 (review slice 13 predicted this). The remaining context-contract
       cluster (StepContextContract / ContextTypeRegistry / ContextType / engine.validate_binding) needs
       its own delete-or-keep call.
-  - module: runtime.next.runtime_bridge_cores
-    name: evaluate_guards
   - module: runtime.next.runtime_bridge_io
     name: save_feature_runs
     note: 'intentionally-retained narrow I/O port (#5390 run-index port): its last
@@ -790,8 +785,6 @@ widened_grandfathered_470:
   - module: specify_cli.migration.strip_frontmatter
     name: STATIC_FIELDS
   - module: specify_cli.mission
-    name: discover_missions
-  - module: specify_cli.mission
     name: validate_deliverables_path
   - module: specify_cli.mission_metadata
     name: get_change_mode
@@ -836,14 +829,10 @@ widened_grandfathered_470:
     name: DiscoveredMission
   - module: runtime.next._internal_runtime.schema
     name: MissionPackManifest
-  - module: specify_cli.mission
-    name: list_available_missions
   - module: specify_cli.shims.registry
     name: is_cli_driven
   - module: specify_cli.shims.registry
     name: is_prompt_driven
-  - module: specify_cli.skills.command_renderer
-    name: render
   - module: specify_cli.skills.installer
     name: installable_agent_keys
   - module: specify_cli.tool_surface.bundles.projection

@@ -7,7 +7,7 @@ nested/toplevel-mismatch classifier into that single primitive. These gates make
 the consolidation hard to silently undo:
 
 * SC-005 — exactly one ``git_common_dir`` / ``git_toplevel`` primitive, and none
-  of the four migrated call sites still shells out to ``rev-parse`` for topology.
+  of the migrated call sites still shells out to ``rev-parse`` for topology.
 * SC-007 — exactly one ``read_dir_for``, and the ``compose_meta_json_path`` meta
   fork it once owned is gone from the resolver module (the owned arm reads the fact).
 * SC-008 — the toplevel-mismatch classifier (``--show-toplevel``) has one
@@ -30,7 +30,6 @@ _RESOLUTION = _SRC / "mission_runtime" / "resolution.py"
 
 # The four probe sites migrated onto the primitive (WP01 T002/T003/T005).
 _MIGRATED_CONSUMERS = (
-    _SRC / "charter" / "resolution.py",
     _SRC / "specify_cli" / "core" / "checkout_ownership.py",
     _SRC / "specify_cli" / "git" / "commit_helpers.py",
     _SRC / "specify_cli" / "workspace" / "context.py",

@@ -258,14 +258,32 @@ def test_ci_aggregate_all_actions_sha_pinned() -> None:
 
 
 def test_ci_aggregate_critical_path_allowlist_uses_live_modularity_ssot_paths() -> None:
-    """The immutable Git diff critical-path allowlist must reference the
-    CURRENT Modularity SSOT chain (``kernel <- charter <- {glossary, runtime,
-    mission_runtime} <- specify_cli``) -- never the retired ``src/doctrine``
-    path (absorbed into ``src/charter/offering/`` pre-fork)."""
-    text = (_REPO_ROOT / "scripts/ci/aggregate_source.py").read_text()
-    assert "src/kernel" in text
-    assert "src/charter" in text
-    assert "src/doctrine" not in text, "src/doctrine is a retired path (absorbed into src/charter/offering/) -- the critical-path allowlist must not reference it"
+    """Every critical-path prefix in the Git diff allowlist names a live wheel package path.
+
+    The module set is the Modularity SSOT (pyproject's wheel packages); a prefix
+    that names a deleted or retired tree (``src/doctrine``, then ``src/charter``
+    in 4.0.0) would silently drop that part of the scored diff.
+    """
+    import ast
+    import tomllib
+
+    # Read the literal, not the module: aggregate_source imports its sibling
+    # scripts by bare name and is not importable from the repository root.
+    tree = ast.parse((_REPO_ROOT / "scripts/ci/aggregate_source.py").read_text(encoding="utf-8"))
+    (CRITICAL_PATHS,) = [
+        ast.literal_eval(node.value)
+        for node in tree.body
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "CRITICAL_PATHS" for t in node.targets)
+    ]
+    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    wheel_packages = pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]
+    assert CRITICAL_PATHS
+    for pathspec in CRITICAL_PATHS:
+        prefix = pathspec.removesuffix("/*")
+        assert (_REPO_ROOT / prefix).is_dir(), f"critical path {pathspec} names no directory on disk"
+        assert any(prefix == package or prefix.startswith(package + "/") for package in wheel_packages), (
+            f"critical path {pathspec} is outside every wheel package {wheel_packages}"
+        )
 
 
 # ---------------------------------------------------------------------------

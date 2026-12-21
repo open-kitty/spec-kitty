@@ -19,7 +19,7 @@ pytestmark = pytest.mark.architectural
 # "doctor" joined 2026-09-19 (#4678): the group opted into ``invoke_without_command``
 # so a bare ``spec-kitty doctor`` runs instead of dispatching help-only. Since #6969
 # that bare run executes the default check set (and reports a real exit code).
-CALLBACK_PATHS = {"", "context", "migrate", "charter list", "doctor"}
+CALLBACK_PATHS = {"", "context", "migrate", "doctor"}
 
 
 def assert_no_placeholders(output: str) -> None:

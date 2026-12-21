@@ -29,9 +29,7 @@ tests/status/test_hermetic_ambient_git.py::_read_only_ancestor_git [chmod-denial
 tests/status/test_hermetic_ambient_git.py::test_suite_records_events_under_read_only_ancestor_git [uid-skip]  # kernel-check: a child pytest run under a real read-only ancestor .git (#142); no in-process seam reaches the subprocess
 
 # --- uid-independent ---------------------------------------------------------
-tests/runtime/test_upgrade_preview_bootstrap.py::test_managed_tree_uses_portable_directory_mode [chmod-denial]  # uid-independent: the 0o555 tree is a copy source that is only read; the test asserts the destination's mode
 tests/runtime/test_upgrade_preview_bootstrap.py::test_skill_tree_uses_portable_directory_mode [chmod-denial]  # uid-independent: the 0o555 tree is a copy source that is only read; the test asserts the destination's mode
-tests/specify_cli/tool_surface/test_plugin_build_codex.py::test_codex_readonly_directory_finalization [chmod-denial]  # uid-independent: the 0o555 hook directories are a copy source that is only read; faults are injected by monkeypatch
 tests/runtime/test_windows_readonly_asset_delete.py::TestControlSimulationIsFaithful.test_bare_rmdir_of_readonly_dir_raises_under_sim [chmod-denial]  # uid-independent: the 0o555 directory is the rmdir target in a writable parent; the denial comes from the Windows simulation fixture
 tests/runtime/test_windows_readonly_asset_delete.py::TestSafeDeleteHelpers.test_installer_safe_unlink_and_rmdir [chmod-denial]  # uid-independent: the 0o555 directory is the rmdir target in a writable parent; the denial comes from the Windows simulation fixture
 tests/runtime/test_windows_readonly_asset_delete.py::TestWriteAssetDeletesReadOnlyManagedAssets.test_delete_readonly_directory [chmod-denial]  # uid-independent: the 0o555 directory is the rmdir target in a writable parent; the denial comes from the Windows simulation fixture

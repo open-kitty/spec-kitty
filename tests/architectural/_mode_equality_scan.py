@@ -74,9 +74,6 @@ SCAN_ROOTS: tuple[Path, ...] = (
     SRC_ROOT / "specify_cli" / "skills",
     SRC_ROOT / "specify_cli" / "tool_surface",
     SRC_ROOT / "specify_cli" / "runtime",
-    # The one charter module that writes files and checks their mode; the rest
-    # of charter/activation compares configuration values, not node states.
-    SRC_ROOT / "charter" / "activation" / "charter_yaml_io.py",
 )
 
 #: The authority modules and the functions in them that may compare modes.
