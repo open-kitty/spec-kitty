@@ -40,6 +40,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from specify_cli.asset_preservation import guard_destructive_removal
+from specify_cli.tool_surface.operations import OwnershipProof
+
 from ..registry import MigrationRegistry
 from .base import BaseMigration, MigrationResult
 
@@ -162,14 +165,32 @@ def _kept_warning(copy: GeneratedCopy) -> str:
     return f"Kept {copy.path}: Spec Kitty no longer generates this {copy.surface}, but {why}; remove it yourself when you no longer need it"
 
 
-def _remove_copy(project_path: Path, copy: GeneratedCopy) -> None:
+_MANIFESTS = {_COMMAND_SKILL: ".kittify/command-skills-manifest.json", _AGENT_PROFILE: ".kittify/agent_profiles_manifest.json"}
+
+
+@dataclass(frozen=True)
+class _CopyProver:
+    """Ownership of one copy: its manifest record still proves it (re-checked at removal time)."""
+
+    copy: GeneratedCopy
+
+    def prove(self, path: Path, project_path: Path) -> OwnershipProof | None:
+        if path != project_path / self.copy.path or not self.copy.proven(project_path):
+            return None
+        return OwnershipProof("manifest", f"{_MANIFESTS[self.copy.surface]}:{self.copy.path}")
+
+
+def _remove_copy(project_path: Path, copy: GeneratedCopy) -> bool:
+    """Remove *copy* through the destructive guard; ``False`` when the guard kept it."""
     target = project_path / copy.path
-    target.unlink()
+    if not guard_destructive_removal(target, project_path, prover=_CopyProver(copy)).owned:
+        return False
     parent = target.parent
     # Only the folder this copy alone filled (a command skill's own folder, or an emptied
     # ``.<agent>/agents/``); a folder holding anything else is left as it is.
     if parent != project_path and not any(parent.iterdir()):
         parent.rmdir()
+    return True
 
 
 @MigrationRegistry.register
@@ -199,9 +220,12 @@ class RemovePackRenderedCopiesMigration(BaseMigration):
         errors: list[str] = []
         for copy in proven:
             try:
-                _remove_copy(project_path, copy)
+                removed = _remove_copy(project_path, copy)
             except OSError as exc:
                 errors.append(f"Could not remove {copy.path}: {exc}")
+                continue
+            if not removed:
+                warnings.append(_kept_warning(copy))
                 continue
             changes.append(f"Removed {copy.path} ({copy.surface} Spec Kitty no longer generates; unchanged since it was generated)")
         return MigrationResult(success=not errors, changes_made=changes, errors=errors, warnings=warnings)
