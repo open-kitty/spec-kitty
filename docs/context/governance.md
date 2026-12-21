@@ -22,7 +22,7 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | Project-level policy document that captures the HiC's operating constraints, quality rules, and active charter for a repository. Compiled from interview answers and charter offering choices. |
+| **Definition** | Project-level governance: the operating constraints, quality rules and practices in force for a repository. Since 4.0.0 it is established by the Charter service in an activation the project names (`.kittify/charter/charter-service.json`); Core no longer compiles it from interview answers. |
 | **Context** | Governance |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
@@ -46,9 +46,9 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | Governance rule for how semantic conflicts are treated (`warn` vs `block`) under each strictness mode. |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. Governance rule for how semantic conflicts are treated (`warn` vs `block`) under each strictness mode. |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Default** | `medium` |
 
@@ -58,9 +58,9 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | Intended rule for limiting clarification interruption by prioritizing the highest-impact conflicts and capping the prompts per burst. No cap or prioritization is implemented today: the clarification step prompts for every unresolved conflict in turn (`glossary.clarification`). (removed in 4.0.0) |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. Intended rule for limiting clarification interruption by prioritizing the highest-impact conflicts and capping the prompts per burst. No cap or prioritization is implemented today: the clarification step prompts for every unresolved conflict in turn (`glossary.clarification`). (removed in 4.0.0) |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Cap** | None implemented (an earlier design named 3 prompts per burst) |
 
@@ -94,9 +94,9 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | A guided question-and-answer process that walks the HiC through their project's preferences, constraints, and artifact selections. Answers are saved to `answers.yaml` and used to compile the charter. |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. A guided question-and-answer process that walks the HiC through their project's preferences, constraints, and artifact selections. Answers are saved to `answers.yaml` and used to compile the charter. |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Related terms** | [Charter](#charter), [Charter Compiler](#charter-compiler), [Human-in-Charge (HiC)](./identity.md#human-in-charge-hic) |
 
@@ -106,9 +106,9 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | The processor that takes the HiC's interview answers and their selected doctrine artifacts, and combines them into a finalized charter document and supporting governance files. |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. The processor that takes the HiC's interview answers and their selected doctrine artifacts, and combines them into a finalized charter document and supporting governance files. |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Related terms** | [Charter](#charter), [Charter Interview](#charter-interview), [Charter offering](./charter.md#charter-offering) |
 
@@ -118,9 +118,9 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | The result of checking the HiC's active charter against the charter offering — confirming that the referenced paradigms, directives, and tools actually exist and are compatible with each other. |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. The result of checking the HiC's active charter against the charter offering — confirming that the referenced paradigms, directives, and tools actually exist and are compatible with each other. |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Related terms** | [Charter Compiler](#charter-compiler), [Charter offering](./charter.md#charter-offering) |
 
@@ -130,9 +130,9 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | The single activation filter applied by `charter.activation.resolver.ActiveCharterService` (the activation-aware wrapper). It enforces the project charter's per-kind activation state on a doctrine service's `paradigms`, `procedures`, and `agent_profiles` surfaces, so every profile-resolving path passes through one consistent filter rather than re-implementing activation logic. The factory `charter.activation.active_charter_service_builder.build_active_charter_service` is the single construction seam that routes callers through this chokepoint. |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. The single activation filter applied by `charter.activation.resolver.ActiveCharterService` (the activation-aware wrapper). It enforces the project charter's per-kind activation state on a doctrine service's `paradigms`, `procedures`, and `agent_profiles` surfaces, so every profile-resolving path passes through one consistent filter rather than re-implementing activation logic. The factory `charter.activation.active_charter_service_builder.build_active_charter_service` is the single construction seam that routes callers through this chokepoint. |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `3.x` |
 | **Related terms** | [Activated vs Available Profile](#activated-vs-available-profile), [Abstract Base Profile](#abstract-base-profile) |
 
@@ -142,9 +142,9 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | An **available** profile is any agent profile present in a layer of the charter offering (built-in, org pack, or project layer). An **activated** profile is an available profile that the project charter has explicitly turned on via `activated_agent_profiles`. Three-state semantics: when the key is absent, every available profile is activated; an explicit empty set activates none; an explicit set activates only the listed IDs. Since 4.0.0rc8 a profile listed in `deactivated_agent_profiles` (an [Exclusion](./charter.md#exclusion)) is subtracted from that set unless an org pack requires it ([Effective Set](#effective-set)). Only activated profiles are directly selectable by default surfaces; available-but-not-activated profiles surface only under `--all`/`--show-available`. |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. An **available** profile is any agent profile present in a layer of the charter offering (built-in, org pack, or project layer). An **activated** profile is an available profile that the project charter has explicitly turned on via `activated_agent_profiles`. Three-state semantics: when the key is absent, every available profile is activated; an explicit empty set activates none; an explicit set activates only the listed IDs. Since 4.0.0rc8 a profile listed in `deactivated_agent_profiles` (an [Exclusion](./charter.md#exclusion)) is subtracted from that set unless an org pack requires it ([Effective Set](#effective-set)). Only activated profiles are directly selectable by default surfaces; available-but-not-activated profiles surface only under `--all`/`--show-available`. |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `3.x` |
 | **Related terms** | [Activation Chokepoint](#activation-chokepoint), [Abstract Base Profile](#abstract-base-profile) |
 
@@ -154,10 +154,10 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | The artifacts of one kind that are actually in force: the kind's allow state minus its [Effective deny](./charter.md#effective-deny). The allow state is the `activated_<kind>` list when present, nothing for `[]`, and, when the key is absent, every available artifact (for `skill`, the org-required ones plus the built-in defaults, empty today). The effective deny is the kind's [Exclusions](./charter.md#exclusion), matched by stem, declared id or DRG URN, minus the [Required floor](./charter.md#required-floor), so a deny never removes an org-required artifact. The governance selection overlay follows the same rule: `selected_<kind>` plus the required floor, minus the effective deny. Both are computed once, in `charter.activation`, from the [Activation ledger](./charter.md#activation-ledger) ([ADR 2026-10-19-1](../adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md) Decision 2). |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. The artifacts of one kind that are actually in force: the kind's allow state minus its [Effective deny](./charter.md#effective-deny). The allow state is the `activated_<kind>` list when present, nothing for `[]`, and, when the key is absent, every available artifact (for `skill`, the org-required ones plus the built-in defaults, empty today). The effective deny is the kind's [Exclusions](./charter.md#exclusion), matched by stem, declared id or DRG URN, minus the [Required floor](./charter.md#required-floor), so a deny never removes an org-required artifact. The governance selection overlay follows the same rule: `selected_<kind>` plus the required floor, minus the effective deny. Both are computed once, in `charter.activation`, from the [Activation ledger](./charter.md#activation-ledger) ([ADR 2026-10-19-1](../adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md) Decision 2). |
 | **Deny-writer rule** | Four explicit operator commands change an exclusion list: `charter deactivate <kind> <id>` adds the id; `charter activate <kind> <id>` (also with `--only`) removes it; `charter activate ... --cascade ... --include-deactivated` removes the ids the walk reaches; `charter activate --preset <name> --force` removes the ids the preset lists. A fifth recorded choice, the project-intent rename (#6565), only moves one entry from the legacy `mission-type-scope-directive` stem to `project-intent-directive` and never adds or removes a denial (`DenyListChoice`, `charter.activation.activation_ledger`). Presets without `--force`, the interview, org-required promotion, synthesis, mission-type seeding and every migration apart from that rename leave exclusions alone; a denied id they list stays out and is named in a warning. The activation-ledger write refuses (`DenyListWriteRefused`) any change to an exclusion list made without one of these choices. (removed in 4.0.0) |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `4.x` |
 | **Related terms** | [Activation ledger](./charter.md#activation-ledger), [Exclusion](./charter.md#exclusion), [Effective deny](./charter.md#effective-deny), [Required floor](./charter.md#required-floor), [Activated vs Available Profile](#activated-vs-available-profile) |
 
@@ -167,8 +167,8 @@ Terms describing rule ownership, precedence, and policy controls in Spec Kitty.
 
 | | |
 |---|---|
-| **Definition** | An agent profile that is referenced via a `specializes_from` lineage edge but is **not itself activated** in the project charter. It acts as a shared-element store that concrete profiles inherit from; it is not directly selectable as a runtime persona. Resolving a profile whose lineage traverses an abstract base (an ancestor not in the activated set) yields a lineage warning rather than an error. |
+| **Definition** | Removed from Core in 4.0.0 with the governance machinery; kept as the record of the term. An agent profile that is referenced via a `specializes_from` lineage edge but is **not itself activated** in the project charter. It acts as a shared-element store that concrete profiles inherit from; it is not directly selectable as a runtime persona. Resolving a profile whose lineage traverses an abstract base (an ancestor not in the activated set) yields a lineage warning rather than an error. |
 | **Context** | Governance |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `3.x` |
 | **Related terms** | [Activated vs Available Profile](#activated-vs-available-profile), [Activation Chokepoint](#activation-chokepoint) |

@@ -955,9 +955,6 @@ exactly what they expect.
 - **`spec-kitty consolidate` refuses a dirty coordination worktree** — commit the
   status files and clear ignored `.kittify/` state in the coordination worktree,
   then `--resume`.
-- **The graph-manifest check verifies the pack manifest, not just the graph
-  files.** Regenerating the reference graph alone leaves the manifest stale; run
-  the full `spec-kitty charter pack regenerate-graph`, which regenerates both.
 - **The post-merge stale-assertion analyzer** flags test string-literals tied to
   removed code even when the test still passes. Confirm the test is green, then
   refresh the docstring or literal.

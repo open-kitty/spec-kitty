@@ -1,9 +1,9 @@
 ---
 title: Understanding Governed Profile Invocation
 description: 'How standalone dispatch works under governance: route, inject context, open an Op, do work, close the trail.'
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-09-30T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -11,6 +11,8 @@ related:
 - context/charter-overview
 ---
 # Understanding Governed Profile Invocation
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 This document explains governed profile invocation. For how to run a governed
 mission, see [How to Run a Governed Mission](../guides/how-to/governance/run-governed-mission.md).

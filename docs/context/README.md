@@ -65,50 +65,26 @@ projects and upgrades.
 ### Answer summary
 
 - Current version line: Spec Kitty 4.0 (release candidates; `pyproject.toml` reads `4.0.0rc9` at the time of writing).
-- Current runtime model: Charter-era missions with governed context injection.
-- Current governance source: `.kittify/charter/charter.yaml` (the git-tracked,
-  authoritative file; `charter.md` is a human-readable companion the runtime
-  never parses), with activation choices in `.kittify/charter/activation.yaml`.
+- Current runtime model: a Mission runs from the Mission Type definition recorded in it;
+  governance comes from an established Charter provider.
+- Current governance source: the Charter service activation named in
+  `.kittify/charter/charter-service.json`; without it a project is ungoverned. Since 4.0.0
+  Spec Kitty reads no local governance file (`charter.md`, `charter.yaml`, `activation.yaml`).
 - Current mission loop: `spec-kitty next --agent <name> --mission <slug>`.
 - Upgrade path: [the migration hub](../migrations/README.md).
 
 ### What is Charter?
 
-Charter is the governance layer introduced in Spec Kitty 3.x.
-`.kittify/charter/charter.yaml` is the single git-tracked, authoritative
-charter — it's what the runtime resolves at every governed mission action.
-`.kittify/charter/charter.md` is a human-readable narrative companion for
-authors; the runtime never parses it. The flow is:
+Charter is the governance service (`spec-kitty-charter`). It registers packs and establishes a
+project's governance in an activation. Spec Kitty 4.0.0 consumes it: a project names the
+activation in `.kittify/charter/charter-service.json`, and `spec-kitty next`,
+`agent action implement` and `agent action review` ask Charter once per operation for the step's
+governance and put the answer in the prompt file they return. Without that file the project is
+ungoverned and Missions still run. The charter interview, `charter generate` and
+`charter synthesize` were removed in 4.0.0. `spec-kitty dispatch "<request>"` records an Op
+trail and loads no governance.
 
-```mermaid
-%% title: How Charter context reaches an agent
-%% description: The charter interview answers feed charter generate, which writes charter.yaml, and charter synthesize, which writes project-local doctrine to .kittify/charter-packs/. The runtime resolves charter.yaml, the activation ledger and that doctrine, then injects governed context into the prompt for each mission action.
-flowchart LR
-  answers["Interview answers<br/>.kittify/charter/interview/answers.yaml"]
-  generate["spec-kitty charter generate"]
-  synth["spec-kitty charter synthesize"]
-  yaml[".kittify/charter/charter.yaml<br/>+ activation.yaml"]
-  packs[".kittify/charter-packs/<br/>project-local doctrine"]
-  runtime["Runtime: governed prompt and context"]
-  answers --> generate --> yaml
-  answers --> synth --> packs
-  yaml --> runtime
-  packs --> runtime
-```
-
-In words: the interview answers feed `charter generate`, which writes
-`charter.yaml`, and `charter synthesize`, which writes project-local doctrine to
-`.kittify/charter-packs/`; the runtime resolves `charter.yaml`, the activation
-ledger and that doctrine, and injects governed context into each mission
-action's prompt.
-
-When you run `spec-kitty next --agent <name> --mission <slug>`, the runtime
-automatically injects the relevant Charter context into the prompt file it
-returns for the next mission action. For standalone work,
-`spec-kitty dispatch "<request>"` uses the same governed-context model and
-records an Op trail.
-
-For the full mental model, see [How Charter Works](charter-overview.md).
+To connect a project, see [How to connect a project to a Charter service](../guides/how-to/governance/connect-to-a-charter-service.md).
 
 ### Documentation by type
 

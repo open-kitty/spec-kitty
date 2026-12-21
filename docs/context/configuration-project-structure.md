@@ -74,7 +74,7 @@ Terms describing where policy, runtime configuration, and mission artifacts live
 
 | | |
 |---|---|
-| **Definition** | Proposed onboarding flow to collect project intent, constraints, and glossary context early. It is not a CLI command: today `spec-kitty charter interview` captures the charter answers. Not to be confused with the bootstrap mode of charter context loading ([Bootstrap vs Compact Context](./charter-overview.md#bootstrap-vs-compact-context)). |
+| **Definition** | Proposed onboarding flow to collect project intent, constraints, and glossary context early. It is not a CLI command; the `spec-kitty charter interview` that captured charter answers was removed in 4.0.0. |
 | **Context** | Configuration & Project Structure |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |

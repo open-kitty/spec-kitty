@@ -99,13 +99,10 @@ subcommand — plus the regen command for generated agent copies:
   ("Readable and Consistent Pull Requests"). Referenced from the
   [onboarding-run cadence](getting-started/onboarding-run.md), step 12.
 
-- **Regenerating generated agent-command copies / skill fixtures.** Run
-  `spec-kitty regen` to rewrite the committed generated fixtures from source,
-  and `spec-kitty regen --check` to verify them without writing (it exits 1
-  and prints the diff when they are stale). CI runs the same check as the
-  `regen-check` job in `ci-router.yml`. Added under
-  [#3447](https://github.com/spec-kitty/spec-kitty/issues/3447) (automated
-  asset/prompt regeneration). Do not hand-roll a substitute regen path.
+- **Regenerating generated agent-command copies / skill fixtures.** `spec-kitty regen`
+  (added under [#3447](https://github.com/spec-kitty/spec-kitty/issues/3447)) was removed in
+  4.0.0: it rendered fixtures from the built-in pack's prompt templates, which Core no longer
+  pins. Core's command shells and skills live in `src/specify_cli/assets/`.
 
 ## See also
 
