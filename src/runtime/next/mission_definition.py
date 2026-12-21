@@ -34,6 +34,13 @@ configured lifecycle, C-005) and the retired decision-input keys
   ``expected_output_artifacts``.
 * Carried as written, per step (:data:`CARRIED_STEP_FIELDS`): ``substeps``, kept
   as authored and not interpreted.
+* Carried and checked, top level (:data:`CARRIED_DEFINITION_FIELDS`):
+  ``requirement_kinds``, the requirement kinds the Mission Type declares (Charter
+  ADR-0092), each with exactly ``prefix``, ``term`` and ``coverage``. The reader
+  refuses an entry with another key, a prefix that is not 1 to 8 capital letters or
+  repeats another's, or a coverage outside ``gated``, ``reported`` and ``untracked``.
+  An absent list means the type declares none. Core does not act on them yet: its
+  requirement IDs are still keyed by Mission Type id until #8389.
 * Executed, per expected input or output artifact entry (:data:`ARTIFACT_FIELDS`):
   ``artifact_key``, ``path_pattern``, ``blocking``, ``artifact_class`` and
   ``template_path``.
@@ -57,6 +64,7 @@ import contextlib
 import dataclasses
 import hashlib
 import os
+import re
 import shutil
 import stat
 import tarfile
@@ -107,6 +115,12 @@ STEP_FIELDS: frozenset[str] = frozenset(
 )
 #: The step keys carried as written and not interpreted (FR-013).
 CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps"})
+#: The top-level keys carried and checked but not yet acted on: the declared requirement kinds (#8389).
+CARRIED_DEFINITION_FIELDS: frozenset[str] = frozenset({"requirement_kinds"})
+#: The keys of a ``requirement_kinds`` entry, and the coverage values a kind may declare (Charter ADR-0092).
+REQUIREMENT_KIND_FIELDS: frozenset[str] = frozenset({"prefix", "term", "coverage"})
+REQUIREMENT_KIND_COVERAGES: frozenset[str] = frozenset({"gated", "reported", "untracked"})
+_REQUIREMENT_PREFIX = re.compile(r"[A-Z]{1,8}")
 #: The keys of an ``expected_input_artifacts`` / ``expected_output_artifacts`` entry (FR-013).
 ARTIFACT_FIELDS: frozenset[str] = frozenset({"artifact_key", "path_pattern", "blocking", "artifact_class", "template_path"})
 #: Beside a recorded definition: where it came from (identity, revision, provenance).
@@ -191,6 +205,15 @@ class DefinitionStep:
 
 
 @dataclass(frozen=True)
+class RequirementKind:
+    """One requirement kind a Mission Type declares: its ID prefix, the glossary term that defines it, its coverage."""
+
+    prefix: str
+    term: str
+    coverage: str
+
+
+@dataclass(frozen=True)
 class MissionDefinition:
     id: str
     title: str
@@ -202,6 +225,8 @@ class MissionDefinition:
     requires_substantive_spec: bool = False
     path_conventions: Mapping[str, str] = field(default_factory=dict)
     expected_outputs: tuple[ExpectedArtifact, ...] = ()
+    #: The requirement kinds the type declares, in declared order; empty when it declares none.
+    requirement_kinds: tuple[RequirementKind, ...] = ()
     #: The directory read, the files the definition names (relative, sorted),
     #: and the sha256 over them.
     root: Path | None = None
@@ -378,6 +403,22 @@ class _Reader:
             )
         return tuple(result)
 
+    def requirement_kinds(self, data: Mapping[str, Any]) -> tuple[RequirementKind, ...]:
+        kinds: list[RequirementKind] = []
+        for index, item in enumerate(self.items(data, "requirement_kinds", "the definition")):
+            at = f"requirement_kinds[{index}]"
+            self.closed(item, REQUIREMENT_KIND_FIELDS, at)
+            prefix = self.text(item, "prefix", at)
+            if not _REQUIREMENT_PREFIX.fullmatch(prefix):
+                raise self.fail(at, f"prefix {prefix!r} must be 1 to 8 capital letters")
+            if any(kind.prefix == prefix for kind in kinds):
+                raise self.fail(at, f"prefix {prefix!r} is declared twice")
+            coverage = self.text(item, "coverage", at)
+            if coverage not in REQUIREMENT_KIND_COVERAGES:
+                raise self.fail(at, f"coverage {coverage!r} is not one this Core knows ({', '.join(sorted(REQUIREMENT_KIND_COVERAGES))})")
+            kinds.append(RequirementKind(prefix=prefix, term=self.text(item, "term", at), coverage=coverage))
+        return tuple(kinds)
+
     def step(self, data: Mapping[str, Any], where: str) -> DefinitionStep:
         step_id = self.text(data, "id", where)
         at = f"step {step_id!r}"
@@ -401,7 +442,7 @@ class _Reader:
             raise MissionDefinitionSchemaUnsupportedError(
                 f"{self.path.name}: schema_version {schema!r} is not supported (this Core reads {SUPPORTED_SCHEMA_MAJOR}.x)"
             )
-        self.closed(data, DEFINITION_FIELDS, "the definition")
+        self.closed(data, DEFINITION_FIELDS | CARRIED_DEFINITION_FIELDS, "the definition")
         mission_id = self.text(data, "id", "the definition")
         if self.path.name != f"{mission_id}{DEFINITION_SUFFIX}":
             raise self.fail("the definition", f"id {mission_id!r} does not match the file name")
@@ -426,6 +467,7 @@ class _Reader:
             requires_substantive_spec=self.boolean(data, "requires_substantive_spec", "the definition"),
             path_conventions={str(k): str(v) for k, v in conventions.items()},
             expected_outputs=self.artifacts(data, "expected_output_artifacts", "the definition"),
+            requirement_kinds=self.requirement_kinds(data),
             root=self.root,
             files=tuple(sorted(named.relative_to(self.root).as_posix() for named in self.named)),
             digest=self._digest(),
