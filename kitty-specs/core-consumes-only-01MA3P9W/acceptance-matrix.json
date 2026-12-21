@@ -26,13 +26,13 @@
     },
     {
       "criterion_id": "FR-003",
-      "description": "Verify FR-003 is satisfied",
+      "description": "A Mission runs only from the definition recorded at its creation: editing or deleting the project's supplied copy afterwards does not change the running Mission's steps.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "lane-b 91b740f88f: tests/next/test_recorded_definition_only.py 1 passed (sentinel kept after the supplied copy is edited, then deleted); tests/integration/test_recorded_mission_definition_journey.py 2 passed; tests/core/test_recorded_definition_refusal.py 3 passed; tests/next/test_unreadable_definition_next.py 5 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:26:40.340854+00:00",
+      "notes": "Per the spec this check is a regression guard (no-op passable alone); its non-vacuity is FR-001's capability evidence. RESIDUAL FLAGGED: src/specify_cli/missions/{software-dev,research,plan,documentation}/mission.yaml still ship in the 4.0.0 wheel and core/worktree.py::_feature_writer_artifacts reads them via mission.get_mission_for_feature / get_mission_by_name (falling back to the packaged software-dev) to list artifacts in validate_feature_structure (check-prerequisites). It does not drive step execution, so FR-003 is judged met, but it is a Core-held per-type table with a default (C-004 / FR-014 wording); disposition is the coordinator's."
     },
     {
       "criterion_id": "FR-004",
