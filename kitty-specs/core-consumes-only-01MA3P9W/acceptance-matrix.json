@@ -156,13 +156,13 @@
     },
     {
       "criterion_id": "FR-016",
-      "description": "Verify FR-016 is satisfied",
+      "description": "The one bound gate (in_progress->for_review -> pre-review gate, fail-open when the gate cannot run) still runs for code-producing Missions as an interim constant; research Missions are not gated; no new lifecycle rule.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "lane-b 91b740f88f: tests/review/test_interim_gate_binding_fr016.py 2 passed (failing then passing gate on one fixture; research not gated); tests/review/test_interim_gate_binding.py 8 passed (gate follows declared steps not type id; gate that cannot run lets the move proceed; no recorded definition refused, not ungated; unreadable definition refused even with --force); tests/review/test_pre_review_gate_integration.py 28 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:53.870634+00:00",
+      "notes": "Refusal of a missing/unreadable recorded definition is the round-5 readiness ruling, distinct from the gate's fail-open."
     },
     {
       "criterion_id": "FR-017",
