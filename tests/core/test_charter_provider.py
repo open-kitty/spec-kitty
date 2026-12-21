@@ -435,3 +435,70 @@ def test_core_writes_only_inside_the_definition_directory(established: gp.Establ
     assert isinstance(result, cp.Unrecordable)
     assert result.code == cp.DEFINITION_UNRECORDABLE
     assert [path for path in tmp_path.rglob("*") if path.is_file()] == []
+
+
+# ---------------------------------------------------------------------------
+# WP08 T045 (FR-020): the agent profile in force, through getEffectiveAgentProfile
+# ---------------------------------------------------------------------------
+
+
+def _with_profiles(module: types.ModuleType, read: Any) -> types.ModuleType:
+    class EffectiveAgentProfilesApi:
+        def __init__(self, client: object) -> None:
+            pass
+
+        def get_effective_agent_profile(self, activation: str, profile_id: str, _request_timeout: object) -> Any:
+            assert _request_timeout == cp.REQUEST_TIMEOUT
+            if isinstance(read, Exception):
+                raise read
+            return read
+
+    module.__dict__["EffectiveAgentProfilesApi"] = EffectiveAgentProfilesApi
+    return module
+
+
+def _profile_read(state: _State) -> Any:
+    profile = {"profileId": "python-pedro", "name": "Python Pedro", "role": "implementer"}
+    return types.SimpleNamespace(
+        activation_id="proj",
+        revision="sha256:rev",
+        governance_fingerprint="fp1",
+        artifact_id="python-pedro",
+        state=state,
+        agent_profile=types.SimpleNamespace(to_dict=lambda: dict(profile)),
+    )
+
+
+def test_a_profile_in_force_is_passed_through_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), _profile_read(_State.ACTIVE)))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.ProfileAnswered)
+    assert (read.activation, read.revision, read.profile_id) == ("proj", "sha256:rev", "python-pedro")
+    assert read.profile["role"] == "implementer"
+
+
+def test_a_profile_not_in_force_is_a_refusal(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), _profile_read(_State.INACTIVE)))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.ProviderRefused) and read.code == cp.AGENT_PROFILE_NOT_IN_FORCE
+
+
+def test_an_unknown_profile_keeps_the_providers_code(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    problem = _ApiException(404, '{"code": "artifact_not_found", "detail": "no agent_profile python-pedro"}')
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), problem))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.ProviderRefused) and read.code == "CHARTER_ARTIFACT_NOT_FOUND"
+
+
+def test_a_profile_read_without_an_answer_is_unavailability(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", _with_profiles(_client_module(_Service()), urllib3.exceptions.NewConnectionError(None, "refused")))
+
+    read = cp.read_profile(established, "python-pedro")
+
+    assert isinstance(read, gp.Unavailable) and read.code is gp.UnavailableCode.NO_ANSWER

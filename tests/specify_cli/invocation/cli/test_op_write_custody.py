@@ -12,6 +12,8 @@ governance context is stubbed.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import json
 import shutil
 from pathlib import Path
@@ -61,7 +63,7 @@ def _linked_worktree(primary: Path, tmp_path: Path) -> Path:
 
 
 def _cli(*args: str) -> Result:
-    with patch("specify_cli.invocation.executor.build_charter_context", return_value=_COMPACT_CTX):
+    with nullcontext():
         return runner.invoke(cli_app, list(args))
 
 
@@ -130,7 +132,7 @@ def test_complete_on_protected_branch_tracking_op_records_refuses_before_writing
     # An Op as an older CLI would have left it on main: the executor now
     # admits every caller, so its admission is lifted to seed the record.
     with (
-        patch("specify_cli.invocation.executor.build_charter_context", return_value=_COMPACT_CTX),
+        nullcontext(),
         patch.object(ProfileInvocationExecutor, "op_write_refusal", return_value=None),
     ):
         invocation_id = ProfileInvocationExecutor(primary).invoke("implement the thing", profile_hint=PROFILE).invocation_id

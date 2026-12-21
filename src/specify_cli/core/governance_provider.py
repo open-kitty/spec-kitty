@@ -21,14 +21,22 @@ refusal.
 
 Core holds no copy of the activation and no fallback resolver: when a provider is
 established, nothing local is consulted in its place.
+
+Within one operation (:func:`one_consultation_per_operation`) each question is
+asked once, and the answer that decided whether the operation may proceed is the
+one its prompt carries (NFR-002). Every read is bounded by the Charter client's
+own request timeouts (``charter_provider.REQUEST_TIMEOUT``).
 """
 
 from __future__ import annotations
 
 import atexit
+import contextlib
 import enum
 import json
 import tempfile
+from collections.abc import Iterator, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -41,6 +49,10 @@ if TYPE_CHECKING:
 
 #: The tracked pointer a governed project carries (the path First Contact uses).
 POINTER_PATH = Path(".kittify") / "charter" / "charter-service.json"
+
+#: The stable code for "no governance provider is established" (provider states
+#: family, NFR-003), used where an operation exists only to read the provider.
+NOT_ESTABLISHED_CODE = "CHARTER_PROVIDER_NOT_ESTABLISHED"
 
 OnUnavailable = Literal["refuse", "report"]
 _ON_UNAVAILABLE_VALUES: tuple[OnUnavailable, ...] = ("refuse", "report")
@@ -131,6 +143,24 @@ class Unavailable:
 Guidance = NotEstablished | Answered | NothingApplies | ProviderRefused | Unavailable
 
 
+@dataclass(frozen=True)
+class ProfileAnswered:
+    """The agent profile in force under the activation, as the provider serves it.
+
+    ``profile`` carries the provider's profile fields as served; Core presents
+    them and resolves nothing of its own (FR-020).
+    """
+
+    activation: str
+    revision: str
+    governance_fingerprint: str
+    profile_id: str
+    profile: Mapping[str, object]
+
+
+ProfileRead = NotEstablished | ProfileAnswered | ProviderRefused | Unavailable
+
+
 class GovernanceRefusal(StructuredError):
     """An operation that needs the provider cannot proceed; nothing has been changed."""
 
@@ -159,6 +189,29 @@ def provider_state(project_root: Path) -> ProviderState:
     return Established(pointer=Pointer(activation_id=activation_id, revision=revision, on_unavailable=on_unavailable))
 
 
+_Question = tuple[str | None, str | None]
+_ANSWERS: ContextVar[dict[_Question, Guidance] | None] = ContextVar("governance_answers", default=None)
+
+
+@contextlib.contextmanager
+def one_consultation_per_operation() -> Iterator[None]:
+    """Within, the provider is asked each question at most once (NFR-002).
+
+    An operation that checks the provider's answer before it acts (``preflight``)
+    and then delivers it in a prompt (``consult``) asks once: the prompt carries
+    the very answer the check accepted. Usable as a decorator on a command; a
+    nested use joins the operation already open.
+    """
+    if _ANSWERS.get() is not None:
+        yield
+        return
+    token = _ANSWERS.set({})
+    try:
+        yield
+    finally:
+        _ANSWERS.reset(token)
+
+
 def consult(project_root: Path, *, mission_type: str | None, action: str | None) -> Guidance:
     """Ask the established provider what applies to ``action`` of ``mission_type``.
 
@@ -170,7 +223,28 @@ def consult(project_root: Path, *, mission_type: str | None, action: str | None)
         return state
     if state.pointer is None:
         return Unavailable(state.activation, UnavailableCode.POINTER_UNREADABLE, state.fault or "", state.on_unavailable)
-    return _ask(state, mission_type=mission_type, action=action)
+    answers = _ANSWERS.get()
+    question: _Question = (mission_type, action)
+    if answers is not None and question in answers:
+        return answers[question]
+    guidance = _ask(state, mission_type=mission_type, action=action)
+    if answers is not None:
+        answers[question] = guidance
+    return guidance
+
+
+def read_profile(project_root: Path, profile_id: str) -> ProfileRead:
+    """The agent profile ``profile_id`` in force under the project's activation, as the provider serves it.
+
+    Nothing local is read in its place: no provider established is a result of
+    its own, and an unavailable provider is reported with its code (FR-020).
+    """
+    state = provider_state(project_root)
+    if isinstance(state, NotEstablished):
+        return state
+    if state.pointer is None:
+        return Unavailable(state.activation, UnavailableCode.POINTER_UNREADABLE, state.fault or "", state.on_unavailable)
+    return _read_profile(state, profile_id)
 
 
 def _ask(state: Established, *, mission_type: str | None, action: str | None) -> Guidance:
@@ -179,6 +253,14 @@ def _ask(state: Established, *, mission_type: str | None, action: str | None) ->
 
     guidance: Guidance = charter_provider.consult(state, mission_type=mission_type, action=action)
     return guidance
+
+
+def _read_profile(state: Established, profile_id: str) -> ProfileRead:
+    """The profile read itself, through the Charter client."""
+    from specify_cli.core import charter_provider
+
+    read: ProfileRead = charter_provider.read_profile(state, profile_id)
+    return read
 
 
 #: What a refusal leaves behind, for an operation that refuses before it writes anything.

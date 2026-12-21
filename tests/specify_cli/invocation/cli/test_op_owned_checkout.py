@@ -11,10 +11,12 @@ Real git, real ownership validation; only the governance context is stubbed.
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 import json
 import shutil
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 from typer.testing import CliRunner, Result
@@ -64,7 +66,7 @@ def _owned(root: Path, tmp_path: Path) -> Path:
 
 
 def _cli(*args: str) -> Result:
-    with patch("specify_cli.invocation.executor.build_charter_context", return_value=_COMPACT_CTX):
+    with nullcontext():
         return runner.invoke(cli_app, list(args))
 
 
@@ -132,12 +134,11 @@ def test_complete_with_owned_checkout_closes_an_op_held_in_r_where_it_is(tmp_pat
     assert not (owned / EVENTS_DIR).exists()
 
 
-@pytest.mark.parametrize("extra", [(), ("--dry-run",)], ids=["open", "dry-run"])
-def test_dispatch_refuses_the_repository_root_as_owned_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...]) -> None:
+def test_dispatch_refuses_the_repository_root_as_owned_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _repository_root(tmp_path)
     monkeypatch.chdir(root)
 
-    result = _dispatch("--owned-checkout", str(root), *extra)
+    result = _dispatch("--owned-checkout", str(root))
 
     assert result.exit_code == 1, result.output
     assert json.loads(result.stdout)["error"]["code"] == "OWNED_CHECKOUT_IS_REPOSITORY_ROOT"

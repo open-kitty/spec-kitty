@@ -10,6 +10,7 @@ explicit refusal or a required input.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -217,3 +218,62 @@ def test_an_unreadable_pointer_refuses_a_required_definition(tmp_path: Path) -> 
 
 def test_no_provider_supplies_no_definition(tmp_path: Path) -> None:
     assert gp.provided_definition(tmp_path, "qa", operation="op") is None
+
+
+# ---------------------------------------------------------------------------
+# WP08: the bounded consultation, one question per operation, the profile read
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("statement", [{}, {"on_unavailable": "refuse"}], ids=["absent", "refuse"])
+def test_an_absent_statement_refuses_exactly_as_refuse(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, statement: dict[str, str]) -> None:
+    """FR-017 / on_unavailable ruling: for an operation needing the provider's input, absent == refuse."""
+    from tests.core.provider_double import ProviderDouble, unavailable
+
+    _pointer(tmp_path, {**_VALID, **statement})
+    ProviderDouble(unavailable()).install(monkeypatch)
+
+    with pytest.raises(gp.GovernanceRefusal) as caught:
+        gp.preflight(tmp_path, mission_type="software-dev", action="implement", operation="implement WP01")
+
+    assert caught.value.error_code == "CHARTER_NO_ANSWER"
+    assert str(caught.value).startswith("implement WP01 refused: this project is governed through Charter activation proj")
+
+
+def test_within_one_operation_each_question_is_asked_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """NFR-002: the answer that cleared an operation is the one its prompt carries."""
+    from tests.core.provider_double import ProviderDouble, answers
+
+    _pointer(tmp_path, _VALID)
+    double = ProviderDouble(answers("- directive D1")).install(monkeypatch)
+
+    with gp.one_consultation_per_operation():
+        checked = gp.preflight(tmp_path, mission_type="software-dev", action="implement", operation="op")
+        rendered = gp.consult(tmp_path, mission_type="software-dev", action="implement")
+        with gp.one_consultation_per_operation():  # a nested use joins the open operation
+            again = gp.consult(tmp_path, mission_type="software-dev", action="implement")
+    assert checked == rendered == again
+    assert double.questions == [("software-dev", "implement")]
+
+    # Outside an operation (the control), every consultation asks.
+    gp.consult(tmp_path, mission_type="software-dev", action="implement")
+    gp.consult(tmp_path, mission_type="software-dev", action="implement")
+    assert len(double.questions) == 3
+
+
+def test_the_profile_read_reports_each_provider_situation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from tests.core.provider_double import ProviderDouble, answers
+
+    assert gp.read_profile(tmp_path, "pedro") == gp.NotEstablished()
+
+    _pointer(tmp_path, _VALID)
+    monkeypatch.setitem(sys.modules, "openkitty_charter_client", None)  # the client is not installed, whatever this environment has
+    missing = gp.read_profile(tmp_path, "pedro")
+    assert isinstance(missing, gp.Unavailable) and missing.code is gp.UnavailableCode.CLIENT_MISSING
+
+    double = ProviderDouble(answers(""), profiles={"pedro": {"name": "Pedro", "role": "implementer"}}).install(monkeypatch)
+    served = gp.read_profile(tmp_path, "pedro")
+    absent = gp.read_profile(tmp_path, "nobody")
+    assert isinstance(served, gp.ProfileAnswered) and served.profile["role"] == "implementer"
+    assert isinstance(absent, gp.ProviderRefused) and absent.code == "CHARTER_ARTIFACT_NOT_FOUND"
+    assert double.profile_reads == ["pedro", "nobody"]

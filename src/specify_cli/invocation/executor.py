@@ -1,35 +1,23 @@
-"""ProfileInvocationExecutor: single execution primitive for profile-governed invocations.
+"""ProfileInvocationExecutor: opens, records and closes standalone Ops.
 
-IMPORTANT: mark_loaded=False is always passed to build_charter_context().
-Failing to pass this flag would corrupt context-state.json and break the
-specify/plan first-load detection — these commands use first_load as a
-sentinel to decide whether to show the full charter vs a compact summary.
-The invocation executor must NEVER claim a first-load token.
+Record-only (FR-015): Core resolves no profile, routes no request and loads no
+governance for an Op. A ``--profile`` the caller states is recorded as stated,
+with ``profile_verified: false``; nothing checks it against a profile source,
+because Core holds none without a governance provider.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import json as _json_mod
 import logging
 import subprocess as _subprocess
 from pathlib import Path
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Literal, TypedDict
-
-if TYPE_CHECKING:
-    from charter.activation.context import CharterContextResult
-    from charter.profiles import AgentProfile
-    from charter.model_routing import RoutingRecommendation
-    from glossary.chokepoint import (
-        GlossaryChokepoint,
-        GlossaryObservationBundle,
-    )
+from typing import Literal, TypedDict
 
 import ulid as _ulid_mod  # matches codebase pattern: status/emit.py, core/mission_creation.py
 
-from charter.activation.context import build_charter_context
 from mission_runtime import CommitTarget
 from specify_cli.core.commit_guard import GuardCapability
 from kernel.clock import now_utc_iso
@@ -37,12 +25,10 @@ from specify_cli.git import safe_commit
 from specify_cli.git.commit_attribution import InvalidCoAuthor, resolve_co_author_trailer
 from specify_cli.git.commit_helpers import ProtectedBranchRefused, SafeCommitError, preflight_commit
 from specify_cli.git.protection_policy import ProtectionConfigError
-from specify_cli.invocation.empty_charter import resolve_generic_fallback
 from specify_cli.invocation.errors import (
     AlreadyClosedError,
     InvalidModeForEvidenceError,
     InvocationError,
-    RouterAmbiguityError,
     UndeterminedModeForEvidenceError,
     UnsupportedEvidenceError,
 )
@@ -63,9 +49,6 @@ from specify_cli.invocation.op_commit_policy import (
     probe_primary_tracking,
 )
 from specify_cli.invocation.record import OpCompletedEvent, OpStartedEvent, promote_to_evidence
-from specify_cli.invocation.registry import ProfileRegistry
-from specify_cli.invocation.router import ActionRouter, RouterDecision  # WP02: router implemented
-from specify_cli.invocation.task_class_map import task_type_for_verb
 from specify_cli.invocation.writer import (
     EVENTS_DIR,
     OP_CLOSURES_RELATIVE_PATH,
@@ -76,6 +59,10 @@ from specify_cli.invocation.writer import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: The action a standalone dispatch records. Core derives no action from the
+#: request or from a profile: that would be routing, which Core does not do.
+DISPATCH_ACTION = "dispatch"
 
 
 class _OpCommitKwargs(TypedDict):
@@ -110,47 +97,6 @@ class OpCommitOutcome:
     #: failed. Distinct from ``refusal``: nothing was refused, the record is
     #: simply kept on disk.
     skipped: str | None = None
-
-
-def _compute_recommendation(profile: AgentProfile, action: str) -> RoutingRecommendation | None:
-    """Advisory model-routing recommendation for ``(profile, action)`` (FR-004).
-
-    This is the ONE seam that holds both the loader+evaluator call and the
-    non-fatal envelope required by NFR-002/C-001, so ``invoke()`` can call it
-    in a single line and stay within the complexity ceiling. Returns ``None``
-    -- never raises -- when:
-
-    - ``action`` has no ``task_class_map`` mapping (verb outside the
-      maintained namespace);
-    - the catalog is missing, whole-file-invalid, or fails schema validation
-      (a malformed entry is allowed to raise ``pydantic.ValidationError`` per
-      the loader's own contract -- caught here so dispatch never breaks);
-    - the loaded catalog is stale per its own freshness policy; or
-    - the evaluator finds no matching candidate for the resolved task_type
-      (unmatched catalog -- no catalog pick and no profile-declared model).
-
-    ``dispatch``/``invoke()`` always succeeds regardless of which branch
-    fires -- this function only ever narrows the payload, never the outcome.
-    """
-    # Function-local charter-door imports keep model-routing lazy (no import-time
-    # cost when routing is unused). The charter facade fronts
-    # charter.offering.model_task_routing at symbol level (FR-004): import the callables
-    # directly rather than the whole module.
-    from charter.model_routing import evaluate, load
-
-    task_type = task_type_for_verb(action)
-    if task_type is None:
-        return None
-    try:
-        catalog_result = load()
-    except Exception:  # noqa: BLE001 - advisory envelope: never break dispatch (NFR-002/C-001)
-        return None
-    if catalog_result is None or catalog_result.is_stale:
-        return None
-    recommendation = evaluate(catalog_result.catalog, task_type, profile)
-    if not recommendation.candidates:
-        return None
-    return recommendation
 
 
 def _new_ulid() -> str:
@@ -246,218 +192,55 @@ def build_close_contract(invocation_id: str, mode_of_work: str | None = None) ->
     return contract
 
 
+@dataclasses.dataclass(frozen=True)
 class InvocationPayload:
-    """Ephemeral response returned to CLI callers."""
+    """Ephemeral response returned to CLI callers for an opened Op."""
 
-    # Typed instance attribute annotations alongside __slots__ so callers (and
-    # mypy --strict) can see the payload shape. The class-level annotations
-    # carry no value, so they do not conflict with __slots__ storage. Without
-    # these, multi-file mypy --strict raises attr-defined on every payload
-    # access (RISK-1 / mission-review.md follow-up).
     invocation_id: str
-    profile_id: str
-    profile_friendly_name: str
+    #: The profile the caller stated, or ``None``; never resolved.
+    profile_id: str | None
+    #: ``False`` when a stated profile was recorded unchecked; ``None`` when none was stated.
+    profile_verified: bool | None
     action: str
-    governance_context_text: str | None
-    governance_context_hash: str | None
-    governance_context_available: bool
-    router_confidence: str | None
-    glossary_observations: GlossaryObservationBundle | None
-    mode_of_work: str | None
-    recommendation: RoutingRecommendation | None
-    empty_charter_fallback: bool
-    # WP2/#3840 (FR-005): the already-computed losing candidates from
-    # RouterDecision.alternatives, threaded onto both invoke() and dry_run()
-    # payloads. Unlike RouterDecision (a real frozen dataclass), this class's
-    # **kwargs __init__ enforces no required-constructor-argument guarantee
-    # for this slot -- see to_dry_run_dict()'s explicit fail-fast guard below,
-    # which is the real backstop at this layer.
-    alternatives: list[dict[str, str]]
-
-    __slots__ = (
-        "invocation_id",
-        "profile_id",
-        "profile_friendly_name",
-        "action",
-        "governance_context_text",
-        "governance_context_hash",
-        "governance_context_available",
-        "router_confidence",
-        "glossary_observations",
-        "mode_of_work",
-        "recommendation",
-        "empty_charter_fallback",
-        "alternatives",
-    )
-
-    def __init__(self, **kwargs: object) -> None:
-        for k, v in kwargs.items():
-            setattr(self, k, v)
-
-    def _serialize_slots(self, *, exclude: frozenset[str]) -> dict[str, object]:
-        """Shared field-serialization walk used by both ``to_dict`` and
-        ``to_dry_run_dict`` -- one branchy walk, two exclude sets, so the two
-        JSON-shape builders can never drift on how a slot gets serialized.
-        """
-        result: dict[str, object] = {}
-        for s in self.__slots__:
-            if s in exclude:
-                continue
-            # Use getattr default so callers that omit glossary_observations
-            # (e.g. tests constructing InvocationPayload directly) get None
-            # instead of AttributeError. C-005 backward-compat fix.
-            val = getattr(self, s, None)
-            # Only serialise glossary_observations via its to_dict() — explicit,
-            # not duck-typed, to avoid accidentally serialising future slots
-            # that happen to carry objects with a to_dict() method. RISK-3 fix.
-            if s == "glossary_observations" and val is not None:
-                result[s] = val.to_dict()
-            elif s == "recommendation" and val is not None:
-                # RoutingRecommendation is a frozen dataclass (not a Pydantic
-                # model / no to_dict of its own) -- dataclasses.asdict is the
-                # explicit, non-duck-typed serialization for it (RISK-3 style
-                # fix, matching the glossary_observations branch above).
-                result[s] = dataclasses.asdict(val)
-            else:
-                result[s] = val
-        return result
+    mode_of_work: str
 
     def to_dict(self) -> dict[str, object]:
-        # mode_of_work shapes the close contract below but is not part of
-        # the serialized payload surface (contracts/cli-do-output.md).
-        result = self._serialize_slots(exclude=frozenset({"mode_of_work"}))
-        # FR-002 / contracts/cli-do-output.md: invoke() leaves the Op open;
-        # every JSON payload carries the explicit close contract.
-        result["status"] = "open"
-        result["close_contract"] = build_close_contract(self.invocation_id, getattr(self, "mode_of_work", None))
-        return result
+        """The JSON payload (contracts/cli-surface.md, ``dispatch``).
 
-    def to_dry_run_dict(self) -> dict[str, object]:
-        """FR-004/Key-Entities: the dry-run success envelope.
-
-        Reuses ``InvocationPayload``'s field set minus ``invocation_id`` (no
-        Op was opened) and ``mode_of_work``/``close_contract`` (nothing to
-        close), plus a terminal ``"status": "dry_run"``. ``alternatives`` is
-        read directly off ``self`` (WP2/#3840) -- WP1's original signature
-        took it as a parameter because the field did not exist yet on this
-        class; now that it does, the parameter is redundant and has been
-        dropped (``dispatch.py``'s sole call site updated to match).
-
-        Fail-fast guard (WP2 Context/T009 step 5, required, not optional):
-        unlike ``RouterDecision`` (a real frozen dataclass with no default,
-        so ``mypy --strict`` catches a missed ``alternatives=`` kwarg at
-        every production construction site), ``InvocationPayload.__init__``
-        accepts arbitrary ``**kwargs`` and enforces nothing -- a construction
-        site that omits ``alternatives=`` would otherwise silently serialize
-        ``"alternatives": null`` here instead of failing loudly. This guard
-        is intentionally scoped to THIS method only, never ``to_dict()``:
-        ``to_dict()`` is the generic whole-``__slots__`` serializer that
-        ``tests/invocation/test_dispatch_recommendation.py``'s
-        ``_sample_payload()`` fixture depends on staying permissive for
-        slots it omits (WP01-owned, not touched by this WP).
+        No governance is loaded for the Op, which ``governance_context_available``
+        states explicitly so a consumer never mistakes its absence for "nothing
+        applies".
         """
-        if getattr(self, "alternatives", None) is None:
-            raise RuntimeError("InvocationPayload.alternatives was not set -- a construction site is missing alternatives=")
-        result = self._serialize_slots(exclude=frozenset({"mode_of_work", "invocation_id"}))
-        result["status"] = "dry_run"
-        return result
-
-
-def build_ambiguous_dry_run_payload(request_text: str, err: RouterAmbiguityError) -> dict[str, object]:  # noqa: ARG001
-    """FR-009: the dedicated payload shape for the ``ROUTER_AMBIGUOUS`` dry-run
-    branch -- a deliberate, narrow exception to reusing ``InvocationPayload``.
-
-    No winner was resolved on this branch (``route()`` raised before returning
-    a decision), so no governance context, no recommendation, no glossary scan
-    tied to a winning profile exists to report. ``InvocationPayload``'s
-    ``profile_id``/``action`` slots stay non-Optional (``mypy --strict``) for
-    every other caller; forcing ``str | None`` through them to accommodate
-    this one branch would ripple an ``Optional`` into the real-dispatch
-    success contract for no benefit (plan.md "Two JSON shapes on the dry-run
-    path"). This is colocated beside ``InvocationPayload.to_dry_run_dict``
-    rather than living in ``dispatch.py`` so both dry-run shape sources stay
-    visibly adjacent for the next maintainer -- it is not a second competing
-    canonical payload type, just the one place the contract legitimately has
-    no winner to describe.
-
-    ``request_text`` is accepted for call-site symmetry with
-    ``to_dry_run_dict`` (``dispatch.py`` calls both as
-    ``builder(request, ...)``) and reserved for a future audit-trail echo;
-    spec.md's Key Entities contract for this branch does not include it in
-    the returned shape, so it is not read here.
-    """
-    return {
-        "status": "dry_run",
-        "profile_id": None,
-        "action": None,
-        "router_confidence": "ambiguous",
-        "alternatives": [
-            {
-                "profile_id": c["profile_id"],
-                "action": c["action"],
-                # FR-009: router.py's ROUTER_AMBIGUOUS raise site now carries a
-                # confidence key on every candidate dict -- guaranteed present,
-                # not defensively .get()'d, so a future regression there is
-                # loud (KeyError), not silently swallowed.
-                "confidence": c["confidence"],
-                "match_reason": c["match_reason"],
-            }
-            for c in err.candidates
-        ],
-    }
-
-
-@dataclasses.dataclass(frozen=True)
-class _RoutingResolution:
-    """Read-only routing-resolution + governance-context result.
-
-    Shared return shape for ``ProfileInvocationExecutor._resolve_routing_and_context``,
-    the helper both ``invoke()`` and ``dry_run()`` call to eliminate their
-    duplicated read-only wiring (PR-BOUNDARY-001). Carries ONLY the read
-    half: resolved profile/action, the advisory model-routing recommendation,
-    the assembled governance context, and the glossary chokepoint scan
-    result. It carries NOTHING from the write half -- no started-record
-    construction, no writer calls -- those stay in ``invoke()``
-    only, entirely after the duplicated region this type replaces.
-    """
-
-    profile: AgentProfile
-    action: str
-    router_confidence: str | None
-    empty_charter_fallback: bool
-    alternatives: list[dict[str, str]]
-    recommendation: RoutingRecommendation | None
-    ctx_result: CharterContextResult
-    ctx_hash: str
-    ctx_available: bool
-    bundle: GlossaryObservationBundle
+        return {
+            "invocation_id": self.invocation_id,
+            "profile_id": self.profile_id,
+            "profile_verified": self.profile_verified,
+            "action": self.action,
+            "governance_context_available": False,
+            "status": "open",
+            "close_contract": build_close_contract(self.invocation_id, self.mode_of_work),
+        }
 
 
 class ProfileInvocationExecutor:
-    """Single execution primitive for all profile-governed invocations.
+    """Single execution primitive for standalone Ops: open, record, close.
 
-    Does NOT spawn any LLM call. Returns synchronously.
-    mark_loaded=False ensures first-load state for specify/plan/implement/review
-    is NOT poisoned by invocation calls.
+    Does NOT spawn any LLM call, resolve a profile, route a request or load
+    governance. Returns synchronously.
     """
 
     def __init__(
         self,
         repo_root: Path,
-        router: ActionRouter | None = None,
         *,
         record_root: Path | None = None,
     ) -> None:
-        #: Project root: governance (charter, profiles, glossaries) is read here.
         self._repo_root = repo_root
         #: Checkout that owns the Op records this executor writes and commits
         #: (#6564). Defaults to the project root; the dispatch and complete
         #: commands pass the invoking checkout (``resolve_op_record_root``).
         self._record_root = record_root if record_root is not None else repo_root
-        self._registry = ProfileRegistry(repo_root)
         self._writer = InvocationWriter(self._record_root)
-        self._router = router
-        self._chokepoint: GlossaryChokepoint | None = None  # lazy-loaded on first invoke
         #: Outcome of the most recent Op-record auto-commit performed by this
         #: executor (``None`` before the first close). Read by the doctor sweep
         #: and the CLI complete path to surface a refused commit (#4397).
@@ -472,23 +255,6 @@ class ProfileInvocationExecutor:
         # the ever-growing spine once per Op (#4424).
         self._doctor_sweep_closed_ids: set[str] | None = None
 
-    def list_available_profiles(self) -> list[AgentProfile]:
-        """Return the invocation catalog: profiles ``invoke`` can resolve.
-
-        Read-only accessor over the same ``ProfileRegistry`` this executor's
-        ``invoke()`` resolves ``profile_hint`` against, so a caller that
-        picks a fallback profile from this list has a guarantee
-        ``invoke(profile_hint=<that id>)`` cannot then fail with
-        ``ProfileNotFoundError`` (#4115: the mission-step executor's
-        role-based default-profile fallback consumes exactly this guarantee).
-        """
-        # Typed local: ``ProfileRegistry`` resolves to Any under a narrow
-        # ``--strict`` check (the ``specify_cli.*`` follow-imports skip), and
-        # this accessor's return type is the guarantee #4115 consumes, so it
-        # must not silently widen to ``Any``.
-        profiles: list[AgentProfile] = self._registry.list_all()
-        return profiles
-
     def invoke(
         self,
         request_text: str,
@@ -496,67 +262,24 @@ class ProfileInvocationExecutor:
         actor: str = "unknown",
         mode_of_work: ModeOfWork | None = None,
         *,
-        action_hint: str | None = None,
         mission_id: str | None = None,
         wp_id: str | None = None,
     ) -> InvocationPayload:
-        """Route the request, load governance context, write started record, return payload.
+        """Open an Op and write its started record; return the payload.
 
-        IMPORTANT: Does NOT spawn any LLM call. Returns synchronously.
-        mark_loaded=False ensures first-load state for specify/plan/implement/review
-        is NOT poisoned by invocation calls.
-
-        Args:
-            action_hint: Optional caller-supplied action key. When supplied alongside
-                ``profile_hint``, this value replaces the role-default-verb derivation.
-                Empty strings are treated as if not supplied (legacy fallback per
-                EDGE-005). Has no effect on the router-backed branch.
+        ``profile_hint`` is recorded as stated with ``profile_verified=False``.
         """
-        # #6564: admission comes before every write of the invoke path, the
-        # glossary events of the routing scan included.
         self.require_op_write_admitted(action="open the Op")
-        invocation_id = _new_ulid()  # uses codebase-standard ulid library
-
-        # 1-2a. Resolve (profile_id, action), the advisory model-routing
-        # recommendation, the governance context, and the glossary scan --
-        # PR-BOUNDARY-001: shared read-only wiring, see
-        # _resolve_routing_and_context()'s docstring for exactly what it
-        # does and does not do.
-        resolution = self._resolve_routing_and_context(
-            request_text,
-            profile_hint,
-            actor,
-            invocation_id=invocation_id,
-            action_hint=action_hint,
-            explicit_hint_router_confidence=None,  # invoke()'s explicit-hint branch leaves this None
-        )
-        profile = resolution.profile
-        action = resolution.action
-        router_confidence = resolution.router_confidence
-        empty_charter_fallback = resolution.empty_charter_fallback
-        alternatives = resolution.alternatives
-        recommendation = resolution.recommendation
-        ctx_result = resolution.ctx_result
-        ctx_hash = resolution.ctx_hash
-        ctx_available = resolution.ctx_available
-        bundle = resolution.bundle
-
-        # #7013: the routing recommendation stays advisory and is returned on the
-        # payload; its catalog pick is deliberately NOT written to the record,
-        # because a committed Op journal must carry no AI model identifier.
-
-        # 3. Write started record (raises InvocationWriteError on fs failure)
-        started_at = now_utc_iso()
+        invocation_id = _new_ulid()
         record = OpStartedEvent(
             invocation_id=invocation_id,
-            profile_id=profile.profile_id,
-            action=action,
+            profile_id=profile_hint or None,
+            profile_verified=False if profile_hint else None,
+            action=DISPATCH_ACTION,
             request_text=request_text,
-            governance_context_hash=ctx_hash,
-            governance_context_available=ctx_available,
+            governance_context_available=False,
             actor=actor,
-            router_confidence=router_confidence,
-            started_at=started_at,
+            started_at=now_utc_iso(),
             # mode_of_work is required in schema v2; default legacy callers to
             # task_execution (matches the WP05 migration default).
             mode_of_work=mode_of_work.value if mode_of_work else ModeOfWork.TASK_EXECUTION.value,
@@ -564,224 +287,12 @@ class ProfileInvocationExecutor:
             wp_id=wp_id,
         )
         self._writer.write_started(record)  # raises InvocationWriteError → non-zero exit
-
-        # Step 5: Write glossary observation to trail (best-effort)
-        try:  # noqa: SIM105
-            self._writer.write_glossary_observation(invocation_id, bundle)
-        except Exception:  # noqa: BLE001
-            pass
-
         return InvocationPayload(
             invocation_id=invocation_id,
-            profile_id=profile.profile_id,
-            profile_friendly_name=profile.name,  # AgentProfile.name (not friendly_name — that field does not exist)
-            action=action,
-            governance_context_text=ctx_result.text,
-            governance_context_hash=ctx_hash,
-            governance_context_available=ctx_available,
-            router_confidence=router_confidence,
-            glossary_observations=bundle,
+            profile_id=record.profile_id,
+            profile_verified=record.profile_verified,
+            action=record.action,
             mode_of_work=record.mode_of_work,
-            recommendation=recommendation,
-            empty_charter_fallback=empty_charter_fallback,
-            alternatives=alternatives,  # WP2/#3840 (FR-005)
-        )
-
-    def _resolve_routing_and_context(
-        self,
-        request_text: str,
-        profile_hint: str | None,
-        actor: str,
-        *,
-        invocation_id: str,
-        action_hint: str | None = None,
-        explicit_hint_router_confidence: str | None = None,
-    ) -> _RoutingResolution:
-        """Read-only routing-resolution + governance-context wiring shared by
-        ``invoke()`` and ``dry_run()`` (PR-BOUNDARY-001).
-
-        Resolves ``(profile, action)``, computes the FR-004 advisory
-        model-routing recommendation, assembles the governance context
-        (``mark_loaded=False`` — never poisons first-load state), and runs
-        the glossary chokepoint scan. Returns a :class:`_RoutingResolution`.
-
-        Deliberately does NOT: mint an ``invocation_id`` (the caller supplies
-        one), construct an ``OpStartedEvent``, or call
-        ``self._writer.write_started``/``write_glossary_observation``. All of
-        that write-side behaviour stays in ``invoke()`` only, entirely after this helper returns — so
-        this extraction cannot couple the write path to ``dry_run()``.
-
-        ``invocation_id`` is passed straight through to the glossary
-        chokepoint call: ``invoke()`` passes its freshly-minted ULID;
-        ``dry_run()`` passes ``""``, the explicit falsy value that
-        structurally suppresses the persisted ``TermCandidateObserved``
-        write via ``GlossaryChokepoint``'s own
-        ``if not invocation_id: return None`` gate (chokepoint.py, untouched
-        by this extraction) — FR-003's guarantee, not a runtime ``if`` added
-        here.
-
-        ``action_hint``/``explicit_hint_router_confidence`` capture the one
-        real behavioural difference between the two callers' explicit-hint
-        branches: ``invoke()`` accepts an optional caller-supplied
-        ``action_hint`` (empty string treated as not supplied, EDGE-005) and
-        leaves ``router_confidence`` at ``None``; ``dry_run()`` has no
-        ``action_hint`` parameter of its own (so it always passes ``None``,
-        and ``action_hint or self._derive_action_from_request(...)`` reduces
-        to the plain derivation call) and pins ``router_confidence`` to
-        ``"exact"`` (FR-008 / spec.md Acceptance Scenario 2) — a deliberate,
-        pre-existing asymmetry this extraction preserves rather than resolves.
-        """
-        router_confidence: str | None = None
-        empty_charter_fallback = False
-        # WP2/#3840 (FR-005): the explicit-hint branch below never calls
-        # route(), so there are no candidates to report -- [] unless the
-        # router branch below overwrites it with RouterDecision.alternatives.
-        alternatives: list[dict[str, str]] = []
-        if profile_hint is not None:
-            profile = self._registry.resolve(profile_hint)  # raises ProfileNotFoundError
-            # FR-009/FR-010/FR-011/EDGE-005: when caller supplies a truthy action_hint,
-            # use it verbatim; otherwise fall back to the legacy role-default-verb
-            # derivation. Truthiness (not `is not None`) means empty-string falls back.
-            action = action_hint or self._derive_action_from_request(request_text, profile.role)
-            router_confidence = explicit_hint_router_confidence
-        elif self._router is not None:
-            # WP02/#3064: pre-check the composite empty-charter predicate BEFORE
-            # routing. resolve_generic_fallback returns a RouterDecision only when
-            # the charter is wholly empty (Decision 2/3, research.md); otherwise it
-            # returns None and route() runs exactly as before. This does NOT touch
-            # ProfileRegistry or the shared activation gate -- explicit --profile
-            # (the branch above) is never affected by this pre-check.
-            fallback_decision = resolve_generic_fallback(self._repo_root, request_text)
-            # route() returns RouterDecision or raises RouterAmbiguityError (never returns error)
-            result: RouterDecision = fallback_decision or self._router.route(request_text)
-            profile = self._registry.resolve(result.profile_id)
-            action = result.action
-            router_confidence = result.confidence
-            empty_charter_fallback = fallback_decision is not None
-            alternatives = result.alternatives  # WP2/#3840 (FR-005)
-        else:
-            raise RuntimeError("No profile_hint and no router configured. Use 'spec-kitty dispatch \"<request>\" --profile <profile>' or supply a router.")
-
-        # FR-004: advisory model-routing recommendation, non-fatal (NFR-002/C-001).
-        recommendation = _compute_recommendation(profile, action)
-
-        # 2. Assemble governance context (mark_loaded=False — critical)
-        # NEVER pass mark_loaded=True here — would corrupt context-state.json
-        # and break the specify/plan first-load detection.
-        # WP03/#3064: thread the already-known empty-charter-fallback signal
-        # through as suppress_project_resolver so the compact governance
-        # block does not merge the project catalog-fallback directive canon
-        # (research.md Decision 4 — see charter/compact.py:render_compact_view
-        # for the full rationale). A declared, bounded, out-of-map coupled
-        # edit to charter/context.py (owned by WP06) — no other caller of
-        # build_charter_context passes this kwarg, so behaviour there is
-        # unchanged.
-        ctx_result = build_charter_context(
-            self._repo_root,
-            profile=profile.profile_id,
-            action=action,
-            mark_loaded=False,
-            suppress_project_resolver=empty_charter_fallback,
-        )
-        ctx_hash = hashlib.sha256(ctx_result.text.encode()).hexdigest()[:16]  # noqa: TID251 - production raw SHA-256 owner
-        ctx_available = ctx_result.mode != "missing"
-
-        # 2a. Run glossary chokepoint scan (T016/T017)
-        # Severity routing: bundle.high_severity = HIGH only; bundle.all_conflicts = all severities.
-        # This routing is performed inside GlossaryChokepoint._run_inner() (WP02 code).
-        # Exception guard: any failure returns an error-bundle; the invocation always continues.
-        from glossary.chokepoint import GlossaryChokepoint, GlossaryObservationBundle
-
-        try:
-            if self._chokepoint is None:
-                self._chokepoint = GlossaryChokepoint(self._repo_root, events_root=self._record_root)
-            bundle = self._chokepoint.run(
-                request_text,
-                invocation_id=invocation_id,
-                actor_id=actor,
-            )
-        except Exception as _exc:  # noqa: BLE001
-            logger.warning("glossary chokepoint outer exception (invocation_id=%r): %r", invocation_id, _exc)
-            bundle = GlossaryObservationBundle(matched_urns=(), high_severity=(), all_conflicts=(), tokens_checked=0, duration_ms=0.0, error_msg=repr(_exc))
-
-        return _RoutingResolution(
-            profile=profile,
-            action=action,
-            router_confidence=router_confidence,
-            empty_charter_fallback=empty_charter_fallback,
-            alternatives=alternatives,
-            recommendation=recommendation,
-            ctx_result=ctx_result,
-            ctx_hash=ctx_hash,
-            ctx_available=ctx_available,
-            bundle=bundle,
-        )
-
-    def dry_run(
-        self,
-        request_text: str,
-        profile_hint: str | None = None,
-        actor: str = "unknown",
-    ) -> InvocationPayload:
-        """Route the request and assemble governance context; write NOTHING.
-
-        A sibling of :meth:`invoke`, not a boolean flag threaded through it:
-        calls the same read-only ``_resolve_routing_and_context()`` helper
-        ``invoke()`` uses (routing resolution, the advisory model-routing
-        recommendation, governance-context assembly, the glossary scan) and
-        never reaches ``invoke()``'s write half at all. This method body
-        never mints or passes a truthy ``invocation_id`` -- FR-003's
-        structural guarantee, not a runtime ``if`` guard: it calls
-        ``_resolve_routing_and_context(..., invocation_id="", ...)``, an
-        explicit falsy value, so ``GlossaryChokepoint._build_event_context``'s
-        existing ``if not invocation_id: return None`` gate (chokepoint.py,
-        unchanged by this mission) suppresses the persisted
-        ``TermCandidateObserved`` write before it is ever attempted. This
-        method never calls ``self._writer.write_started`` or
-        ``self._writer.write_glossary_observation`` anywhere in its body.
-
-        ``RouterAmbiguityError`` propagates unchanged out of ``route()`` --
-        no internal catch, exactly as ``invoke()`` does today -- covering all
-        three of its error codes (``ROUTER_AMBIGUOUS``, ``ROUTER_NO_MATCH``,
-        and, on the explicit-``profile_hint`` branch, ``PROFILE_NOT_FOUND``).
-        A literal ``ProfileNotFoundError`` DOES reach this method's caller on
-        the explicit-``profile_hint`` branch: the registry is resolved
-        directly (not via ``route()``), so a bad ``--profile`` raises it here.
-        Only the no-hint branch surfaces a miss as
-        ``RouterAmbiguityError(error_code="PROFILE_NOT_FOUND")`` from ``route()``.
-        """
-        # FR-008 (spec.md Acceptance Scenario 2): the dry-run payload
-        # contract pins "exact" for the explicit-hint branch, matching
-        # ActionRouter.route()'s own Level-1 explicit-hint confidence value.
-        # This intentionally does NOT mirror invoke()'s own explicit-hint
-        # branch, which bypasses route() entirely at the executor level and
-        # leaves router_confidence None there — a pre-existing invoke()-only
-        # quirk this WP does not touch.
-        resolution = self._resolve_routing_and_context(
-            request_text,
-            profile_hint,
-            actor,
-            invocation_id="",
-            explicit_hint_router_confidence="exact",
-        )
-
-        # No write_started, no write_glossary_observation, no
-        # invocation_id minted anywhere above -- this
-        # is dry_run()'s entire reason to exist.
-        return InvocationPayload(
-            invocation_id="",
-            profile_id=resolution.profile.profile_id,
-            profile_friendly_name=resolution.profile.name,
-            action=resolution.action,
-            governance_context_text=resolution.ctx_result.text,
-            governance_context_hash=resolution.ctx_hash,
-            governance_context_available=resolution.ctx_available,
-            router_confidence=resolution.router_confidence,
-            glossary_observations=resolution.bundle,
-            mode_of_work=None,
-            recommendation=resolution.recommendation,
-            empty_charter_fallback=resolution.empty_charter_fallback,
-            alternatives=resolution.alternatives,  # WP2/#3840 (FR-005)
         )
 
     def complete_invocation(
@@ -1270,14 +781,3 @@ class ProfileInvocationExecutor:
         """Store the latest auto-commit outcome for caller visibility (#4397)."""
         self.last_op_commit = outcome
         return outcome
-
-    def _derive_action_from_request(self, request_text: str, role: object) -> str:  # noqa: ARG002
-        """Derive canonical action token from role when profile_hint is explicit."""
-        from charter.profiles import DEFAULT_ROLE_CAPABILITIES, Role
-
-        caps = DEFAULT_ROLE_CAPABILITIES.get(role) if isinstance(role, Role) else None
-        if caps and caps.canonical_verbs:
-            # charter.profiles is mypy-quarantined (follow_imports=skip), so
-            # ``caps`` resolves to ``Any``; the verb is a str at runtime.
-            return str(caps.canonical_verbs[0])
-        return "review"  # default fallback
