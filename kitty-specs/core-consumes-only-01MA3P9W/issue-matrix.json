@@ -61,7 +61,7 @@
       "wp": "WP02"
     },
     "#4893": {
-      "evidence_ref": "WP10 Planning refresh class 4: recheck window investigation",
+      "evidence_ref": "The in-window config writer (mission-type activation provisioning) was retired in WP04; WP10's migration and notice write no .kittify/config.yaml (test); a real rc5 project upgrades with the lane CLI without 'Session input changed' (WP10 Activity Log)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -69,7 +69,7 @@
       "scope": null,
       "source_file": null,
       "title": null,
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP10"
     },
     "#4931": {
