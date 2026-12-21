@@ -147,3 +147,5 @@ The Operator's ruling of 21 Dec on Saving Grace's J1 ("Land on rc.6, then adopt 
 **Scope:**
 - Qualified pairing: client **0.2.0rc7** + **`service-v0.1.0-rc.7`**, with Open Packs v0.3.0, on **linux-x64 only**. No compatibility with later Charter releases is implied.
 - Core records the declared requirement kinds but does not yet act on them. #8389 consumes them.
+
+The rc.6 runs above used the harness as it was then, kept as `journey-rc6.py` and `run_released_journey-rc6.sh` (git history has each earlier version).
