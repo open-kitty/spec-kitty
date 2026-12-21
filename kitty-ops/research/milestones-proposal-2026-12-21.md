@@ -206,3 +206,19 @@ Follow-ups:
 - **Remaining gaps.**
   - 23 open issues have no native type, and 6 have no priority.
   - 36 issues carry `triage:needs-decision`.
+
+## Applied: types, priorities and #8402 (21 Dec 2026, Op `01MAD4619`)
+
+- Set a native type on all 23 open issues that lacked one: 11 Bug, 8 Task, 4 Feature.
+- Added a priority to the 6 that had none: P2 on #8402, #8400, #8399 and #8397; P3 on #8179 and #8177.
+- Triaged #8402. It is now a Task at P2, in M11, with `domain:docs` and `triage:needs-decision` (the Operator decides, folder by folder, whether historical docs are pruned, archived or kept). `status:triage` was removed.
+- Removed `triage:needs-decision` from #8177. The Architect confirmed Option A on 13 Dec, so that decision is made.
+- Flagged as P0 candidates and **not** escalated:
+  - #8397 (a failed 3.2.7 upgrade commits its partial changes and drops charter activations);
+  - #7905 (`retrospect create` reports success but records an empty retrospective; borderline);
+  - #7883 (already P1: the pre-review gate fails open).
+- Result: every open issue now has a type, a priority and a functional milestone.
+
+## Pending: decision-queue pass, after #8393 lands
+
+The Operator asked for it on 21 Dec, to run once Saving Grace lands. For each issue that carries `triage:needs-decision`: state the decision in one line, give the options, mark any that today's rulings have already answered, and recommend one. The Operator answers in batches of four. Record each ruling on its issue and remove the label. 35 issues carry the label.

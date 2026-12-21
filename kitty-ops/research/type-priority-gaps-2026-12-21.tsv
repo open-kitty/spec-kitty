@@ -1,0 +1,24 @@
+number	type	priority	add_labels	milestone	remove_status_triage	note
+8402	Task	P2	domain:docs,triage:needs-decision	M11	yes	New, full triage. Docs decision (delete/archive/keep history by folder); Operator-raised. Sequence with #7676 (IA) and #3891 (living pages). Decision is the Operator's; replace status:triage with triage:needs-decision.
+8400	Task	P2	-	-	no	Charter decision (drop or rewrite SO#5). SOON: amendment queued right after #8393; raise to P1 only if the Operator wants it in the next cycle. Project charter text, so no src domain label fits.
+8399	Task	P2	-	-	no	Umbrella retirement of hand-synced counts/ratchets; both reds on #8393's last run were this kind. #8394 child. Pairs with #8400.
+8397	Bug	P2	domain:upgrade	-	no	P0-candidate: item 2 (failed 3.2.7 upgrade still auto-commits partial migrations, hidden by clean git status) and the stepped path silently dropping charter activations are silent false success / state loss. Mitigants: items 1-3 are in the shipped 3.2.7 floor step; item 4 is on a surface #8393 removes. Recommend split per item first.
+8201	Bug	keep P3	-	-	no	Regression from #8171 (report-only commands refused below floor); loud and recoverable. Narrow to surviving commands after #8393 (charter lint gone).
+8200	Task	keep P3	-	-	no	Residue cleanup/doc decision; no affected project known.
+8179	Task	P3	-	-	no	ADR amend/supersede + leftover packaging-test checks; kernel pyproject already gone. Lab stream A owns it.
+8177	Task	P3	-	-	no	Architectural question; Architect confirmed Option A 13 Dec, so remaining work is implementation + duplicate status types (Events seam). M7 is not a 4.0 gate. Consider clearing triage:needs-decision since it is answered.
+7983	Task	keep P3	-	-	no	Mechanical rollout of the #7981 timeout wrapper to the other 14 nightly pytest steps.
+7977	Bug	keep P2	-	-	no	Matches a P0 criterion (synthesize reports success, failure persists: false success) but the surface leaves Core in #8393 (SUPERSEDED-ON-SG); close on #8393 rather than escalate.
+7974	Bug	keep P2	-	-	no	Observed case stopped safely; the clean-checkout wrong-branch write is unreproduced. If reproduced it is a wrong-authority write (P0-candidate). Checkout ruling of 21 Dec decides direction.
+7968	Task	keep P2	domain:decisions	-	no	Core adapts to intended Events contract (events#225); fix is in decisions/emit.py and the decisions doctor. Not 4.0 scope unless ruled.
+7960	Bug	keep P3	-	-	no	Test-isolation false red (importlib.reload); cheap fix.
+7946	Task	keep P2	-	-	no	Roster re-rule/trim, not a product defect; strict check only, does not gate Nightly. Overlaps #8399's direction (advise vs fail).
+7935	Task	keep P2	-	-	no	Kept as a record pending reviewer confirmation; no case breaks the guarantee. Assessment urgency LOW: P3 would fit if the Operator wants it.
+7905	Bug	keep P2	-	-	no	P0-candidate (borderline): retrospect create returns success/ran_no_findings with an empty retrospective for an unlanded coord Mission. Mitigant: auto-commit then fails loudly and the record is untracked; not a core-loop command.
+7903	Feature	keep P2	-	-	no	Capability request: closeout for PR-landed slices. Blocked by Operator ruling 10 Dec until Wayfinder sets incremental-landing semantics; pair with #7353.
+7893	Bug	keep P2	-	-	no	Gate can exempt unreviewed changes, but only via a hand-edited mission_base_sha (sophistication-gated); not P0. Child of #7358.
+7892	Feature	keep P3	-	-	no	Capability request: CLI/migration to record mission_base_sha after create.
+7891	Feature	keep P3	usability	-	no	Diagnostic/remedy text for a merge-tainted planning path; gate rule unchanged.
+7890	Feature	keep P2	-	-	no	Capability request: recorded operator act to restart an evidence window; plus a one-reopen print fix.
+7883	Bug	keep P1	-	-	no	P0-candidate: pre-review regression gate fails open; a crashed head run downgrades to a SOURCE_MISMATCH warning and a zero-test baseline compares nothing (false pass). Small fix.
+7877	Bug	keep P3	-	-	no	Fails safe (asks for override); shrinking pre-#7816 population.
