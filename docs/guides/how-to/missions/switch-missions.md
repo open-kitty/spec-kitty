@@ -48,9 +48,8 @@ Use this to review the steps, their templates, and expected artifacts before you
 
 ## Working with Different Missions
 
-> **Experimental.** The `research` and `documentation` Mission types are experimental: a
-> Mission of either type may not reach the end of its workflow, and no fix is planned on the
-> 4.x line. See [Mission Types](../../../context/mission-types.md) for the known gaps.
+> **Known gaps.** A Mission of the `research` or `documentation` Mission Type may not reach
+> the end of its workflow today. See [Mission Types](../../../context/mission-types.md) for the gaps and their tracking issues.
 
 ### Software Dev Mission
 
@@ -62,7 +61,7 @@ Workflow:
 Key artifacts:
 - `spec.md`, `plan.md`, `tasks/`, execution workspaces
 
-### Research Mission (experimental)
+### Research Mission
 
 Use this for investigations, experiments, or feasibility work.
 
@@ -72,7 +71,7 @@ Workflow:
 Key artifacts:
 - Research prompts, findings, and summary reports
 
-### Documentation Mission (experimental)
+### Documentation Mission
 
 Use this when your goal is documentation coverage or quality.
 

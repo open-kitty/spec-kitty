@@ -32,8 +32,6 @@ from typing import TYPE_CHECKING, Annotated, NoReturn, cast
 
 from mission_runtime import MissionTopology
 from specify_cli.cli.console import console
-from specify_cli.cli.experimental_notice import print_experimental_notice
-from specify_cli.core.experimental_mission_types import experimental_notice
 import typer
 
 from specify_cli.cli.commands._owned_checkout import OwnedCheckoutOption, owned_refusal_payload
@@ -772,13 +770,6 @@ def _build_create_payload(result: MissionCreationResult, *, implied_switch: _Imp
         # do_not_change): "owned_checkout", holding the owned checkout path.
         payload["owned_checkout"] = str(result.owned_checkout.checkout)
         payload["canonical_repo_root"] = str(result.canonical_repo_root)
-    # Operator ruling R3: an experimental Mission type carries its notice in the
-    # payload (the key is absent for every other type, so their envelope is
-    # byte-identical); a notice line on stdout or stderr would break a caller
-    # that merges the streams.
-    notice = experimental_notice([str(result.meta.get("mission_type", ""))])
-    if notice is not None:
-        payload["experimental_notice"] = notice
     if implied_switch is not None:
         payload["checkout_switched"] = implied_switch.as_payload()
     return payload
@@ -830,7 +821,6 @@ def _emit_create_result_phase(
     """Emit the create result in JSON or human form (output stays in the CLI layer)."""
     mission_branch = _minted_mission_branch(result)
     if not json_output:
-        print_experimental_notice([resolved_mission_type])
         if implied_switch is not None:
             from rich.markup import escape
 
@@ -838,6 +828,7 @@ def _emit_create_result_phase(
         if result.target_replacement is not None:
             console.print(f"[yellow]Note:[/yellow] {result.target_replacement.notice()}")
         _print_branch_line(result, mission_branch)
+        # Reports the transitional documentation_state default (mission_creation_meta).
         if resolved_mission_type == MISSION_TYPE_DOCUMENTATION:
             console.print("[cyan]→ Documentation state initialized in meta.json[/cyan]")
 

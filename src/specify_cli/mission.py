@@ -442,7 +442,8 @@ def get_deliverables_path(feature_dir: Path, mission_slug: str | None = None) ->
         if deliverables_path:
             return deliverables_path
 
-        # Check if this is a research mission - provide default if so.
+        # Transitional limitation (4.0.0): only the id ``research`` gets a default
+        # deliverables path; a definition cannot yet declare where deliverables go.
         # Route through the single canonicalizer (WP02 / FR-012); a typeless
         # mission yields ``None`` here — never a ``software-dev`` default — which
         # is behaviour-preserving since only ``research`` produces a path.

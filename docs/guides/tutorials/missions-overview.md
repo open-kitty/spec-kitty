@@ -33,9 +33,8 @@ A mission selects the default templates, prompts, and outputs for your work. You
 
 For the full purpose, phases, and required artifacts of each type, see [Mission Types](../../context/mission-types.md) — this page only covers what you need to pick one and get moving.
 
-> **Experimental.** The `research` and `documentation` Mission types are experimental: a
-> Mission of either type may not reach the end of its workflow, and no fix is planned on the
-> 4.x line. See [Mission Types](../../context/mission-types.md) for the known gaps.
+> **Known gaps.** A Mission of the `research` or `documentation` Mission Type may not reach
+> the end of its workflow today. See [Mission Types](../../context/mission-types.md) for the gaps and their tracking issues.
 
 ### Software Dev Kitty
 
@@ -47,7 +46,7 @@ Example use cases:
 - UI feature development
 - Performance improvements
 
-### Deep Research Kitty (experimental)
+### Deep Research Kitty
 
 Best for structured research deliverables.
 
@@ -57,7 +56,7 @@ Example use cases:
 - Architecture decision research
 - Technology evaluation
 
-### Documentation Kitty (experimental)
+### Documentation Kitty
 
 Best for creating or updating documentation sets.
 
@@ -79,7 +78,7 @@ Example use cases:
 
 ## Try It: Create a Research Mission
 
-The research Mission type is experimental (see the note above), so treat this as a look at its first steps: a research Mission may not pass `spec-kitty accept` ([#4906](https://github.com/spec-kitty/spec-kitty/issues/4906)).
+Treat this as a look at a research Mission's first steps: a research Mission may not pass `spec-kitty accept` ([#4906](https://github.com/spec-kitty/spec-kitty/issues/4906)).
 
 Create a project, then start the research mission:
 

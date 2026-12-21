@@ -391,6 +391,8 @@ A pack author writes a definition with a field the executor does not act on. Exa
   - *Templates.* Retire templates without a legitimate Core consumer; keep the necessary execution scaffolding. Identify the retired intellectual material for potential recovery in Open Packs; its relocation is not commissioned in Saving Grace (the dispatcher logs Open Packs issues referencing the originals).
   - *Accept.* `accept` refuses a Mission with no recorded definition with `MISSION_DEFINITION_NOT_FOUND`; the fallback file lists are removed. Core must not manufacture acceptance criteria without an authoritative recorded definition.
   - *In-flight check.* For the upgrade safety check, `approved`, `done` and `canceled` work packages need no further implementation. This is not Mission fulfilment or successful delivery. Empty work-package collections and any demonstrably unfinished activity are handled appropriately.
+  - *Project path conventions.* `.kittify/config.yaml` `project.path_conventions` (including per-type sections) taking precedence over the recorded definition's path conventions at acceptance: "Keep, record as transitional"; behaviour unchanged, listed with the transitional limitations.
+  - *The `Mission`/`MissionConfig` loader class* in `specify_cli.mission`: "Remove in closeout"; the class and its stale docs go, the `validators.paths` annotation changes, and the tests that only exercise it are retired with records.
 
 ## Revision history
 

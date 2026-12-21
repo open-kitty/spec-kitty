@@ -27,6 +27,7 @@ import pytest
 from specify_cli.core.mission_creation import create_mission_core
 from specify_cli.missions._substantive import is_committed, is_substantive
 from tests._factories import provision_test_charter
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -217,18 +218,21 @@ def test_is_substantive_rejects_empty_user_story_scaffold_with_spacing(tmp_path:
 
 
 def test_is_substantive_rejects_placeholder_technical_context(tmp_path: Path) -> None:
+    record_mission_type(tmp_path, "software-dev")
     plan = tmp_path / "plan.md"
     plan.write_text(_SCAFFOLD_PLAN, encoding="utf-8")
     assert is_substantive(plan, "plan") is False
 
 
 def test_is_substantive_rejects_language_without_peer_context(tmp_path: Path) -> None:
+    record_mission_type(tmp_path, "software-dev")
     plan = tmp_path / "plan.md"
     plan.write_text(_PLAN_WITH_ONLY_LANGUAGE, encoding="utf-8")
     assert is_substantive(plan, "plan") is False
 
 
 def test_is_substantive_accepts_populated_technical_context(tmp_path: Path) -> None:
+    record_mission_type(tmp_path, "software-dev")
     plan = tmp_path / "plan.md"
     plan.write_text(_SUBSTANTIVE_PLAN, encoding="utf-8")
     assert is_substantive(plan, "plan") is True
@@ -491,6 +495,6 @@ def test_setup_plan_blocks_when_plan_left_as_template(tmp_path: Path) -> None:
     assert payload.get("phase_complete") is False
     assert payload.get("result") == "blocked"
     reason = str(payload.get("blocked_reason", ""))
-    assert "Technical Context" in reason or "substantive" in reason
+    assert "placeholder line" in reason
     plan_rel = str((feature_dir / "plan.md").relative_to(tmp_path))
     assert _file_in_head(tmp_path, plan_rel) is False

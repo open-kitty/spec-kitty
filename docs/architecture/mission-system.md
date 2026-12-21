@@ -191,9 +191,8 @@ Together they determine what `spec-kitty next` returns: "We're in the implement 
 
 ## The Four Built-In Missions
 
-> **Experimental.** The `research` and `documentation` Mission types are experimental: a
-> Mission of either type may not reach the end of its workflow, and no fix is planned on the
-> 4.x line. See [Mission Types](../context/mission-types.md) for the known gaps.
+> **Known gaps.** A Mission of the `research` or `documentation` Mission Type may not reach
+> the end of its workflow today. See [Mission Types](../context/mission-types.md) for the gaps and their tracking issues.
 
 ### software-dev (default)
 
@@ -219,7 +218,7 @@ discovery --> specify --> plan --> tasks_outline --> tasks_packages --> tasks_fi
 
 **Use when:** Building software missions such as features, fixing bugs, or refactoring code.
 
-### research (experimental)
+### research
 
 Systematic research with evidence-gated transitions.
 
@@ -268,7 +267,7 @@ Produces planning artifacts (architecture documents, roadmaps, design proposals)
 
 **Use when:** Planning architecture, creating roadmaps, designing systems before implementation begins, writing design proposals.
 
-### documentation (experimental)
+### documentation
 
 Documentation creation following the Divio 4-type system (tutorials, how-to guides, reference, explanations).
 
@@ -292,7 +291,7 @@ discover --> audit --> design --> generate --> validate --> publish
 
 ## Mission Comparison
 
-| | software-dev | research (experimental) | plan | documentation (experimental) |
+| | software-dev | research | plan | documentation |
 |---|---|---|---|---|
 | **Domain** | Software | Research | Planning | Documentation |
 | **Steps** | 9 (DAG) | 6 (state machine) | 4 (linear) | 6 (phases) |

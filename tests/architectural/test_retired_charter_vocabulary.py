@@ -241,7 +241,10 @@ _C004_NAMES: tuple[str, ...] = ("doctrine-daphne", "DIRECTIVE_039")
 #: their tests, FR-001) and the glossary pipeline (round 7); re-floored to the measured
 #: living-surface count on its lane (1531). Its closeout deleted the four packaged Mission Type
 #: configurations (src/specify_cli/missions/*/mission.yaml, C-004 / FR-014): 1531 - 4 = 1527.
-_FILE_FLOOR = 1527
+#: The pre-PR review folds deleted Core's experimental-type label modules and the
+#: software-dev template-marker plan check (Operator answer, 21 December 2026); re-floored
+#: to the measured count (1525).
+_FILE_FLOOR = 1525
 
 
 @dataclass(frozen=True)

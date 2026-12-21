@@ -1415,12 +1415,7 @@ class TestSetupPlanCommand:
             is_owner=True,
             intent=intent,
         )
-        # A SUBSTANTIVE plan template means setup-plan DOES commit plan.md, so
-        # ``_commit_to_branch`` is invoked and its typed result is serialized into
-        # the --json payload. A bare ``Mock`` return leaks an un-serializable
-        # MagicMock into the JSON ("Object of type MagicMock is not JSON
-        # serializable") → setup-plan exits 1. Return a real, JSON-clean
-        # ``CommitToBranchResult`` so the JSON emit succeeds.
+        # A clean ``CommitToBranchResult`` keeps the JSON emit serializable should a commit happen.
         mock_commit.return_value = CommitToBranchResult(
             status="committed",
             placement_ref="main",
@@ -1459,8 +1454,10 @@ class TestSetupPlanCommand:
         assert plan_file.exists()
         assert plan_file.read_text(encoding="utf-8") == SUBSTANTIVE_PLAN_TEMPLATE
 
-        # Verify commit was called
-        mock_commit.assert_called_once()
+        # The scaffold is the template itself, with no content of its own, so
+        # it is reported as a scaffold and not committed as a finished plan.
+        assert output["scaffold_only"] is True
+        mock_commit.assert_not_called()
 
     @patch("specify_cli.cli.commands.agent.mission.locate_project_root")
     @patch("specify_cli.cli.commands.agent.mission._find_feature_directory")

@@ -291,17 +291,19 @@ def test_resolve_plan_result_state(is_substantive_flag: bool, is_pristine: bool,
 # ---------------------------------------------------------------------------
 
 
+def _recorded(tmp_path: Path) -> Path:
+    """Record a definition whose ``design`` step declares ``plan.md``; return its plan template."""
+    from tests._support.mission_definition import UNFAMILIAR_MISSION_TYPE, record_mission_type, write_unfamiliar_definition
+
+    source = write_unfamiliar_definition(tmp_path / "source" / UNFAMILIAR_MISSION_TYPE)
+    record_mission_type(tmp_path, UNFAMILIAR_MISSION_TYPE, source=source)
+    return tmp_path / "mission-type" / "templates" / "design.md"
+
+
 def test_commit_plan_scaffold_only_when_pristine(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    # A typed Mission: the plan-field declaration is looked up by the recorded mission type.
-    (tmp_path / "meta.json").write_text('{"mission_type":"software-dev"}', encoding="utf-8")
-    template_src = tmp_path / "tmpl.md"
-    template_src.write_text("## Technical Context\n**Language/Version**: [NEEDS CLARIFICATION]\n")
-    resolution = template_src
-
+    template = _recorded(tmp_path)
     plan_file = tmp_path / "plan.md"
-    plan_file.write_text(template_src.read_text())  # byte-identical, never touched
-
-    monkeypatch.setattr("specify_cli.missions._substantive.is_substantive", lambda *a, **k: False)
+    plan_file.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")  # byte-identical, never touched
     monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: False)
 
     commit_result, blocked_reason, scaffold_only = seam._commit_plan_if_substantive(
@@ -311,8 +313,8 @@ def test_commit_plan_scaffold_only_when_pristine(monkeypatch: pytest.MonkeyPatch
         tmp_path,
         target_branch="main",
         json_output=True,
-        plan_template=resolution,
-        mission_type="software-dev",
+        plan_template=template,
+        planning_dir=tmp_path,
     )
     assert commit_result is None
     assert blocked_reason is None
@@ -320,14 +322,9 @@ def test_commit_plan_scaffold_only_when_pristine(monkeypatch: pytest.MonkeyPatch
 
 
 def test_commit_plan_blocked_when_populated_but_insufficient(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    template_src = tmp_path / "tmpl.md"
-    template_src.write_text("## Technical Context\n**Language/Version**: [NEEDS CLARIFICATION]\n")
-    resolution = template_src
-
+    template = _recorded(tmp_path)
     plan_file = tmp_path / "plan.md"
-    plan_file.write_text(template_src.read_text() + "\nStarted editing but Technical Context still isn't real.\n")
-
-    monkeypatch.setattr("specify_cli.missions._substantive.is_substantive", lambda *a, **k: False)
+    plan_file.write_text(template.read_text(encoding="utf-8") + "\nStarted editing; the sites are not chosen yet.\n", encoding="utf-8")
     monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: False)
 
     commit_result, blocked_reason, scaffold_only = seam._commit_plan_if_substantive(
@@ -337,21 +334,20 @@ def test_commit_plan_blocked_when_populated_but_insufficient(monkeypatch: pytest
         tmp_path,
         target_branch="main",
         json_output=True,
-        plan_template=resolution,
-        mission_type="software-dev",
+        plan_template=template,
+        planning_dir=tmp_path,
     )
     assert commit_result is None
-    assert blocked_reason is not None
+    assert blocked_reason is not None and "placeholder line" in blocked_reason
     assert scaffold_only is False
 
 
 def test_commit_plan_substantive_commits_with_no_scaffold_flag(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from specify_cli.cli.commands.agent import mission as mission_mod
 
+    template = _recorded(tmp_path)
     plan_file = tmp_path / "plan.md"
-    plan_file.write_text("## Technical Context\n**Language/Version**: Python 3.12\n**Primary Dependencies**: typer\n")
-
-    monkeypatch.setattr("specify_cli.missions._substantive.is_substantive", lambda *a, **k: True)
+    plan_file.write_text("# Survey Design: Banks\n\n**Site Count**: Twelve sections.\n", encoding="utf-8")
     monkeypatch.setattr(
         mission_mod,
         "_commit_to_branch",
@@ -365,8 +361,8 @@ def test_commit_plan_substantive_commits_with_no_scaffold_flag(monkeypatch: pyte
         tmp_path,
         target_branch="main",
         json_output=True,
-        plan_template=tmp_path / "unused.md",
-        mission_type="software-dev",
+        plan_template=template,
+        planning_dir=tmp_path,
     )
     assert commit_result is not None
     assert commit_result.status == "committed"

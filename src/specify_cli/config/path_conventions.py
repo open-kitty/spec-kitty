@@ -21,6 +21,11 @@ non-string / null value, an unknown key, a per-type section keyed by an id the p
 exists -- raises :class:`PathConventionsConfigError`. This is scoped to the section shape only: an absent
 key, or a whole ``config.yaml`` that is missing/unreadable, returns an empty override (lenient), matching
 the co-resident section readers (e.g. ``charter_runtime/preflight/config.py``).
+
+Transitional limitation (4.0.0, Operator answer 21 December 2026): this project-local override,
+including its per-type sections, takes precedence over the path conventions the Mission's recorded
+definition declares at acceptance. It is project layout, not governance, and is kept for 4.0 as a
+recorded exception to "a Mission runs only from its recorded definition".
 """
 
 from __future__ import annotations

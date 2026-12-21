@@ -42,7 +42,6 @@ from rich.panel import Panel
 from rich.text import Text
 
 from specify_cli.cli.console import console
-from specify_cli.cli.experimental_notice import print_experimental_notice
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
 from specify_cli.cli.commands.mission_type_record import record_mission_type
@@ -210,7 +209,6 @@ def info_cmd(
         border_style="cyan",
     )
     console.print(panel)
-    print_experimental_notice([mission_name])
 
 
 def _resolve_mission_slug(repo_root: Path, mission_slug: str) -> str:
@@ -1847,7 +1845,6 @@ def show_mission_type(
         }
         print(json.dumps(data, indent=2))
         raise typer.Exit(0)
-    print_experimental_notice([definition.id])
     console.print(Panel("\n".join(_definition_details_lines(definition)), title=f"Mission Type · {definition.id}", border_style="cyan"))
     raise typer.Exit(0)
 

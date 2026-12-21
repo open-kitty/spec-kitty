@@ -14,9 +14,7 @@ technical investigation, or decision support.
    exists: capture decisions, evidence, and open questions directly in
    `research.md` (create or extend it; never truncate it).
 2. On a mission type that ships research templates (today: the `research`
-   mission type, which is experimental: known workflow gaps are tracked in
-   #4221, #4034 and #4906; prefer `software-dev` for work you need to accept),
-   once that mission's plan is filled in you can additionally
+   mission type), once that mission's plan is filled in you can additionally
    run `spec-kitty research --mission <handle>` to scaffold `research.md`,
    `data-model.md`, and the CSV stubs from the shipped templates. Other
    mission types, including `software-dev`, have no such scaffold — the
