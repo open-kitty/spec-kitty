@@ -116,6 +116,7 @@ from typer.testing import CliRunner
 
 from specify_cli import app as root_app
 from specify_cli.analysis_report import write_analysis_report
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 from tests.characterization._normalize import normalize_envelope, normalize_json_value
 from tests.lane_test_utils import commit_lane_implementation, commit_reviewed_wp01, derive_mission_id, write_single_lane_manifest
 from tests.terminus.conftest import declare_owned_files, pin_planning_commit
@@ -224,6 +225,10 @@ def _build_mission_repo(
         # (the behaviour under test).
         meta["coordination_branch"] = coord_branch
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    # The Mission records its definition at create; acceptance refuses one without (cb6c3b2a3c).
+    # The fixture lays out src/, tests/, docs/ and a mission-scoped contracts/, so the
+    # conventions stay in, with contracts/ declared a Mission artifact (open-kitty/open-packs#436).
+    record_mission_type(feature_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",)))
 
     write_single_lane_manifest(
         feature_dir,

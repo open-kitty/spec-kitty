@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,7 @@ from specify_cli.status.models import (
 from specify_cli.status.reducer import materialize
 from specify_cli.status.store import append_annotations_atomic_verified
 from specify_cli.task_utils import LANES
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -184,6 +186,12 @@ def _build_mission(
     )
     for fname in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
+    # The Mission records its definition at create; acceptance refuses one without (cb6c3b2a3c).
+    # The tree lays out src/, tests/, docs/ and a mission-scoped contracts/, so the conventions
+    # stay in, with contracts/ declared a Mission artifact (open-kitty/open-packs#436).
+    with tempfile.TemporaryDirectory(prefix="definition-") as staging:
+        source = pinned_with_outputs(Path(staging) / "software-dev", "software-dev", ("contracts/",))
+        record_mission_type(feature_dir, source=source)
 
     for wp_id, state in wp_states.items():
         _write_wp_file(tasks_dir, wp_id)
