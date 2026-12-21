@@ -233,10 +233,11 @@ def test_preexisting_research_md_untouched_without_force(tmp_path: Path) -> None
 
 
 # --------------------------------------------------------------------------- #
-# Squad fold (b): a typeless mission that recorded no definition scaffolds
-# nothing and names each template as not supplied, like software-dev.
+# A Mission that recorded no definition is refused with the definition's own
+# code and scaffolds nothing (Operator ruling 2026-12-21: Core does not run
+# without an authoritative recorded definition).
 # --------------------------------------------------------------------------- #
-def test_typeless_mission_reports_no_template(tmp_path: Path) -> None:
+def test_mission_without_recorded_definition_is_refused(tmp_path: Path) -> None:
     from mission_runtime import MissionTopology
 
     _init_repo(tmp_path)
@@ -255,10 +256,11 @@ def test_typeless_mission_reports_no_template(tmp_path: Path) -> None:
 
     result = _run_research(tmp_path)
 
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
+    assert "MISSION_DEFINITION_NOT_FOUND" in result.output
+    assert "mission-type record" in result.output
     for rel in (RESEARCH_MD, DATA_MODEL_MD, EVIDENCE_LOG_CSV, SOURCE_REGISTER_CSV):
-        assert not (primary_dir / rel).exists(), f"{rel} was fabricated for a typeless mission"
-    _assert_each_missing_template_named(result.output)
+        assert not (primary_dir / rel).exists(), f"{rel} was fabricated for a Mission without a definition"
 
 
 # --------------------------------------------------------------------------- #
