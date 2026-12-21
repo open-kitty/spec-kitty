@@ -29,3 +29,13 @@ Not filed; held for when the pause ends.
    - Caveat: Crossroads has not checked how Open Packs' shipped Mission Types intend these two fields.
    - Probably its own issue.
 4. **Not to be filed.** "A refused `finalize-tasks` leaves events behind" was seen only on a patched copy.
+
+## Crossroads correction to the step-name draft (apply before filing)
+
+Keying step guards on step names is a **recorded Operator decision**, not an oversight. The Operator's answers of 20 Dec 2026 are in `kitty-specs/core-consumes-only-01MA3P9W/tasks/WP07-closed-world-definitions-and-declared-capabilities.md:132-135` at `e7ad884e`:
+
+- Step guards apply when the recorded definition declares the step.
+- Declared blocking outputs are always checked.
+- The stated consequence: any definition that declares `validate`, `publish`, `audit` or `design` gets those steps' guards.
+
+What the record does not state, and the run shows, is narrower. A fixed-file guard cannot be satisfied when the definition does not declare that file, because presence is gathered only for declared files (`runtime/next/runtime_bridge_io.py:1190-1193`), so the Mission cannot finish. The acceptance check for a step named `review` (`acceptance/non_wp_runtime.py:80-81`) is not covered by those notes. Reword the draft to cite the decision and scope it to these two points.
