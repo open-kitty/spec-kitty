@@ -25,8 +25,8 @@ _SRC_ROOT = _REPO_ROOT / "src" / "specify_cli"
 _MATRIX_PATH = (
     _REPO_ROOT
     / "src"
-    / "charter"
-    / "offering"
+    / "specify_cli"
+    / "assets"
     / "skills"
     / "spec-kitty-git-workflow"
     / "references"

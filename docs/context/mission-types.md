@@ -17,12 +17,12 @@ related:
 A [Mission](ops-vs-missions.md) is the canonical spec-to-consolidate workflow unit.
 Every mission is an instance of one **mission type**, which shapes the phases
 it moves through, the artifacts it produces, and the agent instructions used
-along the way. As of this writing there are exactly four mission types, each
-defined by its own `mission.yaml` under `src/specify_cli/missions/` (the built-in pack
-carries an identical copy under `packs/built-in/missions/<type>/`, beside the
-`mission-runtime.yaml` step DAG):
-`software-dev`, `research`, `documentation`, and `plan`. There is no fifth type
-— if you're choosing, pick from this list.
+along the way. Core bundles no mission type: a project supplies each definition
+(`spec-kitty init --mission-type <path>` or `spec-kitty mission-type add <path>`),
+usually from [Open Packs](https://github.com/open-kitty/open-packs) or the project's
+Charter provider, and every Mission records the definition it was created from under
+`kitty-specs/<mission>/mission-type/`. Open Packs publishes the four types described here:
+`software-dev`, `research`, `documentation`, and `plan`.
 
 > **Known gaps: `research` and `documentation`.** You can create Missions of either type, but a
 > Mission of either type may not reach the end of its workflow today. These are the gaps: `spec-kitty accept` can refuse a correctly driven
@@ -162,18 +162,18 @@ implemented.
 
 ## Verifying this list yourself
 
-This page is generated from reading each mission type's own definition
-directly, not from memory:
+This page describes the definitions Open Packs publishes. What a project or a
+Mission actually runs is its own recorded copy, so read that rather than this page:
 
 ```bash
-ls -d src/specify_cli/missions/*/ | grep -v __pycache__
-# src/specify_cli/missions/documentation/  plan/  research/  software-dev/
-cat src/specify_cli/missions/<type>/mission.yaml
+spec-kitty mission-type list                 # the Mission Types this project supplies
+spec-kitty mission-type show <id>            # one supplied Mission Type
+ls kitty-specs/<mission>/mission-type/       # the definition a Mission recorded at create
 ```
 
-If a fifth mission type directory appears in that listing that isn't described
-above, this page is stale — file a docs gap rather than guessing at its
-purpose.
+If the definition a project supplies differs from what is described above, the
+recorded definition is authoritative; file a docs gap here if Open Packs' own
+definition has moved on.
 
 For the distinction between starting a Mission and using a lightweight Op
 instead, see [Ops vs. Missions](ops-vs-missions.md).

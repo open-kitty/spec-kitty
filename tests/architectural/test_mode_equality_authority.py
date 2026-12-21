@@ -1,7 +1,7 @@
 """Mode-equality authority gate (#4927, #4810): close the Windows-mode defect class by construction.
 
-Every planner and recheck in ``src/specify_cli/{skills,tool_surface,runtime}``,
-and the charter YAML writer, decides whether an observed mode satisfies a
+Every planner and recheck in ``src/specify_cli/{skills,tool_surface,runtime}``
+decides whether an observed mode satisfies a
 planned one through the one host-aware predicate: ``kernel.file_modes`` and the
 ``FileState`` forms in ``specify_cli.tool_surface.operations``. A direct
 comparison reintroduces the #4927 defect: on Windows a ``chmod`` is planned
