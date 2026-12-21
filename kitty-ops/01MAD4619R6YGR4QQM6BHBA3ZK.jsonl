@@ -1,0 +1,2 @@
+{"event": "started", "invocation_id": "01MAD4619R6YGR4QQM6BHBA3ZK", "profile_id": "planner-priti", "action": "plan", "request_text": "Triage new issue 8402 and fill missing native types and priorities on open spec-kitty issues", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "fbdced485197f41a", "governance_context_available": true, "started_at": "2026-12-21T20:20:16.136571+00:00"}
+{"event": "completed", "invocation_id": "01MAD4619R6YGR4QQM6BHBA3ZK", "completed_at": "2026-12-21T20:23:09.032178+00:00", "outcome": "done", "closed_by": "agent"}
