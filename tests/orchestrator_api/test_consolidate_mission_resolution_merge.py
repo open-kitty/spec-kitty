@@ -43,7 +43,7 @@ _TARGET = "develop"
 #: The contract version that introduced ``RESOLUTION_MERGE_UNREVIEWED`` (a historical fact, not the current version).
 _VERSION = "1.31.0"
 _DOC = Path(__file__).resolve().parents[2] / "docs" / "api" / "orchestrator-api.md"
-_SKILL_REFERENCE = _DOC.parents[2] / "src/charter/offering/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md"
+_SKILL_REFERENCE = _DOC.parents[2] / "src/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md"
 
 
 def _consolidate_mission(mission: CoordMission) -> subprocess.CompletedProcess[str]:

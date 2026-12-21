@@ -27,6 +27,8 @@ from specify_cli.task_utils import TaskCliError, find_repo_root
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from runtime.next.mission_definition import frozen_definition
 
+_DEFINITION_NOT_FOUND_CODE = "MISSION_DEFINITION_NOT_FOUND"
+
 
 #: Destination (relative to the mission's planning dir) -> the shipped
 #: template filename the research pack resolves it from (FR-005/FR-006,
@@ -301,8 +303,20 @@ def research(
     # `coord/plan.md`.
     plan_read_dir = _read_mission_dir_or_exit(repo_root, mission_slug, MissionArtifactKind.FINALIZED_EXECUTION_PLAN, owned=owned)
     plan_path = plan_read_dir / "plan.md"
+    definition = frozen_definition(plan_read_dir)
+    if definition is None:
+        # Nothing to scaffold from and nothing to judge the plan against: refuse with the
+        # definition's own code instead of reading the absence as an unfilled plan.
+        console.print(tracker.render())
+        console.print()
+        console.print(f"[red]Error:[/red] {_DEFINITION_NOT_FOUND_CODE}: {mission_slug} records no Mission Type definition.")
+        console.print()
+        console.print("[yellow]Next steps:[/yellow]")
+        console.print(f"  1. Record one with [cyan]spec-kitty mission-type record {mission_slug} <definition path>[/cyan]")
+        console.print(f"  2. Then run [cyan]spec-kitty research --mission {mission_slug}[/cyan] again")
+        raise typer.Exit(1)
     # A plan that exists must be filled in; a missing one is not judged here (as before).
-    plan_gap = describe_plan_gap(plan_path, frozen_definition(plan_read_dir)) if plan_path.exists() else None
+    plan_gap = describe_plan_gap(plan_path, definition) if plan_path.exists() else None
     if plan_gap is not None:
         console.print(tracker.render())
         console.print()
