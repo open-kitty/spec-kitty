@@ -1,0 +1,745 @@
+issue	proposed	confidence	current	reason	title
+135	Backlog	low	CLI 4.x stable	no domain signal	Put specs into orphan branch
+425	Backlog	low	CLI 4.x stable	no domain signal	Define canonical JSON schemas for structured planning artifacts
+637	M3	low	CLI 4.x stable	cli/runtime surface	Make specify checklist state CLI-owned structured data, not LLM-authored markdown
+644	Backlog	low	CLI 4.x stable	no domain signal	Encoding mixups: stop assuming UTF-8 by default and record encoding decisions at lifecycle boundaries
+648	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Host the project docsite on doc-kitty (History, Vision, Roadmap, Glossary)
+668	Backlog	high	Product backlog	was Product backlog	Feature request: first-class mission correction workflow for incorrectly completed/merged missions
+752	Backlog	high	Product backlog	was Product backlog	Design spike: first-class Spec Kitty strategy for Codex app and Claude Desktop
+782	Backlog	high	Product backlog	was Product backlog	Auto-inject a Spec Kitty session prompt on first command/skill invocation
+849	Backlog	high	Product backlog	was Product backlog	Make /spec-kitty.analyze a true pre-implementation readiness review
+890	Backlog	high	Product backlog	was Product backlog	Add partial IBM Bob host support
+891	Backlog	high	Product backlog	was Product backlog	Research: classify IBM Bob IDE and Shell host surfaces
+892	Backlog	high	Product backlog	was Product backlog	Add Bob slash-command renderer for .bob/commands
+893	Backlog	high	Product backlog	was Product backlog	Add Bob IDE skill renderer for .bob/skills
+894	Backlog	high	Product backlog	was Product backlog	Document Bob support in supported agents and host-surface parity
+895	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Add Bob Shell and IDE smoke-test checklist
+896	Backlog	medium	Product backlog	deferred	Design optional Bob MCP and custom-mode bridge
+899	Backlog	medium	Product backlog	deferred	Epic: Promote IBM Bob from partial to full Spec Kitty support
+901	Backlog	medium	4.x Work	deferred	Spec Kitty 4.0 central /spec-kitty governed front door
+957	M7	high	5.0 successor architecture	was 5.0 successor architecture	Mission Status Read API: mission detail (WP content, status, assignment; incl. WorkPackageAssignment schema)
+1001	Backlog	high	Product backlog	was Product backlog	Feature request: Multi-repo workspace support for missions spanning multiple repos
+1059	Backlog	high	Product backlog	was Product backlog	Legacy cleanup: create a compatibility inventory and sunset policy
+1149	Backlog	low	CLI 4.x stable	no domain signal	UX: mission accept cascade — checks have implicit ordering, operator needs 4-6 round-trips to satisfy them sequentially
+1185	Backlog	high	Product backlog	was Product backlog	Feature: Claude Code statusline for active Mission / WP / step
+1224	Backlog	high	Product backlog	was Product backlog	Capture test evidence in the CLI
+1225	Backlog	high	Product backlog	was Product backlog	Add CLI benchmark attachment references
+1226	Backlog	high	Product backlog	was Product backlog	Capture security-scan results in the CLI
+1227	Backlog	high	Product backlog	was Product backlog	Capture PR lineage in the CLI
+1238	Backlog	high	Product backlog	was Product backlog	Plan Gemini CLI deprecation and Antigravity CLI migration
+1619	M3	medium	CLI 4.x stable	landing/topology/status surface	Unify mission execution context across coord/main/lane topology
+1638	Backlog	high	Product backlog	was Product backlog	3.3.x: Add non-destructive Spec Kit import tool
+1646	Backlog	high	Product backlog	was Product backlog	Spike: verify Antigravity CLI plugin, skills, MCP, and hook install targets
+1676	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Deterministic structured authoring for planning artifacts
+1694	Backlog	high	Product backlog	was Product backlog	Add Factory Droid as a supported Spec Kitty harness
+1707	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	workflow: Claude Code implement-review should fall back from Task subagents when tool permissions are unavailable
+1711	Backlog	high	Product backlog	was Product backlog	bug: stale/frozen worktree lane rewind is reported as generic force override instead of targeted diagnostic
+1733	Backlog	high	Product backlog	was Product backlog	Add README.md files to root and mission level directories of kitty-specs
+1739	Backlog	high	Product backlog	was Product backlog	MC SI-02: Add closes_issues and related_issues as first-class fields in meta.json
+1743	Backlog	high	Product backlog	was Product backlog	MC SI-08: Inject Essential Mission Information (EMI) header at agent boundaries
+1746	Backlog	low	CLI 4.x stable	no domain signal	Mission Clarity Layer — deterministic mission overview, issue traceability, and agent context injection
+1795	Backlog	high	Product backlog	was Product backlog	Parallel-lane git mechanics & event-log merge semantics
+1801	Backlog	high	Product backlog	was Product backlog	CLI user experience
+1808	Backlog	high	Product backlog	was Product backlog	Agent harness support
+1838	Backlog	high	Product backlog	was Product backlog	Git pre-commit hook: drop timestamp-only file changes (doctor/upgrade/regeneration commit churn)
+1868	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Canonical seams exist in name only — bind authority to type/owner for package layering, mission identity, guard capability, the CI suite map, and versioned contracts
+1878	M3	medium	CLI 4.x stable	landing/topology/status surface	Complete the coordination placement/identity strangler (post-3.2.0)
+1928	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Code smells — reduce ruff / mypy --strict / SonarCloud debt (4.x)
+1932	Backlog	high	Product backlog	was Product backlog	Codebase cleanup & DevEx improvements
+1979	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	A WP can change a shared source contract pinned by a test outside its owned_files: surface pinning tests at finalize-tasks and catch contradictory same-named tests
+2017	Backlog	high	Product backlog	was Product backlog	Workflow guards that block legitimate actions or lack the depth to model operator intent
+2093	Backlog	low	CLI 4.x stable	no domain signal	WP-metadata authority split: static design-intent stays frontmatter-canonical; dynamic runtime state (incl. agent/shell_pid/history/reviews) retires to event-log/invocation authority (generalize the lane retirement)
+2112	Backlog	low	CLI 4.x stable	no domain signal	Spec-kitty (cli) doesn't see its own config file?
+2227	Backlog	high	Product backlog	was Product backlog	Common Docs Mission B residuals: ~25 historical architecture/<era> prose mentions + 2 HELP-DRIFT warnings
+2229	Backlog	high	Product backlog	was Product backlog	Diff-compliance gate over-blocks bulk doc-path edits: classify by edited occurrence, not the file's dominant category
+2230	Backlog	high	Product backlog	was Product backlog	Add adaptation for codebuddy
+2273	Backlog	high	Product backlog	was Product backlog	feat(coordination): add first-class 'rebase mission onto moved base' operation for coord branch + lane worktrees
+2315	Backlog	high	Product backlog	was Product backlog	Investigate: global skill installation leaks into non-kittified projects + skill-pack volume taxes context on ad-hoc dispatches (customer feedback)
+2321	Backlog	high	Product backlog	was Product backlog	Wire policy.audit governance-evidence log into the live override seams
+2340	Backlog	high	Product backlog	was Product backlog	orchestrator-api: consolidation follow-ups from the #2338 landing squad (prologue extraction, planning-lane arm, WP_NOT_FOUND hoist, workspace_exists)
+2344	Backlog	high	Product backlog	was Product backlog	session presence: resolve Pattern-E harnesses (qwen, kilocode, auggie, q) beyond NullWriter stubs
+2400	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Metadata & profile authority — enforce single canonical source across WP frontmatter, event log, and invocation-time profile loading
+2451	Backlog	high	Product backlog	was Product backlog	Landing follow-ups from #2429 (session-reaper / tmp-namespace / tombstone): dedup + latent hygiene
+2463	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Cleanup: drop pre-3.2.x legacy mission support (empty-mid8 / dual-era bare-slug bridge)
+2480	Backlog	medium	Product backlog	deferred	charter-layer meta.json reads: route the two charter/activation sites through kernel.meta_decode
+2482	Backlog	high	Product backlog	was Product backlog	Stray primary matrix residue can clobber a fresher coord-side acceptance-matrix on re-stage
+2493	Backlog	high	Product backlog	was Product backlog	Implement-review loop frictions: analysis-report re-stale on mark-status, review-cycle artifact schema, move-task pre-review timeout under contention
+2521	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Charter-init harness-freshness preflight + deterministic intake inputs
+2535	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Epic: doctrine-controlled transition gates — declarative step-contract bindings + executable ASSET-kind gate helpers
+2539	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Epic: Pack trust, verifiability & verified distribution
+2540	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Enabler: executable gate-asset trust baseline (refuse-unconfinable v1)
+2541	Backlog	high	Product backlog	was Product backlog	Encapsulation / deeper sandbox for executable gate assets (OS-level isolation beyond refuse-unconfinable v1)
+2551	Backlog	high	Product backlog	was Product backlog	[enhancement] Add explicit Devin harness support alongside Windsurf
+2617	Backlog	low	CLI 4.x stable	no domain signal	build-aware `upgrade --project`: apply newer builds within the same version
+2624	M3	medium	CLI 4.x stable	landing/topology/status surface	Root & worktree-path detection — resolution mechanism, lane routing, and containment-boundary discipline
+2626	Backlog	low	CLI 4.x stable	no domain signal	Lane-transition auto-commit fails/crashes when lane worktree is missing after coordination-branch recreation
+2634	Backlog	high	Product backlog	was Product backlog	Extend canonical CLI-console seam to non-CLI packages (deferred from #2632 sweep; retrospective/cli.py --json is an active corruption vector)
+2644	Backlog	low	CLI 4.x stable	no domain signal	Refinalizing a task graph leaves stale WPCreated/TasksCompleted authority
+2660	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	specify_cli/missions retirement — Remove software-dev template-selection fallback in mission.py (#2652-F)
+2661	Backlog	high	Product backlog	was Product backlog	specify_cli/missions retirement — Delete doctrine→.kittify copy step + specify_cli/missions type-dirs (#2652-D)
+2675	Backlog	high	Product backlog	was Product backlog	Type debt: 17 pre-existing mypy errors across 8 files (redundant-cast, Optional-narrowing, str↔Lane)
+2685	Backlog	high	Product backlog	was Product backlog	Required-on-close structured Op debrief — optional field + executor-seam enforcement + graduated depth
+2690	Backlog	high	Product backlog	was Product backlog	Generated command and skill version drift has no compatibility diagnostic
+2703	Backlog	high	Product backlog	was Product backlog	Implement-review changed-file lint recipe is not portable to zsh
+2720	Backlog	high	Product backlog	was Product backlog	Mission-state discovery & diagnostic-command output fidelity
+2730	Backlog	high	Product backlog	was Product backlog	Track 2: Sense-C `repository root checkout` code-symbol rename (isolated bulk-edit)
+2742	Backlog	high	Product backlog	was Product backlog	tasks-phase authoring/validation over-rigid: whole-doc FR regex, ^WP\d{2}$ ids, whole-file overlap, fnmatch owned_files, and pre-checked tasks.md
+2743	Backlog	low	CLI 4.x stable	no domain signal	"acceptance-matrix negative-invariant semantics: unknown verification_method loops ""pending"" forever; grep_absence uses the whole command as a literal pattern + whole-repo scope"
+2744	Backlog	high	Product backlog	was Product backlog	research mission type reuses software-dev spec template and accept expectations — spec phase and terminus both mis-fit
+2746	Backlog	high	Product backlog	was Product backlog	harness/skill/hook surfaces hardcode assumptions that break on other harnesses, repo layouts, and mission phases (opencode capability_matrix, review-skill -- src/ scope, PostToolUse point-cut nudges)
+2760	Backlog	high	Product backlog	was Product backlog	Freshness cascade doesn't model additive-only overlay validity vs newly-shipped built-in DRG nodes
+2762	Backlog	high	Product backlog	was Product backlog	pre-review gate leaks orphan daemons that escaped the process group (setsid grandchildren survive killpg/taskkill)
+2771	Backlog	low	CLI 4.x stable	no domain signal	[enhancement] Adopt the Build Identity contract as v1.0 QA/Supportability charter
+2788	Backlog	high	Product backlog	was Product backlog	E2: `lanes write-scope --json` external read-model projection
+2789	Backlog	high	Product backlog	was Product backlog	E3: schema-versioned `--since <cursor>` read-contract on the event journal (decline the subscribe daemon)
+2802	Backlog	high	Product backlog	was Product backlog	Legacy (flattened) topology: finalize-tasks status bootstrap resolves commit destination from process CWD instead of resolved repo_root
+2819	Backlog	high	Product backlog	was Product backlog	Event-log replay primitive — rebuild WP/runtime state from events, parity-verified
+2839	Backlog	high	Product backlog	was Product backlog	[Feature] On-demand mission health check — run merge's validators anytime, not just at merge time
+2840	Backlog	high	Product backlog	was Product backlog	[Feature] spec-kitty agent mission where — resolve which branch is authoritative for a file right now
+2844	Backlog	high	Product backlog	was Product backlog	mypy: follow_imports=skip boundary casts flagged redundant by package-level run (18 sites)
+2849	Backlog	high	Product backlog	was Product backlog	runtime-state cutover — post-landing follow-ups (from PR #2848)
+2872	Backlog	high	Product backlog	was Product backlog	Fork packaging: complete package-identity SSOT (detection layer + internal spec-kitty-cli hardcodes)
+2883	Backlog	high	Product backlog	was Product backlog	Dossier parity reconciler (#2180) — squad-review follow-ups (MINOR/NOTE)
+2889	Backlog	high	Product backlog	was Product backlog	RFC: First-class mission cancellation
+2904	Backlog	high	Product backlog	was Product backlog	Honor XDG Base Directory spec for user-global state on Linux/macOS (~/.kittify -> XDG_DATA_HOME/XDG_STATE_HOME)
+2907	Backlog	high	Product backlog	was Product backlog	Unify merge/conflict_resolver.py file-kind taxonomy onto mission_runtime.kind_for_mission_file
+2913	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Evaluate cost/benefit of the no-dead-modules architectural gate + size-ratchet
+2929	Backlog	low	CLI 4.x stable	no domain signal	Baseline capture reports missing JUnit artifact as a failed test
+2956	Backlog	medium	Product backlog	deferred	Drop the pytest<9.1 cap by raising the pytest-xdist floor (reorder_items INTERNALERROR)
+2961	Backlog	high	Product backlog	was Product backlog	Post-merge mission-review workflow: skills prescribe the retired retrospective path (remedy duplicates the record), and `baseline_merge_commit` anchors the review diff to a mission commit
+2964	Backlog	high	Product backlog	was Product backlog	Leftover terminology mismatch: migrate feature* identifiers to mission* (canonical)
+2970	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Adjudicate the 4 BLOCKER S2083 path-injection findings holding new_security_rating at E
+2973	Backlog	high	Product backlog	was Product backlog	[enhancement] Persist workflow/command faults as a structured diagnostic event stream
+3020	Backlog	high	Product backlog	was Product backlog	Forbidden legacy key `mission_key` remains live in the CLI internal runtime against events >=6.0.0
+3024	Backlog	high	Product backlog	was Product backlog	Migrate docs/context glossary entries into built-in/spec-kitty-internal pack artefacts
+3041	M4	medium	CLI 4.x stable	review/approval surface	post-merge mission-review mode — persistence surface, gate applicability, and platform fidelity
+3042	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Operator-facing runtime context vocabulary carries `feature_slug` and `feature_binding` — Terminology Canon violation, independent of #3020
+3044	M4	medium	CLI 4.x stable	review/approval surface	review-artifact & verdict integrity — a negative verdict must survive to its consumer
+3046	Backlog	low	CLI 4.x stable	no domain signal	Pre-review gate: advisory gate blocks the transition on its own timeout, and the 300s budget is structurally insufficient for its own scope
+3047	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Automatic weekly release-candidate cuts: rc cadence, prerelease-aware update-checker, and rc-tolerant migration chains
+3048	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Home-dir fan-out installs all configured agent command dirs (12) on most CLI invocations; `init --ai` only scopes the project side
+3056	Backlog	medium	Product backlog	deferred	Progressive disclosure, deferred half: instruct agents to fetch linked artefacts, and backfill the 118 uncovered `when` edges
+3065	Backlog	medium	Product backlog	deferred	Read-side seam: gated primary_read_dir consolidation + private-leaf disposition (post-#3060)
+3071	Backlog	high	Product backlog	was Product backlog	FR-007 follow-up: route #2663 implement-partition + #2966 status/emit.py through the write-seam once #2160 lifts the pinned deferrals
+3074	Backlog	high	Product backlog	was Product backlog	_make_merge_env derives venv bin from sys.executable — wrong spec-kitty under `uv run`
+3088	Backlog	high	Product backlog	was Product backlog	E2 CONSOLIDATED write: wrong-local-branch residue + FR-006 recovery wording + guard-allowlist reverse-check rot
+3100	Backlog	high	Product backlog	was Product backlog	Relocate/archive completed mission planning artifacts out of the active source tree (kitty-specs/ bloat)
+3123	Backlog	high	Product backlog	was Product backlog	CLI environment-skew warning is not self-repairing: reports ambient PATH version and offers no non-mutating verification
+3132	Backlog	low	CLI 4.x stable	no domain signal	Add a project-level PR-required delivery policy to prevent direct target-branch merges
+3133	Backlog	low	CLI 4.x stable	no domain signal	record-analysis silently writes verdict: unknown for an explicitly ready report
+3154	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	[TEAM-KITTY-NOMENCLATURE-01] Migrate CLI compatibility identifiers to Team Kitty and workspace vocabulary
+3158	Backlog	high	Product backlog	was Product backlog	Review-artifact writer: naming, seam privacy, dead second writer, and frontmatter-reader consolidation (squad deferrals from #3156)
+3251	Backlog	high	Product backlog	was Product backlog	Follow-ups from #3246: rc35-migration seed authority, importlib.metadata except-audit, PACKS_ROOT fail-closed decision
+3260	M4	medium	CLI 4.x stable	review/approval surface	Regression & pre-review gate reliability — a red gate must mean a real regression
+3347	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Epic: Upgrade/migration atomicity & recoverability — a failed upgrade must be atomic, self-recoverable, and honestly reported
+3356	Backlog	low	CLI 4.x stable	no domain signal	Anti-drift anchors (DIRECTIVE_032 / glossary / ADR) dropped under prod-scale governance compaction
+3416	Backlog	high	Product backlog	was Product backlog	[ADR-6] Minimal kernel ERROR_SEVERITY ladder for gate outcomes (enum consolidation deferred)
+3417	Backlog	high	Product backlog	was Product backlog	[ADR-6] Operator error-handling strategy (block_above) mapping gate-outcome severity to CLI effect
+3419	Backlog	high	Product backlog	was Product backlog	[ADR-2] Generic declarative-gate dispatcher: execute the referenced asset, emit a structured severity-bearing verdict
+3420	Backlog	high	Product backlog	was Product backlog	[ADR-1/2] Re-home gate binding onto the unified MissionStep (gates: field), off MissionStepContract
+3421	Backlog	high	Product backlog	was Product backlog	[ADR-3] Add execute_dir placement-seam verb + doctrine-owned executionTarget selector token set + parity test
+3438	Backlog	low	CLI 4.x stable	no domain signal	Windows: contract and architecture hard-gates fail before product evaluation (POSIX-only test hazards)
+3440	Backlog	high	Product backlog	was Product backlog	bug: post-merge dead-code scan misses same-module calls and attribute-access references
+3443	Backlog	high	Product backlog	was Product backlog	Ergonomic flag-free-ish mission-create from a linked worktree (actionable refusal / --owned-checkout auto), via resolve_ownership_claim
+3445	Backlog	high	Product backlog	was Product backlog	Configurable-strictness reviewer independence (advisory ↔ hard-block self-review) via the gate-outcome severity seam
+3446	Backlog	high	Product backlog	was Product backlog	Contract registry: add a payload-contract kind + register handoff-packet-v1 (follow-up to #3379)
+3448	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Self-documenting repo: migrate agent-memory gap-fillers into gates/CLAUDE.md/runbooks so SPK runs bare-system
+3451	Backlog	high	Product backlog	was Product backlog	move-task double-increments the review-cycle counter (wrapper + transition both bump)
+3463	Backlog	high	Product backlog	was Product backlog	CI: coord-topology CLI-shard coverage gap lets move-task/safe-commit regressions hide until an unrelated PR un-skips the shard
+3468	Backlog	high	Product backlog	was Product backlog	Scope-guard false positives: symlink targets, create_intent files, and in-task-authored pages flagged ACTIVE_WP_SCOPE_VIOLATION
+3481	Backlog	high	Product backlog	was Product backlog	"Two definitions of ""spec.md declares FR-NNN"" disagree: coverage gating vs the auto-commit substantive check"
+3483	Backlog	high	Product backlog	was Product backlog	The requirement-extraction advisory is invisible in `spec-kitty next --json` — the documented agent flow
+3508	Backlog	high	Product backlog	was Product backlog	Wire or prune operator-config public-API symbols (UnresolvedEnvTokenError, OperatorEnvFileUnreadableError, RedactedVar)
+3532	Backlog	high	Product backlog	was Product backlog	Mission events record no agent or model, so artifacts cannot be attributed to what produced them
+3535	Backlog	high	Product backlog	was Product backlog	Release-pipeline reliability — tag-to-publish automation that fails legibly and keeps its runbooks honest
+3551	Backlog	high	Product backlog	was Product backlog	retrospect category diagnosis: robustness + docs follow-ups (from #3537 landing review)
+3555	Backlog	high	Product backlog	was Product backlog	Consolidate the triplicated NFR-002 fail-loud wrapper around find_bare_prose_requirement_ids into one shared seam
+3583	Backlog	high	Product backlog	was Product backlog	Landing follow-ups (#3567): strengthen must-not-flip anchor test; harden _read_worktree_gitdir edge cases
+3586	Backlog	high	Product backlog	was Product backlog	Architecture debt from #3567 post-rebase squad: twin checkout_identity seams + unforced single-channel + parser/anchor drift
+3652	Backlog	low	CLI 4.x stable	no domain signal	`$HOME` self-qualifies as a project, because `.kittify` is both the user-global state root and the project marker
+3674	Backlog	high	Product backlog	was Product backlog	Windows: finalize revert test reports dirty meta.json despite byte-identical restore
+3789	Backlog	high	Product backlog	was Product backlog	next cold-start import floor: lazy-load runtime_bridge / DoctrineService / status.models (architect-led)
+3805	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	DRG resolver promotes a procedure's soft `references` provenance link to an unconditional unbounded `requires` edge
+3859	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Unify the acting-identity flag across orchestrator-api verbs (--agent vs --actor)
+3864	Backlog	high	Product backlog	was Product backlog	Epic: Windows / cross-platform portability — portable separators, line-ending-agnostic assertions, platform-neutral fixtures
+3874	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	bug: finalize-tasks overwrites reviewed branch topology non-idempotently and reports false success
+3887	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	doctor god-module residue: doctor.py (1,427 LOC) and _coordination_doctor.py (2,065 LOC)
+3889	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Epic: Glossary coherence — post-3.2 lane
+3891	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Epic: Docs content refresh and editorial pass
+3893	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Epic: Local event-log integrity — one canonical store, honestly reported
+3894	M3	medium	CLI 4.x stable	landing/topology/status surface	Epic: Shared integration-view builder for accept and merge
+3895	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Epic: Complete the artifact lifecycle registry — cleanup policy + authority classes
+3897	M3	medium	CLI 4.x stable	landing/topology/status surface	Epic: Mission-lifecycle robustness — preflight + abandon/clean-partial
+3913	Infra	medium	-	CI/docs/tooling/debt	mypy baseline-red: 21 errors in runtime/next engine.py, runtime_bridge_engine.py, schema.py (missing mission_id/mission_slug on spec_kitty_events payloads)
+3925	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Repeat reviews should narrow to the delta, not re-run the full contract (implement-review skill + review prompt)
+3926	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	merge: coord-triple teardown deletes the branch before removing its worktree, stranding the coord worktree/branch and the merge-assigned mission_number
+3932	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	next reports not_started/discovery although spec.md and plan.md are committed
+3936	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Dependency-lane auto-merge conflict has no guided resolution or overlap warning
+3943	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Run fast tier and architectural gates on the merged mission branch before merge
+3944	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Provide a documented way to add a subtask to a WP after finalize-tasks
+3945	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Offer implement --include-approved to base a claim on approved sibling lanes
+3947	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Auto-generated retrospective is tautological; fill gaps/proposals from findings
+3955	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Route move-task dependent-lane rebase hints to the orchestrator, not the mover
+3956	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	decision open --flow rejects tasks/implement; post-plan decisions have no flow
+3959	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Share the pytest test-venv across lane worktrees instead of rebuilding per lane
+3965	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Build a single detached integration view from the approved lane graph
+3966	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	`accept` evaluates the shared integration view, not a pre-consolidation primary checkout
+3967	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	`merge` consumes the same integration view, or proves byte-identical content to what `accept` evaluated
+3968	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Init/transition preflight: echo topology, worktrees, merge-driver, env vars, state location and next mutation before mutating (P1.5)
+3969	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Explicit `abandon` / `resume` / `clean-partial` semantics; preserve burned mission IDs as auditable abandoned attempts (P1.10)
+3970	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Machine-readable cleanup postcondition report (expected/retained/removed worktrees, branches, artifacts; incomplete-cleanup on failure)
+3975	Backlog	low	CLI 4.x stable	no domain signal	Decision-log wrap fails open silently: a failed DecisionGitLog construction drops every decision event with no operator signal
+3987	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Fresh-project onboarding: interview→charter governance silently doesn't land; `init --here` hint is a nonexistent flag; charter errors cite display-only charter.md
+3996	Backlog	low	CLI 4.x stable	no domain signal	Mission finalization can overwrite review baseline with post-implementation merge
+4000	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter context: org-pack directives resolve to ids with no body — DirectiveRepository stores raw ids, looks them up normalized (regression from #3816)
+4015	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Budget-guard sweep residual: mixed timing+functional and guard-vocab-blocked tests
+4017	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	e2e harness trips ensure_runtime 'Global asset input changed' (concurrency + golden-path)
+4027	Backlog	high	Product backlog	was Product backlog	upgrade m_zz runtime-state backfill: _record_partial_writes/_summarize_changes key on CutoverResult.flipped (already-migrated missions recorded/counted as written this run)
+4044	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	[PR#4029] squad MINORs: dry-run skipped bucket mislabels verify-failing no-seed missions; one new CLI test does not discriminate alone
+4069	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Follow-ups from the 3.2.6.1 squad: same-slug concurrent rollback, meta-less debris retention, __context__ walk in the disposable predicate
+4085	Backlog	low	-	no domain signal	upgrade --agent-check returns a downgrade command when action is none
+4089	Backlog	low	CLI 4.x stable	no domain signal	"[bug] accept --no-commit writes acceptance-matrix.json and status views despite documenting ""without writing metadata or status changes"""
+4110	Backlog	low	-	no domain signal	Bug: annotation rows (`InnerStateChanged`) have no audit shape family, so every one emits two spurious `UNKNOWN_SHAPE` findings
+4122	Backlog	low	CLI 4.x stable	no domain signal	Spec Kitty does not work properly in Claude Desktop — adapt to the sandbox model
+4169	Backlog	low	CLI 4.x stable	no domain signal	`mission close --discard` cannot commit its own flatten when the mission's `target_branch` has been deleted
+4182	Backlog	high	Product backlog	was Product backlog	Windows: remaining os.open write sites lack O_BINARY (same CRT text-mode class as #4181)
+4196	Backlog	low	-	no domain signal	Compact charter review context reports success with unresolved selected directive stems on main
+4221	Backlog	low	-	no domain signal	Align research templates and event authoring with next guard contracts
+4227	Backlog	low	CLI 4.x stable	no domain signal	Cross-mission validation gaps: owned_files overlap and stale cross-mission blockers are invisible to every gate
+4230	Backlog	low	-	no domain signal	[process] acceptance records anchor commit SHAs that rebases orphan, twice on one PR
+4232	Backlog	low	CLI 4.x stable	no domain signal	[tooling] acceptance-matrix.json is a finalize-time snapshot of functional ids only, so NFR/C criteria and later-added FRs cannot be recorded
+4277	Backlog	high	Product backlog	was Product backlog	Auto-discover the PR merge commit for --merge-commit recording from the forge instead of explicit SHA supply (follow-up to #4231)
+4279	Backlog	low	CLI 4.x stable	P3 cli/runtime surface	[squad] MINOR findings from PR #4278 (PR merge evidence baseline recording)
+4280	Backlog	high	Product backlog	was Product backlog	review-cycle: adopted retained artifact with CRLF on-disk bytes can never verify durable under Windows autocrlf
+4304	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	tech-debt(sonar): adjudicate + remediate src/ security findings (S6350 x17, S2612/S5443/S5145/S6418)
+4316	Backlog	low	CLI 4.x stable	no domain signal	decision: mission reopen after --discard must clear discarded_at, or be refused (dashboard-invisible reopened mission)
+4363	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	10 of 27 landed occurrence_map.yaml files fail their own schema; nothing validates them
+4414	M3	low	CLI 4.x stable	cli/runtime surface	Epic: make project setup one guided, resumable path (local + optional Team Kitty/Zeitgeist)
+4419	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	PR #4415 squad MINORs: op-closures spine excluded from v2 migration, invocations-list not spine-aware, stale test count
+4437	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Epic: CI pipeline honesty — cancellation, timeout and fan-out must never masquerade as failure or as unproven
+4466	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Squad MINOR findings on PR #4458 (init clone repair)
+4494	Backlog	high	Product backlog	was Product backlog	Command to purge an abandoned mission's spec artifacts (kitty-specs/<slug>/), preserving the abandonment record
+4506	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Drain the #473 ruff-format-exclude ratchet (reformat the codebase to line-length 164)
+4514	M3	low	CLI 4.x stable	cli/runtime surface	EPIC: Systemic CLI runtime performance improvements
+4516	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	[Perf 1] Doctrine/config assets (glossary store, org-pack config, agent-profile repository) are re-parsed in full on every lookup with no per-invocation caching
+4517	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	[Perf 2] Every CLI invocation, including --help/--version/next, eagerly imports the full events library and the heavy init command registration graph
+4518	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	[Perf 3] spec-kitty next re-reads and re-reduces the entire status event log multiple times per invocation
+4519	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	[Perf 4] Retrospective summary is quadratic, not linear: resolve_mission rebuilds the full mission index once per mission inside the summary loop
+4522	Infra	medium	-	CI/docs/tooling/debt	[Perf 7] Git subprocess fan-out: several code paths spawn one git process per file instead of a single batched call
+4525	Infra	medium	-	CI/docs/tooling/debt	[Perf 10] runtime.next.decision's top-level status import pulls in the full charter/doctrine tree even on the next fast path
+4527	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Deferred squad MINORs from PR #4497 (retrospective generator summary wording; blast-radius count)
+4563	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	[finding] third copy of the vibe skill_paths check in the native_config provider
+4615	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter generate --json reports selected_directives it did not write
+4617	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	A completed comprehensive interview leaves governance entirely at defaults
+4625	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	safe-commit refuses main while specify targets it: two branch policies in one CLI
+4634	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Squad MINOR findings for PR #4629 (ambient charter-preflight warning dedup)
+4664	M3	low	-	cli/runtime surface	CLI JSON contract: converge deferred error envelopes and non-parseable command paths
+4666	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Pytest prompt reaper deletes concurrently generated live CLI handoff prompts in the same checkout
+4680	M3	low	-	cli/runtime surface	specify buries its deferred-questions notice in the last output line
+4727	Infra	medium	-	CI/docs/tooling/debt	Route paths/windows_paths.py::_current_platform() through a canonical platform seam (census gap from #4714)
+4732	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	CI: execute the deferred out-of-matrix promotions from #4374 (existing-row secondary trees + rootless families)
+4740	Backlog	low	-	P3 cli/runtime surface	plugin build always warns 'Config file not found: /.kittify/config.yaml' (root-absolute path) on successful builds, from any directory
+4745	Infra	medium	-	CI/docs/tooling/debt	Fold the agent-layer mission-resolution path onto the WP01 selection seam (follow-up from #4736)
+4748	Backlog	low	-	no domain signal	Epic: Dependency & security-hygiene — clear Dependabot/CVE advisories with legible, low-risk remediations
+4781	Backlog	low	-	P3 cli/runtime surface	Windows: repo is unclonable on default Git config; core.longpaths is an undocumented prerequisite
+4793	M3	low	CLI 4.x stable	cli/runtime surface	Epic: Terminology canon — complete the TeamSpace→Team Kitty rename across CLI output and public interfaces
+4802	Backlog	low	-	no domain signal	Evidence gate made unconditionally non-blocking by #4789 on a false universal-enforcement claim — orchestrator-API merge path lost its only terminal-readiness gate
+4807	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Epic: tool-surface projection honesty (repair reports success without converging)
+4815	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Lift live legacy missions onto snapshot schema_version v2 (backfill + doctor legacy read-root gap)
+4818	M3	low	-	cli/runtime surface	move-task planned-boundary guard is over-broad on terminal targets (canceled/blocked)
+4822	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Unify the mission load-path onto one package root (retire duplicate src/specify_cli/missions/)
+4824	Infra	medium	-	CI/docs/tooling/debt	Escalate 5 repo-invariant CI/release facts from local memory into repo docs (memory-curation follow-up)
+4851	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Guard: any test that inspects raw source text must live in an always-on CI lane (prose-only down-route invariant)
+4883	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Epic: Reclaim deferred squad-review MINOR/tidy-up findings (incorrectly-deferred PR nits)
+4885	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Evaluate removing/simplifying the runtime asset-reassess gate ('Global asset input changed' / recheck_assets)
+4893	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] upgrade from a 3.2.0-era project reports 'Upgrade failed.' (exit 1) after all migrations applied — its own provisioning step trips the tool-surface recheck, leaving agent surfaces undeployed until a second run
+4898	M3	low	CLI 4.x stable	cli/runtime surface	[bug] next --result failed|blocked sets an unclearable blocked_reason — every later advancing next exits 1 'blocked/unknown' forever while query mode reports the mission ready to accept
+4902	Backlog	low	CLI 4.x stable	no domain signal	Windows 11: RC4 still cannot install on a real desktop
+4906	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] accept hard-requires the software-dev triple (spec.md/plan.md/tasks.md) for every mission type — documentation and research missions can never be accepted
+4909	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] re-running charter interview replaces answers.yaml wholesale — a narrower (default) profile deletes prior answers, hand edits and every selected_* entry, exit 0, no backup
+4915	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Epic: User-data & customization preservation — mutating flows must never silently destroy user-authored files
+4937	M3	low	-	cli/runtime surface	Bug: `move-task` gate refusals exit 0 — a refused transition reads as success to any caller checking `$?`
+4946	Infra	medium	-	CI/docs/tooling/debt	[tech-debt] user-content-preservation follow-ups: converge text_sanitization onto backup_before_overwrite, config-desync on preserved remove, timestamped-sidecar collision (epic #4915)
+4955	M3	medium	-	landing/topology/status surface	[bug] status.json and append-only mission logs fail closed (block) on both-sides divergence during branch integration
+4963	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] migrate backfill-runtime-state on a mission with no event log turns done and for_review WPs into 'claimed' (verify_ok:true, exit 0); a later normalize-lifecycle cannot rebuild the lanes — only the standalone command lacks upgrade's ordering guard
+4983	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[architecture] custom mission runtime lacks canonical dossier, WP, review, accept, and merge lifecycle
+4984	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] configured missing organization pack fails open across governed consumers
+5001	M3	medium	CLI 4.x stable	landing/topology/status surface	Epic: Merge/coord integrity — a terminus command must never exit 0 while destroying committed work or landing the wrong tree
+5004	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	overwrite_internal classifies internal files by path geography; single-source the '.lock' internal-file rule
+5011	M3	low	-	cli/runtime surface	Residual: finalize-tasks scaffolds issue matrix from spec.md only
+5014	M3	medium	CLI 4.x stable	landing/topology/status surface	Hoist a single mission-state audit-root constant (SSOT) so a root rename can't silently miss a site
+5025	M3	low	CLI 4.x stable	cli/runtime surface	accept: a hand-written kitty-specs/<slug>/acceptance-matrix.json on the planning branch is silently ignored under coord — verdicts are only readable via 'agent mission acceptance-verdict', which the accept command surface does not mention
+5041	M3	low	-	cli/runtime surface	decision: canonical home for the shared Rich console seam across CLI and non-CLI layers
+5043	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Provision RELEASE_NIGHTLY_DISPATCH_TOKEN repo secret — the release gate (#5042) fails closed without it
+5048	M3	medium	-	landing/topology/status surface	Terminus reconciliation — architecture residuals (post-#5040): CAS resume Window-B, deletion-inference fail-open, LaneAuthorship SSOT [NON-BLOCKING] (Epic #5001 follow-up)
+5052	M3	medium	-	landing/topology/status surface	Perf-budget regression: doctor-ops sweep exceeds 2.0s budget (measured 5.68s) — nightly performance red #5049
+5053	M3	medium	-	landing/topology/status surface	3-way merge-resolution attribution is unattributable under the squash reconciliation gate (residual of #5021)
+5064	Infra	medium	-	CI/docs/tooling/debt	Dev environment: make one documented sync command yield every tool the test suite and WP gates invoke (test+lint extras, radon) and skip-with-reason when absent (Epic #5059 follow-up)
+5065	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Requirement lifecycle status: let spec.md/wps.yaml mark an FR descoped/retired/satisfied-by-omission so the unmapped-FR gate and tasks.md render honour it (Epic #5059 follow-up)
+5069	M3	medium	-	landing/topology/status surface	safe-commit: refuse (or require --force) implementation commits for a WP that is not claimed; detect committed-but-planned WPs (Epic #5059 follow-up)
+5070	Backlog	low	-	P3 cli/runtime surface	Infer --mission from the lane/coord worktree or mission branch when unambiguous (Epic #5059 follow-up)
+5072	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	WpsManifest: add optional mission-level `notes`/preamble (and per-WP notes) rendered into tasks.md so finalize-tasks regeneration preserves cross-WP guidance (Epic #5059 follow-up)
+5074	M3	medium	-	landing/topology/status surface	branch-context: expose the real fork-point / stacked-PR base and validate configured primary_branch against the repo default (Epic #5059 follow-up)
+5075	Infra	medium	-	CI/docs/tooling/debt	Mutation plugins must prove they took effect; restore a (nightly) mutation lane (Epic #5059 follow-up)
+5076	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Wire the charter's zero-mypy / commitlint / security-audit gates into live CI (currently absent or '|| true') (Epic #5059 follow-up)
+5084	Infra	medium	-	CI/docs/tooling/debt	Class-level fail-open audit: lint for permissive-default policy lookups and tri-state `is False` checks (Epic #5059 follow-up)
+5087	Backlog	low	-	P3 cli/runtime surface	Mutating verbs print their outcome (and flush) before any slow tail work; bound every post-write tail (Epic #5059 follow-up)
+5093	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Mission tracers: auto-seed at mission create, prompt per-WP append at implement/review handoff, non-blocking non-empty check at accept (+ fix stale template path in procedure) (Epic #5059 follow-up)
+5095	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	analyze: report-only citation-resolver helper (paths, symbols, line ranges, CLI commands) (Epic #5059 follow-up)
+5097	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Publish a machine-readable known-red ledger from the nightly run and a canonical baseline selector for missions (Epic #5059 follow-up)
+5098	Infra	medium	-	CI/docs/tooling/debt	make ci-parity --run: execute the CI-selected shard set for the current diff locally (Epic #5059 follow-up)
+5099	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	One writer per checkout: concurrent implementers/reviewers get their own worktree (incl. single_branch); forbid git add -A / git stash in shared checkouts (Epic #5059 follow-up)
+5101	M3	medium	CLI 4.x stable	landing/topology/status surface	Asset-preservation tidy-ups: collapse duplicated byte-identity decision + promote a public working-tree-dirty seam
+5103	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	EPIC: Test suite friction — CI topology & lanes
+5104	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	EPIC: Test suite friction — ratchet, baseline & census gates
+5105	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	EPIC: Test suite friction — test isolation & concurrency
+5106	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	EPIC: Test suite friction — red-on-main & stale tests
+5109	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	EPIC: Test suite friction — test & tooling performance
+5122	Backlog	high	Product backlog	was Product backlog	Epic: External-content intake & import lifecycle
+5125	M3	medium	-	landing/topology/status surface	report-only transaction: relocate report_transaction.py out of git/ + share its hashing primitives + actionable fail-closed messages
+5134	M3	low	-	cli/runtime surface	Runtime startup serialization: bound the wait + close the latent uncaught-lock-error gap
+5142	Infra	medium	-	CI/docs/tooling/debt	Scanner non-vacuity, part 2: ban read/decode swallows and missing scan roots (follow-up to #5139)
+5143	Backlog	high	Product backlog	was Product backlog	"Gitignore ""must be ignored"" predicate exists four times (state/doctor.py ×2, contract test, its lift)"
+5145	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Adopt _content_identity in the six remaining hand-rolled descriptor matchers (widening holes)
+5147	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Consolidate two duplicated parity/equivalence test files flagged by the #2631 catalog
+5149	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Extend CLI reference parity to option level so the --check-residual tombstone test can retire
+5150	M3	medium	CLI 4.x stable	landing/topology/status surface	No sanctioned way to flatten a live mission minted with an unintended coord topology
+5154	M3	medium	-	landing/topology/status surface	migration/mission_state.py lanes.json rebuild can recompose a mission branch name that was never created (backfilled legacy missions)
+5157	M3	medium	-	landing/topology/status surface	doctor coordination --fix --json prints human-readable fix lines to stdout before the JSON payload
+5159	M4	medium	-	review/approval surface	Tooling friction (catfooding): auto_commit:false leaves review-cycle/status uncommitted, review-cycle-N overwrite, and move-task approval guard not WP-scoped
+5162	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	"Audit: strip mission WP/T-id labels and ""red on HEAD"" temporal docstrings from pre-existing tests"
+5178	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Reconcile inherited formatter and strict-mypy debt in merge closeout surfaces
+5193	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Pack skills: share and co-maintain agent commands through charter packs (implement ADR 2026-09-27-1)
+5198	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Tighten ratchet/census gate strength: missing row floor, size-ratchet attr guard, drop-one-entry, census stale-key message, alias scan gap
+5199	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Dedupe the exemption-file loaders into _content_identity and migrate no_follow_symlinks_apply.txt off line-based loading
+5200	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Ratchet-remediation carry-overs: stale frozenset prose, promote cross-tier test helpers, confirm timing and fast-tier coverage
+5208	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Tag instruction statement authority: INVARIANT / REQUIRED / DEFAULT / EXAMPLE / BACKGROUND
+5211	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Generate step prompts from action / mission type / repo shape / live state instead of static prose
+5213	M3	medium	-	landing/topology/status surface	State-surface registry: add proposal / scaffold / ephemeral authority classes
+5225	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	spec-kitty upgrade / agent config sync fails in a worktree: tool_surface/repair.py 'Owner effect conflict'
+5227	M4	medium	CLI 4.x stable	review/approval surface	Sub-epic: Acceptance-matrix integrity & authoring — accept must never pass on a pending, stale or erased matrix
+5231	M3	medium	-	landing/topology/status surface	Epic: Orchestrator API external contract
+5235	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Glossary S1: pure charter-owned pack evaluator (glossary_packs/enforcement.py) + cross-pack collision check
+5237	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Glossary S3: pack-driven terminology gate replaces the 2-term list (incl. #2830 casing sweep)
+5239	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Glossary S6 (optional): wire glossary_check into the step executor and review gate over the pack evaluator
+5246	M4	medium	-	review/approval surface	bug: implement fix mode misses a prior rejection when the project sits inside another git checkout (review-cycle dir phantom)
+5250	Infra	medium	-	CI/docs/tooling/debt	ci: advisory Python 3.14 canary and a declared-vs-tested interpreter guard
+5251	M3	medium	CLI 4.x stable	landing/topology/status surface	reliability: audit the resolve-then-check-containment pattern for Python 3.13 symlink-loop divergence
+5260	Infra	medium	-	CI/docs/tooling/debt	Conflict-marker guard misses 8-char markers and NUL-byte markdown; three archived READMEs still carry unresolved conflicts
+5264	Backlog	high	Product backlog	was Product backlog	Recovery hints still point at the wrong command after #4905 / #3097 fixes (residuals)
+5282	M3	medium	-	landing/topology/status surface	"`consolidate --strategy rebase` fails the reconciliation gate for any multi-lane or diverged mission (""approved WPxx commit … is NOT reachable"")"
+5291	M3	medium	-	landing/topology/status surface	"consolidate: give ""stash, then reset"" guidance when a behind-own-HEAD lag coincides with a genuine user edit"
+5292	M5	medium	-	domain:upgrade	Align the .gitattributes meta.json merge-driver glob with the depth-exact owned-mission-meta anchor (#4933)
+5319	M3	medium	CLI 4.x stable	landing/topology/status surface	safe-commit refusal text and spec-commit help recommend SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS, which the charter forbids agents to use
+5321	M5	medium	-	domain:upgrade	Doctrine-id retirement migrations: answers.yaml never receives successors, and an unparseable surface warning is unreachable when detect() is false
+5327	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] recover primary planning status history split from active coordination mission
+5330	M3	medium	CLI 4.x stable	landing/topology/status surface	Mixed-lane canceled-content check: close the five pinned residuals (hunk-level supersession, post-cancel and never-claimed commits, misattribution, identical content)
+5331	M3	medium	CLI 4.x stable	landing/topology/status surface	for_review gate accepts a WP with no commits of its own in a shared lane (it counts the lane's whole base..HEAD range)
+5333	Backlog	high	Product backlog	was Product backlog	merge strategy false-FAILs a mixed lane after a post-approval bookkeeping-only side-branch merge (excluded-SHA axis)
+5334	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate crashes mid-run when the lanes change spec-kitty's own source (self-hosting), and --resume then refuses the no-op merge
+5337	M3	medium	CLI 4.x stable	landing/topology/status surface	Unify the two lane-spine walkers in the reconciliation gate (merge-commit and absent-path rules differ)
+5339	M3	medium	CLI 4.x stable	landing/topology/status surface	Mixed-lane attribution resolver cost is linear in commits × canceled WPs (2 git subprocesses per spine commit)
+5343	M3	medium	CLI 4.x stable	landing/topology/status surface	finalize-tasks: replace write-then-restore atomicity with a true plan/apply split
+5344	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Guard tests that would stay green on a broken product (vacuous oracles found in the 2026-09-27..29 test review)
+5347	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Test fixtures use fabricated mission_id / mid8 / SHA values; catch them with a lint-time gate, not review
+5348	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Coverage tests on private helpers extracted for Sonar duplicate seam coverage and pin how code is split up
+5351	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Shift test-smell detection left: enable ruff flake8-pytest-style (PT) rules and a pre-test static check for vacuous or over-mocked tests
+5370	M4	medium	CLI 4.x stable	review/approval surface	Arbiter override read path may diverge from move-task's transactional read under coordination topology (hypothesis)
+5371	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate --resume short-circuit can exit 0 with a null mission_number if the mission branch was deleted/corrupted between runs
+5372	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate: a zero-progress record left by a hard kill (SIGKILL) is silently resumed with attempt 1's target/strategy/push (F6.4)
+5379	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] certify planning/coordination snapshots before lane import; rebuild unreceipted lanes
+5380	M3	medium	-	landing/topology/status surface	[bug] record-analysis still deadlocks on its own phase events when report-only lacks global authority
+5411	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter write-root check refuses writes from a submodule's main working tree
+5415	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Symlink test guards: skipif(not hasattr(os, 'symlink')) never fires on Windows; requires_symlinks marker is inert
+5449	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] charter context/sync from a subdirectory create a stray <subdir>/.kittify that hides the project — next: MISSION_NOT_FOUND, exit 0
+5452	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] charter synthesize overwrites a committed 'charter new' artifact whose name matches a synthesis target — reports conflicts: [], exit 0
+5456	M5	medium	CLI 4.x stable	domain:upgrade	[bug] next blocks in-flight missions forever after an in-place CLI upgrade changes their template — no migration exists, exit 1
+5458	M4	medium	CLI 4.x stable	review/approval surface	[bug] owned-checkout move-task --to in_review skips OWNED_IMPLEMENTATION_MISSING — WP with no owned-file change is then approved, exit 0
+5464	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] accept never re-checks a negative invariant that has a result — a stale or hand-set confirmed_absent passes violating code, exit 0
+5465	M3	medium	-	landing/topology/status surface	[bug] acceptance-matrix merge driver keeps the old verdict for a changed verification_command — accept passes on a present pattern, exit 0
+5470	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] upgrade of a charter-less 3.0.x/3.1.x project creates a charter.yaml it never had — implement then fails for every WP, upgrade exit 0
+5471	M5	medium	CLI 4.x stable	domain:upgrade	[bug] doctor mission-state --fix gives a never-merged 3.0.x mission a mission_number — next then treats it as merged and blocked, exit 0
+5475	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Route the remaining hand-built git runners and `worktree list` parsing through `kernel.git`
+5484	M4	medium	CLI 4.x stable	review/approval surface	[bug] Other persisted absolute paths break on project copy/move (state.json template_path, run event log, review-lock worktree_path)
+5490	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Factor the shared AST recipe-scanner scaffolding out of the two gate files (test_commit_recipes.py + test_git_remedies.py)
+5496	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Quarantined tests can run in no CI lane: retire quarantine-visibility residue and gate on lane collection
+5497	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Dead-symbol gate follow-ups: star-import blind spot, auto-exempt condition (1), unused SymbolKey.as_tuple, 153 un-issued category-B entries
+5500	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidation traces driver duplicates single-heading tracer files on each dependency-lane merge
+5502	M5	medium	-	domain:upgrade	Stale guidance: CLAUDE.md AGENT_DIRS source and known-P0 list, stale migration comment
+5511	Infra	medium	-	CI/docs/tooling/debt	CI Modules/Packs/Aggregate cancel main pushes per ref: a cancelled tip's modules are never re-tested (#4347 residue)
+5515	M3	low	CLI 4.x stable	cli/runtime surface	agent tracer-append: internal safe_commit fails in the coordination worktree with 'failed to stage requested files'
+5528	M7	high	5.0 successor architecture	was 5.0 successor architecture	Epic: Mission Status Read API (overview and mission detail)
+5539	M3	medium	CLI 4.x stable	landing/topology/status surface	agent action implement fails LANE_AUTO_REBASE_FAILED for the first WP of a lane minted by a mid-mission re-finalize
+5542	M3	medium	CLI 4.x stable	landing/topology/status surface	accept: acceptance matrix is generated as a TODO template and must be filled one CLI call per criterion
+5543	M4	medium	CLI 4.x stable	review/approval surface	Review artifacts leave PRIMARY-checkout duplicates that block implement/accept, and spec-commit refuses them; review-cycle numbering drifts
+5544	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	.kittify/charter/charter.yaml silently rewritten to a 4-line stub during a mission run; downstream errors hide the cause
+5548	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Unify the shipped-file fingerprint primitive and move the glossary term-surface memo into the glossary module
+5553	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	CI Aggregate: verify the skip-if-green re-point to the matched run on a live ready_for_review (post-merge #5510)
+5556	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	ci-quality.yml: apply skip-if-green on ready_for_review
+5602	M3	medium	-	landing/topology/status surface	tests/git/test_protection_config_honoring.py: two coord-routing tests fail locally while CI is green (environment-dependent)
+5623	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	CI: the Mission Status reality check does not run on PRs that edit its own files, fixture or the Mission data it reads
+5629	M3	medium	CLI 4.x stable	landing/topology/status surface	Investigate & refactor: tasks_move_task.py god-module (3,786 LOC)
+5630	M3	medium	-	landing/topology/status surface	Shrink the runtime → specify_cli (22) and mission_runtime → specify_cli (10) outbound allowlists
+5643	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate --resume: a pure lag after a second-lane interruption is refused with wrong patch advice
+5658	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Shard-timing capture of the next module fails 2 discovery-contract tests that pass under plain pytest
+5675	M3	medium	-	landing/topology/status surface	"[bug] single_branch for_review gate counts record-analysis / acceptance-verdict / another mission's scaffold commit as ""a real commit since the claim"" — a WP with no implementation reaches for_review, exit 0"
+5677	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] doctor tool-surfaces --fix overwrites user-edited managed command skills and agent profiles without naming them or backing up — gitignored edits lost, exit 0
+5692	M3	medium	CLI 4.x stable	landing/topology/status surface	finalize-tasks restore: uncommitted foreign event-log writes, lock-key divergence, and a shared capture/restore primitive
+5701	M3	medium	CLI 4.x stable	landing/topology/status surface	finalize-tasks: canceled WPs are projected from retired frontmatter `lane`, so retiring a canceled WP by clearing its scope is refused (#3432 residual)
+5702	M3	medium	CLI 4.x stable	landing/topology/status surface	"One authority for ""execution has begun"": planning-pin and doctor predicates are current-state and fail open"
+5703	M3	medium	CLI 4.x stable	landing/topology/status surface	doctor mission-state --fix rebuilds lanes.json with positional lane ids after execution has begun
+5706	M3	low	-	cli/runtime surface	Flaky: test_mission_creation_fire_once fan-out sees 0 calls when co-scheduled on one xdist worker
+5712	M5	medium	CLI 4.x stable	domain:upgrade	Mission-state upgrade migrations no longer reach coordination or lane branches after #5457
+5719	Backlog	low	-	P3 cli/runtime surface	Tooling friction from mission frozen-started-lanes (#5573): create-commit wording, spec-commit dirs, stale analysis gate
+5721	M4	medium	-	review/approval surface	consolidate: residuals of the approval-stamp bound (windows per work package, merge-commit content, forced re-approval, unstamped lanes)
+5722	M4	medium	CLI 4.x stable	review/approval surface	[bug] orchestrator-api consolidate-mission has no reconciliation gate or rollback: a hand-merged post-approval commit lands
+5723	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] reconciliation gate: source files under a kitty-specs/<slug>/ path segment and all of .kittify/ are exempt as bookkeeping
+5731	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate: report every refusal in one run, across phases, instead of one per run
+5733	M3	medium	CLI 4.x stable	landing/topology/status surface	`implement` lands the planning-artifact commit before its late validation, so a later refusal leaves the commit behind
+5735	M3	medium	CLI 4.x stable	landing/topology/status surface	ADR + design: one implement application service shared by `implement`, `agent action implement` and `orchestrator_api`
+5736	M3	medium	CLI 4.x stable	landing/topology/status surface	Decide the #5232 single-path end state (B1): one seam-owned planning-commit placement, no degrade arms
+5737	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Finish the implement test remediation: injectable ports, a text-returning presenter, the last patch and private-import couplings
+5745	M5	medium	CLI 4.x stable	domain:upgrade	Decision: should `upgrade` exit non-zero when its only finding is managed files it kept because of local edits?
+5748	M3	medium	-	landing/topology/status surface	consolidate --resume cannot complete after an interruption inside the one-directory fold (bare-slug coordination Mission)
+5749	M3	medium	-	landing/topology/status surface	Consolidation integration tests mock in-repository code through the shared _real_merge_external_mocks helper
+5750	M3	medium	-	landing/topology/status surface	consolidate: three refusals are unrendered or lose their cause (orchestrator-api seed backstop, pending mission id, uncomposed coordination branch)
+5751	M3	medium	-	landing/topology/status surface	Bare-slug coordination Mission: remaining single-name anchors and the dead planning_prefix exemption leg
+5752	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Commit-recipe gate: close the shape-classifier limits and widen the scan to all of src/
+5753	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Performance suite: benchmark without a threshold, timing tests without a CI job, standing cold-start import cost
+5755	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] consolidate in a git-submodule project lands the squash on main, then dies with a RuntimeError at lane-worktree removal — re-run, --resume and --abort all fail, record stuck, exit 1
+5756	M3	medium	-	landing/topology/status surface	[bug] the commit guard is written to the literal .git/hooks path — never installed when .git is a file (submodule, separate-git-dir) and inert under core.hooksPath (husky); commit_guard.mode block silently bypassed, exit 0
+5760	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] a project doctrine override with one invalid field is silently dropped — charter context --json, profiles show --json and dispatch serve the built-in artifact and preflight --strict passes, exit 0
+5763	M3	medium	CLI 4.x stable	landing/topology/status surface	Mark implement-claim status events explicitly so the --no-auto-commit guard exempts only real claims
+5764	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] agent tasks mark-status on a coord mission whose coordination worktree is not materialized writes a fresh status log into an unregistered .worktrees/<m>-coord husk — board all genesis, finalize-tasks and doctor cannot repair, workspaces --fix deletes the record, exit 0
+5770	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	doctrine pack assemble drops most org-charter.yaml fields (required_* except directives, skill_namespace, activations, extends, org_name)
+5782	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] orchestrator-api accept-mission never commits the acceptance record it writes to meta.json, and consolidate-mission's target resync erases it — the merged mission has no accepted_at/acceptance_history, exit 0
+5784	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate --abort: no tool-mediated way to undo a kill-left landing the record cannot prove (follow-up to #5686)
+5786	M3	medium	CLI 4.x stable	landing/topology/status surface	Epic: Non-standard git-layout robustness — .git-as-file, core.hooksPath, and separate-git-dir must not break worktree/hook assumptions
+5791	M3	medium	-	landing/topology/status surface	consolidate: a fresh run after --abort --release-branch keeps an already-integrated lane, and squash file attribution refuses it (fails closed)
+5794	M3	medium	-	landing/topology/status surface	[bug] agent tasks move-task --to in_review on a planned WP commits planned->claimed->in_progress, then fails the for_review subtask guard — WP left claimed by the caller with no workspace, other agents refused, exit 1
+5797	M3	low	CLI 4.x stable	cli/runtime surface	[epic] src/runtime/next/ advance-mode wedge cluster — query↔advance disagreement on the finalized board
+5807	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[follow-up] skill verifier never reports a pack skill that is in force but was never installed
+5815	M4	medium	-	review/approval surface	[bug] a rejection recorded through orchestrator-api transition --to planned --review-ref <id> makes host 'agent action implement' refuse the WP ('review feedback artifact is missing or unreadable: <id>') and the recovery it names is refused too, exit 1
+5817	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	"Order-dependent failure: test_owned_next_runtime walks fail with ""Unknown mission type None"" after test_composition_success_skips_legacy_dispatch[tasks]"
+5830	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Fold the remaining `spec-kitty-*` skill layer into `spk-*` skills
+5838	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	tests (corpus-blocking): the Mission-status reality fixture grows with the corpus and outran the 10-minute job budget
+5841	Infra	medium	-	CI/docs/tooling/debt	runtime_bridge seams: io and composition import each other (deferred-import cycle)
+5842	Infra	medium	-	CI/docs/tooling/debt	runtime_bridge: consider a wp_board seam for the WP-board action selector (operator scope call)
+5847	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] consolidate squash refuses deterministically when the coordination branch is also the lane-merge branch: planning markdown enters the projection window and no-driver paths fail even when identical
+5850	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	[bug] A Mission that lands on main without accept stays exempt from the cutover guard and the corpus lock forever
+5853	Backlog	low	CLI 4.x stable	P3 cli/runtime surface	[bug] next query mode previews a MEDIUM audit gate as approve/reject, but the answer validator refuses approve
+5855	Backlog	low	CLI 4.x stable	P3 cli/runtime surface	[bug] re-polling a pending audit gate re-evaluates significance; runs paused before #5844 keep approve/reject
+5857	M3	medium	CLI 4.x stable	landing/topology/status surface	[tech-debt] review's lane fast-forward re-probes ancestry in the CLI; the diverged-lane policy lives in two places
+5858	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] consolidate --push runs git push with no timeout, no prompt guard, and always to the literal origin
+5859	M3	medium	-	landing/topology/status surface	[tech-debt] two rules for which remote: the remote-existence probe and the freshness check disagree
+5860	M3	medium	-	landing/topology/status surface	[bug] origin freshness contact can still pop a credential dialog (GIT_ASKPASS, GUI helper) and may hang on Windows after a timeout
+5871	M3	medium	-	landing/topology/status surface	[bug] consolidate's merge-driver self-heal still overwrites a customized driver that init/upgrade now preserve
+5904	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	commit-scope gate: cover commit-tree/update-ref plumbing commits, and correct the census note that they run no hooks
+5905	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] implement's planning-artifacts auto-commit records the operator's in-progress tasks.md / WP prompt / meta.json edits and merges them into the lane — exit 0
+5917	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Strict mypy baseline is red at 1af6a711 (26 diagnostics; 13 shared with #5882)
+5933	M4	medium	CLI 4.x stable	review/approval surface	[bug] consolidate --resume after COORD_MOVED_AFTER_LANDING (exit 75) refuses 'WP(s) missing review approval' when the late coordination commit is a reopen — the reopen never reaches main, which reads done, and no command finishes the teardown, exit 1 (residual of #5570)
+5934	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[bug] upgrade re-run after a failed 3.2.0 upgrade composes an empty charter.yaml — five language agent profiles are never deployed and doctor reports nothing, 'Upgrade complete!' exit 0
+5941	M3	low	CLI 4.x stable	cli/runtime surface	[bug] a blocking audit gate in a custom Mission can never be answered — next --answer refuses 'Audit decisions require mission_owner_id to be set in inputs' and no command sets it; the run is wedged at the gate, exit 1
+5956	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Mission types declare their requirement kinds and spec-substance rules in their pack (unblocks #3546)
+5970	M3	low	CLI 4.x stable	cli/runtime surface	runtime_bridge replays buffered decision events after the run-cursor lock is released
+5985	M4	medium	CLI 4.x stable	review/approval surface	Pre-review gate: decide whether 'pytest not importable' refuses instead of warning no_coverage, and isolate the no-uv fallback
+5993	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Reconcile init and upgrade to a single canonical project-skill install decision (follow-up to #3788/#5954)
+5995	M3	medium	CLI 4.x stable	landing/topology/status surface	add-history notes embed a timestamp/agent prefix the InnerStateChanged event already carries
+5999	M3	medium	CLI 4.x stable	landing/topology/status surface	--help startup: full eager-import shave (follow-up to #5991)
+6001	M3	medium	CLI 4.x stable	landing/topology/status surface	Resolve the owned-checkout lock root at the _primary_meta seam and drop the mission_write_lock birth flag
+6003	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Narrow mypy --strict leftovers: runtime pydantic payloads, prompt_builder Any return, untyped charter_app decorator
+6032	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	remove_tool_owned_tree: tighten ownership proof when tool_root == path (only-copy re-emergence seam)
+6050	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Dev checkout: retired-path gate rejects stale dashboard bytecode after fast-forward
+6100	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Epic: Migrate the spec-kitty docsite to the doc-kitty toolkit
+6101	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Epic: QA shared ownership of acceptance/BDD; slim and absorb e2e/integration
+6117	M7	high	5.0 successor architecture	was 5.0 successor architecture	Epic: Mission Write API
+6133	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	BDD support: acceptance scenario contract, per-PR check and nightly evidence
+6143	M4	medium	CLI 4.x stable	review/approval surface	Owned-aware plan widen interview: record plan Decision Moments in the owned checkout
+6152	M3	low	-	cli/runtime surface	Increment 1 follow-up: route the remaining command-entry repo_root/branch consumers through the declaration-first entry
+6166	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	CI routing: changes to mission pack content and lifecycle.py skip the test modules that exercise them
+6175	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	[#6166] Decision: should docs-only pushes/PRs run the architectural docs gates (docs freshness, dead src-path)?
+6176	Backlog	low	CLI 4.x stable	P3 cli/runtime surface	[bug] every runtime-bootstrapping command crashes with ValueError when $HOME contains '..' or is relative — CLI unusable, exit 1
+6195	M7	high	5.0 successor architecture	was 5.0 successor architecture	Mission Write API (5/9): lane-transition cut-over to the write core
+6293	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] orchestrator-api start-implementation --mission <mid8|mission_id> on a single_branch Mission keys the claim guard and claim-base ref by the raw handle — refuses next's own bookkeeping (#5930) and strands the for_review gate, exit 1
+6298	M4	medium	CLI 4.x stable	review/approval surface	[bug] agent decision open|resolve|defer|cancel and orchestrator-api *-decision crash with a raw traceback on a decisions-lock timeout or an unwritable mission dir — orchestrator-api prints no JSON envelope, exit 1
+6299	M3	medium	CLI 4.x stable	landing/topology/status surface	"[bug] orchestrator-api mission-state / list-ready / *-decision / design-status report mission_type """" on a coord Mission (identity read from the status-only coord dir) — contradicts next, exit 0"
+6300	M4	medium	CLI 4.x stable	review/approval surface	"[bug] agent decision verify reports ""clean"" on a decision ledger whose index and event log diverge (the #5681 split), and read-only doctor decisions exits 0 on ""diverged"" — no ledger check fails, residual of #5519, exit 0"
+6400	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] Status events record the actor two ways: move-task and mark-status write a bare string with no role, and profile is null on every event
+6411	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Adopt spec-kitty-events 11.0.0 (umbrella): pin bump, LOCAL_ONLY_EVENT_TYPES removal, decision/glossary/ordering follow-ups
+6412	M4	medium	CLI 4.x stable	review/approval surface	Decisions: write canonical spec-kitty-events Event envelopes and fold via reduce_decision_point_records (events 11.0)
+6446	M3	low	-	cli/runtime surface	Persist the decision timeout event as DecisionTimeoutExpired using the package model
+6469	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	skills.sh still credits all official skills to priivacy-ai/spec-kitty; spec-kitty/spec-kitty listing is 404 and stale third-party spec-kitty-* skills outrank ours
+6471	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Proposal: retire slash-command files — make skills the only command surface (MCP prompts + spec-kitty next as fallbacks)
+6472	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Plugin mode: per-harness surface ownership so the CLI stops writing/duplicating surfaces a plugin provides
+6479	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	`spec-kitty plugin build` bundles fail current directory requirements (Claude bin/ + hooks path + gitignored source, Codex/OpenAI manifest fields, Copilot schema)
+6608	M7	high	5.0 successor architecture	was 5.0 successor architecture	Epic: Event-native core — one canonical event writer (ADR 2026-10-14-1)
+6609	M3	medium	CLI 4.x stable	landing/topology/status surface	Lamport-primary ordering for the status log (post-GA direction)
+6676	M7	high	5.0 successor architecture	was 5.0 successor architecture	Mission Write API: fail-closed write-service launcher (GraalVM native image)
+6709	M4	medium	-	review/approval surface	Decide approval-feedback edge semantics left open by #6696 (damaged verdict slot; file on an already-approved WP)
+6721	Backlog	low	-	no domain signal	Status actor phase 2: write profile_source and the WP-frontmatter profile fill (after the events decoder accepts the fifth key)
+6806	Backlog	low	-	no domain signal	Arbiter override drops --review-feedback-file path: decide how (or whether) to record it in the ReviewOverride artifact
+6816	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	router gate fails closed with '=incomplete' on a duplicate-named sibling job that is still running, producing a false red
+6835	Backlog	low	-	no domain signal	docs/api/cli-commands.md is stale for 22 commands; a full `build_cli_reference` regeneration rewrites 1,000+ lines
+6836	M4	medium	CLI 4.x stable	review/approval surface	[#6763 follow-up] A busy tracked runtime lock refuses at the preflight with a misleading precondition code
+6847	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter synthesize: concurrent refusals can prune a .failed/ dir another process just reported
+6851	Backlog	low	-	no domain signal	Pre-review gate never inspects a WP whose work landed on the target branch (planning-lane and single_branch shapes)
+6899	Infra	medium	-	CI/docs/tooling/debt	ownership: dependency-reachability 'ignore cycles (validated elsewhere)' names a validator that does not exist
+6940	Infra	medium	-	CI/docs/tooling/debt	Glossary on doc-kitty (after #3024)
+6941	Infra	medium	-	CI/docs/tooling/debt	Mission and glossary pages as card-grid hubs (after doc-kitty (g))
+6942	Infra	medium	-	CI/docs/tooling/debt	ADR index from doc-kitty (after doc-kitty (a))
+6958	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[3.2.7][Windows] Charter resynthesis fails after activating a project directive
+6959	Backlog	low	-	no domain signal	PR runs are cancelled while queued, or never start, when many agent PRs share the runner queue
+6989	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Replace the bespoke changelog-fragment scripts with towncrier, and enable the merge queue on main
+7015	Infra	medium	-	CI/docs/tooling/debt	Docs writers still emit the pre-doc-kitty audience/related shapes
+7056	Backlog	low	-	no domain signal	One ceiling-aware ancestor walker: the remaining root walks ignore GIT_CEILING_DIRECTORIES (follow-up to #7022)
+7078	Backlog	low	-	no domain signal	Reduce repeated CI work and harden test/coverage reporting
+7113	Infra	medium	-	CI/docs/tooling/debt	Sonar: new-code reliability rating is E on main (no tracking issue)
+7120	M3	medium	-	landing/topology/status surface	A WP implemented on the target/topic branch cannot reach for_review: the lane evidence window is unreadable and names no runnable recovery
+7121	M3	medium	-	landing/topology/status surface	consolidate (first run): a run that recorded no coordination anchor still deletes a late coordination commit at exit 0
+7122	Backlog	low	-	no domain signal	session_start._find_project_root: give the `.kittify` walk the git ceiling and retire its test-only stop=
+7152	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Attribute corpus fallback parity loss for next-latency Mission across live remote observations
+7155	Infra	medium	CLI 4.x stable	CI/docs/tooling/debt	Smells and Tidy-up: code-shape and architecture survey (main@dcdacbd2e5, 2026-11-03)
+7162	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Align WP-scoped subtask advice across pinned templates and frozen help contracts
+7163	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Keep accepted issue evidence resolvable after Mission history compaction
+7166	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Clarify tracked-identity reads under a successful explicit Git context
+7185	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	docs(pages): deploy-pages' own 600s timeout self-cancels a mid-update deployment, then the next deploy is refused HTTP 400 'in progress deployment'
+7187	M4	medium	CLI 4.x stable	review/approval surface	[bug] review-cycle merge driver's designed conflict-marker envelope collides with the committed-conflict-marker archive gate
+7192	M3	medium	CLI 4.x stable	landing/topology/status surface	test_concurrent_creates_no_collision: concurrent create_mission_core fails with CoordinationWorktreeUnmaterialized on the status read path (own main Modules, 582b5697)
+7195	Backlog	high	Product backlog	was Product backlog	Decide contract-tools routing scope beyond mission-status imports
+7197	Backlog	low	-	no domain signal	move-task unchecked-subtasks refusal drops --owned-checkout from its mark-status advice
+7202	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	SemanticCheckEvaluated recommended_action ignores strictness: off + high conflict records blocked=false with recommended_action=block
+7204	M3	medium	-	landing/topology/status surface	[bug] --owned-checkout misses a relocated or renamed lane worktree
+7205	M3	medium	-	landing/topology/status surface	Narrow the reserved lane-worktree directory name at the owned-checkout create claim
+7213	M3	medium	-	landing/topology/status surface	doctor workspaces walks every ignored directory of every clean worktree before the landed check
+7215	M5	medium	-	domain:upgrade	upgrade --json does not report what happened to each worktree
+7216	M3	medium	-	landing/topology/status surface	doctor workspaces --prune removes nothing on macOS and Windows: add a process check there
+7218	M3	medium	-	landing/topology/status surface	Route the remaining hand-written git worktree list --porcelain parsers through worktree_listing
+7219	M3	medium	-	landing/topology/status surface	[bug] migrate backfill-wp-status run from a linked worktree repairs the root checkout's Missions, not the worktree's
+7229	M3	medium	-	landing/topology/status surface	consolidate --skip-lanes: a Mission-side merge fast-forwarded onto the target widens the evidence window
+7241	M3	medium	CLI 4.x stable	landing/topology/status surface	doctor workspaces --prune: processes of other users (and unreadable own processes) in a worktree are not detected
+7251	M3	medium	-	landing/topology/status surface	orchestrator-api: an unreadable status log in the #6715 evidence gate refuses with no typed evidence code
+7256	Infra	medium	-	CI/docs/tooling/debt	bug(ci): Aggregate source fetch aborts after HTTP/2 stream cancellation
+7257	M5	medium	CLI 4.x stable	domain:upgrade	upgrade --project auto-commits .kittify/.migration-backup/agent-skills/ — the backup directory is not in the managed gitignore entries
+7258	M3	medium	-	landing/topology/status surface	Fixtures that pass the #6715 gates without modeling a real Mission: shared ownership, pin in the ownership commit, forced done
+7259	Infra	medium	-	CI/docs/tooling/debt	bug(ci): SonarCloud informational report fails looking up PR metadata
+7269	M3	medium	CLI 4.x stable	landing/topology/status surface	Loop-form root walks still ignore GIT_CEILING_DIRECTORIES (follow-up to #7056)
+7276	M3	medium	CLI 4.x stable	landing/topology/status surface	Epic: Lane and worktree model hardening (friction research rulings, 2026-11-06)
+7290	M3	medium	-	landing/topology/status surface	accept: unreadable status needs a consistent CLI diagnostic contract, including no-manifest reads
+7291	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter resynthesize: --topic by id can resolve to a registration sidecar, and an owned companion tactic can't be regenerated
+7292	Backlog	low	-	no domain signal	charter synthesize: the additive-only check compares ids, not the path it writes
+7299	Backlog	low	-	no domain signal	Pack-path containment: a symlinked skills/ directory is unchecked, and pack-skill escapes appear on no report surface
+7301	M3	medium	-	landing/topology/status surface	consolidate: remaining teardown refusals that end in a traceback, and a union written to the target before it reduces
+7302	M3	medium	CLI 4.x stable	landing/topology/status surface	destructive_guard: gaps to close before epic #7276 routes other callers through it
+7310	M3	medium	CLI 4.x stable	landing/topology/status surface	Status read single-door gate and migration of the remaining legacy read sites (deferred FR-005/FR-006)
+7329	M3	medium	CLI 4.x stable	landing/topology/status surface	Reworking an approved WP after a consolidation refresh conflict needs --force: implement auto-merges first and move-task refuses a behind lane
+7333	Backlog	low	CLI 4.x stable	P3 cli/runtime surface	context cleanup clears every orphaned context instead of one lane's; related recovery messages are incomplete
+7336	M3	medium	CLI 4.x stable	landing/topology/status surface	lane_checkout_containing fails open on a git failure; three inside-a-repository predicates
+7337	M3	medium	CLI 4.x stable	landing/topology/status surface	Decide whether a deferred acceptance criterion may yield a clean pass verdict
+7344	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate has no --owned-checkout for single_branch Missions on an owned checkout
+7345	M4	medium	CLI 4.x stable	review/approval surface	agent action review refuses --owned-checkout
+7347	M3	medium	CLI 4.x stable	landing/topology/status surface	Acceptance matrix accepts hand-written content without warning
+7353	M3	medium	CLI 4.x stable	landing/topology/status surface	A Mission closeout after its files reach main can only land through an archive-freeze exception
+7355	M3	medium	CLI 4.x stable	landing/topology/status surface	"After the mission branch is deleted, SINGLE_BRANCH_EVIDENCE_UNREADABLE advises ""implement the work package"" for finished work"
+7357	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate does not stop on a non-terminal in-mission issue-matrix row
+7358	M3	medium	CLI 4.x stable	landing/topology/status surface	Sub-epic: Reconciliation gate soundness — the gate's verdict matches the tree that landed
+7359	M3	medium	CLI 4.x stable	landing/topology/status surface	Sub-epic: Interrupted-run recovery — every interrupted, killed or refused consolidate is recoverable by a spec-kitty command, never by reflog
+7360	M3	medium	CLI 4.x stable	landing/topology/status surface	Sub-epic: Landing finalization and outcome honesty — teardown, done-bookkeeping and the printed result say exactly what happened
+7361	M3	medium	CLI 4.x stable	landing/topology/status surface	Sub-epic: Entry-point and environment parity — orchestrator-api, self-hosting runs and the merge driver run the same guarded pipeline as spec-kitty consolidate
+7362	M3	medium	CLI 4.x stable	landing/topology/status surface	Sub-epic: Forecast/dry-run parity — consolidate --dry-run never forecasts success for a run that will refuse
+7391	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Epic: a capability model for the host/agent surface
+7406	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[S3] Capability descriptor ADR + init reads agent dirs/formats from it
+7407	M3	medium	-	landing/topology/status surface	[S4] Route orchestrator-API transitions through the CLI's service functions
+7411	Infra	medium	-	CI/docs/tooling/debt	[S7] Generate ci-router path filters from the module registry
+7423	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Pointer-only org packs are skipped by load_org_drg(strict=False) callers, so each surface sees a different org graph
+7444	M3	medium	-	landing/topology/status surface	frontmatter: ruamel 0.19.1 rejects some valid YAML 1.2 and accepts some duplicates; document a restricted WP-frontmatter profile
+7449	M5	medium	-	domain:upgrade	merged_at backfill: give an unreadable-log Mission a re-run path once the migration has settled
+7468	Infra	medium	-	CI/docs/tooling/debt	Cross-repository checks pipeline: verify core against its pinned cross-repo inputs
+7482	Backlog	low	-	no domain signal	status: repair-log CLI verb and evidence-flag mapping for the events write service (cut-over follow-up to #6195)
+7488	Backlog	low	-	no domain signal	ci(nightly): escalate a security-scans outage separately from a real finding
+7489	Infra	medium	-	CI/docs/tooling/debt	Docsite: burn down the broken-link allowlist for immutable history bodies
+7496	M5	medium	-	domain:upgrade	Widen the upgrade-convergence fixtures to the legacy states behind #6549, #5470, #5472 and #5934
+7523	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docs refresh: guides/
+7524	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docs refresh: architecture/
+7525	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docs refresh: development/
+7526	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docs refresh: api/ (reference)
+7527	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docs refresh: migrations/
+7528	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docs refresh: operations/, configuration/ and the small sections
+7532	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Close the remaining Sonar coverage gaps: cross-package --cov, nightly-only suites, subprocess CLI, policy tests
+7543	M3	medium	CLI 4.x stable	landing/topology/status surface	Epic: Core workflow friction from closeout and benchmark runs (#7540, rc7 step register, mission tracers)
+7545	M3	medium	CLI 4.x stable	landing/topology/status surface	Sub-epic B: The CLI commits its own writes; dirty-tree gates are scoped to the Mission
+7563	M3	medium	-	landing/topology/status surface	next: the WP-advance guard reduces the status log per WP, outside the carried board
+7581	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter generate writes a reduced charter.yaml when its graph load fails (org-layer edges dangle), instead of refusing
+7584	Backlog	low	-	no domain signal	pack_fetch replaces an open-packs cache entry non-atomically, so a concurrent reader can see a half-written tree
+7587	M3	low	CLI 4.x stable	cli/runtime surface	[bug] MissionRunCompleted and the retrospective gate are unreachable through `next` when a software-dev run is not authoritative
+7627	Infra	medium	-	CI/docs/tooling/debt	Mission Status Read API: a batch export verb for static consumers (all missions, overview and detail, with a cursor)
+7628	M3	medium	-	landing/topology/status surface	Op records: a structured mission_id and wp_id on every Op that belongs to a mission
+7629	Infra	medium	-	CI/docs/tooling/debt	Mission metadata: a declared field marking a mission as not for publication
+7647	Backlog	high	Product backlog	was Product backlog	[idea] Catch drift across files with blockwatch: fixes 6 errors on main today, replaces error-prone verbose tests
+7650	M3	medium	-	landing/topology/status surface	Removed coordination worktree: the seam builds PRIMARY writes on the root checkout, and diagnostics still pick `.worktrees/<slug>-coord` by existence (#7633 residuals)
+7675	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docsite version stance: the docs track the live 4.x cycle and give a working 4.x install
+7676	Infra	medium	-	CI/docs/tooling/debt	Docsite IA: separate user and maintainer material in the sidebar, search and llms.txt; show ADR decision status
+7679	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Docsite 4.x stance S2: one version token for titles and descriptions, plus an off-cycle version gate
+7680	Infra	medium	-	CI/docs/tooling/debt	Docsite 4.x stance S3: site-wide banner for the 4.x pre-release cycle with a 3.2.x pointer
+7682	Infra	medium	-	CI/docs/tooling/debt	Docsite IA S2: an ordered tutorial learning path, placed above How-to
+7684	Infra	medium	-	CI/docs/tooling/debt	"Docsite IA S4: ""Use Spec Kitty"" vs ""Build Spec Kitty"" top-level areas and search section weighting"
+7686	Backlog	medium	-	deferred	agent mission create: a MissionCreated persistence failure under coord topology leaves a malformed scaffold; roll it back like a hook abort (#7494 follow-up)
+7687	M3	medium	CLI 4.x stable	landing/topology/status surface	"[test] Pin the ""keep"" side of the coord hook-abort create rollback (#7494 follow-up)"
+7698	M3	medium	-	landing/topology/status surface	[consolidate] Support reftable repositories in the run-scoped git read cache
+7699	M3	medium	-	landing/topology/status surface	"[git] One owner for ""what is origin's default branch?"" (protection_policy and stale_detection disagree)"
+7717	M3	medium	CLI 4.x stable	landing/topology/status surface	[consolidate] Route consolidation's remaining raw git calls through kernel.git, and give skip-worktree tags one decoder
+7728	M5	medium	-	domain:upgrade	Bug: `4.0.0rc8_stamp_globalize_commands` records a clone-local cleanup in the tracked migration ledger, so pulled clones auto-commit a new ledger row and diverge from origin
+7730	M3	medium	-	landing/topology/status surface	Status writes on a minted single_branch Mission: fetch a missing local Mission branch from origin instead of refusing
+7731	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	[doctor] Flag Spec Kitty-managed commands and skills left at an agent's old user-global config root
+7732	M3	medium	CLI 4.x stable	landing/topology/status surface	[status] Derive the implementer identities of record in the reducer's order, not event-append order
+7734	Backlog	low	-	no domain signal	`archive create` records the mission slug as `mission_id` when the mission resolves through the primary checkout, so `archive reclaim` reports RECLAIM_NOT_ARCHIVED
+7735	Backlog	low	-	no domain signal	`mission close --discard --force` on an all-cancelled, never-consolidated coordination mission stops at the first lane with unique commits (BRANCH_HAS_UNIQUE_COMMITS), leaving the coordination branch and last lane behind and writing no `refs/spec-kitty/discarded` ref
+7736	Backlog	low	-	no domain signal	`mission close --discard` leaves untracked `retrospective.yaml` and `status.events.jsonl` in the primary checkout when that checkout is not on the mission's target branch
+7745	M4	medium	-	review/approval surface	"Issue-matrix approval refusal omits ""Missing rows"" while every recorded row is an unknown placeholder, so the blockers surface in two rounds"
+7749	Backlog	low	-	no domain signal	consolidate: lane guard + closed-world reconciliation block taking a mid-Mission main update with derived-file conflicts
+7750	Backlog	low	-	no domain signal	`safe-commit` cannot conclude an in-progress `git merge` in a lane worktree: it runs `git commit --only -- <paths>`, which git refuses during a merge
+7751	Backlog	low	-	no domain signal	`agent action implement` prints `target: <branch>` with the primary checkout's current branch instead of the mission's target branch
+7752	M4	medium	-	review/approval surface	`spec-kitty review` fails its WP lane check on an operator-canceled WP that accept and consolidate treat as an acceptable ending (verdict: fail, exit 1)
+7758	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	doctor --fix: opt-in removal of byte-proven Spec Kitty copies under ~/.claude when CLAUDE_CONFIG_DIR redirects the root
+7760	Backlog	low	-	no domain signal	Tool-surface contract tests pass falsely in a lane worktree: the CLI subprocess imports the root checkout's editable install
+7761	Backlog	low	-	no domain signal	doctor tool-surfaces: global kept-skill check adds ~0.65 s per run, and --fix skip reasons appear only in JSON
+7766	M4	medium	CLI 4.x stable	review/approval surface	[bug] consolidate --dependency-ref can launder non-Mission content merged into a lane after approval
+7768	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter resynthesize --topic aborts on every topic when an activated directive is missing from the built-in pack; provenance hashes go stale
+7782	M5	medium	CLI 4.x stable	domain:upgrade	Pulled clones are not told to run pending clone-local migrations (follow-up to #7729)
+7785	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	CI gate selection: derive module fan-out from the import graph instead of hand-maintained edges
+7787	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	`doctor tool-surfaces --fix` creates an untracked `dist/spec-kitty-plugins/` tree in consumer projects
+7791	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] accept offers --waive-path-conventions for a missing contracts/ it cannot waive, then reports it as waived
+7798	M3	medium	CLI 4.x stable	landing/topology/status surface	"[bug] A descoped Mission's code_review acceptance criteria never auto-derive; accept says only ""pending"" and not why"
+7800	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] Stale-lane refusal names a sibling lane already on the pre-run Mission branch, swapping the auto-rebase remedy for a hand merge
+7805	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Test-economy and minor follow-ups from the #7779/#7780/#7781 landing reviews
+7811	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	[bug] SonarCloud per-PR report shows 0.0% new-code coverage although the reconciled coverage it is given covers the changed lines
+7812	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	[flake] test_ast_scan_no_direct_status_imports_repo_wide exceeds its 15 s wall-clock budget under parallel load
+7819	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	[bug] per_pr_home_violations misses some pytest narrowing forms and if: shapes
+7820	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	[bug] Editing a ci-module-registry.yml row selects no shard, so the row's own tests don't run on that PR
+7821	M3	medium	-	landing/topology/status surface	[friction] No transition to withdraw a WP from review once a reviewer has claimed it
+7823	M3	medium	-	landing/topology/status surface	[chore] Remove the test-only keyword seams from kernel/git/tracking_branch.py
+7824	M4	medium	CLI 4.x stable	review/approval surface	Issue-matrix closing-keyword detection: widen the negation list and consider limiting it to imperative use
+7825	M4	medium	CLI 4.x stable	review/approval surface	Campsite: unify the duplicated `#\d+` evidence-handle check in review/_issue_matrix.py and issue_matrix_migration.py
+7826	M4	medium	CLI 4.x stable	review/approval surface	"Issue-matrix color filter: close fail-safe gaps (shorthand values, multi-line last declaration, second declaration in style=""…"")"
+7827	M3	medium	CLI 4.x stable	landing/topology/status surface	Where should a default Mission's lifecycle events live before finalize-tasks settles its topology?
+7828	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter synthesize resets curated graph.yaml node labels to slug-derived names and re-stamps every artifact's provenance
+7830	M3	low	CLI 4.x stable	cli/runtime surface	agent mission create --start-branch: a rejected scaffold commit deletes the start branch but keeps the scaffold that targets it, and the resume probe reports it as found
+7831	M3	low	-	cli/runtime surface	Analysis-report freshness hashes the charter's raw working-copy bytes, so a report recorded on a CRLF checkout is stale on an LF checkout
+7833	Backlog	low	4.x Work	was 4.x Work (hosted/product); Operator to confirm or name a capability milestone	Mission commands leave the files they write uncommitted (residual of #3933)
+7838	M3	medium	CLI 4.x stable	landing/topology/status surface	doctor workspaces: prove a released lane whose lines a later approved lane rewrote, once the Mission branch is gone
+7843	M5	medium	CLI 4.x stable	domain:upgrade	"migrate ledger labels a settled notice-only clone-local migration ""recorded elsewhere"""
+7844	M3	medium	CLI 4.x stable	landing/topology/status surface	ref-advance obstruction test compares paths case-sensitively on a case-insensitive checkout (core.ignorecase)
+7845	Backlog	high	Product backlog	was Product backlog	Install Spec Kitty with Nix flakes
+7851	M5	medium	CLI 4.x stable	domain:upgrade	Codex home exclusion: honour a narrow `!.codex/config.toml` negation, and de-duplicate the rc8/rc9 notices (#7778 follow-up)
+7856	M3	medium	CLI 4.x stable	landing/topology/status surface	Approved commits that sit only inside a canceled WP's review window are attributed as canceled (CONTESTED)
+7858	M5	medium	CLI 4.x stable	domain:upgrade	Codex home exclusion: a newline in the project path splits the rule into unanchored info/exclude lines (#7778 follow-up)
+7859	M5	medium	CLI 4.x stable	domain:upgrade	"Codex home exclusion: the ""does not hide"" failure does not name an info/exclude negation as the cause (#7778 follow-up)"
+7862	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate (squash): a dropped target change is not judged when both sides changed a path
+7863	M3	medium	CLI 4.x stable	landing/topology/status surface	`archive create` appends its record to `.kittify/archive/archived-missions.jsonl` and leaves it uncommitted in the root checkout
+7864	M3	medium	CLI 4.x stable	landing/topology/status surface	move-task --note refuses with WP_METADATA_UNSUPPORTED_ON_PROTECTED_COORD_BRANCH on a coordination Mission targeting protected main
+7866	M3	medium	CLI 4.x stable	landing/topology/status surface	No standalone command records --attest-canceled-superseded; recording it requires starting a consolidation
+7877	M3	medium	CLI 4.x stable	landing/topology/status surface	move-task --to done asks for --done-override-reason for a code_change WP in the planning lane of a default Mission before it lands
+7880	M3	medium	CLI 4.x stable	landing/topology/status surface	Dependent stale lane: implement's dependency self-heal conflicts before --incorporate and asks for a manual git merge
+7883	M4	medium	CLI 4.x stable	review/approval surface	Pre-review gate: scope-source identity depends on how the test run ended, so a crashed head run downgrades to a SOURCE_MISMATCH warning
+7884	M3	low	CLI 4.x stable	cli/runtime surface	spec-commit refuses adversarial-squad records under kitty-specs/<mission>/squads/
+7885	M3	medium	CLI 4.x stable	landing/topology/status surface	accept --mode auto picks pr for a lanes_with_coord Mission and runs lane cleanup before consolidate; reports existing worktrees as gone
+7888	M3	medium	CLI 4.x stable	landing/topology/status surface	Porcelain git reads misparse with log.showSignature (and similar user config) on: --no-show-signature missing
+7889	M3	medium	CLI 4.x stable	landing/topology/status surface	single_branch Mission with a minted Mission branch skips the RESOLUTION_MERGE_UNREVIEWED claim check
+7890	M3	medium	CLI 4.x stable	landing/topology/status surface	Evidence window: no direct operator act to restart a work package's window; recovery costs a second rework and review
+7891	M3	medium	CLI 4.x stable	landing/topology/status surface	Planning-lane reconciliation: a merge of the target into the Mission branch blocks owned paths with a bare un-attributable refusal
+7892	M3	medium	CLI 4.x stable	landing/topology/status surface	No CLI records a Mission's base (mission_base_sha) after create; older Missions need a hand edit of meta.json
+7893	M3	medium	CLI 4.x stable	landing/topology/status surface	#7560 pre-Mission exemption trusts any recorded mission_base_sha, including one that is not on the target
+7903	M3	medium	CLI 4.x stable	landing/topology/status surface	[consolidate] No closeout path for a mission whose slices already landed on main through per-slice pull requests
+7905	M3	medium	CLI 4.x stable	landing/topology/status surface	[retrospect] `retrospect create` reads and writes the repository root checkout for an unlanded coordination Mission, so it records an empty retrospective
+7907	M4	medium	CLI 4.x stable	review/approval surface	Committed project and mission state embeds machine-specific values (host-derived node_id, git email as actor, absolute feedback_path)
+7909	M3	medium	CLI 4.x stable	landing/topology/status surface	mission create switches to a new kitty/mission branch from a non-primary target branch, then misreports where the workflow started
+7910	M3	medium	CLI 4.x stable	landing/topology/status surface	"safe-commit with a malformed path list left an unrequested merge commit in a lane worktree, then failed with ""Unknown path"""
+7911	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter activate says a directive is already in force, but still rewrites provenance, the synthesis manifest and graph.yaml
+7912	M3	medium	CLI 4.x stable	landing/topology/status surface	"implement re-claim is refused as ""already claimed for review"" right after move-task --to planned reports success"
+7916	M3	medium	CLI 4.x stable	landing/topology/status surface	"Parallel `agent action implement` claims on one coord mission: a claim's output reports another work package's in-flight claim frontmatter as ""Planning artifacts not committed"""
+7917	Backlog	low	CLI 4.x stable	P3 cli/runtime surface	`finalize-tasks` and `record-analysis` JSON list `.worktrees/<mission>-coord/...` paths in `files_committed` / `committed`, while the commits record repo-relative `kitty-specs/...` paths
+7918	M3	medium	CLI 4.x stable	landing/topology/status surface	"A `finalize-tasks` re-run commits with the original subject ""Add tasks for mission ..."" although it only regenerates `lanes.json` and `tasks.md`"
+7919	M3	medium	CLI 4.x stable	landing/topology/status surface	`finalize-tasks` topology settlement switches the primary checkout to the target branch and moves the mission branch into a new coordination worktree without a prompt or a printed notice
+7928	M3	medium	CLI 4.x stable	landing/topology/status surface	Two landed Missions carry the same mission_number (263) in meta.json on main
+7933	M3	medium	CLI 4.x stable	landing/topology/status surface	auto-rebase: mission_slug=None still refreshes every Mission's status.json; make the slug required
+7935	M3	medium	CLI 4.x stable	landing/topology/status surface	Late-window proof judges only the status event log per window version (#7300 residual)
+7937	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	ci(recapture): a run with a timed-out shard still fills the 3-run window, so that shard's weights stay stale
+7942	M3	medium	CLI 4.x stable	landing/topology/status surface	Implement prompt on a lanes_with_coord mission says the spec is in the primary checkout, but it is only in the coordination worktree
+7943	M3	medium	CLI 4.x stable	landing/topology/status surface	status: a migration-actor cancellation with a free-text reason is inferred as operator provenance
+7944	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate #7300 residuals: no real-CLI planning-only coordination coverage; a crash after PASS leaves the landed-coordination ref covering foreign commits (#7959)
+7946	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	CI: architectural battery roster is 364 worker-s against its 300 s cap again (strict shard-timings check)
+7950	M3	medium	CLI 4.x stable	landing/topology/status surface	finalize-tasks: owned_files overlaps the glob check misses collapse non-adjacent WPs into one lane and leave a LANE_DEPENDENCY_CYCLE refusal that names no overlap
+7951	M3	medium	CLI 4.x stable	landing/topology/status surface	"consolidate: content committed on the mission branch outside any work package cannot be attributed or declared, so the squash gate refuses it as ""belongs to NO approved WP"" with no supported way past it"
+7952	M3	medium	CLI 4.x stable	landing/topology/status surface	"Reopening an approved WP (`move-task --to planned` from `approved`) refuses ""Agent mismatch"" for anyone but its reviewer, so the reopen needs --force"
+7953	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidation: integrate the Mission branch at a pinned SHA, not by name
+7957	M3	medium	CLI 4.x stable	landing/topology/status surface	No supported way to add a work package after finalize-tasks
+7958	M3	medium	CLI 4.x stable	landing/topology/status surface	Acceptance matrix has no NFR or SC rows; acceptance-verdict refuses their ids
+7960	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Test isolation: test_commit_router.py reloads commit_router, so a later test on the same worker sees an un-rendered CoordWorktreeResolutionError
+7964	M7	high	5.0 successor architecture	was 5.0 successor architecture	"[bug] SPDD/REASONS is active in every project with no activated_* lists, so #877's ""opt-in REASONS review gate"" now applies to projects that never selected it"
+7965	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	"[bug] agent action review prints the WP-frontmatter (implementer) profile as ""Resolved agent identity"" in the review prompt, not the --profile the review claim recorded"
+7968	M3	medium	CLI 4.x stable	landing/topology/status surface	Decisions emit overloads step_id with slot_key; repair expects the event log to rebuild Core-internal index fields (events#225)
+7970	M3	low	CLI 4.x stable	cli/runtime surface	[bug] finalize-tasks accepts a code WP whose owned_files are all under .kittify/, which the for_review evidence gate excludes — the WP can never enter review (IMPLEMENTATION_MISSING)
+7972	M3	medium	CLI 4.x stable	landing/topology/status surface	`next` reports a missing template when the requested mission is absent from the current branch
+7974	M3	medium	CLI 4.x stable	landing/topology/status surface	Planning-artifact claim can use another mission’s branch in the shared checkout
+7977	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Charter synthesis reports success but leaves a stale direct-write manifest entry
+7983	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Nightly pytest steps lose their xunit when a step timeout-minutes kills them (follow-up to #7981)
+7986	M3	low	CLI 4.x stable	cli/runtime surface	Bug: `agent action implement` claims a work package while the fresh analysis report's verdict is `blocked`
+7988	M3	low	CLI 4.x stable	cli/runtime surface	Bug: map-requirements rewrites only WP frontmatter; wps.yaml and tasks.md keep the old requirement_refs, and finalize-tasks does not resync them
+7991	M3	medium	CLI 4.x stable	landing/topology/status surface	"doctor workspaces: an archived, consolidated Mission's coordination worktree is reported as ""consolidate owns its worktree"" and never points at `archive reclaim`"
+7992	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	"doctor tool-surfaces: pre-ledger plugin bundle staging is reported ""missing"" and `--fix` reports success without restaging or naming the preserved members (#6273 acceptance no longer holds, Linux)"
+7996	M3	medium	CLI 4.x stable	landing/topology/status surface	move-task accepts a review-feedback rejection from in_progress, but the window selector counts it as a rewind; consolidate later refuses reviewed commits
+8010	M3	medium	CLI 4.x stable	landing/topology/status surface	[bug] doctor workspaces --prune can remove a fully canceled lane a live lane depends on before consolidate runs
+8056	M4	medium	CLI 4.x stable	review/approval surface	R-7 follow-up: judge other-Mission changes against the scope declared at approval time
+8060	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Retire or justify the advisory per-PR consolidate git-spawn budget job
+8087	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Point AGENTS.md at DIRECTIVE_056 once core can pin open-packs f3349a75 (follow-up to #8032)
+8123	M5	medium	CLI 4.x stable	domain:upgrade	Upgrade on a lanes Mission can deadlock across a schema-bumping upgrade (follow-up to #8041)
+8124	M5	medium	CLI 4.x stable	domain:upgrade	Upgrade on a single_branch Mission stays refused during the planning phase (follow-up to #8041)
+8125	M5	medium	CLI 4.x stable	domain:upgrade	Decide whether upgrade needs a detached-HEAD override (follow-up to #8041)
+8135	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	`tests (events consumers)` is not selected when a source change alters what tests/migration exercises
+8144	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	acceptance-jvm: assess Gradle dependency locking vs caching to remove Maven Central rate-limit exposure
+8151	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Shard-timings recapture reports spurious test failures every night: shallow checkout (upgrade corpus tests) and one-process module captures (next discovery tests)
+8153	Backlog	low	CLI 4.x stable	no domain signal	mission close --discard on a default-topology Mission leaves no discarded_at the create guard can see (follow-up to #7961/#8147)
+8154	Backlog	low	CLI 4.x stable	no domain signal	Issue-matrix verdict lists: implement-review SKILL.md and status doctor still omit not-applicable; derive them from IssueMatrixVerdict (follow-up to #7963/#8148)
+8173	M3	medium	CLI 4.x stable	landing/topology/status surface	move-task's uncommitted-files remedy commits to the repository root checkout's branch, not the lane artifact home (#5744 F-24)
+8174	M3	medium	CLI 4.x stable	landing/topology/status surface	A commit-signing refusal is reported as a merge conflict on the lane-consolidation and dependency-merge paths (#5197 follow-up)
+8177	M3	medium	-	landing/topology/status surface	Decide who holds lane-transition legality: Core and Events disagree on force for moves back to planned, and Core keeps duplicate status types
+8179	Infra	medium	-	CI/docs/tooling/debt	Reconcile ADR 2026-08-02-1 and the dormant kernel wheel manifest with the cancelled doctrine and charter wheels
+8186	M3	medium	CLI 4.x stable	landing/topology/status surface	Status writes (move-task, status emit) after consolidation closed cannot record on the invoking checkout (#8149 follow-up)
+8192	M5	medium	CLI 4.x stable	domain:upgrade	doctor cutover reports a 3.2.7-born lanes Mission as not cut over after a supported upgrade
+8197	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	Test harness: importing specify_cli at configure seeds os.environ from home-tier .kitty.env before per-worker HOME isolation
+8199	M5	medium	-	domain:upgrade	Migration ledger records 3.2.8_provision_kitty_env as success while .kitty.env was never provisioned
+8200	M5	medium	-	domain:upgrade	.pre-migration.bak files left by the retired lifecycle-envelope migration have no reader and no cleanup
+8201	M5	medium	-	domain:upgrade	Below the 3.2.7 upgrade floor, some commands that write no tracked state are still refused (charter context, charter lint, unverified reports)
+8204	Infra	high	Infra & Enablers 4.x	was Infra & Enablers 4.x	CI router: diffs confined to shared test harness (tests/conftest.py, tests/_support, tests/_factories) select no module-tests shard
+8233	M3	medium	CLI 4.x stable	landing/topology/status surface	No command repairs conflicting migration seed rows on a coordination worktree
+8234	M5	medium	CLI 4.x stable	domain:upgrade	Backfill seed rows can still differ between clones: seed time depends on each clone's earliest lane event
+8238	M3	medium	CLI 4.x stable	landing/topology/status surface	consolidate: landing target and lanes.json target are not checked to agree when meta.json records no target_branch
+8242	M5	medium	CLI 4.x stable	domain:upgrade	upgrade without --yes on a closed stdin prints 'Upgrade cancelled.' and exits 0
+8243	SWEEP	low	CLI 4.x stable	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	charter deactivate agent-profile writes the deny list but profiles are still projected
+8255	M5	medium	CLI 4.x stable	domain:upgrade	Project identification and upgrade eligibility when .kittify/ has no metadata.yaml
+8265	M3	medium	-	landing/topology/status surface	Route BookkeepingTransaction and the action-context placement through the #8149 closed-phase gate
+8281	Backlog	low	-	P3 cli/runtime surface	[bug] spec template prescribes an em dash in success-criterion labels that validate-encoding refuses (residual of #6579)
+8282	M3	medium	-	landing/topology/status surface	[bug] spec-commit refuses mission-local files (PATH_UNROUTABLE) after topology settles to lanes_with_coord, though it committed them before
+8289	M3	medium	-	landing/topology/status surface	[bug] consolidate's PROCESS_IN_WORKTREE remedy (doctor workspaces --prune) can't clean a lane of a non-primary-target mission, and prunes unrelated worktrees
+8326	M6	medium	-	release label/title	Release v4.0.0rc9: tag moved across failed runs; SHA256SUMS paths and verify instructions
+8342	M3	medium	-	landing/topology/status surface	[bug] WP tracking fails in SHA-256 repositories: base_commit validator accepts only 40-character IDs
+8356	M3	medium	-	landing/topology/status surface	profile-invocation complete --evidence records the caller's path, and the promoted copy stays out of the Op commit
+8357	M4	medium	-	review/approval surface	Reconcile review-independence material with the 13 December proportionate-review ruling
+8358	Backlog	medium	-	deferred	Assess the actor-identity comparison behind REVIEW_NOT_INDEPENDENT against the proportionate-review ruling
+8361	M3	medium	-	landing/topology/status surface	RC9: `spec-kitty next` cannot run in a lanes_with_coord Mission (coordination worktree and protected main both refuse)
+8367	M3	medium	-	landing/topology/status surface	RC9: retargeted consolidate leaves a stale merged_commit that backfill cannot correct (plus 3 related CLI defects)
+8371	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Charter-connected project is told to run `spec-kitty charter generate` on every `next`
+8374	SWEEP	low	-	charter/skills/profiles/glossary surface: supersession sweep against #8393 before homing	Pack skills: a wrapper's `expands_to` is now `consumer_command` | `program` with `arguments` in the charter contract (charter ADR-0091)
+8375	Infra	medium	-	CI/docs/tooling/debt	Documentation gap analysis reads frontmatter `type` as the Divio type, but Doc Kitty's contract uses `kind` for the reading mode
+8376	Infra	medium	-	CI/docs/tooling/debt	docs/api/missions.md has no section for the `plan` Mission Type
+8379	M7	medium	-	deferred, definition-driven	Execute the work-package lifecycle a Mission Type's definition declares (after R-1)
+8380	Backlog	medium	-	deferred	Render the anti-patterns in force in review prompts, from the governance Charter returns
+8382	M3	medium	-	landing/topology/status surface	Dependency guard bypassed via blocked: planned → blocked → in_progress without --force
+8386	M2	high	-	open P0 Bug blocks 4.0.0	Documented pip --extra-index-url route can resolve openkitty-charter-client from PyPI (name-squatting exposure)
+8387	M4	medium	-	review/approval surface	move-task: no unforced way for a distinct reviewer to take over an in_review claim when the implementer is recorded without a profile
+8388	M3	medium	-	landing/topology/status surface	[bug] --mission commands refuse a mission that only its branch carries (planned on another clone) with 'No mission found' and never name doctor coordination --fix
+8389	M1	high	-	rc10 minimum	Consume Charter's declared requirement kinds (ADR-0092) instead of keying on the Mission Type id
+8390	Backlog	low	-	no domain signal	Research: investigate environment-induced compensation in Core (Operation Common Ground)
+8391	M2	high	4.0.0 release scope	open P0 Bug blocks 4.0.0	Nightly suite red: interpreter-3.13-shard-5
+8392	M2	high	-	open P0 Bug blocks 4.0.0	consolidate refuses the conflict-resolution commit that implement's dependency self-heal asks for (LANE_MOVED_AFTER_APPROVAL, pre-window commit, no recovery)
+8394	Infra	medium	-	CI/docs/tooling/debt	Gate tests prove non-vacuity with hard-coded counts that break on every legitimate deletion
+8395	M3	medium	-	landing/topology/status surface	backfill-merge-commit leaves meta.json uncommitted, and spec-commit refuses it (WRONG_SURFACE) after a PR landing (lanes_with_coord)
