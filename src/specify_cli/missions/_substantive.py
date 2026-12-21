@@ -24,6 +24,7 @@ from typing import Final, Literal
 from kernel.git import GitCommandError, is_tracked
 from kernel.paths import repo_tree_path
 from runtime.next.mission_definition import MissionDefinition, frozen_definition
+from runtime.next.runtime_bridge_cores import PLAN_ARTIFACT
 from specify_cli.requirement_mapping import grammar
 
 Kind = Literal["spec", "plan"]
@@ -251,9 +252,6 @@ def _extract_section_body(body: str, heading: str) -> str | None:
 # and carries content of its own. A definition that declares no such
 # requirement gets none invented for it.
 
-#: The artifact the plan judgement reads.
-PLAN_ARTIFACT: Final = "plan.md"
-
 #: A bracketed placeholder span, ``[like this]``, that is not a Markdown link.
 _PLACEHOLDER_SPAN: Final[re.Pattern[str]] = re.compile(r"\[[^\[\]\n]+\](?!\()")
 #: A leading bold label, ``**Label**:``, optionally bulleted.
@@ -262,20 +260,20 @@ _HTML_COMMENT: Final[re.Pattern[str]] = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 @dataclass(frozen=True)
-class PlanRequirement:
+class _PlanRequirement:
     """What the recorded definition declares about ``plan.md``."""
 
     step_id: str
     template: Path | None
 
 
-def plan_requirement(definition: MissionDefinition) -> PlanRequirement | None:
+def _plan_requirement(definition: MissionDefinition) -> _PlanRequirement | None:
     """The step that declares ``plan.md`` a blocking output, with its template; ``None`` when none does."""
     for step in (*definition.steps, *definition.on_demand_steps):
         for artifact in step.expected_outputs:
             if artifact.path_pattern == PLAN_ARTIFACT and artifact.blocking:
                 template = definition.root / artifact.template_path if artifact.template_path and definition.root is not None else None
-                return PlanRequirement(step_id=step.id, template=template)
+                return _PlanRequirement(step_id=step.id, template=template)
     return None
 
 
@@ -302,7 +300,7 @@ def describe_plan_gap(plan_file: Path, definition: MissionDefinition | None) -> 
     """
     if definition is None:
         return "The Mission has no recorded definition, so plan.md has no declared requirement to be judged against."
-    requirement = plan_requirement(definition)
+    requirement = _plan_requirement(definition)
     if requirement is None:
         return None
     if not plan_file.is_file():
@@ -471,11 +469,8 @@ def is_committed(
 # Kind: demoted — used only within this module; no cross-module src/
 # from-import callers (WP01 harden-dead-symbol-gate-01KW0RJR).
 __all__ = [
-    "PLAN_ARTIFACT",
-    "PlanRequirement",
     "describe_plan_gap",
     "is_committed",
     "is_pristine_scaffold",
     "is_substantive",
-    "plan_requirement",
 ]

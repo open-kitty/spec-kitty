@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.upgrade.incumbent_notice import CAVEAT, GUIDE, INCUMBENT_GOVERNANCE_PATHS, RELEASE_NOTES
+from specify_cli.upgrade.incumbent_notice import _CAVEAT, _GUIDE, _INCUMBENT_GOVERNANCE_PATHS, _RELEASE_NOTES
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
 pytestmark = [pytest.mark.git_repo]
@@ -44,7 +44,7 @@ def _project(tmp_path: Path, *, keep_incumbent: bool = True) -> tuple[Path, dict
             (project / relative).parent.mkdir(parents=True, exist_ok=True)
             (project / relative).write_text("team-authored\n", encoding="utf-8")
     else:
-        for relative in (*INCUMBENT_GOVERNANCE_PATHS, ".kittify/charter"):
+        for relative in (*_INCUMBENT_GOVERNANCE_PATHS, ".kittify/charter"):
             target = project / relative.rstrip("/")
             if target.is_dir():
                 shutil.rmtree(target)
@@ -61,7 +61,7 @@ def _project(tmp_path: Path, *, keep_incumbent: bool = True) -> tuple[Path, dict
 def _existing(project: Path) -> list[str]:
     """The fixed list, filtered by existence on disk (computed independently of the notice)."""
     found = []
-    for path in INCUMBENT_GOVERNANCE_PATHS:
+    for path in _INCUMBENT_GOVERNANCE_PATHS:
         target = project / path.rstrip("/")
         if target.is_dir() if path.endswith("/") else target.exists():
             found.append(path)
@@ -90,18 +90,18 @@ def test_the_notice_lists_exactly_the_existing_paths_and_changes_nothing(tmp_pat
     payload = json.loads(first.stdout)
     assert payload["incumbent_governance_paths"] == expected
     assert payload["overrides_no_longer_read"] == [_OVERRIDE], "workflows/ is still read and never listed"
-    assert payload["incumbent_notice_guide"] == GUIDE and payload["incumbent_notice_caveat"] == CAVEAT
-    assert payload["release_notes"] == list(RELEASE_NOTES), "a 3.2.7 -> 4.0.0 run carries ruling (c)'s note"
+    assert payload["incumbent_notice_guide"] == _GUIDE and payload["incumbent_notice_caveat"] == _CAVEAT
+    assert payload["release_notes"] == list(_RELEASE_NOTES), "a 3.2.7 -> 4.0.0 run carries ruling (c)'s note"
     assert _bytes_under(project, watched) == before
 
     second = run_upgrade(project, env)  # human output, already at 4.0.0: listed again, nothing stored
 
     output = second.stdout + second.stderr
     assert second.returncode == 0, output
-    assert _HEADING in output and GUIDE in output
+    assert _HEADING in output and _GUIDE in output
     for path in (*expected, _OVERRIDE):
         assert f"  - {path}" in output, f"{path} not listed on the second run:\n{output}"
-    assert RELEASE_NOTES[0][:40] not in output, "the release note is for the run that crosses into 4.0.0"
+    assert _RELEASE_NOTES[0][:40] not in output, "the release note is for the run that crosses into 4.0.0"
     assert _bytes_under(project, watched) == before
 
 

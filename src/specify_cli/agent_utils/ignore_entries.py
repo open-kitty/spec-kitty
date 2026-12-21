@@ -45,7 +45,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = [
-    "PROFILE_MANIFEST",
     "STATE_DIR_ENTRIES",
     "agent_ignore_entries",
     "ignored_agent_keys",
@@ -54,7 +53,7 @@ __all__ = [
 ]
 
 #: Where earlier releases recorded the agent-profile files they projected.
-PROFILE_MANIFEST = ".kittify/agent_profiles_manifest.json"
+_PROFILE_MANIFEST = ".kittify/agent_profiles_manifest.json"
 
 #: Credential and local-only files inside folders that otherwise hold team config.
 #: ``.codex/`` rows cover the state of a project-local ``CODEX_HOME`` that is never
@@ -189,7 +188,7 @@ def recorded_profile_copies(project_path: Path) -> tuple[tuple[str, str], ...]:
     import json
 
     try:
-        data = json.loads((project_path / PROFILE_MANIFEST).read_text(encoding="utf-8"))
+        data = json.loads((project_path / _PROFILE_MANIFEST).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return ()
     entries = data.get("entries") if isinstance(data, dict) else None

@@ -56,11 +56,8 @@ from packaging.version import InvalidVersion, Version
 __all__ = [
     "IN_FLIGHT_CHOICES",
     "IN_FLIGHT_SALVAGE",
-    "IN_FLIGHT_WAIT",
-    "RECORDED_DEFINITION_RELEASE",
     "UPGRADE_IN_FLIGHT_MISSIONS",
     "InFlightMission",
-    "BranchMission",
     "branch_missions",
     "find_in_flight_missions",
     "in_flight_payload",
@@ -72,15 +69,15 @@ __all__ = [
 UPGRADE_IN_FLIGHT_MISSIONS = "UPGRADE_IN_FLIGHT_MISSIONS"
 
 #: ``--in-flight wait``: stop and change nothing.
-IN_FLIGHT_WAIT = "wait"
+_IN_FLIGHT_WAIT = "wait"
 #: ``--in-flight salvage``: upgrade, then record a supplied definition per Mission.
 IN_FLIGHT_SALVAGE = "salvage"
-IN_FLIGHT_CHOICES: tuple[str, ...] = (IN_FLIGHT_WAIT, IN_FLIGHT_SALVAGE)
+IN_FLIGHT_CHOICES: tuple[str, ...] = (_IN_FLIGHT_WAIT, IN_FLIGHT_SALVAGE)
 
 #: The first release that runs a Mission only from its recorded definition. A project
 #: recorded at this version or later was already upgraded past the change, so the
 #: earlier release that could finish its in-flight work is no longer the project's.
-RECORDED_DEFINITION_RELEASE = Version("4.0.0")
+_RECORDED_DEFINITION_RELEASE = Version("4.0.0")
 
 #: Lanes whose work package needs no further implementation (not a delivery verdict).
 _SETTLED_LANES = frozenset({"approved", "done", "canceled"})
@@ -110,7 +107,7 @@ def stop_applies(current_version: str, target_version: str) -> bool:
 
 def _below_release(version: str) -> bool:
     try:
-        return Version(version) < RECORDED_DEFINITION_RELEASE
+        return Version(version) < _RECORDED_DEFINITION_RELEASE
     except InvalidVersion:
         return version == "unknown" or not version
 
@@ -142,7 +139,7 @@ def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:
 
 
 @dataclass(frozen=True)
-class BranchMission:
+class _BranchMission:
     """A Mission read from its own Mission branch (no checkout), with the facts the stop needs."""
 
     slug: str
@@ -191,7 +188,7 @@ class BranchMission:
         return {wp: _lane(state) for wp, state in snapshot.work_packages.items()}
 
 
-def branch_missions(repo_root: Path) -> tuple[BranchMission, ...]:
+def branch_missions(repo_root: Path) -> tuple[_BranchMission, ...]:
     """Every Mission whose own Mission branch records it, read from the branch tips (no checkout)."""
     from kernel.git.runner import GitCommandError, run_git
     from specify_cli.lanes.branch_naming import mission_branch_ref_glob, mission_dir_of_branch
@@ -200,7 +197,7 @@ def branch_missions(repo_root: Path) -> tuple[BranchMission, ...]:
         listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", mission_branch_ref_glob())
     except GitCommandError:
         return ()
-    found: list[BranchMission] = []
+    found: list[_BranchMission] = []
     for ref in listing.stdout.decode("utf-8", "replace").split():
         branch = ref.removeprefix("refs/heads/")
         mission_dir = mission_dir_of_branch(branch)
@@ -210,7 +207,7 @@ def branch_missions(repo_root: Path) -> tuple[BranchMission, ...]:
     return tuple(found)
 
 
-def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[BranchMission]:
+def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[_BranchMission]:
     """The Missions on ``branch`` whose ``meta.json`` names ``branch`` as their Mission branch."""
     from kernel.git.listing import tree_paths
     from kernel.git.runner import GitCommandError, run_git
@@ -220,20 +217,20 @@ def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[BranchM
     try:
         paths = tree_paths(repo_root, ref, pathspecs=("kitty-specs",))
     except GitCommandError as exc:
-        return [BranchMission(mission_dir, branch, {}, False, f"branch {branch} cannot be read ({exc})")]
+        return [_BranchMission(mission_dir, branch, {}, False, f"branch {branch} cannot be read ({exc})")]
     names = [str(path) for path in paths]
     slugs = sorted({path.parts[1] for path in paths if len(path.parts) == 3 and path.parts[2] == "meta.json"})
-    found: list[BranchMission] = []
+    found: list[_BranchMission] = []
     for slug in slugs:
         try:
             meta = json.loads(run_git(repo_root, "show", f"{ref}:kitty-specs/{slug}/meta.json").stdout)
         except (GitCommandError, ValueError) as exc:
-            found.append(BranchMission(slug, branch, {}, False, f"its meta.json on {branch} cannot be read ({exc})"))
+            found.append(_BranchMission(slug, branch, {}, False, f"its meta.json on {branch} cannot be read ({exc})"))
             continue
         if not isinstance(meta, dict) or meta.get("mission_branch") != branch:
             continue
         recorded = record_names_are_complete(names, f"kitty-specs/{slug}/{FROZEN_DEFINITION_DIRNAME}/")
-        found.append(BranchMission(slug, branch, meta, recorded))
+        found.append(_BranchMission(slug, branch, meta, recorded))
     return found
 
 
@@ -333,7 +330,7 @@ def in_flight_stop_message(missions: Iterable[InFlightMission]) -> str:
             "This is an upgrade-safety check: approved, done and canceled work packages need no further work here. "
             "It does not judge whether a Mission was delivered.",
             "Nothing was changed. Choose one:",
-            f"  spec-kitty upgrade --in-flight {IN_FLIGHT_WAIT}      stop here; finish these Missions with the release that created them, then upgrade",
+            f"  spec-kitty upgrade --in-flight {_IN_FLIGHT_WAIT}      stop here; finish these Missions with the release that created them, then upgrade",
             f"  spec-kitty upgrade --in-flight {IN_FLIGHT_SALVAGE}   "
             "upgrade now; then continue each Mission with `spec-kitty mission-type record <mission> <definition>`",
         ]

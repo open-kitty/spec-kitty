@@ -30,7 +30,7 @@ from typing import Any
 import pytest
 
 from specify_cli.skills.manifest_store import fingerprint_file
-from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import RemovePackRenderedCopiesMigration, removable_copies
+from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import RemovePackRenderedCopiesMigration, _removable_copies
 from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade, upgrade_env
 
 pytestmark = [pytest.mark.git_repo]
@@ -93,7 +93,7 @@ def test_the_fixture_holds_generated_copies_of_removed_surfaces(tmp_path: Path) 
     project, _env = _rc9_project(tmp_path)
     profiles = _recorded_profiles(project)
     assert len(profiles) >= 20 and all((project / path).is_file() for path in profiles)
-    assert {copy.path for copy in removable_copies(project)} == {*profiles, _CHARTER_SKILL}
+    assert {copy.path for copy in _removable_copies(project)} == {*profiles, _CHARTER_SKILL}
 
 
 def test_upgrade_removes_proven_copies_and_keeps_the_rest(tmp_path: Path) -> None:
