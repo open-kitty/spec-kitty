@@ -1329,7 +1329,6 @@ special_tiers:
       - {gate: tests/architectural/test_no_dead_src_path_literals.py, globs: ['docs/**']}
       - {gate: tests/architectural/test_no_deprecated_doctrine_command_in_guidance.py, globs: ['docs/**', 'scripts/**', 'README.md', 'CLAUDE.md', 'AGENTS.md', 'tests/_support/**']}
       - {gate: tests/architectural/test_no_invalid_windows_filenames.py, globs: ['**']}
-      - {gate: tests/architectural/test_no_op_stable_writes.py, globs: ['tests/charter/fixtures/**']}
       - {gate: tests/architectural/test_no_pack_presence_skipif.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_no_retired_subsystems.py, globs: ['tests/**', 'scripts/**', 'docs/api/**', 'README.md', 'ruff.toml']}
       - {gate: tests/architectural/test_no_root_vacuous_denial_tests.py, globs: ['tests/**']}

@@ -16,13 +16,13 @@ mostly-valid-UTF-8 file wholesale and reintroduce the exact corruption
 #4896 was filed to stop (see ``test_stray_cp1252_byte_is_byte_faithfully_repaired``
 below).
 
-WP02 rewired ``src/charter/activation/_io.py`` and WP03 rewired
-``src/specify_cli/acceptance/__init__.py`` off their former direct
+WP03 rewired ``src/specify_cli/acceptance/__init__.py`` off its former direct
 ``charset_normalizer``/``from_bytes`` usage and onto the single canonical
-``kernel.encoding_recovery.recover``. Both fork-guards below are now
+``kernel.encoding_recovery.recover`` (WP02's other site, the charter I/O
+module, left with the charter package in 4.0.0). The fork-guards below are
 unconditional hard asserts: reintroducing a second whole-file detector (a
-direct ``charset_normalizer`` import in either module, or a bare ``cp1252``
-repair literal in ``text_sanitization``) fails the build.
+direct ``charset_normalizer`` import anywhere in ``src/`` but the detector, or
+a bare ``cp1252`` repair literal in ``text_sanitization``) fails the build.
 """
 
 from __future__ import annotations
@@ -37,7 +37,6 @@ pytestmark = pytest.mark.architectural
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src"
 
-_CHARTER_IO = _SRC / "charter" / "activation" / "_io.py"
 _ACCEPTANCE_INIT = _SRC / "specify_cli" / "acceptance" / "__init__.py"
 _ENCODING_RECOVERY = _SRC / "kernel" / "encoding_recovery.py"
 _TEXT_SANITIZATION = _SRC / "specify_cli" / "text_sanitization.py"
@@ -61,10 +60,10 @@ def _imports_charset_normalizer(path: Path) -> bool:
 def _imports_specify_cli(path: Path) -> bool:
     """True if `path` imports anything under `specify_cli` (layer violation).
 
-    ``charter`` sits below ``specify_cli`` in the enforced layer chain
-    (``kernel <- charter <- {glossary, runtime, mission_runtime} <- specify_cli``,
-    see project CLAUDE.md "Modularity SSOT"); charter code must never import
-    upward from specify_cli.
+    ``kernel`` sits below ``specify_cli`` in the enforced layer chain
+    (``kernel <- {runtime, mission_runtime} <- specify_cli``, see project
+    CLAUDE.md "Modularity SSOT"); kernel code must never import upward from
+    specify_cli.
     """
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     for node in ast.walk(tree):
@@ -73,17 +72,6 @@ def _imports_specify_cli(path: Path) -> bool:
         if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == "specify_cli":
             return True
     return False
-
-
-def test_charter_io_detection_funnels_through_recover() -> None:
-    """`_io.py` must not import `charset_normalizer` directly.
-
-    WP02 rewired this file onto ``kernel.encoding_recovery.recover`` (#4962),
-    so detection funnels through the single canonical detector. This is an
-    unconditional hard fork-guard: reintroducing a direct ``charset_normalizer``
-    import here (a second whole-file detector) fails the build.
-    """
-    assert not _imports_charset_normalizer(_CHARTER_IO)
 
 
 def test_acceptance_init_detection_funnels_through_recover() -> None:
@@ -102,13 +90,13 @@ def test_charset_normalizer_has_a_single_importer_repo_wide() -> None:
     """Fork-guard, repo-wide: ``charset_normalizer`` may be imported by ONLY
     the canonical detector module (#4962 review fold D).
 
-    The two guards above pin the specific historical fork sites
-    (``_io.py`` / ``acceptance/__init__.py``, #4896/#4962/#4968) by name.
+    The guard above pins the historical fork site
+    ``acceptance/__init__.py`` (#4896/#4968) by name.
     This walks the WHOLE ``src/`` tree instead, so a future THIRD or FOURTH
     call site vendoring its own ``charset_normalizer``/``from_bytes`` usage
-    fails the build too -- not just a regression at one of the two
-    already-named files. Keep the per-file guards (a clearer, more specific
-    failure message for the two known-sensitive sites) alongside this one.
+    fails the build too -- not just a regression at the already-named file.
+    Keep the per-file guard (a clearer, more specific failure message for the
+    known-sensitive site) alongside this one.
     """
     importers = sorted(path.relative_to(_REPO_ROOT).as_posix() for path in _SRC.rglob("*.py") if _imports_charset_normalizer(path))
     expected = [_ENCODING_RECOVERY.relative_to(_REPO_ROOT).as_posix()]

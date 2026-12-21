@@ -187,13 +187,6 @@ def test_the_authority_functions_are_allowed_to_compare() -> None:
     assert [f.pattern for f in scan.scan_source(kernel, _SYNTHETIC)] == ["P1"]
 
 
-def test_the_charter_writer_is_scanned() -> None:
-    """The charter YAML writer checks a written file's mode: it is in scope and uses the predicate."""
-    charter = scan.SRC_ROOT / "charter" / "activation" / "charter_yaml_io.py"
-    assert charter in scan.iter_python_files()
-    assert "modes_equivalent(" in charter.read_text(encoding="utf-8")
-
-
 @pytest.mark.parametrize(
     "source",
     [
