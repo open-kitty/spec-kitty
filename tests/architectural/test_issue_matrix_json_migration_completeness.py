@@ -271,8 +271,8 @@ def test_shipped_skills_name_the_json_artifact() -> None:
     skill teaching only the retired markdown path.
     """
     skill_paths = (
-        _REPO_ROOT / "src/charter/offering/skills/spec-kitty-implement-review/SKILL.md",
-        _REPO_ROOT / "src/charter/offering/skills/spec-kitty-mission-review/SKILL.md",
+        _REPO_ROOT / "src/specify_cli/assets/skills/spec-kitty-implement-review/SKILL.md",
+        _REPO_ROOT / "src/specify_cli/assets/skills/spec-kitty-mission-review/SKILL.md",
     )
     for skill_path in skill_paths:
         text = skill_path.read_text(encoding="utf-8")
@@ -281,14 +281,6 @@ def test_shipped_skills_name_the_json_artifact() -> None:
             f"{_ISSUE_MATRIX_JSON_FILENAME} -- still teaches the retired "
             "markdown path only."
         )
-
-
-def test_glossary_pack_names_the_json_artifact() -> None:
-    glossary_path = (
-        _REPO_ROOT / "packs/built-in/glossary_packs/spec-kitty-core.glossary-pack.yaml"
-    )
-    text = glossary_path.read_text(encoding="utf-8")
-    assert _ISSUE_MATRIX_JSON_FILENAME in text
 
 
 # ---------------------------------------------------------------------------

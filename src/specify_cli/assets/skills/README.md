@@ -29,22 +29,13 @@ provider's answer or "no provider established"). Skills should
 > is what should bridge those without expanding the visible slash-command
 > surface." — internal design review, PR #305
 
-## Pack Skills (separate from shipped skills)
+## Skills outside this catalog
 
-Teams can also ship **pack skills**: thin, parameterised entry points declared
-in an org pack (`<pack>/skills/`) or the project tier
-(`.kittify/charter-packs/skills/`) as the `skill` doctrine kind. They are not part
-of this shipped catalog. They are put in force by the project's governance
-provider, not by Spec Kitty, rendered as
-`<skill_namespace>-<id>` (the `spk-`, `spec-kitty-` and `spec-kitty.` prefixes
-stay reserved for the skills here), and projected to project skill roots only.
-A pack skill `requires` the procedure that carries the substance, so it obeys
-the boundary above. `spec-kitty doctor skills` reports a locally edited, stale or
-orphaned rendered copy and names its pack source. To author one, see
-`docs/development/how-to/create-a-pack-skill.md`. See ADR
-`docs/adr/3.x/2026-09-27-1-pack-skills-share-commands-through-charter-packs.md`.
-Converging the built-in `spk-*` skills onto the pack-skill kind is later work
-(slice 3, #5193); until then the skills in this catalog stay as shipped.
+Spec Kitty installs only the skills in this catalog. It renders and projects no
+pack skills: a skill a team or organization authors (for example in Open Packs)
+reaches agents through that source or the project's Charter provider, not
+through Spec Kitty, and `spec-kitty doctor skills` checks only the skills here.
+The `spk-`, `spec-kitty-` and `spec-kitty.` prefixes stay reserved for them.
 
 ## Context Loading Pattern
 
