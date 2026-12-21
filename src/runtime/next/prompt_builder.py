@@ -18,7 +18,9 @@ if TYPE_CHECKING:
 from pydantic import ValidationError
 from mission_runtime import ActionContextError, OwnedRefusalCode
 from runtime.next._tmp_namespace import prompt_tmp_dir, write_prompt_file
+from runtime.next.mission_definition import MissionDefinitionNotFoundError, render_step_prompt
 from specify_cli.core.commit_recipe import implementation_commit_step
+from specify_cli.core.governance_provider import NotEstablished, preflight, render
 from specify_cli.core.subtask_recipe import mark_status_recipe
 from specify_cli.review.antipattern_checklist import render_wp_review_antipattern_checklist
 from specify_cli.review.context_block import describe_gap, render_review_context
@@ -110,10 +112,6 @@ def _build_template_prompt(
     the one the run start and the guards read, not from ``feature_dir``: for a coordination
     topology ``feature_dir`` is the status surface, which holds no recorded definition.
     """
-    from runtime.next.mission_definition import (  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
-        MissionDefinitionNotFoundError,
-        render_step_prompt,
-    )
     from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module's callers
 
     definition = recorded_definition(definition_root, mission_slug, owned)
@@ -402,7 +400,6 @@ def _governance_context(repo_root: Path, action: str | None = None, mission_type
     carries no governance section, except the analyze step's one line.
     """
     from specify_cli.core.agent_config import load_agent_config  # noqa: PLC0415
-    from specify_cli.core.governance_provider import NotEstablished, preflight, render  # noqa: PLC0415
 
     # The project's own configuration must be readable before work is handed on,
     # whoever provides governance: a corrupt config.yaml blocks the step loudly.
