@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAD6ZGKSP4JJAR8F3Z6013EJ", "profile_id": "python-pedro", "action": "generate", "request_text": "Generate the uv lock for the Charter client rc.7 pin on claude/charter-rc7-adoption (for A2 Op 01MAD6C5GQRYE64B297P46QFHF)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "2499e2325a282356", "governance_context_available": true, "started_at": "2026-12-21T21:09:09.696721+00:00"}
+{"event": "completed", "invocation_id": "01MAD6ZGKSP4JJAR8F3Z6013EJ", "completed_at": "2026-12-21T21:09:26.459664+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "artifact_link", "invocation_id": "01MAD6ZGKSP4JJAR8F3Z6013EJ", "at": "2026-12-21T21:09:26.463869+00:00", "kind": "artifact", "ref": "uv.lock"}
