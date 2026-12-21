@@ -34,6 +34,9 @@ configured lifecycle, C-005) and the retired decision-input keys
   ``expected_output_artifacts``.
 * Carried as written, per step (:data:`CARRIED_STEP_FIELDS`): ``substeps``, kept
   as authored and not interpreted.
+* Executed, per expected input or output artifact entry (:data:`ARTIFACT_FIELDS`):
+  ``artifact_key``, ``path_pattern``, ``blocking``, ``artifact_class`` and
+  ``template_path``.
 
 Files in the directory that the definition does not name are not read, so a
 provenance record beside a recorded definition (#8334's ``provenance.yaml``) is
@@ -104,6 +107,8 @@ STEP_FIELDS: frozenset[str] = frozenset(
 )
 #: The step keys carried as written and not interpreted (FR-013).
 CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps"})
+#: The keys of an ``expected_input_artifacts`` / ``expected_output_artifacts`` entry (FR-013).
+ARTIFACT_FIELDS: frozenset[str] = frozenset({"artifact_key", "path_pattern", "blocking", "artifact_class", "template_path"})
 #: Beside a recorded definition: where it came from (identity, revision, provenance).
 PROVENANCE_FILE = "provenance.yaml"
 
@@ -358,6 +363,7 @@ class _Reader:
         result: list[ExpectedArtifact] = []
         for index, item in enumerate(self.items(data, key, where)):
             at = f"{where}, {key}[{index}]"
+            self.closed(item, ARTIFACT_FIELDS, at)
             template = item.get("template_path")
             if template is not None:
                 self.file(self.text(item, "template_path", at), at)
