@@ -101,3 +101,41 @@ Open questions for the Operator:
 - Renamed #15 "Infra & Enablers 4.x" to "Infra & Enablers" (74 open) and #4 "Product backlog" to "Backlog" (123 open). The renames kept their issues.
 - Approving the set as proposed answers two of the open questions: M1 and M2 stay separate, and M3 is not split. The "4.x Work" question is still open.
 - No issue has moved yet; that starts with steps 2 to 5.
+
+## Applied: assessment of Infra & Enablers and Backlog (21 Dec 2026, Op `01MAD0GK`)
+
+Six planner-priti agents assessed all 197 open issues (74 in Infra & Enablers, 123 in Backlog), read-only. Per-issue results: `milestone-assessment-infra-backlog-2026-12-21.tsv`.
+
+Verdicts:
+
+| Verdict | Issues |
+|---|---|
+| Relevant | 162 |
+| Needs reproduction | 10 |
+| Superseded once #8393 lands | 10 |
+| Superseded on main | 6 |
+| Delivered | 5 |
+| Duplicate | 2 |
+| Wrong home | 2 |
+
+Urgency: 10 SOON, 46 NORMAL, 141 LOW.
+
+Applied on the Operator's confirmation:
+
+- **#8398 filed** (P0 Bug, M1). The nightly has been red since 17 Dec: in full mode, the warm-up resolves spec-kitty-events from PyPI (11.5.0), but pyproject requires `>=12` from the release index. Every full module shard fails at warm-up, nothing was escalated, and the release's nightly gate cannot pass.
+- **13 issues closed.**
+  - Completed: #6133, #3481, #2340, #849, #668.
+  - Not planned: #6050, #4027, #1224, #1225, #1226, #1227.
+  - Duplicates of #1746: #1743, #1733.
+- **9 issues set to close with #8393.** #8393's body now closes #6003, #5817, #5658, #3789, #3551, #3251, #2760, #2480 and #2661, and each issue has a triage comment.
+- **41 milestone moves.** Each moved issue has a comment giving the reason.
+  - Into capability milestones: M3 (14), M4 (9), M5 (1), M6 (2), M7 (9).
+  - Between Infra and Backlog: 6.
+- **10 SOON items raised to P1:** #8204, #8135, #5344, #5264, #3535, #3440, #2961, #2703, #2315, #1238.
+- **26 narrowing notes** posted as comments; no issue body was edited.
+
+Still open:
+
+- Transfers: #782 to open-packs, and #1001 to Wayfinder (the Architect's call).
+- Re-reproduce the 10 stale items.
+- Check #3463's residual (`ci-module-registry.yml:638`) before closing it.
