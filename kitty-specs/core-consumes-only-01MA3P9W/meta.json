@@ -31,6 +31,7 @@
   "purpose_tldr": "Make Core a consumer of governance only: delete the in-tree governance package, run Missions from recorded definitions, report incumbent governance paths at upgrade for re-authoring as pack material, retire the migrations the deletion breaks, and give Core its own command shells.",
   "slug": "core-consumes-only-01MA3P9W",
   "source_description": "Phase A of open-kitty/wayfinder#74 (governance responsibility transfer, ADR-0007); operator instruction 2026-12-18",
+  "status_phase": "1",
   "target_branch": "feat/core-consumes-only",
   "topology": "lanes_with_coord",
   "topology_decision": {
