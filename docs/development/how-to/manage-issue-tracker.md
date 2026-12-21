@@ -329,8 +329,16 @@ a milestone is missing. Each milestone's description on GitHub carries its full
 | M9 Agent harnesses and skills | Each supported harness installs, renders and runs the Mission loop with no writes outside the project |
 | M10 Cross-platform parity | Windows and macOS keep the guarantees Linux has |
 | M11 Operator experience and authoring | Messages, remedies, help, docs and authoring steps lead to the next correct action |
-| M12 Maintainable core | Structural debt ratchets are at zero and the remaining debt is listed |
+| M12 Maintainable core | Structural liabilities are assessed and either retired, remediated or explicitly accepted; retained constraints and verification protect identifiable, relevant guarantees without obstructing legitimate evolution |
 | M13 Responsive CLI | Startup and the status, doctor and `next` paths scale with what the command needs, proven by a benchmark with a threshold |
+
+**Reading M12** (operator disposition, 2026-12-21). Challenge whether a mechanism is
+needed before improving it; retiring an unnecessary ratchet is a valid outcome. Delete
+unnecessary code before improving its coverage, typing or internal structure. Preserve the
+legitimate guarantee, not necessarily its incumbent implementation, and add no replacement
+enforcement machinery by default. Issue counts and ratchet values can inform the assessment
+but are not completion criteria. An issue's presence in M12 is no commitment to implement
+the solution it originally proposed.
 
 **Release timing is not a milestone.** Which issues must close before a given
 release, and when it ships, is planned in GitHub Projects or on the docsite's
