@@ -10,8 +10,21 @@ is the one resolver instead:
 
 * ``pr``: the version ``uv.lock`` locks. The lock is *the* authority a frozen sync
   follows, so a lock bump (and only a lock bump) changes the key.
-* ``full``: the newest release published on PyPI. Full mode exists to notice
-  upstream drift; resolving it from the lock would make it a no-op.
+* ``full``: the newest final release the project's own requirement allows, read from
+  the package index uv resolves it from. Full mode exists to notice upstream drift;
+  resolving it from the lock would make it a no-op.
+
+Full mode follows the resolution configuration ``pyproject.toml`` declares rather than
+a fixed host (#8398). It used to ask PyPI's JSON API, which stopped carrying
+``spec-kitty-events`` at 12.0.0 (GitHub Releases only, served by core's release index;
+ADR 2026-04-25-1 Amendment 2026-12-17): it resolved 11.5.0, outside the declared
+``>=12.0.0,<13``, and every nightly full-mode warm-up failed. Now the candidate indexes are
+the ``[[tool.uv.index]]`` entries in declaration order, then PyPI unless an index is marked
+``default`` (``explicit`` indexes serve only pinned sources, of which core has none), and
+the first index that lists the package is the only one consulted: uv's default
+``first-index`` strategy. Among that index's non-yanked final releases the newest that
+satisfies the ``[project].dependencies`` specifier wins, the same answer ``uv lock
+--upgrade-package`` gives the nightly ``events-latest`` lane.
 
 It prints exactly the version to stdout and a stable ``WARMUP_*`` code on stderr,
 exiting 1 on refusal (2 for an unknown mode, argparse's own contract). It imports
@@ -22,17 +35,17 @@ the project environment exist.
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
 import tomllib
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 EVENTS_PACKAGE = "spec-kitty-events"
-PYPI_JSON_URL = "https://pypi.org/pypi/{package}/json"
+PYPI_SIMPLE_URL = "https://pypi.org/simple/"
 
 WARMUP_MODE_INVALID = "WARMUP_MODE_INVALID"
 WARMUP_EVENTS_UNLOCKED = "WARMUP_EVENTS_UNLOCKED"
@@ -44,8 +57,16 @@ _MODES = ("pr", "full")
 # and part of a cache key, so anything else (empty, whitespace, a path, a range) is refused.
 _VERSION_RE = re.compile(r"[0-9][0-9A-Za-z.+-]*")
 _DEFAULT_LOCK = Path("uv.lock")
+_DEFAULT_PYPROJECT = Path("pyproject.toml")
+# A final release (no pre, post, dev or local segment): the only kind full mode installs.
+_FINAL_RE = re.compile(r"[0-9]+(?:\.[0-9]+)*")
+_REQUIREMENT_NAME_RE = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(.*)")
+_SPECIFIER_RE = re.compile(r"\s*(>=|<=|==|!=|>|<)\s*([0-9]+(?:\.[0-9]+)*)\s*")
+_ANCHOR_RE = re.compile(r"<a\b([^>]*)>([^<]*)</a>", re.IGNORECASE)
+_ARCHIVE_SUFFIXES = (".whl", ".tar.gz", ".zip")
 
-Fetcher = Callable[[str], dict[str, Any]]
+# fetch(url) -> the PEP 503 page body, or None when the index does not list the project (HTTP 404).
+Fetcher = Callable[[str], str | None]
 
 
 class EventsRevError(RuntimeError):
@@ -86,48 +107,153 @@ def locked_version(lock_path: Path = _DEFAULT_LOCK, *, package: str = EVENTS_PAC
     return versions.pop()
 
 
-def _fetch_pypi(package: str) -> dict[str, Any]:
-    url = PYPI_JSON_URL.format(package=package)
+def _normalize(name: str) -> str:
+    """PEP 503 project-name normalisation."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _read_pyproject(path: Path) -> dict[str, Any]:
     try:
-        with urllib.request.urlopen(url, timeout=30) as response:
-            payload = json.loads(response.read().decode("utf-8"))
+        return tomllib.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise EventsRevError(WARMUP_EVENTS_INVALID, f"cannot read {path}: {exc}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise EventsRevError(WARMUP_EVENTS_INVALID, f"{path} is not valid TOML: {exc}") from exc
+
+
+def candidate_indexes(pyproject: dict[str, Any]) -> list[str]:
+    """The simple-API base URLs uv consults, in its priority order."""
+    declared = pyproject.get("tool", {}).get("uv", {}).get("index", [])
+    if not isinstance(declared, list):
+        raise EventsRevError(WARMUP_EVENTS_INVALID, "[[tool.uv.index]] is not an array of tables")
+    urls: list[str] = []
+    default: str | None = None
+    for entry in declared:
+        if not isinstance(entry, dict) or not isinstance(entry.get("url"), str):
+            raise EventsRevError(WARMUP_EVENTS_INVALID, f"a [[tool.uv.index]] entry has no url: {entry!r}")
+        if entry.get("explicit") is True:
+            continue  # serves only packages pinned to it through [tool.uv.sources]
+        if entry.get("default") is True:
+            default = entry["url"]
+            continue
+        urls.append(entry["url"])
+    urls.append(default if default is not None else PYPI_SIMPLE_URL)
+    return [url if url.endswith("/") else f"{url}/" for url in urls]
+
+
+def requirement_specifiers(pyproject: dict[str, Any], package: str = EVENTS_PACKAGE) -> list[tuple[str, tuple[int, ...]]]:
+    """The version bounds ``[project].dependencies`` declares for *package*."""
+    for requirement in pyproject.get("project", {}).get("dependencies", []):
+        match = _REQUIREMENT_NAME_RE.fullmatch(str(requirement).split(";", 1)[0])
+        if match is None or _normalize(match.group(1)) != _normalize(package):
+            continue
+        specifiers: list[tuple[str, tuple[int, ...]]] = []
+        for clause in filter(None, (part.strip() for part in match.group(2).split(","))):
+            spec = _SPECIFIER_RE.fullmatch(clause)
+            if spec is None:
+                raise EventsRevError(WARMUP_EVENTS_INVALID, f"pyproject.toml requires {package} with {clause!r}, which this resolver cannot evaluate")
+            specifiers.append((spec.group(1), _release(spec.group(2))))
+        return specifiers
+    raise EventsRevError(WARMUP_EVENTS_INVALID, f"pyproject.toml [project].dependencies does not require {package}")
+
+
+def _release(version: str) -> tuple[int, ...]:
+    parts = [int(part) for part in version.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+
+def _satisfies(version: tuple[int, ...], specifiers: Sequence[tuple[str, tuple[int, ...]]]) -> bool:
+    checks: dict[str, Callable[[tuple[int, ...], tuple[int, ...]], bool]] = {
+        ">=": lambda v, b: v >= b,
+        "<=": lambda v, b: v <= b,
+        ">": lambda v, b: v > b,
+        "<": lambda v, b: v < b,
+        "==": lambda v, b: v == b,
+        "!=": lambda v, b: v != b,
+    }
+    return all(checks[op](version, bound) for op, bound in specifiers)
+
+
+def listed_final_versions(page: str, package: str = EVENTS_PACKAGE) -> set[str]:
+    """Final-release versions a PEP 503 project page offers, yanked files left out."""
+    prefix = _normalize(package)
+    versions: set[str] = set()
+    for attributes, text in _ANCHOR_RE.findall(page):
+        if "data-yanked" in attributes:
+            continue
+        filename = text.strip()
+        suffix = next((s for s in _ARCHIVE_SUFFIXES if filename.endswith(s)), None)
+        if suffix is None:
+            continue
+        stem = filename[: -len(suffix)]
+        name, sep, rest = stem.partition("-") if suffix == ".whl" else stem.rpartition("-")
+        version = rest.split("-", 1)[0] if suffix == ".whl" else rest
+        if sep and _normalize(name) == prefix and _FINAL_RE.fullmatch(version):
+            versions.add(version)
+    return versions
+
+
+def _fetch_index_page(url: str) -> str | None:
+    request = urllib.request.Request(url, headers={"Accept": "text/html"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return str(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return None
+        raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"cannot read {url}: {exc}") from exc
     except (OSError, ValueError) as exc:
         raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"cannot read {url}: {exc}") from exc
-    if not isinstance(payload, dict):
-        raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"{url} did not return a JSON object")
-    return payload
 
 
-def latest_published_version(package: str = EVENTS_PACKAGE, *, fetch: Fetcher | None = None) -> str:
-    """The newest release PyPI publishes for *package*."""
-    payload = (_fetch_pypi if fetch is None else fetch)(package)
-    info = payload.get("info")
-    if not isinstance(info, dict) or "version" not in info:
-        raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"the PyPI payload for {package} carries no info.version")
-    return _version(info["version"], f"PyPI {package}", WARMUP_EVENTS_LOOKUP_FAILED)
+def latest_allowed_version(
+    pyproject_path: Path = _DEFAULT_PYPROJECT,
+    *,
+    package: str = EVENTS_PACKAGE,
+    fetch: Fetcher | None = None,
+) -> str:
+    """The newest final release of *package* that the project's index and requirement allow."""
+    pyproject = _read_pyproject(pyproject_path)
+    specifiers = requirement_specifiers(pyproject, package)
+    reader = _fetch_index_page if fetch is None else fetch
+    for index in candidate_indexes(pyproject):
+        url = f"{index}{_normalize(package)}/"
+        page = reader(url)
+        if page is None:
+            continue  # not on this index; uv moves on to the next one
+        allowed = [v for v in listed_final_versions(page, package) if _satisfies(_release(v), specifiers)]
+        if not allowed:
+            # first-index: uv does not fall through once an index lists the project.
+            raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"{url} lists no final {package} release that pyproject.toml allows")
+        return max(allowed, key=_release)
+    raise EventsRevError(WARMUP_EVENTS_LOOKUP_FAILED, f"no index pyproject.toml declares lists {package}")
 
 
 def resolve(
     mode: str,
     *,
     lock_path: Path = _DEFAULT_LOCK,
-    latest: Fetcher | None = None,
+    pyproject_path: Path = _DEFAULT_PYPROJECT,
+    fetch: Fetcher | None = None,
 ) -> str:
-    """The revision *mode* requires: the lock's version for ``pr``, the newest release for ``full``."""
+    """The revision *mode* requires: the lock's version for ``pr``, the newest allowed release for ``full``."""
     if mode == "pr":
         return locked_version(lock_path)
     if mode == "full":
-        return latest_published_version(fetch=latest)
+        return latest_allowed_version(pyproject_path, fetch=fetch)
     raise EventsRevError(WARMUP_MODE_INVALID, f"unknown warmup mode {mode!r} (expected one of: {', '.join(_MODES)})")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="warmup_events_rev", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--mode", required=True, choices=_MODES, help="pr: the version uv.lock pins; full: the newest PyPI release")
+    parser.add_argument("--mode", required=True, choices=_MODES, help="pr: the version uv.lock pins; full: the newest release the declared index allows")
     parser.add_argument("--lock", default=str(_DEFAULT_LOCK), help="path to uv.lock (relative to the working directory)")
+    parser.add_argument("--pyproject", default=str(_DEFAULT_PYPROJECT), help="path to pyproject.toml (relative to the working directory)")
     args = parser.parse_args(argv)
     try:
-        print(resolve(args.mode, lock_path=Path(args.lock)))
+        print(resolve(args.mode, lock_path=Path(args.lock), pyproject_path=Path(args.pyproject)))
     except EventsRevError as exc:
         print(f"::error::{exc}", file=sys.stderr)
         return 1

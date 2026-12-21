@@ -14,7 +14,8 @@ remove what was not true about it:
   ``pinned-events-rev`` default (10.4.6) that had drifted from ``uv.lock``
   (``>=11.3.0,<12``); ``uv sync --frozen`` installs the locked version regardless,
   so the input was an authority that lied. The revision now comes from
-  ``scripts/ci/warmup_events_rev.py`` (lock for ``pr``, PyPI for ``full``) and is
+  ``scripts/ci/warmup_events_rev.py`` (lock for ``pr``, the declared index and
+  requirement for ``full``) and is
   verified against the built environment afterwards.
 * **No fragile whole-``.venv`` cache.** A cached ``.venv`` is not self-contained:
   its ``bin/python`` symlinks to a uv-managed interpreter outside the cache, which
@@ -196,7 +197,7 @@ def test_every_caller_checks_out_before_warmup() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Resolution: uv.lock in pr mode, PyPI in full mode
+# Resolution: uv.lock in pr mode, the declared index and range in full mode
 # --------------------------------------------------------------------------- #
 
 

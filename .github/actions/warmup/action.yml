@@ -5,8 +5,9 @@ description: >-
   only load after it); this action never clones the repository again. mode:
   "pr" (default) installs exactly what uv.lock pins — the lock is the single
   authority for the spec_kitty_events revision, so there is no drifting pinned
-  input — while mode: "full" resolves the latest published mainline release on
-  top of the lock to surface upstream drift early (nightly / workflow_dispatch
+  input — while mode: "full" resolves the newest final release that
+  pyproject.toml's declared index and requirement allow, on top of the lock, to
+  surface upstream drift early (nightly / workflow_dispatch
   "run full", charter Shared-Package pinned-rev policy: pr never follows a moving
   ref).
 
@@ -25,9 +26,9 @@ inputs:
     description: >-
       Resolution mode. "pr" installs exactly the spec_kitty_events revision
       uv.lock locks — deterministic, cache-keyed on the lock, no moving ref and
-      no separate pinned input to drift. "full" upgrades to the latest published
-      spec_kitty_events release — an upstream-drift signal for nightly /
-      workflow_dispatch "run full" runs. Defaults to "pr".
+      no separate pinned input to drift. "full" upgrades to the newest final
+      spec_kitty_events release the declared index and requirement allow — an
+      upstream-drift signal for nightly / workflow_dispatch "run full" runs. Defaults to "pr".
     required: false
     default: "pr"
 
@@ -35,7 +36,8 @@ outputs:
   resolved-events-rev:
     description: >-
       The spec_kitty_events version this run resolved: the version uv.lock locks
-      in pr mode, or the latest published mainline release in full mode. The
+      in pr mode, or the newest release the declared index and requirement
+      allow in full mode. The
       cache suffix and the post-install verification both use it.
     value: ${{ steps.resolve-rev.outputs.resolved-events-rev }}
   cache-hit:
@@ -87,8 +89,11 @@ runs:
         set -euo pipefail
         # pr: the version uv.lock locks — the only authority `uv sync --frozen`
         # follows, so it cannot drift from the environment that gets installed.
-        # full: the newest published mainline release (research D2 — catches
-        # upstream drift early; never a pinned ref). The resolver is stdlib-only
+        # full: the newest final release pyproject.toml's [[tool.uv.index]] and
+        # requirement range allow, the configuration `uv sync` resolves from, never
+        # a fixed host (#8398: asking PyPI found 11.5.0 once events moved to the
+        # release index). Research D2: catches upstream drift early; never a
+        # pinned ref. The resolver is stdlib-only
         # so it runs before uv or the project environment exist, and it fails
         # closed with a WARMUP_* code when the lock cannot name one version.
         rev="$(python3 scripts/ci/warmup_events_rev.py --mode "$WARMUP_MODE")"
