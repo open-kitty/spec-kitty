@@ -25,7 +25,6 @@ _LEGACY_WALKER_ALLOWLIST = frozenset(
     {
         "src/specify_cli/consolidation/mission_number/bake.py",
         "src/specify_cli/core/paths.py",
-        "src/specify_cli/charter_activate.py",
         "src/specify_cli/cli/commands/materialize.py",
         "src/specify_cli/cli/commands/_coordination_doctor.py",
         "src/specify_cli/cli/commands/_review_cycle_reconcile_doctor.py",
@@ -65,7 +64,11 @@ _LEGACY_WALKER_ALLOWLIST = frozenset(
 _SELECTABLE_PREDICATE = "is_selectable_mission_dir"
 #: The read-surface walkers `#6758` routed through :func:`is_selectable_mission_dir`.
 #: **Shrink-only ledger**: a walker may be added here, never removed — removal is how a
-#: walker-local "is this a Mission?" rule comes back unseen. Each entry names the walker
+#: walker-local "is this a Mission?" rule comes back unseen. The one exception is a walker
+#: whose module is deleted with its surface: core-consumes-only-01MA3P9W removed
+#: ``charter_activate.py`` (``_collect_inflight_missions``, the charter-activate in-flight
+#: warning) with the governance package (FR-001); the 4.0.0 upgrade's in-flight stop reads
+#: Missions through ``list_missions_for_selection`` instead of walking ``kitty-specs/``. Each entry names the walker
 #: (module, function) and the surface whose rows, reports or derived views it decides.
 _PREDICATE_ROUTED_WALKERS: dict[tuple[str, str], str] = {
     (
@@ -84,10 +87,6 @@ _PREDICATE_ROUTED_WALKERS: dict[tuple[str, str], str] = {
         "src/specify_cli/cli/commands/materialize.py",
         "_mission_dirs_to_process",
     ): "materialize: derived views and coordination probes are for Missions only",
-    (
-        "src/specify_cli/charter_activate.py",
-        "_collect_inflight_missions",
-    ): "charter-activate warning: only a Mission the runtime can reach has in-flight WPs",
     (
         "src/specify_cli/release/changelog.py",
         "build_changelog_block",

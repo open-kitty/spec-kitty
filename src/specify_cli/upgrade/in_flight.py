@@ -35,7 +35,6 @@ cannot be read is reported as in flight.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -127,8 +126,6 @@ def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:
     return tuple(found[slug] for slug in sorted(found))
 
 
-_MISSION_BRANCH_PATTERN = "refs/heads/kitty/mission-*"
-_LANE_BRANCH = re.compile(r"-lane-[a-z0-9]+$")
 
 
 @dataclass(frozen=True)
@@ -185,21 +182,23 @@ class BranchMission:
 def branch_missions(repo_root: Path) -> tuple[BranchMission, ...]:
     """Every Mission whose own Mission branch records it, read from the branch tips (no checkout)."""
     from kernel.git.runner import GitCommandError, run_git
+    from specify_cli.lanes.branch_naming import mission_branch_ref_glob, mission_dir_of_branch
 
     try:
-        listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", _MISSION_BRANCH_PATTERN)
+        listing = run_git(repo_root, "for-each-ref", "--format=%(refname)", mission_branch_ref_glob())
     except GitCommandError:
         return ()
     found: list[BranchMission] = []
     for ref in listing.stdout.decode("utf-8", "replace").split():
         branch = ref.removeprefix("refs/heads/")
-        if _LANE_BRANCH.search(branch):
+        mission_dir = mission_dir_of_branch(branch)
+        if mission_dir is None:  # a lane branch
             continue
-        found.extend(_missions_on(repo_root, branch))
+        found.extend(_missions_on(repo_root, branch, mission_dir))
     return tuple(found)
 
 
-def _missions_on(repo_root: Path, branch: str) -> list[BranchMission]:
+def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[BranchMission]:
     """The Missions on ``branch`` whose ``meta.json`` names ``branch`` as their Mission branch."""
     from kernel.git.runner import GitCommandError, run_git
     from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
@@ -208,7 +207,7 @@ def _missions_on(repo_root: Path, branch: str) -> list[BranchMission]:
     try:
         names = run_git(repo_root, "ls-tree", "-r", "--name-only", ref, "--", "kitty-specs").stdout.decode("utf-8", "replace").splitlines()
     except GitCommandError as exc:
-        return [BranchMission(branch.removeprefix("kitty/mission-"), branch, {}, False, f"branch {branch} cannot be read ({exc})")]
+        return [BranchMission(mission_dir, branch, {}, False, f"branch {branch} cannot be read ({exc})")]
     slugs = sorted({name.split("/")[1] for name in names if name.count("/") == 2 and name.endswith("/meta.json")})
     found: list[BranchMission] = []
     for slug in slugs:
@@ -227,13 +226,14 @@ def _missions_on(repo_root: Path, branch: str) -> list[BranchMission]:
 def _primary_dir(repo_root: Path, slug: str) -> Path:
     """The directory holding ``slug``'s ``meta.json`` (a default Mission's topic-branch copy before it lands)."""
     from specify_cli.core.paths import MissionMetaReadError
+    from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
     from specify_cli.status.read_surface import resolve_primary_partition_dir
 
     try:
         held = resolve_primary_partition_dir(repo_root, slug)
     except (MissionMetaReadError, OSError, ValueError):
         held = None
-    return held if held is not None else repo_root / "kitty-specs" / slug
+    return held if held is not None else candidate_feature_dir_for_mission(repo_root, slug)
 
 
 def _records_definition(primary_dir: Path) -> bool:
@@ -244,7 +244,7 @@ def _records_definition(primary_dir: Path) -> bool:
 
 def _unfinished_reason(repo_root: Path, slug: str, primary_dir: Path) -> str | None:
     """``None`` for a finished Mission, else why it is unfinished."""
-    from mission_runtime.landing import mission_has_landed
+    from mission_runtime import mission_has_landed
 
     if mission_has_landed(primary_dir):
         return None
