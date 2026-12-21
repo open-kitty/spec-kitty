@@ -86,12 +86,12 @@
     },
     {
       "criterion_id": "FR-009",
-      "description": "Verify FR-009 is satisfied",
+      "description": "upgrade across 4.0.0 names in-flight Missions (unfinished, no recorded definition) and changes nothing until the operator chooses wait or salvage; finished Missions never stop it.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/upgrade/test_in_flight.py 23 passed (stop changes nothing, JSON names the Missions, wait exits 0 unchanged, salvage upgrades, control: finished Missions upgrade without asking, Missions on their own branch with or without a worktree stop, finished-on-branch control does not stop, unknown choice refused).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:27:42.742402+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
