@@ -176,13 +176,13 @@
     },
     {
       "criterion_id": "FR-018",
-      "description": "Verify FR-018 is satisfied",
+      "description": "Core's own operating skills, scaffold templates, occurrence-map schema and utilities moved into Core before the package went: init installs the same Core skills and scaffold as the base revision, less the declared retirements and edits.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "Acceptance re-run of the T023 install comparison on lane-b 91b740f88f (init --ai claude/codex/opencode from source in isolated HOMEs, hashed, judged by tests._support.install_diff.compare against golden install_hashes.json at base 37ebc75699 and declared_diffs.json): claude installed 124, identical 68, undeclared 0, stale edits 0, added [project/.claudeignore]; codex 123/67/0/0; opencode 123/67/0/0; all ok. tests/architectural/test_declared_install_diffs.py passed (declaration well-formedness and its negative controls).",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:29:14.635829+00:00",
+      "notes": "Ran from the source checkout, not a wheel install (T023 used a wheel from a fresh clone); source-checkout-only memory files are excluded by the golden header. The added .claudeignore is reported, not judged, by compare()."
     },
     {
       "criterion_id": "FR-019",
