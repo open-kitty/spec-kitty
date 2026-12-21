@@ -144,6 +144,10 @@ Source: Operator/Architect disposition of 20 December 2026 ("Forward Bearings â€
 
 - **Interim limitation from WP07 (Operator, 20 December 2026):** the research requirement-reference kinds (DR, AR, QR) stay keyed on the `research` Mission Type id, against FR-014, until Core consumes Charter's requirement system (open-kitty/spec-kitty-charter#826, active Charter work; related open-kitty/open-packs#443). State it as interim, not as deferred past 4.0.
 
+## Stated follow-ups
+
+- **Core's charter amendment (Operator, 21 December 2026, relayed by the dispatcher: "Amend after Saving Grace lands").** Not part of WP11. After landing, a follow-up PR amends `.kittify/charter/charter.md` to state 4.0's model (Core consumes Charter; no packs in Core; recorded definitions), in plain-convention style, accepted by the Operator at merge. Stale sections found in WP11: the preamble notes on the activation switch, `charter.offering.api` and packs (about lines 40â€“135); Architecture: Shared Package Boundaries / External Contract Packages (charter direction, layer chain); Doctrine Pack Tiers; Charter Resolution Hints; the `src/charter` `__all__` convention. Also `docs/development/how-to/cloud-environment-setup.md`, which still describes `make sync-packs` against Core.
+
 ## Definition of Done
 
 - [ ] Fragments, guidance and how-to present and consistent with the tree.
