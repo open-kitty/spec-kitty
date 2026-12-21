@@ -11,8 +11,9 @@ never raises ``AttributeError``.
 
 Tests here pin, with dict/set-equality assertions:
 
-* The optional set is derived from the real ``software-dev/mission.yaml`` and now
-  INCLUDES ``checklists/`` (previously omitted by the hardcoded list).
+* The optional set is derived from the Mission's recorded definition (its
+  non-blocking mission-level outputs) and INCLUDES ``checklists/`` when the
+  definition declares it (the token the old hardcoded list dropped).
 * End-to-end strict accept on a software-dev mission missing ``contracts/`` still
   classifies ``contracts`` as BLOCKING (``path_violations``), deduped out of
   ``optional_missing`` -- a severity assertion, not list membership (C-003; severity
@@ -31,32 +32,40 @@ from types import SimpleNamespace
 
 import pytest
 
-import specify_cli
 from specify_cli.acceptance import (
     _FALLBACK_OPTIONAL_ARTIFACTS,
     _missing_artifacts,
     _optional_artifact_tokens,
     collect_feature_summary,
 )
-from specify_cli.mission import Mission
-from tests._support.mission_definition import record_mission_type
+from specify_cli.acceptance.recorded_conventions import RecordedMission, recorded_mission
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-# The packaged software-dev mission whose ``artifacts.optional`` is the SSOT the
-# fold reads from. Its declaration includes ``checklists/`` -- the token the old
-# hardcoded list dropped.
-_SOFTWARE_DEV_MISSION_DIR = Path(specify_cli.__file__).parent / "missions" / "software-dev"
-
-# The full optional-artifact declaration in that mission.yaml (the SSOT the fold
-# now honors -- note ``checklists/``, absent from the historical fallback).
+# The software-dev definition as recorded, declaring ``contracts/`` and ``checklists/``
+# besides the pinned definition's own non-blocking outputs. The optional set is the
+# SSOT the fold reads from; ``checklists/`` is absent from the historical fallback.
+_DECLARED_OPTIONAL = ("contracts/", "checklists/")
 _EXPECTED_SOFTWARE_DEV_OPTIONAL = {
-    "data-model.md",
-    "contracts/",
-    "quickstart.md",
     "research.md",
+    "gap-analysis.md",
+    "quickstart.md",
+    "data-model.md",
+    "lint-report.json",
+    "contracts/",
     "checklists/",
 }
+
+
+def _recorded_software_dev(tmp_path: Path) -> RecordedMission:
+    mission_dir = tmp_path / "recorded"
+    mission_dir.mkdir()
+    source = pinned_with_outputs(tmp_path / "definition", "software-dev", _DECLARED_OPTIONAL)
+    record_mission_type(mission_dir, source=source)
+    mission = recorded_mission(mission_dir)
+    assert mission is not None
+    return mission
 
 
 # ---------------------------------------------------------------------------
@@ -64,10 +73,10 @@ _EXPECTED_SOFTWARE_DEV_OPTIONAL = {
 # ---------------------------------------------------------------------------
 
 
-def test_optional_tokens_derived_from_mission_include_checklists() -> None:
-    """FR-006: the optional set comes from ``artifacts.optional`` and now carries
+def test_optional_tokens_derived_from_mission_include_checklists(tmp_path: Path) -> None:
+    """FR-006: the optional set comes from the recorded definition and carries
     ``checklists/`` -- the token the drifted hardcoded list omitted."""
-    mission = Mission(_SOFTWARE_DEV_MISSION_DIR)
+    mission = _recorded_software_dev(tmp_path)
 
     tokens = set(_optional_artifact_tokens(mission))
 
@@ -85,7 +94,7 @@ def test_missing_artifacts_reports_checklists_from_config(tmp_path: Path) -> Non
     ``Path`` trailing-slash normalization maps the ``checklists/`` /
     ``contracts/`` tokens to their bare relative strings.
     """
-    mission = Mission(_SOFTWARE_DEV_MISSION_DIR)
+    mission = _recorded_software_dev(tmp_path)
     feature_dir = tmp_path / "feature"
     feature_dir.mkdir()
     for name in ("spec.md", "plan.md", "tasks.md"):
@@ -94,10 +103,12 @@ def test_missing_artifacts_reports_checklists_from_config(tmp_path: Path) -> Non
     _missing_required, missing_optional = _missing_artifacts(feature_dir, mission)
 
     assert set(missing_optional) == {
-        "data-model.md",
-        "contracts",
-        "quickstart.md",
         "research.md",
+        "gap-analysis.md",
+        "quickstart.md",
+        "data-model.md",
+        "lint-report.json",
+        "contracts",
         "checklists",
     }
 

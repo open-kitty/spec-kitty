@@ -7,14 +7,24 @@ from pathlib import Path
 
 import pytest
 
+from runtime.next.mission_definition import MissionDefinitionNotFoundError, frozen_definition
 from specify_cli.consolidation.mission_number.bake import assign_next_mission_number
 from specify_cli.core.worktree import (
     validate_feature_structure,
 )
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type, write_definition
 
 pytestmark = pytest.mark.git_repo
 TEST_MISSION_ID = "01KNXQS9ATWWFXS3K5ZJ9E5008"
 TEST_MID8 = TEST_MISSION_ID[:8]
+
+
+def _mission_dir(tmp_path: Path, name: str = "001-test") -> Path:
+    """A Mission directory that recorded the pinned software-dev definition at create."""
+    feature_dir = tmp_path / name
+    feature_dir.mkdir()
+    record_mission_type(feature_dir)
+    return feature_dir
 
 class TestAssignNextMissionNumber:
     """Tests for merge-time display-number allocation."""
@@ -79,8 +89,7 @@ class TestValidateFeatureStructure:
     def test_validates_missing_spec_file(self, tmp_path: Path) -> None:
         """Should return error when spec.md is missing."""
         # Setup
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
 
         # Execute
         result = validate_feature_structure(feature_dir)
@@ -92,8 +101,7 @@ class TestValidateFeatureStructure:
     def test_warns_about_missing_directories(self, tmp_path: Path) -> None:
         """Should return warnings when recommended directories are missing."""
         # Setup
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
         (feature_dir / "spec.md").write_text("spec")
 
         # Execute
@@ -108,8 +116,7 @@ class TestValidateFeatureStructure:
     def test_validates_complete_structure(self, tmp_path: Path) -> None:
         """Should pass validation when all required files and directories exist."""
         # Setup
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
         (feature_dir / "spec.md").write_text("spec")
         (feature_dir / "checklists").mkdir()
         (feature_dir / "research").mkdir()
@@ -127,8 +134,7 @@ class TestValidateFeatureStructure:
     def test_validates_tasks_md_when_requested(self, tmp_path: Path) -> None:
         """Should validate tasks.md exists when check_tasks=True."""
         # Setup
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
         (feature_dir / "spec.md").write_text("spec")
 
         # Execute
@@ -140,8 +146,7 @@ class TestValidateFeatureStructure:
 
     def test_includes_tasks_file_when_present_without_strict_tasks_check(self, tmp_path: Path) -> None:
         """Should expose tasks.md path when present even if check_tasks=False."""
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
         (feature_dir / "spec.md").write_text("spec")
         (feature_dir / "tasks.md").write_text("tasks")
 
@@ -155,8 +160,7 @@ class TestValidateFeatureStructure:
     def test_includes_paths_in_result(self, tmp_path: Path) -> None:
         """Should include important paths in validation result."""
         # Setup
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
         (feature_dir / "spec.md").write_text("spec")
         (feature_dir / "checklists").mkdir()
         (feature_dir / "research").mkdir()
@@ -185,8 +189,7 @@ class TestValidateFeatureStructure:
         ``data-model.md``) that exist on disk are reported truthfully, not
         omitted by a hardcoded spec/plan/tasks set.
         """
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
         (feature_dir / "spec.md").write_text("spec")
         (feature_dir / "plan.md").write_text("plan")
         (feature_dir / "tasks.md").write_text("tasks")
@@ -228,8 +231,7 @@ class TestValidateFeatureStructure:
         writer-produced planning artifacts even when present. After the fix they
         appear (present) and are correctly absent when not on disk.
         """
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
+        feature_dir = _mission_dir(tmp_path)
         (feature_dir / "spec.md").write_text("spec")
         (feature_dir / "plan.md").write_text("plan")
         (feature_dir / "research.md").write_text("research")
@@ -251,6 +253,8 @@ class TestValidateFeatureStructure:
         (``contracts/``) are inventoried as artifact directories when present."""
         feature_dir = tmp_path / "001-test"
         feature_dir.mkdir()
+        source = pinned_with_outputs(tmp_path / "definition", "software-dev", ["contracts/"])
+        record_mission_type(feature_dir, source=source)
         (feature_dir / "spec.md").write_text("spec")
         (feature_dir / "contracts").mkdir()
 
@@ -258,34 +262,63 @@ class TestValidateFeatureStructure:
 
         assert result["artifact_dirs"]["contracts_dir"] == str(feature_dir / "contracts")
 
-    def test_inventory_does_not_drift_from_writer_metadata(self, tmp_path: Path) -> None:
-        """NFR-004 / C-005 regression guard: the file-artifact inventory is
-        derived from the canonical mission writer metadata, not a hardcoded set.
+    def test_inventory_does_not_drift_from_recorded_definition(self, tmp_path: Path) -> None:
+        """The file-artifact inventory is the recorded definition's literal paths, not a hardcoded set.
 
-        Materialize every file artifact the software-dev writer declares and
-        assert each shows up in ``available_docs``. If a future change re-hardcodes
-        the inventory (dropping a writer-declared artifact), this goes red — the
-        two-copy trap NFR-004 forbids.
+        Materialize every literal file path the recorded definition declares and
+        assert each shows up in ``available_docs``.
         """
-        from specify_cli.mission import get_mission_by_name
-
-        mission = get_mission_by_name("software-dev")
-        writer_files = [
-            name
-            for name in (*mission.get_required_artifacts(), *mission.get_optional_artifacts())
-            if not name.endswith("/")
-        ]
-        assert writer_files, "writer metadata must declare at least one file artifact"
-
-        feature_dir = tmp_path / "001-test"
-        feature_dir.mkdir()
-        for name in writer_files:
+        feature_dir = _mission_dir(tmp_path)
+        definition = frozen_definition(feature_dir)
+        assert definition is not None
+        declared = sorted(p for p in definition.artifact_patterns() if not any(c in p for c in "*?[") and not p.endswith("/"))
+        assert declared, "the recorded definition must declare at least one literal file artifact"
+        for name in declared:
+            (feature_dir / name).parent.mkdir(parents=True, exist_ok=True)
             (feature_dir / name).write_text(name)
 
         result = validate_feature_structure(feature_dir, check_tasks=True)
 
-        for name in writer_files:
-            assert name in result["available_docs"], (
-                f"writer-declared artifact {name!r} missing from inventory "
-                "(inventory drifted from mission writer metadata)"
-            )
+        for name in declared:
+            assert name in result["available_docs"], f"declared artifact {name!r} missing from the inventory"
+
+    def test_inventory_follows_the_recorded_definition_not_the_type_id(self, tmp_path: Path) -> None:
+        """A Mission Type id Core has never heard of lists exactly what its definition declares."""
+        feature_dir = tmp_path / "001-test"
+        feature_dir.mkdir()
+        source = write_definition(tmp_path / "audit-kit", "audit-kit", ["survey"])
+        definition_file = source / "audit-kit.mission-type.yaml"
+        definition_file.write_text(
+            definition_file.read_text(encoding="utf-8")
+            + "expected_output_artifacts:\n"
+            + "  - {artifact_key: out.ledger, path_pattern: ledger.md}\n"
+            + "  - {artifact_key: out.samples, path_pattern: samples/}\n"
+            + "  - {artifact_key: out.notes, path_pattern: notes/*.md}\n",
+            encoding="utf-8",
+        )
+        record_mission_type(feature_dir, "audit-kit", source=source)
+        (feature_dir / "spec.md").write_text("spec")
+        (feature_dir / "ledger.md").write_text("ledger")
+        (feature_dir / "samples").mkdir()
+        (feature_dir / "research.md").write_text("not declared by audit-kit")
+
+        result = validate_feature_structure(feature_dir)
+
+        assert result["artifact_files"]["ledger_file"] == str(feature_dir / "ledger.md")
+        assert result["artifact_dirs"]["samples_dir"] == str(feature_dir / "samples")
+        assert "ledger.md" in result["available_docs"]
+        # Not declared by this definition, so not inventoried, whatever another type declares.
+        assert "research_file" not in result["artifact_files"]
+        assert "research.md" not in result["available_docs"]
+
+    def test_refuses_a_mission_that_recorded_no_definition(self, tmp_path: Path) -> None:
+        """No recorded definition: the inventory has no source, so it refuses with the definition's code."""
+        feature_dir = tmp_path / "001-test"
+        feature_dir.mkdir()
+        (feature_dir / "spec.md").write_text("spec")
+
+        with pytest.raises(MissionDefinitionNotFoundError) as excinfo:
+            validate_feature_structure(feature_dir)
+
+        assert excinfo.value.error_code == "MISSION_DEFINITION_NOT_FOUND"
+        assert "MISSION_DEFINITION_NOT_FOUND" in str(excinfo.value)

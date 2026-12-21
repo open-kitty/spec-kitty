@@ -10,8 +10,8 @@ override resolves at the single shared ``validators.paths.validate_mission_paths
 * for a research mission, a project override composes with research's ``path_prefix`` in the documented
   order — override remap first, prefix second (precedence-contract step 3).
 
-Per-type doctrine defaults are READ from the real canonical ``mission.yaml`` files (never assumed), so a
-future doctrine edit that moves a default surfaces here instead of silently diverging from the fixture.
+Per-type defaults are READ from the definitions a Mission records at create (the pinned Open Packs copies in
+``tests/_support``, never assumed), through the same ``recorded_mission`` reader acceptance uses.
 """
 
 from __future__ import annotations
@@ -21,26 +21,26 @@ from types import SimpleNamespace
 
 import pytest
 
-import specify_cli
+from specify_cli.acceptance.recorded_conventions import RecordedMission, recorded_mission
 from specify_cli.acceptance.summary_core import evaluate_path_conventions
 from specify_cli.config.path_conventions import (
     ARTIFACT_ROUTED_KEYS,
     load_project_path_conventions,
 )
-from specify_cli.mission import Mission
 from specify_cli.validators.paths import validate_mission_paths
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-# Canonical packaged mission directory (``src/specify_cli/missions/<type>/mission.yaml``). Located via the
-# installed ``specify_cli`` package rather than a hand-built relative path, mirroring
-# ``mission._packaged_missions_dir``.
-_PACKAGED_MISSIONS_DIR = Path(specify_cli.__file__).resolve().parent / "missions"
-
-
-def _real_mission(mission_type: str) -> Mission:
-    """Load the real canonical ``Mission`` for ``mission_type`` (reads its shipped ``mission.yaml``)."""
-    return Mission(_PACKAGED_MISSIONS_DIR / mission_type)
+def _recorded(tmp_path: Path, mission_type: str, *, optional: tuple[str, ...] = ()) -> RecordedMission:
+    """The ``mission_type`` definition as a Mission records it, read the way acceptance reads it."""
+    mission_dir = tmp_path / "recorded" / mission_type
+    mission_dir.mkdir(parents=True)
+    source = pinned_with_outputs(tmp_path / "definition" / mission_type, mission_type, optional) if optional else None
+    record_mission_type(mission_dir, mission_type, source=source)
+    recorded = recorded_mission(mission_dir)
+    assert recorded is not None
+    return recorded
 
 
 class _MissionStub:
@@ -89,8 +89,8 @@ def test_override_supersedes_doctrine_default_for_every_type(tmp_path: Path, mis
     assertion — a type whose declared dirs happened to exist would pass green *without* honoring the
     override; asserting the resolved value proves the override was applied, not merely that accept passed).
     """
-    mission = _real_mission(mission_type)
-    doctrine_default = mission.config.paths[key]  # READ from the real mission.yaml, not assumed
+    mission = _recorded(tmp_path, mission_type)
+    doctrine_default = mission.config.paths[key]  # READ from the recorded definition, not assumed
     # The discriminator is only meaningful if the override differs from the doctrine default.
     assert override_value != doctrine_default
 
@@ -115,7 +115,7 @@ def test_evaluate_seam_forwards_config_override_to_validator(tmp_path: Path, mon
     feature_dir = repo_root / "kitty-specs" / "some-slug"
     feature_dir.mkdir(parents=True)
 
-    mission = _real_mission("research")
+    mission = _recorded(tmp_path, "research")
 
     captured: dict[str, object] = {}
 
@@ -214,7 +214,7 @@ def test_deliverables_override_does_not_flip_artifact_routing(tmp_path: Path) ->
     (feature_dir / "contracts").mkdir(parents=True)  # artifact → mission surface only
     # NOTE: neither repo_root/contracts nor repo_root/fake-deliverables exists.
 
-    mission = _real_mission("software-dev")
+    mission = _recorded(tmp_path, "software-dev", optional=("contracts/",))
 
     with pytest.warns(UserWarning, match="artifact-routed"):
         path_violations, warning, dedup_tokens = evaluate_path_conventions(mission, repo_root, feature_dir, feature_dir, strict_metadata=True)
@@ -230,7 +230,7 @@ def test_research_override_composes_with_path_prefix_in_documented_order(tmp_pat
     FIRST, then ``path_prefix`` is applied, yielding ``<prefix>/<override>/``. Pinning the resolved path
     documents the order rather than leaving it implicit.
     """
-    mission = _real_mission("research")
+    mission = _recorded(tmp_path, "research")
 
     result = validate_mission_paths(
         mission,

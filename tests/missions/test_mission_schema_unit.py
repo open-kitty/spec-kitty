@@ -13,17 +13,12 @@ import yaml
 from specify_cli.mission import (
     Mission,
     MissionError,
-    MissionNotFoundError,
-    discover_missions,
     get_mission_type,
-    get_mission_for_feature,
 )
 
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-MISSIONS_ROOT = REPO_ROOT / "src" / "specify_cli" / "missions"
 
 
 def build_valid_config(**overrides: Any) -> dict[str, Any]:
@@ -117,42 +112,7 @@ def test_hybrid_config_ignores_v1_compatibility_fields(tmp_path: Path) -> None:
 
 
 @pytest.fixture
-def sample_kittify_dir(tmp_path: Path) -> Path:
-    """Create a sample .kittify directory with software-dev and research missions."""
-    kittify_dir = tmp_path / ".kittify"
-    missions_dir = kittify_dir / "missions"
-
-    # Create software-dev mission
-    software_dev = missions_dir / "software-dev"
-    software_dev.mkdir(parents=True)
-    software_dev_config = {
-        "name": "Software Dev Kitty",
-        "description": "Build software",
-        "version": "1.0.0",
-        "domain": "software",
-        "workflow": {"phases": [{"name": "implement", "description": "Code it"}]},
-        "artifacts": {"required": ["spec.md"], "optional": []},
-    }
-    (software_dev / "mission.yaml").write_text(yaml.safe_dump(software_dev_config))
-
-    # Create research mission
-    research = missions_dir / "research"
-    research.mkdir(parents=True)
-    research_config = {
-        "name": "Deep Research Kitty",
-        "description": "Conduct research",
-        "version": "1.0.0",
-        "domain": "research",
-        "workflow": {"phases": [{"name": "gather", "description": "Collect data"}]},
-        "artifacts": {"required": ["findings.md"], "optional": []},
-    }
-    (research / "mission.yaml").write_text(yaml.safe_dump(research_config))
-
-    return kittify_dir
-
-
-@pytest.fixture
-def feature_with_mission(tmp_path: Path, sample_kittify_dir: Path) -> Path:
+def feature_with_mission(tmp_path: Path) -> Path:
     """Create a feature directory with the canonical mission_type in meta.json."""
     feature_dir = tmp_path / "kitty-specs" / "001-test-feature"
     feature_dir.mkdir(parents=True)
@@ -169,7 +129,7 @@ def feature_with_mission(tmp_path: Path, sample_kittify_dir: Path) -> Path:
 
 
 @pytest.fixture
-def legacy_feature(tmp_path: Path, sample_kittify_dir: Path) -> Path:
+def legacy_feature(tmp_path: Path) -> Path:
     """Create a feature directory WITHOUT mission field (legacy)."""
     feature_dir = tmp_path / "kitty-specs" / "000-legacy"
     feature_dir.mkdir(parents=True)
@@ -178,21 +138,6 @@ def legacy_feature(tmp_path: Path, sample_kittify_dir: Path) -> Path:
         "slug": "000-legacy",
         "friendly_name": "Legacy Feature",
         # NO mission field - simulates pre-v0.8.0 feature
-    }
-    (feature_dir / "meta.json").write_text(json.dumps(meta))
-    return feature_dir
-
-
-@pytest.fixture
-def feature_with_invalid_mission(tmp_path: Path, sample_kittify_dir: Path) -> Path:
-    """Create a feature with a mission_type that doesn't exist."""
-    feature_dir = tmp_path / "kitty-specs" / "003-invalid"
-    feature_dir.mkdir(parents=True)
-    meta = {
-        "feature_number": "003",
-        "slug": "003-invalid",
-        "friendly_name": "Invalid Mission Feature",
-        "mission_type": "nonexistent-mission",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta))
     return feature_dir
@@ -227,78 +172,3 @@ class TestGetFeatureMissionKey:
         result = get_mission_type(feature_dir)
         assert result == ""
         assert result != "software-dev"
-
-
-@pytest.mark.non_sandbox
-class TestGetMissionForFeature:
-    """Tests for get_mission_for_feature() function (T004)."""
-
-    def test_a_local_mission_yaml_is_not_looked_up(self, feature_with_mission: Path, sample_kittify_dir: Path) -> None:
-        """FR-003: a Mission's configuration is its recorded definition; a project-local
-        ``mission.yaml`` for the Mission's type is present here and is still not used."""
-        assert (sample_kittify_dir / "missions" / "software-dev" / "mission.yaml").is_file()
-        with pytest.raises(MissionNotFoundError, match="recorded in it at create"):
-            get_mission_for_feature(feature_with_mission, sample_kittify_dir.parent)
-
-    def test_typed_unknown_mission_raises(self, feature_with_invalid_mission: Path, sample_kittify_dir: Path) -> None:
-        """A typed-but-unknown mission type surfaces a visible error (#3831/#4088,
-        FR-007/SC-003) instead of the old silent warn-and-substitute to software-dev.
-
-        The org-aware loader resolves a typed value through the resolver chain and,
-        if it is neither a resolvable mission.yaml nor a registered org type, raises
-        rather than falling back."""
-        with pytest.raises(MissionNotFoundError):
-            get_mission_for_feature(feature_with_invalid_mission, sample_kittify_dir.parent)
-
-class TestDiscoverMissions:
-    """Tests for discover_missions() function."""
-
-    def test_discovers_all_missions(self, sample_kittify_dir: Path) -> None:
-        """Should find project missions plus packaged built-ins."""
-        missions = discover_missions(sample_kittify_dir.parent)
-        assert "software-dev" in missions
-        assert "research" in missions
-        assert len(missions) >= 2
-
-    def test_returns_mission_and_source_tuple(self, sample_kittify_dir: Path) -> None:
-        """Should return (Mission, source) tuples."""
-        missions = discover_missions(sample_kittify_dir.parent)
-        mission, source = missions["software-dev"]
-        assert isinstance(mission, Mission)
-        assert source == "project"
-
-    def test_returns_built_ins_when_no_kittify(self, tmp_path: Path) -> None:
-        """Should still return packaged built-ins when .kittify doesn't exist."""
-        missions = discover_missions(tmp_path)
-        assert "software-dev" in missions
-        assert all(source == "built-in" for _, source in missions.values())
-
-    def test_returns_built_ins_when_no_project_missions_dir(self, tmp_path: Path) -> None:
-        """Should still return packaged built-ins when project missions/ doesn't exist."""
-        kittify = tmp_path / ".kittify"
-        kittify.mkdir()
-        missions = discover_missions(tmp_path)
-        assert "software-dev" in missions
-        assert all(source == "built-in" for _, source in missions.values())
-
-    def test_skips_invalid_missions(self, sample_kittify_dir: Path) -> None:
-        """Should skip missions with invalid mission.yaml."""
-        # Create invalid mission
-        invalid_dir = sample_kittify_dir / "missions" / "broken"
-        invalid_dir.mkdir()
-        (invalid_dir / "mission.yaml").write_text("name: Missing Required Fields")
-
-        with pytest.warns(UserWarning, match="Skipping invalid mission"):
-            missions = discover_missions(sample_kittify_dir.parent)
-
-        assert "broken" not in missions
-        assert "software-dev" in missions
-
-    def test_skips_directories_without_mission_yaml(self, sample_kittify_dir: Path) -> None:
-        """Should skip directories that don't have mission.yaml."""
-        # Create directory without mission.yaml
-        empty_dir = sample_kittify_dir / "missions" / "empty-dir"
-        empty_dir.mkdir()
-
-        missions = discover_missions(sample_kittify_dir.parent)
-        assert "empty-dir" not in missions

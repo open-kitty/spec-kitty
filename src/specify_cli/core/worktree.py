@@ -13,11 +13,19 @@ import re
 from pathlib import Path
 from typing import Any
 
+from runtime.next.mission_definition import (
+    FROZEN_DEFINITION_DIRNAME,
+    MissionDefinitionNotFoundError,
+    frozen_definition,
+)
+
+#: Characters that make a declared path pattern a glob rather than one path.
+_GLOB_CHARS = frozenset("*?[")
 
 # Structural directories that anchor a mission's layout regardless of the
-# writer-declared artifact set (WP prompt files, checklist stubs). These are
-# NOT the artifact inventory (which is sourced from the mission writer metadata
-# in ``_feature_writer_artifacts``); they are recommended-layout anchors whose
+# declared artifact set (WP prompt files, checklist stubs). These are
+# NOT the artifact inventory (which is sourced from the Mission's recorded
+# definition in ``_recorded_artifacts``); they are recommended-layout anchors whose
 # presence/absence drives warnings and the ``*_dir`` path aliases.
 _RECOMMENDED_LAYOUT_DIRS: tuple[str, ...] = ("checklists", "research", "tasks")
 _STRUCTURAL_ARTIFACT_DIRS: tuple[str, ...] = ("checklists", "tasks")
@@ -37,35 +45,29 @@ def _artifact_inventory_key(artifact_name: str, suffix: str) -> str:
     return f"{slug}_{suffix}"
 
 
-def _feature_writer_artifacts(feature_dir: Path) -> tuple[list[str], list[str]]:
-    """Return ``(file_artifacts, dir_artifacts)`` from the canonical mission
-    writer metadata (mission.yaml ``artifacts``) for ``feature_dir``'s mission.
+def _recorded_artifacts(feature_dir: Path) -> tuple[list[str], list[str]]:
+    """Return ``(file_artifacts, dir_artifacts)`` the Mission's recorded definition declares.
 
-    Sources the inventory from a single canonical writer schema (C-005 / FR-010),
-    never a hardcoded key set. Resolves the mission recorded in the feature's
-    ``meta.json``; when it cannot be resolved (no ``.kittify`` / typeless legacy
-    feature) it falls back to the packaged ``software-dev`` writer metadata —
-    still a canonical source, not a second hardcoded copy. Directory artifacts
-    are distinguished from file artifacts by a trailing ``/`` in the metadata.
+    The inventory is read from the definition recorded in the Mission at create
+    (``runtime.next.mission_definition.frozen_definition``), never from a table
+    keyed by the Mission Type id (C-004 / FR-014). Only literal paths are
+    inventoried: a pattern ending in ``/`` names a directory artifact, any other
+    literal pattern a file artifact; glob patterns (``tasks/WP*.md``) name no
+    single path and are left out.
+
+    Raises:
+        MissionDefinitionNotFoundError: the Mission recorded no definition.
+        MissionDefinitionError: the recorded definition cannot be read.
     """
-    from specify_cli.mission import (
-        MISSION_TYPE_SOFTWARE_DEV,
-        MissionError,
-        get_mission_by_name,
-        get_mission_for_feature,
-    )
-
-    try:
-        mission = get_mission_for_feature(feature_dir)
-    except MissionError:
-        try:
-            mission = get_mission_by_name(MISSION_TYPE_SOFTWARE_DEV)
-        except MissionError:
-            return [], []
-
-    artifacts = [*mission.get_required_artifacts(), *mission.get_optional_artifacts()]
-    file_artifacts = [name for name in artifacts if not name.endswith("/")]
-    dir_artifacts = [name for name in artifacts if name.endswith("/")]
+    definition = frozen_definition(feature_dir)
+    if definition is None:
+        raise MissionDefinitionNotFoundError(
+            f"MISSION_DEFINITION_NOT_FOUND: {feature_dir.name} records no mission-type definition "
+            f"({feature_dir / FROZEN_DEFINITION_DIRNAME} is absent), so its expected artifacts are unknown"
+        )
+    literal = sorted(pattern for pattern in definition.artifact_patterns() if not _GLOB_CHARS.intersection(pattern))
+    file_artifacts = [name for name in literal if not name.endswith("/")]
+    dir_artifacts = [name for name in literal if name.endswith("/")]
     return file_artifacts, dir_artifacts
 
 
@@ -77,13 +79,13 @@ def _inventory_writer_artifacts(
     artifact_dirs: dict[str, str],
     available_docs: list[str],
 ) -> None:
-    """Populate the artifact inventory from the mission writer metadata.
+    """Populate the artifact inventory from the Mission's recorded definition.
 
     Only artifacts that exist on disk are recorded (no false positives). Keys are
     derived deterministically so callers/templates see stable ``*_file`` /
     ``*_dir`` aliases (FR-010).
     """
-    file_artifacts, dir_artifacts = _feature_writer_artifacts(feature_dir)
+    file_artifacts, dir_artifacts = _recorded_artifacts(feature_dir)
 
     for name in file_artifacts:
         candidate = feature_dir / name
@@ -173,7 +175,7 @@ def validate_feature_structure(feature_dir: Path, check_tasks: bool = False) -> 
 
     # Check recommended directory structure (warnings only). ``research`` is
     # warned about for legacy-layout familiarity, but the research *artifact* is
-    # the file ``research.md`` (inventoried from writer metadata below), NOT a
+    # the file ``research.md`` (inventoried from the recorded definition below), NOT a
     # directory — so a bare ``research/`` directory is deliberately excluded from
     # the ``*_dir`` inventory (FR-010 research_dir file-vs-dir fix).
     for dir_name in _RECOMMENDED_LAYOUT_DIRS:
@@ -212,10 +214,10 @@ def validate_feature_structure(feature_dir: Path, check_tasks: bool = False) -> 
     paths["feature_dir"] = feature_dir_str
     artifact_dirs["feature_dir"] = feature_dir_str
 
-    # Inventory the planning artifacts the mission writer actually produces
-    # (research.md, data-model.md, quickstart.md, contracts/, …) from the
-    # canonical writer metadata rather than a hardcoded spec/plan/tasks set
-    # (FR-010 / C-005). Only artifacts present on disk are recorded.
+    # Inventory the artifacts the Mission's recorded definition declares
+    # (research.md, data-model.md, …) rather than a hardcoded spec/plan/tasks
+    # set (FR-010 / C-005). Only artifacts present on disk are recorded; a
+    # Mission that recorded no definition is refused.
     _inventory_writer_artifacts(
         feature_dir,
         paths=paths,
