@@ -403,6 +403,9 @@
       "last_event_id": "01MABWERS0XJB9G3V0QM97XTR4",
       "last_transition_at": "2026-12-21T08:45:56.384325+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP11: upgrade how-to, changelog fragments (two earlier fragments corrected), AGENTS/README/packs docs, retired pages marked in place, stated losses and interim limitations, notice wording corrected."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1532,
