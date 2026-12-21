@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tarfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -148,6 +149,27 @@ def test_an_unreadable_command_manifest_proves_nothing(tmp_path: Path) -> None:
     assert (project / _CHARTER_SKILL).is_file(), "an unproven copy was removed"
     assert any("unreadable" in warning for warning in result.warnings), result.warnings
     assert any(f"Kept {_CHARTER_SKILL}" in warning for warning in result.warnings), result.warnings
+
+
+def test_a_copy_edited_after_it_was_proven_is_kept_by_the_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The guard re-proves each copy at removal: one edited between the plan and the removal stays."""
+    from specify_cli.upgrade.migrations import m_4_0_0_remove_pack_rendered_commands as module
+
+    project, _env = _rc9_project(tmp_path)
+    real_guard = module.guard_destructive_removal
+
+    def edit_then_guard(path: Path, project_path: Path, **kwargs: Any) -> Any:
+        if path == project / _CHARTER_SKILL:
+            path.write_text("edited after the plan\n", encoding="utf-8")
+        return real_guard(path, project_path, **kwargs)
+
+    monkeypatch.setattr(module, "guard_destructive_removal", edit_then_guard)
+    result = RemovePackRenderedCopiesMigration().apply(project)
+
+    assert (project / _CHARTER_SKILL).read_text(encoding="utf-8") == "edited after the plan\n"
+    assert any(f"Kept {_CHARTER_SKILL}" in warning for warning in result.warnings), result.warnings
+    assert not any(_CHARTER_SKILL in change for change in result.changes_made), result.changes_made
+    assert not (project / _PROFILE).exists(), "control: an unedited proven copy is still removed"
 
 
 def test_a_manifest_naming_non_profile_paths_removes_nothing_there(tmp_path: Path) -> None:

@@ -316,6 +316,14 @@ _ALLOWLIST: dict[CensusKey, str] = {
         op="Path.rmdir",
         op_ordinal=0,
     ): ("empty-only rmdir: prunes the now-empty per-project commands dir after globalization."),
+    # --- m_4_0_0_remove_pack_rendered_commands (1): empty-only rmdir after guard ----
+    CensusKey(
+        rel="src/specify_cli/upgrade/migrations/m_4_0_0_remove_pack_rendered_commands.py",
+        qualname="_remove_copy",
+        token_line="parent . rmdir ( )",
+        op="Path.rmdir",
+        op_ordinal=0,
+    ): ("empty-only rmdir: prunes the folder only the guarded copy filled, after guard_destructive_removal removed it."),
     # --- m_3_2_8 (1): atomic-write temp cleanup ----------------------------
     CensusKey(
         rel="src/specify_cli/upgrade/migrations/m_3_2_8_provision_kitty_env.py",
@@ -345,6 +353,9 @@ _ROUTED_MODULES: frozenset[str] = frozenset(
         # #6954: proven generated command files and empty command directories
         # are removed through the guard, preserving every unproven user file.
         "upgrade/migrations/m_4_0_0rc8_stamp_globalize_commands.py",
+        # The consolidated 4.0.0 migration removes manifest-proven, unchanged copies of
+        # surfaces Core no longer generates through the guard; everything else is kept.
+        "upgrade/migrations/m_4_0_0_remove_pack_rendered_commands.py",
     }
 )
 
