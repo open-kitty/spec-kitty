@@ -357,16 +357,18 @@ _NO_CHARTER_SHELL = (
     "charter has no command shell (WP09 T034, R-6): the charter workflow its pack prompt drove left Core "
     "with the governance package; `spec-kitty charter context` stays a CLI command"
 )
-#: Command skills whose bytes the shells changed; ``consolidate`` and ``status`` keep their
-#: earlier bytes (frozen wrappers, WP09 c6b42e748d), so they carry no declaration.
+#: Command skills whose bytes the shells changed. ``consolidate`` and ``status`` are reworded
+#: wrappers (the Operator's answer "Reword, migration knows old text", WP09).
 _SHELL_CHANGED_SKILLS: tuple[str, ...] = (
     "accept",
     "analyze",
+    "consolidate",
     "implement",
     "plan",
     "research",
     "review",
     "specify",
+    "status",
     "tasks",
     "tasks-finalize",
     "tasks-outline",

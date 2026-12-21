@@ -28,6 +28,17 @@
     },
     {
       "kind": "edited",
+      "selector": "*/skills/spec-kitty-consolidate/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-consolidate/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-consolidate/SKILL.md": "2c743d0caebcf1fc632afac90e7bca50acfabf6fe1e2bfda98ead9df28d2cb5e"
+      }
+    },
+    {
+      "kind": "edited",
       "selector": "*/skills/spec-kitty-implement-review/SKILL.md",
       "reason": "WP03 af9459e100: retargets text naming a removed command or retired skill",
       "files": [
@@ -196,6 +207,17 @@
       ],
       "expected_sha256": {
         "codex:project/.agents/skills/spec-kitty-specify/SKILL.md": "f95cb043c03e8a0d1c35164c874665036d0fd0d80f5c941297b6d5dc61090a7c"
+      }
+    },
+    {
+      "kind": "edited",
+      "selector": "*/skills/spec-kitty-status/SKILL.md",
+      "reason": "WP09 5b0133d8c9, c6b42e748d: Core's command shells and CLI wrappers replace the pack-rendered mission-step prompts (FR-011); the CLI shims no longer forbid separate charter loads",
+      "files": [
+        "codex:project/.agents/skills/spec-kitty-status/SKILL.md"
+      ],
+      "expected_sha256": {
+        "codex:project/.agents/skills/spec-kitty-status/SKILL.md": "73d2791c7e8b48dd05581ba8a0b8d83c9e05c36e5d612ecba31561bd5ae9dd42"
       }
     },
     {
