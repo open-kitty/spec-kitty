@@ -69,20 +69,20 @@ META_PATH_VAR_NAMES: frozenset[str] = frozenset({"meta_path", "meta_file", "meta
 # WP16 (mission read-surface-ssot-closeout-01KWZV91): post Thread-B drain
 # (WP05/06/07 + WP12-15), the live inline-read census was the 5 known deferred
 # files (7 call sites). #2477/#2478/#2479 then routed the 3 historical
-# migrations' 5 reads onto the canonical reader, leaving exactly the 2
-# ``src/charter/`` sites allow-listed below — they would otherwise introduce a
-# cross-package dependency on ``specify_cli.mission_metadata`` (Shared Package
-# Boundary ADR; #2480).
-INLINE_META_READ_FLOOR = 2
+# migrations' 5 reads onto the canonical reader, leaving 2 ``src/charter/``
+# sites. Core 4.0.0 (Mission core-consumes-only-01MA3P9W) deleted the
+# ``src/charter`` package, so the live census is now 0 and nothing is deferred.
+INLINE_META_READ_FLOOR = 0
 
 # This is a CEILING-type ratchet (fewer inline reads is progress, unlike the
 # canonicalizer's growth-oriented floor) so the margin bounds the gap the OTHER
 # direction: the floor may not be pinned more than MARGIN calls ABOVE the live
 # count (which would mask a future regression that grows the count back toward
-# it). At INLINE_META_READ_FLOOR == live == 2 today, the gap is 0. The margin
-# was 2 at a floor of 7; at a floor of 2 it must be 1 so an empty scan (live 0)
-# still reds on the margin alone.
-FLOOR_MARGIN = 1
+# it). With the floor at 0 no gap is possible, so the margin is 0. An empty
+# scan is now the honest state, so the scanner's anti-vacuity rests on the
+# planted-site self-tests (``test_new_inline_meta_read_is_flagged`` and the
+# FR-010 canary), not on the margin.
+FLOOR_MARGIN = 0
 
 
 # --------------------------------------------------------------------------- #
