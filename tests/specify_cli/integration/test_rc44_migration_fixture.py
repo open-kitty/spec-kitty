@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+from specify_cli.skills.command_installer import RENDERED_COMMANDS
 
 from ..tool_surface.integration._compat_support import run_spec_kitty
 
@@ -73,9 +73,9 @@ def test_upgrade_heals_rc44_project(rc44_project: Path) -> None:
     )
     assert manifest.get("schema_version") == 1
     assert "entries" in manifest, "repaired manifest must use the 'entries' key"
-    assert len(manifest["entries"]) == len(CANONICAL_COMMANDS), (
+    assert len(manifest["entries"]) == len(RENDERED_COMMANDS), (
         f"manifest has {len(manifest['entries'])} entries, "
-        f"expected {len(CANONICAL_COMMANDS)}"
+        f"expected {len(RENDERED_COMMANDS)}"
     )
 
 

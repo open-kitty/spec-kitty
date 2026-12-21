@@ -1,16 +1,17 @@
-"""Lock the scoped mypy invariant on three modules that carried pre-existing typing debt.
+"""Lock the scoped mypy invariant on the modules that carried pre-existing typing debt.
 
 Each of these reported a ``no-any-return`` under the *narrow* mypy run a
 contributor changing the file is told to do, while the hosted gate stayed green
 because it does not scope-check these modules:
 
-* ``src/specify_cli/cli/commands/charter/generate.py`` (#7141) — the validated
-  owned root crossed the dynamic owned-checkout seam and came back as ``Any``.
 * ``src/specify_cli/cli/commands/doctor.py`` (#7220) — ``_sanction_entry_snippet``
   imported from ``_charter_pack_collect`` resolved to ``Any`` under the
   ``specify_cli.*`` ``follow_imports = "skip"`` override.
 * ``src/specify_cli/status/store.py`` (#6051) — ``EventStream`` is imported from a
   skipped module, so ``.transitions`` read as ``Any``.
+
+``charter/generate.py`` (#7141) left the list with the ``charter generate`` command,
+deleted with the governance package (Mission core-consumes-only-01MA3P9W, FR-001).
 
 Environment requirement: this test invokes mypy via ``sys.executable -m mypy``.
 mypy lives in the ``dev`` group (a plain ``uv sync``) since #5064, so the default
@@ -32,7 +33,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: The scoped targets, each the exact file the reported error named.
 SCOPED_TARGETS: tuple[str, ...] = (
-    "src/specify_cli/cli/commands/charter/generate.py",  # #7141
     "src/specify_cli/cli/commands/doctor.py",  # #7220
     "src/specify_cli/status/store.py",  # #6051
 )
