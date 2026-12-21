@@ -19,7 +19,11 @@ set is now narrow, and is computed here from the configured agents:
   names, the shipped built-in skills with other names, and every pack-skill
   folder the skills manifest records for that agent.
 - **Projected agent profiles** that the profile manifest records
-  (``.claude/agents/<id>.md`` ...).
+  (``.claude/agents/<id>.md`` ...). Core no longer projects profiles (Mission
+  core-consumes-only-01MA3P9W), but the copies earlier releases wrote stay
+  listed while the manifest records them: an upgrade removes only the copies
+  the manifest proves unchanged, per clone, so a line removed with the record
+  would leave another clone's copy showing as untracked (WP10).
 - **Generated session files** that Spec Kitty writes whole
   (``.cursor/rules/spec-kitty.mdc``, ``.windsurf/rules/spec-kitty.md``,
   ``.kiro/steering/spec-kitty.md``). Files Spec Kitty only appends a section to
@@ -41,10 +45,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 __all__ = [
+    "PROFILE_MANIFEST",
     "STATE_DIR_ENTRIES",
     "agent_ignore_entries",
     "ignored_agent_keys",
+    "recorded_profile_copies",
 ]
+
+#: Where earlier releases recorded the agent-profile files they projected.
+PROFILE_MANIFEST = ".kittify/agent_profiles_manifest.json"
 
 #: Credential and local-only files inside folders that otherwise hold team config.
 #: ``.codex/`` rows cover the state of a project-local ``CODEX_HOME`` that is never
@@ -106,6 +115,7 @@ def agent_ignore_entries(project_path: Path, agent_keys: Sequence[str]) -> list[
         generated.update(_agent_generated_entries(key))
     generated.update(_builtin_skill_dirs(agents))
     generated.update(_manifest_skill_dirs(project_path, agents))
+    generated.update(path for path, _digest in recorded_profile_copies(project_path))
     fixed = [*_SECRET_ENTRIES, *STATE_DIR_ENTRIES]
     return fixed + sorted(generated - set(fixed))
 
@@ -165,6 +175,35 @@ def _builtin_skill_dirs(agents: Iterable[str]) -> set[str]:
 
 def _is_reserved_skill_name(name: str) -> bool:
     return name == "spec-kitty" or name.startswith(("spec-kitty-", "spec-kitty.", "spk-"))
+
+
+def recorded_profile_copies(project_path: Path) -> tuple[tuple[str, str], ...]:
+    """``(path, sha256)`` of each agent-profile file the profile manifest records, in path order.
+
+    Earlier releases projected agent profiles and recorded each output path with
+    the sha256 of the bytes they wrote. A path outside the project, an absolute
+    path, or an entry without a usable hash is skipped; an absent or unreadable
+    manifest records nothing (``doctor`` reported a damaged one in those releases).
+    """
+    import json
+
+    try:
+        data = json.loads((project_path / PROFILE_MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ()
+    entries = data.get("entries") if isinstance(data, dict) else None
+    found: dict[str, str] = {}
+    for entry in entries if isinstance(entries, list) else ():
+        path = entry.get("output_path") if isinstance(entry, dict) else None
+        digest = entry.get("file_hash") if isinstance(entry, dict) else None
+        if isinstance(path, str) and isinstance(digest, str) and _is_project_relative(path):
+            found[PurePosixPath(path).as_posix()] = digest
+    return tuple(sorted(found.items()))
+
+
+def _is_project_relative(path: str) -> bool:
+    pure = PurePosixPath(path)
+    return bool(path) and not pure.is_absolute() and ".." not in pure.parts and "\\" not in path
 
 
 def _manifest_skill_dirs(project_path: Path, agents: Iterable[str]) -> set[str]:

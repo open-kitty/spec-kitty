@@ -61,3 +61,4 @@
 4.0.0rc9_report_newly_visible_agent_files  # tie: shares target_version 4.0.0rc9 with 4.0.0rc9_exclude_project_local_codex_home; runs after it so the Codex home it excludes is not listed as newly visible (#7729)
 4.0.0rc9_report_exposed_agent_files  # tie: shares target_version 4.0.0rc9 with 4.0.0rc9_report_newly_visible_agent_files; supersedes it and runs after the Codex home exclusion so the excluded home is not listed (#7878)
 4.0.0rc9_migration_backup_gitignore_backfill  # tie: shares target_version 4.0.0rc9 with 4.0.0rc9_report_exposed_agent_files; runs after it, last: it only appends one .gitignore line that no other rc9 migration reads, and runs after the exposed-files report so the backup root it ignores is never listed there
+4.0.0_remove_pack_rendered_commands
