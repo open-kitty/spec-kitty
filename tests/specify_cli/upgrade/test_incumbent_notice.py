@@ -91,17 +91,17 @@ def test_the_notice_lists_exactly_the_existing_paths_and_changes_nothing(tmp_pat
     assert payload["incumbent_governance_paths"] == expected
     assert payload["overrides_no_longer_read"] == [_OVERRIDE], "workflows/ is still read and never listed"
     assert payload["incumbent_notice_guide"] == _GUIDE and payload["incumbent_notice_caveat"] == _CAVEAT
-    assert payload["release_notes"] == list(_RELEASE_NOTES), "a 3.2.7 -> 4.0.0 run carries ruling (c)'s note"
+    assert payload["release_notes"] == list(_RELEASE_NOTES), "a 3.2.7 -> 4.0.0rc10 run carries ruling (c)'s note"
     assert _bytes_under(project, watched) == before
 
-    second = run_upgrade(project, env)  # human output, already at 4.0.0: listed again, nothing stored
+    second = run_upgrade(project, env)  # human output, already at 4.0.0rc10: listed again, nothing stored
 
     output = second.stdout + second.stderr
     assert second.returncode == 0, output
     assert _HEADING in output and _GUIDE in output
     for path in (*expected, _OVERRIDE):
         assert f"  - {path}" in output, f"{path} not listed on the second run:\n{output}"
-    assert _RELEASE_NOTES[0][:40] not in output, "the release note is for the run that crosses into 4.0.0"
+    assert _RELEASE_NOTES[0][:40] not in output, "the release note is for the run that crosses into 4.0.0rc10"
     assert _bytes_under(project, watched) == before
 
 

@@ -197,7 +197,10 @@ class RemovePackRenderedCopiesMigration(BaseMigration):
 
     migration_id = "4.0.0_remove_pack_rendered_commands"
     description = "Remove unchanged generated copies of the charter command skill and agent profiles"
-    target_version = "4.0.0"
+    # The release this change ships in: the working version stays 4.0.0rc10 until it is
+    # qualified (Operator ruling 21 December 2026). A target above the run's requested
+    # target is out of scope for that run, so 4.0.0 would never run on an upgrade to it.
+    target_version = "4.0.0rc10"
     clone_local_effect = True  # the copies are git-ignored per-clone output; every clone removes its own
 
     def detect(self, project_path: Path) -> bool:
