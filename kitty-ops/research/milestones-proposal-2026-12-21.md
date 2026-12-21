@@ -189,3 +189,20 @@ Follow-ups:
 - About 200 open issues have no milestone yet; under the rule that every open issue has one, they need a homing pass.
 - The P0 Bugs #8386, #8392 and #8398 have no milestone, or are in M1.
 - `docs/development/how-to/manage-issue-tracker.md` and the triage skill still describe the old milestones. A docs PR should add `docs/plans/milestones.md` and record the rule "every open issue has one functional milestone; release timing lives in Projects or the docsite".
+
+## Applied: homing of the unmilestoned issues (21 Dec 2026, Op `01MAD3F1`)
+
+- **Scope.** Four planner-priti agents assessed, read-only, the 204 open issues that had no milestone. Per-issue results are in `milestone-homing-assessment-2026-12-21.tsv`.
+- **Moves.** Every issue went to its functional milestone. The 18 issues that Saving Grace makes obsolete went to M1. Comments were posted only on narrowings and on the Saving Grace items.
+- **Closed as completed** (Operator-confirmed): #7122, #7056, #5502.
+- **#8393.** Its body now closes 13 more issues, 61 in total.
+- **Escalated to P0 by the Operator:** #5465, #5756, #7734. Each needs a red-first `p0_repro` PR.
+- **`status:triage` removed** from #8389, #8387, #8242 and #8192 on the Operator's instruction.
+- **Also today.**
+  - The tracker guide was updated in draft PR #8404.
+  - The open-packs triage doctrine update is filed as open-packs#463.
+  - The updated `spk-issue-triage` plugin was handed to the Operator to save.
+- **Result.** Every open issue has a functional milestone except #8402, which was opened after this pass.
+- **Remaining gaps.**
+  - 23 open issues have no native type, and 6 have no priority.
+  - 36 issues carry `triage:needs-decision`.

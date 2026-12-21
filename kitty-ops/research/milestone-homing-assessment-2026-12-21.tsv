@@ -1,0 +1,205 @@
+issue	verdict	urgency	functional_milestone	proposed_action	evidence	note
+3913	STALE-needs-repro	LOW	M12	keep	Files still on main (runtime/next/_internal_runtime/engine.py, runtime_bridge_engine.py); later comment cites same class on origin/main; not re-run here	Re-run mypy after events 12 pin
+3925	RELEVANT	LOW	M9	keep	spec-kitty-implement-review skill survives on SG at src/specify_cli/assets/skills/	Review narrowing guidance; may be pack content
+4085	RELEVANT	NORMAL	M6	keep	main cli/commands/upgrade.py:321 up_to_date payload still carries upgrade_command=hint.command	Offers downgrade when action none; agent may run it
+4110	RELEVANT	LOW	M5	keep	main audit/shape_registry.py:309 status_event_row_artifact_type has no annotation branch; InnerStateChanged still written (agent/tasks.py)	Audit noise buries real errors
+4196	SUPERSEDED-ON-SG	LOW	close	close-on-8393	main src/charter/activation/compact.py:329 'governance unresolved' path removed with src/charter on SG; governance via one provider consultation	Retired local resolution
+4221	RELEVANT	NORMAL	M1	narrow	SG PR body lists research spec gate, FR-row default and research deliverables path as transitional limitations (Charter #838); DR/AR/QR kinds via #8389	Narrow to what #8389 and SG leave; Core half only
+4230	RELEVANT	NORMAL	M4	keep	Acceptance/issue-matrix evidence still recorded as commit SHAs; 8 Oct comment suggests tree anchoring	Attestation unreproducible after rebase; weak P0-candidate (record loss)
+4363	RELEVANT	LOW	M12	keep	Schema moves to src/specify_cli/assets/schemas/occurrence-map.schema.yaml on SG; no corpus validator of kitty-specs/*/occurrence_map.yaml	Update path in issue
+4522	RELEVANT	LOW	M13	keep	main git/commit_helpers.py:868 _stage_requested_files still stages each file; groom comment: re-scope needed	Perf; re-scope sites
+4525	RELEVANT	LOW	M13	keep	main runtime/next/decision.py:34-36 top-level from specify_cli.status imports	Recheck import cost after SG removes charter tree
+4615	SUPERSEDED-ON-SG	LOW	close	close-on-8393	SG charter.py keeps one command (context); charter generate/interview removed with src/charter	Retired surface on SG
+4664	RELEVANT	NORMAL	M11	keep	Follow-up of mission cli-boundary-robustness; divergent JSON error envelopes remain (comment lists more)	JSON contract convergence
+4680	RELEVANT	LOW	M11	keep	main+SG missions/plan/specify_interview.py:113 still prints deferred notice as trailing dim line	Onboarding UX
+4727	RELEVANT	LOW	M10	keep	main paths/windows_paths.py:151 _current_platform still allowlisted in os-detect-ban-deferred.txt:25	Platform seam
+4740	STALE-needs-repro	LOW	M9	keep	Reported on rc3; main core/agent_config.py:79 warning still exists, plugin call site not confirmed	Re-check on rc9
+4745	RELEVANT	LOW	M12	narrow	main mission_feature_resolution.py:345 _list_mission_spec_candidates now uses is_selectable_mission_dir, same predicate as list_missions_for_selection (#5875): item 1 delivered	Narrow to remaining hardening items
+4748	RELEVANT	LOW	M6	keep	Operator ruling 27 Sep: epic stays open as standing home for dependency/CVE advisories	Standing epic
+4781	RELEVANT	LOW	M10	keep	Docs gap: core.longpaths prerequisite for Windows clone	Windows onboarding
+4802	RELEVANT	SOON	M4	keep	main merge_gates.py evidence gate blocking=False; orchestrator-API merge path does not call _assert_mission_terminal_ready; QA repro 5 Oct: unreviewed WP lands with exit 0	SOON: P0-candidate (silent false success: unreviewed WP landing on documented API path)
+4818	RELEVANT	LOW	M3	keep	main tasks_move_task.py:538 _mt_guard_planned_boundary_lanes still present	Needs unforced route to cancel; blocked case needs care
+4824	RELEVANT	LOW	M8	keep	Docs chore; facts need re-verification against current CI topology	CI/release facts into repo docs
+4937	RELEVANT	SOON	M4	keep	Reported on rc4 with two refusal paths (issue-matrix blocker, unchecked subtasks) exiting 0; main tasks_move_task.py has Exit(1) on many paths but no evidence these two were fixed	SOON: silent false success on automation surface; P0-candidate if it reproduces on rc9
+4946	RELEVANT	LOW	M12	keep	main text_sanitization.py:297-298 still writes fixed .bak via open('xb'), not backup_before_overwrite	Convergence follow-up
+4955	RELEVANT	NORMAL	M3	narrow	27 Sep comment: status.json post-merge regeneration done; mission-events.jsonl, kitty-ops/lifecycle.jsonl, decisions/index.json re-fold still open	Narrow to remaining logs; fails closed
+4983	SUPERSEDED-ON-SG	LOW	close	close-on-8393	SG removes src/charter (ResolvedMissionType gone), bundles no Mission Type, records each Mission's definition and qualified unfamiliar type field-survey; the 3 cited software-dev analysis-currency literals absent from SG runtime_bridge	Successor lifecycle-from-definition work is M7 (D8); re-verify field-survey reaches accept/merge
+5004	RELEVANT	LOW	M12	keep	main asset_preparation.py:491 still classifies by path.parent==cache_root and .lock suffix	SSOT tidy
+5011	RELEVANT	NORMAL	M4	keep	Repro on rc9 (19 Nov comment); finalize scaffolds matrix only from spec.md while approval guard scans more artifacts	Approval guard blocks legitimate WP
+5041	RELEVANT	LOW	M12	keep	Decision issue blocking #2634 Console() migration; no decision recorded	Needs architect ruling
+5048	RELEVANT	LOW	M3	keep	Comment: sequenced behind #5046/#5047; all three fail-closed, non-data-loss	Architecture residuals
+5052	RELEVANT	NORMAL	M13	keep	main tests/specify_cli/invocation/test_doctor_ops.py:585 still present; mission close-stale-lifecycle-records WP02 calls it 'already red on main (#5052)'	Will resurface once nightly warmup P0 is fixed
+5053	RELEVANT	NORMAL	M3	keep	Residual of #5021 named tests/merge/test_reconciliation.py::test_squash_three_way_merge_resolution_is_unattributable; no fix evidenced	Fails closed (false-FAIL), not P0; sibling of #7862/#5723
+5064	RELEVANT	LOW	M12	narrow	Comment: mypy/ruff in dev group since c7800146, #8336 skip-with-hint; radon + pytest-in-dev still open	Narrow to radon and test extra
+5065	RELEVANT	LOW	M11	keep	Pending operator decision A/B/C; sequence after #8389 requirement kinds (ADR-0092)	May fold into requirement-kinds adoption
+5069	RELEVANT	NORMAL	M3	keep	Comment: refusal half is a policy call (#5100); detection half ready; no WP-lifecycle check evidenced	Commit surface vs WP lifecycle
+5070	RELEVANT	LOW	M11	keep	Comment: explicit --mission is a deliberate rule; inference needs product sign-off; option 1 (help/footer) is safe	Split out option 1
+5072	RELEVANT	LOW	M11	keep	Scope narrowed to Core notes field; WpsManifest/WorkPackageEntry on SG core/wps_manifest.py have no notes field	Prompt half in open-packs#231
+5074	RELEVANT	LOW	M3	keep	Comment: both options are architecture calls under #1619 execution-context epic	Stacked-PR topology fork-point
+5075	RELEVANT	LOW	M8	keep	triage:needs-revision; comment: half the scope contradicts an Accepted ADR, needs operator call	Mutation evidence honesty; needs decision
+5084	RELEVANT	LOW	M12	keep	Body: no class-level fail-open lint exists; arch-test proposal with census	Ratchet; pairs with D-08
+5087	STALE-needs-repro	LOW	M13	keep	Labelled triage:repro-needed; comment asks to show a >10s post-write tail after #3680 fix	Related #4514 epic
+5093	RELEVANT	LOW	M11	keep	Scope narrowed 12 Nov: procedure half to open-packs#232; Core keeps seed-at-create + accept warning; tracer-append exists on SG	Authoring aid; tracer procedure is pack-owned
+5095	RELEVANT	LOW	M11	keep	Pack half moved to open-packs#150; Core keeps report-only citation-resolver helper (comment)	Authoring aid
+5098	RELEVANT	NORMAL	M8	keep	Body: 11 missions hit CI-only discoveries; ci-parity --run not on main	CI parity locally
+5125	RELEVANT	LOW	M12	keep	main src/specify_cli/git/report_transaction.py still exists in git/ primitives	Layering cleanup
+5134	RELEVANT	LOW	M12	keep	main+SG asset_preparation.py:1300-1306 machine_file_lock(...,blocking=True) with no timeout_s (kernel/locks.py default None)	Unbounded startup wait on hung peer; not a regression
+5142	RELEVANT	LOW	M8	keep	Follow-up to #5139 meta-gate; read/decode swallow class not covered per body; 1 Oct comment narrows ledger rows	Test-vacuity class; M8 'every test can fail'
+5154	RELEVANT	NORMAL	M5	keep	main migration/mission_state.py:995 _rebuild_lanes_if_wedged still present, rebuild via compute_and_write_lanes	Legacy-mission backfill can name never-created branches
+5157	RELEVANT	NORMAL	M11	keep	main _coordination_doctor.py:1703/1714/2219 still console.print() fix lines unconditionally before JSON emit	--json stdout contamination; small fix
+5159	RELEVANT	NORMAL	M4	narrow	main has ReviewCycleArtifact.next_cycle_number/latest_cycle_number (review/artifacts.py:391-394), so cycle-overwrite item 2 looks addressed; auto_commit:false residue and non-WP-scoped approval guard not evidenced fixed	Narrow to items 1,3,4; re-verify cycle-N overwrite before dropping it
+5193	RELEVANT	NORMAL	M9	narrow	Core pack-skill impl lives in src/charter/offering/pack_skills on main, removed on SG; ADR 2026-09-27-1 Accepted	Narrow to consuming Charter-served pack skills (charter#107)
+5208	SUPERSEDED-ON-SG	LOW	close	close-on-8393	build_charter_context gone on SG (1 test comment); Keystone D6: do not introduce the five-value taxonomy	Also not planned per D6
+5211	RELEVANT	LOW	M7	narrow	Parent #3896 closed; SG removes static step templates, prompts come from Mission Type definitions	Re-scope to definition-driven prompts (D8)
+5213	RELEVANT	LOW	M12	keep	AuthorityClass on main has no PROPOSAL/SCAFFOLD/EPHEMERAL	Parent #3895 open
+5225	RELEVANT	NORMAL	M9	keep	'Owner effect conflict' still raised in tool_surface/operations.py:240 on SG	Upgrade/config sync from a worktree
+5231	RELEVANT	LOW	M7	keep	Epic; Crossroads: orchestrator-api 'not a 4.x commitment yet', orchestration outside Core	Re-scope after Crossroads
+5246	RELEVANT	NORMAL	M3	keep	_resolve_review_cycle_sub_artifact_dir present on main and SG (3 files)	Escalate to P1 if review-cycle writes land in outer checkout
+5250	RELEVANT	LOW	M8	keep	No 3.14 job in .github/workflows on main; no declared-vs-tested guard	Advisory canary
+5260	RELEVANT	NORMAL	M8	keep	_CONFLICT_MARKER_PATTERN still ^(<<<<<<<|>>>>>>>) at test_archive_root_byte_identical.py:876; 3 archived READMEs still carry markers	Operator decision: one PR fixes guard and archive
+5282	RELEVANT	NORMAL	M3	keep	Rebase strategy still offered (consolidation/config.py:25); no fix evidence	Fails closed; fix or withdraw the strategy
+5291	RELEVANT	LOW	M11	keep	Narrowed 2026-11-08: lag_with_edit_guidance covers non-root checkouts; repository root case remains	Under #7359
+5292	RELEVANT	NORMAL	M3	keep	.gitattributes:15 still 'kitty-specs/**/meta.json merge=spec-kitty-meta'	Possible silent overlay of user nested meta.json (P0-candidate if reproduced)
+5321	SUPERSEDED-ON-SG	LOW	close	close-on-8393	_retired_activation listed in SG retired_migrations.json/removed_tests.json; interview answers retired (D9)	Add to #8393 closes
+5380	STALE-needs-repro	LOW	M3	keep	Reported rc5 (Sep); global template authority leg (analysis_inputs.py:220-234) gone on SG	Re-run record-analysis on SG to see if deadlock persists
+5411	SUPERSEDED-ON-SG	LOW	close	close-on-8393	resolve_charter_write_root on main (14 files), only a test comment on SG	Submodule root question lives on in Lab stream B
+5452	SUPERSEDED-ON-SG	LOW	close	close-on-8393	charter synthesize/src/charter removed on SG a277de47	Would be P0-candidate (user file overwritten) but surface retires
+5465	RELEVANT	SOON	M4	keep	Re-verified on rc5; no fix evidence; companion #5464 escalated to P0 today	SOON: accept passes exit 0 on present pattern. P0-candidate (silent false success)
+5502	DELIVERED	LOW	close	close-completed	AGENTS.md:216 names agent_utils/directories.py AGENT_DIRS; known-P0 list gone; m_unify_charter_activation_finalize.py no longer on main	Residual: docs/architecture/host-surface-parity.md still cites old AGENT_DIRS path
+5511	RELEVANT	NORMAL	M8	keep	ci-modules.yml:88-90, packs.yml:66-68, ci-aggregate.yml:102-104 still group by ref with cancel-in-progress	Cancelled main tips stay untested until nightly
+5602	RELEVANT	LOW	M8	keep	test_protected_main_routes_to_coord_worktree still present; env-dependent failure reproduced 2026-10-20	Local-vs-CI divergence
+5630	RELEVANT	LOW	M12	keep	Allowlists in tests/architectural/test_layer_rules.py; 2026-12-13 ratchet assessment proposes clarifying purpose	Ratchet debt
+5675	RELEVANT	NORMAL	M4	keep	single_branch for_review gate ignores owned_files; related #5331 (shared lane), not duplicate	Gate false pass; review still intervenes
+5706	RELEVANT	NORMAL	M8	keep	test_mission_creation_fire_once.py still present; order-dependent registry leak not fixed	Flaky test
+5719	RELEVANT	LOW	M11	narrow	Item 1 delivered: scaffold commit now 'Add scaffold for mission' (mission_creation_scaffold.py:287)	Narrow to spec-commit dir arg and analysis-gate prompts
+5721	RELEVANT	NORMAL	M4	keep	Recurrence 2026-11-30 on 7d468013 (window gap after auto-rebase); residuals named in ADR 2026-10-04-2	Possible P0-candidate: unreviewed post-approval content can land
+5748	RELEVANT	NORMAL	M3	keep	Narrowed 2026-10-08: guidance shipped; no heal path on resume	Under #7359
+5749	RELEVANT	NORMAL	M8	keep	_real_merge_external_mocks present on main and SG (9 files); mocks in-repo code	Tests can go green with zero done events (vacuous)
+5750	RELEVANT	NORMAL	M3	keep	Narrowed 2026-10-08: items 3,4 shipped; items 1 (seed backstop cause) and 2 (pending id ValueError) remain	Unrendered refusals
+5751	RELEVANT	NORMAL	M3	keep	_planning_prefix still defined on main and SG (dead exemption leg)	Bare-slug coordination residue
+5756	RELEVANT	SOON	M4	keep	install_commit_guard still on main and SG; #7420 fix reverted (clobbered husky/global hooks)	SOON: block-mode guard silently inert under husky/submodules. P0-candidate (silent false success, exit 0)
+5791	RELEVANT	NORMAL	M3	keep	Authorship measured from coord_base still (open design question); fails closed	Part of interrupted-run recovery #7359
+5794	RELEVANT	NORMAL	M3	keep	Multi-hop move-task commits hops before later guard; no fix evidence found	WP stranded claimed; no data loss
+5815	RELEVANT	NORMAL	M4	keep	Opaque --review-ref treated as feedback artifact; no fix evidence; orchestrator-api still present on SG (contract 2.0.0)	Orchestrator guide experimental on SG; verify on SG before work
+5841	RELEVANT	LOW	M12	keep	SG runtime_bridge_io.py:1183 deferred import of runtime_bridge_composition ('composition imports this module')	Paired with #5842
+5842	RELEVANT	LOW	M12	keep	_WpBoardAction still in runtime_bridge_decision_mapping.py (1127 lines on SG)	Paired with #5841 per operator ruling; may be overtaken by Crossroads assessment
+5859	RELEVANT	LOW	M12	keep	_configured_remotes still in git/remote_probes.py on main and SG	Document or unify remote rule
+5860	RELEVANT	NORMAL	M10	narrow	kernel/git/remote.py pops GIT_ASKPASS/SSH_ASKPASS (#7420); no credential.helper/core.askPass neutralising	Narrow to credential.helper, core.askPass and Windows post-timeout hang
+5871	RELEVANT	LOW	M3	keep	_ensure_merge_driver_git_config present on main and SG (8 files)	Operator decision: preserve+warn vs repair
+5917	RELEVANT	LOW	M12	keep	No full-src strict mypy CI gate on main (only Makefile typecheck); baseline measured at 1af6a711 (Oct)	Re-measure on main before work
+6152	RELEVANT	NORMAL	M3	keep	get_feature_target_branch still at tasks_parsing_validation.py:1115, tracer_append.py:166, workflow.py:1330 on main	Ambient-biased branch resolution; ties to checkout-ownership ruling
+6446	RELEVANT	LOW	M7	keep	emit_decision_timeout_expired declared but never called on main; no EventBridge door; gone on SG	Events integration successor work (no 4.0.0 gate)
+6709	RELEVANT	LOW	M4	keep	create_rejected_review_cycle not renamed (review/cycle.py:1523); planned answers from approval-honesty Mission not visibly landed	Check against #3044 Mission before closing
+6721	RELEVANT	NORMAL	M3	keep	status/actor.py: events 11.5.0 floor now accepts profile_source; 'No writer emits profile_source yet' (models.py:209)	Unblocked: events half shipped; Core writer half remains
+6806	RELEVANT	LOW	M4	keep	ReviewOverride still 4 fields (tasks_materialization.py:104); open contract decision	Operator decision; option 1 is close won't-fix
+6835	RELEVANT	NORMAL	M11	keep	main docs/api/cli-commands.md lacks --attest-no-implementation; generated reference still stale	Regenerate after #8393 lands (charter commands go)
+6847	SUPERSEDED-ON-SG	LOW	close	close-on-8393	commit_to_failed/DEFAULT_KEEP_FAILED_RUNS on main (4 files), absent on SG a277de47 (charter synthesize removed)	Add to #8393 closes
+6851	RELEVANT	NORMAL	M4	keep	Re-confirmed 2026-12-16 on main 0f655dced: single_branch code WP skips pre-review gate; #6792 only made the reason honest	Gate records no_coverage honestly, so not a silent pass
+6899	RELEVANT	LOW	M12	keep	"main ownership/validation.py:160 still says ""ignore cycles (validated elsewhere)"" with no such validator"	Name or add the cycle refusal
+6940	RELEVANT	LOW	M11	narrow	Glossary source .kittify/glossaries/spec_kitty_core.yaml survives on SG; dependency #3024 targets the retired internal pack	Re-point off #3024
+6941	RELEVANT	LOW	M11	keep	Depends on doc-kitty#343/#340-342; 13 Nov comment confirms upstream tracking	Mission hub pages
+6942	RELEVANT	LOW	M11	keep	Depends on doc-kitty (a); #6100 open	Docsite ADR index
+6959	RELEVANT	LOW	M8	keep	Runner-queue cancellation under parallel agent PR load; no change to concurrency groups recorded	CI topology; recurs on batch runs
+7015	RELEVANT	LOW	M11	keep	scripts/docs/frontmatter_backfill.py derive_related still on main and SG; writer 2 moved to open-packs#240	Port or retire per ADR 2026-10-31-1 D-6
+7056	DELIVERED	LOW	close	close-completed	kernel/ancestor_walk.py on main, used by 16 modules incl. every named walker; item 2 pinned as contract, item 4 moved to #7076 (closed)	PR #7082 itself unmerged; code landed by another route
+7078	RELEVANT	NORMAL	M8	keep	Operator-approved CI speed/coverage review; evidence handoffs through Nov, no closing PR	Today's nightly warmup outage is the same surface
+7113	RELEVANT	LOW	M8	keep	PR #7139 merged 4 Nov but deferred-with-followup; rating A not claimed; sibling #2970/#4304 open	Sonar reliability debt visibility
+7120	RELEVANT	NORMAL	M3	narrow	Option 1 landed via #7146 (closed); issue kept open for operator ruling on option 2	Narrow to option 2 ruling
+7121	RELEVANT	SOON	M3	keep	_late_window_base still returns None with no anchor (main and SG); late coordination commit deleted at exit 0	P0-candidate: record loss at exit 0; candidate fixes need an operator decision
+7122	DELIVERED	LOW	close	close-completed	main session_start.py uses kernel.ancestor_walk.find_ancestor (ceiling-aware); docstring :41 says test-only stop= is gone	18 Dec note (outside-repo traceback in profiles list) belongs in its own M11 issue
+7197	RELEVANT	LOW	M3	keep	tasks_transition_core.py _guard_subtasks recipe (mark_status_recipe) omits --owned-checkout on main	Advice sends owned agents to root checkout
+7202	SUPERSEDED-ON-SG	LOW	close	close-on-8393	src/glossary/events.py (emit_semantic_check_evaluated) absent on SG; contract half at spec-kitty-events#264	Glossary removed from Core
+7204	RELEVANT	NORMAL	M3	keep	--owned-checkout matches lane worktrees by canonical dir name/predicted path only	Relocated lane worktree can host a new Mission scaffold
+7205	RELEVANT	LOW	M3	keep	Owned-checkout create claim still reserves any `-lane-[a-z]+` dir name (branch_naming _LANE_ID_RE)	Over-wide refusal; checkout ownership
+7213	RELEVANT	LOW	M13	keep	landed_worktrees.py:688 runs _holds_repository before the landed check	Doctor scales with ignored dirs; performance
+7215	RELEVANT	LOW	M5	keep	Real-run upgrade --json has no per-worktree outcome	Machine-contract extension needs operator decision
+7216	RELEVANT	NORMAL	M10	keep	process_probe.py reads /proc; 15 Dec downstream repro: consolidate lane cleanup on macOS keeps every worktree	Parity gap also blocks consolidate cleanup on macOS
+7218	RELEVANT	LOW	M12	keep	~11 modules still hand-parse worktree list --porcelain on main (consolidation/workspace.py, lane_cleanup.py, ...)	One parser: worktree_listing
+7219	RELEVANT	SOON	M3	keep	backfill-wp-status from a linked worktree writes into root checkout's kitty-specs and exits success (present main and SG)	P0-candidate: silent false success, wrong checkout repaired; SOON: hits topic-branch/landing-worktree repair
+7229	RELEVANT	NORMAL	M3	keep	--skip-lanes evidence window is a tree diff from first-parent base; FF'd Mission-side merge widens it	P0-candidate (possible): widened window can evidence a WP with target-side changes (false success)
+7251	RELEVANT	NORMAL	M4	keep	"main orchestrator_api still raises bare ""could not be checked for implementation evidence"" RuntimeError (also on SG)"	Align with accept's typed EVIDENCE_STATUS_UNREADABLE (#7290)
+7256	STALE-needs-repro	LOW	M8	keep	One-off HTTP/2 cancel in scripts/ci/aggregate_source.py git fetch (5 Nov), no recurrence recorded	Retry/hardening only if it recurs
+7258	RELEVANT	NORMAL	M8	keep	Fixtures (e.g. test_merge_lane_planning_data_loss.py _write_wp_file) pass #6715 gates without modelling a Mission	"Vacuous-test class; M8 ""every test can fail"""
+7259	STALE-needs-repro	LOW	M8	keep	External SonarCloud PR-lookup failure; last recurrence 7 Nov, informational report only	Close if no recurrence since Nov
+7290	RELEVANT	NORMAL	M4	narrow	accept.py now emits EVIDENCE_STATUS_UNREADABLE (:1298/:1367); no-manifest (lanes.json absent) path still open	Narrow to the no-manifest read
+7291	SUPERSEDED-ON-SG	LOW	close	close-on-8393	charter resynthesize removed on SG; downstream 23 Nov recurrence is on the same retired surface	Retired synthesiser (D9)
+7292	SUPERSEDED-ON-SG	LOW	close	close-on-8393	charter synthesize removed on SG (charter group keeps only `context`; D9)	Retired synthesiser
+7299	SUPERSEDED-ON-SG	LOW	close	close-on-8393	charter activate skill and _assets_dir_escape_reason absent on SG	Pack containment moves out of Core; security gap remains on main until merge
+7301	RELEVANT	NORMAL	M3	keep	Teardown refusals still end in tracebacks per #7274 review; nothing lost (branch, worktree, marker kept)	Consolidation honesty
+7406	RELEVANT	LOW	M9	narrow	HarnessCapabilityRecord exists on main but is gone on SG (tool_surface/profiles removed)	Re-base the descriptor ADR on post-SG tool_surface/bundles
+7407	RELEVANT	NORMAL	M4	keep	Re-scoped 10 Nov: orchestrator-api transitions skip CLI gate/policy layer (pre-review gate, bindings)	Guard bypass route; M4 guards
+7411	RELEVANT	LOW	M8	keep	Narrowed 10 Nov to generating ci-router filters; consistency guard exists	CI routing holes
+7423	SUPERSEDED-ON-SG	LOW	close	close-on-8393	load_org_drg and src/charter/activation absent on SG (18 hits on main, 0 on SG)	Org-graph loading moves to Charter (D1/D3)
+7444	RELEVANT	LOW	M12	keep	FrontmatterManager still delegates to ruamel on main and SG	Design spike: document a restricted profile
+7449	RELEVANT	NORMAL	M5	keep	main m_4_0_0rc8_backfill_merged_at.py:74 returns success=True with only skip warnings; no backfill-merged-at verb	Settled migration leaves no re-run path; warns, so not silent
+7468	RELEVANT	LOW	M8	narrow	RELEASE_CHECKLIST.md:144 already records e2e suite and canary retired; pipeline itself not built	Narrow to the pinned cross-repo checks pipeline
+7482	RELEVANT	LOW	M7	keep	Follow-up to #6195 (open) write-service cut-over; no repair-log verb on main	Events write service integration
+7488	RELEVANT	NORMAL	M8	keep	security-scans job still on main; outage and CVE share one P0 escalation path	Escalation truthfulness; pairs with today's nightly-silence finding
+7489	RELEVANT	LOW	M11	keep	Priced broken-link allowlist from #6932 still in place	Docs debt burn-down
+7496	RELEVANT	NORMAL	M5	keep	~98 of 140 migrations pass the convergence suite vacuously (fixtures fresh_init/legacy_2_1_0 only)	Upgrade proof gap; also M8-flavoured
+7563	RELEVANT	NORMAL	M13	keep	main runtime_bridge_guards.py:118 still calls committed_authority.wp_ending per WP	"Exactly M13 ""next reduces the event log once"""
+7581	SUPERSEDED-ON-SG	LOW	close	close-on-8393	SG charter.py keeps only `context`; charter generate/interview removed (D9: no synthesiser)	Silent reduced charter.yaml on main until #8393 merges
+7584	SUPERSEDED-ON-SG	LOW	close	close-on-8393	src/charter/offering/packs/pack_fetch.py and fetch_to_cache absent on feat/core-consumes-only	Built-in pack pin/cache removed by Saving Grace
+7627	RELEVANT	LOW	M7	keep	No mission-list batch export verb on main; contract lives in spec-kitty-events (ADR 2026-10-29-1)	Status Read API consumer; M7 Events integration
+7628	RELEVANT	NORMAL	M3	keep	18 Nov triage P2: ~7/3935 Op records carry mission_id	M3 Op-record placement; cheap integrity fix
+7629	RELEVANT	LOW	M11	keep	18 Nov triage P3 ready; meta.json publication field + events contract change	Mission authoring metadata; needs spec-kitty-events side
+7650	RELEVANT	NORMAL	M3	keep	18 Nov triage: still valid on main; item 2 split off (#7666 closed), item 1 seam shape remains	Coordination worktree removed; same seam as closed P0 #7664
+7676	RELEVANT	NORMAL	M11	keep	Parent of S1-S4 under #6100 (open); retired-ADR status still wrong per 16 Nov triage	Docs IA epic slice
+7680	RELEVANT	NORMAL	M11	keep	Slice S3 of P1 #7675 (open)	Pre-release banner; tie to rc10/4.0.0 docs stance
+7682	RELEVANT	NORMAL	M11	keep	Slice S2 of #7676 (open); tutorials still unordered	Onboarding path
+7684	RELEVANT	NORMAL	M11	keep	Slice S4 of #7676 (open); docsite sidebar/search IA unchanged	Docs IA; doc-kitty upstream first
+7686	RELEVANT	LOW	M3	keep	status:deferred follow-up of closed #7494; pinned contract leaves malformed scaffold under coord topology	Awaiting operator ruling
+7698	RELEVANT	LOW	M3	keep	read_cache.py keeps reftable on the uncached bypass; 18 Nov triage: bypass correct, just uncached	Needs git>=2.45 on CI runners
+7699	RELEVANT	LOW	M3	keep	main still has protection_policy._remote_default_branch (:443/:470) and stale_detection.get_default_branch (:91)	Single owner feeds topic-branch minting; tidy-up
+7728	RELEVANT	NORMAL	M5	keep	main m_4_0_0rc8_stamp_globalize_commands.py has no clone_local_effect, so the ledger row is still tracked	Pulled clones auto-commit and diverge; upgrade identity
+7730	RELEVANT	NORMAL	M3	keep	Status writes on minted single_branch Mission still refuse DESTINATION_REF_NOT_FOUND in clones without the local Mission branch (cloud/PR flows)	Fits M3 clone arrangements; cloud sessions hit this
+7734	RELEVANT	NORMAL	M3	keep	archive_reclaim.py present on both refs; archive create records slug as mission_id, reclaim says RECLAIM_NOT_ARCHIVED	P0-candidate: archive reports success but record unusable by reclaim (silent false success)
+7735	RELEVANT	NORMAL	M3	keep	BRANCH_HAS_UNIQUE_COMMITS guard (git/destructive_guard.py) stops --discard half-way; no discarded ref written	Half-done teardown needs manual git; related #7325
+7736	RELEVANT	NORMAL	M3	keep	mission close --discard writes retrospective.yaml/status.events.jsonl untracked into primary checkout on wrong branch, unreported	P0-candidate (weak): silently strands Mission records on a foreign branch
+7745	RELEVANT	LOW	M4	keep	issue_matrix_approval.py:448 'if missing_issues and result.rows' unchanged on both refs; persists on 7d4680135	Batch all approval blockers in one refusal
+7749	RELEVANT	NORMAL	M3	keep	Closed-world reconciliation refuses mid-Mission main update with derived-file conflicts; ADR 2026-09-29-1	Must not reopen #7766 hole; related #6771
+7750	RELEVANT	NORMAL	M3	keep	commit_helpers.py:1093 still uses commit --only -- paths on both refs; git refuses during merge	Integration WP has no supported way to conclude merge
+7751	RELEVANT	LOW	M3	keep	Persists on 7d4680135 (comment 2 Dec); claim message prints primary checkout branch as target	Display-only; records correct
+7752	RELEVANT	NORMAL	M4	keep	review WP lane check fails on operator-canceled WP that accept/consolidate treat as acceptable ending	Every descoped Mission ends with failed post-merge gate; outside #2945 authority
+7758	RELEVANT	LOW	M9	keep	CLAUDE_CONFIG_DIR handling present; removal is report-only by 20 Nov ruling	Opt-in feature
+7760	RELEVANT	NORMAL	M8	keep	_compat_support.py:72 runs [sys.executable,-m,specify_cli] without PYTHONPATH on both refs	Tests pass falsely in lane worktrees (CI/test false green, not product P0)
+7761	RELEVANT	LOW	M9	keep	assess_global_agent_skills still read by doctor on both refs; skip reasons JSON-only	Perf part could go to M13
+7787	RELEVANT	LOW	M9	keep	bundles/claude.py and plugin.py still target dist/spec-kitty-plugins on both refs	Doctor repair leaves untracked dist/; overlaps #8397 item 3
+7821	RELEVANT	NORMAL	M4	keep	No withdraw-from-review transition exists; caused hand-merged status-log fork	M4: legitimate case needs unforced route; related #8387
+7823	RELEVANT	LOW	M12	keep	remote_resolver/start_ref/local_head keywords still in kernel/git/tracking_branch.py on both refs	Test seams in production API
+7831	RELEVANT	NORMAL	M10	narrow	SG retires charter as hash input (analysis_report.py _RETIRED_INPUTS); spec.md/plan.md still hashed as raw bytes via _sha256_file	Narrow to spec/plan CRLF-vs-LF; same class as #5576/#6235
+8177	RELEVANT	NORMAL	M7	keep	Core and Events disagree on force for moves to planned; Architect confirmed Option A 13 Dec (comments); Crossroads keeps legality in Core	Implementation of Option A + duplicate status types; Events-side seam
+8179	RELEVANT	LOW	M12	narrow	src/kernel/pyproject.toml already gone on main and SG; ADR 2026-08-02-1 still Accepted/active	Narrow to amending/superseding the ADR and leftover packaging-test checks
+8199	RELEVANT	LOW	M5	keep	m_3_2_8_provision_kitty_env.py still live on both refs; init seeds ledger success with no .kitty.env	Literal false-success in ledger but file optional, low impact; not P0
+8200	RELEVANT	LOW	M5	keep	No reader/cleanup of .pre-migration.bak in src on both refs; upgrade-floor.md says delete them; untracked files block doctor mission-state --fix	No affected project known
+8201	RELEVANT	LOW	M5	narrow	Below-floor registry refuses report-only commands; charter lint is gone on SG (cli/commands/charter/lint.py absent), charter context remains	Narrow scope to surviving commands after #8393; session-start 'healthy' signal in comment
+8265	STALE-needs-repro	NORMAL	M3	keep	transaction.py:1031-1044 forces coordination branch, never calls closed_phase_write_destination; identical on both refs; triage:repro-needed	Repro via move-task; P0-candidate if a split-brain partial commit appears
+8281	RELEVANT	LOW	M11	narrow	Template half fixed in open-packs (#112/PR #166); Core residual requirement_mapping/text.py:54 _SC_TRAILER strips only em-dash form	Narrow to _SC_TRAILER; could fold into #8389
+8282	RELEVANT	NORMAL	M3	keep	commit_router.py:1067 vs :1864-1885: single_branch routes, lanes_with_coord refuses same files PATH_UNROUTABLE	Same cause as #7884; one fix closes both
+8289	RELEVANT	NORMAL	M3	keep	lane_cleanup.py:80,:557 print repo-wide --prune; landed_worktrees.py:417 proves only against remote primary	Removed other sessions' clean landed worktrees+branches; no work lost; borderline irreversible-damage, not P0
+8326	RELEVANT	SOON	M6	keep	release.yml:401 sha256sum dist/* keeps dist/ prefix; no verify section in release notes; tag re-push still prescribed	SOON: items 2-3 should land before the rc10 cut
+8342	RELEVANT	NORMAL	M3	keep	wp_metadata.py:380 accepts only {7,40} hex on both refs; PR #8344 fixes it, needs refresh	Residual 40-hex sites in mission_type.py:1655, issue_reference_discovery.py:132
+8356	RELEVANT	NORMAL	M3	keep	executor.py stores evidence_ref as given (absolute caller path) in committed kitty-ops record	Op-record placement; same class as #7907; needs decision on committed value
+8357	RELEVANT	NORMAL	M4	keep	charter.md:670 and AGENTS.md:68 carry pre-13-Dec wording on both refs	Fits post-#8393 charter amendment pass
+8358	RELEVANT	LOW	M4	keep	Comparison unchanged on both refs (status/models.py:466-482); deferred until SG merged and Crossroads starts	status:deferred
+8361	RELEVANT	SOON	M3	keep	Op admission (executor.py:709-744) refuses protected main; next_cmd.py:199-210 refuses worktree: no place to run next in lanes_with_coord	SOON: Operator ruling 21 Dec (Core mints topic branch without switching checkout) unblocks the needs-decision
+8367	RELEVANT	NORMAL	M3	narrow	Item 1 live on both refs (migrate_cmd.py:661-663 skips when unreachable baseline_merge_commit exists); item 2 dup #7965; item 4 = #8361	Narrow to item 1; item 3 needs repro
+8371	SUPERSEDED-ON-SG	LOW	close	close-on-8393	SG removes specify_cli/charter_runtime/ (preflight/runner.py); no src mention of 'charter generate' on SG	Warning surface gone with #8393
+8374	SUPERSEDED-ON-SG	LOW	close	close-on-8393	SG removes src/charter (skill.schema.yaml) and skills/pack_skill_renderer.py; no Core reader of expands_to	Any re-render of Charter skills is new work via generated client
+8375	RELEVANT	LOW	M11	keep	gap_analysis.py:240-241 reads frontmatter type on both refs; analyser wired by Mission Type id (SG transitional limitation)	Open question: fix in Core or move with doc Mission Type to Open Packs
+8376	SUPERSEDED-ON-SG	LOW	close	close-on-8393	SG rewrites docs/api/missions.md: Core bundles no Mission Type, points to Open Packs for plan (l.26-27)	Delivered by #8393; main still has old page
+8379	RELEVANT	LOW	M7	keep	SG refuses work_package_lifecycle (mission_definition.py:144); Keystone D8 sequence after SG	Trigger text needs update per triage comment
+8380	RELEVANT	LOW	M7	keep	Deferral confirmed: SG prompt_builder.py:259 still renders fixed checklist; trigger charter#768	status:deferred; successor work
+8382	RELEVANT	NORMAL	M4	keep	Triage 21 Dec: wp_state.py BlockedState allows in_progress with no dependency check (l.644-656); for_review gate still refuses unforced	Crossroads keeps dependency guard in Core
+8386	RELEVANT	SOON	M6	keep	openkitty-charter-client 404 on PyPI; documented pip --extra-index-url merges PyPI (name-squatting); already priority:P0	SOON: open P0 security; fix docs + check_exact_install together with rc.7 adoption
+8387	RELEVANT	NORMAL	M4	keep	Triage 21 Dec: unknown profile counts as same (status/models.py:476-482); no unforced takeover route	Needs decision; companion #8358, shares claim-base gap with #8382
+8388	RELEVANT	NORMAL	M3	keep	Triage 21 Dec: mission_resolver.py:239-256 never consults branch_only_mission_metas; remote refs excluded	Clone arrangement; minimum fix is refusal naming doctor coordination --fix
+8389	RELEVANT	SOON	M1	keep	Type-id keying remains on SG (grammar.py:86, runtime_bridge_cores.py:241,391); client pinned 0.2.0rc6; M1 Done-when names #8389	SOON: rc10 content; also carries rc.7 client adoption; needs open-packs#443
+8390	RELEVANT	LOW	M12	keep	Research Task asking no change; CG-MEC-009 unconfirmed hypothesis; vehicle is Crossroads after #8393	Operator to decide keep-deferred vs hand to Wayfinder
+8392	RELEVANT	SOON	M3	keep	Triage 21 Dec confirmed: worktree_allocator.py:142 asks for resolution commit, write_branch_bound.py:411 refuses it; already priority:P0	SOON: open P0 blocks release; tool's own remedy dead-ends
+8394	RELEVANT	NORMAL	M8	keep	Triage 21 Dec: general home for count-based non-vacuity proofs; subsumes #5498 remnants; after #8393	Child of #8399
+8395	RELEVANT	NORMAL	M3	keep	Triage 21 Dec confirmed on both refs: baseline.py backfill write never committed, commit_router refuses holder copy	Record not lost (prune refuses dirty); no in-tool route
+8397	RELEVANT	NORMAL	M5	narrow	4 stepped-upgrade defects; item 4 (charter activate on depends_on) is on a surface #8393 removes	Split items 1-3; item 3 overlaps #7787; item 4 SUPERSEDED-ON-SG
+8399	RELEVANT	NORMAL	M8	keep	Both reds on #8393's last full run were hand-synced counts (ci-shard-timings files_measured, UNROUTED_SRC_ALLOWLIST); Operator ruling in comments	Umbrella; #8394 child
+8400	RELEVANT	SOON	M8	keep	Operator 21 Dec: Purpose before proxy overrides SO#5; charter.md SO#5 still requires numeric floors	SOON: charter amendment planned right after #8393; pairs with #8399/#8394
+8402	RELEVANT	NORMAL	M11	keep	Operator-raised; #3891 and #7676 cover living pages and IA, not pruning of adr/archive/plans/reports (39% of URLs are ADRs)	Docs decision task; sequence with #7676
