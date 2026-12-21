@@ -276,6 +276,7 @@ from .lifecycle import (
     generate_lifecycle_json,
     is_mission_completed,
     is_mission_merged,
+    merge_marker_at,
 )
 from .validate import (
     StatusValidationReadError,
@@ -790,6 +791,7 @@ __all__ = [
     "generate_progress_json",
     "is_mission_completed",
     "is_mission_merged",
+    "merge_marker_at",
     "materialize_if_stale",
     "CANONICAL_LANES",
     "DoneEvidence",
