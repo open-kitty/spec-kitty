@@ -72,6 +72,7 @@ from specify_cli.review.scope_source import (
     RawRunResult,
     ScopeBreakdownSource,
     ScopeSource,
+    command_could_not_execute,
     empty_scope_is_coverage_gap,
     exposes_scope_breakdown,
     scope_source_identity,
@@ -555,6 +556,20 @@ def run_scoped_tests_at_head(
                 stderr=stderr,
             )
 
+    if process.returncode != 0 and not failures:
+        # A non-zero exit with no recorded test failure means pytest did not
+        # test anything it could report: a pinned target that does not exist
+        # (exit 4), one that matches no test (exit 5), or an internal error.
+        # Recording that as a completed run would claim the check passed.
+        return HeadRunResult(
+            ran=False,
+            returncode=process.returncode,
+            error=_no_test_result_error(process.returncode, stdout, stderr),
+            state=HeadRunState.INCOMPLETE_OUTPUT,
+            stdout=stdout,
+            stderr=stderr,
+        )
+
     return HeadRunResult(
         ran=True,
         current_failures=tuple(failures),
@@ -563,6 +578,23 @@ def run_scoped_tests_at_head(
         stdout=stdout,
         stderr=stderr,
     )
+
+
+#: pytest's exit status when the run collected no test at all.
+_PYTEST_NO_TESTS_COLLECTED = 5
+
+
+def _output_tail(stdout: str, stderr: str) -> str:
+    """The end of a run's diagnostic output: stderr, or stdout when stderr is empty."""
+    return (stderr.strip() or stdout.strip())[-_STDERR_TAIL_CHARS:]
+
+
+def _no_test_result_error(returncode: int | None, stdout: str, stderr: str) -> str:
+    """Say why a scoped run that exited non-zero yielded no test result."""
+    tail = _output_tail(stdout, stderr)
+    if returncode == _PYTEST_NO_TESTS_COLLECTED:
+        return f"no test ran: pytest collected no tests from the scoped targets (exit {returncode}); output tail: {tail}"
+    return f"pytest exited {returncode} without reporting a test failure, so no test result was recorded; output tail: {tail}"
 
 
 # ---------------------------------------------------------------------------
@@ -1050,6 +1082,14 @@ def _evaluate_via_scope_source(
         )
 
     failures = scope_source.parse_results(raw)
+    if command_could_not_execute(raw, failures):
+        return GateVerdict(
+            outcome=GateOutcome.NO_COVERAGE,
+            scope=scope,
+            reason=f"declared command could not be executed (exit {raw.returncode}) — unverified; output tail: {_output_tail(raw.stdout, raw.stderr)}",
+            run_state=state,
+            candidate_exit_code=raw.returncode,
+        )
     head_identity = scope_source_identity(scope_source, raw)
     if baseline is not None and baseline.source_identity != UNKNOWN_SOURCE_IDENTITY and baseline.source_identity != head_identity:
         return GateVerdict(

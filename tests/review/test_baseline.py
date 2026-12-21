@@ -1095,6 +1095,25 @@ class TestCaptureBaselineViaScopeSourceDeclaredCommand:
         )
         assert any(f.test == "tests.test_thing.test_boom" for f in baseline.failures)
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell exit status 127")
+    def test_refuse_not_store_when_the_declared_command_cannot_execute(self, tmp_path: Path) -> None:
+        """FR-016: a declared tool that is not installed exits 127 and tests
+        nothing. Its opaque whole-run failure is not a comparable baseline: the
+        same missing tool at head would otherwise diff as "no new failures".
+        Capture stores the sentinel (``failed == -1``) instead."""
+        repo = _build_repo_with_command_3612(
+            tmp_path,
+            name="case-d-missing-tool",
+            test_command="missing-tool-xyz --run",
+            extra_files={"README.md": "base\n"},
+        )
+
+        baseline = _capture_via_scope_source(repo, wp_slug="WP01-case-d")
+
+        assert baseline is not None
+        assert baseline.failed == -1
+        assert baseline.failures == ()
+
     def test_refuse_not_store_on_unparseable_clean_exit(self, tmp_path: Path) -> None:
         """A declared command that exits 0 but produces NEITHER a JUnit
         artifact NOR any ``FAIL <test>`` line is indistinguishable, under a

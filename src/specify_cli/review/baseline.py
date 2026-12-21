@@ -41,6 +41,7 @@ from specify_cli.review.scope_source import (
     UNKNOWN_SOURCE_IDENTITY,
     RawRunResult,
     ScopeSource,
+    command_could_not_execute,
     scope_source_identity,
 )
 
@@ -694,6 +695,17 @@ def _capture_baseline_via_scope_source(
         raw = _run_command_for_baseline(command, cwd=tmp_worktree, timeout=timeout)
         failures = tuple(scope_source.parse_results(raw))
         source_identity = scope_source_identity(scope_source, raw)
+
+    # A declared command that could not execute (shell exit 126/127) tested
+    # nothing: storing its opaque whole-run failure would let the same missing
+    # tool at head diff as "no new failures". It is not a comparable baseline.
+    if command_could_not_execute(raw, failures):
+        logger.warning(
+            "Declared test command could not be executed (exit %s) for %s; refusing to store it as a baseline.",
+            raw.returncode,
+            wp_id,
+        )
+        return _make_sentinel(wp_id, base_branch, base_commit)
 
     # Issue #3612 (refuse-not-store): a "text"-mode run with NO parseable
     # per-failure identity and a clean (zero) exit is genuinely ambiguous —

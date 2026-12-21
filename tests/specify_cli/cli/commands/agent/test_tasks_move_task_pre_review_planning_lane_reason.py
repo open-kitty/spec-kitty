@@ -347,12 +347,15 @@ def test_planning_artifact_falls_back_to_the_lanes_manifest_kind_view(tmp_path: 
     assert evidence_tree is not None
 
 
-def test_code_change_wp_with_empty_diff_keeps_the_incumbent_reason(tmp_path: Path) -> None:
-    """SC-003: the new wording is reserved for the planning lane.
+def test_code_change_wp_with_unresolved_workspace_says_it_was_not_inspected(tmp_path: Path) -> None:
+    """SC-003 and FR-016: an unresolved workspace is neither a planning lane nor an empty diff.
 
-    On the same fixture, a ``code_change`` WP whose workspace carries no diff
-    keeps the existing "no changed files detected" wording, so a blanket
-    rewrite of the message cannot pass this suite.
+    On the same fixture, the ``code_change`` WP's lane workspace is never
+    materialized, so the gate inspected nothing. It must not claim "no changed
+    files detected" (it never diffed anything), and it must not take the
+    planning-lane wording reserved for the planning lane. A resolved workspace
+    with a genuinely empty diff keeps the incumbent wording (the two
+    planning-lane-placed code WP cases below).
     """
     ports, _router = _build_fixture(tmp_path)
 
@@ -360,7 +363,9 @@ def test_code_change_wp_with_empty_diff_keeps_the_incumbent_reason(tmp_path: Pat
 
     gate = payload["pre_review_gate"]
     assert gate["outcome"] == "no_coverage"
-    assert gate["reason"] == _INCUMBENT_NO_CHANGES_REASON
+    assert gate["reason"].startswith("workspace could not be resolved — unverified: ")
+    assert "no changed files detected" not in gate["reason"]
+    assert not gate["reason"].startswith("planning-lane WP")
     assert payload["transition_applied"] is True
 
 
@@ -432,12 +437,13 @@ def test_undeclared_code_wp_in_the_planning_lane_keeps_the_incumbent_reason(tmp_
 
 
 def test_planning_lane_classification_survives_an_unreadable_lanes_manifest(tmp_path: Path) -> None:
-    """Edge case: an unknown lane degrades to today's wording, never a crash.
+    """Edge case: an unreadable manifest degrades to a non-blocking, honest warn, never a crash.
 
     The frontmatter here declares no ``execution_mode``, so the classification
-    falls back to ``lanes.json``; a corrupt manifest must leave the verdict at
-    the incumbent reason rather than converting the non-blocking skip into a
-    resolution failure.
+    falls back to ``lanes.json``; a corrupt manifest must not convert the
+    non-blocking skip into a refusal, must not fabricate a planning-lane claim,
+    and (FR-016) must not claim "no changed files detected": the workspace
+    could not be resolved, so nothing was diffed.
     """
     ports, _router = _build_fixture(tmp_path)
     tasks_dir = tmp_path / "kitty-specs" / _MISSION / "tasks"
@@ -453,7 +459,9 @@ def test_planning_lane_classification_survives_an_unreadable_lanes_manifest(tmp_
 
     gate = payload["pre_review_gate"]
     assert gate["outcome"] == "no_coverage"
-    assert gate["reason"] == _INCUMBENT_NO_CHANGES_REASON
+    assert gate["blocked"] is False
+    assert gate["reason"].startswith("workspace could not be resolved — unverified: CorruptLanesError")
+    assert gate["reason"] != _INCUMBENT_NO_CHANGES_REASON
     assert payload["transition_applied"] is True
 
 
@@ -651,4 +659,25 @@ def test_default_single_branch_mission_code_wp_keeps_the_incumbent_reason(tmp_pa
     gate = payload["pre_review_gate"]
     assert gate["outcome"] == "no_coverage"
     assert gate["reason"] == _INCUMBENT_NO_CHANGES_REASON
+    assert payload["transition_applied"] is True
+
+
+def test_a_diff_git_cannot_compute_is_not_reported_as_no_changed_files(tmp_path: Path) -> None:
+    """FR-016: a workspace whose merge-base diff fails was not inspected.
+
+    The advisory diff folds a git failure into an empty set; the verdict must
+    name the failure instead of reading it as "no changed files detected".
+    """
+    ports, _router = _build_fixture(tmp_path)
+    not_a_repo = tmp_path.parent / f"{tmp_path.name}-not-a-repo"
+    not_a_repo.mkdir()
+
+    with patch.object(tasks_move_task_gates, "_mt_resolve_pre_review_workspace", return_value=not_a_repo):
+        payload = _move_to_for_review(tmp_path, _CODE_WP, ports)
+
+    gate = payload["pre_review_gate"]
+    assert gate["outcome"] == "no_coverage"
+    assert gate["blocked"] is False
+    assert gate["reason"].startswith("workspace could not be resolved — unverified: the diff of ")
+    assert "could not be computed" in gate["reason"]
     assert payload["transition_applied"] is True
