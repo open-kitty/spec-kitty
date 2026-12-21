@@ -19,6 +19,7 @@ import pytest
 from specify_cli.acceptance import collect_feature_summary
 from specify_cli.mission_metadata import load_meta, record_acceptance
 from specify_cli.status.models import Lane, StatusEvent
+from tests._support.mission_definition import record_without_path_conventions
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 
@@ -126,6 +127,10 @@ def _setup_feature(
         json.dumps(meta, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+
+    # The Mission records its definition at create; acceptance refuses one without (cb6c3b2a3c).
+    # The fixture lays out no src/tests/contracts tree and is not about path conventions.
+    record_without_path_conventions(feature_dir)
 
     # Write required artifacts
     for artifact in ["spec.md", "plan.md", "tasks.md"]:
