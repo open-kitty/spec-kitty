@@ -204,7 +204,7 @@ All work for a mission happens in one branch/worktree, even if disjoint.
 ## More Information
 
 **Supersedes:**
-* `architecture/1.x/adr/2026-01-26-9-worktree-cleanup-at-merge-not-eager.md`
+* `docs/adr/1.x/2026-01-26-9-worktree-cleanup-at-merge-not-eager.md`
 * `2026-01-29-15-merge-first-suggestion-for-completed-dependencies.md`
 * `2026-01-30-18-auto-detect-merged-single-parent-dependencies.md`
 

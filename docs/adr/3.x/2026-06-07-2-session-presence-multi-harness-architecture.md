@@ -288,7 +288,7 @@ Migration 2 imports `WRITER_REGISTRY`, which is populated incrementally as Patte
 
 ## More Information
 
-* Research notes for Pattern E (unknown harnesses): `architecture/3.x/research/session-presence-harness-gaps.md`
+* Research notes for Pattern E (unknown harnesses): `docs/plans/research/session-presence-harness-gaps.md`
 * Claude Code scoped issue: https://github.com/Priivacy-ai/spec-kitty/issues/1760
 * Multi-harness implementation issue: https://github.com/Priivacy-ai/spec-kitty/issues/1761
 * Agent directory registry: `src/specify_cli/agent_utils/directories.py`
