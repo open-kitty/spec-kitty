@@ -30,6 +30,8 @@ from typing import Any
 
 import pytest
 
+from tests._support.mission_definition import record_without_path_conventions
+
 from kernel.clock import now_utc_iso
 from specify_cli import acceptance as acceptance_module
 from specify_cli.acceptance import AcceptanceCheckDiagnostic, collect_feature_summary
@@ -1039,8 +1041,11 @@ class TestCollectFeatureSummaryWiring:
         monkeypatch.setattr(acceptance_module, "_find_unchecked_tasks", lambda _f: [])
         monkeypatch.setattr(acceptance_module, "_check_needs_clarification", lambda _files: [])
         monkeypatch.setattr(acceptance_module, "_missing_artifacts", lambda *_a: ([], []))
-        # No definition is recorded in the planning dir, so the Mission's conventions read
-        # as absent (``recorded_mission`` -> ``None``), as the old no-mission.yaml stub arranged.
+        # Acceptance judges a Mission only against its recorded definition and refuses one
+        # that records none (MISSION_DEFINITION_NOT_FOUND, Operator ruling 2026-12-21), so the
+        # wiring fixture records a definition; it declares no path conventions, so the
+        # convention check has nothing of its own to demand of this bare tree.
+        record_without_path_conventions(feature_dir)
         # WP02 (accept-fails-closed): ``_check_lane_gates`` now returns a
         # ``LaneGateOutcome`` (never a bare ``None``) -- ``collect_feature_summary``
         # unconditionally reads ``.matrix_dir``/``.skip_reason`` off it.
@@ -1207,8 +1212,11 @@ class TestCollectFeatureSummaryWiring:
         monkeypatch.setattr(acceptance_module, "_find_unchecked_tasks", lambda _f: [])
         monkeypatch.setattr(acceptance_module, "_check_needs_clarification", lambda _files: [])
         monkeypatch.setattr(acceptance_module, "_missing_artifacts", lambda *_a: ([], []))
-        # No definition is recorded in the planning dir, so the Mission's conventions read
-        # as absent (``recorded_mission`` -> ``None``), as the old no-mission.yaml stub arranged.
+        # Acceptance judges a Mission only against its recorded definition and refuses one
+        # that records none (MISSION_DEFINITION_NOT_FOUND, Operator ruling 2026-12-21), so the
+        # wiring fixture records a definition; it declares no path conventions, so the
+        # convention check has nothing of its own to demand of this bare tree.
+        record_without_path_conventions(primary_dir)
 
         lane_gate_calls: list[Path] = []
 
