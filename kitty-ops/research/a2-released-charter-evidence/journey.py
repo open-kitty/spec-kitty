@@ -106,6 +106,11 @@ if not stopped:
         served_ids = [s["id"] for s in mt["missionType"]["steps"]]
         report(sorted(ids(frozen, "steps") + ids(frozen, "on_demand_steps")) == sorted(served_ids) and recorded.get("pack") == mt["packId"],
                "the Mission runs from the definition Charter serves", f"{len(served_ids)} steps, pack {mt['packId']}")
+        if "requirementKinds" in mt["missionType"]:  # contract 0.2.0-rc.7 and later (Charter ADR-0092)
+            served_kinds = [(k["prefix"], k["term"], k["coverage"]) for k in mt["missionType"]["requirementKinds"]]
+            recorded_kinds = [(k["prefix"], k["term"], k["coverage"]) for k in frozen.get("requirement_kinds") or []]
+            report(recorded_kinds == served_kinds and bool(served_kinds),
+                   "the recorded requirement kinds are the ones Charter serves", " ".join(f"{p}:{c}" for p, _, c in served_kinds))
         (repo / "slug").write_text(slug)
         res = False
         for i in range(4):
@@ -149,6 +154,10 @@ if not stopped:
     out = p.stdout + p.stderr
     report(p.returncode != 0 and "CHARTER_CLIENT_MISSING" in out, "without the client, governed create refused", out[-250:])
     repo4, env4 = project("ungoverned", govern=False)
+    supplied = os.environ.get("STANDALONE_DEFINITION")  # since Core consumes Mission Types (#8393), a project without Charter supplies one
+    if supplied:
+        p = sk(repo4, env4, "mission-type", "add", supplied)
+        report(p.returncode == 0, "ungoverned project supplies a Mission Type definition (mission-type add)", (p.stdout + p.stderr)[-250:] if p.returncode else supplied)
     p = create(repo4, env4, "software-dev", "plain")
     report(p.returncode == 0, "ungoverned project creates a Mission without Charter", (p.stdout + p.stderr)[-250:] if p.returncode else "created")
     if p.returncode == 0:

@@ -115,3 +115,35 @@ Head `5c2d4f4c` of #8334 (each recorded file planned once; a repeat refused). Sa
 ### The 4.0.0 candidate pairing: client rc6 + service rc.6 (2026-12-20 15:16 UTC)
 
 #8373 rebased onto `main` after #8334 merged (`72de66df`), head `63aee220` (not yet pushed when run): the client pin `openkitty-charter-client==0.2.0rc6`, the Charter service pin at `service-v0.1.0-rc.6`, and the inapplicable-marking fix. Wheel `spec-kitty-cli[charter]` installed by `pip --extra-index-url` from the release index (client 0.2.0rc6, events 12.0.0); released jar sha256 `05cb0003…74b59`; Temurin 25.0.5; linux-x64. The service reports `contractVersion 0.2.0-rc.6`, the client's own contract. 16/16 PASS: `journey-run-20261220T151646Z-8373-63aee220-client-rc6.log`. **Labelled client rc6 against service rc.6**, distinct from the client rc5 runs above.
+
+## Charter rc.7: client rc7 + service rc.7 (2026-12-21)
+
+The Operator's ruling of 21 Dec on Saving Grace's J1 ("Land on rc.6, then adopt rc.7"): Core rc10 is qualified against Charter rc.7 before it ships. Op `01MAD6C5GQRYE64B297P46QFHF`, PR #8406. **This section is separate from the rc.6 evidence above, which stays as it was.**
+
+**Run `run-20261221T211809Z`, at #8406 head `aaf17e6f`: 18/18 PASS.** Log: `journey-run-20261221T211809Z-8406-aaf17e6f-client-rc7-service-rc7.log`.
+
+**Setup:**
+- **Core:** this branch's wheel (`spec-kitty-cli` 4.0.0rc10), installed as `spec-kitty-cli[charter]` by `pip --extra-index-url https://open-kitty.github.io/spec-kitty/simple/`. That gave `openkitty-charter-client` 0.2.0rc7 from the index (no local find-links) and `spec-kitty-events` 12.0.0.
+- **Service:** the released `service-v0.1.0-rc.7` jar, tagged at `40c66b7e`. Its sha256 `c0bb0870…0f1a` matches `service-v0.1.0-rc.7.SHA256SUMS`. Its build attestation was verified: signer `service-release.yml` at the tag. It reports `contractVersion 0.2.0-rc.7` and `packsContractVersion 0.1.0-rc.4`.
+- **Packs:** Open Packs **v0.3.0** release tarballs, `built-in` and its six dependencies, with sha256 in `packs-v0.3.0.sha256`.
+- **Platform:** Temurin 25.0.5 on linux-x64.
+
+**Harness changes since the rc.6 runs, both visible in `run_released_journey.sh` and `journey.py`:**
+- `PACKS_DIR` selects the packs.
+- `STANDALONE_DEFINITION` is a Mission Type the ungoverned project supplies with `spec-kitty mission-type add`. Since #8393, Core carries no Mission Types, so an ungoverned project needs one. This run supplied Open Packs v0.3.0's `foundation/missions/software-dev`.
+- A new check, run when the contract serves `requirementKinds` (rc.7 and later): the frozen definition's `requirement_kinds` must equal Charter's. This run: FR gated, NFR untracked, C untracked, SC reported.
+
+**Checks (18):**
+- The governed create takes the definition from Charter, with provenance equal to the served revision and fingerprints.
+- The Mission runs from the served definition: 13 steps, pack `foundation`.
+- The recorded requirement kinds equal Charter's.
+- `next` carries Charter's governance on discovery, specify and plan.
+- Refused with nothing changed: an unknown activation, a type not in force (`qa`), and a missing client.
+- The ungoverned project supplies a definition, creates a Mission, and reads its status.
+- With the service stopped: `next` under `refuse` is refused and the run stays at its step; query mode and status work; under `report`, `next` goes on with the warning.
+
+**Earlier, not evidence:** a dry run at `a8a03551` also passed 18/18, before the index listed rc7. The client was installed from a local copy of the verified release wheel via `PIP_FIND_LINKS`, so it is not counted.
+
+**Scope:**
+- Qualified pairing: client **0.2.0rc7** + **`service-v0.1.0-rc.7`**, with Open Packs v0.3.0, on **linux-x64 only**. No compatibility with later Charter releases is implied.
+- Core records the declared requirement kinds but does not yet act on them. #8389 consumes them.

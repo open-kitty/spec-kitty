@@ -10,7 +10,11 @@ mkdir -p "$R"
 PORT=18081
 ROOT=$R/charter-root
 mkdir -p "$ROOT/packs"
-cp -r "$S/live/charter/packs/." "$ROOT/packs/"      # open-packs v0.2.1 released tarballs (built-in + its 6 deps), sha256-verified
+PACKS_DIR="${PACKS_DIR:-$S/live/charter/packs}"   # extracted open-packs release tarballs (built-in + its 6 deps), sha256-verified
+cp -r "$PACKS_DIR/." "$ROOT/packs/"
+echo "== packs: $PACKS_DIR" | tee -a "$R/journey.log"
+export STANDALONE_DEFINITION="${STANDALONE_DEFINITION:-}"   # a Mission Type directory the ungoverned project supplies (Core >= #8393)
+[ -n "$STANDALONE_DEFINITION" ] && echo "== standalone definition: $STANDALONE_DEFINITION" | tee -a "$R/journey.log"
 head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > "$R/token"
 TOKEN=$(cat "$R/token")
 API=http://127.0.0.1:$PORT/api/v1
