@@ -371,7 +371,8 @@
       "notes": [
         "WP10: 4.0.0 with re-pinned install diffs; consolidated migration removing only manifest-proven unchanged copies; in-flight gate with wait/salvage and mission-type record; existence-only notice; salvage fixed for coordination topology; frozen template trees retired. Real upgrades from 3.2.7, rc5, rc9.",
         "Changes requested: in-flight stop misses Missions on their own branch; profile removal not limited to profile paths; dropping the charter skill record strands other clones",
-        "Review cycle 1 fixed: in-flight stop finds Missions on their own branch; profile removal limited to profile locations; charter skill record kept for other clones; LOWs; WP02's live-identity scan red fixed."
+        "Review cycle 1 fixed: in-flight stop finds Missions on their own branch; profile removal limited to profile locations; charter skill record kept for other clones; LOWs; WP02's live-identity scan red fixed.",
+        "Cycle 2 approved (92e9dd828f). HIGH fixed: the in-flight stop scans refs/heads/kitty/mission-* from branch tips without a checkout. A real rc9 topic-branch Mission now exits 1 with UPGRADE_IN_FLIGHT_MISSIONS, and record from main names the branch. Profile removal is limited to <agent root>/agents/<name><suffix> of configured agents, which matches the base capability matrix (claude/copilot/codex/auggie; q was user-global). Governance/README are kept and warned. The charter skill record is kept: a real two-clone run removes clone B's copy, doctor skills is healthy, and a rerun prints no warning. LOWs 4-6 fixed; the fr007 scan is green. Targeted: 558 passed. ruff/format/C901 clean. Remaining mypy no-any-return at command_installer.py:526 is WP09's 5b0133d8c9, for closeout."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
