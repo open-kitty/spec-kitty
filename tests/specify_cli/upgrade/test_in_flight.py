@@ -483,6 +483,26 @@ def test_a_mission_whose_coordination_branch_is_gone_is_reported_as_unreadable(t
     assert found[0].reason.startswith("its status cannot be read")
 
 
+def test_a_mission_whose_directory_cannot_be_resolved_is_in_flight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The placement seam refusing a Mission's PRIMARY read (for example PLANNING_CHECKOUT_MISSING) is never read as finished."""
+    import mission_runtime
+    from specify_cli.core.paths import MissionMetaReadError
+
+    project = tmp_path / "p"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(project)], check=True)
+    _write_mission(project, _MISSION, {"WP01": "done"}, merged=True)
+    assert find_in_flight_missions(project) == (), "control: a landed Mission is finished"
+
+    def _refuse(*_args: object, **_kwargs: object) -> Path:
+        raise MissionMetaReadError(project / "kitty-specs" / _MISSION / "meta.json", OSError("PLANNING_CHECKOUT_MISSING"))
+
+    monkeypatch.setattr(mission_runtime, "read_dir_for", _refuse)
+    found = find_in_flight_missions(project)
+
+    assert [mission.slug for mission in found] == [_MISSION]
+    assert found[0].reason.startswith("its Mission directory cannot be read") and "PLANNING_CHECKOUT_MISSING" in found[0].reason
+
+
 @pytest.mark.parametrize("extra", [(), ("--json",), ("--dry-run",)], ids=["human", "json", "dry-run"])
 def test_the_upgrade_names_an_unreadable_mission_without_a_traceback(tmp_path: Path, extra: tuple[str, ...]) -> None:
     project, env = _project(tmp_path)
