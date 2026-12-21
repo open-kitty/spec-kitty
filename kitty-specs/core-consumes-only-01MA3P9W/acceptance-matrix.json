@@ -16,13 +16,13 @@
     },
     {
       "criterion_id": "FR-002",
-      "description": "Verify FR-002 is satisfied",
+      "description": "The wheel builds with no build hook in pyproject.toml, carries no packs/built-in/ and no governance package, and the installed CLI starts.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "lane-b 91b740f88f: tests/cross_cutting/packaging/test_packaging_safety.py 25 passed (incl. test_packaging_config_ships_no_packs_and_registers_no_build_hook, test_wheel_and_sdist_ship_no_packs_and_no_governance_package). Acceptance CLI check: wheel built from a clean export of lane-b HEAD (python -m build --no-isolation) = spec_kitty_cli-4.0.0, 0 charter/ and 0 packs/ members; installed into a fresh venv: spec-kitty --help rc 0, --version 4.0.0, 'import charter' ModuleNotFoundError; hatch_build.py absent, no [tool.hatch.build.hooks] key.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:26:30.451695+00:00",
+      "notes": "Base-revision failure of the config/wheel assertions is recorded in WP05's history, not re-run here."
     },
     {
       "criterion_id": "FR-003",
