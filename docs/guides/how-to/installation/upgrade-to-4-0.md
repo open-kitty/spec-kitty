@@ -114,7 +114,7 @@ message names the supply command.
   step, `setup-plan` commits the plan once it exists, keeps none of the placeholder lines of the template the
   definition names, and carries content of its own. A definition that declares no such output sets no
   requirement on the plan.
-- **Transitional, type-specific behaviour (4.0).** A definition cannot yet declare these, so they still follow
+- **Transitional, type-specific behavior (4.0).** A definition cannot yet declare these, so they still follow
   the Mission Type id or project configuration:
   - `agent mission create` seeds a `documentation_state` in `meta.json` for a `documentation` Mission;
   - `setup-plan` runs documentation gap analysis and generator detection for a `documentation` Mission;
