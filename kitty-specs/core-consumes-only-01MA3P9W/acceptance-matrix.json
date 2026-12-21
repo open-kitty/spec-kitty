@@ -36,12 +36,12 @@
     },
     {
       "criterion_id": "FR-004",
-      "description": "Verify FR-004 is satisfied",
+      "description": "An operator supplies a Mission Type definition (directory or archive) at init or later; it is copied and validated into .kittify/mission-types/; there is no bundled default and no fetching; create with nothing supplied refuses.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "lane-b 91b740f88f: tests/specify_cli/cli/commands/test_mission_type_supply.py 32 passed; tests/integration/test_explicit_supply_journey.py 3 passed (init->consolidate from a supplied software-dev; control: no supply, create refuses writing nothing; invalid supply refused before writing). CLI check on the installed 4.0.0 wheel, isolated HOME: init --ai claude prints 'supply a Mission Type with spec-kitty mission-type add <path> (none is defined by default)'; agent mission create demo --mission-type software-dev --json returns MISSION_DEFINITION_NOT_FOUND, 'Nothing was written'.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:26:50.834853+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
