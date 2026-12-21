@@ -20,7 +20,8 @@ from mission_runtime import ActionContextError, OwnedRefusalCode
 from runtime.next._tmp_namespace import prompt_tmp_dir, write_prompt_file
 from runtime.next.mission_definition import MissionDefinitionNotFoundError, render_step_prompt
 from specify_cli.core.commit_recipe import implementation_commit_step
-from specify_cli.core.governance_provider import NotEstablished, preflight, render
+from specify_cli.core import governance_provider
+from specify_cli.core.governance_provider import NotEstablished
 from specify_cli.core.subtask_recipe import mark_status_recipe
 from specify_cli.review.antipattern_checklist import render_wp_review_antipattern_checklist
 from specify_cli.review.context_block import describe_gap, render_review_context
@@ -405,10 +406,11 @@ def _governance_context(repo_root: Path, action: str | None = None, mission_type
     # whoever provides governance: a corrupt config.yaml blocks the step loudly.
     load_agent_config(repo_root)
     operation = f"the {action or 'next'} step's prompt"
-    guidance = preflight(repo_root, mission_type=mission_type, action=action, operation=operation, outcome="The step was not handed on.")
+    # Through the provider module, the one seam a provider answer comes from.
+    guidance = governance_provider.preflight(repo_root, mission_type=mission_type, action=action, operation=operation, outcome="The step was not handed on.")
     if isinstance(guidance, NotEstablished) and action == _ANALYZE_STEP:
         return ANALYZE_NOT_ESTABLISHED_LINE
-    section: str | None = render(guidance)
+    section: str | None = governance_provider.render(guidance)
     return section
 
 
