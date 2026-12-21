@@ -139,3 +139,53 @@ Still open:
 - Transfers: #782 to open-packs, and #1001 to Wayfinder (the Architect's call).
 - Re-reproduce the 10 stale items.
 - Check #3463's residual (`ci-module-registry.yml:638`) before closing it.
+
+## Applied: milestone clean-out (21 Dec 2026, Op `01MAD180`)
+
+The Operator's direction: close the release-numbered and non-functional milestones and move entirely to functional milestones. Release timing moves to GitHub Projects or the docsite planning pages, not to milestones.
+
+- Created M8–M13, as defined in `functional-milestones-2026-12-21.md`:
+  - M8 CI and verification tell the truth
+  - M9 Agent harnesses and skills
+  - M10 Cross-platform parity
+  - M11 Operator experience and authoring
+  - M12 Maintainable core
+  - M13 Responsive CLI
+- Eight planner-priti agents worked through the 495 open issues in #16, #15, #12, #8 and #4. Six fully assessed #12, #8 and #16 (346 issues); two homed #15 and #4 (149 issues), reusing the earlier assessment. Per-issue results are in `milestone-cleanout-assessment-2026-12-21.tsv`.
+- 488 issues moved to their functional milestone. The 43 that Saving Grace supersedes went to M1, and #8393's body now closes them (48 `closes` lines in total).
+- 5 issues closed:
+  - completed: #7942, #7257, #5043
+  - duplicate: #5956 (now tracked by #8389)
+  - not planned: #3463
+- Transfers:
+  - #782 → open-packs#462
+  - #1001 → wayfinder#130
+  - Each was recreated with a "Moved from" header, its full body and a summary of its comments; the original was closed with a forward link.
+- Escalated to P0 by the Operator: #7862, #5723, #5764, #5458 and #5464. Each still needs a red-first `p0_repro` PR.
+- Raised to P1 (take soon): #8056, #7909, #7883, #5319. The other take-soon items were already P1 or P0.
+- #8391 moved to M2.
+- Closed milestones: #16, #15, #12, #8, #4, #11 ("4.0.0 release scope") and #13 ("Live Work NOW").
+- Comments: 103 posted, for narrowings, Saving Grace closes and closes. Plain moves got no comment, to stay inside GitHub's content-creation limits; the milestone change shows in each issue's timeline, and the per-issue reasons are in the TSV.
+
+Open milestones after the clean-out:
+
+| Milestone | Open issues |
+|---|---|
+| M1 | 46 |
+| M2 | 1 |
+| M3 | 164 |
+| M4 | 51 |
+| M5 | 25 |
+| M6 | 6 |
+| M7 | 32 |
+| M8 | 53 |
+| M9 | 36 |
+| M10 | 10 |
+| M11 | 41 |
+| M12 | 55 |
+| M13 | 5 |
+
+Follow-ups:
+- About 200 open issues have no milestone yet; under the rule that every open issue has one, they need a homing pass.
+- The P0 Bugs #8386, #8392 and #8398 have no milestone, or are in M1.
+- `docs/development/how-to/manage-issue-tracker.md` and the triage skill still describe the old milestones. A docs PR should add `docs/plans/milestones.md` and record the rule "every open issue has one functional milestone; release timing lives in Projects or the docsite".
