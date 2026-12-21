@@ -94,3 +94,10 @@ Open questions for the Operator:
 - Should "4.x Work" (44 hosted-collaboration and product issues) go to Backlog, or get its own capability milestone?
 - Is M3 (about 219 issues) too broad? It could split into "Topology and checkout ownership" and "Landing and records".
 - Should M1 and M2 be separate milestones, given rc10 and 4.0.0?
+
+## Applied: step 1 (21 Dec 2026, Op `01MAD0F9`, on the Operator's approval of the milestone set)
+
+- Created milestones #17 to #23 (M1 to M7), each with its "Done when" description.
+- Renamed #15 "Infra & Enablers 4.x" to "Infra & Enablers" (74 open) and #4 "Product backlog" to "Backlog" (123 open). The renames kept their issues.
+- Approving the set as proposed answers two of the open questions: M1 and M2 stay separate, and M3 is not split. The "4.x Work" question is still open.
+- No issue has moved yet; that starts with steps 2 to 5.
