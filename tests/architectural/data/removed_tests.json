@@ -13774,6 +13774,14 @@
       "subject": "specify_cli.runtime.doctor.check_governance_resolution (resolve_project_governance, charter.activation diagnostics)",
       "reason": "the doctor's local governance-resolution check is deleted with the governance package; governance is the Charter provider's and is reported through `spec-kitty charter context`",
       "work_package": "landing review"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_tasks_move_task_seams.py",
+      "test": "test_move_task_reexports_seam_symbol_by_identity",
+      "kind": "retired",
+      "subject": "identity re-export of every native callable of every tasks_move_task_* seam on tasks_move_task (#5629 split)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy): a completeness check of the #5629 split that required every new private helper, reached by nothing through tasks_move_task, to be re-exported there. The guarantee that matters is covered elsewhere: a patch aimed at a name no longer dispatched through its module is caught by tests/specify_cli/cli/commands/agent/test_tasks_patch_targets_live.py, and a missing name that source imports from tasks_move_task fails at import. The seam import-cycle check in the same file stays.",
+      "work_package": "landing review"
     }
   ]
 }
