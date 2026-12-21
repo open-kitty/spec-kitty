@@ -370,7 +370,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "WP10: 4.0.0 with re-pinned install diffs; consolidated migration removing only manifest-proven unchanged copies; in-flight gate with wait/salvage and mission-type record; existence-only notice; salvage fixed for coordination topology; frozen template trees retired. Real upgrades from 3.2.7, rc5, rc9.",
-        "Changes requested: in-flight stop misses Missions on their own branch; profile removal not limited to profile paths; dropping the charter skill record strands other clones"
+        "Changes requested: in-flight stop misses Missions on their own branch; profile removal not limited to profile paths; dropping the charter skill record strands other clones",
+        "Review cycle 1 fixed: in-flight stop finds Missions on their own branch; profile removal limited to profile locations; charter skill record kept for other clones; LOWs; WP02's live-identity scan red fixed."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
