@@ -381,6 +381,8 @@ class _MoveTaskState:
     # Lane id and resolution kind of the gate's workspace resolution (#7547), set by ``_mt_resolve_pre_review_workspace``.
     pre_review_lane_id: str | None = None
     pre_review_resolution_kind: str | None = None
+    # Why that resolution found no workspace, when it found none; ``None`` otherwise.
+    pre_review_workspace_unresolved_cause: str | None = None
     # --- phase D: emit plan ---
     emit_plan: TransitionPlan | None = None
     evidence_dict: dict[str, Any] | None = None

@@ -53,6 +53,7 @@ if TYPE_CHECKING:
 __all__ = [
     "UNKNOWN_SOURCE_IDENTITY",
     "DeclaredCommandScopeSource",
+    "command_could_not_execute",
     "FileScopeBreakdown",
     "RawRunResult",
     "ScopeBreakdownSource",
@@ -241,6 +242,23 @@ def _parse_declared_command_failure_lines(text: str) -> tuple[BaselineFailure, .
         error = (message.strip() or "failed")[:_FAILURE_MESSAGE_MAX_CHARS]
         failures.append(BaselineFailure(test=test_name.strip(), error=error, file="unknown"))
     return tuple(failures)
+
+
+#: POSIX shell exit statuses meaning the command itself never ran: 126 (found
+#: but not executable) and 127 (not found).
+_COMMAND_NOT_EXECUTED_EXIT_CODES = frozenset({126, 127})
+
+
+def command_could_not_execute(raw: RawRunResult, failures: tuple[BaselineFailure, ...]) -> bool:
+    """Did the declared command fail to execute at all, rather than fail its tests?
+
+    True when the shell reported 126 or 127 and the run's only parsed failure is
+    the opaque whole-run failure (no ``FAIL <test>`` line, no JUnit failure). Such
+    a run tested nothing, so it is neither a comparable baseline nor a candidate
+    result: a missing tool on both sides would otherwise diff as "no new
+    failures". Baseline capture and the head verdict both read this one rule.
+    """
+    return raw.returncode in _COMMAND_NOT_EXECUTED_EXIT_CODES and len(failures) == 1 and failures[0].opaque
 
 
 def _whole_run_failure(raw: RawRunResult) -> BaselineFailure:

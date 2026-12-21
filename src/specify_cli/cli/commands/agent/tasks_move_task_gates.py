@@ -65,7 +65,7 @@ from specify_cli.coordination.atomic_write import (
     subprocess_created_paths,
 )
 from specify_cli.core.env import pre_review_gate_skip_reason
-from specify_cli.core.vcs.git import git_merge_base, merge_base_changed_files
+from specify_cli.core.vcs.git import git_merge_base, merge_base_changed_files, merge_base_changed_files_checked
 from specify_cli.lanes.lane_invocation import (
     EvidenceTree,
     LaneTestInvocation,
@@ -303,6 +303,7 @@ def _mt_resolve_pre_review_workspace(st: _MoveTaskState) -> Path | None:
     # :func:`_mt_lane_test_evidence` so the workspace is never resolved twice.
     st.pre_review_lane_id = None
     st.pre_review_resolution_kind = None
+    st.pre_review_workspace_unresolved_cause = None
     if st.owned is not None:
         # ``st.owned.owned_root`` surfaces as ``Any`` under this quarantined module's
         # ``follow_imports = "skip"``; pin it to the concrete ``Path`` via an
@@ -311,9 +312,11 @@ def _mt_resolve_pre_review_workspace(st: _MoveTaskState) -> Path | None:
         return owned_root
     try:
         workspace = _tasks.resolve_workspace_for_wp(st.main_repo_root, st.mission_slug, st.task_id)
-    except (ValueError, FileNotFoundError, MissingLanesError, CorruptLanesError):
+    except (ValueError, FileNotFoundError, MissingLanesError, CorruptLanesError) as exc:
+        st.pre_review_workspace_unresolved_cause = f"{type(exc).__name__}: {exc}"
         return None
     if not workspace.exists:
+        st.pre_review_workspace_unresolved_cause = f"the resolved workspace {workspace.worktree_path} does not exist"
         return None
     # Annotated local: mypy runs with ``follow_imports = "skip"`` on this
     # quarantined module, so ``workspace`` (and ``ResolvedWorkspace`` itself)
@@ -436,6 +439,12 @@ def _mt_empty_scope_verdict(reason: str, *, excluded_scope_files: tuple[str, ...
     )
 
 
+#: The reason recorded when the gate could not resolve the WP's workspace or
+#: diff it (missing or corrupt ``lanes.json``, a missing worktree, a failed git
+#: diff). Distinct from the empty-diff reason: nothing was inspected, so
+#: "no changed files" would be a claim the gate never checked.
+_PRE_REVIEW_WORKSPACE_UNRESOLVED_REASON = "workspace could not be resolved — unverified: {cause}"
+
 #: The incumbent empty-diff reason (#2573/#2739 wording, unchanged by #6792).
 _PRE_REVIEW_NO_CHANGED_FILES_REASON = "no changed files detected for this WP — skipping the gate cheaply"
 
@@ -529,6 +538,21 @@ def _mt_pre_review_planning_lane_wp(st: _MoveTaskState) -> bool:
     if declared_mode:
         return declared_mode == planning_artifact_mode
     return _mt_lanes_manifest_marks_planning_artifact(st)
+
+
+def _mt_unresolved_workspace_reason(st: _MoveTaskState, inputs: _TransitionGateInputs) -> str | None:
+    """The reason for an empty changed-file set the gate could not establish, else ``None``.
+
+    An empty set is "no changed files" only when a workspace was resolved and
+    diffed. A missing workspace, or a diff git could not compute, leaves the
+    change unknown, and the verdict must say so.
+    """
+    cause = getattr(st, "pre_review_workspace_unresolved_cause", None)
+    if inputs.worktree_path is None:
+        return _PRE_REVIEW_WORKSPACE_UNRESOLVED_REASON.format(cause=cause or "no workspace was resolved for this WP")
+    if cause:
+        return _PRE_REVIEW_WORKSPACE_UNRESOLVED_REASON.format(cause=cause)
+    return None
 
 
 def _mt_empty_changed_files_reason(st: _MoveTaskState) -> str:
@@ -1310,7 +1334,7 @@ def _mt_collect_transition_gate_verdicts(
             )
         ]
     if not inputs.changed_files:
-        return [_mt_empty_scope_verdict(_mt_empty_changed_files_reason(st))]
+        return [_mt_empty_scope_verdict(_mt_unresolved_workspace_reason(st, inputs) or _mt_empty_changed_files_reason(st))]
     resolution = _mt_resolve_active_gate_bindings(st)
     if not resolution.active:
         return [_mt_empty_scope_verdict(resolution.reason)]
@@ -1340,7 +1364,12 @@ def _mt_resolve_transition_gate_inputs(
     """
     worktree_path = _mt_resolve_pre_review_workspace(st)
     dirty_before = _mt_pre_review_dirty_paths(worktree_path) if worktree_path is not None else ()
-    changed_files = _mt_pre_review_changed_files(worktree_path, st.review_base_ref or st.target_branch) if worktree_path is not None else ()
+    base_ref = st.review_base_ref or st.target_branch
+    changed_files = _mt_pre_review_changed_files(worktree_path, base_ref) if worktree_path is not None else ()
+    if worktree_path is not None and not changed_files and merge_base_changed_files_checked(worktree_path, base_ref) is None:
+        # The advisory diff folds a git failure into "no changes"; ask once more,
+        # fail-distinguishing, so the verdict does not report an unknown diff as empty.
+        st.pre_review_workspace_unresolved_cause = f"the diff of {worktree_path} against {base_ref} could not be computed"
     inputs = _TransitionGateInputs(
         worktree_path=worktree_path,
         changed_files=changed_files,

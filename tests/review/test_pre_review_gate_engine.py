@@ -1418,3 +1418,170 @@ def test_extract_junit_output_path_finds_and_misses_correctly(tmp_path: Path) ->
     junit = tmp_path / "x.xml"
     assert baseline_module._extract_junit_output_path([f"--junitxml={junit}", "-q"]) == junit
     assert baseline_module._extract_junit_output_path(["-q"]) is None
+
+
+# ---------------------------------------------------------------------------
+# FR-016: a gate run that tested nothing never records a pass-like outcome.
+# ---------------------------------------------------------------------------
+
+
+def _human_line(verdict: pre_review_gate.GateVerdict) -> str:
+    from specify_cli.cli.commands.agent.tasks_move_task_gates import _mt_pre_review_gate_console_warning
+
+    return _mt_pre_review_gate_console_warning(verdict, block_enabled=False) or ""
+
+
+@pytest.mark.integration
+def test_pinned_scope_naming_a_missing_path_is_no_coverage_not_a_pass(tmp_path: Path) -> None:
+    """A pinned target that does not exist makes pytest exit 4 with no test run."""
+    verdict = pre_review_gate.evaluate_with_scope(
+        ScopeResult.from_override(("tests/missing_test.py",)),
+        repo_root=tmp_path,
+        baseline=_make_baseline(),
+    )
+
+    assert verdict.outcome is GateOutcome.NO_COVERAGE
+    assert verdict.reason is not None
+    assert verdict.reason.startswith("scoped test run did not complete: ")
+    assert "exited 4" in verdict.reason
+    assert "tests/missing_test.py" in verdict.reason
+    assert "no new failures" not in _human_line(verdict)
+
+
+@pytest.mark.integration
+def test_pinned_scope_collecting_no_test_says_no_test_ran(tmp_path: Path) -> None:
+    """A pinned directory with no test in it makes pytest exit 5: nothing was tested."""
+    (tmp_path / "empty_dir").mkdir()
+
+    verdict = pre_review_gate.evaluate_with_scope(
+        ScopeResult.from_override(("empty_dir",)),
+        repo_root=tmp_path,
+        baseline=_make_baseline(),
+    )
+
+    assert verdict.outcome is GateOutcome.NO_COVERAGE
+    assert verdict.reason is not None
+    assert "no test ran" in verdict.reason
+    assert "exit 5" in verdict.reason
+    assert "no new failures" not in _human_line(verdict)
+
+
+@pytest.mark.integration
+def test_pinned_scope_that_runs_clean_still_reports_no_new_failures(tmp_path: Path) -> None:
+    """The negative case: a real run with no new failure keeps its pass-like outcome."""
+    _write_tiny_pytest_project(tmp_path, failing=False)
+
+    verdict = pre_review_gate.evaluate_with_scope(
+        ScopeResult.from_override(("test_sample.py",)),
+        repo_root=tmp_path,
+        baseline=_make_baseline(),
+    )
+
+    assert verdict.outcome is GateOutcome.NO_NEW_FAILURES
+    assert "no new failures" in _human_line(verdict)
+
+
+@pytest.mark.integration
+def test_pinned_scope_with_only_pre_existing_failures_is_still_no_new_failures(tmp_path: Path) -> None:
+    """A non-zero exit WITH a reported test failure is a completed run, not "did not complete"."""
+    _write_tiny_pytest_project(tmp_path, failing=True)
+    current = pre_review_gate.run_scoped_tests_at_head(["test_sample.py"], repo_root=tmp_path)
+    assert current.ran is True
+
+    verdict = pre_review_gate.evaluate_with_scope(
+        ScopeResult.from_override(("test_sample.py",)),
+        repo_root=tmp_path,
+        baseline=_make_baseline(current.current_failures, failed=len(current.current_failures)),
+    )
+
+    assert verdict.outcome is GateOutcome.NO_NEW_FAILURES
+
+
+def _declared_command_repo(root: Path, command: str) -> Path:
+    root.mkdir(parents=True)
+    (root / ".kittify").mkdir()
+    (root / ".kittify" / "config.yaml").write_text(f"review:\n  test_command: {command!r}\n", encoding="utf-8")
+    return root
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell exit statuses 126/127")
+def test_declared_command_whose_tool_is_missing_on_both_sides_is_not_a_pass(tmp_path: Path) -> None:
+    """A missing tool exits 127 on base and head; equal whole-run failures are not a passed check."""
+    from specify_cli.review.baseline import _run_command_for_baseline
+    from specify_cli.review.scope_source import scope_source_identity
+
+    base = _declared_command_repo(tmp_path / "base", "missing-tool-xyz --run")
+    head = _declared_command_repo(tmp_path / "head", "missing-tool-xyz --run")
+    base_source = DeclaredCommandScopeSource(repo_root=base)
+    command = base_source.test_command()
+    assert command is not None
+    raw = _run_command_for_baseline(command, cwd=base, timeout=60)
+    failures = tuple(base_source.parse_results(raw))
+    # The baseline a capture made before this fix: the opaque exit-127 failure stored as comparable.
+    stored_baseline = BaselineTestResult(
+        wp_id="WP01",
+        captured_at="2026-07-07T00:00:00Z",
+        base_branch="main",
+        base_commit="abc1234",
+        test_runner="custom",
+        total=len(failures),
+        passed=0,
+        failed=len(failures),
+        skipped=0,
+        failures=failures,
+        source_identity=scope_source_identity(base_source, raw),
+    )
+
+    verdict = pre_review_gate.evaluate_with_scope(
+        ScopeResult.from_override(()),
+        repo_root=head,
+        baseline=stored_baseline,
+        scope_source=DeclaredCommandScopeSource(repo_root=head),
+    )
+
+    assert verdict.outcome is not GateOutcome.NO_NEW_FAILURES
+    assert verdict.outcome is GateOutcome.NO_COVERAGE
+    assert verdict.reason is not None
+    assert verdict.reason.startswith("declared command could not be executed (exit 127)")
+    assert "no new failures" not in _human_line(verdict)
+
+
+@pytest.mark.integration
+def test_declared_command_failing_its_tests_on_both_sides_stays_baseline_relative(tmp_path: Path) -> None:
+    """The negative case for exit 126/127: an ordinary opaque failure matching the baseline is still no_new_failures."""
+    from specify_cli.review.baseline import _run_command_for_baseline
+    from specify_cli.review.scope_source import scope_source_identity
+
+    command_text = f"{sys.executable} run_suite.py"
+    base = _declared_command_repo(tmp_path / "base", command_text)
+    head = _declared_command_repo(tmp_path / "head", command_text)
+    for root in (base, head):
+        (root / "run_suite.py").write_text("print('suite red')\nraise SystemExit(1)\n", encoding="utf-8")
+    base_source = DeclaredCommandScopeSource(repo_root=base)
+    command = base_source.test_command()
+    assert command is not None
+    raw = _run_command_for_baseline(command, cwd=base, timeout=60)
+    failures = tuple(base_source.parse_results(raw))
+    stored_baseline = BaselineTestResult(
+        wp_id="WP01",
+        captured_at="2026-07-07T00:00:00Z",
+        base_branch="main",
+        base_commit="abc1234",
+        test_runner="custom",
+        total=len(failures),
+        passed=0,
+        failed=len(failures),
+        skipped=0,
+        failures=failures,
+        source_identity=scope_source_identity(base_source, raw),
+    )
+
+    verdict = pre_review_gate.evaluate_with_scope(
+        ScopeResult.from_override(()),
+        repo_root=head,
+        baseline=stored_baseline,
+        scope_source=DeclaredCommandScopeSource(repo_root=head),
+    )
+
+    assert verdict.outcome is GateOutcome.NO_NEW_FAILURES
