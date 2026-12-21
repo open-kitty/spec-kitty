@@ -38,7 +38,8 @@ from tests.upgrade._legacy_upgrade_fixture import git, prepare_home, run_upgrade
 
 pytestmark = [pytest.mark.git_repo]
 
-_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "retirement" / "project-3.2.7.tgz"
+_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "retirement"
+_FIXTURE = _FIXTURES / "project-3.2.7.tgz"
 _MISSION = "demo-inflight-01MABMDP"
 _MISSION_ID = "01MABMDP0FCY4MN0NFN6MF6NQA"
 
@@ -74,12 +75,12 @@ def _write_mission(project: Path, slug: str, lanes: Mapping[str, str], *, merged
     return mission_dir
 
 
-def _project(tmp_path: Path) -> tuple[Path, dict[str, str]]:
+def _project(tmp_path: Path, fixture: Path = _FIXTURE) -> tuple[Path, dict[str, str]]:
     prepare_home(tmp_path, "cold")
     env = upgrade_env(tmp_path)
     project = tmp_path / "project"
     project.mkdir()
-    with tarfile.open(_FIXTURE) as archive:
+    with tarfile.open(fixture) as archive:
         archive.extractall(project, filter="data")
     git(project, env, "init", "-q", "-b", "main")
     git(project, env, "config", "user.email", "fixture@example.com")
@@ -123,6 +124,66 @@ def test_an_in_flight_mission_stops_the_upgrade_and_changes_nothing(tmp_path: Pa
     assert "1 of 2 work packages" in output, output
     assert _tree(project) == before, "a stopped upgrade changed a file"
     assert _version(project) == "3.2.7"
+
+
+@pytest.mark.parametrize("fixture", ["project-3.2.7.tgz", "project-4.0.0rc9.tgz"])
+def test_a_project_stamped_by_an_earlier_release_stops_on_upgrade_to_this_one(fixture: str, tmp_path: Path) -> None:
+    """The threshold is not above the working version: a 3.x or rc9 project upgrading to this build stops."""
+    project, env = _project(tmp_path, _FIXTURES / fixture)
+    recorded = _version(project)
+    _write_mission(project, _MISSION, {"WP01": "in_progress"})
+    _commit(project, env)
+
+    result = run_upgrade(project, env, "--json")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert (payload["current_version"], payload["target_version"]) == (recorded, get_version())
+    assert payload["error_code"] == UPGRADE_IN_FLIGHT_MISSIONS
+    assert _version(project) == recorded
+
+
+def test_the_last_published_release_is_below_the_threshold_and_this_build_is_not() -> None:
+    """An rc9 -> working-version upgrade crosses; rc9 -> rc9 does not (guards a threshold above the build)."""
+    assert stop_applies("4.0.0rc9", get_version()) is True
+    assert stop_applies(get_version(), get_version()) is False
+    assert stop_applies("4.0.0rc9", "4.0.0rc9") is False
+
+
+def test_settled_but_not_landed_missions_pass_the_stop_and_are_named_with_the_remedy(tmp_path: Path) -> None:
+    """U1: all work packages approved, not landed: no stop, but the notice names them (accept would refuse)."""
+    project, env = _project(tmp_path)
+    _write_mission(project, "all-approved", {"WP01": "approved", "WP02": "done"})
+    _write_mission(project, "all-canceled", {"WP01": "canceled"})
+    _write_mission(project, "landed-mission", {"WP01": "approved"}, merged=True)
+    _commit(project, env)
+
+    preview = run_upgrade(project, env, "--dry-run")
+    result = run_upgrade(project, env, "--json")
+
+    preview_output = preview.stdout + preview.stderr
+    assert preview.returncode == 0, preview_output
+    assert "  - all-approved" in preview_output and "spec-kitty mission-type record" in preview_output, preview_output
+    assert "all-canceled" not in preview_output and "landed-mission" not in preview_output
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["in_flight_missions"] == []
+    assert payload["settled_unlanded_missions"] == ["all-approved"]
+    assert payload["settled_unlanded_remedy"] == "spec-kitty mission-type record <mission> <definition>"
+
+
+def test_the_notice_says_mission_types_are_no_longer_bundled(tmp_path: Path) -> None:
+    """U2: a crossing run says Core bundles no Mission Type, that the activation list is unread, and the supply route."""
+    project, env = _project(tmp_path)
+    _commit(project, env)
+
+    result = run_upgrade(project, env, "--dry-run")
+
+    output = " ".join((result.stdout + result.stderr).split())
+    assert result.returncode == 0, output
+    assert "Mission Types are no longer bundled" in output
+    assert "mission_type_activations" in output
+    assert "spec-kitty mission-type add <path>" in output and "spec-kitty init --mission-type <path>" in output
 
 
 def test_the_stop_in_json_names_the_missions(tmp_path: Path) -> None:

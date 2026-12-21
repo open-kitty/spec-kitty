@@ -24,7 +24,14 @@ The notice has three lists:
   consolidated migration could not prove unchanged, so kept);
 
 and fixed text: :data:`_CAVEAT` (RC9 integrity class 1) and, for a run that crosses
-into 4.0.0rc10, :data:`_RELEASE_NOTES` (ruling (c): the withdrawn decision-input mechanism).
+into 4.0.0rc10, :data:`_RELEASE_NOTES` (Mission Types are no longer bundled; ruling (c):
+the withdrawn decision-input mechanism).
+
+One part reads more than existence, and only for a run that crosses into 4.0.0rc10: the
+Missions that record no definition, have not landed and have no outstanding work
+(:func:`specify_cli.upgrade.in_flight.survey_missions`, the same read the in-flight stop
+makes). They pass the stop by the Operator's ruling, but ``accept`` refuses them until a
+definition is recorded, so the notice names them with that remedy.
 """
 
 from __future__ import annotations
@@ -52,6 +59,9 @@ _INCUMBENT_GOVERNANCE_PATHS: tuple[str, ...] = (
     ".kittify/doctrine/",
 )
 
+#: How a Mission with no recorded definition gets one (FR-010).
+_RECORD_COMMAND = "spec-kitty mission-type record <mission> <definition>"
+
 #: The template override tier ruling (b) retired.
 _OVERRIDES_ROOT = ".kittify/overrides"
 #: Override subtrees something still reads (``spec-kitty workflow`` stores project workflows here).
@@ -70,8 +80,13 @@ _CAVEAT = (
     "recover the earlier content from git history (and .kittify/backups/, where present)."
 )
 
-#: Ruling (c): the loss users of custom Mission Types must hear about at the change itself.
+#: Ruling (c): the loss users of custom Mission Types must hear about at the change itself;
+#: and the Mission Types Core no longer bundles (ADR-0007), with the supply route.
 _RELEASE_NOTES: tuple[str, ...] = (
+    "Mission Types are no longer bundled: Core defines none by default, and an existing "
+    "`mission_type_activations` list in .kittify/config.yaml is no longer read. Supply each definition with "
+    "`spec-kitty mission-type add <path>` (or `spec-kitty init --mission-type <path>`); until then "
+    "`spec-kitty agent mission create` refuses a Mission Type that is not supplied.",
     "Custom Mission Types: the runtime decision-input mechanism is withdrawn with no replacement. "
     "A definition declaring `requires_inputs`, `audit_steps` or `raci` is refused (MISSION_DEFINITION_UNSUPPORTED_FIELD), "
     "`next --answer` / `--decision-id` and "
@@ -87,6 +102,7 @@ class IncumbentNotice:
     override_paths: tuple[str, ...]
     generated_copies: tuple[str, ...]
     release_notes: tuple[str, ...]
+    settled_unlanded_missions: tuple[str, ...] = ()
 
     @property
     def lists_paths(self) -> bool:
@@ -107,6 +123,13 @@ class IncumbentNotice:
         if self.generated_copies:
             lines.append("Copies of surfaces Spec Kitty no longer generates are still on disk (an upgrade removes only copies it can prove unchanged):")
             lines.extend(f"  - {path}" for path in self.generated_copies)
+        if self.settled_unlanded_missions:
+            lines.append(
+                "These Missions have no outstanding work but have not landed, and record no Mission Type definition. "
+                "`spec-kitty accept` reads the recorded definition, so it refuses them "
+                f"(MISSION_DEFINITION_NOT_FOUND) until you record one with `{_RECORD_COMMAND}`:"
+            )
+            lines.extend(f"  - {slug}" for slug in self.settled_unlanded_missions)
         lines.extend(self.release_notes)
         return lines
 
@@ -118,6 +141,8 @@ class IncumbentNotice:
             "incumbent_notice_guide": _GUIDE if self.governance_paths or self.override_paths else None,
             "incumbent_notice_caveat": _CAVEAT if self.governance_paths or self.override_paths else None,
             "release_notes": list(self.release_notes),
+            "settled_unlanded_missions": list(self.settled_unlanded_missions),
+            "settled_unlanded_remedy": _RECORD_COMMAND if self.settled_unlanded_missions else None,
         }
 
 
@@ -125,8 +150,10 @@ def collect_notice(project_path: Path, *, crosses_release: bool, include_generat
     """The notice for ``project_path`` (existence only; reads no file's content).
 
     ``include_generated=False`` leaves the generated copies out: before the upgrade
-    has run (a stop), what it would remove is not yet decided.
+    has run (a stop), what it would remove is not yet decided. The settled-but-not-landed
+    Missions are named only for a run that crosses into recorded-definition-only execution.
     """
+    from specify_cli.upgrade.in_flight import survey_missions
     from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import generated_copies_left
 
     return IncumbentNotice(
@@ -134,6 +161,7 @@ def collect_notice(project_path: Path, *, crosses_release: bool, include_generat
         override_paths=_override_files(project_path),
         generated_copies=tuple(generated_copies_left(project_path)) if include_generated else (),
         release_notes=_RELEASE_NOTES if crosses_release else (),
+        settled_unlanded_missions=survey_missions(project_path).settled_unlanded if crosses_release else (),
     )
 
 
