@@ -37,6 +37,7 @@ from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_io as _io_seam
 from runtime.next._internal_runtime.schema import load_mission_template_file
 from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, _compute_wp_progress
+from runtime.next.mission_definition import MissionDefinitionError
 from specify_cli.mission import get_mission_type
 
 if TYPE_CHECKING:
@@ -638,6 +639,9 @@ def _query_read_runtime_plan(
         )
     except QueryModeValidationError:
         raise
+    except MissionDefinitionError as exc:
+        # The recorded definition's own code (S3), never the renderer's generic one.
+        raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}", error_code=exc.error_code) from exc
     except Exception as exc:
         raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}") from exc
     return run_ref, ephemeral_run_store, snapshot, runtime_decision

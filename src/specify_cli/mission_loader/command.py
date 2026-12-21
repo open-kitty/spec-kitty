@@ -31,7 +31,7 @@ __all__ = ["RunCustomMissionResult", "run_custom_mission"]
 _RUN_START_FAILED_CODE = "RUN_START_FAILED"
 #: The Mission recorded a Mission Type other than the requested key (#4965).
 _MISSION_TYPE_CONFLICT_CODE = "MISSION_TYPE_CONFLICT"
-#: The Mission recorded no definition, or its recorded definition cannot be read.
+#: The Mission recorded no definition (an unreadable one is refused with its own code).
 _DEFINITION_NOT_FOUND_CODE = "MISSION_DEFINITION_NOT_FOUND"
 
 
@@ -71,7 +71,9 @@ def run_custom_mission(mission_key: str, mission_slug: str, repo_root: Path) -> 
     try:
         definition = frozen_definition(feature_dir)
     except MissionDefinitionError as exc:
-        return _refusal(_DEFINITION_NOT_FOUND_CODE, f"Mission {mission_slug!r} has an unreadable recorded definition: {exc}", details)
+        # The definition's own code (``MISSION_DEFINITION_MALFORMED``, ...), never NOT_FOUND:
+        # an unreadable recorded definition is not an absent one.
+        return _refusal(exc.error_code, f"Mission {mission_slug!r} has an unreadable recorded definition: {exc}", details)
     if definition is None:
         return _refusal(
             _DEFINITION_NOT_FOUND_CODE,

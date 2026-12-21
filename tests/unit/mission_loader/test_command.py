@@ -87,7 +87,7 @@ def test_an_unreadable_recorded_definition_is_refused_and_starts_no_run(tmp_path
 
     result = run_custom_mission("acme", "m1", repo)
 
-    assert (result.exit_code, result.envelope["error_code"]) == (2, "MISSION_DEFINITION_NOT_FOUND")
+    assert (result.exit_code, result.envelope["error_code"]) == (2, "MISSION_DEFINITION_MALFORMED")
     assert "unreadable recorded definition" in result.envelope["message"]
     assert not (repo / ".kittify" / "runtime").exists(), "a refusal starts no run"
 

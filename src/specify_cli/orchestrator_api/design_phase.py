@@ -464,6 +464,10 @@ def _sanitize_forbidden_error_code(value: Any, forbidden: str, replacement: str)
     return value
 
 
+#: Every recorded-definition refusal code starts with this (``MISSION_DEFINITION_NOT_FOUND``, ...).
+_MISSION_DEFINITION_CODE_PREFIX = "MISSION_DEFINITION_"
+
+
 def _host_error_code_and_message(
     payload: Mapping[str, Any],
     *,
@@ -524,6 +528,11 @@ def _classify_check_prerequisites_error(payload: dict[str, Any] | None, raw_outp
             _sanitize_forbidden_error_code(payload, _MISSION_CONTEXT_UNRESOLVED, "MISSION_NOT_FOUND"),
         )
         return "MISSION_NOT_FOUND", message, sanitized
+    if isinstance(error_code, str) and error_code.startswith(_MISSION_DEFINITION_CODE_PREFIX):
+        # The recorded definition's own code is not an orchestrator-api code; it
+        # rides in ``definition_error_code`` under the verb's failure code, as
+        # accept-mission carries it.
+        return "CHECK_PREREQUISITES_FAILED", message, {**payload, "definition_error_code": error_code}
     if error_code:
         return str(error_code), message, payload
     return "CHECK_PREREQUISITES_FAILED", message, payload
