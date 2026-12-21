@@ -190,7 +190,7 @@ The upgrade lists, by existence only, the files the earlier governance machinery
 
 and every file under `.kittify/overrides/` except `workflows/` (which `spec-kitty workflow` still reads).
 
-Spec Kitty does not read, compare or change any of them, does not stop, and records no acknowledgement: the next
+Spec Kitty does not read, compare or change any of them, does not stop, and records no acknowledgment: the next
 upgrade lists the same files again. An org pack named in `.kittify/config.yaml` is not listed, but it is not read
 either.
 
