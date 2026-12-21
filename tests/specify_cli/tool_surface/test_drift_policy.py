@@ -7,6 +7,7 @@ NFR-006: Second consecutive run on an unedited project reports zero surfaces cre
 
 from __future__ import annotations
 
+import stat
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -523,6 +524,18 @@ class TestDriftPolicyViaCli:
     """
 
     @staticmethod
+    def _user_edit(path: Path, text: str) -> None:
+        """Edit a managed skill copy as its user would.
+
+        Managed skill copies install read-only (0444, pinned by
+        ``test_copy_preserves_read_only_mode``), so a user restores owner-write
+        first. Root ignores the mode, so without this the edit fails only on a
+        non-root runner.
+        """
+        path.chmod(stat.S_IMODE(path.stat().st_mode) | stat.S_IWUSR)
+        path.write_text(text, encoding="utf-8")
+
+    @staticmethod
     def _init(root: Path) -> None:
         from .integration._compat_support import run_spec_kitty
 
@@ -556,7 +569,7 @@ class TestDriftPolicyViaCli:
 
         target = tmp_path / ".claude" / "skills" / "spk-start-here" / "SKILL.md"
         custom = "# user edit\n"
-        target.write_text(custom, encoding="utf-8")
+        self._user_edit(target, custom)
 
         result = run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
         assert result.returncode != 0, "--yes must exit non-zero on unresolved drift"
@@ -583,7 +596,7 @@ class TestDriftPolicyViaCli:
 
         target = tmp_path / ".claude" / "skills" / "spk-start-here" / "SKILL.md"
         custom = "# user edit\n"
-        target.write_text(custom, encoding="utf-8")
+        self._user_edit(target, custom)
 
         result = run_spec_kitty("upgrade", "--yes", "--json", cwd=tmp_path)
         assert result.returncode != 0, (
