@@ -79,7 +79,14 @@ from specify_cli.agent_upgrade_prompt import prepend_agent_upgrade_check
 from kernel.clock import now_utc_iso
 from kernel.no_follow import chmod_fd
 from kernel.resolution import resolve_rejecting_loops
-from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, CONSUMER_SKILLS, PROMPT_DRIVEN_COMMANDS, UNRENDERED_COMMANDS
+from specify_cli.shims.registry import (
+    CLI_COMMAND_CALLS,
+    CLI_COMMAND_DESCRIPTIONS,
+    CLI_DRIVEN_COMMANDS,
+    CONSUMER_SKILLS,
+    PROMPT_DRIVEN_COMMANDS,
+    UNRENDERED_COMMANDS,
+)
 from specify_cli.state import contract as state_contract
 from kernel.paths import to_posix
 
@@ -145,26 +152,10 @@ LEGACY_KEPT = "legacy_kept"
 #: Disposition state of a canonical path occupied by content Spec Kitty does not own.
 COLLISION = "collision"
 
-_CLI_WRAPPER_DESCRIPTIONS: dict[str, str] = {
-    "accept": "Validate an approved mission before merge",
-    "consolidate": "Consolidate an accepted mission",
-    "implement": "Execute a work package implementation",
-    "review": "Review a work package implementation",
-    "status": "Show mission and work package status",
-    "tasks-finalize": "Finalize a mission's work packages",
-}
-
-#: The canonical CLI command each wrapper runs, with the user's arguments in
-#: place of ``<user-provided-args-if-any>``. ``<agent>`` is the agent's own key:
-#: a skill under the shared ``.agents/skills/`` root is one body for every agent.
-_CLI_WRAPPER_COMMANDS: dict[str, str] = {
-    "accept": "spec-kitty agent mission accept <user-provided-args-if-any>",
-    "consolidate": "spec-kitty consolidate <user-provided-args-if-any>",
-    "implement": "spec-kitty agent action implement <user-provided-args-if-any> --agent <agent>",
-    "review": "spec-kitty agent action review <user-provided-args-if-any> --agent <agent>",
-    "status": "spec-kitty agent tasks status <user-provided-args-if-any>",
-    "tasks-finalize": "spec-kitty agent mission finalize-tasks <user-provided-args-if-any>",
-}
+#: What a wrapper skill puts for the user's arguments and the agent key in its CLI call
+#: (``shims.registry.CLI_COMMAND_CALLS``). ``<agent>`` is the agent's own key: a skill
+#: under the shared ``.agents/skills/`` root is one body for every agent.
+_WRAPPER_CALL_PLACEHOLDERS: dict[str, str] = {"args": "<user-provided-args-if-any>", "agent": "<agent>"}
 
 
 # ---------------------------------------------------------------------------
@@ -443,8 +434,8 @@ def _render_command_skill(repo_root: Path, command: str, agent_key: str, version
 
 def _render_wrapper_skill(command: str, purpose: str) -> bytes:
     """Return the SKILL.md bytes of the CLI wrapper *command* with the Purpose text *purpose*."""
-    description = _CLI_WRAPPER_DESCRIPTIONS[command]
-    cli_command = _CLI_WRAPPER_COMMANDS[command]
+    description = CLI_COMMAND_DESCRIPTIONS[command]
+    cli_command = CLI_COMMAND_CALLS[command].format_map(_WRAPPER_CALL_PLACEHOLDERS)
     agent_note = _AGENT_KEY_NOTE if "<agent>" in cli_command else ""
     body = (
         f"# /{command_skill_name(command)} - {description}\n\n"
@@ -480,7 +471,7 @@ _WRAPPER_PURPOSE = (
 
 #: The Purpose text of the ``consolidate`` and ``status`` wrappers as every release
 #: that installed them wrote it: 3.2.0rc44 to 4.0.0rc9 (``status``; ``consolidate``
-#: from 4.0.0rc1, ``merge`` before it). The releases that wrote dotted
+#: from 4.0.0rc5, ``merge`` before it, through 4.0.0rc4). The releases that wrote dotted
 #: ``spec-kitty.<command>`` skills (3.2.0rc44 to 4.0.0rc7) are among them, so an
 #: unrecorded dotted copy with these words is still proven Spec Kitty's after the
 #: wording changed (:func:`legacy_renderings`, the 4.0.0rc8 hyphen-name migration,

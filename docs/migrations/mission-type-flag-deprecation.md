@@ -5,7 +5,7 @@ doc_status: active
 kind: How-To
 updated: '2026-06-03T00:00:00Z'
 ---
-> Migration note: This page documents a migration path or historical transition. It is not the current 3.2 happy path.
+> Migration note: This page documents a migration path or historical transition. It is not the current happy path.
 
 # Migration: `--mission` to `--mission-type`
 
@@ -25,7 +25,7 @@ during the migration window.
 This applies to the inverse-drift command family:
 
 - `spec-kitty agent mission create`
-- `spec-kitty lifecycle specify`
+- `spec-kitty specify`
 - any additional first-party blueprint selector updated as part of Mission 077
 
 (`spec-kitty charter interview` was also on this list; it was removed in 4.0.0.)

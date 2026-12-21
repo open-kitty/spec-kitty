@@ -68,6 +68,32 @@ CLI_DRIVEN_COMMANDS: frozenset[str] = frozenset(
     }
 )
 
+#: The one-line description of each CLI-driven command: the slash-command picker
+#: text of its command file and the heading of its command skill.
+CLI_COMMAND_DESCRIPTIONS: dict[str, str] = {
+    "accept": "Validate an approved mission before merge",
+    "consolidate": "Consolidate an accepted mission",
+    "implement": "Execute a work package implementation",
+    "review": "Review a work package implementation",
+    "status": "Show mission and work package status",
+    "tasks-finalize": "Finalize a mission's work packages",
+}
+
+#: The canonical CLI call of each CLI-driven command, for its command file and its
+#: command skill: ``{args}`` stands for the user's arguments, ``{agent}`` for the agent key.
+CLI_COMMAND_CALLS: dict[str, str] = {
+    "accept": "spec-kitty agent mission accept {args}",
+    "consolidate": "spec-kitty consolidate {args}",
+    "implement": "spec-kitty agent action implement {args} --agent {agent}",
+    "review": "spec-kitty agent action review {args} --agent {agent}",
+    "status": "spec-kitty agent tasks status {args}",
+    "tasks-finalize": "spec-kitty agent mission finalize-tasks {args}",
+}
+
+assert set(CLI_COMMAND_DESCRIPTIONS) == set(CLI_COMMAND_CALLS) == CLI_DRIVEN_COMMANDS, (
+    "Every CLI-driven command has exactly one description and one canonical call"
+)
+
 # Invariant: the two classification sets must cover all consumer skills
 # exactly (no gaps, no overlaps).
 assert PROMPT_DRIVEN_COMMANDS | CLI_DRIVEN_COMMANDS == CONSUMER_SKILLS, (
