@@ -146,13 +146,13 @@
     },
     {
       "criterion_id": "FR-015",
-      "description": "Verify FR-015 is satisfied",
+      "description": "dispatch then profile-invocation complete run through the CLI with the governance package unimportable; a stated --profile is recorded as stated and profile_verified false; no guidance is loaded.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "lane-b 91b740f88f: tests/invocation/test_record_only_dispatch.py 3 passed (real CLI processes with an import hook refusing charter; control: no profile records none); tests/specify_cli/invocation/cli/test_dispatch.py 6 passed; tests/integration/test_governed_seam.py claim-binding tests passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:43.831408+00:00",
+      "notes": "dispatch --dry-run/--brief retired (Operator, 'Retire both', 20 Dec), recorded as removed behaviours; judged against FR-015 with that retirement."
     },
     {
       "criterion_id": "FR-016",
