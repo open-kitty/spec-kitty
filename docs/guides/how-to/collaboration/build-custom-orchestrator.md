@@ -28,7 +28,7 @@ Your orchestrator must:
 2. Poll for ready WPs.
 3. Start implementation for selected WPs.
 4. Transition WPs through implementation, review, approval, and rework loops.
-5. Accept when all WPs are terminal/accepted, then merge through your normal landing process.
+5. Accept when all WPs are terminal/accepted, then consolidate through your normal landing process.
 
 ### 1. Check compatibility
 
@@ -88,11 +88,15 @@ spec-kitty orchestrator-api transition \
   --note "Rejected by reviewer-bot; rework required"
 ```
 
+These examples pass `--actor my-orchestrator` on every call, so the implementer and the approver
+are recorded as one identity, and `accept` refuses the Mission with `REVIEW_NOT_INDEPENDENT`. Record
+the approving transition under the reviewer's own identity (see [Example provider](#example-provider)).
+
 ### 5. Finalize
 
 ```bash
 spec-kitty orchestrator-api accept-mission --mission <slug> --actor my-orchestrator
-spec-kitty orchestrator-api merge-mission --mission <slug> --target main --strategy merge
+spec-kitty orchestrator-api consolidate-mission --mission <slug> --target main --strategy merge
 ```
 
 ## Policy JSON Template
@@ -138,7 +142,7 @@ while true:
     if approved: transition(wp, done, review_result, done_evidence)
     else: transition(wp, in_progress, review_result)
 accept-mission(mission)
-merge-mission(mission)
+consolidate-mission(mission)
 ```
 
 ## Example provider
@@ -147,9 +151,16 @@ merge-mission(mission)
 to call the contract, but it is experimental and unqualified for 4.0.0: its runs are refused at
 acceptance with `REVIEW_NOT_INDEPENDENT` (see
 [Run the External Orchestrator](run-external-orchestrator.md#status-for-400-experimental-and-unqualified)).
-Do not copy its review step. A provider whose Missions are to be accepted records a move into
-`approved` for each reviewed work package, by a reviewer whose recorded identity differs from the
-implementer's (`<tool>:<model>:<profile>`).
+Its refusal has one cause: it records one identity (tool `spec-kitty-orchestrator`, with no
+profile or model) for both implementer and reviewer. Do not copy that attribution. Its move from
+`in_review` to `done` is not a cause: an unforced `in_review -> done` counts as the approval, as a
+move into `approved` does. A provider whose Missions are to be accepted records each approval
+under a reviewer identity that differs from the implementer's (`<tool>:<model>:<profile>`).
+
+**Caution.** The independence check compares the recorded identity strings, nothing more. A
+provider that records distinct labels for the implementer and reviewer roles passes it without any
+independent review having taken place. Meeting the check is not evidence that an independent
+review happened.
 
 ## See Also
 

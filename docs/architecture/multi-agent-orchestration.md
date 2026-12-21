@@ -55,8 +55,9 @@ Automated coordination is run by external providers that call the host contract.
 `spec-kitty-orchestrator` is one such provider, and it is **experimental and
 unqualified for Spec Kitty 4.0.0**: no release of it is verified as compatible. On
 4.0.0rc9 with 0.1.3, acceptance refuses its Missions with `REVIEW_NOT_INDEPENDENT`,
-because it moves work packages from `in_review` to `done` without `approved` and
-records one identity for implementer and reviewer. The review-independence
+because it records one identity (tool `spec-kitty-orchestrator`, with no profile or
+model) for both implementer and reviewer. Its unforced move from `in_review` to
+`done` is not a cause: that move counts as the approval. The review-independence
 requirement is not relaxed for it. The PyPI `0.1.0` release also appends `--json`
 to host API calls and is not compatible with current hosts. The commands below
 record the earlier workflow.
@@ -97,7 +98,7 @@ All state-changing automation calls flow through `spec-kitty orchestrator-api`.
 - `transition`
 - `append-history`
 - `accept-mission`
-- `merge-mission`
+- `consolidate-mission`
 
 The host returns a stable JSON envelope with `success` and `error_code` for deterministic provider control flow.
 
