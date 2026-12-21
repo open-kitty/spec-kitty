@@ -1061,6 +1061,14 @@
       "retired_by": "FR-001",
       "removed_record": "tests/architectural/data/removed_tests.json::tests/integration/test_user_doctrine_artifact_lifecycle.py",
       "note": "Project-layer doctrine artifacts in prompts (charter.activation.context). The governance package it drove (charter.*) is deleted, and organisation packs, project-local packs and DRG layering end with no replacement in Core (research R-11)."
+    },
+    {
+      "retired": "tests/e2e/test_charter_epic_golden_path.py",
+      "replaced_by": [
+        "tests/e2e/test_operator_golden_path.py::test_operator_golden_path"
+      ],
+      "issue": 8393,
+      "note": "Renamed when Core 4.0.0 removed the charter commands its first steps drove (recorded in tests/architectural/data/removed_tests.json). The surviving chain (init, mission-type add, mission create, setup-plan, branch-context --json, finalize-tasks, next with lifecycle records, retrospect) is carried unchanged by the renamed test."
     }
   ]
 }
