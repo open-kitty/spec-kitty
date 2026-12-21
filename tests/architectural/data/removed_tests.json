@@ -13544,6 +13544,62 @@
       "subject": "template override tier (.kittify/overrides/templates/)",
       "reason": "Core 4.0.0 retired the template override tier (breaking changelog entry). Guarantee: a project override of spec-template.md / plan-template.md replaced the Mission Type's template at create and setup-plan. Consumers: none; templates come only from the recorded definition. Consequence: retargeted in place as TestFullCLIWorkflow::test_spec_and_plan_come_from_the_recorded_definition_not_a_project_override, which plants the same override and asserts spec.md and plan.md are the recorded definition's templates and the override file is left alone.",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cli/commands/test_owned_checkout_git_calls.py",
+      "test": "test_every_command_has_a_pin_and_the_pins_cover_nothing_else",
+      "kind": "retired",
+      "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cli/commands/test_owned_checkout_git_calls.py",
+      "test": "test_owned_command_spawns_exactly_the_pinned_number_of_git_processes[tasks-status]",
+      "kind": "retired",
+      "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cli/commands/test_owned_checkout_git_calls.py",
+      "test": "test_owned_command_spawns_exactly_the_pinned_number_of_git_processes[setup-plan]",
+      "kind": "retired",
+      "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cli/commands/test_owned_checkout_git_calls.py",
+      "test": "test_owned_command_spawns_exactly_the_pinned_number_of_git_processes[context-resolve]",
+      "kind": "retired",
+      "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cli/commands/test_owned_checkout_git_calls.py",
+      "test": "test_one_planted_extra_git_call_turns_the_pin_red[tasks-status]",
+      "kind": "retired",
+      "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cli/commands/test_owned_checkout_git_calls.py",
+      "test": "test_one_planted_extra_git_call_turns_the_pin_red[setup-plan]",
+      "kind": "retired",
+      "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cli/commands/test_owned_checkout_git_calls.py",
+      "test": "test_one_planted_extra_git_call_turns_the_pin_red[context-resolve]",
+      "kind": "retired",
+      "subject": "exact git-subprocess count pin for owned-checkout commands (tasks status, setup-plan, context resolve)",
+      "reason": "Operator ruling 21 December 2026 (Purpose before proxy). Guarantee: no extra git work on the owned-checkout path, checked without a clock. The exact count was a proxy: it went red when 3109128163 (Operator-approved plan check) let the fixture plan pass, so setup-plan took its commit path; the same 31 calls occur on origin/main with a plan main accepts, so no call was added. The real guarantee is covered per PR by tests/integration/test_owned_lifecycle_acceptance_e2e.py (one ownership validation per owned command with a planted control; an owned status read adds no git subprocess beyond the non-owned read) and nightly by tests/performance/test_owned_checkout_perf.py.",
+      "work_package": "pre-PR review"
     }
   ]
 }
