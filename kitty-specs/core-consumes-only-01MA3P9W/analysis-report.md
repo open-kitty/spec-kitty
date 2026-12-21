@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: core-consumes-only-01MA3P9W
 mission_id: 01MA3P9WBX76V126GXP3PZ0XTM
-generated_at: '2026-12-20T22:17:27.902894+00:00'
+generated_at: '2026-12-21T06:16:10.017402+00:00'
 analyzer_agent: claude
 input_artifacts:
   spec.md:
@@ -22,17 +22,17 @@ input_artifacts:
 verdict: unknown
 issue_counts:
   low:
-  critical:
   high:
-  info:
   medium:
+  critical:
+  info:
 findings: []
 ---
 
-## Specification Analysis Report (v22, incremental over v21)
+## Specification Analysis Report (v23, incremental over v22)
 
-**Verdict: ready for WP08 reclaim.** 0 critical, 0 high, 0 medium, 0 low.
+**Verdict: ready for the WP10 claim.** 0 critical, 0 high, 0 medium, 0 low.
 
-**Scope.** One planning commit since v21: `3ac8a3e084`, FR-017 and the `on_unavailable` decision record #8334's `report` continuation under the Operator's "Align with #8334 now" ruling. Bookkeeping commits excluded.
+**Scope.** Planning commits since v22: the occurrence-map exception for `site/link-debt.json` (manual review, docs link-debt register), the WP09 record of the Operator's "Reword, migration knows old text", and the routing of the WP09 review's rc9 `.gitignore` finding, the version-pin note and two closeout LOWs into WP10. Bookkeeping excluded.
 
-**Consistency.** FR-017 now matches the shipped behaviour: absent or `refuse` refuses operations requiring the unavailable input, `report` continues with the gap stated, no universal refusal policy. R-3's refinement line and US8 read consistently with it; WP08's DoD and the Operator rulings recorded there agree. No new requirement or WP.
+**Consistency.** The `.gitignore` finding falls under the Operator's "Remove proven, keep rest" rule already in WP10 (class 3); no new requirement. The occurrence-map exception narrows nothing that is do_not_change by intent (the register is not ADR text).

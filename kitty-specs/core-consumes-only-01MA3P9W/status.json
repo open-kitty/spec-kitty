@@ -1,21 +1,21 @@
 {
-  "event_count": 128,
-  "last_event_id": "01MABJY45Y5EXA0CX7C38ZR714",
-  "materialized_at": "2026-12-21T05:59:33.822396+00:00",
+  "event_count": 131,
+  "last_event_id": "01MABKXBTT5VSDY3BKQV1JP6M8",
+  "materialized_at": "2026-12-21T06:16:36.619483+00:00",
   "mission_number": "",
   "mission_slug": "core-consumes-only-01MA3P9W",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 8,
+    "approved": 9,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
-    "planned": 2
+    "in_progress": 1,
+    "in_review": 0,
+    "planned": 1
   },
   "work_packages": {
     "WP01": {
@@ -333,14 +333,21 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude::python-pedro",
-      "lane": "in_review",
-      "last_event_id": "01MABJY45Y5EXA0CX7C38ZR714",
-      "last_transition_at": "2026-12-21T05:59:33.822396+00:00",
+      "lane": "approved",
+      "last_event_id": "01MABKTN8VDRD4PPFFKSF3YDTG",
+      "last_transition_at": "2026-12-21T06:15:08.827283+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP09: Core's seven step shells rendered for every agent, startup refresh restored, status/consolidate reworded with the rc8 ownership proof accepting the released text (Operator); all WP09-attributed reds green; three further reds from WP01/WP03/WP08 fixed. Known: corpus snapshot parity reads this Mission's live coordination surface and clears at consolidation."
+        "WP09: Core's seven step shells rendered for every agent, startup refresh restored, status/consolidate reworded with the rc8 ownership proof accepting the released text (Operator); all WP09-attributed reds green; three further reds from WP01/WP03/WP08 fixed. Known: corpus snapshot parity reads this Mission's live coordination surface and clears at consolidation.",
+        "Approved: 7 shells parse, no step-prompt prose, complementary routes consistent with 19 Dec; no charter shell (R-6). Rendering/startup refresh restored to base semantics. Released wrapper text verified against v3.2.0rc44 (byte-identical render) and rc5-rc9 source; rc8 migration module untouched; edited control kept. rc9 fixtures byte-identical to a real rc9 install; real rc9 project upgrades cleanly (exit 0, shells installed, doctor healthy). 8219+1428 passed, test-fast 3056 passed; only red test_corpus_wp_snapshot_parity (live coord surface, clears at consolidation). LOW nits: consolidate wrapper dated rc1 (actually rc5); wrapper strings duplicated from shims.generator."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/core-consumes-only-01MA3P9W/tasks/WP09-core-command-shells/review-cycle-1.md",
+        "reference": "review-cycle://core-consumes-only-01MA3P9W/WP09-core-command-shells/review-cycle-1.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 11463,
       "shell_pid_created_at": "1797832761.8",
@@ -351,11 +358,20 @@
       }
     },
     "WP10": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude::python-pedro",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MA3VQSMCC512JS3K4AVJT8B2",
-      "last_transition_at": "2026-12-18T05:59:28.140693+00:00"
+      "implementer_of_record": "claude::python-pedro",
+      "lane": "in_progress",
+      "last_event_id": "01MABKXBTT5VSDY3BKQV1JP6M8",
+      "last_transition_at": "2026-12-21T06:16:36.619483+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 27821,
+      "shell_pid_created_at": "1797833783.11"
     },
     "WP11": {
       "actor": "finalize-tasks",
