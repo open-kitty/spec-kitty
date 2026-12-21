@@ -372,6 +372,19 @@ def test_a_definition_of_another_mission_type_is_refused(tmp_path: Path, monkeyp
     assert not (mission_dir / "mission-type").exists()
 
 
+def test_a_mission_with_a_corrupt_meta_is_refused_and_nothing_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A corrupt meta.json cannot skip the Mission-Type check: the record is refused by code, before any write."""
+    repo, mission_dir = _legacy_mission(tmp_path)
+    (mission_dir / "meta.json").write_text("{not json", encoding="utf-8")
+    before = _tree(repo)
+
+    code, output = _cli(repo, monkeypatch, "mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--json")
+
+    assert code == 1 and json.loads(output)["error"]["code"] == "MISSION_META_UNREADABLE", output
+    assert not (mission_dir / "mission-type").exists()
+    assert _tree(repo) == before
+
+
 def test_a_coordination_topology_mission_continues_after_salvage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The record lands in the Mission's definition home, and the step prompt reads it from there too.
 

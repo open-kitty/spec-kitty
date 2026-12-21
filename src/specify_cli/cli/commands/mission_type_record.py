@@ -17,6 +17,8 @@ Refusals, each before anything is written:
   example one an earlier failed write left; it is named, never overwritten;
 * ``MISSION_RECORD_WRITE_FAILED``: the record could not be written; it is staged beside
   the Mission and renamed into place, so a failure leaves no ``mission-type/`` behind;
+* ``MISSION_META_UNREADABLE``: the Mission's ``meta.json`` cannot be read, so its Mission
+  Type cannot be checked against the supplied definition;
 * ``SALVAGE_STEP_NOT_IN_DEFINITION``: the Mission's run has issued a step the supplied
   definition does not declare, so it cannot be resumed from that definition; it is
   named, never resumed silently;
@@ -59,6 +61,7 @@ MISSION_RECORD_INCOMPLETE = "MISSION_RECORD_INCOMPLETE"
 MISSION_RECORD_WRITE_FAILED = "MISSION_RECORD_WRITE_FAILED"
 SALVAGE_STEP_NOT_IN_DEFINITION = "SALVAGE_STEP_NOT_IN_DEFINITION"
 MISSION_NOT_FOUND = "MISSION_NOT_FOUND"
+MISSION_META_UNREADABLE = "MISSION_META_UNREADABLE"
 
 
 class SalvageRefused(Exception):
@@ -103,9 +106,16 @@ def _not_here_message(repo_root: Path, mission: str, directory: Path) -> str:
 
 
 def _mission_type(mission_dir: Path) -> str | None:
-    from specify_cli.mission_metadata import load_meta
+    """The Mission Type ``meta.json`` names; a corrupt ``meta.json`` refuses (the check is never skipped)."""
+    from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
 
-    meta = load_meta(mission_dir, on_malformed="none") or {}
+    try:
+        meta = load_meta_fail_closed(mission_dir) or {}
+    except MissionMetaReadError as exc:
+        raise SalvageRefused(
+            MISSION_META_UNREADABLE,
+            f"Mission {mission_dir.name!r}: {mission_dir / 'meta.json'} cannot be read ({exc.cause}), so its Mission Type cannot be checked",
+        ) from exc
     value = meta.get("mission_type")
     return value if isinstance(value, str) and value else None
 
