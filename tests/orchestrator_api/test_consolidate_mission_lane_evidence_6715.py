@@ -41,9 +41,10 @@ def _mission(tmp_path: Path, topology: str, *, hollow: bool):
     drive(mission, "WP03", "T3", implementer="claude", reviewer="bob", owned_path="src/m3/real.py")
     drive(mission, "WP04", "T4", implementer="alice", reviewer="bob", owned_path=research)
     _sk(mission, "agent", "acceptance-verdict", "--mission", mission.slug, "--criterion", "FR-001", "--result", "pass", "--actor", "operator", "--evidence", "qa")
-    # The software-dev path conventions ``accept-mission``'s readiness verdict checks before the
-    # evidence axis, so a refusal here is the evidence axis's own.
-    for convention_dir in ("tests", "docs", f"kitty-specs/{mission.slug}/contracts"):
+    # The path conventions the recorded software-dev definition declares (``tests/``, ``docs/``,
+    # ``contracts/``), which ``accept-mission``'s readiness verdict checks before the evidence
+    # axis, so a refusal here is the evidence axis's own.
+    for convention_dir in ("tests", "docs", "contracts"):
         keep = mission.repo / convention_dir / ".gitkeep"
         keep.parent.mkdir(parents=True, exist_ok=True)
         keep.write_text("", encoding="utf-8")
