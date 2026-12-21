@@ -278,11 +278,6 @@ for these is `PYTHONPATH=src -o addopts=""` so collection matches CI.
   from the call-ban): a raw `import datetime` / `from datetime import ...`
   anywhere outside `src/kernel/clock.py` fails. Import from `kernel.clock`, or
   add an exemption line under `tests/architectural/_exemptions/`.
-- **Charter facade table** (`tests/architectural/test_charter_facades_reexport_offering.py`):
-  this self-discovers every `src/charter/*.py`, so a new charter facade that
-  re-exports a `charter.offering` symbol in its `__all__` must be registered in the
-  facade table. It runs in an architectural shard, invisible to fast-shard local
-  runs.
 - **Environment-fragile absolute counts:** integration jobs run
   `uv sync --frozen --all-extras`, which installs and imports more optional
   dependencies than a local checkout. An absolute module-count or import-count

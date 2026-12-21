@@ -60,7 +60,7 @@ The two views line up like this:
 | Module | Main packages |
 |---|---|
 | Shared Kernel | `src/kernel/` (root layer) |
-| Governance | `src/charter/` (including `charter/offering/`, the charter offering package that absorbed the former `doctrine` package) and `src/glossary/` |
+| Governance | Removed from Core in 4.0.0 (the `charter` and `glossary` packages); governance is consumed from the Charter service through `src/specify_cli/core/governance_provider.py` |
 | Execution / Runtime | `src/mission_runtime/` (execution-state surface) and `src/runtime/` (the `spec-kitty next` control loop); workspace resolution under `src/specify_cli/workspace/` |
 | Mission Management | `src/specify_cli/` (status, lanes, consolidation, coordination, the CLI) |
 

@@ -1,9 +1,9 @@
 ---
 title: How Charter Works
 description: The Charter mental model — synthesis, DRG, governed context, and profile invocation.
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-11-13T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Read this for the charter mental model before you set up or change a project's governance.
@@ -15,6 +15,8 @@ related:
 - architecture/charter-pack-usage-journey
 ---
 # How Charter Works
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 Charter is the governance layer that turns your project's structured policy file
 (`.kittify/charter/charter.yaml`) into context that every agent mission action automatically

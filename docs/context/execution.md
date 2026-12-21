@@ -69,8 +69,8 @@ Terms describing tool invocation and semantic safety gates during generation.
 | **Context** | Execution |
 | **Status** | canonical |
 | **Applicable to** | `3.x` |
-| **The senses of "skill"** | The word "skill" names three different artifacts in this codebase. All three share one packaging format: a directory with a `SKILL.md` descriptor (the core glossary pack calls this a "skill package"). **Pack skill** — the charter-activatable artifact defined here. **Charter skill** — a skill shipped inside the product under `src/charter/offering/skills/` (for example `spk-*`); it teaches an agent how to operate Spec Kitty; realized as `ToolSurfaceKind.CHARTER_SKILL`. **Command skill** — a generated `spec-kitty-<command>` skill (for example under `.agents/skills/spec-kitty-<command>/`; named `spec-kitty.<command>` before 4.0.0rc8) that exposes a slash command to Agent Skills tools; realized as `ToolSurfaceKind.COMMAND_SKILL`. |
-| **Do NOT use when** | The concept is a skill that ships with the product to teach an agent how to operate Spec Kitty (under `src/charter/offering/skills/`) — say "charter skill". The concept is a generated `spec-kitty-<command>` skill — say "command skill". The concept is the `ToolSurfaceKind` value — write the member name (`CHARTER_SKILL`, `COMMAND_SKILL`). The concept is only the rendered `SKILL.md` directory on disk — that is the *projection* of a pack skill (or of a charter skill); the pack skill is the declared artifact. Never write bare "skill" in governed prose when the sense is not obvious; name it. The `spk-`, `spec-kitty-` and `spec-kitty.` name prefixes are reserved for charter and command skills: a pack skill renders under its own `skill_namespace` prefix instead. |
+| **The senses of "skill"** | The word "skill" names three different artifacts in this codebase. All three share one packaging format: a directory with a `SKILL.md` descriptor (the core glossary pack calls this a "skill package"). **Pack skill** — the charter-activatable artifact defined here. **Charter skill** — a skill shipped inside the product under `src/specify_cli/assets/skills/` (for example `spk-*`); it teaches an agent how to operate Spec Kitty; realized as `ToolSurfaceKind.CHARTER_SKILL`. **Command skill** — a generated `spec-kitty-<command>` skill (for example under `.agents/skills/spec-kitty-<command>/`; named `spec-kitty.<command>` before 4.0.0rc8) that exposes a slash command to Agent Skills tools; realized as `ToolSurfaceKind.COMMAND_SKILL`. |
+| **Do NOT use when** | The concept is a skill that ships with the product to teach an agent how to operate Spec Kitty (under `src/specify_cli/assets/skills/`) — say "charter skill". The concept is a generated `spec-kitty-<command>` skill — say "command skill". The concept is the `ToolSurfaceKind` value — write the member name (`CHARTER_SKILL`, `COMMAND_SKILL`). The concept is only the rendered `SKILL.md` directory on disk — that is the *projection* of a pack skill (or of a charter skill); the pack skill is the declared artifact. Never write bare "skill" in governed prose when the sense is not obvious; name it. The `spk-`, `spec-kitty-` and `spec-kitty.` name prefixes are reserved for charter and command skills: a pack skill renders under its own `skill_namespace` prefix instead. |
 | **Related terms** | [Tool Surface](#tool-surface), [Slash Command](#slash-command), [Tool](#tool) |
 
 ---
@@ -118,7 +118,7 @@ Terms describing tool invocation and semantic safety gates during generation.
 | **Context** | Execution |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Burst policy** | No cap is implemented today: the clarification step prompts for every unresolved conflict in turn (`src/glossary/clarification.py`). |
+| **Burst policy** | No cap is implemented today: the clarification step prompts for every unresolved conflict in turn (`glossary.clarification`). (removed in 4.0.0) |
 
 ---
 

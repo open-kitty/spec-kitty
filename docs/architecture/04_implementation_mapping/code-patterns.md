@@ -13,6 +13,8 @@ related:
 ---
 # Core Code Patterns Applied in the Codebase
 
+> **Spec Kitty 4.0.0.** Modules written `charter.<module>` and `specify_cli.charter_runtime.<module>` below belong to the governance package Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`); those entries are kept as the record of the pattern.
+
 | Field | Value |
 |---|---|
 | Status | Draft |
@@ -58,14 +60,14 @@ Three flavors are in use, distinguished by what each rule produces:
 - Validator: `src/specify_cli/audit/detectors.py` (`detect_legacy_keys`,
   `detect_forbidden_keys`, `detect_corrupt_jsonl`); composed by
   `src/specify_cli/audit/classifiers/*` (one classifier per artifact type).
-- Validator (class-based): `src/specify_cli/charter_runtime/lint/checks/*` —
+- Validator (class-based): `specify_cli.charter_runtime.lint.checks.*` —
   `OrphanChecker`, `StalenessChecker`, `ContradictionChecker`,
   `ReferenceIntegrityChecker`, each with `run(drg, scope) -> list[LintFinding]`.
 - Transformer: `src/specify_cli/migration/canonicalization.py::CanonicalRule`
   (Protocol + `apply_rules` runner). Consumed by
   `src/specify_cli/migration/mission_state.py::_canonicalize_status_row` and
   `src/specify_cli/migration/rebuild_state.py`.
-- Scorer: `src/charter/offering/agent_profiles/repository.py::_score_profile` —
+- Scorer: `charter.offering.agent_profiles.repository::_score_profile` —
   DDR-011 weighted-signal profile matching.
 
 **Reach for it when:** you have 3+ independent decisions over a shared input
@@ -115,7 +117,7 @@ the pattern to genuine state-machine work, not every dict update.
 
 ## 3. Two-Source Doctrine Repository (Shipped + Project Override)
 
-**Doctrine:** Implemented in `src/charter/offering/base.py::BaseArtifactRepository`.
+**Doctrine:** Implemented in `charter.offering.base::BaseArtifactRepository`.
 
 Doctrine artifacts (tactics, directives, paradigms, toolguides, agent
 profiles) load from **two sources**: the shipped package data
@@ -131,9 +133,9 @@ Properties:
 - Inline references to other artifacts are rejected (`reject_inline_refs`) —
   artifacts reference each other by id, never by embedding.
 
-**Canonical implementations:** `src/charter/offering/tactics/repository.py`,
-`src/charter/offering/directives/repository.py`,
-`src/charter/offering/agent_profiles/repository.py`.
+**Canonical implementations:** `charter.offering.tactics.repository`,
+`charter.offering.directives.repository`,
+`charter.offering.agent_profiles.repository`.
 
 **Reach for it when:** introducing a new artifact type that benefits from
 both a shipped default and project-level override. Use the existing
@@ -198,7 +200,7 @@ Properties:
 **Canonical implementations:**
 
 - `src/specify_cli/audit/models.py::MissionFinding`
-- `src/specify_cli/charter_runtime/lint/findings.py::LintFinding`
+- `specify_cli.charter_runtime.lint.findings::LintFinding`
 - `src/specify_cli/cli/commands/review/ERROR_CODES.md` and adjacent finding
   emitters in `review/`.
 

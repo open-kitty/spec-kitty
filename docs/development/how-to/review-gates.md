@@ -318,7 +318,7 @@ re-authored), and the `in-mission` semantics (accepted at per-WP `approved`,
 **rejected on the mission `done` transition**) are already documented in
 [`ERROR_CODES.md`](https://github.com/spec-kitty/spec-kitty/blob/main/src/specify_cli/cli/commands/review/ERROR_CODES.md)
 and the Gate 4 section of
-[`spec-kitty-mission-review/SKILL.md`](https://github.com/spec-kitty/spec-kitty/blob/main/src/charter/offering/skills/spec-kitty-mission-review/SKILL.md)
+[`spec-kitty-mission-review/SKILL.md`](https://github.com/spec-kitty/spec-kitty/blob/main/src/specify_cli/assets/skills/spec-kitty-mission-review/SKILL.md)
 (C-008) — see those two for the full vocabulary and worked examples. This
 section covers only the genuinely-absent operational half: how a reference
 is *discovered*, and how a verdict is *recorded*.

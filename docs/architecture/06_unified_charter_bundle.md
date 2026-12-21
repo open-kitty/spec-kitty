@@ -1,14 +1,16 @@
 ---
 title: 06 — Unified Charter Bundle
 description: 'The unified charter bundle architecture: the canonical manifest, its module and JSON Schema, inverted to a single-file authoritative charter.yaml model (#2773).'
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-10-21T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/system-architect
   guidance_text: Written for the System Architect reader.
 ---
 # 06 — Unified Charter Bundle
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 **Status**: v2.0.0 (introduced by mission `unified-charter-bundle-chokepoint-01KP5Q2G`, WP01,
 as v1.0.0; inverted to the single-file model by mission

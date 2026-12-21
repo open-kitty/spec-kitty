@@ -143,6 +143,9 @@ _ALLOWED_DEAD_LITERALS: dict[str, dict[str, str]] = {
     "docs/architecture/04_implementation_mapping/README.md": {
         "src/specify_cli/next/": "shim-deletion history: names the commit that deleted the shim",
     },
+    "docs/architecture/event-ledger-writers-and-readers.md": {
+        "src/glossary/events.py": "frozen in core; corrections are made in spec-kitty-events (ADR 2026-10-29-1 D-1). The row records the glossary event writer the glossary pipeline's removal (4.0.0) retired",
+    },
     "docs/architecture/execution-lanes.md": {
         "src/foo.py": "illustrative example path in a lane-layout snippet",
     },

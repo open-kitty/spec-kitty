@@ -192,7 +192,7 @@ The `[tool.mutmut]` section controls the sandbox. Relevant knobs:
 | **< 60 %** | Structurally weak — tests don't actually assert behaviour |
 
 Focus effort on core business logic (`src/specify_cli/compat/`,
-`src/specify_cli/status/`, `src/charter/activation/synthesizer/`). Mutation score on
+`src/specify_cli/status/`, `src/specify_cli/consolidation/`). Mutation score on
 generated code, migrations, or boilerplate is not meaningful.
 
 ## When the sandbox baseline fails

@@ -36,7 +36,7 @@ one context YAML per referenced context and one scope YAML per mapped package.
 
 - **Context YAMLs** (`src/specify_cli/.contextive/<slug>.yml`) contain the extracted terms for one
   glossary context domain.
-- **Scope YAMLs** (`<scope path>/.contextive.yml`, for example `src/glossary/.contextive.yml`) use Contextive `imports:` to pull in only the
+- **Scope YAMLs** (`<scope path>/.contextive.yml`, for example `src/specify_cli/status/.contextive.yml`) use Contextive `imports:` to pull in only the
   contexts relevant to that package. This keeps files small and avoids copying definitions.
 
 The mapping from source package → relevant contexts is in
@@ -60,11 +60,10 @@ python scripts/generate_contextive_glossaries.py check
 context_base_dir: "src/specify_cli/.contextive"
 
 scopes:
-  - path: "src/glossary"
-    description: "Core glossary subsystem"
+  - path: "src/specify_cli/status"
+    description: "Work-package status model and lane transitions"
     contexts:
-      - lexical
-      - system-events
+      - orchestration
 ```
 
 ## Adding a new scope mapping

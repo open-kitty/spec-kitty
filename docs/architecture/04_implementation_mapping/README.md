@@ -58,24 +58,19 @@ modules within a single-process CLI application. The main ones map as follows.
 | **Event Store** | `src/specify_cli/status/` | `specify_cli` | JSONL event logs (`store.py`), reducer (`reducer.py`), WP frontmatter, `meta.json`. Filesystem-only today. |
 | **Orchestration** | `src/specify_cli/orchestrator_api/`, `consolidation/`, `post_merge/`, `lanes/`, `workspace/`, `tracker/` | `specify_cli` | Lifecycle engine, worktree management, lane consolidation, tracker projection. (The former local `sync/` transport was retired in the convergence; tracker projection now flows from `status/emit.py`.) |
 | **Dashboard** | None in the CLI (the former dashboard package was removed, #5530) | external | The container now lives outside the CLI. Interim read path: `spec-kitty agent tasks status` and `orchestrator-api mission-state`. Replacement UIs, in their own repository, will consume the planned Mission Status Read API (#5528; [ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md), Accepted — open-core producer surface). |
-| **Agent Tool Connectors** | `packs/built-in/missions/mission-steps/*/*/prompt.md` (source) → deployed as `.claude/`, `.codex/`, `.amazonq/`, etc. | `charter` (offering source), `specify_cli` (deployment) | Current connector is a rendered markdown prompt template. One "adapter" per agent. Source templates live under `packs/built-in/missions/`; charter offering code lives at `src/charter/offering/`. |
-| **Skills Installer** | `src/specify_cli/skills/` | `specify_cli` | Deployment bridge introduced in mission 055. `SkillRegistry` discovers canonical skills from `src/charter/offering/skills/`; `ManagedSkillManifest` tracks installed files by hash for drift detection; `installer.py` and `verifier.py` deploy skills into agent directories alongside command templates during `spec-kitty init`. |
-| **Charter Offering** | offering code at `src/charter/offering/` (models/repository/validation per kind, `drg/`, `artifact_kinds.py`, `schemas/`) + `src/charter/offering/skills/` (canonical skill packs); pack content at `packs/built-in/` | `charter` (the former standalone `doctrine` package was absorbed here in the convergence) | JSON Schema validation, Pydantic models, repository pattern. Skill packs deployed from `src/charter/offering/skills/`. |
-| **Charter** | `src/charter/` | `charter` (standalone package) | Interview flow, compiler, action context resolver with depth semantics and action index intersection. Produces `.kittify/charter/` bundles. Context bootstrap injects governance at every execution boundary. |
+| **Agent Tool Connectors** | Core's command shells in `src/specify_cli/assets/commands/` → deployed as `.claude/`, `.codex/`, `.amazonq/`, etc.; step prompts come at runtime from the Mission's recorded definition (`kitty-specs/<mission>/mission-type/`) | `specify_cli` | One rendered shell per command per agent. Since 4.0.0 no pack is pinned or rendered: Mission Type definitions come from Open Packs or the Charter provider. |
+| **Skills Installer** | `src/specify_cli/skills/` | `specify_cli` | Deployment bridge introduced in mission 055. `SkillRegistry` discovers canonical skills from `src/specify_cli/assets/skills/`; `ManagedSkillManifest` tracks installed files by hash for drift detection; `installer.py` and `verifier.py` deploy skills into agent directories alongside command templates during `spec-kitty init`. |
+| **Charter Offering** | Removed from Core in 4.0.0 (Mission `core-consumes-only-01MA3P9W`) | external (`spec-kitty-charter`) | Doctrine is authored in Open Packs and established by the Charter service. Core's own operating skills ship from `src/specify_cli/assets/skills/`. |
+| **Charter** | `src/specify_cli/core/governance_provider.py`, `src/specify_cli/core/charter_provider.py` (provider seam) | `specify_cli` | Core consumes the `spec-kitty-charter` service: pointer `.kittify/charter/charter-service.json`, one consultation per operation, `charter context` and `agent profile show` as thin reads. The interview, compiler and context resolver were removed in 4.0.0. |
 
 ### Key structural observation
 
-The governance layer lives in the **`charter` package** (`src/charter/`), which
-absorbed the former standalone `doctrine` package at `src/charter/offering/` in
-the convergence (the top-level `doctrine` deprecation shim module was removed, #805). The
-documented layer chain is
-**`kernel <- charter <- {glossary, runtime, mission_runtime} <- specify_cli`**:
+Core 4.0.0 removed the governance layer: the `charter` package (`charter`, which had absorbed
+the former `doctrine` package) and the `glossary` package were deleted (Mission
+`core-consumes-only-01MA3P9W`), and governance is consumed from the `spec-kitty-charter` service.
+The documented layer chain is **`kernel <- {runtime, mission_runtime} <- specify_cli`**:
 
 - `kernel` — zero-dependency shared primitives; the true root layer
-- `charter` — governance authority (`charter.offering` holds the
-  charter offering code); depends only on `kernel`
-- `glossary` — terminology / semantic-integrity pipeline + DRG glossary
-  bridge, in `src/glossary/`
 - `runtime` — canonical mission control loop, in
   `src/runtime/next/_internal_runtime/`
 - `mission_runtime` — artifact-placement seam (`PlacementSeam`, resolver
@@ -83,7 +78,11 @@ documented layer chain is
 - `specify_cli` — control plane, lifecycle, and orchestration; the top adapter
   layer, depends downward on the rest
 
-`kernel`, `charter`, and `glossary` are gate-enforced by `tests/architectural/test_layer_rules.py`
+Sections below that describe the charter offering, its loops and its implementation status
+name modules of the removed package (written `charter.<module>`); they are kept as the record of
+that design.
+
+`kernel` is gate-enforced by `tests/architectural/test_layer_rules.py`
 pytestarch `LayerRule`s. `mission_runtime` and `runtime` are gate-enforced by that same suite's
 subpackage allowlists (`TestMissionRuntimeBoundary` /
 `_MISSION_RUNTIME_ALLOWED_SPECIFY_CLI`, `TestRuntimeSpecifyCliLedger` /
@@ -160,10 +159,10 @@ User runs: spec-kitty implement WP01
 ```
 User runs: spec-kitty charter interview / generate
   → src/specify_cli/cli/commands/ (Control Plane)
-  → src/charter/activation/interview.py (Charter interview)
-  → src/charter/activation/compiler.py (Charter compiler)
-  → src/charter/activation/reference_resolver.py (transitive DFS: directive → tactic → styleguide/toolguide)
-  → src/charter/offering/service.py → per-artifact repositories (charter offering read)
+  → charter.activation.interview (Charter interview) (removed in 4.0.0)
+  → charter.activation.compiler (Charter compiler) (removed in 4.0.0)
+  → charter.activation.reference_resolver (transitive DFS: directive → tactic → styleguide/toolguide) (removed in 4.0.0)
+  → charter.offering.service → per-artifact repositories (charter offering read) (removed in 4.0.0)
   → .kittify/charter/ (compiled governance bundle)
 ```
 
@@ -171,10 +170,10 @@ User runs: spec-kitty charter interview / generate
 
 ```
 Agent calls: spec-kitty charter context --action implement
-  → src/charter/activation/context.py (Action Context Resolver)
+  → charter.activation.context (Action Context Resolver) (removed in 4.0.0)
   → Load action index: packs/built-in/missions/software-dev/actions/implement/index.yaml
   → Two-stage intersection: action index ∩ project selections (references.yaml)
-  → src/charter/offering/service.py (CharterOfferingService) → fetch directive/tactic content by depth
+  → charter.offering.service (CharterOfferingService) → fetch directive/tactic content by depth (removed in 4.0.0)
   → Load action guidelines: packs/built-in/missions/mission-steps/software-dev/implement/guidelines.md
   → Render CharterContextResult (governance text injected into agent prompt)
   → Persist context-state.json (first-load tracking for depth semantics)
@@ -228,17 +227,17 @@ Orchestration lifecycle event triggers:
 | **WP Lifecycle Engine** | `status/transitions.py` | 16-pair transition matrix, guard conditions |
 | **Target-Line Router** | `mission_runtime/lifecycle_phase.py`, `core/` | Phase resolution, target branch routing |
 | **Tracker Connector Gateway** | `tracker/` | External tracker API adapters (the former `sync/` runtime coordinator was retired in the convergence) |
-| **Charter Offering Loader** | `src/charter/offering/service.py` | `CharterOfferingService` — lazy aggregation facade |
-| **Schema Validation Gate** | `src/charter/offering/*/validation.py`, `src/charter/offering/schemas/` | JSON Schema + Pydantic validation |
-| **Glossary Hook Coordinator** | `src/charter/offering/missions/glossary_hook.py`, `src/glossary/` | Glossary checks during mission execution |
+| **Charter Offering Loader** | `charter.offering.service` | `CharterOfferingService` — lazy aggregation facade (removed in 4.0.0) |
+| **Schema Validation Gate** | `charter.offering.*.validation`, `charter.offering.schemas` | JSON Schema + Pydantic validation (removed in 4.0.0) |
+| **Glossary Hook Coordinator** | `charter.offering.missions.glossary_hook`, `glossary` | Glossary checks during mission execution (removed in 4.0.0) |
 | **Charter Interview Flow** | `charter/activation/interview.py` | Guided Q&A for governance capture |
 | **Charter Compiler** | `charter/activation/compiler.py` | Charter offering→charter bundle compilation |
 | **`Action Context Resolver`** | `charter/activation/context.py`, `charter/activation/resolver.py`, `charter/activation/reference_resolver.py` | Action-scoped governance context with depth semantics (1=compact, 2=bootstrap, 3=extended) and two-stage intersection (action index ∩ project selections) |
-| **Action Index** | `packs/built-in/missions/*/actions/*/index.yaml` | Per-action directive/tactic/styleguide/toolguide selection — loaded by `src/charter/offering/missions/action_index.py` |
-| **Execution Dispatch** | `packs/built-in/missions/mission-steps/<mission_type>/<step_id>/prompt.md` | Prompt rendering for agent dispatch (source relocated from `specify_cli/missions/` in mission 054; content now ships from `packs/built-in/`, not `src/charter/offering/`) |
+| **Action Index** | `packs/built-in/missions/*/actions/*/index.yaml` | Per-action directive/tactic/styleguide/toolguide selection — loaded by `charter.offering.missions.action_index` (removed in 4.0.0) |
+| **Execution Dispatch** | `packs/built-in/missions/mission-steps/<mission_type>/<step_id>/prompt.md` | Prompt rendering for agent dispatch (source relocated from `specify_cli/missions/` in mission 054; content now ships from `packs/built-in/`, not `charter.offering`) (removed in 4.0.0) |
 | **Agent Adapters** | `.claude/`, `.codex/`, `.amazonq/`, etc. | Per-agent command templates (12 agents) |
 | **Path Resolver** | `src/kernel/paths.py` | `get_kittify_home()`, `get_package_asset_root()` — zero-dependency path resolution shared across all packages (moved from `specify_cli.runtime.home` in WP09, 2026-03-25; re-export shim at `specify_cli/runtime/home.py` preserves backward compatibility). **Dependency note (Windows):** `kernel` is stdlib-only on Linux/macOS. On Windows, `platformdirs` is imported lazily in `kernel/paths.py` for platform-appropriate home directory resolution. This is the only sanctioned third-party import in `kernel/`. |
-| **Glossary Runner Registry** | `src/kernel/glossary_runner.py` | `GlossaryRunnerProtocol`, `register()`, `get_runner()` — plugin registry allowing `charter.offering` to register its runner without creating a `specify_cli` import dependency. Resolves DIV-5 (docs/adr/2.x/2026-03-25-1-glossary-type-ownership.md). |
+| **Glossary Runner Registry** | `kernel.glossary_runner` | `GlossaryRunnerProtocol`, `register()`, `get_runner()` — plugin registry allowing `charter.offering` to register its runner without creating a `specify_cli` import dependency. Resolves DIV-5 (docs/adr/2.x/2026-03-25-1-glossary-type-ownership.md). (removed in 4.0.0) |
 
 ### Tiered Template Resolution Pipeline
 
@@ -272,14 +271,14 @@ layers are strictly defined.
 
 | Layer | Artifact Type | Location | Count (shipped) | Purpose |
 |---|---|---|---|---|
-| **Mental Models** | Paradigm | `packs/built-in/paradigms/` (Python at `src/charter/offering/paradigms/`) | 13 | High-level approaches that frame *how you think about a problem*. Not executable. |
-| **Rules** | Directive | `packs/built-in/directives/` (Python at `src/charter/offering/directives/`) | 34 | Enforceable governance rules. `enforcement: required\|advisory`. |
-| **Procedures** | Tactic | `packs/built-in/tactics/` (Python at `src/charter/offering/tactics/`) | 124 | Step-by-step execution procedures. Agent-consumable. |
-| **Output Shapes** | Styleguide | `packs/built-in/styleguides/` (Python at `src/charter/offering/styleguides/`) | 23 | Define *what output looks like* — formatting, naming, structure. |
-| **Tool Contracts** | Toolguide | `packs/built-in/toolguides/` (Python at `src/charter/offering/toolguides/`) | 15 | Define *how tools are used* — config, invocation, constraints. |
-| **Execution Identity** | Agent Profile | `packs/built-in/agent_profiles/` (Python at `src/charter/offering/agent_profiles/`; no `shipped/` subdirectory) | 25 | Agent capabilities, constraints, collaboration contracts. Injected by `SkillRegistry` at `init` time. |
-| **Deployable Governance Packs** | Skill | `src/charter/offering/skills/` | 55 | Self-contained governance bundles (SKILL.md + optional references/scripts/assets) deployed to agent directories during `spec-kitty init` by `specify_cli/skills/`. |
-| **Process Templates** | Mission Template | `packs/built-in/missions/` (Python at `src/charter/offering/missions/`) | 4 types (software-dev, documentation, research, plan) | Define the SDD process stages for different mission types. Also carries per-action governance indexes. |
+| **Mental Models** | Paradigm | `packs/built-in/paradigms/` (Python at `charter.offering.paradigms`) | 13 | High-level approaches that frame *how you think about a problem*. Not executable. (removed in 4.0.0) |
+| **Rules** | Directive | `packs/built-in/directives/` (Python at `charter.offering.directives`) | 34 | Enforceable governance rules. `enforcement: required\|advisory`. (removed in 4.0.0) |
+| **Procedures** | Tactic | `packs/built-in/tactics/` (Python at `charter.offering.tactics`) | 124 | Step-by-step execution procedures. Agent-consumable. (removed in 4.0.0) |
+| **Output Shapes** | Styleguide | `packs/built-in/styleguides/` (Python at `charter.offering.styleguides`) | 23 | Define *what output looks like* — formatting, naming, structure. (removed in 4.0.0) |
+| **Tool Contracts** | Toolguide | `packs/built-in/toolguides/` (Python at `charter.offering.toolguides`) | 15 | Define *how tools are used* — config, invocation, constraints. (removed in 4.0.0) |
+| **Execution Identity** | Agent Profile | `packs/built-in/agent_profiles/` (Python at `charter.offering.agent_profiles`; no `shipped/` subdirectory) | 25 | Agent capabilities, constraints, collaboration contracts. Injected by `SkillRegistry` at `init` time. (removed in 4.0.0) |
+| **Deployable Governance Packs** | Skill | `src/specify_cli/assets/skills/` | 55 | Self-contained governance bundles (SKILL.md + optional references/scripts/assets) deployed to agent directories during `spec-kitty init` by `specify_cli/skills/`. |
+| **Process Templates** | Mission Template | `packs/built-in/missions/` (Python at `charter.offering.missions`) | 4 types (software-dev, documentation, research, plan) | Define the SDD process stages for different mission types. Also carries per-action governance indexes. (removed in 4.0.0) |
 | **Process Templates** | Expected Artifacts Manifest | `packs/built-in/missions/*/expected-artifacts.yaml` | 4 (software-dev, documentation, research, plan) | Per-step, class-tagged (`input`, `output`, `workflow`, `evidence`), blocking-semantics artifact requirements consumed by dossier `ManifestRegistry` via `MissionRepository.get_expected_artifacts()`. |
 
 ### Reference Direction Rules
@@ -320,7 +319,7 @@ Python package and a shipped-content directory — the two no longer live
 under the same tree:
 
 ```
-src/charter/offering/<artifact_type>/    # Python package — code only
+charter.offering.<artifact_type>    # Python package — code only (removed in 4.0.0)
   ├── __init__.py          # Exports
   ├── models.py            # Pydantic model (e.g., Directive, Tactic, Paradigm)
   ├── repository.py        # Two-source YAML loader (shipped + project)
@@ -331,7 +330,7 @@ packs/built-in/<artifact_type>/          # Shipped content (YAML files)
   └── ...
 ```
 
-### Shared Utilities (`src/charter/offering/shared/`)
+### Shared Utilities (`charter.offering.shared`)
 
 Cross-cutting infrastructure used by all artifact subpackages:
 
@@ -349,20 +348,20 @@ Cross-cutting infrastructure used by all artifact subpackages:
    come with Spec Kitty.
 2. **Project artifacts** live in the user's project under the canonical
    `.kittify/charter-packs/` tree (e.g., `.kittify/charter-packs/directives/`),
-   resolved through `src/kernel/charter_pack_paths.py`; there is no legacy read
+   resolved through `kernel.charter_pack_paths` (removed in 4.0.0); there is no legacy read
    fallback (`spec-kitty upgrade` moves a retired tree). Project artifacts can override
    shipped artifacts via field-level merge or add entirely new ones. (`.kittify/charter/`
    is a distinct tree — the compiled Charter Bundle output, not the
    project-layer artifact source.)
 
-The `CharterOfferingService` (`src/charter/offering/service.py`) is the aggregation facade —
+The `CharterOfferingService` (`charter.offering.service`) is the aggregation facade — (removed in 4.0.0)
 it lazily instantiates all per-type repositories and is the single entry point
 for all consumers (Charter compiler, Connectors, Kitty-core).
 
 ### Schema Validation
 
 Each artifact type has a corresponding JSON Schema file in
-`src/charter/offering/schemas/`:
+`charter.offering.schemas`: (removed in 4.0.0)
 
 | Schema File | Validates |
 |---|---|
@@ -387,24 +386,24 @@ update and a valid fixture update.
 
 | Capability | Status | Evidence |
 |---|---|---|
-| All 7 artifact types with Pydantic models, repositories, validation | ✅ Complete | `src/charter/offering/*/models.py`, `repository.py`, `validation.py` |
-| JSON Schema validation for all types | ✅ Complete | `src/charter/offering/schemas/*.schema.yaml` |
+| All 7 artifact types with Pydantic models, repositories, validation | ✅ Complete | `charter.offering.*.models`, `repository.py`, `validation.py` (removed in 4.0.0) |
+| JSON Schema validation for all types | ✅ Complete | `charter/offering/schemas/*.schema.yaml` (removed in 4.0.0) |
 | Two-source loading (shipped + project override) | ✅ Complete | `repository.py` field-level merge on each type |
 | Cross-artifact references (`tactic_refs`, `references[]`) | ✅ Complete | Wired with test coverage across `tests/charter_offering/` (185 test files, 3,017 collected tests as of 2026-09-07 — this figure grows over time, not a ceiling) |
 | Tension/rejection modeling (`in_tension_with`/`reconciles_tension`/`rejects` DRG edges) | ✅ Complete | Hand-authored edges in `packs/built-in/*.graph.yaml`; validated via `assert_valid` |
 | DAG cycle detection — shipped artifacts | ✅ Complete | `test_tactic_reference_graph_has_no_cycles` in `tests/charter_offering/test_directive_consistency.py` |
-| Cycle detection at resolution boundary | 🟡 Partial | Moved into the DRG validator: `src/charter/offering/drg/validator.py` rejects `requires` cycles (`_validate_requires_cycles`) and `specializes_from` lineage cycles at load time. The former `reference_resolver._Walker` boundary check is gone, and `ArtifactResolutionCycleError` is defined (`offering/shared/exceptions.py`, covered by `tests/charter_offering/shared/test_exceptions.py`) but no longer raised anywhere in `src/`. |
-| Shared schema loading (`SchemaUtilities`) | ✅ Complete | `src/charter/offering/shared/schema_utils.py`; replaces 6 duplicated per-type loaders |
-| Domain exceptions (`ArtifactLoadError`, `ArtifactResolutionCycleError`) | ✅ Complete | `src/charter/offering/shared/exceptions.py` |
-| `CharterOfferingService` aggregation facade | ✅ Complete | `src/charter/offering/service.py` |
-| Charter compiler consumes the charter offering | ✅ Complete | `src/charter/activation/compiler.py` |
+| Cycle detection at resolution boundary | 🟡 Partial | Moved into the DRG validator: `charter.offering.drg.validator` rejects `requires` cycles (`_validate_requires_cycles`) and `specializes_from` lineage cycles at load time. The former `reference_resolver._Walker` boundary check is gone, and `ArtifactResolutionCycleError` is defined (`offering/shared/exceptions.py`, covered by `tests/charter_offering/shared/test_exceptions.py`) but no longer raised anywhere in `src/`. (removed in 4.0.0) |
+| Shared schema loading (`SchemaUtilities`) | ✅ Complete | `charter.offering.shared.schema_utils`; replaces 6 duplicated per-type loaders (removed in 4.0.0) |
+| Domain exceptions (`ArtifactLoadError`, `ArtifactResolutionCycleError`) | ✅ Complete | `charter.offering.shared.exceptions` (removed in 4.0.0) |
+| `CharterOfferingService` aggregation facade | ✅ Complete | `charter.offering.service` (removed in 4.0.0) |
+| Charter compiler consumes the charter offering | ✅ Complete | `charter.activation.compiler` (removed in 4.0.0) |
 | Command templates as connector implementation | ✅ Complete | 12-agent template system via migrations |
-| Transitive reference resolution (directive → tactic → styleguide/toolguide) | ✅ Complete | `src/charter/activation/reference_resolver.py` (mission 054) |
-| Action-scoped governance injection with depth semantics | ✅ Complete | `src/charter/activation/context.py` + `packs/built-in/missions/*/actions/*/index.yaml` (mission 054) |
+| Transitive reference resolution (directive → tactic → styleguide/toolguide) | ✅ Complete | `charter.activation.reference_resolver` (mission 054) (removed in 4.0.0) |
+| Action-scoped governance injection with depth semantics | ✅ Complete | `charter.activation.context` + `packs/built-in/missions/*/actions/*/index.yaml` (mission 054) (removed in 4.0.0) |
 | Per-action guidelines extraction from templates | ✅ Complete | `packs/built-in/missions/mission-steps/*/*/guidelines.md` (mission 054; single owner since #5202) |
-| ArtifactKind canonical enum | ✅ Complete | `src/charter/offering/artifact_kinds.py` (mission 054, WP09-WP10) |
-| MissionRepository package relocation | ✅ Complete | `packs/built-in/missions/` is the authoritative source for all shipped mission assets (YAML, mission-step prompt templates, content templates, expected-artifacts); `src/charter/offering/missions/` holds only the Python repository/loader code that reads them. `src/specify_cli/missions/` survives only as a stale legacy asset tree the resolver deliberately no longer falls back to (`src/kernel/paths.py`, DR-2); its Python mission code moved to `src/charter/offering/missions/` (`primitives.py`, `glossary_hook.py`). |
-| Skills Pack canonical distribution | ✅ Complete | `src/specify_cli/skills/` — `SkillRegistry`, `ManagedSkillManifest`, installer, verifier. 55 canonical skill packs in `src/charter/offering/skills/`. Deployed to agent directories during `spec-kitty init` (mission 055). |
+| ArtifactKind canonical enum | ✅ Complete | `charter.offering.artifact_kinds` (mission 054, WP09-WP10) (removed in 4.0.0) |
+| MissionRepository package relocation | ✅ Complete | `packs/built-in/missions/` is the authoritative source for all shipped mission assets (YAML, mission-step prompt templates, content templates, expected-artifacts); `charter.offering.missions` holds only the Python repository/loader code that reads them. `src/specify_cli/missions/` survives only as a stale legacy asset tree the resolver deliberately no longer falls back to (`src/kernel/paths.py`, DR-2); its Python mission code moved to `charter.offering.missions` (`primitives.py`, `glossary_hook.py`). (removed in 4.0.0) |
+| Skills Pack canonical distribution | ✅ Complete | `src/specify_cli/skills/` — `SkillRegistry`, `ManagedSkillManifest`, installer, verifier. 55 canonical skill packs in `src/specify_cli/assets/skills/`. Deployed to agent directories during `spec-kitty init` (mission 055). |
 | Agent Profile shaping connector behavior | ✅ Complete | Models, repository, schema, profile-aware resolution wired in `resolver.py`; workflow profile injection at execution boundary enabled (mission 055). |
 | `kernel` zero-dependency floor (`paths`, `glossary_runner`, `glossary_types`) | ✅ Complete | `src/kernel/` — `paths.py`, `glossary_runner.py`, `glossary_types.py`. Backward-compat re-export shim at `specify_cli/runtime/home.py`. DIV-5 (glossary runner boundary) resolved. ADR: `2026-03-25-1-glossary-type-ownership`. |
 | `--mission-type` flag on type-selection commands | ✅ Complete | 5 commands renamed from `--mission` to `--mission-type` (2026-03-25). Old `--mission` alias on those commands raises `typer.Exit(1)`. `--mission` (slug selector) and `--feature` (hidden deprecated alias) unchanged on all other commands. |
@@ -415,7 +414,7 @@ update and a valid fixture update.
 |---|---|---|
 | Glossary integration at execution boundary | 🟡 Partial | `glossary_hook.py` exists; full Glossary Hook Coordinator loop is early-stage |
 | Slimmed agent templates (governance-free) | 🟡 Partial | Bootstrap section added to templates. Residual inline governance prose not yet stripped. Migration `m_2_0_2` pending. |
-| Mission templates as first-class doctrine artifacts | 🟡 Partial | Templates relocated to `packs/built-in/missions/` (mission 054; loader code at `src/charter/offering/missions/`). Action indexes operational. Formal `MissionTemplateRepository` deferred. |
+| Mission templates as first-class doctrine artifacts | 🟡 Partial | Templates relocated to `packs/built-in/missions/` (mission 054; loader code at `charter.offering.missions`). Action indexes operational. Formal `MissionTemplateRepository` deferred. (removed in 4.0.0) |
 | Explicit per-agent connector adapters | 🟡 Partial | 12-agent command template system is the seed. Architecture envisions SDK/shell/remote adapters (Phase 2). |
 | Non-software-dev mission parity | 🟡 Partial | `documentation`, `plan`, `research` missions have action directories but thinner indexes than `software-dev`. |
 | Event Store behind interface contract | 🟡 Partial | `store.py`/`reducer.py` provide the interface pattern. Not yet formally abstracted for alternative backends (Phase 3). |

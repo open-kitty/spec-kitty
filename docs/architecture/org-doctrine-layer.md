@@ -1,9 +1,9 @@
 ---
 title: Understanding the Org Layer of the Charter Offering
 description: How the three-layer charter offering resolves built-in, org, and project artifacts, how provenance tracking works, and how org charter policy composes with the project charter.
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-10-19T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -13,6 +13,8 @@ related:
 - migrations/doctrine-local-overlay-to-org-layer
 ---
 # Understanding the Org Layer of the Charter Offering
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 Spec Kitty resolves governance doctrine through the three layers of the **charter offering**:
 the **built-in** Charter Pack shipped with the CLI, an optional **org** layer of Charter Packs

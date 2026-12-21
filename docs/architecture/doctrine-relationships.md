@@ -1,14 +1,16 @@
 ---
 title: 'Doctrine relationships: lineage, delegation, augmentation, and action resolution'
 description: "How Spec Kitty models each DRG relation type — lineage, delegation, augmentation, obligation, scope, and the tension edges — as a typed graph edge, not as artifact fields."
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-09-30T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/system-architect
   guidance_text: Written for the System Architect reader.
 ---
 # Doctrine relationships: lineage, delegation, augmentation, and action resolution
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 This page explains how relationships between doctrine artifacts are modelled in
 Spec Kitty, and — importantly — **how to author them**. As of the org Charter Pack

@@ -1,9 +1,9 @@
 ---
 title: How to Initialize a Project and Author Its Charter
 description: 'How spec-kitty init sets up a project and how you author your project charter afterward with the charter commands; charter.yaml is the authoritative governance file.'
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-10-19T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -11,6 +11,8 @@ related:
 - guides/how-to/governance/setup-governance
 ---
 # How to Initialize a Project and Author Its Charter
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../installation/upgrade-to-4-0.md).
 
 ## What `spec-kitty init` does
 

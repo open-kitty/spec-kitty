@@ -378,8 +378,8 @@ below.
 | Label | Code domain (SSOT module / sub-package) |
 |-------|------------------------------------------|
 | `domain:kernel` | `src/kernel/` — zero-dependency foundation primitives (root layer) |
-| `domain:charter` | `src/charter/` — governance authority; **includes the former doctrine system** now absorbed at `src/charter/offering/` |
-| `domain:glossary` | `src/glossary/` — terminology / semantic-integrity pipeline + DRG glossary bridge |
+| `domain:charter` | `charter` — governance authority; **includes the former doctrine system** now absorbed at `charter.offering` (removed in 4.0.0) |
+| `domain:glossary` | `glossary` — terminology / semantic-integrity pipeline + DRG glossary bridge (removed in 4.0.0) |
 | `domain:runtime` | `src/runtime/next/_internal_runtime/` — canonical mission control loop |
 | `domain:mission-runtime` | `src/mission_runtime/` — artifact-placement seam (PlacementSeam, resolver port, identity, lifecycle_phase) |
 | `domain:cli` | `src/specify_cli/cli/` — control-plane / CLI command surface |
@@ -398,7 +398,7 @@ below.
 | `domain:ci` | GitHub Actions workflows (`.github/workflows/`) + `scripts/ci/` — pipeline, gate selection, coverage aggregation |
 | `domain:onboarding` | first-run setup spanning modules (init, charter, remote, first mission) |
 | `domain:git` | `src/specify_cli/git/` + `src/kernel/git/` — git operations, worktree / topology helpers |
-| `domain:agent-profiles` | `src/charter/offering/agent_profiles/` + profile loading in `specify_cli` |
+| `domain:agent-profiles` | `charter.offering.agent_profiles` + profile loading in `specify_cli` (removed in 4.0.0) |
 | `domain:schema-versioning` | `src/specify_cli/schemas/` — event / payload schema versioning and `spec-kitty-events` consumption |
 | `domain:status-api` | the Mission Status Read/Write API service (in spec-kitty-events `service/` since #6915; core pins it in `pins/read-service.source.yaml`), its contract and its consumers (successor of the removed dashboard, #5530; formerly `domain:dashboard`) |
 

@@ -34,7 +34,7 @@ that the migration has to remove later.
 |---|---|---|
 | A work package lane transition | `emit_status_transition_transactional` (`coordination/status_transition.py`); it falls back to the flat shell `emit_status_transition` (`status/emit.py`) for a Mission without coordination topology | building a `StatusEvent` and appending it yourself |
 | An inner-state annotation | `emit_inner_state_changed` (`status/emit.py`) | a raw row in `status.events.jsonl` |
-| A glossary fact | `glossary.events.append_event` (`src/glossary/events.py`), which writes through `spec_kitty_events.persistence.append_event` | a hand-built dict |
+| A glossary fact | `glossary.events.append_event` (`glossary.events`), which writes through `spec_kitty_events.persistence.append_event` | a hand-built dict (removed in 4.0.0) |
 | A new kind of fact | Ask first. The fact needs a model in `spec-kitty-events` before core writes it (ADR 2026-10-14-1 D-4). Write it through `spec_kitty_events.persistence.append_event` | a new `*.jsonl` file with a core-owned row shape |
 
 Rules:

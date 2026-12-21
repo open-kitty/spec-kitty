@@ -75,8 +75,8 @@ It is probably overkill for one-off edits, tiny scripts, or teams that do not us
 Spec Kitty keeps runtime governance in the repo instead of treating it as
 agent-only prompt text. The trail model in [docs/architecture/trail-model.md](docs/architecture/trail-model.md)
 describes how `spec-kitty dispatch "<request>"` records operator intent as an Op, while
-[docs/architecture/host-surface-parity.md](docs/architecture/host-surface-parity.md) tracks parity across
-CLI, slash-command, and hosted surfaces.
+[docs/architecture/host-surface-parity.md](docs/architecture/host-surface-parity.md) records the
+host-surface parity matrix as it stood before 4.0.0 (retired with the skills it listed).
 
 The primary standalone governance command is:
 

@@ -1,9 +1,9 @@
 ---
 title: Extend your charter for an unsupported language
 description: What "Languages unknown" means, how to add tech-specific guidelines to your local charter, and what review reports for non-Python missions.
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -14,6 +14,8 @@ related:
 - architecture/doctrine-kinds
 ---
 # Extend your charter for an unsupported language
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../installation/upgrade-to-4-0.md).
 
 Use this guide when `spec-kitty charter context` reports `Languages: unknown` for your project
 (for example a Zig or Go project), or when `spec-kitty review` says the dead-code scan is not
