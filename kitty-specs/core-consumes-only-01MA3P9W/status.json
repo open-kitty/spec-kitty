@@ -338,7 +338,8 @@
       "last_transition_at": "2026-12-21T06:15:08.827283+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP09: Core's seven step shells rendered for every agent, startup refresh restored, status/consolidate reworded with the rc8 ownership proof accepting the released text (Operator); all WP09-attributed reds green; three further reds from WP01/WP03/WP08 fixed. Known: corpus snapshot parity reads this Mission's live coordination surface and clears at consolidation."
+        "WP09: Core's seven step shells rendered for every agent, startup refresh restored, status/consolidate reworded with the rc8 ownership proof accepting the released text (Operator); all WP09-attributed reds green; three further reds from WP01/WP03/WP08 fixed. Known: corpus snapshot parity reads this Mission's live coordination surface and clears at consolidation.",
+        "Approved: 7 shells parse, no step-prompt prose, complementary routes consistent with 19 Dec; no charter shell (R-6). Rendering/startup refresh restored to base semantics. Released wrapper text verified against v3.2.0rc44 (byte-identical render) and rc5-rc9 source; rc8 migration module untouched; edited control kept. rc9 fixtures byte-identical to a real rc9 install; real rc9 project upgrades cleanly (exit 0, shells installed, doctor healthy). 8219+1428 passed, test-fast 3056 passed; only red test_corpus_wp_snapshot_parity (live coord surface, clears at consolidation). LOW nits: consolidate wrapper dated rc1 (actually rc5); wrapper strings duplicated from shims.generator."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
