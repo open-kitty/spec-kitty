@@ -9,3 +9,23 @@ Still open (9): #8124, #8125, #8199, #8200, #8201, #8242, #8255, #8326, #8390. N
 ## Crossroads filing commission (Op `01MAD9G0`)
 
 Ten issue drafts are prepared in `crossroads-issue-drafts.json`, with Crossroads' evidence and corrections applied. **None has been filed.** The correction to #8393's description of removed_tests.json (1,973 entries; fields file, kind, reason, subject, test, work_package; 51 mention all three words) has not been posted either.
+
+## Later addition from Crossroads (X-A; cite Wayfinder `research/operation-crossroads` at `c697a1efe958f00884785b2f885cd8bf1c1b63bd`)
+
+Not filed; held for when the pause ends.
+
+1. **`next` issues `implement` for a definition that has no such step.**
+   - Once WPs exist and `finalize-tasks` has run, `next` issues `implement`; before that it answers "blocked, no actionable wp" and doesn't offer the definition's own first step.
+   - Cause: `_WP_ITERATION_STEP_IDS` at `runtime/next/runtime_bridge_cores.py:813`.
+   - Evidence: `P/x-a/lead-recheck/b1-journey.txt:3-5,10,23`.
+   - Fold into the step-name draft.
+2. **`agent mission create` reports a `spec.md` it does not write.**
+   - It also returns `SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED` and appends a `SpecifyStarted` event whose `artifact_path` is that `spec.md`, for a definition with no `specify` step that declares no `spec.md`.
+   - Evidence: `P/lead-checks/lead-check-xa-claims/transcript.txt:130-149`.
+   - Fold into the software-dev-defaults draft.
+3. **`next` and `accept` resolve the definition's paths against different bases.**
+   - `next` accepts outputs under `kitty-specs/<mission>/research/…`; `accept` looks for `path_conventions` at the repository root.
+   - Evidence: same transcript, l.300-305 and l.345.
+   - Caveat: Crossroads has not checked how Open Packs' shipped Mission Types intend these two fields.
+   - Probably its own issue.
+4. **Not to be filed.** "A refused `finalize-tasks` leaves events behind" was seen only on a patched copy.
