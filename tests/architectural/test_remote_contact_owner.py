@@ -17,7 +17,7 @@ calling ``kernel.git.remote`` (``remote_heads``, ``fetch_branches``,
 Baseline over the planning base: 5 hits in 4 files (``git_source`` x2,
 ``remote_probes``, ``push_preflight``, ``protection_policy``).
 
-Non-vacuity (standing order 5): a scanned-file floor, a planted violation per
+Non-vacuity (standing order 5): a walk that must read every git-tracked source file (``_scan_non_vacuity``), a planted violation per
 argv form, the ``remote show -n`` negative control, and an owner-bypass
 positive control proving the census finds contact inside the owner.
 """
@@ -28,12 +28,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.architectural._destructive_op_census import SRC_ROOT
 from tests.architectural._remote_contact_census import OWNER_ROOT, Hit, census, classify_argv, iter_py_files, src_files
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = pytest.mark.architectural
-
-# 1394 files scanned at the planning base (owner included); leave ~10% headroom.
-_SCANNED_FILE_FLOOR = 1250
 
 _FIX_HINT = (
     "Call kernel.git.remote (remote_heads / fetch_branches / fetch_tags / clone_repository / describe_remote_head) instead of building a remote-contacting argv"
@@ -59,9 +58,8 @@ def test_no_remote_contact_outside_kernel_git() -> None:
     )
 
 
-def test_census_scans_enough_files() -> None:
-    scanned = [p for p in src_files() if OWNER_ROOT not in p.resolve().parents]
-    assert len(scanned) >= _SCANNED_FILE_FLOOR, f"only {len(scanned)} source files scanned; the gate is vacuous below {_SCANNED_FILE_FLOOR}"
+def test_census_scans_every_tracked_source_file() -> None:
+    assert_scan_covers_tracked(src_files(), SRC_ROOT)
 
 
 def test_owner_bypass_positive_control_finds_contact_inside_the_owner() -> None:

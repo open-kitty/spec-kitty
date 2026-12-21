@@ -35,7 +35,7 @@ WP code-change worktree creators (``core/worktree.py::create_wp_workspace`` /
 ``create_feature_worktree`` and the removed VCS abstraction's
 ``create_workspace``) had no production caller and were deleted (Mission WP09 review cycle 1). The
 planted violations below (raw list, f-string, hoisted-constant helper alias)
-prove the scan is non-vacuous, the scan floor proves it still reads the tree,
+prove the scan is non-vacuous, the tracked-file check proves it still reads the tree,
 and every non-lane entry must still match a real invocation (no stale
 entries).
 """
@@ -49,6 +49,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
@@ -68,9 +70,6 @@ _NON_LANE_WORKTREE_MODULES: dict[str, str] = {
     ),
 }
 
-#: Measured 2026-11-06: 1421 ``src/**/*.py`` files. The floor keeps a broken
-#: glob (or a moved tree) from passing on zero files.
-_SCAN_FLOOR = 1200
 _TIME_BUDGET_S = 5.0  # NFR-006 (see the ``scan`` fixture for why it is CPU time)
 
 _WORKTREE_ADD_TEXT = re.compile(r"\bworktree\s+add\b")
@@ -164,7 +163,7 @@ def violations(invocations: list[Invocation]) -> list[Invocation]:
     ]
 
 
-def _scan_src() -> tuple[int, list[Invocation]]:
+def _scan_src() -> tuple[list[Path], list[Invocation]]:
     files = sorted(_SRC.rglob("*.py"))
     invocations: list[Invocation] = []
     for path in files:
@@ -174,11 +173,11 @@ def _scan_src() -> tuple[int, list[Invocation]]:
         if not _PREFILTER.search(text):
             continue
         invocations.extend(find_invocations(text, path.relative_to(_SRC).as_posix()))
-    return len(files), invocations
+    return files, invocations
 
 
 @pytest.fixture(scope="module")
-def scan() -> tuple[int, list[Invocation], float]:
+def scan() -> tuple[list[Path], list[Invocation], float]:
     # CPU time, a justified deviation from NFR-006's wall-clock wording ("completes
     # in at most 5 s"). Measured 2026-11-06: the scan takes about 1.2 s wall clock
     # alone, but 7.4 s wall clock under `pytest -n 8` beside the git-heavy suites
@@ -186,13 +185,14 @@ def scan() -> tuple[int, list[Invocation], float]:
     # gate. CPU time measures the scan's own work, so it still catches a scan that
     # got slower, without flaking on a co-scheduled worker or a loaded machine.
     started = time.process_time()
-    count, invocations = _scan_src()
-    return count, invocations, time.process_time() - started
+    files, invocations = _scan_src()
+    return files, invocations, time.process_time() - started
 
 
-def test_no_lane_worktree_add_outside_the_helper(scan: tuple[int, list[Invocation], float]) -> None:
-    count, invocations, elapsed = scan
-    assert count >= _SCAN_FLOOR, f"scanned {count} files, below the floor {_SCAN_FLOOR}: the scan no longer reads src/"
+def test_no_lane_worktree_add_outside_the_helper(scan: tuple[list[Path], list[Invocation], float]) -> None:
+    files, invocations, elapsed = scan
+    # A broken glob or a moved tree must not pass on zero files: the walk reads every tracked source file.
+    assert_scan_covers_tracked(files, _SRC)
     assert elapsed <= _TIME_BUDGET_S, f"scan took {elapsed:.1f}s of CPU (budget {_TIME_BUDGET_S}s)"
     bad = violations(invocations)
     assert not bad, "lane `git worktree add` outside lanes/lane_checkout.py::open_lane_checkout (route it through the helper):\n" + "\n".join(
@@ -200,12 +200,12 @@ def test_no_lane_worktree_add_outside_the_helper(scan: tuple[int, list[Invocatio
     )
 
 
-def test_the_seam_holds_the_lane_worktree_add(scan: tuple[int, list[Invocation], float]) -> None:
+def test_the_seam_holds_the_lane_worktree_add(scan: tuple[list[Path], list[Invocation], float]) -> None:
     _count, invocations, _elapsed = scan
     assert any(item.module == _SEAM and not item.detached for item in invocations)
 
 
-def test_every_non_lane_entry_still_matches(scan: tuple[int, list[Invocation], float]) -> None:
+def test_every_non_lane_entry_still_matches(scan: tuple[list[Path], list[Invocation], float]) -> None:
     _count, invocations, _elapsed = scan
     matched = {item.module for item in invocations if not item.detached}
     stale = sorted(set(_NON_LANE_WORKTREE_MODULES) - matched)
