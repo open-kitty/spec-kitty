@@ -1,4 +1,8 @@
-"""End-to-end golden path of the operator's public CLI chain from a fresh project.
+"""End-to-end operator CLI chain from a fresh project, through planning and ``next`` to retrospect.
+
+It is not the full Mission lifecycle: it stops at ``retrospect`` and never
+reaches implement, review, accept or consolidate. The full lifecycle is driven
+by ``tests/integration/test_coord_single_home_workflow.py``.
 
 Formerly the Charter epic golden path (3.2.0a6 tranche-2 capstone, WP07). Core
 4.0.0 removed the charter commands it opened with (``charter interview``,
@@ -668,8 +672,8 @@ def _run_retrospect(project: Path, run_cli: RunCli) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _run_golden_path(project: Path, run_cli: RunCli) -> None:
-    """Body of the golden path. Public CLI only, no hand seeding."""
+def _run_chain(project: Path, run_cli: RunCli) -> None:
+    """Body of the chain. Public CLI only, no hand seeding."""
     _supply_mission_type(project, run_cli)
     mission_handle, _feature_dir = _scaffold_minimal_mission(project, run_cli)
     _run_next_and_assert_lifecycle(project, run_cli, mission_handle)
@@ -677,11 +681,11 @@ def _run_golden_path(project: Path, run_cli: RunCli) -> None:
 
 
 @pytest.mark.timeout(120)
-def test_operator_golden_path(
+def test_operator_cli_chain(
     fresh_e2e_project: Path,
     run_cli: RunCli,
 ) -> None:
-    """Drive the operator path through public CLI from a fresh project.
+    """Drive the operator's public CLI chain from a fresh project up to retrospect.
 
     Exercises `init -> mission-type add -> agent mission create ->
     setup-plan -> finalize-tasks -> next (query, advance) -> retrospect`
@@ -701,7 +705,7 @@ def test_operator_golden_path(
     """
     baseline: SourcePollutionBaseline = capture_source_pollution_baseline(REPO_ROOT)
     try:
-        _run_golden_path(fresh_e2e_project, run_cli)
+        _run_chain(fresh_e2e_project, run_cli)
     finally:
         # Pollution guard runs even when an earlier assertion fails.
         # An earlier failure is no excuse for leaving the source
