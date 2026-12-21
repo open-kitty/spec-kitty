@@ -109,7 +109,7 @@
       "wp": "WP04"
     },
     "#7299": {
-      "evidence_ref": "WP06 Planning refresh class 5: archive member refusal and atomic placement",
+      "evidence_ref": "Subject removed: pack skills, charter activate skill and the pack-skill renderer left Core (FR-001, WP01-WP04); the remaining supply path refuses symlinked members, directory symlinks leaving the supply and a symlinked .kittify/mission-types (WP06 tests with negative controls)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -117,7 +117,7 @@
       "scope": null,
       "source_file": null,
       "title": null,
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP06"
     },
     "#74": {
