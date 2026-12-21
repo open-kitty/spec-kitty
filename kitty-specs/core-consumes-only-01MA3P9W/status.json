@@ -337,6 +337,9 @@
       "last_event_id": "01MABJWG56YDRDBMK29F5G38KK",
       "last_transition_at": "2026-12-21T05:58:40.550398+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "WP09: Core's seven step shells rendered for every agent, startup refresh restored, status/consolidate reworded with the rc8 ownership proof accepting the released text (Operator); all WP09-attributed reds green; three further reds from WP01/WP03/WP08 fixed. Known: corpus snapshot parity reads this Mission's live coordination surface and clears at consolidation."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1282,
