@@ -109,8 +109,9 @@ message names the supply command.
   `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
   being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.
 - **Research requirement references (interim).** The `DR`, `AR` and `QR` requirement-reference kinds apply
-  only to a Mission Type whose id is `research`, until Spec Kitty consumes Charter's requirement system
-  (open-kitty/spec-kitty-charter#826; related: open-kitty/open-packs#443).
+  only to a Mission Type whose id is `research`, until Spec Kitty consumes the requirement kinds a
+  Mission Type declares (Charter ADR-0092, `requirementKinds`, first served by Charter rc.7; tracked in
+  open-kitty/spec-kitty#8389; related: open-kitty/open-packs#443).
 - **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,
   and says which it could not. Open Packs' `research` type does not yet link its templates
   (open-kitty/open-packs#427).
