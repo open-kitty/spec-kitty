@@ -264,6 +264,38 @@ def test_a_field_the_executor_does_not_act_on_is_refused_by_name(tmp_path: Path,
     assert "accepted fields are" in message
 
 
+@pytest.mark.parametrize("list_key", ["expected_input_artifacts", "expected_output_artifacts"])
+def test_an_artifact_entry_with_a_field_the_executor_does_not_act_on_is_refused_by_name(tmp_path: Path, list_key: str) -> None:
+    """FR-013 reaches artifact entries too: an unexecuted key is refused, never dropped.
+
+    ``gate_requires_approval`` would read as an approval gate on the artifact; Core
+    runs no such gate, so loading it silently would claim a guarantee nobody keeps.
+    """
+    directory = _pinned(tmp_path, "software-dev")
+    entry = {"artifact_key": "probe", "path_pattern": "probe.md", "gate_requires_approval": True}
+    _edit_pinned(directory, lambda data: _step(data, "specify").setdefault(list_key, []).append(entry))
+
+    with pytest.raises(MissionDefinitionUnsupportedFieldError) as refused:
+        load_mission_definition(directory)
+
+    assert refused.value.error_code == "MISSION_DEFINITION_UNSUPPORTED_FIELD"
+    message = str(refused.value)
+    assert "'gate_requires_approval'" in message
+    assert f"step 'specify', {list_key}[" in message
+
+
+def test_an_artifact_entry_with_only_executed_fields_loads(tmp_path: Path) -> None:
+    directory = _pinned(tmp_path, "software-dev")
+    entry = {"artifact_key": "probe", "path_pattern": "probe.md", "blocking": True, "artifact_class": "output"}
+    _edit_pinned(directory, lambda data: _step(data, "specify").setdefault("expected_output_artifacts", []).append(entry))
+
+    step = load_mission_definition(directory).step("specify")
+
+    assert step is not None
+    probe = next(artifact for artifact in step.expected_outputs if artifact.artifact_key == "probe")
+    assert (probe.path_pattern, probe.blocking, probe.artifact_class) == ("probe.md", True, "output")
+
+
 def test_substeps_are_carried_as_written_and_not_interpreted(tmp_path: Path) -> None:
     directory = _pinned(tmp_path, "software-dev")
     authored = {"id": "own", "description": "kept", "zz_unrecognised": {"nested": [1, 2]}}
