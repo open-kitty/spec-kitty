@@ -31,6 +31,13 @@ _DOCUMENTATION_ACTIONS = [
 _RESEARCH_ACTIONS = ["scoping", "methodology", "gathering", "synthesis", "output"]
 
 
+def _mission_dir(repo_root: Path, slug: str = "test-mission") -> Path:
+    """The Mission's directory under ``repo_root``: its definition home, where ``next`` reads the recorded definition."""
+    directory = repo_root / "kitty-specs" / slug
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
 def _record(feature_dir: Path, mission_type: str) -> None:
     """Record ``mission_type``'s definition in ``feature_dir`` (FR-003: the only executor input).
 
@@ -74,10 +81,10 @@ class TestComposedActionPromptFile:
         self, action: str, tmp_path: Path
     ) -> None:
         """Software-dev actions resolve a prompt when no WP is selected."""
-        _record(tmp_path, 'software-dev')
+        _record(_mission_dir(tmp_path), 'software-dev')
         path, error, _error_code = _build_prompt_or_error(
             action=action,
-            feature_dir=tmp_path,
+            feature_dir=_mission_dir(tmp_path),
             mission_slug="test-mission",
             wp_id=None,  # composed path requires wp_id=None
             agent="test",
@@ -95,10 +102,10 @@ class TestComposedActionPromptFile:
         self, action: str, tmp_path: Path
     ) -> None:
         """Documentation actions resolve a prompt when no WP is selected."""
-        _record(tmp_path, 'documentation')
+        _record(_mission_dir(tmp_path), 'documentation')
         path, error, _error_code = _build_prompt_or_error(
             action=action,
-            feature_dir=tmp_path,
+            feature_dir=_mission_dir(tmp_path),
             mission_slug="test-mission",
             wp_id=None,
             agent="test",
@@ -115,10 +122,10 @@ class TestComposedActionPromptFile:
         self, action: str, tmp_path: Path
     ) -> None:
         """Research actions resolve a prompt when no WP is selected."""
-        _record(tmp_path, 'research')
+        _record(_mission_dir(tmp_path), 'research')
         path, error, _error_code = _build_prompt_or_error(
             action=action,
-            feature_dir=tmp_path,
+            feature_dir=_mission_dir(tmp_path),
             mission_slug="test-mission",
             wp_id=None,
             agent="test",
@@ -141,7 +148,7 @@ def test_missing_wp_prompt_is_blocked(tmp_path: Path) -> None:
     with patch("runtime.next.prompt_builder.build_prompt", side_effect=FileNotFoundError("missing implement.md")):
         path, error, _error_code = _build_prompt_or_error(
             action="implement",
-            feature_dir=tmp_path,
+            feature_dir=_mission_dir(tmp_path),
             mission_slug="test-mission",
             wp_id="WP01",
             agent="test",
@@ -164,12 +171,12 @@ class TestWpIdGuard:
     def test_wp_id_set_skips_composed_path(self, tmp_path: Path) -> None:
         """When wp_id is provided, the action is treated as a WP prompt (not composed)."""
         # Create a minimal spec.md so build_prompt doesn't crash on missing artifact.
-        (tmp_path / "spec.md").write_text("# spec", encoding="utf-8")
+        (_mission_dir(tmp_path) / "spec.md").write_text("# spec", encoding="utf-8")
 
-        _record(tmp_path, 'software-dev')
+        _record(_mission_dir(tmp_path), 'software-dev')
         path, _error, _error_code = _build_prompt_or_error(
             action="implement",
-            feature_dir=tmp_path,
+            feature_dir=_mission_dir(tmp_path),
             mission_slug="test-mission",
             wp_id="WP01",
             agent="test",
@@ -194,10 +201,10 @@ class TestPromptFileContents:
     """Resolved prompt content identifies the action."""
 
     def test_prompt_file_contains_mission_type_and_action(self, tmp_path: Path) -> None:
-        _record(tmp_path, 'software-dev')
+        _record(_mission_dir(tmp_path), 'software-dev')
         path, error, _error_code = _build_prompt_or_error(
             action="specify",
-            feature_dir=tmp_path,
+            feature_dir=_mission_dir(tmp_path),
             mission_slug="test-mission",
             wp_id=None,
             agent="test",
@@ -248,10 +255,10 @@ def test_software_dev_specify_prompt_contains_action_instructions(tmp_path: Path
 def test_other_mission_types_receive_authored_action_instructions(
     tmp_path: Path, mission_type: str, action: str, instruction: str
 ) -> None:
-    _record(tmp_path, mission_type)
+    _record(_mission_dir(tmp_path), mission_type)
     path, error, _error_code = _build_prompt_or_error(
         action=action,
-        feature_dir=tmp_path,
+        feature_dir=_mission_dir(tmp_path),
         mission_slug="test-mission",
         wp_id=None,
         agent="codex",

@@ -602,9 +602,9 @@ def _state_to_action(
 
     # A Mission created from a recorded definition performs the step that
     # definition declares, under its own id: no alias, no command template.
-    from runtime.next.mission_definition import frozen_definition  # noqa: PLC0415
+    from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module
 
-    definition = frozen_definition(feature_dir)
+    definition = recorded_definition(repo_root, mission_slug, owned)
     if definition is not None and definition.step(state) is not None:
         return state, None, None
     return None, None, None

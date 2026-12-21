@@ -514,6 +514,16 @@ def _recorded_run_template(mission_slug: str, repo_root: Path, owned: OwnedCheck
     return definition.to_template(), f"{feature_dir / FROZEN_DEFINITION_DIRNAME}#{definition.digest}"
 
 
+def recorded_definition(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> MissionDefinition | None:
+    """``mission_slug``'s recorded definition, read from its definition home; ``None`` when it records none.
+
+    The one place a step's definition is read for ``next``: the run start, the guards and
+    the step prompt all read it here, so a Mission whose status lives in a coordination
+    worktree is never read from that worktree's copy of the Mission directory.
+    """
+    return frozen_definition(_definition_home(repo_root, mission_slug, owned))
+
+
 def _definition_home(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> Path:
     """The directory holding ``mission_slug``'s recorded definition: its PRIMARY metadata home.
 

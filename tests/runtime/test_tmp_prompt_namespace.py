@@ -96,10 +96,12 @@ class TestPromptBuilderNamespaced:
 
 class TestDecisionComposedPromptsNamespaced:
     def test_composed_prompt_is_namespaced(self, tmp_path: Path) -> None:
-        record_mission_type(tmp_path)  # the prompt is the recorded definition's
+        mission_dir = tmp_path / "kitty-specs" / "042-feat"  # the definition home next reads
+        mission_dir.mkdir(parents=True)
+        record_mission_type(mission_dir)  # the prompt is the recorded definition's
         path_str, error, _error_code = _build_prompt_or_error(
             action="specify",
-            feature_dir=tmp_path,
+            feature_dir=mission_dir,
             mission_slug="042-feat",
             wp_id=None,
             agent="claude",

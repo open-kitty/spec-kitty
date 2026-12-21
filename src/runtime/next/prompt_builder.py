@@ -78,6 +78,8 @@ def build_prompt(
             agent,
             governance_root,
             mission_type,
+            definition_root=repo_root,
+            owned=owned,
         )
 
     prompt_file = _write_to_temp(
@@ -98,15 +100,23 @@ def _build_template_prompt(
     agent: str,
     repo_root: Path,
     mission_type: str,
+    *,
+    definition_root: Path,
+    owned: OwnedCheckout | None = None,
 ) -> str:
-    """Build a step prompt from the Mission's recorded definition, and from nothing else (FR-003)."""
+    """Build a step prompt from the Mission's recorded definition, and from nothing else (FR-003).
+
+    The definition is read from its definition home (``runtime_bridge_io.recorded_definition``),
+    the one the run start and the guards read, not from ``feature_dir``: for a coordination
+    topology ``feature_dir`` is the status surface, which holds no recorded definition.
+    """
     from runtime.next.mission_definition import (  # noqa: PLC0415 -- lazy: only this path reads the recorded definition
         MissionDefinitionNotFoundError,
-        frozen_definition,
         render_step_prompt,
     )
+    from runtime.next.runtime_bridge_io import recorded_definition  # lazy: runtime_bridge_io imports this module's callers
 
-    definition = frozen_definition(feature_dir)
+    definition = recorded_definition(definition_root, mission_slug, owned)
     step = definition.step(action) if definition is not None else None
     if definition is None or step is None:
         raise MissionDefinitionNotFoundError(

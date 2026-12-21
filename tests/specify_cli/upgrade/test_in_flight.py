@@ -306,3 +306,33 @@ def test_a_definition_of_another_mission_type_is_refused(tmp_path: Path, monkeyp
 
     assert code == 1 and json.loads(output)["error"]["code"] == "MISSION_DEFINITION_ID_MISMATCH", output
     assert not (mission_dir / "mission-type").exists()
+
+
+def test_a_coordination_topology_mission_continues_after_salvage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The record lands in the Mission's definition home, and the step prompt reads it from there too.
+
+    A Mission with a coordination topology keeps its status in the coordination worktree; its
+    recorded definition lives beside ``meta.json`` on the planning surface. Salvage must not need a
+    second copy in the coordination worktree for ``next`` to issue the step.
+    """
+    from mission_runtime import MissionTopology
+
+    from tests.runtime._next_mission_scaffold import scaffold_coord_software_dev
+
+    repo = tmp_path / "repo"
+    feature_dir, coord_dir = scaffold_coord_software_dev(repo, "coord-salvage", MissionTopology.COORD, wps={})
+    slug = feature_dir.name
+    for directory in (feature_dir, coord_dir):
+        shutil.rmtree(directory / "mission-type", ignore_errors=True)
+    commit_all(repo, "a coordination-topology Mission an earlier release created: no recorded definition")
+
+    code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
+    assert "MISSION_DEFINITION_NOT_FOUND" in output, output  # control: refused before salvage
+
+    code, output = _cli(repo, monkeypatch, "mission-type", "record", slug, str(PINNED_DEFINITIONS / "software-dev"), "--json")
+    assert code == 0, output
+    assert not (coord_dir / "mission-type").exists(), "salvage wrote a second copy into the coordination worktree"
+
+    code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", slug, "--result", "success", "--json")
+    assert code == 0, output
+    assert json.loads(output)["kind"] == "step", output
