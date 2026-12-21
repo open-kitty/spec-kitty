@@ -16,6 +16,8 @@ Drift policy:
 
 from __future__ import annotations
 
+import stat
+
 from pathlib import Path
 
 import pytest
@@ -98,6 +100,9 @@ def test_upgrade_with_yes_does_not_overwrite_drifted(tmp_path: Path) -> None:
 
     drifted_path = tmp_path / ".claude" / "skills" / "spk-start-here" / "SKILL.md"
     custom_content = "# Hand-modified skill\n\nCustom content.\n"
+    # Managed skill copies install read-only (0444); a user restores owner-write
+    # before editing. Root ignores the mode, so a plain write passes only as root.
+    drifted_path.chmod(stat.S_IMODE(drifted_path.stat().st_mode) | stat.S_IWUSR)
     drifted_path.write_text(custom_content, encoding="utf-8")
 
     result = run_spec_kitty("upgrade", "--yes", cwd=tmp_path)
