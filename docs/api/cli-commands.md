@@ -3582,6 +3582,8 @@ _Inspect mission types for this project._
 │            steps, expected artifacts and path conventions.                   │
 │ add        Supply Mission Type definitions to this project                   │
 │            (copied into ``.kittify/mission-types/<id>/``).                   │
+│ record     Record a supplied Mission Type definition into an                 │
+│            in-flight Mission (salvage after an upgrade).                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3747,6 +3749,37 @@ _Inspect mission types for this project._
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
+## spec-kitty mission record
+
+```
+ Usage: spec-kitty mission record [OPTIONS] {mission} {source}
+
+ Record a supplied Mission Type definition into an in-flight Mission (salvage
+ after an upgrade).
+
+ The record is marked recorded_after_creation: true.
+
+ Refused when the Mission already records a definition
+ (MISSION_ALREADY_RECORDED).
+
+ Refused when its run is at a step the definition does not declare
+ (SALVAGE_STEP_NOT_IN_DEFINITION).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    mission      <str>   The unfinished Mission (slug, mid8 or id) that     │
+│                           records no definition.                             │
+│                           [required]                                         │
+│ *    source       <path>  The definition to record: a mission-type           │
+│                           directory, or a .tar.gz / .zip archive holding     │
+│                           one.                                               │
+│                           [required]                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json            Output as JSON.                                            │
+│ --help  -h        Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
 ## spec-kitty mission reopen
 
 ```
@@ -3875,6 +3908,8 @@ _Inspect mission types for this project._
 │            steps, expected artifacts and path conventions.                   │
 │ add        Supply Mission Type definitions to this project                   │
 │            (copied into ``.kittify/mission-types/<id>/``).                   │
+│ record     Record a supplied Mission Type definition into an                 │
+│            in-flight Mission (salvage after an upgrade).                     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4034,6 +4069,37 @@ _Inspect mission types for this project._
  A Mission can be created only from a supplied definition (FR-003); this
  lists every one that reads cleanly and names any that does not.
 
+╭─ Options ────────────────────────────────────────────────────────────────────╮
+│ --json            Output as JSON.                                            │
+│ --help  -h        Show this message and exit.                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+```
+
+## spec-kitty mission-type record
+
+```
+ Usage: spec-kitty mission-type record [OPTIONS] {mission} {source}
+
+ Record a supplied Mission Type definition into an in-flight Mission (salvage
+ after an upgrade).
+
+ The record is marked recorded_after_creation: true.
+
+ Refused when the Mission already records a definition
+ (MISSION_ALREADY_RECORDED).
+
+ Refused when its run is at a step the definition does not declare
+ (SALVAGE_STEP_NOT_IN_DEFINITION).
+
+╭─ Arguments ──────────────────────────────────────────────────────────────────╮
+│ *    mission      <str>   The unfinished Mission (slug, mid8 or id) that     │
+│                           records no definition.                             │
+│                           [required]                                         │
+│ *    source       <path>  The definition to record: a mission-type           │
+│                           directory, or a .tar.gz / .zip archive holding     │
+│                           one.                                               │
+│                           [required]                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --json            Output as JSON.                                            │
 │ --help  -h        Show this message and exit.                                │
@@ -5752,7 +5818,10 @@ _Tracker synchronization commands_
       a detached HEAD (UPGRADE_IN_WORKTREE / UPGRADE_ON_MISSION_BRANCH /
       UPGRADE_ON_DETACHED_HEAD); a managed file left for your review, or a
  ``--dry-run``
-      preview that could not be completed
+      preview that could not be completed; unfinished Missions with no recorded
+      definition and no ``--in-flight`` choice (UPGRADE_IN_FLIGHT_MISSIONS;
+ ``--in-flight
+      wait`` exits 0 with nothing changed)
 
  See also: ``docs/guides/how-to/installation/install-and-upgrade.md``
 
@@ -5787,6 +5856,11 @@ _Tracker synchronization commands_
 │                                     mission-state repair; use `spec-kitty    │
 │                                     doctor mission-state --fix`.             │
 │ --no-nag                            Suppress upgrade-nag output explicitly   │
+│ --in-flight                 <str>   Required when unfinished Missions        │
+│                                     without a recorded definition exist:     │
+│                                     'wait' stops with nothing changed;       │
+│                                     'salvage' upgrades, then continue each   │
+│                                     with `spec-kitty mission-type record`.   │
 │ --help                              Show this message and exit.              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```

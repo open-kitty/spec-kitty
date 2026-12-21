@@ -1,7 +1,7 @@
 {
   "mission": "core-consumes-only-01MA3P9W",
   "base_sha": "37ebc75699db60089e3cde51c4ca004a28c05609",
-  "what": "commands this Mission adds to the CLI tree after the base revision; the tree check adds these to cli_tree_base.json minus the removed lists. Phase-2 work packages (WP08, WP09) append theirs, each with its reason.",
+  "what": "commands this Mission adds to the CLI tree after the base revision; the tree check adds these to cli_tree_base.json minus the removed lists. Phase-2 work packages (WP06, WP08, WP09, WP10) append theirs, each with its reason.",
   "commands": [
     {
       "path": "mission-type add",
@@ -28,6 +28,22 @@
       "path": "agent profile show",
       "wp": "WP08",
       "reason": "FR-020: the agent profile in force under the project's Charter activation, CHARTER_PROVIDER_NOT_ESTABLISHED, or the provider's named unavailability; nothing local (contracts/cli-surface.md, Added)"
+    },
+    {
+      "path": "mission-type record",
+      "wp": "WP10",
+      "reason": "FR-010 salvage: records a supplied definition into an in-flight Mission, marked recorded_after_creation (contracts/cli-surface.md, Added)"
+    },
+    {
+      "path": "mission record",
+      "wp": "WP10",
+      "reason": "the same command under 'mission', which registers the mission-type group a second time (commands/__init__.py::_register_mission); no separate behaviour"
+    },
+    {
+      "path": "upgrade",
+      "option": "--in-flight",
+      "wp": "WP10",
+      "reason": "FR-009: wait|salvage, required when unfinished Missions without a recorded definition exist (contracts/cli-surface.md, Added)"
     }
   ]
 }

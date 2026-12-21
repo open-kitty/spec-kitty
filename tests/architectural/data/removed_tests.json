@@ -9391,9 +9391,9 @@
     {
       "file": "tests/runtime/test_frozen_migration_template_sources.py",
       "test": "test_every_frozen_markdown_template_is_a_known_fork_version",
-      "kind": "parked",
+      "kind": "retired",
       "subject": "fork fingerprints of the retired 4.0.0rc8 forks migration",
-      "reason": "Planning refresh 2026-12-19: WP05 keeps the frozen-tree and runtime-never-serves half and drops the import of the retired migration (WP04); this fingerprint half and the reason the 19 frozen template files stay are parked for WP10 pending the Operator ruling on question (b). Not decided here.",
+      "reason": "Operator ruling (b), 20 December 2026: the template override tier is retired and the consolidated 4.0.0 migration does not carry the stale-fork cleanup of the retired 4.0.0rc8_retire_stale_mission_template_forks, nothing under .kittify/overrides/ is deleted or rewritten; that cleanup was this fingerprint check's only consumer. upgrade's notice lists the override files as no longer read (WP10).",
       "work_package": "WP10"
     },
     {

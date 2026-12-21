@@ -14,8 +14,11 @@ their copies by fingerprint. This module pins two things:
 
 The corrective migration was retired by WP04 of Mission
 ``core-consumes-only-01MA3P9W``; its fingerprint check (every frozen ``.md`` is a
-known fork version) is parked for that Mission's WP10, pending the Operator's
-ruling on the project template override tier.
+known fork version) is retired under the Operator's ruling (b) of 20 December 2026
+(the override tier is retired and nothing under ``.kittify/overrides/`` is cleaned
+up), recorded in ``tests/architectural/data/removed_tests.json``. That cleanup was
+the frozen trees' only consumer; whether the trees themselves go is left to the
+coordinator (WP10 report), so this module still pins them.
 """
 
 from __future__ import annotations
