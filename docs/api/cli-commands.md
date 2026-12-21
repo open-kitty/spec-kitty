@@ -4218,6 +4218,9 @@ _Migration commands: update .kittify/ layout and backfill identity fields in leg
  * **not yet applied**, and
  * whether its source **content changed since it ran** (drift).
 
+ Records of steps this release no longer ships (migrations removed below the
+ upgrade floor) are listed separately as retired; their history is kept.
+
  Drift is **audit-only**: it is reported, never re-applied. This command never
  commits and never writes a file.
 
@@ -6510,7 +6513,8 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
    4  Project migration required (BLOCK_PROJECT_MIGRATION)
    5  Project is too new for this CLI (BLOCK_CLI_UPGRADE) — not bypassable
    6  Project metadata corrupt (BLOCK_PROJECT_CORRUPT)
-   1  General error; a run in a worktree under ``.worktrees/``, on a Mission
+   1  General error; a project below the upgrade floor (UPGRADE_FLOOR_REFUSED),
+      previews included; a run in a worktree under ``.worktrees/``, on a Mission
       branch where the upgrade commit would escape review, or a writing run on
       a detached HEAD (UPGRADE_IN_WORKTREE / UPGRADE_ON_MISSION_BRANCH /
       UPGRADE_ON_DETACHED_HEAD); a managed file left for your review, or a ``--dry-run``

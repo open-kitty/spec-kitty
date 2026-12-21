@@ -151,7 +151,7 @@ internals to mirror the source package tree (e.g. `unit/agent/`, `unit/merge/`,
 
 ## More Information
 
-- Initiative tracker: `architecture/2.x/initiatives/test_improvement/README.md`
+- Initiative tracker: `docs/archive/plans/initiatives/test_improvement/README.md`
 - Current test suite profile: section 2 of the initiative README
 - Filename convention: `*_unit.py` files carry `pytestmark = pytest.mark.fast`;
   integration tests carry `pytestmark = pytest.mark.git_repo` (or `slow`).

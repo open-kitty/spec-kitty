@@ -22,7 +22,7 @@ charter    (depends on doctrine + kernel, may import specify_cli.runtime)
 specify_cli     (depends on all three)
 ```
 
-These invariants are documented in `architecture/2.x/00_landscape/` and enforced by convention. However, violations can be introduced silently:
+These invariants are documented in `docs/architecture/00_landscape/` and enforced by convention. However, violations can be introduced silently:
 
 - **Lazy imports** inside method bodies (e.g., `from specify_cli.runtime.resolver import resolve` inside a `doctrine` class method) pass mypy, pass import-time checks, but violate the boundary at runtime. This was discovered during the mission 058 architectural review (AR-1).
 - **Accidental imports** during refactoring — a developer moving code between packages may inadvertently introduce a backward dependency.

@@ -206,7 +206,7 @@ addressing the local architecture.
 
 * `2026-02-27-2-host-owned-tracker-persistence-boundary.md`
 * `2026-04-04-1-tracker-binding-context-is-discovered-not-user-supplied.md`
-* `architecture/1.x/notes/adr-connector-auth-binding-separation.md`
+* `docs/adr/3.x/2026-04-06-2-connector-auth-binding-separation.md`
 
 **Implementation seams this ADR governs:**
 

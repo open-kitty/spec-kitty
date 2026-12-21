@@ -509,7 +509,7 @@ _Manage project AI agent configuration (add, remove, list agents)_
  Sync filesystem with config.yaml.
 
  By default, removes orphaned directories (present but not configured).
- Use --create-missing to also create directories for configured agents.
+ Use --create-missing to also create directories for configured agents and install their user-global commands and skills (exactly the configured agents; ordinary commands never first-install into an agent's home folder).
  Use --sync-hooks to update harness-specific post-edit hooks.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
@@ -1370,8 +1370,9 @@ _Mission lifecycle commands for AI agents_
  unless
  that non-ancestor SHA is a proven ORPHAN (present, just unreachable -- a
  mid-mission
- rebase), in which case add --allow-orphaned to re-point to the live tip
- (#4827).
+ rebase), in which case add --allow-orphaned to re-point it (#4827): a
+ single_branch Mission follows the planning commit to its rebased copy (#7793),
+ other Missions move to the live tip.
 
  Bootstrap Mutation Surface (FR-003 / SC-002)
  =============================================

@@ -285,7 +285,7 @@ This decision is correct when:
 - Current package inventory: [`pyproject.toml`](../../../pyproject.toml) `[tool.hatch.build.targets.wheel].packages`, enforced by [`test_pyproject_shape.py`](../../../tests/architectural/test_pyproject_shape.py).
 - Current import direction: the `landscape` fixture in [`conftest.py`](../../../tests/architectural/conftest.py) and [`test_layer_rules.py`](../../../tests/architectural/test_layer_rules.py).
 - Historical ownership narrative: [`05_ownership_map.md`](../../architecture/05_ownership_map.md). Its companion manifest was deleted; the map is narrative only and does not define current package inventory or import direction.
-- Shared-package-boundary precedent: [`architecture/3.x/adr/2026-04-25-1-shared-package-boundary.md`](2026-04-25-1-shared-package-boundary.md)
+- Shared-package-boundary precedent: [`docs/adr/3.x/2026-04-25-1-shared-package-boundary.md`](2026-04-25-1-shared-package-boundary.md)
 
 ## Amendment 2026-10-22: the seam this ADR cites as `fire_saas_fanout` is renamed (#6607)
 
