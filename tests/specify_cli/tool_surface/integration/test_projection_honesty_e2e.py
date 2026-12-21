@@ -119,12 +119,11 @@ def _apply_once(
     windows: bool,
 ) -> tuple[dict[str, Path], ManagedSkillsProvider, tuple[OwnerApplyResult, ...]]:
     """Compose + preflight + apply the real command/doctrine owners in one pass."""
-    roots, _before, provisioning, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
+    roots, _before, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
     _simulate_windows_dir_modes(monkeypatch, windows=windows)
     composition = provider.compose_installation(installation, commands)
     with provider.preflight_composition(composition, consent) as errors:
         assert not errors, errors
-        provisioning.apply()
         results = provider.apply_composition(composition, consent)
     return roots, provider, results
 
@@ -240,14 +239,13 @@ def test_seam_b_posix_wrong_dir_mode_still_refuses(tmp_path: Path, monkeypatch: 
     divergence is genuine drift and the completion re-check must refuse -- it
     never converges by weakening POSIX correctness.
     """
-    roots, _before, provisioning, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
+    roots, _before, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
     # POSIX host, but force freshly-created directories to a wrong (0o700) mode.
     _simulate_windows_dir_modes(monkeypatch, windows=False)
 
     composition = provider.compose_installation(installation, commands)
     with provider.preflight_composition(composition, consent) as errors:
         assert not errors, errors
-        provisioning.apply()
         results = provider.apply_composition(composition, consent)
 
     assert any(r.outcome == "precondition_changed" for r in results), results

@@ -20,6 +20,8 @@ from rich.live import Live
 from rich.panel import Panel
 from ruamel.yaml import YAML
 
+from runtime.next.mission_definition import MissionDefinitionError, check_supply, supply_definitions
+
 from specify_cli.asset_preservation import ManagedPathProver, guard_destructive_removal
 from specify_cli.cli import StepTracker, multi_select_with_arrows
 from specify_cli.core import (
@@ -53,9 +55,7 @@ from specify_cli.template import (
     copy_specify_base_from_package,
     get_local_repo_root,
 )
-from charter.activation.compiler import DefaultPresetMissingError
-from specify_cli.provisioning.default_charter import provision_default_mission_type_activations
-from specify_cli.runtime.home import get_kittify_home, get_package_asset_root
+from specify_cli.runtime.home import get_kittify_home
 from specify_cli.skills.installer import install_skills_for_agent
 from specify_cli.skills.manifest import ManagedSkillManifest, save_manifest
 from specify_cli.skills.catalog import resolve_project_skill_catalog
@@ -181,10 +181,10 @@ def _repair_requested_command_skills(project: Path, agents: list[str]) -> bool:
     if not command_agents:
         return False
 
-    from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+    from specify_cli.skills.command_installer import RENDERED_COMMANDS
     from specify_cli.skills.vibe_config import ensure_project_skill_path, skill_path_configured
 
-    missing_skills = any(not (project / command_skill_rel_path(command)).is_file() for command in CANONICAL_COMMANDS)
+    missing_skills = any(not (project / command_skill_rel_path(command)).is_file() for command in RENDERED_COMMANDS)
     # #4433: the vibe pointer is part of vibe's command surface, so an
     # explicitly requested vibe gets it restored too — surgically, without
     # re-running the installer over present (possibly user-edited) skills.
@@ -292,7 +292,7 @@ def _already_initialized_message(stated_empty: bool, requested_agents: list[str]
 
 def _check_initialized_command_skills(project: Path, requested: str | None) -> list[str]:
     """Diagnose clone-local delivery gaps without rewriting initialized projects."""
-    from specify_cli.skills.command_installer import CANONICAL_COMMANDS
+    from specify_cli.skills.command_installer import RENDERED_COMMANDS
     from specify_cli.skills.paths import skill_path_observations
     from specify_cli.skills.vibe_config import skill_path_configured
 
@@ -301,7 +301,7 @@ def _check_initialized_command_skills(project: Path, requested: str | None) -> l
     if not _COMMAND_SKILL_AGENTS.intersection(selected):
         return selected
     missing = []
-    for command in CANONICAL_COMMANDS:
+    for command in RENDERED_COMMANDS:
         path = project / command_skill_rel_path(command)
         observations = skill_path_observations(project, path)
         if observations[-1].state.kind != "file" or path.stat().st_size == 0:
@@ -748,49 +748,15 @@ def _stamp_schema_metadata(kittify_dir: Path) -> bool:
 
 
 def _get_package_templates_root() -> Path | None:
-    """Return the package-bundled templates directory (read-only).
+    """Return Core's scaffold templates directory (read-only), or ``None`` when absent.
 
-    This is the ``src/charter/offering/templates/`` directory which contains
-    ``command-templates/``, ``AGENTS.md``, etc.
-
-    Returns None if the templates directory cannot be located.
-
-    Mission ``doctrine-consumer-surface-missions-extraction-01KZ6G6H``
-    (FR-005/R-14, required-together with R-09) relocated the missions data to
-    ``packs/built-in/missions``. Two distinct root shapes now reach this
-    function:
-
-    * ``SPEC_KITTY_TEMPLATE_ROOT``-driven test/dev overrides still hand
-      ``get_package_asset_root()`` a synthetic root where ``missions/`` and
-      ``templates/`` are siblings (mirroring the pre-relocation
-      ``src/charter/offering/{missions,templates}`` shape) -- ``.parent / "templates"``
-      is still correct there, and is tried first.
-    * The real, non-override production resolution now routes through the
-      kernel sibling-path primitive to ``packs/built-in/missions``, whose
-      *actual* parent (``packs/built-in``) does **not** carry ``templates/``
-      (that stays under ``src/charter/offering/templates``, untouched by this
-      mission). Falls back to :func:`charter.activation.catalog.resolve_offering_root`
-      for this shape.
+    Core's own scaffold templates (``AGENTS.md``, ``claudeignore-template``, ...)
+    ship in :mod:`specify_cli.assets` (FR-018).
     """
-    try:
-        pkg_root = get_package_asset_root()
-    except FileNotFoundError:
-        return None
+    from specify_cli.assets import templates_root  # noqa: PLC0415 -- lazy: cold path
 
-    sibling_templates_dir = pkg_root.parent / "templates"
-    if sibling_templates_dir.is_dir():
-        return Path(sibling_templates_dir)
-
-    from charter.activation.catalog import resolve_offering_root  # noqa: PLC0415
-
-    try:
-        offering_root = resolve_offering_root()
-        templates_dir = offering_root / "templates"
-        if templates_dir.is_dir():
-            return Path(templates_dir)
-    except FileNotFoundError:
-        pass
-    return None
+    root = templates_root()
+    return root if root.is_dir() else None
 
 
 # =============================================================================
@@ -1170,6 +1136,49 @@ def _save_vcs_config(config_path: Path, _detected_vcs: VCSBackend) -> None:
         yaml.dump(config, f)
 
 
+_SUPPLY_COMMAND = "spec-kitty mission-type add <path>"
+
+
+def _check_requested_mission_types(mission_types: list[Path] | None, *, initialized: bool) -> None:
+    """Refuse, before init writes anything, ``--mission-type`` sources that would not be supplied (FR-004).
+
+    On an initialized project init does not re-run, so the operator is pointed at
+    ``mission-type add`` instead of having the request ignored.
+    """
+    if not mission_types:
+        return
+    assert _console is not None
+    if initialized:
+        _console.print(f"[red]Refused:[/red] this project is already initialized; supply a Mission Type with [cyan]{_SUPPLY_COMMAND}[/cyan]. Nothing was written.")
+        raise typer.Exit(1)
+    try:
+        check_supply([path.expanduser() for path in mission_types])
+    except MissionDefinitionError as exc:
+        _console.print(f"[red]Refused ({exc.error_code}):[/red] {escape(str(exc))}")
+        raise typer.Exit(1) from exc
+
+
+def _supply_requested_mission_types(project_path: Path, mission_types: list[Path] | None) -> tuple[str, ...]:
+    """Place the ``--mission-type`` definitions into ``.kittify/mission-types/``; return the supplied ids."""
+    if not mission_types:
+        return ()
+    assert _console is not None
+    try:
+        placed = supply_definitions(project_path, [path.expanduser() for path in mission_types])
+    except MissionDefinitionError as exc:
+        _console.print(f"[red]Mission Types not supplied ({exc.error_code}):[/red] {escape(str(exc))}")
+        _console.print(f"Supply them with [cyan]{_SUPPLY_COMMAND}[/cyan].")
+        raise typer.Exit(1) from exc
+    return tuple(definition.id for definition in placed)
+
+
+def _mission_type_step(supplied: tuple[str, ...]) -> str:
+    """The Next Steps line about Mission Types: what was supplied, or how to supply one (no default exists)."""
+    if supplied:
+        return f"Mission Types supplied: [cyan]{', '.join(supplied)}[/cyan] (.kittify/mission-types/)"
+    return f"[yellow]Required before creating a Mission:[/yellow] supply a Mission Type with [cyan]{_SUPPLY_COMMAND}[/cyan] (none is defined by default)"
+
+
 def init(  # noqa: C901
     project_name: str | None = typer.Argument(
         None,
@@ -1181,6 +1190,12 @@ def init(  # noqa: C901
         False,
         "--no-commit",
         help="Do not commit the files init writes (by default, inside a git repository init commits them in one commit)",
+    ),
+    mission_types: list[Path] | None = typer.Option(
+        None,
+        "--mission-type",
+        help="A Mission Type definition to supply: a mission-type directory or a .tar.gz / .zip archive of them. Repeatable. None is supplied by default.",
+        rich_help_panel="Selection",
     ),
 ) -> None:
     """Initialize a new Spec Kitty project."""
@@ -1252,6 +1267,7 @@ def init(  # noqa: C901
     # does not show the floor. Not closed: a .kittify/ with no metadata.yaml at all (the
     # FR-007 case) is not refused here; `spec-kitty upgrade` still refuses it.
     _refuse_project_below_upgrade_floor(project_path)
+    _check_requested_mission_types(mission_types, initialized=(project_path / ".kittify" / "config.yaml").exists())
 
     # T004 — Idempotency check: exit 0 cleanly if already initialized.
     # This prevents silent re-init and makes CI-driven init safe to re-run.
@@ -1385,7 +1401,6 @@ def init(  # noqa: C901
     tracker.complete("precheck", "ok")
     tracker.add("ai-select", "Select AI assistant(s)")
     tracker.complete("ai-select", ai_display)
-    tracker.add("runtime", "Bootstrap global runtime")
     for agent_key in selected_agents:
         label = AI_CHOICES[agent_key]
         tracker.add(f"{agent_key}-fetch", f"{label}: fetch latest release")
@@ -1422,18 +1437,6 @@ def init(  # noqa: C901
     with Live(tracker.render(), console=_console, refresh_per_second=8, transient=True) as live:
         tracker.attach_refresh(lambda: live.update(tracker.render()))
         try:
-            # Bootstrap global runtime — hard fail on error (FR-003)
-            tracker.start("runtime")
-            try:
-                from specify_cli.runtime.bootstrap import ensure_runtime
-
-                ensure_runtime()
-                tracker.complete("runtime", "ok")
-            except Exception as exc:
-                tracker.error("runtime", str(exc))
-                _console.print(f"[red]Error:[/red] Failed to bootstrap global runtime: {exc}")
-                raise typer.Exit(1) from exc
-
             # Global canonical skills are NOT installed by a phase of their
             # own: the per-agent loop below (``install_skills_for_agent``) and
             # the later tool-surface repair install each selected agent's
@@ -1637,6 +1640,8 @@ def init(  # noqa: C901
             # Force final render
             pass
 
+    supplied_mission_types = _supply_requested_mission_types(project_path, mission_types)
+
     # Final static tree (ensures finished state visible after Live context ends)
     _console.print(tracker.render())
     _console.print("\n[bold green]Project ready.[/bold green]")
@@ -1706,6 +1711,9 @@ def init(  # noqa: C901
     if not inside_git:
         steps_lines.append(f"{step_num}. [yellow]Required:[/yellow] run [cyan]git init[/cyan] here before agent, dispatch, next, and implement commands")
         step_num += 1
+
+    steps_lines.append(f"{step_num}. {_mission_type_step(supplied_mission_types)}")
+    step_num += 1
 
     primary_agent = _primary_next_step_agent(selected_agents)
     workflow_heading, workflow_lines = _workflow_lines_for_agent(primary_agent)
@@ -1777,18 +1785,6 @@ def init(  # noqa: C901
     # (``merge.<key>.name`` / ``.driver``); install it so the union driver is
     # active from the very first lane claim.
     _wire_merge_driver_best_effort(project_path)
-
-    # Fresh-init provisioning (FR-003): seed mission_type_activations from the
-    # built-in pack's `default` preset, so skipping charter activation leaves
-    # the project exactly as `charter activate --preset default` would. Unlike
-    # the best-effort steps around it, this one fails closed: a broken install
-    # whose `default` preset is missing must stop init, never silently produce
-    # an empty or implicit mission-type set.
-    try:
-        provision_default_mission_type_activations(project_path)
-    except DefaultPresetMissingError as exc:
-        _console.print(f"Error ({exc.code}): {exc.body}", style="red", markup=False, soft_wrap=True)
-        raise typer.Exit(1) from exc
 
     # Copy AGENTS.md from template source (not user project)
     # In global runtime mode, AGENTS.md resolves from ~/.kittify/ so skip copying.

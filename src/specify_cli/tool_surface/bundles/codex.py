@@ -21,7 +21,6 @@ bundle.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import typer
@@ -41,7 +40,6 @@ from .projection import (
     confined_output,
     json_bytes,
     observe_bundle_path,
-    observe_tree,
     prepare_staging,
     read_observed_file,
     staging_root,
@@ -50,12 +48,6 @@ from .projection import (
 # Codex plugin manifest lives under ``.codex-plugin/`` (not ``.claude-plugin/``).
 _MANIFEST_DIR = ".codex-plugin"
 _MANIFEST_NAME = "plugin.json"
-
-# MCP companion file name and the manifest pointer the Codex schema expects.
-# Per plugin-manifest-codex-01, ``mcpServers`` points at ``./.mcp.json`` and is
-# emitted ONLY when a ``.mcp.json`` companion is present in the bundle.
-_MCP_JSON_NAME = ".mcp.json"
-_MCP_POINTER = f"./{_MCP_JSON_NAME}"
 
 # Keys that Codex plugin.json must NEVER contain.
 _FORBIDDEN_KEYS: frozenset[str] = frozenset({"hooks", "agents"})
@@ -161,63 +153,17 @@ class CodexBundleProjector:
         try:
             version = get_cli_version()
             files, commands = command_members(directory / "skills", root)
-            companions, observations, directories = self._companions(directory, root)
-            assets, asset_observations = self._brand_asset(directory, root)
-            observations += asset_observations
-            manifest = self._manifest_payload(version, any(Path(f.path).name == _MCP_JSON_NAME for f in companions))
-            files += (
-                companions
-                + assets
-                + (
-                    StagedFile((directory / _MANIFEST_DIR / _MANIFEST_NAME).relative_to(root.path).as_posix(), json_bytes(manifest, legacy=True), manifest=True),
-                    StagedFile(
-                        (directory / "marketplace.json").relative_to(root.path).as_posix(), json_bytes(self._marketplace_payload(), legacy=True), manifest=True
-                    ),
-                )
+            assets, observations = self._brand_asset(directory, root)
+            manifest = self._manifest_payload(version)
+            files += assets + (
+                StagedFile((directory / _MANIFEST_DIR / _MANIFEST_NAME).relative_to(root.path).as_posix(), json_bytes(manifest, legacy=True), manifest=True),
+                StagedFile((directory / "marketplace.json").relative_to(root.path).as_posix(), json_bytes(self._marketplace_payload(), legacy=True), manifest=True),
             )
-            return prepare_staging(inputs, files, (directory,), observations, suppliers=(commands,), version=version, supporting_dirs=directories)
+            return prepare_staging(inputs, files, (directory,), observations, suppliers=(commands,), version=version)
         except (OSError, ValueError, BuildError) as exc:
             return OwnerAssessment(
                 "plugin_bundle", root, complete=False, consent=consent, diagnostics=(Diagnostic("bundle_input_invalid", "plugin_bundle", "error", str(exc)),)
             )
-
-    @staticmethod
-    def _companions(directory: Path, root: OperationRoot) -> tuple[tuple[StagedFile, ...], tuple[BundleObservation, ...], tuple[tuple[str, int], ...]]:
-        import charter.offering as offering
-
-        source = Path(offering.__file__).parent.resolve()
-        observations = [observe_bundle_path(source / _MCP_JSON_NAME), observe_bundle_path(source / "hooks", members=True)]
-        files: list[StagedFile] = []
-        directories: list[tuple[str, int]] = []
-        for observation in observations:
-            if observation.state.kind == "symlink":
-                raise ValueError(f"Unsafe optional bundle source: {observation.path}")
-        mcp = observations[0]
-        if mcp.state.kind != "absent":
-            if mcp.state.kind != "file":
-                raise ValueError("MCP companion is not a regular file")
-            content = read_observed_file(mcp)
-            if not isinstance(json.loads(content), dict):
-                raise ValueError("MCP companion must be a JSON object")
-            files.append(StagedFile((directory / _MCP_JSON_NAME).relative_to(root.path).as_posix(), content, mcp.state.mode or 0o644))
-        hooks = source / "hooks"
-        if observations[1].state.kind != "absent":
-            if observations[1].state.kind != "directory":
-                raise ValueError("Hooks source is not a directory")
-            for observed in observe_tree(hooks):
-                observations.append(observed)
-                if observed.state.kind == "directory":
-                    assert observed.state.mode is not None
-                    directories.append(((directory / "hooks" / observed.path.relative_to(hooks)).relative_to(root.path).as_posix(), observed.state.mode))
-                if observed.state.kind == "file":
-                    files.append(
-                        StagedFile(
-                            (directory / "hooks" / observed.path.relative_to(hooks)).relative_to(root.path).as_posix(),
-                            read_observed_file(observed),
-                            observed.state.mode or 0o644,
-                        )
-                    )
-        return tuple(files), tuple(observations), tuple(directories)
 
     @staticmethod
     def _brand_asset(directory: Path, root: OperationRoot) -> tuple[tuple[StagedFile, ...], tuple[BundleObservation, ...]]:
@@ -240,7 +186,7 @@ class CodexBundleProjector:
     # Manifest generation
     # ------------------------------------------------------------------
 
-    def _manifest_payload(self, version: str, has_mcp: bool) -> dict[str, object]:
+    def _manifest_payload(self, version: str) -> dict[str, object]:
         manifest: dict[str, object] = {
             "name": "spec-kitty",
             "version": to_semver(version),
@@ -278,10 +224,6 @@ class CodexBundleProjector:
             },
             "skills": "./skills/",
         }
-        # FR-027: advertise the MCP companion only when it was actually staged
-        # into the bundle ("when applicable"). Absent companion => no pointer.
-        if has_mcp:
-            manifest["mcpServers"] = _MCP_POINTER
         self._validate_manifest(manifest)
         return manifest
 

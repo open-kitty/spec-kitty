@@ -49,8 +49,7 @@ def is_mission_event_log_path(path: str | Path) -> bool:
 def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path, surface_root: Path) -> str | None:
     """Commit a Mission's event log where it was appended, staging that one file only (#5938).
 
-    ``spec-kitty next`` (and ``orchestrator-api answer-decision``, which mirrors
-    it) append a ``MissionNextInvoked`` row to the coordination worktree's copy
+    ``spec-kitty next`` appends a ``MissionNextInvoked`` row to the coordination worktree's copy
     of the log; nothing else ever committed it, so ``consolidate`` refused to tear
     the worktree down (``MERGE_UNSAFE_WORKTREE_DIRTY``). The #5669 ruling keeps
     the log real dirt for every gate, so the writer commits it instead of any
@@ -104,7 +103,7 @@ def commit_event_row(
     *,
     warn: Callable[[str], None],
 ) -> None:
-    """Commit the row ``next`` / ``answer-decision`` wrote and hand every message the operator needs to ``warn``.
+    """Commit the row ``next`` wrote and hand every message the operator needs to ``warn``.
 
     A refused commit blocks ``consolidate`` only for the coordination worktree's
     copy, so it is surfaced only there; a refusal in the repository root checkout

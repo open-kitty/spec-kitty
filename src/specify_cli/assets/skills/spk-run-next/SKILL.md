@@ -1,0 +1,18 @@
+---
+name: spk-run-next
+description: "Drive the canonical spec-kitty next control loop and route query, step, blocked, and terminal results."
+---
+
+# spk-run-next
+
+Use this skill when advancing an active mission or asking what to do next.
+
+## Flow
+
+1. Query state with `spec-kitty next --mission <handle> --json` or advance with
+   `spec-kitty next --agent <name> --mission <handle> --result <success|failed|blocked>`.
+2. Read the returned decision kind.
+3. For `query`, inspect only; do not execute a prompt or mark a result.
+4. For `step`, execute the generated prompt file.
+5. For `blocked`, fix guard failures before retrying.
+6. For `terminal`, route to `spk-gate-accept`.

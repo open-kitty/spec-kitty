@@ -235,16 +235,13 @@ def _resolve_home_tier_path(repo_root: Path | None, environ: Mapping[str, str]) 
     Default when the key/file is absent: ``<state-root>/.kitty.env``
     (C-LDR-7). The one ``${SPEC_KITTY_HOME}`` token this key introduces is
     expanded via :func:`kernel.env_expand.expand_env_template` with the
-    state-root default supplied through its ``environ`` parameter --
-    ``kernel.env_expand``'s own ``inject_defaults=True`` registry only knows
-    ``${SPEC_KITTY_PACKS_ROOT}`` (WP01-owned; not this WP's to extend), so
-    the ``SPEC_KITTY_HOME`` default is supplied here instead, only when
+    state-root default supplied through its ``environ`` parameter, only when
     ``environ`` doesn't already carry one.
     """
     raw = _read_config_env_file_pointer(repo_root) or _DEFAULT_ENV_FILE_TEMPLATE
     effective_environ = dict(environ)
     effective_environ.setdefault("SPEC_KITTY_HOME", str(get_runtime_state_root()))
-    expanded = expand_env_template(raw, inject_defaults=True, environ=effective_environ)
+    expanded = expand_env_template(raw, environ=effective_environ)
     return Path(expanded)
 
 

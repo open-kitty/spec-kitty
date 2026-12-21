@@ -73,10 +73,10 @@ class SessionPresenceContent:
             "- **Lightweight dispatch** (ad-hoc fix, question, or advice - no mission created):\n"
             '  trigger: "hey spec kitty", "use spec kitty to", "spec kitty <anything>"\n'
             '  -> **ALWAYS run `spec-kitty dispatch "<request verbatim>"` - do NOT answer directly.**\n'
-            "  If you know the right profile, pass it to skip routing:\n"
+            "  If you work under a named profile, record it:\n"
             '  `spec-kitty dispatch "<request verbatim>" --profile <profile-id>`\n'
-            "  Reason: `spec-kitty dispatch` loads governance context, routes the request,\n"
-            "  and opens the Op. Skipping it produces ungoverned, untracked responses.\n"
+            "  Reason: `spec-kitty dispatch` opens and records the Op (a stated profile is\n"
+            "  recorded unverified). Skipping it leaves the work untracked.\n"
             "  After finishing the work, close the Op with the command printed in the capsule\n"
             "  (`spec-kitty profile-invocation complete --invocation-id <id> "
             "--outcome <done|failed|abandoned>`).\n"

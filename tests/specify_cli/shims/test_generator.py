@@ -121,9 +121,7 @@ class TestGenerateShimContent:
     def test_prohibition_line_position(self) -> None:
         content = generate_shim_content("implement", "claude", "$ARGUMENTS")
         lines = content.splitlines()
-        assert (
-            "Do not rediscover context from branches, files, prompt contents, or separate charter loads."
-        ) in lines
+        assert "Do not rediscover context from branches, files or prompt contents." in lines
 
     def test_direct_implement_command(self) -> None:
         content = generate_shim_content("implement", "claude", "$ARGUMENTS")
@@ -292,7 +290,7 @@ class TestGenerateAllShims:
 
         claude_file = tmp_path / ".claude" / "commands" / "spec-kitty.implement.md"
         codex_file = (
-            tmp_path / ".agents" / "skills" / "spec-kitty-implement" / "SKILL.md"
+            tmp_path / ".agents" / "skills" / "spec-kitty-status" / "SKILL.md"
         )
 
         assert "$ARGUMENTS" in claude_file.read_text()

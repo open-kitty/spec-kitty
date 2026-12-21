@@ -33,7 +33,6 @@ from specify_cli.core.checkout_identity import (
     resolve_checkout_identity,
 )
 from specify_cli.core.paths import locate_project_root
-from specify_cli.skills.pack_skill_drift import KIND_MISSING, PackSkillFinding, find_pack_skill_findings
 
 from . import _doctor_shared
 from ._doctor_shared import (
@@ -123,8 +122,8 @@ def _load_slash_command_state(
         _compute_output_filename,
         get_global_command_dir,
     )
-    from specify_cli.runtime.bootstrap import _get_cli_version
-    from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS, PROMPT_DRIVEN_COMMANDS
+    from specify_cli.runtime.cli_version import get_cli_version as _get_cli_version
+    from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
 
     current_version = _get_cli_version()
     configured = _get_slash_command_agents(project_path)
@@ -134,7 +133,7 @@ def _load_slash_command_state(
         if cfg is None:
             continue
         cmd_dir = get_global_command_dir(agent_key)
-        for command in sorted(PROMPT_DRIVEN_COMMANDS | CLI_DRIVEN_COMMANDS):
+        for command in sorted(RENDERED_SLASH_COMMANDS):
             filename = _compute_output_filename(command, agent_key)
             gap = _slash_gap_for_path(
                 agent_key, command, cmd_dir / filename, current_version
@@ -448,7 +447,7 @@ def _command_skill_payload(
         "configured_agents": configured_agents,
         "manifest_agents": manifest_agents,
         "entries": len(manifest.entries),
-        "canonical_commands": len(command_installer.CANONICAL_COMMANDS),
+        "canonical_commands": len(command_installer.RENDERED_COMMANDS),
         "drift": sorted(report.drift),
         "gaps": sorted(report.gaps),
         "outdated": sorted(report.outdated),
@@ -848,21 +847,11 @@ def run_skills_audit(
         else slash_payload_raw
     )
     _print_slash_command_payload(slash_payload_for_print, fix)
-    _print_pack_skill_findings(cast(list[dict[str, str]], payload["pack_skills"]))
     for folder in cast(list[dict[str, object]], payload["tool_folders"]):
         console.print(f"\n  ! [{folder['kind']}] {folder['message']}", markup=False)
     _print_leftovers(cast("list[LeftoverFile]", payload[_LEFTOVER_FILES_KEY]))
 
     raise typer.Exit(0 if payload["ok"] else 1)
-
-
-def _print_pack_skill_findings(findings: list[dict[str, str]]) -> None:
-    """Render pack-skill drift/staleness findings (each names its ``source_ref``)."""
-    if not findings:
-        return
-    console.print("\n[bold yellow]Pack skills[/bold yellow]")
-    for finding in findings:
-        console.print(f"  ! [{finding['kind']}] {finding['message']}", markup=False)
 
 
 def _assemble_skills_payload(
@@ -924,51 +913,19 @@ def _assemble_skills_payload(
 
     slash_payload = _load_and_optionally_repair_slash_commands(project_path, fix)
     payload["slash_commands"] = slash_payload
-    pack_findings = find_pack_skill_findings(project_path)
-    if fix:
-        pack_findings = _repair_pack_skills(project_path, pack_findings, cast(list[str], payload["repaired_paths"]), cast(list[str], payload["repair_errors"]))
-    payload["pack_skills"] = [finding.to_dict() for finding in pack_findings]
     tool_folders = _tool_folder_findings(project_path)
     payload["tool_folders"] = tool_folders
     # #7723: report only; never flips ``ok`` and never writes.
     leftovers = find_old_root_leftovers(kinds=("skill",))
     payload["old_root_leftovers"] = [str(item.path) for item in leftovers]
     payload[_LEFTOVER_FILES_KEY] = leftovers
-    payload["ok"] = bool(payload["ok"]) and bool(slash_payload["ok"]) and not pack_findings and not tool_folders
-    # #6891: only after the FINAL ``ok`` — a real slash-command, pack-skill or tool-folder
+    payload["ok"] = bool(payload["ok"]) and bool(slash_payload["ok"]) and not tool_folders
+    # #6891: only after the FINAL ``ok`` — a real slash-command or tool-folder
     # finding must keep its own report rather than be replaced by "nothing to check".
     payload[_NO_STATED_AGENT_LIST_KEY] = bool(payload["ok"]) and _examined_nothing_in_legacy_project(
         agent_config.explicit_agent_list, cast(int, payload.get("entries", 0))
     )
     return payload
-
-
-def _repair_pack_skills(
-    project_path: Path,
-    findings: tuple[PackSkillFinding, ...],
-    repaired: list[str],
-    repair_errors: list[str],
-) -> tuple[PackSkillFinding, ...]:
-    """Project missing pack skills (``--fix``); ``drift`` is never repaired. Returns the recomputed findings.
-
-    Projection can also retire orphaned copies the catalog no longer provides; those paths are
-    listed in *repaired*, the payload's ``repaired_paths`` (``repaired_agents`` keeps agent keys only).
-    """
-    if not any(finding.kind == KIND_MISSING for finding in findings):
-        return findings
-    from specify_cli.skills.catalog import PackSkillCatalogError
-    from specify_cli.skills.installer import project_pack_skills
-
-    try:
-        projection = project_pack_skills(project_path)
-    except (OSError, PackSkillCatalogError) as exc:
-        # A partial projection may have written some copies: recompute so the
-        # payload reports what is on disk now, not the pre-fix findings.
-        repair_errors.append(f"pack skill projection failed: {exc}")
-    else:
-        repaired.extend(projection.changed)
-    recomputed: tuple[PackSkillFinding, ...] = find_pack_skill_findings(project_path)
-    return recomputed
 
 
 def _tool_folder_findings(project_path: Path) -> list[dict[str, object]]:

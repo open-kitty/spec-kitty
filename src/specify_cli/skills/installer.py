@@ -17,8 +17,6 @@ from kernel.file_modes import modes_equivalent
 from kernel.no_follow import chmod_fd, chmod_no_follow, utime_no_follow
 from pathlib import Path
 from typing import cast
-from charter.activation.compiler import _PreparedMissionTypeActivations, prepare_mission_type_activations
-from charter.activation.charter_yaml_io import observe_yaml_input, yaml_documents_equal
 from ruamel.yaml import YAML
 
 from specify_cli.core.config import (
@@ -372,76 +370,6 @@ class PreparedProjectSkills:
     agent_config: str
     writes: tuple[PreparedProjectSkillWrite, ...]
     manifest_content: bytes
-    provisioning: _PreparedMissionTypeActivations | None = None
-
-
-def _prepare_skill_provisioning(root: Path, projected: object) -> _PreparedMissionTypeActivations | None:
-    """Admit only the actual compiler descriptor, without changing skill selection."""
-    if projected is None:
-        return None
-    if type(projected) is not _PreparedMissionTypeActivations:
-        raise ValueError("Managed skills require the canonical mission provisioning descriptor")
-    descriptor = cast(_PreparedMissionTypeActivations, projected)
-    descriptor.write.recheck()
-    if descriptor != prepare_mission_type_activations(root):
-        raise ValueError("Managed skill provisioning differs from the canonical compiler")
-    write = descriptor.write
-    original = next(item for item in write.observations if item.path == write.target)
-    if write.changed and original.identity is not None and original.identity[-1] != 1:
-        raise ValueError("Managed skill provisioning cannot rewrite a hardlinked authority")
-    # Skills render solely from the retained catalog and selected agents. The
-    # compiler's mission-type field cannot alter agent/config selection policy.
-    documents = tuple(YAML(typ="rt").load(content or b"") for content in (write.before_bytes, write.desired_bytes))
-    if any(document is not None and not isinstance(document, dict) for document in documents):
-        raise ValueError("Managed skill provisioning requires mapping inputs")
-    before, after = (document if document is not None else {} for document in documents)
-    before.pop("mission_type_activations", None)
-    after.pop("mission_type_activations", None)
-    if not yaml_documents_equal(before, after):
-        raise ValueError("Provisioning changes skill-relevant configuration")
-    return descriptor
-
-
-def _recheck_skill_provisioning(
-    prepared: PreparedProjectSkills,
-    *,
-    provisioning_applied: bool,
-) -> Path | None:
-    """Allow only the retained compiler's direct-file transition, never a hash waiver."""
-    provisioning = prepared.provisioning
-    if provisioning is None:
-        return None
-    write = provisioning.write
-    if not provisioning_applied or not write.changed:
-        write.recheck()
-        return None
-    if _skill_bytes_state(write.desired_bytes, write.mode).sha256 != write.desired_sha256:
-        raise ValueError("Managed skill provisioning bytes changed")
-    if write.before_bytes is None:
-        write.recheck_applied()
-        return cast(Path, write.target)
-    original = next(item for item in write.observations if item.path == write.target)
-    current = observe_yaml_input(write.target)
-    prior, actual = original.identity, current.identity
-    if (
-        current.content != write.desired_bytes
-        or prior is None
-        or actual is None
-        or len(prior) != 7
-        or len(actual) != 7
-        or actual[:3] != prior[:3]
-        or prior[-1] != 1
-        or actual[-1] != 1
-        or actual[5] != len(write.desired_bytes)
-        or actual[3] < prior[3]
-        or actual[4] < prior[4]
-    ):
-        raise ValueError("Managed skill provisioning has not completed its exact retained transition")
-    for observation in write.observations:
-        if observation.path != write.target and observe_yaml_input(observation.path) != observation:
-            raise ValueError(f"Managed skill provisioning input changed: {observation.path}")
-    target: Path = write.target
-    return target
 
 
 _PROJECT_SKILL_LOCK = RLock()
@@ -529,7 +457,6 @@ class _ProjectSkillPreparation:
         self.observations: list[SkillPathObservation] = []
         self.writes: list[PreparedProjectSkillWrite] = []
         self.dispositions: list[Disposition] = []
-        self.provisioning: _PreparedMissionTypeActivations | None = None
 
     def observe(self, path: str) -> FileState:
         observations = skill_path_observations(self.inputs.root.path, self.inputs.root.path / path)
@@ -608,8 +535,6 @@ class _ProjectSkillPreparation:
                 before = self.observe(path)
                 if before.kind != "absent":
                     continue
-                if self.provisioning is not None and self.inputs.root.path / path in self.provisioning.write.absent_parents:
-                    continue  # The canonical YAML writer owns these directory creates.
                 mode = 0o700 if path.startswith(".kittify/.migration-backup") else 0o755
                 effect = replace(
                     write.effect, path=path, action="create", before=before, after=FileState("directory", mode=mode), reason="Create managed-skill parent"
@@ -664,7 +589,6 @@ def assess_project_skills(
     try:
         if inputs.root.scope == "global":
             raise ValueError("Project skill assessment requires concrete project inputs")
-        plan.provisioning = _prepare_skill_provisioning(inputs.root.path, inputs.projected)
         return _prepare_project_skills(plan, registry, tuple(sorted(set(agent_keys))), selected_paths, retire)
     except (OSError, ValueError, TypeError, AgentConfigError) as exc:
         return OwnerAssessment(
@@ -780,14 +704,6 @@ def _retirable_paths(
     }
 
 
-def _reject_provisioning_source_overlap(
-    provisioning: _PreparedMissionTypeActivations | None,
-    skills: tuple[CanonicalSkill, ...],
-) -> None:
-    if provisioning is not None and any(source.resolve() == provisioning.write.target for skill in skills for source in skill.all_files):
-        raise ValueError("Mission provisioning overlaps canonical skill input")
-
-
 def _prepare_project_skills(
     plan: _ProjectSkillPreparation,
     registry: SkillRegistry,
@@ -804,7 +720,6 @@ def _prepare_project_skills(
     if any(not _valid_skill_entry(entry) for entry in manifest.entries):
         raise ValueError("Skills manifest contains an invalid ownership path")
     skills, catalog_inputs = registry.snapshot_catalog()
-    _reject_provisioning_source_overlap(plan.provisioning, skills)
     plan.observations.extend(catalog_inputs)
     now = now_utc_iso()
     expected = _drop_unowned_pack_directories(plan, _expected_project_entries(skills, agents, now), manifest)
@@ -834,7 +749,7 @@ def _prepare_project_skills(
         )
         canonical = wanted is not None and before.kind == "file" and before.sha256 == after.sha256
         shipped = wanted is not None and _is_shipped_render(before, owners or tuple(new_owners))
-        if _preserve_project_path(plan, path, before, managed, canonical or shipped, unchanged_owned):
+        if _preserve_project_path(plan, path, before, managed, canonical or shipped, unchanged_owned, retiring=wanted is None):
             continue
         effect_owners = owners or tuple(new_owners)
         # New consumers share the effect, but cannot fabricate prior manifest proof.
@@ -893,13 +808,7 @@ def _finish_project_preparation(
     effects = coalesce_effects(tuple(write.effect for write in plan.writes))
     by_path = {effect.path: effect for effect in effects}
     writes = tuple(sorted((replace(write, effect=by_path[write.effect.path]) for write in plan.writes), key=_project_write_sort_key))
-    prepared = PreparedProjectSkills(plan.inputs.root, plan.inputs.consent, tuple(plan.observations), config, writes, prepared_manifest.content, plan.provisioning)
-    if plan.provisioning is not None and any(
-        item.path != plan.inputs.root.path / ".kittify/config.yaml" and item.state.kind == "file" and item.path.resolve() == plan.provisioning.write.target
-        for item in plan.observations
-    ):
-        raise ValueError("Mission provisioning overlaps managed skill state")
-    _recheck_skill_provisioning(prepared, provisioning_applied=False)
+    prepared = PreparedProjectSkills(plan.inputs.root, plan.inputs.consent, tuple(plan.observations), config, writes, prepared_manifest.content)
     return OwnerAssessment(
         "managed_skills",
         plan.inputs.root,
@@ -908,7 +817,6 @@ def _finish_project_preparation(
         inputs_fingerprint=(
             InputObservation("project_skill_inputs", prepared.observations),
             InputObservation("agent_skill_config", config),
-            InputObservation("skill_provisioning", prepared.provisioning),
         ),
         prepared=prepared,
         consent=plan.inputs.consent,
@@ -926,6 +834,18 @@ def _is_shipped_render(before: FileState, entries: tuple[ManagedFileEntry, ...])
     return any(bool(is_historical_render(entry.skill_name, entry.source_file, before.sha256)) for entry in entries)
 
 
+#: Reason of the ``consent_required`` disposition of an edited copy of a file the catalog
+#: no longer ships (a retired skill, or a guide a shipped skill dropped). ``upgrade`` reads it
+#: as a warning, not drift (Operator round 12, 2026-12-19); ``doctor skills --fix`` keeps the
+#: consent policy (exact-path consent archives the copy, otherwise it is kept and reported).
+RETIRED_EDITED_COPY_REASON = "Edited copy of a skill file Spec Kitty no longer ships; kept (exact-path consent archives it)"
+
+
+def retired_edited_copy_warning(path: str) -> str:
+    """The one wording ``upgrade`` uses for an edited copy of a retired skill file that was kept."""
+    return f"Skill file {path} is no longer shipped by Spec Kitty but has your edits, so it was kept — remove it when you no longer need your edits"
+
+
 def _preserve_project_path(
     plan: _ProjectSkillPreparation,
     path: str,
@@ -933,13 +853,16 @@ def _preserve_project_path(
     managed: bool,
     canonical: bool,
     unchanged_owned: bool,
+    *,
+    retiring: bool = False,
 ) -> bool:
     if before.kind == "directory" or (before.kind != "absent" and not managed and not canonical):
         plan.disposition(path, "preserve", "Unknown content is not owned by the skill manager")
     elif before.kind == "symlink" and not unchanged_owned:
         plan.disposition(path, "preserve", "Unverified link target is not managed")
     elif before.kind != "absent" and not unchanged_owned and not canonical and path not in plan.inputs.consent.overwrite_paths:
-        plan.disposition(path, "consent_required", "Modified managed content requires exact-path overwrite consent")
+        reason = RETIRED_EDITED_COPY_REASON if retiring else "Modified managed content requires exact-path overwrite consent"
+        plan.disposition(path, "consent_required", reason)
     else:
         return False
     return True
@@ -951,11 +874,7 @@ def _project_write_sort_key(write: PreparedProjectSkillWrite) -> tuple[int, int,
 
 
 @contextmanager
-def recheck_project_skills(
-    assessment: OwnerAssessment,
-    *,
-    provisioning_applied: bool = False,
-) -> Iterator[tuple[Diagnostic, ...]]:
+def recheck_project_skills(assessment: OwnerAssessment) -> Iterator[tuple[Diagnostic, ...]]:
     """Hold the process-local owner boundary; no pre-existing skill lock file exists."""
     with _PROJECT_SKILL_LOCK:
         prepared = assessment.prepared
@@ -971,32 +890,16 @@ def recheck_project_skills(
             if assessment.inputs_fingerprint != (
                 InputObservation("project_skill_inputs", prepared.observations),
                 InputObservation("agent_skill_config", prepared.agent_config),
-                InputObservation("skill_provisioning", prepared.provisioning),
             ):
                 raise ValueError("Project skill inputs differ from retained preparation")
-            transitioned = _recheck_skill_provisioning(prepared, provisioning_applied=provisioning_applied)
             command_parents = _command_parent_receipts(assessment)
-            changed_config: Path | None = prepared.root.path / ".kittify/config.yaml"
-            if transitioned != prepared.root.path.resolve() / ".kittify/config.yaml":
-                changed_config = None
-            provisioning_parents = prepared.provisioning.write.absent_parents if transitioned is not None and prepared.provisioning is not None else ()
-            observations = []
-            for item in prepared.observations:
-                if item.path == changed_config or item.path in provisioning_parents:
-                    continue
-                item = command_parents.get(item.path, item)
-                if transitioned is not None and prepared.provisioning is not None and prepared.provisioning.write.before_bytes is None:
-                    additions = tuple(path.name for path in (*provisioning_parents, transitioned) if path.parent == item.path)
-                    if additions and item.children is not None:
-                        item = replace(item, children=tuple(sorted((*item.children, *additions))))
-                observations.append(item)
-            recheck_skill_paths(tuple(observations))
+            recheck_skill_paths(tuple(command_parents.get(item.path, item) for item in prepared.observations))
             if prepared.agent_config != _agent_config_identity():
                 raise ValueError("Agent skill configuration changed")
         except (OSError, ValueError) as exc:
             yield (Diagnostic("precondition_changed", "managed_skills", "error", str(exc)),)
             return
-        token = _RECHECKED_PROJECT.set(assessment if prepared.provisioning is None or provisioning_applied else None)
+        token = _RECHECKED_PROJECT.set(assessment)
         try:
             yield ()
         finally:
@@ -1127,7 +1030,6 @@ def assess_skill_installation(
     registry: SkillRegistry,
     agent_keys: tuple[str, ...],
     *,
-    runtime: bool = False,
     commands: bool = False,
     command_agent_keys: list[str] | None = None,
     retire: bool = True,
@@ -1135,7 +1037,7 @@ def assess_skill_installation(
 ) -> SkillInstallationAssessment:
     """Gather caller selection before one coordinated global assessment.
 
-    Upgrade composition can include runtime/commands in this SAME call. Dispatch
+    Upgrade composition can include commands in this SAME call. Dispatch
     the returned global_assets once, never alongside another cold global batch.
     Project preparation uses canonical retained sources, not staged global files.
     """
@@ -1148,7 +1050,7 @@ def assess_skill_installation(
     # Pack skills are project-root only (ADR 2026-09-27-1): never user-global.
     selection = GlobalSkillSelection(skills=tuple(skill for skill in skills if skill.origin == ORIGIN_BUILTIN), agent_keys=agents)
     project = assess_project_skills(inputs, captured, agents, retire=retire, persist_manifest=persist_manifest)
-    global_assets = assess_global_assets(runtime=runtime, commands=commands, agent_keys=command_agent_keys, skill_selection=selection, consent=inputs.consent)
+    global_assets = assess_global_assets(commands=commands, agent_keys=command_agent_keys, skill_selection=selection, consent=inputs.consent)
     return SkillInstallationAssessment(global_assets, project, agents)
 
 
@@ -1187,11 +1089,6 @@ def apply_skill_installation(
     from specify_cli.runtime.asset_preparation import apply_assets, apply_with_reassess, recheck_assets
 
     global_assets, project = installation.global_assets, installation.project_skills
-    if isinstance(project.prepared, PreparedProjectSkills) and project.prepared.provisioning is not None:
-        errors = (
-            Diagnostic("paired_skill_preflight_required", "managed_skills", "error", "Provisioning requires the provider's paired preflight_installation boundary"),
-        )
-        return _refuse_skill_owner(global_assets, errors), _refuse_skill_owner(project, errors)
     if not global_assets.complete or not project.complete:
         return _refuse_skill_owner(global_assets, global_assets.diagnostics), _refuse_skill_owner(project, project.diagnostics)
     with recheck_assets(global_assets) as global_errors, recheck_project_skills(project) as project_errors:
@@ -1255,27 +1152,6 @@ def _install_caller_skills(
     return _parse_manifest(prepared.manifest_content.decode("utf-8"))
 
 
-# ---------------------------------------------------------------------------
-# Pack-skill re-projection (charter activate/deactivate skill)
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class PackSkillProjection:
-    """Outcome of one pack-skill re-projection.
-
-    ``changed`` lists project-relative skill files created, updated or retired;
-    ``preserved`` lists ``(path, reason)`` pairs the installer deliberately left
-    alone (an unowned same-name directory, a locally modified managed file).
-    ``warnings`` lists follow-up problems that did not undo the projection
-    (the ``.gitignore`` agent-files block could not be refreshed, #6474).
-    """
-
-    changed: tuple[str, ...] = ()
-    preserved: tuple[tuple[str, str], ...] = ()
-    warnings: tuple[str, ...] = ()
-
-
 def installable_agent_keys(project_path: Path) -> tuple[str, ...]:
     """Configured agents that accept project skill files."""
     return tuple(
@@ -1285,53 +1161,3 @@ def installable_agent_keys(project_path: Path) -> tuple[str, ...]:
             if agent in AGENT_SKILL_CONFIG and AGENT_SKILL_CONFIG[agent]["class"] != SKILL_CLASS_WRAPPER
         )
     )
-
-
-def _pack_skill_paths(skills: list[CanonicalSkill], agents: tuple[str, ...]) -> set[str]:
-    """Project-relative installed paths of every pack-skill file for *agents*."""
-    paths: set[str] = set()
-    for agent in agents:
-        root = get_primary_project_skill_root(agent)
-        if root is None:
-            continue
-        for skill in skills:
-            paths.update((Path(root) / skill.name / source.relative_to(skill.skill_dir)).as_posix() for source in skill.all_files)
-    return paths
-
-
-def project_pack_skills(project_path: Path, *, registry: SkillRegistry | None = None) -> PackSkillProjection:
-    """Re-project the pack skills in force into the project skill roots.
-
-    Project-only and scoped to pack skills: built-in skill files are never
-    touched (the assessment is restricted to pack-skill paths plus
-    manifest-owned pack entries, which are retired when no longer in force).
-    Raises :class:`OSError` when the batch cannot be prepared or applied.
-    """
-    agents = installable_agent_keys(project_path)
-    if not agents:
-        return PackSkillProjection()  # nothing to project into: do not even stage
-    catalog = registry if registry is not None else resolve_project_skill_catalog(project_path)
-    manifest = load_manifest(project_path, strict=True)
-    owned = {entry.installed_path for entry in manifest.entries if entry.origin == ORIGIN_PACK and entry.agent_key in agents} if manifest else set()
-    selected = _pack_skill_paths([skill for skill in catalog.discover_skills() if skill.origin == ORIGIN_PACK], agents) | owned
-    if not selected:
-        return PackSkillProjection()
-    consent = ApplyConsent(automatic=True)
-    inputs = AssessmentInputs(OperationRoot("project", "project", project_path.absolute()), consent=consent)
-    assessment = assess_project_skills(inputs, catalog, agents, selected_paths=tuple(sorted(selected)))
-    if not assessment.complete:
-        raise OSError("; ".join(item.message for item in assessment.diagnostics) or "pack skill assessment is incomplete")
-    with recheck_project_skills(assessment) as diagnostics:
-        if diagnostics:
-            raise OSError("; ".join(item.message for item in diagnostics))
-        result = apply_project_skills(assessment, consent)
-    if result.outcome not in {"applied", "skipped"}:
-        raise OSError("; ".join(item.message for item in result.diagnostics) or f"pack skill projection {result.outcome}")
-    succeeded = set(result.succeeded)
-    changed = tuple(sorted(effect.path for effect in assessment.effects if effect.id in succeeded and effect.path in selected))
-    preserved = tuple((item.path or "", item.reason) for item in assessment.dispositions if item.state in {"preserve", "consent_required"})
-    # Pack-skill folders are listed one by one in the agent-files block (#6474).
-    from specify_cli.gitignore_manager import refresh_agent_block
-
-    warning = refresh_agent_block(project_path)
-    return PackSkillProjection(changed, preserved, (warning,) if warning else ())

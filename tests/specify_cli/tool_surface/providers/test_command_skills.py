@@ -29,350 +29,6 @@ import pytest
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-@pytest.mark.parametrize("pointer", [False, True], ids=["legacy", "pointer"])
-@pytest.mark.parametrize("missing", [True, False], ids=["missing-key", "explicit-empty"])
-def test_provisioning_projection_real_composition(tmp_path: Path, pointer: bool, missing: bool, request: pytest.FixtureRequest) -> None:
-    import os
-    import sys
-    from tests._factories.activation_ledger import enter_legacy_target_scope
-    from charter.activation.compiler import prepare_mission_type_activations
-    from specify_cli.tool_surface.model import SurfaceSelection
-    from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
-    from specify_cli.tool_surface.repair import SurfaceRepairService
-    from tests.specify_cli.skills.test_command_installer import _wp04_equal_effects
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project = tmp_path / "project"
-    config = project / ".kittify/config.yaml"
-    config.parent.mkdir(parents=True)
-    config.write_text("agents:\n  available: [codex, vibe]\n# authored setting\ncustom: keep\n", encoding="utf-8")
-    target = config
-    if pointer:
-        config.write_text(config.read_text() + "charter: authored.yaml\n", encoding="utf-8")
-        target = project / "authored.yaml"
-        target.write_text("# authored charter\nactivated_paradigms: []\n", encoding="utf-8")
-    if not missing:
-        target.write_text(target.read_text() + "mission_type_activations: []\n", encoding="utf-8")
-    target.chmod(0o640)
-    # The subject is the legacy target's composition (config.yaml or the pointed file); a keyless
-    # project is fresh (the ledger) outside the upgrade scope.
-    enter_legacy_target_scope(request, project)
-    before = snapshot({"project": project})
-    activation = prepare_mission_type_activations(project)
-    consent = ApplyConsent(automatic=True)
-    provider = CommandSkillsProvider()
-    selections = tuple(SurfaceSelection(agent, command_skill_definition()) for agent in ("codex", "vibe"))
-    assessment = provider.assess(
-        AssessmentInputs(OperationRoot("project", "project", project), projected=activation, consent=consent),
-        (),
-        selections=selections,
-    )
-    assert assessment.complete, assessment.diagnostics
-    assert assessment.effects
-    assert_unchanged(before, snapshot({"project": project}))
-    with provider.recheck(assessment) as diagnostics:
-        assert not diagnostics
-    assert activation.apply() is missing
-    assert target.read_bytes() == activation.write.desired_bytes
-    after_provision = snapshot({"project": project})
-    skill_writes: list[str] = []
-    observing = True
-
-    def observe(event: str, args: tuple[object, ...]) -> None:
-        if observing and event == "open" and str(args[0]).endswith("/SKILL.md.tmp") and isinstance(args[2], int) and args[2] & os.O_CREAT:
-            skill_writes.append(str(args[0]))
-
-    sys.addaudithook(observe)
-    try:
-        (result,) = SurfaceRepairService([provider]).apply_assessments((assessment,), consent)
-    finally:
-        observing = False
-    assert result.outcome == "applied", result
-    assert len(skill_writes) == len(set(skill_writes)) == len(command_installer.CANONICAL_COMMANDS)
-    _wp04_equal_effects(assessment, after_provision, snapshot({"project": project}))
-    assert len(result.succeeded) == len(assessment.effects)
-    assert all(entry.agents == ("codex", "vibe") for entry in manifest_store.load(project).entries)
-
-    # Independently provision an equivalent project, then use ordinary installation.
-    ordinary = tmp_path / "ordinary"
-    ordinary_config = ordinary / ".kittify/config.yaml"
-    ordinary_config.parent.mkdir(parents=True)
-    ordinary_config.write_bytes(config.read_bytes())
-    if pointer:
-        (ordinary / "authored.yaml").write_bytes(target.read_bytes())
-    command_installer.install(ordinary, "codex")
-    for command in command_installer.CANONICAL_COMMANDS:
-        rel = f".agents/skills/spec-kitty-{command}/SKILL.md"
-        assert (project / rel).read_bytes() == (ordinary / rel).read_bytes()
-    repeat = provider.assess(
-        AssessmentInputs(OperationRoot("project", "project", project), projected=prepare_mission_type_activations(project), consent=consent),
-        (),
-        selections=selections,
-    )
-    assert repeat.complete and not repeat.effects
-    before_repeat = snapshot({"project": project})
-    repeated = SurfaceRepairService([provider]).apply_assessments((repeat,), consent)[0]
-    assert repeated.outcome == "skipped" and not repeated.succeeded
-    assert_unchanged(before_repeat, snapshot({"project": project}))
-
-
-def _projection_project(tmp_path: Path, pointer: bool) -> tuple[Path, Path]:
-    project = tmp_path / "project"
-    config = project / ".kittify/config.yaml"
-    config.parent.mkdir(parents=True)
-    config.write_text("agents:\n  available: [codex, vibe]\ncustom: keep\n", encoding="utf-8")
-    target = config
-    if pointer:
-        config.write_text(config.read_text() + "charter: custom-authority.yaml\n", encoding="utf-8")
-        target = project / "custom-authority.yaml"
-        target.write_text("# custom authority\n", encoding="utf-8")
-    target.write_text(target.read_text() + "activated_paradigms: []\nactivated_tactics: []\nactivated_directives: []\n", encoding="utf-8")
-    return project, target
-
-
-def _projection_assess(project: Path, projected: object) -> tuple[CommandSkillsProvider, OwnerAssessment]:
-    from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
-    from specify_cli.tool_surface.plan import SurfacePlanBuilder
-    from specify_cli.tool_surface.registry import ToolSurfaceRegistry
-
-    provider = CommandSkillsProvider()
-    registry = ToolSurfaceRegistry()
-    for agent in ("codex", "vibe"):
-        registry.register_definition(agent, command_skill_definition())
-    inputs = AssessmentInputs(OperationRoot("project", "project", project), projected=projected, consent=ApplyConsent(automatic=True))
-    (assessment,) = SurfacePlanBuilder(registry, [provider]).assess(("codex", "vibe"), inputs).assessments
-    return provider, assessment
-
-
-@pytest.mark.parametrize("pointer", [False, True])
-@pytest.mark.parametrize("after", [False, True], ids=["before-provision", "after-provision"])
-@pytest.mark.parametrize("damage", ["bytes", "selector", "agents", "pointer", "mode", "inode", "symlink", "mtime"])
-def test_provisioning_projection_drift_refuses_without_writes(tmp_path: Path, pointer: bool, after: bool, damage: str) -> None:
-    import os
-    import sys
-    from charter.activation.compiler import prepare_mission_type_activations
-    from specify_cli.tool_surface.repair import SurfaceRepairService
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-    from tests.upgrade.preview_support.write_observer import EVENTS
-
-    project, target = _projection_project(tmp_path, pointer)
-    config = project / ".kittify/config.yaml"
-    foreign = project / "foreign.yaml"
-    foreign.write_bytes(target.read_bytes())
-    activation = prepare_mission_type_activations(project)
-    provider, assessment = _projection_assess(project, activation)
-    assert assessment.complete, assessment.diagnostics
-    if after:
-        assert activation.apply()
-    if damage == "bytes":
-        target.write_bytes(target.read_bytes() + b"# unrelated edit\n")
-    elif damage == "selector":
-        target.write_text(target.read_text().replace("activated_paradigms: []", "activated_paradigms: [structured-prompt-driven-development]"))
-    elif damage == "agents":
-        config.write_text(config.read_text().replace("[codex, vibe]", "[vibe]"))
-    elif damage == "pointer":
-        config.write_text(config.read_text().replace("charter: custom-authority.yaml\n", "") + "charter: foreign.yaml\n")
-    elif damage == "mode":
-        target.chmod(0o400)
-    elif damage == "inode":
-        replacement = project / "replacement.yaml"
-        replacement.write_bytes(target.read_bytes())
-        os.replace(replacement, target)
-    elif damage == "symlink":
-        target.unlink()
-        target.symlink_to(foreign)
-    else:
-        os.utime(target, ns=(1, 1))
-    before = snapshot({"project": project})
-    events: list[str] = []
-    active = True
-
-    def observe(event: str, args: tuple[object, ...]) -> None:
-        write_open = event == "open" and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)
-        if active and (event in EVENTS or write_open):
-            events.append(event)
-
-    sys.addaudithook(observe)
-    try:
-        (result,) = SurfaceRepairService([provider]).apply_assessments((assessment,), assessment.consent)
-        assert result.outcome == "precondition_changed" and result.diagnostics
-        assert not result.succeeded and not events
-        assert_unchanged(before, snapshot({"project": project}))
-        control = project / "observer-control"
-        control.write_bytes(b"transient")
-        control.unlink()
-        assert "open" in events and "os.remove" in events
-    finally:
-        active = False
-
-
-@pytest.mark.parametrize("pointer", [False, True])
-@pytest.mark.parametrize("damage", ["bytes", "rehash", "selector", "agents", "values", "reason", "target", "descriptor", "stale"])
-def test_provisioning_projection_rejects_forged_preparation(tmp_path: Path, pointer: bool, damage: str) -> None:
-    from dataclasses import replace
-    from charter.activation.compiler import prepare_mission_type_activations
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project, target = _projection_project(tmp_path, pointer)
-    prepared = prepare_mission_type_activations(project)
-    write = prepared.write
-    if damage in {"bytes", "rehash", "selector", "agents"}:
-        desired = write.desired_bytes + b"# forged\n"
-        if damage == "selector":
-            desired = write.desired_bytes.replace(b"activated_tactics: []", b"activated_tactics: [reasons-canvas-fill]")
-        elif damage == "agents":
-            desired = write.desired_bytes + b"agents: {available: [vibe]}\n"
-        write = replace(write, desired_bytes=desired)
-        if damage != "bytes":
-            write = replace(write, desired_sha256=manifest_store.fingerprint(desired))
-        prepared = replace(prepared, write=write)
-    elif damage == "values":
-        prepared = replace(prepared, mission_type_activations=())
-    elif damage == "reason":
-        prepared = replace(prepared, reason="key_present")
-    elif damage == "target":
-        prepared = replace(prepared, write=replace(write, target=target.parent / "foreign.yaml"))
-    elif damage == "descriptor":
-        prepared = write
-    else:
-        target.write_bytes(target.read_bytes() + b"# changed after compiler preparation\n")
-    before = snapshot({"project": project})
-    _, assessment = _projection_assess(project, prepared)
-    assert not assessment.complete and assessment.diagnostics and not assessment.effects
-    assert_unchanged(before, snapshot({"project": project}))
-
-
-def test_provisioning_projection_preflight_is_original_state_only(tmp_path: Path) -> None:
-    from charter.activation.compiler import prepare_mission_type_activations
-    from specify_cli.tool_surface.repair import SurfaceRepairService
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project, _ = _projection_project(tmp_path, True)
-    prepared = prepare_mission_type_activations(project)
-    provider, assessment = _projection_assess(project, prepared)
-    assert assessment.complete and not provider.preflight(assessment)
-    before = snapshot({"project": project})
-    (premature,) = SurfaceRepairService([provider]).apply_assessments((assessment,), assessment.consent)
-    assert premature.outcome == "precondition_changed" and not premature.succeeded
-    assert_unchanged(before, snapshot({"project": project}))
-    assert prepared.apply()
-    assert provider.preflight(assessment)
-    (applied,) = SurfaceRepairService([provider]).apply_assessments((assessment,), assessment.consent)
-    assert applied.outcome == "applied"
-
-
-@pytest.mark.parametrize("retain_hash", [False, True])
-def test_provisioning_projection_retained_payload_tampering(tmp_path: Path, retain_hash: bool) -> None:
-    from dataclasses import replace
-    from charter.activation.compiler import prepare_mission_type_activations
-    from specify_cli.tool_surface.repair import SurfaceRepairService
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project, _ = _projection_project(tmp_path, False)
-    provisioning = prepare_mission_type_activations(project)
-    provider, assessment = _projection_assess(project, provisioning)
-    assert provisioning.apply()
-    assert isinstance(assessment.prepared, command_installer.PreparedCommands)
-    modified = provisioning.write.desired_bytes + b"# tampered after assessment\n"
-    altered = replace(provisioning.write, desired_bytes=modified)
-    if not retain_hash:
-        altered = replace(altered, desired_sha256=manifest_store.fingerprint(modified))
-    assessment = replace(assessment, prepared=replace(assessment.prepared, provisioning=replace(provisioning, write=altered)))
-    before = snapshot({"project": project})
-    (result,) = SurfaceRepairService([provider]).apply_assessments((assessment,), assessment.consent)
-    assert result.outcome == "precondition_changed" and not result.succeeded
-    assert_unchanged(before, snapshot({"project": project}))
-
-
-def test_provisioning_projection_cannot_remove_retained_dependency(tmp_path: Path) -> None:
-    from dataclasses import replace
-    from charter.activation.compiler import prepare_mission_type_activations
-    from specify_cli.tool_surface.repair import SurfaceRepairService
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project, _ = _projection_project(tmp_path, False)
-    provider, assessment = _projection_assess(project, prepare_mission_type_activations(project))
-    assert isinstance(assessment.prepared, command_installer.PreparedCommands)
-    assessment = replace(assessment, prepared=replace(assessment.prepared, provisioning=None))
-    before = snapshot({"project": project})
-    (result,) = SurfaceRepairService([provider]).apply_assessments((assessment,), assessment.consent)
-    assert result.outcome == "precondition_changed" and not result.succeeded
-    assert_unchanged(before, snapshot({"project": project}))
-
-
-def test_provisioning_projection_absent_authority_requires_canonical_apply(tmp_path: Path) -> None:
-    from charter.activation.compiler import prepare_mission_type_activations
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project = tmp_path / "project"
-    project.mkdir()
-    prepared = prepare_mission_type_activations(project)
-    before = snapshot({"project": project})
-    provider, assessment = _projection_assess(project, prepared)
-    assert assessment.complete and assessment.effects
-    assert_unchanged(before, snapshot({"project": project}))
-    from specify_cli.tool_surface.repair import SurfaceRepairService
-
-    refused = SurfaceRepairService([provider]).apply_assessments((assessment,), assessment.consent)[0]
-    assert refused.outcome == "precondition_changed" and not refused.succeeded
-    assert_unchanged(before, snapshot({"project": project}))
-    assert prepared.apply()
-    applied = SurfaceRepairService([provider]).apply_assessments((assessment,), assessment.consent)[0]
-    assert applied.outcome == "applied", applied.diagnostics
-    assert prepared.write.target == project / ".kittify/charter/activation.yaml"  # a fresh project's authority (FR-019)
-    assert prepared.write.target.read_bytes() == prepared.write.desired_bytes
-    assert (project / ".kittify/command-skills-manifest.json").exists()
-
-
-@pytest.mark.parametrize("missing", [False, True])
-def test_provisioning_projection_hardlinked_authority_admission(tmp_path: Path, missing: bool) -> None:
-    import os
-    from charter.activation.compiler import prepare_mission_type_activations
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-
-    project, target = _projection_project(tmp_path, True)
-    if not missing:
-        target.write_bytes(target.read_bytes() + b"mission_type_activations: []\n")
-    os.link(target, project / "other-name.yaml")
-    before = snapshot({"project": project})
-    _, assessment = _projection_assess(project, prepare_mission_type_activations(project))
-    assert assessment.complete is not missing
-    if missing:
-        assert not assessment.effects and "single-link" in assessment.diagnostics[0].message
-    assert_unchanged(before, snapshot({"project": project}))
-
-
-def test_provisioning_projection_assessment_has_no_write_attempts(tmp_path: Path) -> None:
-    import os
-    import sys
-    from charter.activation.compiler import prepare_mission_type_activations
-    from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
-    from tests.upgrade.preview_support.write_observer import EVENTS
-
-    project, _ = _projection_project(tmp_path, True)
-    before = snapshot({"project": project})
-    events: list[str] = []
-    active = True
-
-    def observe(event: str, args: tuple[object, ...]) -> None:
-        write_open = event == "open" and isinstance(args[2], int) and args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC)
-        if active and (event in EVENTS or write_open):
-            events.append(event)
-
-    sys.addaudithook(observe)
-    try:
-        provider, assessment = _projection_assess(project, prepare_mission_type_activations(project))
-        assert assessment.complete and not provider.preflight(assessment)
-        assert not events
-        assert_unchanged(before, snapshot({"project": project}))
-        control = project / "observer-control"
-        control.write_bytes(b"transient")
-        control.unlink()
-        assert "open" in events and "os.remove" in events
-    finally:
-        active = False
-
-
 @pytest.mark.parametrize("enabled", [("codex",), ("codex", "vibe"), ()])
 @pytest.mark.parametrize("empty_catalog", [False, True])
 def test_wp04_dispatch_respects_disabled_selection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: tuple[str, ...], empty_catalog: bool) -> None:
@@ -395,6 +51,7 @@ def test_wp04_dispatch_respects_disabled_selection(tmp_path: Path, monkeypatch: 
             manifest.upsert(manifest_store.ManifestEntry(rel, manifest_store.fingerprint_file(path), (agent,), "2026-09-06", "test"))
             manifest_store.save(tmp_path, manifest)
         monkeypatch.setattr(command_installer, "CANONICAL_COMMANDS", ())
+        monkeypatch.setattr(command_installer, "RENDERED_COMMANDS", ())
     provider = CommandSkillsProvider()
     registry = ToolSurfaceRegistry()
     for agent in ("codex", "vibe"):
@@ -416,10 +73,10 @@ def test_wp04_dispatch_respects_disabled_selection(tmp_path: Path, monkeypatch: 
     if empty_catalog:
         assert {entry.agents for entry in entries} == {(agent,) for agent in ("codex", "vibe") if agent not in enabled}
     elif enabled:
-        assert len(entries) == len(command_installer.CANONICAL_COMMANDS)
+        assert len(entries) == len(command_installer.RENDERED_COMMANDS)
         assert all(entry.agents == enabled for entry in entries)
         files = [effect for effect in assessment.effects if effect.path.endswith("/SKILL.md")]
-        assert len(files) == len(command_installer.CANONICAL_COMMANDS)
+        assert len(files) == len(command_installer.RENDERED_COMMANDS)
         assert all(effect.logical_owners == enabled for effect in files)
         assert all(len(effect.surface_ids) == len(enabled) for effect in files)
     else:
@@ -473,7 +130,8 @@ def test_wp04_dispatch_config_observation_boundary(tmp_path: Path, config_kind: 
     try:
         assessed = SurfacePlanBuilder(registry, [provider]).assess(("codex",), inputs)
         (assessment,) = assessed.assessments
-        broken = config_kind in {"loop", "pointer-loop", "corrupt"}
+        # A charter pointer is no rendering input, so a loop behind it breaks nothing.
+        broken = config_kind in {"loop", "corrupt"}
         assert assessment.complete is not broken, assessment.diagnostics
         if broken:
             assert assessment.diagnostics and not assessment.effects
@@ -576,7 +234,7 @@ def test_wp04_provider_preserves_status_identity_and_shared_batch(tmp_path: Path
     assert isinstance(retained, tuple)
     assert all(instance is status.instance for instance, status in zip(retained, statuses, strict=True))
     command_effects = [e for e in assessment.effects if e.after.kind == "file" and e.path.endswith("SKILL.md")]
-    assert len(command_effects) == len(command_installer.CANONICAL_COMMANDS)
+    assert len(command_effects) == len(command_installer.RENDERED_COMMANDS)
     assert all(e.logical_owners == ("codex", "vibe") and len(e.surface_ids) == 2 for e in command_effects)
     assert provider.apply(assessment, inputs.consent).outcome == "applied"
     _wp04_equal_effects(assessment, before, snapshot({"project": tmp_path}))
@@ -585,7 +243,7 @@ def test_wp04_provider_preserves_status_identity_and_shared_batch(tmp_path: Path
 def test_explicit_repair_overwrites_drift_and_repairs_missing(tmp_path: Path) -> None:
     """``repair`` is the explicit path: a drifted status is consent to overwrite (#5575)."""
     provider, drift, canonical = _installed_codex_project(tmp_path)
-    missing = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+    missing = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
     missing.unlink()
     drift.write_bytes(b"custom edited command")
     statuses = _probe_all(provider, tmp_path)
@@ -617,20 +275,20 @@ def _capture_consents(monkeypatch: pytest.MonkeyPatch) -> list[ApplyConsent]:
 
 def test_repair_consent_lists_only_drifted_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     provider, drift, _ = _installed_codex_project(tmp_path)
-    (tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md").unlink()
+    (tmp_path / ".agents/skills/spec-kitty-status/SKILL.md").unlink()
     drift.write_bytes(b"custom edited command")
     statuses = _probe_all(provider, tmp_path)
     consents = _capture_consents(monkeypatch)
 
     provider.repair(tmp_path, statuses)
 
-    assert [c.overwrite_paths for c in consents] == [(".agents/skills/spec-kitty-accept/SKILL.md",)]
+    assert [c.overwrite_paths for c in consents] == [(".agents/skills/spec-kitty-consolidate/SKILL.md",)]
     assert consents[0].automatic is True
 
 
 def test_repair_of_missing_only_passes_empty_overwrite_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     provider, _, _ = _installed_codex_project(tmp_path)
-    missing = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+    missing = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
     missing.unlink()
     statuses = _probe_all(provider, tmp_path)
     assert STATE_DRIFTED not in {s.state for s in statuses}
@@ -674,7 +332,7 @@ def test_repair_dry_run_reports_consented_drift_without_writing(tmp_path: Path) 
 
 def test_repair_leaves_present_statuses_untouched(tmp_path: Path) -> None:
     provider, drift, _ = _installed_codex_project(tmp_path)
-    present = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+    present = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
     before = present.read_bytes()
     drift.write_bytes(b"custom edited command")
 
@@ -754,7 +412,7 @@ def test_expand_supported_agent_one_per_command(tmp_path: Path) -> None:
     _empty_manifest(tmp_path)
     provider = CommandSkillsProvider()
     instances = provider.expand(command_skill_definition(), "codex", tmp_path)
-    assert len(instances) == len(command_installer.CANONICAL_COMMANDS)
+    assert len(instances) == len(command_installer.RENDERED_COMMANDS)
     assert all(i.owner == "codex" for i in instances)
     assert all(i.path.name == "SKILL.md" for i in instances)
 
@@ -803,7 +461,7 @@ def _configured_project(project: Path) -> None:
 def _installed_codex_project(project: Path) -> tuple[CommandSkillsProvider, Path, bytes]:
     _configured_project(project)
     command_installer.install(project, "codex")
-    skill = project / ".agents/skills/spec-kitty-accept/SKILL.md"
+    skill = project / ".agents/skills/spec-kitty-consolidate/SKILL.md"
     return CommandSkillsProvider(), skill, skill.read_bytes()
 
 
@@ -872,7 +530,7 @@ def test_5574_divergent_agent_renders_make_upgrade_and_probe_agree(tmp_path: Pat
     (tmp_path / ".kittify" / "config.yaml").write_text("agents:\n  available:\n    - codex\n    - vibe\n", encoding="utf-8")
     command_installer.install(tmp_path, "codex")
     command_installer.install(tmp_path, "vibe")
-    skill = tmp_path / ".agents/skills/spec-kitty-accept/SKILL.md"
+    skill = tmp_path / ".agents/skills/spec-kitty-consolidate/SKILL.md"
     _set_recorded_hash(tmp_path, skill, "0" * 64)
     stale_manifest = manifest_store.load(tmp_path)
     original_render = command_installer._render_command_skill
@@ -939,7 +597,7 @@ def test_repair_dry_run_reports_without_install(tmp_path: Path) -> None:
 
 def test_expand_reports_unmanaged_spec_kitty_orphan(tmp_path: Path) -> None:
     _empty_manifest(tmp_path)
-    orphan = tmp_path / ".agents" / "skills" / "spec-kitty-plan" / "notes.md"
+    orphan = tmp_path / ".agents" / "skills" / "spec-kitty-status" / "notes.md"
     orphan.parent.mkdir(parents=True, exist_ok=True)
     orphan.write_text("orphan", encoding="utf-8")
     provider = CommandSkillsProvider()
@@ -984,7 +642,7 @@ def _legacy_project(project: Path, *, edited: str) -> Path:
 
     _configured_project(project)
     entries = []
-    for command in command_installer.CANONICAL_COMMANDS:
+    for command in command_installer.RENDERED_COMMANDS:
         rel = legacy_command_skill_rel_path(command)
         path = project / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -998,7 +656,7 @@ def _legacy_project(project: Path, *, edited: str) -> Path:
 
 def test_collision_probe_is_a_present_warning_naming_the_remedy(tmp_path: Path) -> None:
     _configured_project(tmp_path)
-    mine = tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md"
+    mine = tmp_path / ".agents/skills/spec-kitty-status/SKILL.md"
     mine.parent.mkdir(parents=True)
     mine.write_text("my own plan skill\n", encoding="utf-8")
 
@@ -1011,11 +669,11 @@ def test_collision_probe_is_a_present_warning_naming_the_remedy(tmp_path: Path) 
 
 
 def test_repair_retires_legacy_skills_and_reports_the_kept_one_as_skipped(tmp_path: Path) -> None:
-    edited = _legacy_project(tmp_path, edited="plan")
+    edited = _legacy_project(tmp_path, edited="status")
     provider = CommandSkillsProvider()
     statuses = _probe_all(provider, tmp_path)
     by_rel = {s.instance.path.relative_to(tmp_path).as_posix(): s for s in statuses}
-    kept_rel = ".agents/skills/spec-kitty.plan/SKILL.md"
+    kept_rel = ".agents/skills/spec-kitty.status/SKILL.md"
     assert {s.state for rel, s in by_rel.items() if "spec-kitty." in rel} == {STATE_STALE}
 
     result = provider.repair(tmp_path, statuses)
@@ -1024,10 +682,10 @@ def test_repair_retires_legacy_skills_and_reports_the_kept_one_as_skipped(tmp_pa
     assert result.failed == ()
     assert result.skipped == (kept_id,)  # surface ids, never sentences
     assert kept_id not in result.repaired
-    assert _surface_id(by_rel[".agents/skills/spec-kitty.tasks/SKILL.md"].instance) in result.repaired
+    assert _surface_id(by_rel[".agents/skills/spec-kitty.consolidate/SKILL.md"].instance) in result.repaired
     assert edited.read_text(encoding="utf-8") == "my edits\n"
-    assert not (tmp_path / ".agents/skills/spec-kitty.tasks").exists()
-    assert {e.path for e in manifest_store.load(tmp_path).entries} == {f".agents/skills/spec-kitty-{c}/SKILL.md" for c in command_installer.CANONICAL_COMMANDS}
+    assert not (tmp_path / ".agents/skills/spec-kitty.consolidate").exists()
+    assert {e.path for e in manifest_store.load(tmp_path).entries} == {f".agents/skills/spec-kitty-{c}/SKILL.md" for c in command_installer.RENDERED_COMMANDS}
 
     # A later --fix: the kept file is a present warning naming it, never "repaired" again.
     later = _probe_all(provider, tmp_path)
@@ -1041,7 +699,7 @@ def test_repair_retires_legacy_skills_and_reports_the_kept_one_as_skipped(tmp_pa
 
 def test_leftover_legacy_folder_probe_is_a_present_warning(tmp_path: Path) -> None:
     _configured_project(tmp_path)
-    folder = tmp_path / ".agents/skills/spec-kitty.plan"
+    folder = tmp_path / ".agents/skills/spec-kitty.status"
     folder.mkdir(parents=True)
     (folder / "notes.md").write_text("mine\n", encoding="utf-8")
     provider = CommandSkillsProvider()
@@ -1049,7 +707,7 @@ def test_leftover_legacy_folder_probe_is_a_present_warning(tmp_path: Path) -> No
     [status] = [s for s in _probe_all(provider, tmp_path) if s.instance.path == folder]
 
     assert status.state == STATE_PRESENT
-    assert ".agents/skills/spec-kitty.plan/" in status.findings[0].message
+    assert ".agents/skills/spec-kitty.status/" in status.findings[0].message
 
 
 def test_warning_message_ignores_other_dispositions() -> None:
@@ -1065,10 +723,10 @@ def test_unrecorded_exact_legacy_render_probes_stale_and_repair_retires_it(tmp_p
     """Operator ruling 2026-10-21: a pulled migrated manifest leaves a clone's dotted copy unrecorded;
     when it is exactly the legacy rendering it is repairable, and the repair deletes it."""
     provider, _, _ = _installed_codex_project(tmp_path)
-    today = (tmp_path / ".agents/skills/spec-kitty-plan/SKILL.md").read_bytes()
-    dotted = tmp_path / ".agents/skills/spec-kitty.plan/SKILL.md"
+    today = (tmp_path / ".agents/skills/spec-kitty-status/SKILL.md").read_bytes()
+    dotted = tmp_path / ".agents/skills/spec-kitty.status/SKILL.md"
     dotted.parent.mkdir(parents=True)
-    dotted.write_bytes(command_installer.legacy_rendering(today, "plan"))
+    dotted.write_bytes(command_installer.legacy_rendering(today, "status"))
 
     statuses = _probe_all(provider, tmp_path)
     [status] = [s for s in statuses if s.instance.path == dotted]

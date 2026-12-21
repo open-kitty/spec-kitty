@@ -25,6 +25,7 @@ import pytest
 
 from specify_cli.skills.command_installer import (
     CANONICAL_COMMANDS,
+    RENDERED_COMMANDS,
     CLI_WRAPPER_COMMANDS,
     PROMPT_BACKED_COMMANDS,
     SUPPORTED_AGENTS,
@@ -51,8 +52,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 def test_wp04_install_does_not_adopt_unknown_content(repo: Path) -> None:
     install(repo, "codex")
-    victim = _skill_path(repo, "plan")
-    missing = _skill_path(repo, "accept")
+    victim = _skill_path(repo, "status")
+    missing = _skill_path(repo, "consolidate")
     victim.write_bytes(b"operator custom canonical-path content\n")
     missing.unlink()
     manifest = manifest_store.load(repo)
@@ -67,13 +68,13 @@ def test_wp04_install_does_not_adopt_unknown_content(repo: Path) -> None:
 
 def test_wp04_late_collision_rechecked_before_any_write(repo: Path) -> None:
     install(repo, "codex")
-    missing = _skill_path(repo, CANONICAL_COMMANDS[0])
+    missing = _skill_path(repo, RENDERED_COMMANDS[0])
     missing.unlink()
     # A genuine late collision still blocks the whole batch before any write. An *owned*
     # drifted projection now regenerates (#702) and unowned foreign bytes are a skipped
     # collision (FR-019), so the surviving `preserve` refusal is a directory planted at an
     # unowned SKILL.md path.
-    victim = _skill_path(repo, CANONICAL_COMMANDS[-1])
+    victim = _skill_path(repo, RENDERED_COMMANDS[-1])
     manifest = manifest_store.load(repo)
     manifest.remove_path(victim.relative_to(repo).as_posix())
     manifest_store.save(repo, manifest)
@@ -183,7 +184,7 @@ def test_wp04_changed_batch_refuses_zero_writes(repo: Path, changed: str) -> Non
     from tests.upgrade.preview_support.snapshot import snapshot, assert_unchanged
 
     install(repo, "codex")
-    missing = _skill_path(repo, "plan")
+    missing = _skill_path(repo, "status")
     missing.unlink()
     assessment = _wp04_assess(repo)
     assert assessment.complete
@@ -201,9 +202,9 @@ def test_wp04_changed_batch_refuses_zero_writes(repo: Path, changed: str) -> Non
         target.mkdir()
         missing.parent.symlink_to(target, target_is_directory=True)
     elif changed == "mode":
-        _skill_path(repo, "status").chmod(0o400)
+        _skill_path(repo, "consolidate").chmod(0o400)
     else:
-        os.utime(_skill_path(repo, "status"), ns=(1, 1))
+        os.utime(_skill_path(repo, "consolidate"), ns=(1, 1))
     before = snapshot({"project": repo})
     result = owner.apply_commands(assessment, assessment.consent)
     assert result.outcome == "precondition_changed"
@@ -214,21 +215,20 @@ def test_wp04_changed_batch_refuses_zero_writes(repo: Path, changed: str) -> Non
 def test_wp04_owned_drift_regenerated_and_unknown_preserved_while_gap_repaired(repo: Path) -> None:
     # #702: a manifest-owned DERIVED projection that drifted is regenerated to the canonical
     # render (never consent_required); an *unowned* file at a canonical path is a skipped collision
-    # (NFR-002); an absent manifest-owned file (gap) is repaired.
+    # (NFR-002). Core renders two command skills, so gap repair is covered by
+    # TestIdempotentInstall.test_second_call_repairs_missing_manifest_entry_file.
     from specify_cli.skills import command_installer as owner
 
     install(repo, "codex")
-    drift = _skill_path(repo, "plan")
+    drift = _skill_path(repo, "status")
     canonical_plan = drift.read_bytes()
     drift.write_bytes(b"edited owned command")
     drift_rel = drift.relative_to(repo).as_posix()
-    custom = _skill_path(repo, "status")
+    custom = _skill_path(repo, "consolidate")
     custom.write_bytes(b"unknown custom command")
     manifest = manifest_store.load(repo)
     manifest.remove_path(custom.relative_to(repo).as_posix())
     manifest_store.save(repo, manifest)
-    missing = _skill_path(repo, "accept")
-    missing.unlink()
     from tests.upgrade.preview_support.snapshot import snapshot
 
     before = snapshot({"project": repo})
@@ -237,7 +237,6 @@ def test_wp04_owned_drift_regenerated_and_unknown_preserved_while_gap_repaired(r
     assert "consent_required" not in {d.state for d in assessment.dispositions if d.path == drift_rel}
     assert any(d.state == "collision" for d in assessment.dispositions)  # the unowned custom file (FR-019)
     assert owner.apply_commands(assessment, assessment.consent).outcome == "applied"
-    assert missing.is_file()  # gap repaired
     assert drift.read_bytes() == canonical_plan  # owned drift regenerated, not kept
     assert custom.read_bytes() == b"unknown custom command"  # unowned content preserved
     assert manifest_store.load(repo).find(custom.relative_to(repo).as_posix()) is None
@@ -292,7 +291,7 @@ def test_wp04_owned_link_converts_without_touching_target(repo: Path) -> None:
     from tests.upgrade.preview_support.snapshot import snapshot
 
     install(repo, "codex")
-    path = _skill_path(repo, "plan")
+    path = _skill_path(repo, "status")
     target = repo / "target"
     path.rename(target)
     path.symlink_to(target)
@@ -311,7 +310,7 @@ def test_wp04_package_link_exact_ownership(repo: Path, owned: bool) -> None:
     from tests.upgrade.preview_support.snapshot import snapshot
 
     install(repo, "codex")
-    path = _skill_path(repo, "plan")
+    path = _skill_path(repo, "status")
     target = repo / "target-package"
     path.parent.rename(target)
     path.parent.symlink_to(target, target_is_directory=True)
@@ -319,7 +318,7 @@ def test_wp04_package_link_exact_ownership(repo: Path, owned: bool) -> None:
         manifest = manifest_store.load(repo)
         manifest.remove_path(path.relative_to(repo).as_posix())
         manifest_store.save(repo, manifest)
-    _skill_path(repo, "accept").unlink()
+    _skill_path(repo, "consolidate").unlink()
     before = snapshot({"project": repo})
     assessment = _wp04_assess(repo, ("codex",))
     assert assessment.complete, assessment.diagnostics
@@ -327,7 +326,7 @@ def test_wp04_package_link_exact_ownership(repo: Path, owned: bool) -> None:
     after = snapshot({"project": repo})
     assert path.parent.is_symlink() is not owned
     assert before[("project", "target-package/SKILL.md")] == after[("project", "target-package/SKILL.md")]
-    assert _skill_path(repo, "accept").is_file()
+    assert _skill_path(repo, "consolidate").is_file()
     _wp04_equal_effects(assessment, before, after)
 
 
@@ -342,13 +341,13 @@ def test_wp04_unknown_dangling_link_survives_independent_repair(repo: Path) -> N
     from tests.upgrade.preview_support.snapshot import snapshot
 
     install(repo, "codex")
-    path = _skill_path(repo, "plan")
+    path = _skill_path(repo, "status")
     path.unlink()
     path.symlink_to(repo / "absent-target")
     manifest = manifest_store.load(repo)
     manifest.remove_path(path.relative_to(repo).as_posix())
     manifest_store.save(repo, manifest)
-    _skill_path(repo, "accept").unlink()
+    _skill_path(repo, "consolidate").unlink()
     before = snapshot({"project": repo})
     assessment = _wp04_assess(repo, ("codex",))
     assert assessment.complete
@@ -359,26 +358,25 @@ def test_wp04_unknown_dangling_link_survives_independent_repair(repo: Path) -> N
     _wp04_equal_effects(assessment, before, after)
 
 
-@pytest.mark.parametrize("change", ["bytes", "selection", "missing"])
+@pytest.mark.parametrize("change", ["bytes", "missing"])
 def test_wp04_source_changes_refuse_before_writes(repo: Path, monkeypatch: pytest.MonkeyPatch, change: str) -> None:
+    """A command shell that changes between preparation and apply refuses the apply, writing nothing."""
     import shutil
+
+    import specify_cli.assets as assets
     from specify_cli.skills import command_installer as owner
     from tests.upgrade.preview_support.snapshot import snapshot, assert_unchanged
 
-    templates = repo / "source-templates"
-    shutil.copytree(owner._package_templates_dir(), templates)
-    monkeypatch.setattr(owner, "_package_templates_dir", lambda: templates)
+    shells = repo / "source-shells"
+    shutil.copytree(assets.commands_root(), shells)
+    monkeypatch.setattr(assets, "commands_root", lambda: shells)
     assessment = _wp04_assess(repo)
     assert assessment.complete, assessment.diagnostics
-    path = templates / "plan/prompt.md"
+    path = shells / "plan.md"
     if change == "bytes":
         path.write_bytes(path.read_bytes() + b"\nchanged\n")
-    elif change == "missing":
-        path.unlink()
     else:
-        alternative = repo / "alternative-templates"
-        shutil.copytree(templates, alternative)
-        monkeypatch.setattr(owner, "_package_templates_dir", lambda: alternative)
+        path.unlink()
     before = snapshot({"project": repo})
     assert owner.apply_commands(assessment, assessment.consent).outcome == "precondition_changed"
     assert_unchanged(before, snapshot({"project": repo}))
@@ -386,6 +384,7 @@ def test_wp04_source_changes_refuse_before_writes(repo: Path, monkeypatch: pytes
 
 @pytest.mark.parametrize("state", ["corrupt_manifest", "manifest_link", "bad_config", "missing_template"])
 def test_wp04_unreadable_inputs_are_incomplete(repo: Path, monkeypatch: pytest.MonkeyPatch, state: str) -> None:
+    import specify_cli.assets as assets
     from specify_cli.skills import command_installer as owner
     from tests.upgrade.preview_support.snapshot import snapshot, assert_unchanged
 
@@ -396,7 +395,7 @@ def test_wp04_unreadable_inputs_are_incomplete(repo: Path, monkeypatch: pytest.M
     elif state == "bad_config":
         (repo / ".kittify/config.yaml").write_text("agents: [\n")
     else:
-        monkeypatch.setattr(owner, "_package_templates_dir", lambda: repo / "absent-source")
+        monkeypatch.setattr(assets, "commands_root", lambda: repo / "absent-source")
     before = snapshot({"project": repo})
     assessment = _wp04_assess(repo)
     assert not assessment.complete and assessment.diagnostics
@@ -432,7 +431,7 @@ def test_wp04_readonly_modes_and_temp_collision(repo: Path) -> None:
     from tests.upgrade.preview_support.snapshot import snapshot, assert_unchanged
 
     install(repo, "codex")
-    path = _skill_path(repo, "plan")
+    path = _skill_path(repo, "status")
     path.chmod(0o400)
     manifest_path = repo / ".kittify/command-skills-manifest.json"
     manifest_path.chmod(0o400)
@@ -454,7 +453,9 @@ def test_wp04_pruning_includes_empty_directory_and_preserves_shared_owner(repo: 
 
     install(repo, "codex")
     install(repo, "vibe")
+    # Core renders and recognises no command: every entry is pruned.
     monkeypatch.setattr(owner, "CANONICAL_COMMANDS", ())
+    monkeypatch.setattr(owner, "RENDERED_COMMANDS", ())
     assessment = _wp04_assess(repo, ("codex",))
     assert [e.path for e in assessment.effects] == [".kittify/command-skills-manifest.json"]
     assert owner.apply_commands(assessment, assessment.consent).outcome == "applied"
@@ -519,14 +520,14 @@ class TestHappyPathInstall:
     def test_creates_all_skill_md_files(self, repo: Path) -> None:
         report = install(repo, "vibe")
 
-        for command in CANONICAL_COMMANDS:
+        for command in RENDERED_COMMANDS:
             path = _skill_path(repo, command)
             assert path.exists(), f"Expected SKILL.md for command {command!r}"
 
     def test_install_report_has_11_added(self, repo: Path) -> None:
         report = install(repo, "vibe")
 
-        assert len(report.added) == len(CANONICAL_COMMANDS)
+        assert len(report.added) == len(RENDERED_COMMANDS)
         assert report.already_installed == []
         assert report.reused_shared == []
         assert report.errors == []
@@ -535,7 +536,7 @@ class TestHappyPathInstall:
         install(repo, "vibe")
 
         manifest = manifest_store.load(repo)
-        assert len(manifest.entries) == len(CANONICAL_COMMANDS)
+        assert len(manifest.entries) == len(RENDERED_COMMANDS)
 
     def test_manifest_entries_have_correct_agent(self, repo: Path) -> None:
         install(repo, "vibe")
@@ -548,9 +549,9 @@ class TestHappyPathInstall:
     def test_new_command_skill_agents_install_manifest_entries(self, repo: Path, agent_key: str) -> None:
         report = install(repo, agent_key)
 
-        assert len(report.added) == len(CANONICAL_COMMANDS)
+        assert len(report.added) == len(RENDERED_COMMANDS)
         manifest = manifest_store.load(repo)
-        assert len(manifest.entries) == len(CANONICAL_COMMANDS)
+        assert len(manifest.entries) == len(RENDERED_COMMANDS)
         for entry in manifest.entries:
             assert entry.agents == (agent_key,)
 
@@ -559,7 +560,7 @@ class TestHappyPathInstall:
 
         manifest = manifest_store.load(repo)
         paths = {e.path for e in manifest.entries}
-        expected = {f".agents/skills/spec-kitty-{cmd}/SKILL.md" for cmd in CANONICAL_COMMANDS}
+        expected = {f".agents/skills/spec-kitty-{cmd}/SKILL.md" for cmd in RENDERED_COMMANDS}
         assert paths == expected
 
     def test_content_hash_matches_disk(self, repo: Path) -> None:
@@ -573,11 +574,11 @@ class TestHappyPathInstall:
     def test_skill_md_has_frontmatter(self, repo: Path) -> None:
         install(repo, "vibe")
 
-        skill_path = _skill_path(repo, "specify")
+        skill_path = _skill_path(repo, "status")
         content = skill_path.read_text(encoding="utf-8")
         assert content.startswith("---\n"), "SKILL.md should start with YAML frontmatter"
         # The renderer owns the name (WP02); the folder follows in WP03 (#6475).
-        assert "name: spec-kitty-specify" in content
+        assert "name: spec-kitty-status" in content
 
 
 # ---------------------------------------------------------------------------
@@ -590,7 +591,7 @@ class TestIdempotentInstall:
         install(repo, "vibe")
         report2 = install(repo, "vibe")
 
-        assert len(report2.already_installed) == len(CANONICAL_COMMANDS)
+        assert len(report2.already_installed) == len(RENDERED_COMMANDS)
         assert report2.added == []
         assert report2.reused_shared == []
 
@@ -599,13 +600,13 @@ class TestIdempotentInstall:
 
         # Capture file hashes after first install.
         hashes_before: dict[str, str] = {}
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             p = _skill_path(repo, cmd)
             hashes_before[cmd] = _sha256_file(p)
 
         install(repo, "vibe")
 
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             p = _skill_path(repo, cmd)
             assert _sha256_file(p) == hashes_before[cmd], f"File content changed on second install for {cmd!r}"
 
@@ -624,7 +625,7 @@ class TestIdempotentInstall:
 
         # Capture mtimes.
         mtimes_before: dict[str, float] = {}
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             p = _skill_path(repo, cmd)
             mtimes_before[cmd] = p.stat().st_mtime
 
@@ -632,14 +633,14 @@ class TestIdempotentInstall:
         time.sleep(0.01)
         install(repo, "vibe")
 
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             p = _skill_path(repo, cmd)
             assert p.stat().st_mtime == mtimes_before[cmd], f"File mtime changed (unexpected write) for {cmd!r}"
 
     def test_second_call_repairs_missing_manifest_entry_file(self, repo: Path) -> None:
         install(repo, "vibe")
-        skill_path = _skill_path(repo, "tasks")
-        rel_path = ".agents/skills/spec-kitty-tasks/SKILL.md"
+        skill_path = _skill_path(repo, "consolidate")
+        rel_path = ".agents/skills/spec-kitty-consolidate/SKILL.md"
         skill_path.unlink()
 
         report = install(repo, "vibe")
@@ -660,7 +661,7 @@ class TestReusedShared:
         install(repo, "codex")
         report2 = install(repo, "vibe")
 
-        assert len(report2.reused_shared) == len(CANONICAL_COMMANDS)
+        assert len(report2.reused_shared) == len(RENDERED_COMMANDS)
         assert report2.added == []
         assert report2.already_installed == []
 
@@ -676,12 +677,12 @@ class TestReusedShared:
         install(repo, "codex")
 
         hashes_after_codex: dict[str, str] = {}
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             hashes_after_codex[cmd] = _sha256_file(_skill_path(repo, cmd))
 
         install(repo, "vibe")
 
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             assert _sha256_file(_skill_path(repo, cmd)) == hashes_after_codex[cmd], f"File bytes changed when adding vibe to {cmd!r}"
 
 
@@ -750,7 +751,7 @@ class TestThreeTenantCoexistence:
         remove(repo, "codex")
         remove(repo, "vibe")
 
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             path = _skill_path(repo, cmd)
             assert not path.exists(), f"spec-kitty skill file should be deleted: {path}"
 
@@ -773,7 +774,7 @@ class TestThreeTenantCoexistence:
 
         skills_root = repo / ".agents" / "skills"
         if skills_root.exists():
-            remaining = [d.name for d in skills_root.iterdir() if d.is_dir() and d.name.removeprefix("spec-kitty-") in CANONICAL_COMMANDS]
+            remaining = [d.name for d in skills_root.iterdir() if d.is_dir() and d.name.removeprefix("spec-kitty-") in RENDERED_COMMANDS]
             assert remaining == [], f"spec-kitty-* directories should be gone, found: {remaining!r}"
 
     def test_third_party_dirs_still_present_after_full_remove(self, repo: Path) -> None:
@@ -803,7 +804,7 @@ class TestParentDirPreservation:
         install(repo, "vibe")
 
         # Place a third-party file inside a spec-kitty-specify dir.
-        specify_dir = repo / ".agents" / "skills" / "spec-kitty-specify"
+        specify_dir = repo / ".agents" / "skills" / "spec-kitty-status"
         extra_file = specify_dir / "extra.txt"
         extra_file.write_bytes(b"User-authored content.\n")
         extra_hash = _sha256_file(extra_file)
@@ -826,13 +827,13 @@ class TestParentDirPreservation:
         install(repo, "vibe")
 
         # Verify SKILL.md and its parent exist before remove.
-        specify_dir = repo / ".agents" / "skills" / "spec-kitty-specify"
+        specify_dir = repo / ".agents" / "skills" / "spec-kitty-status"
         assert specify_dir.exists()
 
         remove(repo, "vibe")
 
         # The parent dir should be gone (it was empty after SKILL.md deletion).
-        assert not specify_dir.exists(), "Empty spec-kitty-specify/ dir should be removed"
+        assert not specify_dir.exists(), "Empty spec-kitty-status/ dir should be removed"
 
 
 # ---------------------------------------------------------------------------
@@ -842,7 +843,7 @@ class TestParentDirPreservation:
 
 class TestCollisionError:
     def test_unmanaged_canonical_file_is_not_overwritten(self, repo: Path) -> None:
-        skill_path = _skill_path(repo, "analyze")
+        skill_path = _skill_path(repo, "consolidate")
         skill_path.parent.mkdir(parents=True, exist_ok=True)
         skill_path.write_bytes(b"CUSTOM LOCAL SKILL\n")
 
@@ -860,7 +861,7 @@ class TestCollisionError:
         and git-IGNORED (state/contract shared_skills_projection), so it is always regenerable.
         """
         install(repo, "vibe")
-        rel_path = ".agents/skills/spec-kitty-specify/SKILL.md"
+        rel_path = ".agents/skills/spec-kitty-status/SKILL.md"
         abs_path = repo / rel_path
         canonical = abs_path.read_bytes()
         abs_path.write_bytes(b"# stale content from another checkout\n")
@@ -889,7 +890,7 @@ class TestFileMutationOnRemove:
         install(repo, "vibe")
 
         # Edit the SKILL.md by hand to simulate drift.
-        skill_path = _skill_path(repo, "specify")
+        skill_path = _skill_path(repo, "status")
         original_content = skill_path.read_bytes()
         skill_path.write_bytes(original_content + b"\n# injected line\n")
 
@@ -897,7 +898,7 @@ class TestFileMutationOnRemove:
             remove(repo, "vibe")
 
         assert exc_info.value.code == "file_mutation_detected"
-        assert ".agents/skills/spec-kitty-specify/SKILL.md" in (exc_info.value.context.get("path", ""))
+        assert ".agents/skills/spec-kitty-status/SKILL.md" in (exc_info.value.context.get("path", ""))
 
     def test_manifest_unchanged_when_mutation_detected(self, repo: Path) -> None:
         install(repo, "vibe")
@@ -906,7 +907,7 @@ class TestFileMutationOnRemove:
         manifest_before = manifest_path.read_bytes()
 
         # Mutate the first command's SKILL.md.
-        first_cmd = CANONICAL_COMMANDS[0]
+        first_cmd = RENDERED_COMMANDS[0]
         skill_path = _skill_path(repo, first_cmd)
         skill_path.write_bytes(skill_path.read_bytes() + b"\n# mutated\n")
 
@@ -924,7 +925,7 @@ class TestPathConfinement:
         protected.write_bytes(b"DO_NOT_OVERWRITE\n")
         skills_root = repo / ".agents" / "skills"
         skills_root.mkdir(parents=True)
-        (skills_root / "spec-kitty-analyze").symlink_to(outside, target_is_directory=True)
+        (skills_root / "spec-kitty-consolidate").symlink_to(outside, target_is_directory=True)
 
         with pytest.raises(InstallerError) as exc_info:
             install(repo, "codex")
@@ -934,7 +935,7 @@ class TestPathConfinement:
 
     def test_remove_rejects_symlinked_managed_path(self, repo: Path) -> None:
         install(repo, "codex")
-        skill_path = _skill_path(repo, "analyze")
+        skill_path = _skill_path(repo, "consolidate")
         original = skill_path.read_bytes()
         skill_path.unlink()
         skill_path.parent.rmdir()
@@ -969,18 +970,18 @@ class TestVerifyDrift:
         install(repo, "vibe")
 
         # Mutate one SKILL.md.
-        skill_path = _skill_path(repo, "specify")
+        skill_path = _skill_path(repo, "status")
         skill_path.write_bytes(skill_path.read_bytes() + b"\n# drifted\n")
 
         report = verify(repo)
 
-        assert ".agents/skills/spec-kitty-specify/SKILL.md" in report.drift
+        assert ".agents/skills/spec-kitty-status/SKILL.md" in report.drift
         assert report.gaps == []
         assert report.orphans == []
 
     def test_verify_does_not_modify_disk(self, repo: Path) -> None:
         install(repo, "vibe")
-        skill_path = _skill_path(repo, "specify")
+        skill_path = _skill_path(repo, "status")
         skill_path.write_bytes(skill_path.read_bytes() + b"\n# drifted\n")
         content_before = skill_path.read_bytes()
 
@@ -994,18 +995,18 @@ class TestVerifyGaps:
         install(repo, "vibe")
 
         # Delete one SKILL.md.
-        skill_path = _skill_path(repo, "tasks")
+        skill_path = _skill_path(repo, "consolidate")
         skill_path.unlink()
 
         report = verify(repo)
 
-        assert ".agents/skills/spec-kitty-tasks/SKILL.md" in report.gaps
+        assert ".agents/skills/spec-kitty-consolidate/SKILL.md" in report.gaps
         assert report.drift == []
         assert report.orphans == []
 
     def test_verify_does_not_recreate_missing_file(self, repo: Path) -> None:
         install(repo, "vibe")
-        skill_path = _skill_path(repo, "tasks")
+        skill_path = _skill_path(repo, "consolidate")
         skill_path.unlink()
 
         verify(repo)
@@ -1017,12 +1018,12 @@ class TestVerifyOrphans:
     def test_unregistered_file_in_a_command_folder_is_orphan(self, repo: Path) -> None:
         # A file Spec Kitty did not record, inside a canonical command folder.
         install(repo, "codex")
-        orphan_path = repo / ".agents" / "skills" / "spec-kitty-plan" / "notes.md"
+        orphan_path = repo / ".agents" / "skills" / "spec-kitty-status" / "notes.md"
         orphan_path.write_bytes(b"# unknown\n")
 
         report = verify(repo)
 
-        assert ".agents/skills/spec-kitty-plan/notes.md" in report.orphans
+        assert ".agents/skills/spec-kitty-status/notes.md" in report.orphans
 
     def test_prefix_sharing_folder_outside_the_command_set_is_not_an_orphan(self, repo: Path) -> None:
         # FR-004: ownership is the explicit command set, never the ``spec-kitty`` prefix.
@@ -1117,12 +1118,12 @@ class TestSelectiveRemove:
         install(repo, "vibe")
 
         # Capture hashes before removing codex.
-        hashes_before: dict[str, str] = {cmd: _sha256_file(_skill_path(repo, cmd)) for cmd in CANONICAL_COMMANDS}
+        hashes_before: dict[str, str] = {cmd: _sha256_file(_skill_path(repo, cmd)) for cmd in RENDERED_COMMANDS}
 
         remove(repo, "codex")
 
         # Files must still exist and be byte-identical.
-        for cmd in CANONICAL_COMMANDS:
+        for cmd in RENDERED_COMMANDS:
             path = _skill_path(repo, cmd)
             assert path.exists(), f"File missing after remove(codex): {cmd}"
             assert _sha256_file(path) == hashes_before[cmd], f"File mutated during remove(codex): {cmd}"
@@ -1142,15 +1143,15 @@ class TestSelectiveRemove:
 
         report = remove(repo, "codex")
 
-        assert len(report.deref) == len(CANONICAL_COMMANDS)
-        assert len(report.kept) == len(CANONICAL_COMMANDS)
+        assert len(report.deref) == len(RENDERED_COMMANDS)
+        assert len(report.kept) == len(RENDERED_COMMANDS)
         assert report.deleted == []
 
     def test_remove_last_agent_clears_all_entries(self, repo: Path) -> None:
         install(repo, "vibe")
         report = remove(repo, "vibe")
 
-        assert len(report.deleted) == len(CANONICAL_COMMANDS)
+        assert len(report.deleted) == len(RENDERED_COMMANDS)
         assert report.kept == []
 
         manifest = manifest_store.load(repo)
@@ -1212,10 +1213,10 @@ def test_5574_canonical_bytes_with_stale_hash_are_fresh_under_adopt_only(repo: P
 
     install(repo, "codex")
     install(repo, "vibe")
-    skill = _skill_path(repo, "plan")
+    skill = _skill_path(repo, "status")
     canonical = skill.read_bytes()
     digest = _sha256(canonical)
-    rel = _record_hash(repo, "plan", _STALE_HASH)
+    rel = _record_hash(repo, "status", _STALE_HASH)
 
     assessment = _prepare(repo, adopt_only=True)
 
@@ -1238,9 +1239,9 @@ def test_5574_canonical_bytes_with_stale_hash_are_fresh_under_adopt_only(repo: P
 def test_5574_adopt_only_still_refuses_edited_bytes_with_old_hash(repo: Path) -> None:
     install(repo, "codex")
     install(repo, "vibe")
-    skill = _skill_path(repo, "plan")
+    skill = _skill_path(repo, "status")
     skill.write_bytes(skill.read_bytes() + b"\n<!-- local edit -->\n")
-    rel = _record_hash(repo, "plan", _STALE_HASH)
+    rel = _record_hash(repo, "status", _STALE_HASH)
 
     assessment = _prepare(repo, adopt_only=True)
 
@@ -1253,7 +1254,7 @@ def test_5574_adopt_only_still_refuses_edited_bytes_with_old_hash(repo: Path) ->
 def _edited_plan(repo: Path) -> tuple[Path, str, bytes]:
     install(repo, "codex")
     install(repo, "vibe")
-    skill = _skill_path(repo, "plan")
+    skill = _skill_path(repo, "status")
     canonical = skill.read_bytes()
     skill.write_bytes(canonical + b"\n<!-- local edit -->\n")
     return skill, skill.relative_to(repo).as_posix(), canonical
@@ -1297,7 +1298,7 @@ def test_5575_drift_regenerates_regardless_of_named_consent_path(repo: Path) -> 
     from specify_cli.skills import command_installer as owner
 
     skill, rel, canonical = _edited_plan(repo)
-    other_path = _skill_path(repo, "status")
+    other_path = _skill_path(repo, "consolidate")
     other = other_path.relative_to(repo).as_posix()
     other_bytes = other_path.read_bytes()
 
@@ -1310,7 +1311,7 @@ def test_5575_drift_regenerates_regardless_of_named_consent_path(repo: Path) -> 
 
 
 def _entry(content_hash: str, agents: tuple[str, ...] = ("codex",)) -> ManifestEntry:
-    return ManifestEntry(".agents/skills/spec-kitty-plan/SKILL.md", content_hash, agents, "2026-01-01T00:00:00+00:00", "3.2.0")
+    return ManifestEntry(".agents/skills/spec-kitty-status/SKILL.md", content_hash, agents, "2026-01-01T00:00:00+00:00", "3.2.0")
 
 
 _DIGEST = "d" * 64
@@ -1364,7 +1365,7 @@ def test_canonical_digest_matches_installed_bytes_and_writes_nothing(repo: Path)
     install(repo, "vibe")
     before = snapshot({"project": repo})
 
-    assert canonical_digest(repo, "plan") == _sha256_file(_skill_path(repo, "plan"))
+    assert canonical_digest(repo, "status") == _sha256_file(_skill_path(repo, "status"))
     assert canonical_digest(repo, "status") == _sha256_file(_skill_path(repo, "status"))
     assert_unchanged(before, snapshot({"project": repo}))
 
@@ -1381,7 +1382,7 @@ def test_canonical_digest_is_none_without_command_skill_agents(tmp_path: Path) -
     (tmp_path / ".kittify").mkdir()
     (tmp_path / ".kittify/config.yaml").write_text("agents:\n  available: []\n", encoding="utf-8")
 
-    assert canonical_digest(tmp_path, "plan") is None
+    assert canonical_digest(tmp_path, "status") is None
 
 
 def test_canonical_digest_is_none_when_agents_render_differently(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1389,7 +1390,7 @@ def test_canonical_digest_is_none_when_agents_render_differently(repo: Path, mon
 
     monkeypatch.setattr(owner, "_render_command_skill", lambda _root, _command, agent, _version: f"rendered for {agent}".encode())
 
-    assert owner.canonical_digest(repo, "plan") is None
+    assert owner.canonical_digest(repo, "status") is None
 
 
 def test_canonical_digest_is_none_when_rendering_fails(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1400,4 +1401,4 @@ def test_canonical_digest_is_none_when_rendering_fails(repo: Path, monkeypatch: 
 
     monkeypatch.setattr(owner, "_render_command_skill", boom)
 
-    assert owner.canonical_digest(repo, "plan") is None
+    assert owner.canonical_digest(repo, "status") is None

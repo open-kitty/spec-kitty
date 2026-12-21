@@ -164,6 +164,24 @@ def render_default_run(results: Sequence[CheckResult]) -> int:
     return 1
 
 
+def governance_provider_line(repo_root: Path) -> str:
+    """One informational line naming the project's governance provider situation.
+
+    Reported, never judged: no provider is an ordinary operating condition, and
+    an unreadable pointer is the provider's to resolve (``charter context`` names
+    its code). It does not change the exit code.
+    """
+    from specify_cli.core.governance_provider import NotEstablished, provider_state
+
+    state = provider_state(repo_root)
+    if isinstance(state, NotEstablished):
+        return "Governance provider: none established (the project runs ungoverned)"
+    if state.pointer is None:
+        return f"Governance provider: established, pointer unreadable ({state.fault})"
+    return f"Governance provider: Charter activation {state.activation} (revision {state.pointer.revision})"
+
+
 def run_default_doctor(repo_root: Path) -> int:
     """Run and render the default set for *repo_root*, returning the exit code."""
+    console.print(f"\n{escape(governance_provider_line(repo_root))}")
     return render_default_run(run_default_checks(repo_root))

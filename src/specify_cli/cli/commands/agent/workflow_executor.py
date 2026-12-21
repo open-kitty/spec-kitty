@@ -14,7 +14,7 @@ test files replace names via ``monkeypatch.setattr(workflow, "<name>",
 ...)`` / ``patch.object(workflow_module, "<name>", ...)`` (catalogued by an
 exhaustive repo-wide grep across ALL FOUR patch idioms before this split):
 ``_commit_via_coordination_transaction``, ``_commit_workflow_change``,
-``build_charter_context``, ``feature_status_lock``, ``get_main_repo_root``,
+``feature_status_lock``, ``get_main_repo_root``,
 ``is_worktree_context``, ``_load_coord_branch_meta``, ``locate_project_root``,
 ``locate_work_package``, ``resolve_planning_read_dir``,
 ``resolve_workspace_for_wp``, ``_revert_coordination_commit``,
@@ -78,7 +78,6 @@ from specify_cli.mission import get_deliverables_path, get_mission_type
 from specify_cli.status import FORCE_NOTE_HINT, ActorRole, Lane, StoreError, WorkPackageClaimConflict, WorkPackageStartRejected, read_wp_frontmatter
 from specify_cli.status import RollbackOutcome, RollbackPoint, RollbackRefusal, UNBOUNDED_LOCK_WAIT, appended_event_ids, capture_rollback_point, mission_write_lock
 from specify_cli import status as _status_facade
-from specify_cli.task_utils import extract_scalar
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, ResolvedWorkspace, husk_resolution_error
 
 if TYPE_CHECKING:
@@ -626,9 +625,21 @@ def ensure_workspace_materialized(
         raise typer.Exit(1)
 
 
-def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action: str, wp_id: str) -> None:
-    """Consult an established governance provider before ``action`` claims ``wp_id``.
+def governance_mission_type(repo_root: Path, mission_slug: str) -> str | None:
+    """The Mission Type a governance question about ``mission_slug`` names; ``None`` when it cannot be read."""
+    try:
+        mission_type, _ = implement_resolve_mission_type(repo_root, mission_slug)
+    except Exception:
+        return None
+    return mission_type
 
+
+def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action: str, wp_id: str) -> None:
+    """Consult an established governance provider about ``action`` before it claims ``wp_id``.
+
+    The step-scoped question (the Mission's type and the action) is asked once:
+    the prompt the command later renders carries this same answer
+    (``one_consultation_per_operation``).
     Exits before any transition when the provider refuses, or is unavailable under
     the project's ``on_unavailable: refuse``; under ``report`` it continues and says
     so on stderr. A project with no provider established is not asked anything.
@@ -647,32 +658,18 @@ def refuse_without_governance(main_repo_root: Path, mission_slug: str, *, action
         print(notice, file=sys.stderr)
 
 
-def render_charter_context_text(
-    repo_root: Path, action: str, *, mission_type: str | None = None
-) -> str:
-    """Render charter context for workflow prompts.
+def render_governance_text(repo_root: Path, action: str, *, mission_type: str | None = None) -> list[str]:
+    """The governance section of a workflow prompt: the established provider's answer.
 
-    WP11 (T062/B-8/FR-012): ``mission_type`` is forwarded to
-    ``build_charter_context`` so the action doctrine bundle resolves for the
-    mission's grain. Without it the grain is typeless and degrades to an empty
-    bundle (FR-003a) — governance declared but not delivered.
-
-    When a governance provider is established, its answer (or its stated
-    unavailability) is the governance; nothing local is consulted in its place.
+    An established provider's answer, or its stated unavailability, is the
+    governance; nothing local is consulted in its place. With no provider
+    established the prompt carries no governance section (ADR-0007). Within the
+    command this is the answer ``refuse_without_governance`` already obtained.
     """
     from specify_cli.core.governance_provider import consult, render  # noqa: PLC0415
 
     provided = render(consult(repo_root, mission_type=mission_type, action=action))
-    if provided is not None:
-        return provided
-    try:
-        context = _wf().build_charter_context(
-            repo_root, action=action, mark_loaded=True, mission_type=mission_type
-        )
-        text: str = context.text
-        return text
-    except Exception as exc:
-        return f"Governance: unavailable ({exc})"
+    return [] if provided is None else [provided, ""]
 
 
 # ---------------------------------------------------------------------------
@@ -765,37 +762,6 @@ def implement_locate_wp(repo_root: Path, mission_slug: str, normalized_wp_id: st
     except Exception as e:
         print(f"Error locating work package: {e}")
         raise typer.Exit(1) from e
-
-
-def implement_check_wp_charter_precondition(main_repo_root: Path, wp: WorkPackage, normalized_wp_id: str) -> None:
-    """C-006 charter precondition: check BEFORE any worktree creation or status transition."""
-    wp_profile = extract_scalar(getattr(wp, "frontmatter", None) or "", "agent_profile")
-    if not wp_profile:
-        return
-
-    from charter.activation.exceptions import CharterActivationError
-    from charter.activation.invocation_context import ProjectContext
-
-    from charter.drg import ArtifactKind
-
-    pack_ctx = ProjectContext.from_repo(main_repo_root).require_pack_context()
-    # Effective membership (FR-016): an explicit allow list or a deny entry excludes the profile.
-    if not pack_ctx.admits(ArtifactKind.AGENT_PROFILE, wp_profile, available=frozenset({wp_profile})):
-        activated = pack_ctx.allow_for(ArtifactKind.AGENT_PROFILE)
-        activated_list = "(all except deactivated)" if activated is None else ", ".join(sorted(activated)) or "(none)"
-        resolution_cmd = f"spec-kitty charter activate agent-profile {wp_profile}"
-        print(
-            f"Error: WP{normalized_wp_id} charter precondition FAILED\n"
-            f"  Assigned profile '{wp_profile}' is not accessible through "
-            f"the active charter.\n"
-            f"  Currently activated: {activated_list}\n"
-            f"  Run: {resolution_cmd}"
-        )
-        raise CharterActivationError(
-            f"artifact={wp_profile!r}, "
-            f"activated={activated_list!r}, "
-            f"resolution={resolution_cmd!r}"
-        )
 
 
 def implement_check_dependency_gate(
@@ -979,9 +945,6 @@ def _implement_start_claim(
     # before start_implementation_status, leaving zero new status events
     # and zero new worktree paths.
     operational_context = build_operational_context_for_claim(
-        repo_root=main_repo_root,
-        feature_dir=feature_dir,
-        mission_slug=mission_slug,
         wp_id=normalized_wp_id,
         actor=actor,
         active_model=(
@@ -1768,8 +1731,7 @@ def build_implement_prompt_lines(
     # role flow into the rendered prompt instead of being silently discarded.
     lines.extend(render_resolved_agent_identity(wp_agent_assignment))
     lines.append("")
-    lines.append(render_charter_context_text(repo_root, "implement", mission_type=mission_type))
-    lines.append("")
+    lines.extend(render_governance_text(repo_root, "implement", mission_type=mission_type))
 
     # CRITICAL: WP isolation rules
     lines.extend(render_isolation_banner(normalized_wp_id, "implement"))
@@ -2502,14 +2464,8 @@ def build_review_prompt_lines(
     # review context delivers the action doctrine bundle rather than degrading
     # to typeless. A resolution failure degrades to ``None`` (typeless), the
     # pre-WP11 behaviour, rather than aborting the prompt.
-    try:
-        review_mission_type, _ = implement_resolve_mission_type(repo_root, mission_slug)
-    except Exception:
-        review_mission_type = None
-    lines.append(
-        render_charter_context_text(repo_root, "review", mission_type=review_mission_type)
-    )
-    lines.append("")
+    review_mission_type = governance_mission_type(repo_root, mission_slug)
+    lines.extend(render_governance_text(repo_root, "review", mission_type=review_mission_type))
 
     if dependents_warning:
         lines.extend(dependents_warning)

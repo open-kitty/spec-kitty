@@ -4,7 +4,7 @@ These tests assert two structural invariants that guard the self-registration
 seam established in WP03/WP04:
 
 1. **Registration completeness** — importing :mod:`_discovery` fires exactly one
-   :class:`SurfaceRegistration` per provider module (7 total), and every
+   :class:`SurfaceRegistration` per provider module (6 total), and every
    registration carries at least one definition and one kind token.
 2. **Directive-030** — ``service.py`` delegates provider assembly to the
    registry and contains no central provider literal list (a hardcoded
@@ -35,7 +35,7 @@ from specify_cli.tool_surface.providers._registry import SurfaceProviderRegistry
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-EXPECTED_PROVIDER_COUNT = 7
+EXPECTED_PROVIDER_COUNT = 6
 
 
 def test_all_providers_registered() -> None:

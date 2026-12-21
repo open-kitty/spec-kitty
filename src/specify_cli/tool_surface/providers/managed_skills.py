@@ -45,7 +45,7 @@ from specify_cli.skills.manifest import (
     load_manifest,
 )
 from specify_cli.skills.paths import SkillPathObservation, get_primary_project_skill_root, observe_skill_path, recheck_skill_paths
-from specify_cli.skills.catalog import PackSkillCatalogError, resolve_project_skill_catalog
+from specify_cli.skills.catalog import resolve_project_skill_catalog
 from specify_cli.skills.registry import SkillRegistry
 from specify_cli.skills.retired import RETIRED_CANONICAL_SKILL_NAMES
 
@@ -95,9 +95,6 @@ PROVIDER_KEY = "managed_skills"
 _PATH_PATTERN = ".kittify/skills-manifest.json:{installed_path}"
 _REPAIR_HINT = "spec-kitty doctor tool-surfaces --kind charter-skill --fix"
 _PAIRED_GLOBAL: ContextVar[OwnerAssessment | None] = ContextVar("paired_skill_global", default=None)
-_PROVISIONING_PAIR: ContextVar[skill_installer.SkillInstallationAssessment | None] = ContextVar(
-    "provisioning_skill_pair", default=None,
-)
 _COMPOSITION: ContextVar[SkillCommandComposition | None] = ContextVar("skill_command_composition", default=None)
 
 
@@ -119,11 +116,10 @@ class SkillCommandComposition:
             or commands.consent != project.consent
             or not isinstance(payload, command_installer.PreparedCommands)
             or not isinstance(project.prepared, skill_installer.PreparedProjectSkills)
-            or payload.provisioning is not project.prepared.provisioning
             or not all(a.complete and not any(d.severity == "error" for d in a.diagnostics) for a in (commands, project, installation.global_assets))
         ):
-            raise ValueError("Complete commands and the exact paired provisioning input required")
-        _ = self.effects  # Static conflicts abort before provisioning, including replace().
+            raise ValueError("Complete commands and the exact paired project skills required")
+        _ = self.effects  # Static conflicts abort before any write, including replace().
         if self.staged_bundle is not None:
             bundle = self.staged_bundle
             if bundle.commands is not commands or not any(s is project for s in cast("PreparedBundle", bundle.assessment.prepared).suppliers):
@@ -165,12 +161,6 @@ def _recheck_command_completion(
 ) -> tuple[SkillPathObservation, ...]:
     """Check concrete command output and exact common-parent membership/identity."""
     command_effects = composition.commands.effects
-    payload = composition.commands.prepared
-    assert isinstance(payload, command_installer.PreparedCommands)
-    provisioning = payload.provisioning
-    created_yaml: tuple[Path, ...] = ()
-    if provisioning is not None and provisioning.write.before_bytes is None:
-        created_yaml = provisioning.write.recheck_applied()
     for effect in command_effects:
         state = observe_skill_path(effect.destination).state
         if not state_equivalent(state, effect.after):
@@ -178,11 +168,8 @@ def _recheck_command_completion(
     for before in composition.parents:
         current = observe_skill_path(before.path, members=True)
         expected = created.get(before.path, before)
-        if before.path in created_yaml:
-            expected = current  # Identity/mode already checked by the YAML writer receipt.
         bundle_parent = command_installer._bundle_parent_input(composition.commands, before.path)
         names = set(bundle_parent.children if bundle_parent is not None and bundle_parent.children is not None else before.children or ())
-        names.update(path.name for path in created_yaml if path.parent == before.path)
         for effect in command_effects:
             if effect.destination.parent == before.path:
                 if effect.after.kind == "absent":
@@ -264,7 +251,7 @@ class ManagedSkillsProvider:
             installer if installer is not None else cast(_RepairProto, skill_verifier)
         )
         # An injected factory is a test seam. Production resolves the project's
-        # catalog (built-in plus pack skills) through the one catalog seam.
+        # catalog (the skills Core ships) through the one catalog seam.
         self._registry_factory: Callable[[], SkillRegistry] | None = registry_factory
         self._legacy_collaborators = verifier is not None or installer is not None
         # Surface ids of manifest entries whose skill the (non-empty) catalog no
@@ -366,11 +353,7 @@ class ManagedSkillsProvider:
             return OwnerAssessment(PROVIDER_KEY, inputs.root, complete=False, diagnostics=(
                 Diagnostic("skill_context_mismatch", PROVIDER_KEY, "error", "Coordinated skill context differs from selected project inputs"),
             ))
-        try:
-            catalog = self._catalog_for(inputs.root.path)
-        except PackSkillCatalogError as exc:
-            failure = Diagnostic("pack_skill_catalog_failed", PROVIDER_KEY, "error", str(exc))
-            return OwnerAssessment(PROVIDER_KEY, inputs.root, complete=False, diagnostics=(failure,))
+        catalog = self._catalog_for(inputs.root.path)
         assessment = skill_installer.assess_project_skills(inputs, catalog, agents)
         return replace(assessment, complete=False, diagnostics=assessment.diagnostics + (
             Diagnostic("managed_skills_global_context_required", PROVIDER_KEY, "error",
@@ -378,10 +361,7 @@ class ManagedSkillsProvider:
         ))
 
     def recheck(self, assessment: OwnerAssessment) -> AbstractContextManager[tuple[Diagnostic, ...]]:
-        pair = _PROVISIONING_PAIR.get()
-        return skill_installer.recheck_project_skills(
-            assessment, provisioning_applied=pair is not None and assessment == pair.project_skills,
-        )
+        return skill_installer.recheck_project_skills(assessment)
 
     def apply(self, assessment: OwnerAssessment, explicit_consent: ApplyConsent) -> OwnerApplyResult:
         return skill_installer.apply_project_skills(assessment, explicit_consent)
@@ -390,10 +370,10 @@ class ManagedSkillsProvider:
     def preflight_installation(
         self, installation: skill_installer.SkillInstallationAssessment, consent: ApplyConsent,
     ) -> Iterator[tuple[Diagnostic, ...]]:
-        """Check BOTH original owners before provisioning; hold locks through apply.
+        """Check BOTH original owners; hold locks through apply.
 
-        Only after an empty diagnostic tuple may the caller apply its retained
-        compiler descriptor, then call apply_installation inside this context.
+        Only after an empty diagnostic tuple may the caller call
+        apply_installation inside this context.
         """
         from specify_cli.runtime.asset_preparation import recheck_assets
 
@@ -402,12 +382,7 @@ class ManagedSkillsProvider:
             errors = global_errors + project_errors
             if not consent.automatic or not global_assets.complete or not project.complete or consent != global_assets.consent or consent != project.consent:
                 errors += (Diagnostic("skill_context_mismatch", PROVIDER_KEY, "error", "Complete paired assessments and exact consent required"),)
-            pair = replace(installation, project_skills=replace(project, effects=coalesce_effects(project.effects)))
-            token = _PROVISIONING_PAIR.set(None if errors else pair)
-            try:
-                yield errors
-            finally:
-                _PROVISIONING_PAIR.reset(token)
+            yield errors
 
     def apply_installation(
         self, installation: skill_installer.SkillInstallationAssessment, consent: ApplyConsent,
@@ -421,16 +396,6 @@ class ManagedSkillsProvider:
         from ..repair import SurfaceRepairService
 
         global_assets, project = installation.global_assets, installation.project_skills
-        prepared = project.prepared
-        if isinstance(prepared, skill_installer.PreparedProjectSkills) and prepared.provisioning is not None:
-            pair = replace(installation, project_skills=replace(project, effects=coalesce_effects(project.effects)))
-            if _PROVISIONING_PAIR.get() != pair:
-                errors = (Diagnostic("paired_skill_preflight_required", PROVIDER_KEY, "error",
-                                     "Canonical provisioning requires original paired preflight before any writes"),)
-                return tuple(OwnerApplyResult(
-                    owner.owner_key, skipped=tuple(effect.id for effect in owner.effects),
-                    outcome="precondition_changed", diagnostics=errors,
-                ) for owner in (global_assets, project))
         with recheck_assets(global_assets) as global_errors, self.recheck(project) as project_errors:
             errors = global_errors + project_errors
             if not global_assets.complete or not project.complete or consent != global_assets.consent or consent != project.consent:
@@ -623,7 +588,7 @@ class ManagedSkillsProvider:
         ids = tuple(_surface_id(status.instance) for status in statuses)
         consent = ApplyConsent(automatic=True)
         try:
-            registry = self._resolve_registry(project_root, stage=not dry_run)
+            registry = self._resolve_registry(project_root)
             if registry is None:
                 return RepairResult(failed=("managed_skills: no canonical skill registry",) + ids, dry_run=dry_run)
             inputs = AssessmentInputs(OperationRoot("project", "project", project_root.absolute()), consent=consent)
@@ -661,7 +626,7 @@ class ManagedSkillsProvider:
         ids: tuple[str, ...],
         unmanifested: bool,
     ) -> RepairResult:
-        registry = self._resolve_registry(project_root, stage=True)
+        registry = self._resolve_registry(project_root)
         if registry is None:
             return RepairResult(
                 failed=("managed_skills: no canonical skill registry",) + ids,
@@ -696,17 +661,13 @@ class ManagedSkillsProvider:
             return RepairResult(failed=("managed_skills: ambiguous legacy repair count",) + ids)
         return RepairResult(repaired=ids, dry_run=False)
 
-    def _catalog_for(self, project_root: Path, *, stage: bool = False) -> SkillRegistry:
+    def _catalog_for(self, project_root: Path) -> SkillRegistry:
         if self._registry_factory is not None:
             return self._registry_factory()
-        return resolve_project_skill_catalog(project_root, stage=stage)
+        return resolve_project_skill_catalog(project_root)
 
-    def _resolve_registry(self, project_root: Path, *, stage: bool = False) -> SkillRegistry | None:
-        try:
-            registry = self._catalog_for(project_root, stage=stage)
-        except PackSkillCatalogError as exc:
-            logger.warning("Pack skills could not be resolved: %s", exc)
-            return None
+    def _resolve_registry(self, project_root: Path) -> SkillRegistry | None:
+        registry = self._catalog_for(project_root)
         if registry.discover_skills():
             return registry
         return None

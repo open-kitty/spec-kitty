@@ -22,7 +22,7 @@ import pytest
 
 from specify_cli.skills import command_installer, manifest_store
 from specify_cli.skills.command_installer import (
-    CANONICAL_COMMANDS,
+    RENDERED_COMMANDS,
     COLLISION,
     LEGACY_KEPT,
     InstallerError,
@@ -53,7 +53,7 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def _seed_legacy(repo: Path, commands: tuple[str, ...] = CANONICAL_COMMANDS, *, agents: tuple[str, ...] = ("codex",)) -> None:
+def _seed_legacy(repo: Path, commands: tuple[str, ...] = RENDERED_COMMANDS, *, agents: tuple[str, ...] = ("codex",)) -> None:
     """Lay out what a pre-#6475 release installed: dotted folders recorded in the manifest."""
     manifest = manifest_store.load(repo)
     for command in commands:
@@ -70,14 +70,14 @@ def _manifest_paths(repo: Path) -> set[str]:
     return {entry.path for entry in manifest_store.load(repo).entries}
 
 
-def _edit_legacy(repo: Path, command: str = "plan") -> Path:
+def _edit_legacy(repo: Path, command: str = "status") -> Path:
     path = repo / legacy_command_skill_rel_path(command)
     path.write_bytes(_EDITED)
     return path
 
 
 def _canonical_rels() -> set[str]:
-    return {command_skill_rel_path(command) for command in CANONICAL_COMMANDS}
+    return {command_skill_rel_path(command) for command in RENDERED_COMMANDS}
 
 
 def _provider_prepare(repo: Path, *, adopt_only: bool = False) -> OwnerAssessment:
@@ -95,7 +95,7 @@ def test_install_deletes_unmodified_legacy_skills_and_records_only_hyphen_paths(
 
     report = install(repo, "codex")
 
-    assert sorted(report.legacy_removed) == sorted(legacy_command_skill_rel_path(c) for c in CANONICAL_COMMANDS)
+    assert sorted(report.legacy_removed) == sorted(legacy_command_skill_rel_path(c) for c in RENDERED_COMMANDS)
     assert report.legacy_kept == []
     assert not list((repo / ".agents/skills").glob("spec-kitty.*"))
     assert _manifest_paths(repo) == _canonical_rels()
@@ -103,24 +103,24 @@ def test_install_deletes_unmodified_legacy_skills_and_records_only_hyphen_paths(
 
 
 def test_legacy_folder_with_a_user_file_keeps_the_folder(repo: Path) -> None:
-    _seed_legacy(repo, ("plan",))
-    extra = repo / ".agents/skills/spec-kitty.plan/notes.md"
+    _seed_legacy(repo, ("status",))
+    extra = repo / ".agents/skills/spec-kitty.status/notes.md"
     extra.write_text("mine\n", encoding="utf-8")
 
     install(repo, "codex")
 
     assert extra.read_text(encoding="utf-8") == "mine\n"
-    assert not (repo / legacy_command_skill_rel_path("plan")).exists()
+    assert not (repo / legacy_command_skill_rel_path("status")).exists()
 
 
 def test_absent_legacy_file_only_drops_the_entry(repo: Path) -> None:
-    _seed_legacy(repo, ("plan",))
-    (repo / legacy_command_skill_rel_path("plan")).unlink()
+    _seed_legacy(repo, ("status",))
+    (repo / legacy_command_skill_rel_path("status")).unlink()
 
     report = install(repo, "codex")
 
-    assert report.legacy_removed == [legacy_command_skill_rel_path("plan")]
-    assert legacy_command_skill_rel_path("plan") not in _manifest_paths(repo)
+    assert report.legacy_removed == [legacy_command_skill_rel_path("status")]
+    assert legacy_command_skill_rel_path("status") not in _manifest_paths(repo)
 
 
 def test_second_install_after_migration_changes_nothing(repo: Path) -> None:
@@ -133,17 +133,17 @@ def test_second_install_after_migration_changes_nothing(repo: Path) -> None:
 
     assert report.legacy_removed == report.legacy_kept == []
     assert (repo / ".kittify/command-skills-manifest.json").read_bytes() == manifest_before
-    assert (repo / legacy_command_skill_rel_path("plan")).read_bytes() == _EDITED
+    assert (repo / legacy_command_skill_rel_path("status")).read_bytes() == _EDITED
 
 
 def test_partial_earlier_run_with_both_forms_converges(repo: Path) -> None:
     install(repo, "codex")
-    _seed_legacy(repo, ("plan", "tasks"))
+    _seed_legacy(repo, ("status", "consolidate"))
 
     report = install(repo, "codex")
 
-    assert sorted(report.legacy_removed) == sorted(legacy_command_skill_rel_path(c) for c in ("plan", "tasks"))
-    assert len(report.already_installed) == len(CANONICAL_COMMANDS)
+    assert sorted(report.legacy_removed) == sorted(legacy_command_skill_rel_path(c) for c in ("status", "consolidate"))
+    assert len(report.already_installed) == len(RENDERED_COMMANDS)
     assert _manifest_paths(repo) == _canonical_rels()
 
 
@@ -154,7 +154,7 @@ def test_partial_earlier_run_with_both_forms_converges(repo: Path) -> None:
 
 def _assert_edited_legacy_kept(repo: Path, path: Path) -> None:
     assert path.read_bytes() == _EDITED
-    assert legacy_command_skill_rel_path("plan") not in _manifest_paths(repo)
+    assert legacy_command_skill_rel_path("status") not in _manifest_paths(repo)
     assert not any(command_installer.is_legacy_rel_path(p) for p in _manifest_paths(repo))
 
 
@@ -165,7 +165,7 @@ def test_edited_legacy_kept_through_install_with_warning(repo: Path) -> None:
     report = install(repo, "codex")
 
     _assert_edited_legacy_kept(repo, edited)
-    rel = legacy_command_skill_rel_path("plan")
+    rel = legacy_command_skill_rel_path("status")
     assert report.legacy_kept == [rel]
     [warning] = install_warnings(report)
     assert rel in warning and "no longer managed" in warning
@@ -178,9 +178,9 @@ def test_edited_legacy_kept_through_prune_stale(repo: Path) -> None:
     pruned = prune_stale(repo)
 
     _assert_edited_legacy_kept(repo, edited)
-    assert legacy_command_skill_rel_path("plan") not in pruned
-    assert legacy_command_skill_rel_path("tasks") in pruned
-    assert not (repo / legacy_command_skill_rel_path("tasks")).exists()
+    assert legacy_command_skill_rel_path("status") not in pruned
+    assert legacy_command_skill_rel_path("consolidate") in pruned
+    assert not (repo / legacy_command_skill_rel_path("consolidate")).exists()
 
 
 def test_edited_legacy_kept_through_provider_prepare_with_prune(repo: Path) -> None:
@@ -188,7 +188,7 @@ def test_edited_legacy_kept_through_provider_prepare_with_prune(repo: Path) -> N
     edited = _edit_legacy(repo)
 
     assessment = _provider_prepare(repo)
-    rel = legacy_command_skill_rel_path("plan")
+    rel = legacy_command_skill_rel_path("status")
     assert assessment.complete, assessment.diagnostics
     assert [(d.path, d.state) for d in assessment.dispositions if d.state == LEGACY_KEPT] == [(rel, LEGACY_KEPT)]
     assert not any(effect.path == rel for effect in assessment.effects), "an edited legacy file is never a delete effect"
@@ -206,10 +206,10 @@ def test_edited_legacy_kept_through_remove_of_its_last_owner(repo: Path) -> None
     report = remove(repo, "codex")
 
     _assert_edited_legacy_kept(repo, edited)
-    assert report.legacy_kept == [legacy_command_skill_rel_path("plan")]
-    assert legacy_command_skill_rel_path("plan") not in report.deref
+    assert report.legacy_kept == [legacy_command_skill_rel_path("status")]
+    assert legacy_command_skill_rel_path("status") not in report.deref
     assert install_warnings(report)
-    assert not (repo / legacy_command_skill_rel_path("tasks")).exists()  # unmodified, last owner gone
+    assert not (repo / legacy_command_skill_rel_path("consolidate")).exists()  # unmodified, last owner gone
 
 
 def test_remove_of_one_owner_only_releases_it_from_legacy_entries(repo: Path) -> None:
@@ -220,21 +220,21 @@ def test_remove_of_one_owner_only_releases_it_from_legacy_entries(repo: Path) ->
     report = remove(repo, "vibe")
 
     assert report.legacy_removed == report.legacy_kept == []
-    assert sorted(report.kept) == sorted(legacy_command_skill_rel_path(c) for c in CANONICAL_COMMANDS)
+    assert sorted(report.kept) == sorted(legacy_command_skill_rel_path(c) for c in RENDERED_COMMANDS)
     assert {entry.agents for entry in manifest_store.load(repo).entries} == {("codex",)}
-    assert all((repo / legacy_command_skill_rel_path(c)).is_file() for c in CANONICAL_COMMANDS)
+    assert all((repo / legacy_command_skill_rel_path(c)).is_file() for c in RENDERED_COMMANDS)
     assert edited.read_bytes() == _EDITED
 
 
 def test_remove_of_an_agent_that_owns_no_legacy_entry_leaves_it_alone(repo: Path) -> None:
-    _seed_legacy(repo, ("plan",), agents=("codex",))
+    _seed_legacy(repo, ("status",), agents=("codex",))
     install(repo, "vibe")  # vibe's install migrates codex's legacy entry too (one rule on install)
-    _seed_legacy(repo, ("tasks",), agents=("codex",))
+    _seed_legacy(repo, ("consolidate",), agents=("codex",))
 
     remove(repo, "vibe")
 
-    assert manifest_store.load(repo).find(legacy_command_skill_rel_path("tasks")) is not None
-    assert (repo / legacy_command_skill_rel_path("tasks")).is_file()
+    assert manifest_store.load(repo).find(legacy_command_skill_rel_path("consolidate")) is not None
+    assert (repo / legacy_command_skill_rel_path("consolidate")).is_file()
 
 
 def test_edited_legacy_is_never_drift_deleted_on_the_derived_surface(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -261,8 +261,8 @@ def test_adopt_only_leaves_legacy_entries_alone(repo: Path) -> None:
 
 @pytest.mark.skipif(os.name == "nt", reason="directory symlinks need privileges on Windows")
 def test_legacy_entry_behind_a_link_is_kept(repo: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
-    _seed_legacy(repo, ("plan",))
-    folder = repo / ".agents/skills/spec-kitty.plan"
+    _seed_legacy(repo, ("status",))
+    folder = repo / ".agents/skills/spec-kitty.status"
     outside = tmp_path_factory.mktemp("outside")
     (folder / "SKILL.md").rename(outside / "SKILL.md")
     folder.rmdir()
@@ -270,7 +270,7 @@ def test_legacy_entry_behind_a_link_is_kept(repo: Path, tmp_path_factory: pytest
 
     report = install(repo, "codex")
 
-    assert report.legacy_kept == [legacy_command_skill_rel_path("plan")]
+    assert report.legacy_kept == [legacy_command_skill_rel_path("status")]
     assert (outside / "SKILL.md").is_file()
     assert folder.is_symlink()
 
@@ -281,7 +281,7 @@ def test_legacy_entry_behind_a_link_is_kept(repo: Path, tmp_path_factory: pytest
 
 
 def test_user_file_at_a_canonical_path_is_skipped_and_the_rest_installs(repo: Path) -> None:
-    rel = command_skill_rel_path("plan")
+    rel = command_skill_rel_path("status")
     mine = repo / rel
     mine.parent.mkdir(parents=True)
     mine.write_text("my own plan skill\n", encoding="utf-8")
@@ -290,7 +290,7 @@ def test_user_file_at_a_canonical_path_is_skipped_and_the_rest_installs(repo: Pa
 
     assert mine.read_text(encoding="utf-8") == "my own plan skill\n"
     assert report.collisions == [rel]
-    assert report.installed_count == len(CANONICAL_COMMANDS) - 1
+    assert report.installed_count == len(RENDERED_COMMANDS) - 1
     assert _manifest_paths(repo) == _canonical_rels() - {rel}
     [warning] = install_warnings(report)
     assert rel in warning and "spec-kitty doctor skills --fix" in warning
@@ -300,41 +300,41 @@ def test_user_file_at_a_canonical_path_is_skipped_and_the_rest_installs(repo: Pa
 
 
 def test_foreign_folder_without_skill_md_is_a_collision(repo: Path) -> None:
-    folder = repo / ".agents/skills/spec-kitty-plan"
+    folder = repo / ".agents/skills/spec-kitty-status"
     folder.mkdir(parents=True)
     (folder / "README.md").write_text("mine\n", encoding="utf-8")
 
     report = install(repo, "codex")
 
-    assert report.collisions == [command_skill_rel_path("plan")]
+    assert report.collisions == [command_skill_rel_path("status")]
     assert not (folder / "SKILL.md").exists()
-    assert verify(repo).collisions == [command_skill_rel_path("plan")]
+    assert verify(repo).collisions == [command_skill_rel_path("status")]
 
 
 def test_empty_leftover_canonical_folder_is_filled(repo: Path) -> None:
-    (repo / ".agents/skills/spec-kitty-plan").mkdir(parents=True)
+    (repo / ".agents/skills/spec-kitty-status").mkdir(parents=True)
 
     report = install(repo, "codex")
 
     assert report.collisions == []
-    assert (repo / command_skill_rel_path("plan")).is_file()
+    assert (repo / command_skill_rel_path("status")).is_file()
 
 
 def test_unowned_canonical_bytes_are_adopted_not_a_collision(repo: Path) -> None:
     install(repo, "codex")
     manifest = manifest_store.load(repo)
-    manifest.remove_path(command_skill_rel_path("plan"))
+    manifest.remove_path(command_skill_rel_path("status"))
     manifest_store.save(repo, manifest)
 
     report = install(repo, "codex")
 
     assert report.collisions == []
-    assert command_skill_rel_path("plan") in _manifest_paths(repo)
+    assert command_skill_rel_path("status") in _manifest_paths(repo)
 
 
 def test_a_directory_at_skill_md_still_refuses(repo: Path) -> None:
     """A directory at the ``SKILL.md`` path keeps the conservative ``preserve`` refusal."""
-    (repo / command_skill_rel_path("plan")).mkdir(parents=True)
+    (repo / command_skill_rel_path("status")).mkdir(parents=True)
 
     with pytest.raises(InstallerError):
         install(repo, "codex")
@@ -346,15 +346,15 @@ def test_a_directory_at_skill_md_still_refuses(repo: Path) -> None:
 
 
 def test_verify_reports_legacy_entries_and_folders_but_not_as_drift(repo: Path) -> None:
-    _seed_legacy(repo, ("plan",))
+    _seed_legacy(repo, ("status",))
     _edit_legacy(repo)
-    loose = repo / legacy_command_skill_rel_path("tasks")
+    loose = repo / legacy_command_skill_rel_path("consolidate")
     loose.parent.mkdir(parents=True)
     loose.write_text("never recorded\n", encoding="utf-8")
 
     report = verify(repo)
 
-    assert sorted(report.legacy) == sorted(legacy_command_skill_rel_path(c) for c in ("plan", "tasks"))
+    assert sorted(report.legacy) == sorted(legacy_command_skill_rel_path(c) for c in ("status", "consolidate"))
     assert report.drift == report.stale == report.unsafe == report.orphans == []
 
 
@@ -375,24 +375,24 @@ def test_user_skills_sharing_the_prefix_are_never_reported_or_touched(repo: Path
 
 def test_verify_reports_a_leftover_legacy_folder_not_a_missing_skill_md(repo: Path) -> None:
     """Review cycle 1: only real paths are reported; a folder with other files is named itself."""
-    folder = repo / ".agents/skills/spec-kitty.plan"
+    folder = repo / ".agents/skills/spec-kitty.status"
     folder.mkdir(parents=True)
     (folder / "notes.md").write_text("mine\n", encoding="utf-8")
 
-    assert verify(repo).legacy == [".agents/skills/spec-kitty.plan/"]
+    assert verify(repo).legacy == [".agents/skills/spec-kitty.status/"]
 
 
 def test_orphan_in_a_canonical_folder_is_still_reported(repo: Path) -> None:
     install(repo, "codex")
-    extra = repo / ".agents/skills/spec-kitty-plan/notes.md"
+    extra = repo / ".agents/skills/spec-kitty-status/notes.md"
     extra.write_text("x\n", encoding="utf-8")
 
-    assert verify(repo).orphans == [".agents/skills/spec-kitty-plan/notes.md"]
+    assert verify(repo).orphans == [".agents/skills/spec-kitty-status/notes.md"]
 
 
 def test_is_projected_is_a_deletion_predicate_for_canonical_commands_only() -> None:
-    legacy = legacy_command_skill_rel_path("plan")
-    assert is_projected_skills_path(command_skill_rel_path("plan"), set())
+    legacy = legacy_command_skill_rel_path("status")
+    assert is_projected_skills_path(command_skill_rel_path("status"), set())
     assert is_projected_skills_path(legacy, set())  # both shipped callers untrack (deletion)
     assert not is_projected_skills_path(".agents/skills/spec-kitty.mine/SKILL.md", set())
     assert not is_projected_skills_path(".agents/skills/team-skill/SKILL.md", set())
@@ -425,16 +425,16 @@ def test_legacy_rendering_restores_the_dotted_name_tokens_and_user_input_example
     from specify_cli.skills.command_installer import legacy_rendering
 
     today = (
-        b"---\nname: spec-kitty-plan\ndescription: d\n---\n"
-        b"Run /spec-kitty-plan, then $spec-kitty-tasks or /skill:spec-kitty-tasks-outline.\n"
-        b"Keep /spec-kitty-implement-review and docs/spec-kitty-plan.md as they are.\n"
+        b"---\nname: spec-kitty-status\ndescription: d\n---\n"
+        b"Run /spec-kitty-status, then $spec-kitty-consolidate or /skill:spec-kitty-tasks-outline.\n"
+        b"Keep /spec-kitty-implement-review and docs/spec-kitty-status.md as they are.\n"
         b"after `/spec-kitty-<command>` or `$spec-kitty-<command>`\n"
     )
 
-    assert legacy_rendering(today, "plan") == (
-        b"---\nname: spec-kitty.plan\ndescription: d\n---\n"
-        b"Run /spec-kitty.plan, then $spec-kitty.tasks or /skill:spec-kitty.tasks-outline.\n"
-        b"Keep /spec-kitty-implement-review and docs/spec-kitty-plan.md as they are.\n"
+    assert legacy_rendering(today, "status") == (
+        b"---\nname: spec-kitty.status\ndescription: d\n---\n"
+        b"Run /spec-kitty.status, then $spec-kitty.consolidate or /skill:spec-kitty.tasks-outline.\n"
+        b"Keep /spec-kitty-implement-review and docs/spec-kitty-status.md as they are.\n"
         b"after `/spec-kitty.<command>` or `$spec-kitty.<command>`\n"
     )
 
@@ -444,10 +444,10 @@ def test_unedited_legacy_file_with_a_stale_recorded_hash_is_still_retired(repo: 
     from specify_cli.skills.command_installer import legacy_rendering
 
     install(repo, "codex")
-    fresh = (repo / command_skill_rel_path("plan")).read_bytes()
-    rel = legacy_command_skill_rel_path("plan")
+    fresh = (repo / command_skill_rel_path("status")).read_bytes()
+    rel = legacy_command_skill_rel_path("status")
     (repo / rel).parent.mkdir(parents=True)
-    (repo / rel).write_bytes(legacy_rendering(fresh, "plan"))
+    (repo / rel).write_bytes(legacy_rendering(fresh, "status"))
     manifest = manifest_store.load(repo)
     manifest.upsert(ManifestEntry(rel, "0" * 64, ("codex",), "2026-01-01T00:00:00+00:00", "3.2.0"))
     manifest_store.save(repo, manifest)
@@ -460,8 +460,8 @@ def test_unedited_legacy_file_with_a_stale_recorded_hash_is_still_retired(repo: 
 
 def test_stale_recorded_hash_and_an_older_render_keeps_the_file(repo: Path) -> None:
     """Neither proof holds (recorded hash stale, bytes not today's legacy render): keep it."""
-    _seed_legacy(repo, ("plan",))
-    rel = legacy_command_skill_rel_path("plan")
+    _seed_legacy(repo, ("status",))
+    rel = legacy_command_skill_rel_path("status")
     manifest = manifest_store.load(repo)
     entry = manifest.find(rel)
     assert entry is not None
@@ -481,7 +481,7 @@ def test_stale_recorded_hash_and_an_older_render_keeps_the_file(repo: Path) -> N
 # ---------------------------------------------------------------------------
 
 
-def _write_exact_legacy(repo: Path, command: str = "plan") -> Path:
+def _write_exact_legacy(repo: Path, command: str = "status") -> Path:
     """Write today's render under the legacy name, with no manifest entry recording it."""
     from specify_cli.skills.command_installer import legacy_rendering
 
@@ -495,7 +495,7 @@ def _write_exact_legacy(repo: Path, command: str = "plan") -> Path:
 def test_unrecorded_exact_legacy_render_is_retired_by_install(repo: Path) -> None:
     install(repo, "codex")  # a migrated, committed manifest: no dotted entry
     path = _write_exact_legacy(repo)
-    rel = legacy_command_skill_rel_path("plan")
+    rel = legacy_command_skill_rel_path("status")
     before = verify(repo)
     assert before.legacy == before.legacy_owned == [rel]
 
@@ -511,25 +511,25 @@ def test_unrecorded_exact_legacy_render_is_retired_by_install(repo: Path) -> Non
 
 
 def test_unrecorded_exact_legacy_render_is_retired_by_the_provider_repair(repo: Path) -> None:
-    path = _write_exact_legacy(repo, "tasks")
+    path = _write_exact_legacy(repo, "consolidate")
 
     assessment = _provider_prepare(repo)
     assert assessment.complete, assessment.diagnostics
-    rel = legacy_command_skill_rel_path("tasks")
+    rel = legacy_command_skill_rel_path("consolidate")
     assert {effect.path for effect in assessment.effects if effect.after.kind == "absent"} == {rel, Path(rel).parent.as_posix()}
     assert apply_commands(assessment, assessment.consent).outcome == "applied"
 
     assert not path.parent.exists()
-    assert (repo / command_skill_rel_path("tasks")).is_file()
+    assert (repo / command_skill_rel_path("consolidate")).is_file()
 
 
 def test_unrecorded_dotted_skill_with_other_bytes_is_kept_with_a_warning(repo: Path) -> None:
     from specify_cli.skills.command_installer import unrecorded_legacy_warning
 
-    path = repo / legacy_command_skill_rel_path("plan")
+    path = repo / legacy_command_skill_rel_path("status")
     path.parent.mkdir(parents=True)
     path.write_bytes(_EDITED)
-    rel = legacy_command_skill_rel_path("plan")
+    rel = legacy_command_skill_rel_path("status")
 
     report = install(repo, "codex")
 
@@ -554,20 +554,20 @@ def test_unrecorded_exact_render_with_other_files_keeps_the_folder_with_a_warnin
 
     assert not path.exists()
     assert (path.parent / "notes.md").read_text(encoding="utf-8") == "mine\n"
-    assert report.legacy_removed == [legacy_command_skill_rel_path("plan")]
+    assert report.legacy_removed == [legacy_command_skill_rel_path("status")]
     assert report.legacy_unrecorded == [folder]
     assert install_warnings(report) == [unrecorded_legacy_warning(folder)]
     assert verify(repo).legacy == [folder]
 
 
 def test_recorded_legacy_deleted_from_a_folder_with_other_files_warns_about_the_folder(repo: Path) -> None:
-    _seed_legacy(repo, ("plan",))
-    extra = repo / ".agents/skills/spec-kitty.plan/notes.md"
+    _seed_legacy(repo, ("status",))
+    extra = repo / ".agents/skills/spec-kitty.status/notes.md"
     extra.write_text("mine\n", encoding="utf-8")
 
     report = install(repo, "codex")
 
-    assert report.legacy_unrecorded == [".agents/skills/spec-kitty.plan/"]
+    assert report.legacy_unrecorded == [".agents/skills/spec-kitty.status/"]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="directory symlinks need privileges on Windows")
@@ -577,7 +577,7 @@ def test_unrecorded_exact_render_behind_a_link_is_kept(repo: Path, tmp_path_fact
     path.rename(outside / "SKILL.md")
     path.parent.rmdir()
     path.parent.symlink_to(outside, target_is_directory=True)
-    rel = legacy_command_skill_rel_path("plan")
+    rel = legacy_command_skill_rel_path("status")
 
     assert verify(repo).legacy_owned == []
     report = install(repo, "codex")

@@ -37,6 +37,7 @@ from specify_cli.cli.commands._owned_checkout import (
 )
 from specify_cli.core.checkout_identity import Intent, resolve_checkout_identity
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES
+from runtime.next.mission_definition import frozen_definition
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
     _inject_branch_contract,
@@ -107,7 +108,7 @@ def _is_rewritten_envelope(created: dict[str, Any]) -> bool:
     """A ``MissionCreated`` row the retired envelope migration rewrote stays resumable (#8095)."""
     from specify_cli.status import is_rewritten_lifecycle_envelope
 
-    return is_rewritten_lifecycle_envelope(created)
+    return bool(is_rewritten_lifecycle_envelope(created))
 
 
 def _mission_created_envelope_problems(created: dict[str, Any]) -> list[str]:
@@ -434,32 +435,19 @@ def _build_resume_probe_payload(repo_root: Path, handle: str) -> dict[str, objec
         "resume_state": "found",
         **identity_payload,
         "spec_committed_and_substantive": (
-            spec_is_committed and (not _requires_substantive_spec(repo_root, mission_type) or is_substantive(spec_file, "spec", mission_type=mission_type))
+            spec_is_committed and (not _requires_substantive_spec(feature_dir) or is_substantive(spec_file, "spec", mission_type=mission_type))
         ),
     }
 
 
-def _requires_substantive_spec(repo_root: Path, mission_type: str) -> bool:
-    """Resolve the ``requires_substantive_spec`` capability for *mission_type*.
+def _requires_substantive_spec(mission_dir: Path) -> bool:
+    """The ``requires_substantive_spec`` capability, as the Mission's recorded definition declares it.
 
-    Resolution failures (unknown/unactivated type, unreadable config) must not
-    crash the resume probe; they fall back to the built-in default so the
-    built-in types keep their effective behavior and unknown types bypass.
+    Read as declared; a Mission that recorded no definition requires none.
     """
-    # Route through the activation public seam (charter.activation.api), never the
-    # internal module: the boundary gate forbids a new external reach into
-    # charter.activation internals. The resolve + built-in fallback lives behind it.
-    from charter.activation.api import requires_substantive_spec_for
 
-    # Bind to a bool-annotated local before returning: under the ``specify_cli.*``
-    # ``follow_imports = "skip"`` narrow mypy check, a name imported from the
-    # (``charter.*``-skipped) activation seam resolves as ``Any``, so a bare
-    # ``return`` would read "Returning Any from function declared to return bool".
-    # api.py is a light seam but following it drags the heavy mission_type_profiles
-    # graph into the narrow check (the #3719 hazard the follow-normal allowlist
-    # guards against), so the local bind is the proportionate fix.
-    requires_spec: bool = requires_substantive_spec_for(repo_root, mission_type)
-    return requires_spec
+    definition = frozen_definition(mission_dir)
+    return definition is not None and definition.requires_substantive_spec
 
 
 def _emit_resume_probe_payload(payload: dict[str, object], *, json_output: bool) -> None:

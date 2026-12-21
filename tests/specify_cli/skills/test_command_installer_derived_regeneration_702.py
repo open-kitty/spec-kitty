@@ -127,7 +127,7 @@ def test_702_shared_skills_projection_is_derived_and_ignored() -> None:
 @pytest.mark.parametrize("agent", _SHARED_ROOT_AGENTS)
 def test_702_drifted_manifest_owned_projection_regenerates_on_install(repo: Path, agent: str) -> None:
     install(repo, agent)
-    drift_path, canonical = _introduce_drift(repo, "plan")
+    drift_path, canonical = _introduce_drift(repo, "status")
     rel = drift_path.relative_to(repo).as_posix()
 
     # Pre-fix: install() raises InstallerError (the drift lands in consent_required /
@@ -143,7 +143,7 @@ def test_702_drifted_manifest_owned_projection_regenerates_on_install(repo: Path
 
 def test_702_regeneration_is_idempotent(repo: Path) -> None:
     install(repo, "codex")
-    drift_path, canonical = _introduce_drift(repo, "specify")
+    drift_path, canonical = _introduce_drift(repo, "status")
 
     install(repo, "codex")  # regenerate
     assert drift_path.read_bytes() == canonical
@@ -157,7 +157,7 @@ def test_702_regeneration_is_idempotent(repo: Path) -> None:
 
 def test_702_third_party_paths_preserved_during_regeneration(repo: Path) -> None:
     install(repo, "codex")
-    drift_path, canonical = _introduce_drift(repo, "plan")
+    drift_path, canonical = _introduce_drift(repo, "status")
 
     # A user's own skill directory under .agents/skills/ (never manifest-owned, NFR-002).
     third_party = repo / ".agents" / "skills" / "my-custom-skill"
@@ -178,7 +178,7 @@ def test_702_unowned_file_at_canonical_path_is_not_regenerated(repo: Path) -> No
     (FR-019, #6475) and never rewritten, while the drifted owned projection regenerates.
     """
     install(repo, "codex")
-    drift_path, _canonical = _introduce_drift(repo, "plan")
+    drift_path, _canonical = _introduce_drift(repo, "status")
     drifted_bytes = drift_path.read_bytes()
     unowned = repo / ".agents" / "skills" / "spec-kitty-status" / "SKILL.md"
     unowned_rel = unowned.relative_to(repo).as_posix()
@@ -202,7 +202,7 @@ def test_702_unowned_file_at_canonical_path_is_not_regenerated(repo: Path) -> No
 
 def test_702_upgrade_reconcile_regenerates_without_consent(repo: Path) -> None:
     install(repo, "codex")
-    drift_path, canonical = _introduce_drift(repo, "review")
+    drift_path, canonical = _introduce_drift(repo, "consolidate")
     rel = drift_path.relative_to(repo).as_posix()
 
     assessment, result = _reconcile_via_provider_call(repo, ("codex",))
@@ -218,7 +218,7 @@ def test_702_in_sync_projection_is_not_rewritten(repo: Path) -> None:
     """Negative control: with no drift the reconcile is a pure no-op — the regenerate path
     only fires on genuine drift, so the fix is non-vacuous."""
     install(repo, "codex")
-    path = _skill_path(repo, "plan")
+    path = _skill_path(repo, "status")
     mtime_before = path.stat().st_mtime_ns
 
     _assessment, result = _reconcile_via_provider_call(repo, ("codex",))
@@ -239,7 +239,7 @@ def test_6155_non_derived_class_keeps_drift_as_consent_required(repo: Path, monk
     ``shared_skills_projection`` from the state contract and, when it is not DERIVED/IGNORED,
     falls through to the pre-#6113 ``consent_required`` behaviour (the drift is kept)."""
     install(repo, "codex")
-    drift_path, _canonical = _introduce_drift(repo, "review")
+    drift_path, _canonical = _introduce_drift(repo, "consolidate")
     rel = drift_path.relative_to(repo).as_posix()
     drifted_bytes = drift_path.read_bytes()
 
@@ -262,7 +262,7 @@ def test_6155_missing_surface_fails_closed_to_consent(repo: Path, monkeypatch: p
     """Fail-closed: when ``shared_skills_projection`` is absent from ``STATE_SURFACES`` the gate
     reads as off, so a drifted projection falls through to ``consent_required`` and is kept."""
     install(repo, "codex")
-    drift_path, _canonical = _introduce_drift(repo, "review")
+    drift_path, _canonical = _introduce_drift(repo, "consolidate")
     rel = drift_path.relative_to(repo).as_posix()
     drifted_bytes = drift_path.read_bytes()
 
@@ -281,7 +281,7 @@ def test_6155_real_derived_class_regenerates_drift(repo: Path) -> None:
     per-path ``regenerated`` report_kind is recorded on its PreparedCommand (US2 scenario 1;
     US1 signal origin)."""
     install(repo, "codex")
-    drift_path, canonical = _introduce_drift(repo, "review")
+    drift_path, canonical = _introduce_drift(repo, "consolidate")
     rel = drift_path.relative_to(repo).as_posix()
 
     assessment, result = _reconcile_via_provider_call(repo, ("codex",))
@@ -299,7 +299,7 @@ def test_6155_overwrite_consent_overwrites_on_non_derived_fall_through(repo: Pat
     """FR-003: on the non-DERIVED fall-through the revived ``overwrite_paths`` check is live —
     explicit exact-path operator consent overwrites the drift rather than keeping it."""
     install(repo, "codex")
-    drift_path, canonical = _introduce_drift(repo, "plan")
+    drift_path, canonical = _introduce_drift(repo, "status")
     rel = drift_path.relative_to(repo).as_posix()
 
     monkeypatch.setattr(state_contract, "STATE_SURFACES", _surfaces_with_shared_skills_tracked())
@@ -323,7 +323,7 @@ def test_6155_install_report_names_regenerated_path(repo: Path, agent: str) -> N
     (the init / ``agent config sync`` leg) is named under ``report.regenerated`` exactly once
     and is NOT double-counted in ``report.added``."""
     install(repo, agent)
-    drift_path, canonical = _introduce_drift(repo, "plan")
+    drift_path, canonical = _introduce_drift(repo, "status")
     rel = drift_path.relative_to(repo).as_posix()
 
     report = install(repo, agent)
