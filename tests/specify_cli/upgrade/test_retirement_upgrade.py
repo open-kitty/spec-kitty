@@ -21,6 +21,8 @@ edited them (Operator round 12, 2026-12-19).
 
 from __future__ import annotations
 
+import stat
+
 import json
 import subprocess
 import sys
@@ -223,6 +225,9 @@ def test_rc9_edited_guide_and_retired_skill_are_kept_with_a_warning(tmp_path: Pa
     edited_guide = project / _SKILL_ROOT / _SHOW_ME / _DROPPED_GUIDES[0]
     edited_skill = project / _SKILL_ROOT / _RETIRED_SKILLS_IN_RC9[0] / "SKILL.md"
     for path in (edited_guide, edited_skill):
+        # Installed copies may be read-only (managed skills install 0444); a user
+        # restores owner-write before editing. Root ignores the mode.
+        path.chmod(stat.S_IMODE(path.stat().st_mode) | stat.S_IWUSR)
         path.write_text(path.read_text(encoding="utf-8") + "\nA line the team added.\n", encoding="utf-8")
     git(project, env, "add", "-A", "--force")
     git(project, env, "commit", "-q", "-m", "edit two installed skill files")

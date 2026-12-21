@@ -59,7 +59,6 @@ __all__ = [
     "UPGRADE_IN_FLIGHT_MISSIONS",
     "InFlightMission",
     "branch_missions",
-    "MissionSurvey",
     "find_in_flight_missions",
     "in_flight_payload",
     "in_flight_stop_message",
