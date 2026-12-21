@@ -1,11 +1,8 @@
 """#7553 (FR-007..FR-010, query side): a read-only ``next`` names the next command.
 
-Every read-only envelope carries ``next_command`` except a pending, answerable decision
-and a landed Mission. An untouched run whose first runtime decision is
-``decision_required`` keeps its prompt fields (``decision_id``/``question``/``input_key``)
-and also carries the advance command: the decision is not pending yet, so it is not
-answerable until the run is advanced. Every envelope holds the prompt invariant
-(``question`` is set iff ``decision_id`` is set, and then ``options`` or ``input_key`` is set).
+Every read-only envelope carries ``next_command`` except a landed Mission. The
+pending-decision cases (cells 2, 7 and 10) were retired with the runtime decision-input
+mechanism (ruling (c), 20 December 2026).
 """
 
 from __future__ import annotations
@@ -22,7 +19,7 @@ from runtime.next.decision import Decision, DecisionKind
 from specify_cli import app as cli_app
 from specify_cli.status.models import Lane
 from tests.next.test_finalized_task_routing import _scaffold
-from tests.next.test_next_command_integration import _scaffold_project, _write_runtime_input_mission
+from tests.next.test_next_command_integration import _scaffold_project
 from tests.runtime._next_mission_scaffold import analysis_is_current
 
 pytestmark = pytest.mark.git_repo
@@ -31,16 +28,6 @@ runner = CliRunner()
 
 _CLI_SLUG = "042-test-feature"
 _BOARD_SLUG = "001-finalized-routing"
-
-
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The CLI fixtures do not run ``charter sync``; patch the preflight hook boundary."""
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort", lambda *_a, **_k: result)
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only", lambda *_a, **_k: result)
 
 
 def _advance(agent: str, slug: str) -> str:
@@ -55,19 +42,11 @@ def _consolidate(slug: str) -> str:
     return f"spec-kitty consolidate --mission {slug}"
 
 
-def _assert_prompt_invariant(payload: dict[str, Any]) -> None:
-    """Cell 10: question iff decision_id, and an answerable prompt carries options or input_key."""
-    assert (payload.get("question") is None) == (payload.get("decision_id") is None), payload
-    if payload.get("question") is not None:
-        assert payload.get("options") or payload.get("input_key"), payload
-
-
 def _query_cli(repo_root: Path, monkeypatch: pytest.MonkeyPatch, *, agent: str = "claude") -> dict[str, Any]:
     monkeypatch.chdir(repo_root)
     result = runner.invoke(cli_app, ["next", "--agent", agent, "--mission", _CLI_SLUG, "--json"])
     assert result.exit_code == 0, result.output
     payload: dict[str, Any] = json.loads(result.stdout)
-    _assert_prompt_invariant(payload)
     return payload
 
 
@@ -77,7 +56,6 @@ def _query_board(repo: Path, agent: str | None = "codex") -> dict[str, Any]:
     decision = query_current_state(agent, _BOARD_SLUG, repo, analysis_currency=analysis_is_current)
     assert decision.kind == DecisionKind.query
     payload = decision.to_dict()
-    _assert_prompt_invariant(payload)
     return payload
 
 
@@ -112,40 +90,7 @@ def test_fresh_software_dev_mission_names_the_advance_command(tmp_path: Path, mo
     assert payload["kind"] == DecisionKind.query
     assert payload["mission_state"] == "not_started"
     assert payload["preview_step"] is not None
-    assert payload["question"] is None
     assert payload["next_command"] == _advance("claude", _CLI_SLUG)
-
-
-def test_first_decision_keeps_its_prompt_and_names_the_advance_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cell 2 (FR-009): a first ``decision_required`` keeps its fields; it is answerable only after advancing."""
-    repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-    _write_runtime_input_mission(repo_root, mission_type="input-mission")
-
-    payload = _query_cli(repo_root, monkeypatch)
-
-    assert payload["kind"] == DecisionKind.query
-    assert payload["mission_state"] == "not_started"
-    assert payload["preview_step"] == "collect_input"
-    assert payload["decision_id"] == "input:approval"
-    assert payload["input_key"] == "approval"
-    assert payload["question"]
-    assert payload["next_command"] == _advance("claude", _CLI_SLUG)
-
-
-def test_pending_decision_on_a_touched_run_has_no_next_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cell 7: a pending, answerable decision is answered with ``--answer``; no next_command."""
-    repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-    _write_runtime_input_mission(repo_root, mission_type="input-mission")
-    monkeypatch.chdir(repo_root)
-    advance = runner.invoke(cli_app, ["next", "--agent", "claude", "--mission", _CLI_SLUG, "--result", "success", "--json"])
-    assert advance.exit_code == 0, advance.output
-    assert json.loads(advance.stdout)["kind"] == DecisionKind.decision_required
-
-    payload = _query_cli(repo_root, monkeypatch)
-
-    assert payload["decision_id"] == "input:approval"
-    assert payload["question"]
-    assert "next_command" not in payload
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +229,7 @@ def test_runtime_terminal_row_names_accept_or_consolidate(accepted: bool, expect
         agent="claude",
         mission_slug="m",
         verdict=FinishedBoardVerdict.NONE,
-        family_is_software_dev=False,
+        code_producing=False,
         accepted=accepted,
     )
 
@@ -301,27 +246,8 @@ def test_other_family_finished_board_names_the_advance_command() -> None:
         agent=None,
         mission_slug="m",
         verdict=FinishedBoardVerdict.AWAITING_ACCEPTANCE,
-        family_is_software_dev=False,
+        code_producing=False,
         accepted=False,
     )
 
     assert command == "spec-kitty next --agent <agent> --mission m --result success"
-
-
-def test_pending_decision_row_has_no_command() -> None:
-    """A decision on a touched run (mission_state is its step) is answered, not advanced."""
-    from runtime.next.runtime_bridge_cores import FinishedBoardVerdict
-    from runtime.next.runtime_bridge_query import _query_next_command
-
-    decision = _decision("collect_input", decision_id="input:approval", question="Approve?", input_key="approval")
-
-    command = _query_next_command(
-        decision,
-        agent="claude",
-        mission_slug="m",
-        verdict=FinishedBoardVerdict.NONE,
-        family_is_software_dev=True,
-        accepted=False,
-    )
-
-    assert command is None

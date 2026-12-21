@@ -125,21 +125,6 @@ Error codes used:
                                  by all four when the idempotent-retry repair finds
                                  status.events.jsonl unreadable (open-decision since
                                  #2899; resolve/defer/cancel-decision since #5681).
-  RESULT_REQUIRED              -- answer-decision: --result is required alongside
-                                 --answer (WP08)
-  INVALID_RESULT                -- answer-decision: --result is not one of the host
-                                 CLI's {success, failed, blocked} enum
-                                 (next_cmd.py:53,610-613), rejected BEFORE decision
-                                 resolution/persistence -- mirrors the host CLI's
-                                 own ``_validate_result_and_answer`` verbatim,
-                                 including its call-sequence position
-                                 (WP08-001 fold-in fix)
-  NO_PENDING_DECISION          -- answer-decision: no run-snapshot pending_decisions
-                                 entry exists to answer (WP08)
-  AMBIGUOUS_PENDING_DECISION   -- answer-decision: more than one pending decision
-                                 and --decision-id was omitted (WP08)
-  DECISION_NOT_PENDING         -- answer-decision: --decision-id does not match any
-                                 entry in the current run's pending_decisions (WP08)
 """
 
 from __future__ import annotations
@@ -637,7 +622,6 @@ _COMMAND_TABLE: tuple[tuple[str, Callable[..., None]], ...] = (
     ("resolve-decision", decision_verbs.resolve_decision),
     ("defer-decision", decision_verbs.defer_decision),
     ("cancel-decision", decision_verbs.cancel_decision),
-    ("answer-decision", decision_verbs.answer_decision),
     ("design-status", design_status.design_status),
     ("artifact-read", design_authoring.artifact_read),
     ("artifact-submit", design_authoring.artifact_submit),

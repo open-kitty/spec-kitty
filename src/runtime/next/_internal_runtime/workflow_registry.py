@@ -3,12 +3,11 @@
 Loads project-authored and shipped workflow YAML files and returns validated
 ``WorkflowSequence`` instances.
 
-Search precedence
------------------
-1. ``<project_root>/.kittify/overrides/workflows/<workflow_id>.workflow.yaml``
-2. ``<project_root>/.kittify/overrides/workflows/<workflow_id>.yaml``
-3. ``src/charter/offering/workflows/<workflow_id>.workflow.yaml`` (built-in defaults)
-4. ``src/charter/offering/workflows/_fixtures/<workflow_id>.workflow.yaml`` (test fixtures)
+Search location
+---------------
+``<project_root>/.kittify/overrides/workflows/<workflow_id>.workflow.yaml``
+(or ``<workflow_id>.yaml``). Core ships no workflow: the built-in defaults
+lived in the deleted governance package (Mission core-consumes-only-01MA3P9W).
 
 Layer rule (C-001 / NFR-003)
 -----------------------------
@@ -30,8 +29,7 @@ FR-015 — no silent fallback
 If *workflow_id* does not match any file in the search roots,
 ``UnknownWorkflowError`` is raised with a message that names the unknown id
 AND lists all currently available workflows.  Callers MUST NOT silently
-fall back to ``software-dev-default``; fall-back logic belongs in the
-caller (currently WP11's ``planner.plan_next``).
+fall back to any default workflow.
 """
 
 from __future__ import annotations
@@ -50,7 +48,6 @@ from .workflow_schema import WorkflowSequence
 __all__ = [
     "UnknownWorkflowError",
     "WorkflowFileError",
-    "get_workflow",
     "list_available_workflows",
     "load_workflow_file",
     "resolve_workflow_path",
@@ -112,54 +109,6 @@ class WorkflowFileError(GuardedReadError):
 # is insufficient protection for all traversal patterns.
 # Pattern: must start with [a-z0-9] and contain only [a-z0-9-] characters.
 _WORKFLOW_ID_PATTERN: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9-]*")
-
-
-# ---------------------------------------------------------------------------
-# Search roots — resolved relative to this file so the registry works both
-# in a source-checkout and after installation via pip / uv.
-#
-# Path(__file__).resolve() is e.g.:
-#   <repo>/src/runtime/next/_internal_runtime/workflow_registry.py
-# parents[4] is <repo>/  (src/ is parents[3], runtime is parents[2],
-#   next is parents[1], _internal_runtime is parents[0] — count:
-#   0: _internal_runtime/
-#   1: next/
-#   2: runtime/
-#   3: src/
-#   4: <repo root>
-# So parents[3] / "charter" / "offering" / "workflows" is the canonical root
-# (mission charter-code-topology-01M152G1 relocated src/charter/offering/ to
-# src/charter/offering/).
-# ---------------------------------------------------------------------------
-_RUNTIME_FILE = Path(__file__).resolve()
-_SRC_ROOT = _RUNTIME_FILE.parents[3]  # …/src/
-_WORKFLOWS_ROOT = _SRC_ROOT / "charter" / "offering" / "workflows"
-
-_SEARCH_ROOTS: tuple[Path, ...] = (
-    _WORKFLOWS_ROOT,
-    _WORKFLOWS_ROOT / "_fixtures",
-)
-
-
-def get_workflow(workflow_id: str, project_root: Path | None = None) -> WorkflowSequence:
-    """Return the validated ``WorkflowSequence`` for *workflow_id*.
-
-    Search order: project overrides first when *project_root* is provided,
-    then built-in defaults, then test fixtures (see module docstring for the
-    full precedence list).
-
-    Raises
-    ------
-    UnknownWorkflowError
-        If *workflow_id* fails the slug validator or cannot be resolved to
-        any file in the search roots. The exception message begins with
-        "Invalid workflow_id" for validator failures and "Unknown workflow_id"
-        for lookup misses (FR-015 binding, MEDIUM-4).
-    pydantic.ValidationError
-        If the resolved YAML file fails ``WorkflowSequence`` validation.
-    """
-    candidate = resolve_workflow_path(workflow_id, project_root=project_root)
-    return load_workflow_file(candidate, requested_workflow_id=workflow_id)
 
 
 def resolve_workflow_path(workflow_id: str, project_root: Path | None = None) -> Path:
@@ -261,7 +210,7 @@ def _search_roots(project_root: Path | None) -> tuple[Path, ...]:
     project_roots: tuple[Path, ...] = ()
     if project_root is not None:
         project_roots = (Path(project_root) / ".kittify" / "overrides" / "workflows",)
-    return project_roots + _SEARCH_ROOTS
+    return project_roots
 
 
 def _candidate_paths(workflow_id: str, project_root: Path | None) -> tuple[Path, ...]:
@@ -272,8 +221,7 @@ def _candidate_paths(workflow_id: str, project_root: Path | None) -> tuple[Path,
             override_root / f"{workflow_id}.workflow.yaml",
             override_root / f"{workflow_id}.yaml",
         )
-    shipped_paths = tuple(root / f"{workflow_id}.workflow.yaml" for root in _SEARCH_ROOTS)
-    return project_paths + shipped_paths
+    return project_paths
 
 
 def _workflow_id_from_path(path: Path) -> str:
@@ -281,10 +229,3 @@ def _workflow_id_from_path(path: Path) -> str:
     if name.endswith(".workflow.yaml"):
         return name[: -len(".workflow.yaml")]
     return path.stem
-
-
-def _clear_noop_cache() -> None:
-    """Compatibility no-op for tests and callers that cleared the old cache."""
-
-
-get_workflow.cache_clear = _clear_noop_cache  # type: ignore[attr-defined]

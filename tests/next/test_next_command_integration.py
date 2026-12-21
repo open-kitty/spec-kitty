@@ -14,6 +14,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+from tests._support.mission_definition import PINNED_MISSION_TYPES, record_mission_type
 from typer.testing import CliRunner
 
 from runtime.next.decision import DecisionKind
@@ -36,28 +38,6 @@ runner = CliRunner()
 # would otherwise prepend non-JSON text and corrupt ``json.loads``.
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bypass the charter preflight gate for these integration tests.
-
-    The fixtures stage minimal mission state and do not run
-    ``spec-kitty charter sync``, so the preflight gate would return
-    ``Error: charter_source missing`` before reaching the dispatch /
-    exit-code logic these tests exercise. The bypass contract is
-    These tests do not exercise charter freshness, so patch the hook boundary
-    directly instead of relying on production environment bypasses.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_args, **_kwargs: result,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_args, **_kwargs: result,
-    )
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -111,33 +91,11 @@ def _scaffold_project(
         json.dumps({"mission_type": mission_type}),
         encoding="utf-8",
     )
+    if mission_type in PINNED_MISSION_TYPES:
+        # ``agent mission create`` records the definition the Mission runs from (FR-003).
+        record_mission_type(feature_dir, mission_type)
 
     return repo_root
-
-
-def _write_runtime_input_mission(repo_root: Path, mission_type: str) -> None:
-    """Create a runtime-only mission that deterministically requests input."""
-    mission_dir = repo_root / ".kittify" / "overrides" / "missions" / mission_type
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    (mission_dir / "mission-runtime.yaml").write_text(
-        (
-            "mission:\n"
-            f"  key: {mission_type}\n"
-            f"  name: {mission_type}\n"
-            "  version: '1.0.0'\n"
-            "steps:\n"
-            "  - id: collect_input\n"
-            "    title: Collect Input\n"
-            "    description: Gather required answer\n"
-            "    requires_inputs: [approval]\n"
-            "  - id: execute\n"
-            "    title: Execute\n"
-            "    depends_on: [collect_input]\n"
-            "    description: Proceed with mission\n"
-        ),
-        encoding="utf-8",
-    )
-    _write_command_templates(repo_root, ["collect_input", "execute"])
 
 
 def _write_command_templates(repo_root: Path, action_names: list[str]) -> None:
@@ -154,26 +112,6 @@ def _write_command_templates(repo_root: Path, action_names: list[str]) -> None:
             f"# {action}\n\nRun the synthetic {action} step for this integration test.\n",
             encoding="utf-8",
         )
-
-
-def _write_invalid_runtime_mission(repo_root: Path, mission_type: str) -> None:
-    """Create a mission whose first step is unschedulable on a fresh run."""
-    mission_dir = repo_root / ".kittify" / "overrides" / "missions" / mission_type
-    mission_dir.mkdir(parents=True, exist_ok=True)
-    (mission_dir / "mission-runtime.yaml").write_text(
-        (
-            "mission:\n"
-            f"  key: {mission_type}\n"
-            f"  name: {mission_type}\n"
-            "  version: '1.0.0'\n"
-            "steps:\n"
-            "  - id: impossible\n"
-            "    title: Impossible\n"
-            "    description: Never issuable first step\n"
-            "    depends_on: [missing-prereq]\n"
-        ),
-        encoding="utf-8",
-    )
 
 
 def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
@@ -482,8 +420,6 @@ class TestNextCommandRuntimeFields:
         d = decision.to_dict()
         assert "run_id" in d
         assert "step_id" in d
-        assert "decision_id" in d
-        assert "input_key" in d
 
 
 class TestNextCommandKnownBlockedMissions:
@@ -516,24 +452,6 @@ class TestNextCommandKnownBlockedMissions:
             )
         assert decision.action is not None
 
-    def test_documentation_mission_should_return_runnable_step_when_mapped(self, tmp_path: Path) -> None:
-        # WP02 / #844: see plan-mission test above. Same C1/C2 contract.
-        repo_root = _scaffold_project(
-            tmp_path,
-            mission_slug="044-docs-feature",
-            mission_type="documentation",
-        )
-        _write_command_templates(repo_root, ["discover"])
-
-        from runtime.next.decision import decide_next
-
-        decision = decide_next("test-agent", "044-docs-feature", "success", repo_root)
-        assert decision.kind in (DecisionKind.step, DecisionKind.blocked)
-        if decision.kind == DecisionKind.step:
-            assert decision.prompt_file, (
-                "kind='step' must carry a real prompt_file (C1)"
-            )
-        assert decision.action is not None
 
     def test_missing_canonical_status_during_wp_iteration_returns_structured_decision(self, tmp_path: Path) -> None:
         repo_root = _scaffold_project(tmp_path)
@@ -548,8 +466,7 @@ class TestNextCommandKnownBlockedMissions:
         class Snapshot:
             issued_step_id = "implement"
             completed_steps = ("implement",)  # a run that has advanced: authoritative for the never-rewind gate
-            pending_decisions = ()
-            decisions = ()
+            untouched = False
 
         with (
             patch("runtime.next.runtime_bridge_io.get_or_start_run", return_value=RunRef()) as get_run,
@@ -623,36 +540,6 @@ class TestNextCommandCLI:
         data = json.loads(result.stdout)
         assert data["mission_slug"] == "042-test-feature"
 
-    def test_next_honours_an_edited_pack_runtime_template(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """FR-018: ``spec-kitty next`` plans from the pack runtime template.
-
-        A copied pack root (``SPEC_KITTY_PACKS_ROOT``) whose software-dev runtime
-        template gains a new first step is honoured by the CLI entry; the old
-        built-in tier read ``specify_cli/missions`` and ignored it.
-        """
-        import shutil
-
-        import yaml
-
-        pack_copy = tmp_path / "packs-copy"
-        shutil.copytree(Path(__file__).resolve().parents[2] / "packs", pack_copy)
-        template_path = pack_copy / "built-in" / "missions" / "software-dev" / "mission-runtime.yaml"
-        raw = yaml.safe_load(template_path.read_text(encoding="utf-8"))
-        marker_step = {"id": "zz_pack_marker", "title": "Marker", "description": "Edited in the pack copy"}
-        raw["steps"][0]["depends_on"] = ["zz_pack_marker"]
-        raw["steps"].insert(0, marker_step)
-        template_path.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
-        monkeypatch.setenv("SPEC_KITTY_PACKS_ROOT", str(pack_copy))
-
-        repo_root = _scaffold_project(tmp_path)
-        _write_command_templates(repo_root, ["zz_pack_marker"])
-        monkeypatch.chdir(repo_root)
-
-        result = runner.invoke(cli_app, ["next", "--mission", "042-test-feature", "--json"])
-
-        assert result.exit_code == 0, result.output
-        preview = json.loads(result.stdout)["preview_step"]
-        assert "zz_pack_marker" in json.dumps(preview)
 
     def test_invalid_result_flag(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Invalid --result value causes exit code 1."""
@@ -913,20 +800,6 @@ class TestNextCommandCLI:
         assert "step_id" in data
         assert "preview_step" in data
 
-    def test_query_mode_invalid_first_step_fails_clearly(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        repo_root = _scaffold_project(tmp_path, mission_type="invalid-query-mission")
-        _write_invalid_runtime_mission(repo_root, mission_type="invalid-query-mission")
-        monkeypatch.chdir(repo_root)
-
-        result = runner.invoke(
-            cli_app,
-            ["next", "--mission", "042-test-feature", "--json"],
-        )
-
-        assert result.exit_code == 1
-        data = json.loads(result.stdout)
-        assert "has no issuable first step" in data["error"]
-
     def test_advancing_mode_still_requires_agent_and_result(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         repo_root = _scaffold_project(tmp_path)
         monkeypatch.chdir(repo_root)
@@ -952,147 +825,6 @@ class TestNextCommandCLI:
         data = json.loads(result.stdout)
         assert data["step_id"] is not None
         assert data["preview_step"] is None
-
-
-# ---------------------------------------------------------------------------
-# --answer --json single-document output tests
-# ---------------------------------------------------------------------------
-
-
-class TestNextCommandAnswerJSON:
-    def test_answer_json_single_document(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Successful answer flow emits one JSON document with merged answer fields."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-        monkeypatch.chdir(repo_root)
-
-        # First call creates a real pending decision.
-        first = runner.invoke(
-            cli_app,
-            ["next", "--agent", "test", "--mission", "042-test-feature", "--result", "success", "--json"],
-        )
-        assert first.exit_code == 0, first.output
-        first_data = json.loads(first.stdout)
-        assert first_data["kind"] == "decision_required"
-        assert first_data["decision_id"] == "input:approval"
-
-        # Answer without --decision-id: command must auto-resolve the single pending decision.
-        r = runner.invoke(
-            cli_app,
-            [
-                "next",
-                "--agent",
-                "test",
-                "--mission",
-                "042-test-feature",
-                "--result",
-                "success",
-                "--answer",
-                "yes",
-                "--json",
-            ],
-        )
-        # WP02 / #844: with this scaffold the post-answer step has no
-        # command template, so the runtime now correctly emits ``kind=blocked``
-        # (rather than ``kind=step`` with a null prompt_file). The CLI exits
-        # non-zero on ``blocked`` decisions; that is the legacy contract for
-        # the ``next`` shim and is independent of #844. Either zero or one is
-        # acceptable here — the regression we are guarding is the JSON shape
-        # and the answer fields, not the exit code or kind.
-        assert r.exit_code in (0, 1), r.output
-        data = json.loads(r.stdout.strip())
-        assert isinstance(data, dict)
-        assert data["answered"] == "input:approval"
-        assert data["answer"] == "yes"
-        assert data["kind"] in {"step", "terminal", "blocked", "decision_required"}
-        if data["kind"] == "step":
-            assert data.get("prompt_file"), (
-                "kind='step' must carry a real prompt_file (C1)"
-            )
-
-    def test_answer_json_never_emits_two_objects(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Regression: stdout must be exactly one JSON document, no trailing object."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-        monkeypatch.chdir(repo_root)
-
-        # First, advance once so a pending decision exists to answer.
-        first = runner.invoke(
-            cli_app,
-            [
-                "next",
-                "--agent",
-                "test",
-                "--mission",
-                "042-test-feature",
-                "--result",
-                "success",
-                "--json",
-            ],
-        )
-        assert first.exit_code == 0, first.output
-
-        r = runner.invoke(
-            cli_app,
-            [
-                "next",
-                "--agent",
-                "test",
-                "--mission",
-                "042-test-feature",
-                "--result",
-                "success",
-                "--answer",
-                "yes",
-                "--json",
-            ],
-        )
-        # WP02 / #844: see test_answer_json_single_document above. The
-        # post-answer step has no command template so the runtime now emits
-        # ``kind=blocked`` (exit 1) rather than ``kind=step`` with a null
-        # prompt. Either is acceptable here — what we are guarding is the
-        # single-JSON-document invariant on stdout.
-        assert r.exit_code in (0, 1), r.output
-
-        # Ensure a single top-level JSON value with no trailing payload.
-        decoder = json.JSONDecoder()
-        text = r.stdout.strip()
-        obj, idx = decoder.raw_decode(text)
-        assert isinstance(obj, dict)
-        assert text[idx:].strip() == "", f"Unexpected trailing output: {text[idx:]!r}"
-
-
-# ---------------------------------------------------------------------------
-# Decision-required metadata tests
-# ---------------------------------------------------------------------------
-
-
-class TestNextCommandDecisionRequired:
-    def test_decision_required_has_question_field_in_json(self, tmp_path: Path) -> None:
-        """JSON output includes question/options for real runtime decision_required."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-
-        from runtime.next.decision import decide_next
-
-        decision = decide_next("test-agent", "042-test-feature", "success", repo_root)
-        d = decision.to_dict()
-        assert d["kind"] == "decision_required"
-        assert "question" in d
-        assert "options" in d
-        assert d["question"] is not None
-
-    def test_decision_required_has_decision_id_field(self, tmp_path: Path) -> None:
-        """Decision-required responses include canonical decision_id/input_key fields."""
-        repo_root = _scaffold_project(tmp_path, mission_type="input-mission")
-        _write_runtime_input_mission(repo_root, mission_type="input-mission")
-
-        from runtime.next.decision import decide_next
-
-        decision = decide_next("test-agent", "042-test-feature", "success", repo_root)
-        d = decision.to_dict()
-        assert d["decision_id"] == "input:approval"
-        assert d["input_key"] == "approval"
 
 
 # ---------------------------------------------------------------------------

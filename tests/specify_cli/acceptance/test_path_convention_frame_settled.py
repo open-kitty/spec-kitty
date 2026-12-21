@@ -23,7 +23,7 @@ from pathlib import Path
 import pytest
 
 from mission_runtime import MissionArtifactKind, placement_seam
-from specify_cli.mission import get_mission_for_feature
+from specify_cli.acceptance.recorded_conventions import recorded_mission
 from specify_cli.validators.paths import validate_mission_paths
 from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement import (
     REPO_ROOT,
@@ -32,6 +32,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     make_default_mission,
     run_finalize,
 )
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -60,6 +61,9 @@ def _repo_with_linked_holder(tmp_path: Path) -> tuple[Path, Path]:
     (mission_dir / "tasks" / ".gitkeep").write_text("", encoding="utf-8")
     meta = {"mission_slug": _SLUG, "slug": _SLUG, "mission_type": "software-dev", "target_branch": "main"}
     (mission_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(
+        mission_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",))
+    )  # FR-003; the artifact under test is declared
     git(root, "add", "-A")
     git(root, "commit", "-qm", "init")
     holder = root / _COORD
@@ -71,7 +75,7 @@ def test_artifact_miss_is_named_relative_to_its_holding_checkout(tmp_path: Path)
     """FR-010: ``kitty-specs/<slug>/contracts/`` in the holder, never the ``.worktrees/...`` project frame."""
     root, holder = _repo_with_linked_holder(tmp_path)
     feature_dir = holder / "kitty-specs" / _SLUG
-    mission = get_mission_for_feature(feature_dir, project_root=root)
+    mission = recorded_mission(feature_dir)
 
     result = validate_mission_paths(mission, root, feature_dir=feature_dir, holding_checkout=holder)
 
@@ -89,7 +93,7 @@ def test_mission_in_the_project_root_keeps_its_message(tmp_path: Path) -> None:
     """single_branch control: a Mission under the project root renders exactly as before."""
     root, _holder = _repo_with_linked_holder(tmp_path)
     feature_dir = root / "kitty-specs" / _SLUG
-    mission = get_mission_for_feature(feature_dir, project_root=root)
+    mission = recorded_mission(feature_dir)
 
     result = validate_mission_paths(mission, root, feature_dir=feature_dir)
 
@@ -105,7 +109,7 @@ def test_build_path_miss_keeps_the_project_frame(tmp_path: Path) -> None:
     (root / "src" / ".gitkeep").unlink()
     (root / "src").rmdir()
     feature_dir = holder / "kitty-specs" / _SLUG
-    mission = get_mission_for_feature(feature_dir, project_root=root)
+    mission = recorded_mission(feature_dir)
 
     result = validate_mission_paths(mission, root, feature_dir=feature_dir)
 
@@ -174,6 +178,8 @@ def _isolated_finalize(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_accept_on_a_settled_mission_names_contracts_in_the_coordination_checkout(tmp_path: Path) -> None:
     """C-007: the real ``spec-kitty accept`` on a Mission settled ``lanes_with_coord``."""
     mission = make_default_mission(tmp_path, THREE_LANES, standing_on="dev")
+    # The artifact under test (``contracts/``) is declared by the definition the Mission records (FR-003).
+    record_mission_type(mission.root_mission_dir, source=pinned_with_outputs(tmp_path / "definition", "software-dev", ("contracts/",)))
     (mission.root_mission_dir / "plan.md").write_text("# Plan\n\nDo it.\n", encoding="utf-8")
     git(mission.root, "add", "kitty-specs")
     git(mission.root, "commit", "-qm", "plan")

@@ -52,7 +52,7 @@ def test_query_passes_explicit_read_only_parameters_and_multiline_json() -> None
     result, payload = invoke(["--mission", "example"], delegate)
     assert result.exit_code == 0
     assert payload["success"] is True
-    assert calls == [{"agent": None, "result": None, "mission": "example", "json_output": True, "answer": None, "decision_id": None, "owned_checkout": None}]
+    assert calls == [{"agent": None, "result": None, "mission": "example", "json_output": True, "owned_checkout": None}]
 
 
 def test_advancing_without_policy_does_not_delegate() -> None:
@@ -90,15 +90,6 @@ def test_native_blocked_is_failure_not_outer_success(kind: str) -> None:
     assert payload["data"]["reason"] == "blocked for real"
 
 
-def test_decision_required_keeps_typed_native_boundary() -> None:
-    def delegate(**kwargs):
-        print(json.dumps({"kind": "decision_required", "mission_slug": "example", "decision_id": "input:review", "question": "Approve?"}, indent=2))
-
-    result, payload = invoke(["--mission", "example"], delegate)
-    assert result.exit_code == 0
-    assert payload["data"]["kind"] == "decision_required"
-
-
 def test_native_exit_retains_inner_error() -> None:
     def delegate(**kwargs):
         print(json.dumps({"error_code": "RUN_STATE_CORRUPT", "error": "Cannot decode"}, indent=2))
@@ -118,15 +109,6 @@ def test_missing_prompt_fails_truthfully(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert payload["error_code"] == "RUNTIME_NEXT_FAILED"
     assert str(tmp_path) not in json.dumps(payload)
-
-
-def test_answer_byte_limit_refuses_before_native() -> None:
-    def delegate(**kwargs):
-        pytest.fail("Oversize answers must refuse before native next")
-
-    result, payload = invoke(["--mission", "example", "--answer", "x" * 262145], delegate)
-    assert result.exit_code == 1
-    assert payload["error_code"] == "RUNTIME_NEXT_FAILED"
 
 
 _QUERY_DOC = json.dumps({"kind": "query", "mission_slug": "example", "is_query": True})

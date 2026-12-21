@@ -11,10 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
-from spec_kitty_events.mission_next import RuntimeActorIdentity
-
-from kernel.clock import datetime
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 # ``specify_cli`` sits above ``runtime`` in the layer stack (runtime <-
 # specify_cli), so importing ``specify_cli.core.*`` here is allowed and
@@ -39,7 +36,7 @@ class MissionRuntimeError(StructuredError):
 
 
 class MissionTemplateHasNoStepsError(MissionRuntimeError):
-    """Raised when a mission template defines neither steps nor audit steps.
+    """Raised when a mission template defines no steps.
 
     Distinguished from generic malformed-template errors by ``error_code`` so
     the loader can classify it deterministically instead of matching the
@@ -47,82 +44,6 @@ class MissionTemplateHasNoStepsError(MissionRuntimeError):
     """
 
     error_code = "MISSION_TEMPLATE_HAS_NO_STEPS"
-
-
-ActorIdentity = RuntimeActorIdentity
-
-
-class DecisionRequest(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    decision_id: str = Field(..., min_length=1)
-    step_id: str = Field(..., min_length=1)
-    question: str = Field(..., min_length=1)
-    options: list[str] = Field(default_factory=list)
-    requested_by: ActorIdentity
-    requested_at: datetime
-
-
-class DecisionAnswer(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    decision_id: str = Field(..., min_length=1)
-    answer: str = Field(..., min_length=1)
-    answered_by: ActorIdentity
-    answered_at: datetime
-
-
-# ---------------------------------------------------------------------------
-# RACI role model types (WP06)
-# ---------------------------------------------------------------------------
-
-class RACIRoleSpec(BaseModel):
-    """Authoring-side actor-role binding in a mission template RACI assignment.
-
-    ``actor_id`` is optional here: resolution fills it from the runtime inputs
-    (``raci.resolve_raci``). Resolved and persisted roles use the package
-    ``spec_kitty_events.RaciRoleBinding``, whose ``actor_id`` is required.
-    """
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    actor_type: Literal["human", "llm", "service"]
-    actor_id: str | None = None
-
-
-class RACIAssignment(BaseModel):
-    """Per-step RACI assignment (explicit or inferred).
-
-    Enforces P0 invariant: accountable must always be human.
-    """
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    responsible: RACIRoleSpec
-    accountable: RACIRoleSpec
-    consulted: list[RACIRoleSpec] = Field(default_factory=list)
-    informed: list[RACIRoleSpec] = Field(default_factory=list)
-
-    @model_validator(mode="after")
-    def _enforce_p0_accountable_human(self) -> RACIAssignment:
-        if self.accountable.actor_type != "human":
-            raise ValueError(
-                f"P0 invariant violation: accountable must be human, "
-                f"got '{self.accountable.actor_type}'"
-            )
-        return self
-
-
-class RACIEscalationPayload(BaseModel):
-    """Structured escalation payload for unresolvable RACI roles."""
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    run_id: str
-    step_id: str
-    decision_id: str | None = None
-    unresolved_role: Literal["responsible", "accountable"]
-    actor_type_expected: str
-    resolution_candidates: list[dict[str, Any]] = Field(default_factory=list)
-    reason: str
-    resolution_hint: str
 
 
 # ---------------------------------------------------------------------------
@@ -274,65 +195,6 @@ class ContextTypeRegistry:
 
 
 # ---------------------------------------------------------------------------
-# Audit types
-# ---------------------------------------------------------------------------
-
-class AuditConfig(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    trigger_mode: Literal["manual", "post_merge", "both"]
-    enforcement: Literal["advisory", "blocking"]
-    label: str | None = None
-    metadata: dict[str, Any] | None = None
-
-
-class SignificanceBlock(BaseModel):
-    """Optional significance declaration for an audit step.
-
-    Declares dimension scores and hard-trigger classes that determine
-    the routing band (low/medium/high) for the audit gate.
-    """
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    dimensions: dict[str, int]  # dimension_name → score (0-3)
-    hard_triggers: list[str] = Field(default_factory=list)  # hard-trigger class IDs
-
-    @model_validator(mode="after")
-    def _validate_dimensions(self) -> SignificanceBlock:
-        from runtime.next._internal_runtime.significance import validate_dimension_scores, HARD_TRIGGER_REGISTRY
-        validate_dimension_scores(self.dimensions)
-        for trigger_id in self.hard_triggers:
-            if trigger_id not in HARD_TRIGGER_REGISTRY:
-                raise ValueError(f"Unknown hard-trigger class: {trigger_id}")
-        return self
-
-
-class AuditStep(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    id: str = Field(..., min_length=1)
-    title: str = Field(..., min_length=1)
-    description: str = ""
-    audit: AuditConfig
-    significance: SignificanceBlock | None = None
-    depends_on: list[str] = Field(default_factory=list)
-    raci: RACIAssignment | None = None
-    raci_override_reason: str | None = None
-
-    @model_validator(mode="after")
-    def _validate_raci_override_reason(self) -> AuditStep:
-        if self.raci is not None and not self.raci_override_reason:
-            raise ValueError(
-                f"Step '{self.id}': explicit raci block requires non-empty raci_override_reason"
-            )
-        if self.raci is None and self.raci_override_reason is not None:
-            raise ValueError(
-                f"Step '{self.id}': raci_override_reason provided without raci block"
-            )
-        return self
-
-
-# ---------------------------------------------------------------------------
 # Mission template types
 # ---------------------------------------------------------------------------
 
@@ -354,10 +216,7 @@ class PromptStep(BaseModel):
     prompt: str | None = None
     prompt_template: str | None = None
     expected_output: str | None = None
-    requires_inputs: list[str] = Field(default_factory=list)
     depends_on: list[str] = Field(default_factory=list)
-    raci: RACIAssignment | None = None
-    raci_override_reason: str | None = None
     agent_profile: str | None = Field(
         default=None,
         validation_alias=AliasChoices("agent-profile", "agent_profile"),
@@ -368,19 +227,6 @@ class PromptStep(BaseModel):
         default=None,
         description="Optional ID of an existing MissionStepContract; when set, contract_synthesis skips this step.",
     )
-
-    @model_validator(mode="after")
-    def _validate_raci_override_reason(self) -> PromptStep:
-        if self.raci is not None and not self.raci_override_reason:
-            raise ValueError(
-                f"Step '{self.id}': explicit raci block requires non-empty raci_override_reason"
-            )
-        if self.raci is None and self.raci_override_reason is not None:
-            raise ValueError(
-                f"Step '{self.id}': raci_override_reason provided without raci block"
-            )
-        return self
-
 
 class MissionPolicySnapshot(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -395,7 +241,6 @@ class MissionTemplate(BaseModel):
 
     mission: MissionMeta
     steps: list[PromptStep] = Field(default_factory=list)
-    audit_steps: list[AuditStep] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -459,17 +304,13 @@ class StepContextBundle(BaseModel):
 class NextDecision(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    kind: Literal["step", "decision_required", "blocked", "terminal"]
+    kind: Literal["step", "blocked", "terminal"]
     run_id: str
     mission_key: str
     step_id: str | None = None
     step_title: str | None = None
     prompt: str | None = None
     context: StepContextBundle | None = None
-    decision_id: str | None = None      # for decision_required
-    input_key: str | None = None        # for input-keyed decisions (requires_inputs)
-    question: str | None = None
-    options: list[str] | None = None    # suggested answer options
     reason: str | None = None
 
 
@@ -484,14 +325,17 @@ class MissionRunSnapshot(BaseModel):
     completed_steps: list[str] = Field(default_factory=list)
     issued_step_id: str | None = None
     inputs: dict[str, Any] = Field(default_factory=dict)
-    decisions: dict[str, Any] = Field(default_factory=dict)     # decision_id -> answer data
-    pending_decisions: dict[str, Any] = Field(default_factory=dict)  # decision_id -> request data
     blocked_reason: str | None = None
 
     # NEW — back-references to the concrete Mission (FR-024/FR-025)
     # Optional for backward-compat: existing on-disk state.json files load with None defaults.
     mission_id: str | None = None    # canonical ULID from meta.json
     mission_slug: str | None = None  # human-readable slug
+
+    @property
+    def untouched(self) -> bool:
+        """True when the run has never advanced: no step completed, issued or blocked."""
+        return not self.completed_steps and self.issued_step_id is None and self.blocked_reason is None
 
 
 # ---------------------------------------------------------------------------
@@ -520,10 +364,9 @@ def load_mission_template_file(path: Path) -> MissionTemplate:
         raw = {
             "mission": mission_meta,
             "steps": raw.get("steps", []),
-            "audit_steps": raw.get("audit_steps", []),
         }
 
     template = MissionTemplate.model_validate(raw)
-    if not template.steps and not template.audit_steps:
+    if not template.steps:
         raise MissionTemplateHasNoStepsError(f"Mission template has no steps: {path}")
     return template

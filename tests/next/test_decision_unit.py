@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from tests._support.mission_definition import record_mission_type
 from runtime.next._internal_runtime.schema import NextDecision
 from runtime.next.decision import (
     Decision,
@@ -63,6 +64,7 @@ def feature_dir(tmp_path: Path) -> Path:
     # Create meta.json
     meta = fd / "meta.json"
     meta.write_text('{"mission_type": "software-dev"}', encoding="utf-8")
+    record_mission_type(fd)
     return fd
 
 
@@ -286,8 +288,6 @@ class TestDecideNext:
         d = decision.to_dict()
         assert "run_id" in d
         assert "step_id" in d
-        assert "decision_id" in d
-        assert "input_key" in d
 
     def test_implement_state_with_planned_wp(self, feature_with_tasks: Path) -> None:
         """When in implement state with planned WPs, returns implement action."""
@@ -417,100 +417,6 @@ class TestDecideNextOwnedCheckout:
 
 
 # ---------------------------------------------------------------------------
-# Atomic task step alias tests
-# ---------------------------------------------------------------------------
-
-
-class TestTaskStepAliases:
-    def test_tasks_outline_maps_to_tasks_outline_action(self, feature_dir: Path) -> None:
-        """Verify _state_to_action maps tasks_outline → tasks-outline via alias."""
-        from runtime.next.decision import _state_to_action
-
-        repo_root = feature_dir.parent.parent
-        action, wp_id, workspace_path = _state_to_action(
-            "tasks_outline",
-            "042-test-feature",
-            feature_dir,
-            repo_root,
-            "software-dev",
-        )
-        assert action == "tasks-outline"
-        assert wp_id is None
-        assert workspace_path is None
-
-    def test_tasks_packages_maps_to_tasks_packages_action(self, feature_dir: Path) -> None:
-        """Verify _state_to_action maps tasks_packages → tasks-packages via alias."""
-        from runtime.next.decision import _state_to_action
-
-        repo_root = feature_dir.parent.parent
-        action, wp_id, workspace_path = _state_to_action(
-            "tasks_packages",
-            "042-test-feature",
-            feature_dir,
-            repo_root,
-            "software-dev",
-        )
-        assert action == "tasks-packages"
-        assert wp_id is None
-        assert workspace_path is None
-
-    def test_tasks_finalize_maps_to_tasks_finalize_action(self, feature_dir: Path) -> None:
-        """Verify _state_to_action maps tasks_finalize → tasks-finalize via alias."""
-        from runtime.next.decision import _state_to_action
-
-        repo_root = feature_dir.parent.parent
-        action, wp_id, workspace_path = _state_to_action(
-            "tasks_finalize",
-            "042-test-feature",
-            feature_dir,
-            repo_root,
-            "software-dev",
-        )
-        assert action == "tasks-finalize"
-        assert wp_id is None
-        assert workspace_path is None
-
-
-class TestDecisionQuestionOptions:
-    def test_decision_has_question_and_options(self) -> None:
-        """Decision with question/options exposes them in to_dict()."""
-        decision = Decision(
-            kind=DecisionKind.decision_required,
-            agent="test",
-            mission_slug="042-test",
-            mission="software-dev",
-            mission_state="unknown",
-            timestamp="2026-02-18T00:00:00+00:00",
-            reason="Decision required",
-            question="Which approach should we take?",
-            options=["Option A", "Option B", "Option C"],
-            decision_id="test-decision-1",
-        )
-        d = decision.to_dict()
-        assert d["question"] == "Which approach should we take?"
-        assert d["options"] == ["Option A", "Option B", "Option C"]
-        assert d["decision_id"] == "test-decision-1"
-
-    def test_decision_question_options_default_none(self, tmp_path: Path) -> None:
-        """Decision without question/options defaults to None."""
-        # WP02 / #844: kind=step requires a real prompt_file (C1/C2).
-        prompt = tmp_path / "specify.md"
-        prompt.write_text("# specify", encoding="utf-8")
-        decision = Decision(
-            kind=DecisionKind.step,
-            agent="test",
-            mission_slug="042-test",
-            mission="software-dev",
-            mission_state="specify",
-            timestamp="2026-02-18T00:00:00+00:00",
-            prompt_file=str(prompt),
-        )
-        d = decision.to_dict()
-        assert d["question"] is None
-        assert d["options"] is None
-
-
-# ---------------------------------------------------------------------------
 # in_review lane handling in _state_to_action (FR-012a)
 # ---------------------------------------------------------------------------
 
@@ -573,7 +479,6 @@ class TestInReviewLaneDecision:
             feature_only_in_review.name,
             feature_only_in_review,
             repo_root,
-            "software-dev",
         )
         # in_review WPs are not actionable — return None
         assert action is None
@@ -596,7 +501,6 @@ class TestInReviewLaneDecision:
                 feature_for_review_and_in_review.name,
                 feature_for_review_and_in_review,
                 repo_root,
-                "software-dev",
             )
 
         assert action == "review"
@@ -619,7 +523,6 @@ class TestInReviewLaneDecision:
                 feature_for_review_and_in_review.name,
                 feature_for_review_and_in_review,
                 repo_root,
-                "software-dev",
             )
 
         assert action == "review"
@@ -630,19 +533,12 @@ class TestInReviewLaneDecision:
         from unittest.mock import patch
 
         repo_root = feature_only_in_review.parent.parent
-        # review state falls through to generic template resolution
-        # when no for_review WPs exist — verify it doesn't pick up in_review
-        with patch(
-            "specify_cli.runtime.resolver.resolve_command",
-            side_effect=FileNotFoundError,
-        ):
-            action, wp_id, ws = _state_to_action(
-                "review",
-                feature_only_in_review.name,
-                feature_only_in_review,
-                repo_root,
-                "software-dev",
-            )
+        action, wp_id, ws = _state_to_action(
+            "review",
+            feature_only_in_review.name,
+            feature_only_in_review,
+            repo_root,
+        )
 
         # No WP assigned — in_review WPs are not available for pickup
         assert wp_id is None
@@ -662,7 +558,6 @@ class TestDecisionKindSerialisation:
     def test_decision_kind_members_equal_string_literals(self) -> None:
         """Each DecisionKind member compares equal to its string literal."""
         assert DecisionKind.step == "step"
-        assert DecisionKind.decision_required == "decision_required"
         assert DecisionKind.blocked == "blocked"
         assert DecisionKind.terminal == "terminal"
         assert DecisionKind.query == "query"

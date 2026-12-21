@@ -1,58 +1,19 @@
-"""Canonical exception hierarchy for Spec Kitty internal-consistency errors.
+"""Kernel-floor exception bases shared by every layer above.
 
-Lives in ``kernel`` because every other package (``charter`` with
-``charter.offering``, ``specify_cli``) is allowed to depend on ``kernel`` but ``kernel`` depends on
-nothing else. This breaks the import cycle that would otherwise prevent
-``charter`` from referencing the base error type when ``specify_cli``'s
-package init eagerly registers commands that touch ``charter`` back.
+Lives in ``kernel`` because every other package may depend on ``kernel`` but
+``kernel`` depends on nothing else.
 
-``KittyInternalConsistencyError`` is the canonical base for any error that
-indicates the system detected a violated internal invariant — content that
-cannot be safely processed under the project's contract (e.g. a charter file
-in an ambiguous encoding), state that contradicts a declared schema, or an
-artifact that cannot be reconciled with its origin.
-
-These errors are **never** silently swallowed by ``except Exception`` in
-production code. Subsystems raise specific subclasses (e.g.
-``CharterEncodingError``); CLI / TUI / UI layers catch the base and render
-the diagnostic uniformly so the operator sees the actual failure mode rather
-than an empty result.
-
-Attributes carried by every subclass:
-
-- ``code``: JSON-stable diagnostic string (e.g. ``"CHARTER_ENCODING_AMBIGUOUS"``).
-  Suitable for machine consumers (CI harnesses, dashboards, the cross-surface
-  fixture harness in epic #992 Phase 0).
-- ``body``: human-readable detail with remediation steps. Suitable for stderr,
-  TUI dialogs, or a web error panel.
-
-``GuardedReadError`` is a **separate, unrelated** base (deliberately *not* a
-``KittyInternalConsistencyError`` subclass — see :class:`GuardedReadError`'s
-own docstring) for the guarded-read + CLI error-presentation seam
-(mission ``cli-error-surface-seam``, umbrella #2899). Both families coexist in
-this module; do not merge them.
+``GuardedReadError`` is the base for the guarded-read + CLI error-presentation
+seam (mission ``cli-error-surface-seam``, umbrella #2899). The former
+``KittyInternalConsistencyError`` base had no subclass left once the charter
+read surfaces were deleted (Mission core-consumes-only-01MA3P9W, FR-001).
 """
 
 from __future__ import annotations
 
 __all__ = [
     "GuardedReadError",
-    "KittyInternalConsistencyError",
 ]
-
-
-class KittyInternalConsistencyError(Exception):
-    """Base for errors indicating a violated internal invariant.
-
-    Subsystems raise more specific subclasses; CLI/TUI/UI layers catch this
-    base type to render the diagnostic uniformly. Do **not** catch in bare
-    ``except Exception`` blocks in production code.
-    """
-
-    def __init__(self, code: str, body: str = "") -> None:
-        super().__init__(code)
-        self.code = code
-        self.body = body
 
 
 class GuardedReadError(Exception):

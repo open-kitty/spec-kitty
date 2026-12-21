@@ -81,9 +81,7 @@ class MetaDecodeError(GuardedReadError, ValueError):
     :class:`kernel.errors.GuardedReadError` (mission cli-error-surface-seam)
     so the global CLI presentation hook catches it too — MRO
     ``[MetaDecodeError, GuardedReadError, ValueError, Exception, ...]`` keeps
-    both ``isinstance`` contracts. Deliberately **not** a subclass of
-    :class:`kernel.errors.KittyInternalConsistencyError`, which is *not* a
-    :class:`ValueError` and would therefore leak past those boundaries.
+    both ``isinstance`` contracts.
     """
 
 

@@ -21,7 +21,6 @@ opened directly from the next command.
 from __future__ import annotations
 
 import contextlib
-import io
 import importlib
 import json
 import sys
@@ -116,7 +115,7 @@ def analysis_currency_for(
 
         feature_dir = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.ANALYSIS_REPORT)
         freshness_root = owned.owned_root if owned is not None else repo_root
-        return _analysis_verdict(check_analysis_report_current(feature_dir, freshness_root, charter_root=owned.owned_root if owned is not None else None))
+        return _analysis_verdict(check_analysis_report_current(feature_dir, freshness_root))
 
     return _check
 
@@ -132,8 +131,7 @@ def decide_next(
     """Patchable lazy wrapper for the next mutation engine.
 
     The one place the analysis-currency check is injected (B4): every caller
-    that advances a software-dev run -- this command and the orchestrator-api
-    ``answer-decision`` verb -- goes through here, so none can skip it.
+    that advances a software-dev run goes through here, so none can skip it.
     """
     from runtime.next.decision import decide_next as _decide_next
 
@@ -305,8 +303,6 @@ def next_step(
     ] = None,
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Output JSON decision only")] = False,
-    answer: Annotated[str | None, typer.Option("--answer", help="Answer to a pending decision")] = None,
-    decision_id: Annotated[str | None, typer.Option("--decision-id", help="Decision ID (required if multiple pending)")] = None,
     owned_checkout: OwnedCheckoutOption = None,
 ) -> None:
     """Decide and emit the next agent action for the current mission.
@@ -320,8 +316,6 @@ def next_step(
         spec-kitty next --agent claude --mission 034-my-feature --result success --json
         spec-kitty next --agent codex --mission 034-my-feature
         spec-kitty next --agent gemini --mission 034-my-feature --result failed --json
-        spec-kitty next --agent claude --mission 034-my-feature --answer "yes" --result success --json
-        spec-kitty next --agent claude --mission 034-my-feature --answer "approve" --decision-id "input:review" --result success --json
     """
     ambient_root = locate_project_root()
     owned = _resolve_next_owned(owned_checkout, mission, ambient_root, json_output)
@@ -333,18 +327,6 @@ def next_step(
 
     _maybe_emit_runtime_notice(json_output)
 
-    # FR-006 caller contract: charter preflight runs BEFORE any state
-    # mutation. On failure, print blocked_reason and exit 1 — the runtime
-    # decision engine is never entered. Query mode (result is None) is
-    # read-only and follows the warn-only "log + warn + continue" path
-    # so that operators can inspect mission state in repos whose charter
-    # has not yet been synthesized (e.g., fresh clones, test envs).
-    from pathlib import Path as _Path
-
-    # The charter ``next`` enforces is the owned checkout's own (P-local governance read).
-    charter_root = owned.owned_root if owned is not None else repo_root
-    _run_charter_preflight_for_next(_Path(str(charter_root)), advancing=result is not None, json_output=json_output)
-
     bare_selection = not (isinstance(mission, str) and mission.strip())
     mission_slug = _resolve_slug_or_exit(mission, repo_root, json_output, owned=owned)
     if bare_selection:
@@ -352,29 +334,12 @@ def next_step(
         # (no ``mission_id``) still proceeds, with an advisory backfill nudge.
         _maybe_emit_backfill_nudge(mission_slug, repo_root, owned=owned)
     _maybe_emit_experimental_notice(mission_slug, repo_root, json_output, owned=owned)
-    _validate_result_and_answer(result, answer, json_output)
+    _validate_result(result)
     # #5879: for an API-authored Mission, a ``--result success`` completion first
     # proves the issued stage's content (stale/unfinished refusal) and holds the
     # authoring lock across the completion below, so a refusal leaves no side
-    # effect (it precedes the decision-answer persistence and run-start in
-    # ``_maybe_handle_answer``) and a concurrent API writer cannot slip in.
+    # effect (it precedes the run-start) and a concurrent API writer cannot slip in.
     with _api_authoring_completion_gate(mission_slug, repo_root, json_output, result=result, owned=owned):
-        # #3930: capture decision-log commit warnings around the answer
-        # persistence so a failed Git commit (for example a rejecting pre-commit
-        # hook) surfaces in the advancing-mode JSON instead of being swallowed.
-        from specify_cli.events.decision_log import capture_commit_warnings
-
-        with capture_commit_warnings() as commit_warnings:
-            answered_id = _maybe_handle_answer(
-                agent,
-                mission_slug,
-                answer,
-                decision_id,
-                repo_root,
-                json_output,
-                owned=owned,
-            )
-
         # Query mode: bare call without --result remains read-only and does not
         # require agent identity.
         if result is None:
@@ -383,8 +348,6 @@ def next_step(
                 mission_slug,
                 repo_root,
                 json_output,
-                answered_id,
-                answer,
                 owned=owned,
             )
             return  # No event emitted, no DAG advancement
@@ -399,10 +362,7 @@ def next_step(
             result,
             repo_root,
             json_output,
-            answered_id,
-            answer,
             owned=owned,
-            commit_warnings=commit_warnings,
         )
 
 
@@ -411,8 +371,6 @@ def _dispatch_query_mode(
     mission_slug: str,
     repo_root: object,
     json_output: bool,
-    answered_id: str | None,
-    answer: str | None,
     *,
     owned: OwnedCheckout | None,
 ) -> None:
@@ -428,8 +386,6 @@ def _dispatch_query_mode(
             mission_slug,
             repo_root,
             json_output,
-            answered_id,
-            answer,
             owned=owned,
         )
     except MissionMetaReadError as _exc:
@@ -493,11 +449,8 @@ def _dispatch_advancing_mode(
     result: str,
     repo_root: object,
     json_output: bool,
-    answered_id: str | None,
-    answer: str | None,
     *,
     owned: OwnedCheckout | None,
-    commit_warnings: list[str] | None = None,
 ) -> None:
     """Advance the runtime and emit the resulting decision.
 
@@ -552,7 +505,7 @@ def _dispatch_advancing_mode(
             _emit_decisions_lock_timeout(_exc, json_output)
             raise typer.Exit(1) from _exc
 
-    _print_decision(decision, json_output, answered_id, answer, owned=owned, commit_warnings=commit_warnings)
+    _print_decision(decision, json_output, owned=owned)
 
     if not json_output:
         _print_stalled_wp_interventions(mission_slug, repo_root)
@@ -701,8 +654,7 @@ def _pair_previous_lifecycle_record(
     keep intercepting the real call path — the body itself is the whole
     seam extraction (FR-014, operator ruling SPEC-FRESH2-001): the actual
     logic lives in ``runtime.next.next_invocation_lifecycle``, the ONE
-    shared implementation both this CLI and orchestrator-api's WP08
-    ``answer-decision`` verb call, never a second copy.
+    shared implementation, never a second copy.
     """
     from runtime.next.next_invocation_lifecycle import (
         pair_previous_lifecycle_record as _seam_pair_previous_lifecycle_record,
@@ -744,55 +696,6 @@ def _maybe_emit_runtime_notice(json_output: bool) -> None:
     # combine stderr into result.output.
     if not json_output:
         maybe_emit_runtime_pkg_notice()
-
-
-def _run_charter_preflight_for_next(repo_root, *, advancing: bool, json_output: bool) -> None:
-    """Run charter preflight without letting advisory text contaminate JSON stdout."""
-    if advancing:
-        from specify_cli.charter_runtime.preflight.hook import run_preflight_or_abort
-
-        if json_output:
-            stderr_buffer = io.StringIO()
-            error_payload: dict[str, str] | None = None
-            advisory_output = ""
-            with (
-                contextlib.redirect_stdout(sys.stderr),
-                contextlib.redirect_stderr(stderr_buffer),
-            ):
-                try:
-                    run_preflight_or_abort(repo_root, consumer="next")
-                except typer.Exit:
-                    message = stderr_buffer.getvalue().strip() or "charter preflight failed"
-                    blocked_reason = message.removeprefix("Error: ").strip()
-                    error_payload = {
-                        "error_code": "CHARTER_PREFLIGHT_FAILED",
-                        "error": message,
-                        "blocked_reason": blocked_reason,
-                    }
-                else:
-                    advisory_output = stderr_buffer.getvalue()
-            if advisory_output:
-                sys.stderr.write(advisory_output)
-            if error_payload is not None:
-                print(json.dumps(error_payload))
-                raise typer.Exit(1)
-            return
-        run_preflight_or_abort(repo_root, consumer="next")
-        return
-
-    from specify_cli.charter_runtime.preflight.hook import (
-        emit_advisory_warnings,
-        run_preflight_warn_only,
-    )
-
-    # Query mode is read-only: warn-and-continue. #4731: the shared helper is
-    # told which consumer is running it, so a failed preflight is logged as
-    # next's.
-    stdout_redirect = contextlib.redirect_stdout(sys.stderr) if json_output else contextlib.nullcontext()
-    with stdout_redirect:
-        result = run_preflight_warn_only(repo_root, consumer="next")
-    # #3971: scope the single surfaced ambient warning to this consumer.
-    emit_advisory_warnings(result, consumer="next", repo_root=repo_root)
 
 
 # ---------------------------------------------------------------------------
@@ -919,13 +822,6 @@ def _resolve_mission_slug(
     return raw_handle
 
 
-def _print_error(message: str, json_output: bool) -> None:
-    if json_output:
-        print(json.dumps({"error": message}))
-    else:
-        print(message, file=sys.stderr)
-
-
 def _emit_mission_not_found_error(handle: str, json_output: bool, next_step: str | None = None) -> None:
     """Emit a structured MISSION_NOT_FOUND error in the appropriate format.
 
@@ -1031,7 +927,7 @@ def _maybe_emit_experimental_notice(mission_slug: str, repo_root: Path, json_out
     """Print the experimental Mission type notice (R3, B8) for human output only.
 
     ``--json`` stays one JSON document. The type is read from the PRIMARY
-    metadata, as ``--answer`` reads it; the notice is advisory, so a Mission
+    metadata; the notice is advisory, so a Mission
     whose metadata cannot be located here prints none and the decision path
     below reports the real problem.
     """
@@ -1187,8 +1083,7 @@ def _read_path_signal(exc: Exception) -> tuple[str, list[str], str | None]:
 
     FR-001 / C-IC02: both the ``StatusReadPathNotFound`` family (raised by the
     read resolver / ``_resolve_mission_slug``) and the ``ActionContextError``
-    boundary type (raised by ``query_current_state`` /
-    ``answer_decision_via_runtime``) carry the same underlying signal. The
+    boundary type (raised by ``query_current_state``) carry the same underlying signal. The
     boundary ``ActionContextError`` flattens the candidate paths into its message,
     so its ``__cause__`` (the original ``StatusReadPathNotFound``) is the
     structured source of ``coord_candidate`` / ``primary_candidate`` /
@@ -1239,64 +1134,11 @@ def _emit_read_path_error(exc: Exception, json_output: bool) -> None:
             print(f"  Next: {remediation}", file=sys.stderr)
 
 
-def _validate_result_and_answer(result: str | None, answer: str | None, json_output: bool) -> None:
+def _validate_result(result: str | None) -> None:
     valid_results = _valid_results()
     if result is not None and result not in valid_results:
         print(f"Error: --result must be one of {valid_results}, got '{result}'", file=sys.stderr)
         raise typer.Exit(1)
-
-    if answer is not None and result is None:
-        _print_error("Error: --answer requires --result because query mode is read-only", json_output)
-        raise typer.Exit(1)
-
-
-def _maybe_handle_answer(
-    agent: str | None,
-    mission_slug: str,
-    answer: str | None,
-    decision_id: str | None,
-    repo_root: object,
-    json_output: bool,
-    *,
-    owned: OwnedCheckout | None = None,
-) -> str | None:
-    if answer is None:
-        return None
-    if not agent:
-        _print_error("Error: --agent is required when --answer is provided", json_output)
-        raise typer.Exit(1)
-
-    from mission_runtime import ActionContextError
-
-    stderr_buffer = io.StringIO() if json_output else None
-    redirect = contextlib.redirect_stderr(stderr_buffer) if stderr_buffer is not None else contextlib.nullcontext()
-    try:
-        with redirect:
-            return _handle_answer(
-                agent,
-                mission_slug,
-                answer,
-                decision_id,
-                repo_root,
-                owned=owned,
-            )
-    except ActionContextError as exc:
-        # FR-001 / C-IC02: the decision-answer path must preserve the typed
-        # read-path code IDENTICALLY to the query path — not flatten it into a
-        # generic ``error`` string. Surface code + checked paths + remediation.
-        _emit_read_path_error(exc, json_output)
-        raise typer.Exit(1) from exc
-    except typer.Exit as exc:
-        if json_output:
-            message = (stderr_buffer.getvalue().strip() if stderr_buffer is not None else "") or str(exc) or "Answer handling failed"
-            print(json.dumps({"error": message}))
-            raise typer.Exit(1) from exc
-        raise
-    except Exception as exc:
-        if json_output:
-            print(json.dumps({"error": str(exc)}))
-            raise typer.Exit(1) from exc
-        raise
 
 
 def _run_query_mode(
@@ -1304,8 +1146,6 @@ def _run_query_mode(
     mission_slug: str,
     repo_root: object,
     json_output: bool,
-    answered_id: str | None,
-    answer: str | None,
     *,
     owned: OwnedCheckout | None = None,
 ) -> None:
@@ -1349,7 +1189,7 @@ def _run_query_mode(
             if next_step:
                 print(f"  Next: {next_step}", file=sys.stderr)
         raise typer.Exit(1) from exc
-    _print_decision(decision, json_output, answered_id, answer, owned=owned)
+    _print_decision(decision, json_output, owned=owned)
 
 
 def _emit_mission_next_invoked(
@@ -1378,11 +1218,8 @@ def _emit_mission_next_invoked(
 def _print_decision(
     decision,
     json_output: bool,
-    answered_id: str | None,
-    answer: str | None,
     *,
     owned: OwnedCheckout | None = None,
-    commit_warnings: list[str] | None = None,
 ) -> None:
     """Emit the decision. Owned runs (only) also report a stale repository-root copy (FR-007).
 
@@ -1392,18 +1229,11 @@ def _print_decision(
     """
     if json_output:
         d = decision.to_dict()
-        if answered_id is not None:
-            d["answered"] = answered_id
-            d["answer"] = answer
         if owned is not None:
             d.update(stale_copy_payload(owned))
-        if commit_warnings:
-            d["warnings"] = commit_warnings
         print(json.dumps(d, indent=2))
     else:
         _print_remediation_line(decision)
-        if answered_id is not None:
-            print(f"  Answered decision: {answered_id}")
         _print_human(decision)
         if owned is not None:
             echo_stale_copy_warning(owned)
@@ -1419,85 +1249,6 @@ def _print_remediation_line(decision: Decision) -> None:
     if not remediation or getattr(decision, "is_query", False):
         return
     print(f"Materialized the coordination worktree for {decision.mission_slug} at {remediation['path']}.")
-
-
-def _handle_answer(
-    agent: str,
-    mission_slug: str,
-    answer: str,
-    decision_id: str | None,
-    repo_root: object,
-    *,
-    owned: OwnedCheckout | None = None,
-) -> str:
-    """Handle the --answer flow for pending decisions.
-
-    Returns the resolved decision_id.
-    """
-    from pathlib import Path
-
-    repo_root_path = Path(str(repo_root)) if not isinstance(repo_root, Path) else repo_root
-
-    try:
-        runtime_bridge = _runtime_bridge_module()
-        from specify_cli.mission import get_mission_type
-
-        # FR-004 (#2186): the mission TYPE drives ``get_or_start_run``. Reading it
-        # off ``resolve_feature_dir_for_mission`` (the KIND-BLIND, topology-aware
-        # resolver) lands on the STATUS-only coord husk (no meta.json) →
-        # ``get_mission_type`` returns the default ``software-dev``, starting the
-        # run with the WRONG type for a non-default mission — that failure mode is
-        # real and stays true of that resolver. It is FALSE of the kind-aware
-        # seam below: for a PRIMARY-partition kind (``PRIMARY_METADATA``) the
-        # decision layer short-circuits straight to the PRIMARY anchor before any
-        # coord probe (read-side-seam-primary-primitive-closure-01KYKMMT WP06,
-        # T030 — corrects the prior wording, which conflated the two). Anchor on
-        # the PRIMARY dir so the type is read from the real meta.json. WP08
-        # (T036): dropped the caller-side canonicalizer fold — redundant with
-        # the seam's own internal fold for a PRIMARY-partition kind.
-        #
-        # Owned-checkout note: ``placement_seam(...).read_dir(...)`` folds a
-        # linked-worktree root back to the primary checkout
-        # (``get_main_repo_root``) — the "old way" the ADR forbids for
-        # opted-in owned layers. An owned ``--answer`` reads the fact's own
-        # mission directory (the PRIMARY_METADATA home for every topology), never
-        # the repository root's, with no resolver consultation.
-        feature_dir = owned.mission_dir if owned is not None else placement_seam(repo_root_path, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-        mission_type = get_mission_type(feature_dir)
-        if owned is None:
-            run_ref = runtime_bridge.get_or_start_run(mission_slug, repo_root_path, mission_type)
-        else:
-            run_ref = runtime_bridge.get_or_start_run(mission_slug, repo_root_path, mission_type, owned=owned)
-
-        # If no decision_id provided, try to auto-resolve via the ONE shared
-        # seam (PR-BOUNDARY-001): the same zero/one/many branch
-        # orchestrator-api's ``answer_decision`` now also calls -- no more
-        # independently-maintained duplicate here.
-        if decision_id is None:
-            from runtime.next.next_invocation_lifecycle import (
-                AmbiguousPendingDecisionError,
-                NoPendingDecisionError,
-                resolve_pending_decision_id,
-            )
-
-            try:
-                decision_id = resolve_pending_decision_id(Path(run_ref.run_dir), None)
-            except (NoPendingDecisionError, AmbiguousPendingDecisionError) as exc:
-                print(f"Error: {exc}", file=sys.stderr)
-                raise typer.Exit(1) from exc
-
-        if owned is None:
-            runtime_bridge.answer_decision_via_runtime(mission_slug, decision_id, answer, agent, repo_root_path)
-        else:
-            runtime_bridge.answer_decision_via_runtime(mission_slug, decision_id, answer, agent, repo_root_path, owned=owned)
-
-        return decision_id
-
-    except typer.Exit:
-        raise
-    except Exception as exc:
-        print(f"Error answering decision: {exc}", file=sys.stderr)
-        raise typer.Exit(1) from exc
 
 
 def _print_human(decision) -> None:
@@ -1523,13 +1274,7 @@ def _print_query_human(decision) -> None:
 
 
 def _print_query_details(decision) -> None:
-    if getattr(decision, "question", None):
-        print(f"  Question: {decision.question}")
-        if getattr(decision, "options", None):
-            print(f"  Options: {', '.join(decision.options)}")
-        if getattr(decision, "decision_id", None):
-            print(f"  Decision ID: {decision.decision_id}")
-    elif getattr(decision, "reason", None):
+    if getattr(decision, "reason", None):
         print(f"  Reason: {decision.reason}")
     _print_next_command(decision)
 
@@ -1553,7 +1298,6 @@ def _print_standard_human(decision) -> None:
     if decision.reason:
         print(f"  Reason: {decision.reason}")
     _print_next_command(decision)
-    _print_question_and_decision_id(decision)
     _print_progress(decision)
     if decision.run_id:
         print(f"  Run ID: {decision.run_id}")
@@ -1586,16 +1330,6 @@ def _print_guard_failures(decision) -> None:
     searched = getattr(decision, "guard_failure_paths", None) or {}
     for tag in sorted(searched):
         print(f"    - {tag}: looked for {searched[tag]}")
-
-
-def _print_question_and_decision_id(decision) -> None:
-    if getattr(decision, "question", None):
-        print(f"  Question: {decision.question}")
-    if getattr(decision, "options", None):
-        for i, opt in enumerate(decision.options, 1):
-            print(f"    {i}. {opt}")
-    if decision.decision_id:
-        print(f"  Decision ID: {decision.decision_id}")
 
 
 def _print_prompt_pointer(decision) -> None:

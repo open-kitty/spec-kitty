@@ -34,16 +34,6 @@ pytestmark = [pytest.mark.git_repo, pytest.mark.regression]
 _LANES_MISSING = "LANES_MANIFEST_MISSING"
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The fixture stages no charter; the preflight is not what these cells exercise."""
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    passed = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort", lambda *_a, **_k: passed)
-    monkeypatch.setattr("specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only", lambda *_a, **_k: passed)
-
-
 def _drop_lanes(repo: Path, feature_dir: Path) -> None:
     (feature_dir / "lanes.json").unlink()
     _commit(repo, "lose lanes.json")

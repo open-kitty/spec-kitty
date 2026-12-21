@@ -1,9 +1,14 @@
-"""Runtime CLI guard family routing regressions for #3407/#3627."""
+"""Runtime CLI guard regressions for #3407/#3627.
+
+Guards are keyed on the step a recorded definition declares (FR-014), not on a
+Mission Type id; the former per-family table and its unregistered-family route
+are retired (WP07 of ``core-consumes-only-01MA3P9W``; records in
+``tests/architectural/data/removed_tests.json``).
+"""
 
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 from typing import Any, cast
 
@@ -11,14 +16,6 @@ import pytest
 
 from runtime.next import runtime_bridge as rb
 from runtime.next.runtime_bridge import _check_cli_guards
-from runtime.next.runtime_bridge_cores import (
-    _GUARD_TABLES,
-    UnregisteredMissionFamilyError,
-    _evaluate_plan_guards,
-    evaluate_guards_strict,
-)
-from runtime.next.runtime_bridge_io import gather_artifact_presence
-from specify_cli.mission import get_mission_type
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 
@@ -26,7 +23,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 WP_BLOCK_REVIEW_MESSAGE = "Not all work packages are approved or done"
 CUSTOM_UNREGISTERED_FAMILY = "custom-onboarding-mission"
-BUILT_IN_MISSION_TYPES = ("research", "documentation", "software-dev", "plan")
 
 
 def _write_meta(feature_dir: Path, mission_type: str) -> None:
@@ -57,7 +53,7 @@ def _seed_wp(feature_dir: Path, wp_id: str, lane: str) -> None:
     )
 
 
-def test_check_cli_guards_routes_plan_review_to_plan_table(tmp_path: Path) -> None:
+def test_review_of_a_mission_without_work_package_steps_does_not_wait_on_work_packages(tmp_path: Path) -> None:
     feature_dir = tmp_path / "kitty-specs" / "042-plan-feature"
     _write_meta(feature_dir, "plan")
     _seed_wp(feature_dir, "WP01", "planned")
@@ -66,47 +62,6 @@ def test_check_cli_guards_routes_plan_review_to_plan_table(tmp_path: Path) -> No
 
     assert failures == []
     assert WP_BLOCK_REVIEW_MESSAGE not in failures
-
-
-def test_plan_review_dispatch_reaches_real_plan_guard_entry(tmp_path: Path) -> None:
-    feature_dir = tmp_path / "kitty-specs" / "042-plan-feature"
-    _write_meta(feature_dir, "plan")
-    _seed_wp(feature_dir, "WP01", "planned")
-
-    family = get_mission_type(feature_dir)
-    snapshot = gather_artifact_presence(feature_dir, mission_family=family, step_id="review")
-
-    assert family == "plan"
-    assert evaluate_guards_strict(snapshot) == _evaluate_plan_guards(snapshot) == []
-
-
-def test_software_dev_review_still_blocks_on_unapproved_wps(tmp_path: Path) -> None:
-    feature_dir = tmp_path / "kitty-specs" / "042-sd-feature"
-    _write_meta(feature_dir, "software-dev")
-    _seed_wp(feature_dir, "WP01", "planned")
-
-    assert _check_cli_guards("review", feature_dir) == [WP_BLOCK_REVIEW_MESSAGE]
-
-
-@pytest.mark.parametrize("mission_type", BUILT_IN_MISSION_TYPES)
-def test_builtin_mission_type_keys_match_guard_table(tmp_path: Path, mission_type: str) -> None:
-    feature_dir = tmp_path / "kitty-specs" / "042-identity-feature"
-    _write_meta(feature_dir, mission_type)
-
-    resolved = get_mission_type(feature_dir)
-
-    assert set(_GUARD_TABLES) == set(BUILT_IN_MISSION_TYPES)
-    assert resolved == mission_type
-    assert resolved in _GUARD_TABLES
-
-
-def test_typeless_cli_guard_fails_closed(tmp_path: Path) -> None:
-    feature_dir = tmp_path / "kitty-specs" / "042-typeless-feature"
-    feature_dir.mkdir(parents=True)
-
-    assert get_mission_type(feature_dir) == ""
-    with pytest.raises(UnregisteredMissionFamilyError):
-        _check_cli_guards("review", feature_dir)
 
 
 def _custom_wp_iteration_context(tmp_path: Path) -> rb.DecideNextContext:
@@ -134,15 +89,13 @@ def _custom_wp_iteration_context(tmp_path: Path) -> rb.DecideNextContext:
     )
 
 
-def test_wp_iteration_guard_degrades_for_unregistered_family(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level(logging.WARNING, logger="runtime.next.runtime_bridge"):
-        assert rb._dn_dependency_gate(_custom_wp_iteration_context(tmp_path)) is None
-
-    messages = [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
-    assert any(CUSTOM_UNREGISTERED_FAMILY in message and "CLI guard path" in message and "empty" in message for message in messages), messages
+def test_wp_iteration_guard_of_a_custom_type_with_approved_work_passes(tmp_path: Path) -> None:
+    """A custom type whose run declares no readable DAG and whose WPs are approved: no
+    step guard blocks the advance (the step declares no blocking output)."""
+    assert rb._dn_dependency_gate(_custom_wp_iteration_context(tmp_path)) is None
 
 
-def test_wp_iteration_guard_only_swallows_unregistered_family_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_wp_iteration_guard_errors_propagate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _custom_wp_iteration_context(tmp_path)
 
     def _raise_something_else(*_args: object, **_kwargs: object) -> list[str]:

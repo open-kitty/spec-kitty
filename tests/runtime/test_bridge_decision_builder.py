@@ -6,13 +6,13 @@ _build_prompt_or_error -> step-or-blocked`` triad) that used to be scattered
 across ``runtime_bridge.py``. This module exercises the builder directly,
 in-memory (NFR-003/SC-004):
 
-1. The blocked/query/terminal/decision_required branch is PURE — no I/O, no
+1. The blocked/query/terminal branch is PURE — no I/O, no
    branching on ``prompt_file`` (``_non_step_decision``).
 2. The step branch is PORT-INJECTED via ``prompt_exists`` — both the
    True and False stub outcomes, plus the defense-in-depth
    ``InvalidStepDecision`` race guard (the injected predicate says "yes" but
    ``Decision.__post_init__``'s own disk stat still says "no").
-3. The builder never stamps ``timestamp``/``run_id``/``decision_id`` itself —
+3. The builder never stamps ``timestamp``/``run_id`` itself —
    whatever the envelope carries (including ``None``) passes straight
    through.
 4. A structural regression: zero raw ``Decision(...)`` constructions remain
@@ -60,8 +60,7 @@ def _minimal_envelope(**overrides: object) -> cores.DecisionEnvelope:
 class _RaisingPromptExists:
     """A ``prompt_exists`` stub that fails the test if ever called.
 
-    Used to prove the pure branches (blocked/terminal/decision_required/
-    query) never touch the injected port at all.
+    Used to prove the pure branches (blocked/terminal/query) never touch the injected port at all.
     """
 
     def __call__(self, path: str) -> bool:
@@ -81,7 +80,7 @@ class _RecordingPromptExists:
 
 
 # ---------------------------------------------------------------------------
-# 1. Pure branches — blocked / terminal / decision_required / query
+# 1. Pure branches — blocked / terminal / query
 # ---------------------------------------------------------------------------
 
 
@@ -140,29 +139,6 @@ def test_terminal_branch_is_pure() -> None:
     assert decision.reason == "Mission complete"
     assert decision.is_query is False
     assert decision.guard_failures == []
-
-
-def test_decision_required_branch_is_pure_and_carries_its_own_fields() -> None:
-    envelope = _minimal_envelope(
-        kind=DecisionKind.decision_required,
-        mission_state="review",
-        reason="Decision required",
-        run_id="run-7",
-        step_id="review",
-        decision_id="dec-1",
-        input_key="answer",
-        question="Which WP?",
-        options=["WP01", "WP02"],
-        prompt_file="/fake-prompt-dir/decision-prompt.md",
-    )
-    decision = cores.step_or_blocked(envelope, [], prompt_exists=_RaisingPromptExists())
-    assert decision.kind == DecisionKind.decision_required
-    assert decision.decision_id == "dec-1"
-    assert decision.input_key == "answer"
-    assert decision.question == "Which WP?"
-    assert decision.options == ["WP01", "WP02"]
-    assert decision.prompt_file == "/fake-prompt-dir/decision-prompt.md"
-    assert decision.is_query is False
 
 
 def test_query_branch_is_pure_and_derives_is_query_from_kind() -> None:
@@ -348,42 +324,35 @@ def test_step_branch_succeeds_against_a_real_file(tmp_path: object) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. Never stamps timestamp/run_id/decision_id (NFR-003)
+# 3. Never stamps timestamp/run_id (NFR-003)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "kind",
-    [DecisionKind.blocked, DecisionKind.terminal, DecisionKind.decision_required, DecisionKind.query],
+    [DecisionKind.blocked, DecisionKind.terminal, DecisionKind.query],
 )
-def test_never_stamps_timestamp_run_id_decision_id_when_present(kind: str) -> None:
+def test_never_stamps_timestamp_or_run_id_when_present(kind: str) -> None:
     envelope = _minimal_envelope(
         kind=kind,
         timestamp="caller-supplied-timestamp",
         run_id="caller-supplied-run-id",
-        decision_id="caller-supplied-decision-id",
-        # FR-010: a query/decision_required envelope carrying a decision_id must carry a
-        # whole, answerable prompt (question plus options or input_key).
-        question="caller-supplied-question?",
-        options=["approve", "reject"],
     )
     decision = cores.step_or_blocked(envelope, [], prompt_exists=_RaisingPromptExists())
     assert decision.timestamp == "caller-supplied-timestamp"
     assert decision.run_id == "caller-supplied-run-id"
-    assert decision.decision_id == "caller-supplied-decision-id"
 
 
 @pytest.mark.parametrize(
     "kind",
-    [DecisionKind.blocked, DecisionKind.terminal, DecisionKind.decision_required, DecisionKind.query],
+    [DecisionKind.blocked, DecisionKind.terminal, DecisionKind.query],
 )
-def test_never_invents_run_id_or_decision_id_when_absent(kind: str) -> None:
-    """When the caller has none to thread (run_id/decision_id absent), the
-    builder must leave them ``None`` rather than minting a substitute."""
-    envelope = _minimal_envelope(kind=kind, run_id=None, decision_id=None)
+def test_never_invents_run_id_when_absent(kind: str) -> None:
+    """When the caller has no run_id to thread, the builder must leave it
+    ``None`` rather than minting a substitute."""
+    envelope = _minimal_envelope(kind=kind, run_id=None)
     decision = cores.step_or_blocked(envelope, [], prompt_exists=_RaisingPromptExists())
     assert decision.run_id is None
-    assert decision.decision_id is None
 
 
 def test_never_invents_run_id_for_step_kind(tmp_path: object) -> None:

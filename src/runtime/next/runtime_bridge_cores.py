@@ -37,12 +37,15 @@ imports nothing but stdlib" invariant above). mypy checks the shape match
 across modules with no runtime coupling either direction.
 
 **SC-007 — the load-bearing invariant.** ``guard_failures`` must be
-content-and-order-identical to the pre-extraction inline guards, for every
-branch x every mission family (software-dev / research / documentation),
-including BOTH fail-closed defaults (research's and documentation's unknown
--action branches) and the 4-way ``tasks`` ``legacy_step_id`` union. Do not
+content-and-order-identical to the pre-extraction inline guards for every
+guarded step, including the 4-way ``tasks`` ``legacy_step_id`` union. Do not
 "clean up" a failure string or reorder an ``.extend()`` call — see
-``tests/runtime/test_bridge_cores.py`` for the pinned fixtures.
+``tests/runtime/test_bridge_cores.py`` for the pinned fixtures. Guards are keyed
+on the step id a recorded definition declares (FR-014), never on a Mission Type
+id; a step with no guard of its own checks the blocking outputs its definition
+declares for it (Operator ruling, WP07 of ``core-consumes-only-01MA3P9W``), so
+the former per-family fallbacks (research's and documentation's fail-closed
+unknown-action branches, software-dev's pass-all) are gone.
 
 **Serial co-ownership note.** This module is *also* edited by WP07 (the
 Decision-builder core, FR-011/``DecisionEnvelope``/``step_or_blocked``) — the
@@ -53,16 +56,16 @@ clean so WP07 appends a third cluster below without churning this one.
    ``step_or_blocked(envelope, guard_failures, *, prompt_exists) -> Decision``
    collapse the 29 open-coded ``Decision(...)`` constructions (and the 4x
    ``_state_to_action -> _build_prompt_or_error -> step-or-blocked`` triad)
-   that used to be scattered across ``runtime_bridge.py``'s three public
-   entries (``decide_next_via_runtime``, ``query_current_state``,
-   ``answer_decision_via_runtime``'s ``_map_runtime_decision`` cluster).
-   The blocked/query/terminal/decision_required branch is pure; the step
+   that used to be scattered across ``runtime_bridge.py``'s public
+   entries (``decide_next_via_runtime``, ``query_current_state`` and the
+   ``_map_runtime_decision`` cluster).
+   The blocked/query/terminal branch is pure; the step
    branch is **port-injected** via ``prompt_exists`` because
    ``Decision.__post_init__`` (``decision.py:129``) stats disk
    (``Path(prompt).is_file()``) for ``kind="step"`` — production passes
    ``Path.is_file``, unit tests pass an in-memory stub (data-model.md
    §DecisionEnvelope). Neither ``DecisionEnvelope`` nor ``step_or_blocked``
-   ever stamps ``timestamp``/``run_id``/``decision_id`` themselves — those
+   ever stamps ``timestamp``/``run_id`` themselves — those
    are threaded through by the residual caller (NFR-003).
 
 De-godding effort: https://github.com/Priivacy-ai/spec-kitty/issues/2531
@@ -72,7 +75,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from collections.abc import Set as AbstractSet
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
@@ -83,7 +86,6 @@ from runtime.next.decision import (
     Decision,
     DecisionKind,
     InvalidStepDecision,
-    PendingDecisionPrompt,
 )
 
 # ---------------------------------------------------------------------------
@@ -531,9 +533,6 @@ class _ArtifactPresenceSnapshotLike(Protocol):
     def status_facts(self) -> Mapping[str, Any]: ...
 
     @property
-    def mission_family(self) -> str: ...
-
-    @property
     def step_id(self) -> str: ...
 
     @property
@@ -544,6 +543,9 @@ class _ArtifactPresenceSnapshotLike(Protocol):
 
     @property
     def blocking_artifact_names(self) -> frozenset[str] | None: ...
+
+    @property
+    def wp_driven(self) -> bool: ...
 
 
 _CLI_TASKS_STEP_IDS = frozenset({"tasks_outline", "tasks_packages", "tasks_finalize"})
@@ -568,16 +570,20 @@ def _check_artifact_present(snapshot: _ArtifactPresenceSnapshotLike, tag: str) -
 
 
 # ---------------------------------------------------------------------------
-# research / documentation mission families (composed-action guard only —
-# the CLI-guard vocabulary never carries these families)
+# Research and documentation steps (gathering, output, generate): the guards of
+# those steps, whichever definition declares them
 # ---------------------------------------------------------------------------
 
 
 def _evaluate_gathering_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    failures = _check_artifact_present(snapshot, "source-register.csv")
+    """At least three documented sources. The source register itself is the blocking
+    output the recorded definition declares (``research/source-register.csv`` in the
+    pinned research definition), checked by the declared-outputs check at the path the
+    definition names; this guard no longer checks a fixed ``source-register.csv``, which
+    no recorded definition declares (WP07 review cycle 2)."""
     if snapshot.status_facts["source_documented_count"] < 3:
-        failures.append("Insufficient sources documented (need >=3)")
-    return failures
+        return ["Insufficient sources documented (need >=3)"]
+    return []
 
 
 def _evaluate_output_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
@@ -585,24 +591,6 @@ def _evaluate_output_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]
     if not snapshot.status_facts["publication_approved"]:
         failures.append("Publication approval gate not passed")
     return failures
-
-
-def _evaluate_research_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Research composition guard chain, incl. the fail-closed default for
-    unknown research actions (v1 P1 silent-pass fix — SC-007 highest-risk
-    fixture; do not weaken)."""
-    action = snapshot.step_id
-    if action == "scoping":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if action == "methodology":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if action == "gathering":
-        return _evaluate_gathering_guard(snapshot)
-    if action == "synthesis":
-        return _check_artifact_present(snapshot, "findings.md")
-    if action == "output":
-        return _evaluate_output_guard(snapshot)
-    return [f"No guard registered for research action: {action}"]
 
 
 def _evaluate_generate_docs_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
@@ -622,29 +610,8 @@ def _evaluate_generate_docs_guard(snapshot: _ArtifactPresenceSnapshotLike) -> li
     return ["Required artifact missing: docs/**/*.md (no Markdown files found under docs/)"]
 
 
-def _evaluate_documentation_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Documentation composition guard chain, incl. the fail-closed default
-    for unknown documentation actions (SC-007 highest-risk fixture)."""
-    action = snapshot.step_id
-    if action == "discover":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if action == "audit":
-        return _check_artifact_present(snapshot, "gap-analysis.md")
-    if action == "design":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if action == "generate":
-        return _evaluate_generate_docs_guard(snapshot)
-    if action == "validate":
-        return _check_artifact_present(snapshot, "audit-report.md")
-    if action == "publish":
-        return _check_artifact_present(snapshot, "release.md")
-    if action == "accept":
-        return []  # terminal status commit step; publish gate is sufficient
-    return [f"No guard registered for documentation action: {action}"]
-
-
 # ---------------------------------------------------------------------------
-# software-dev family — shared by BOTH the CLI-guard vocabulary
+# The work-package-producing steps — shared by BOTH the CLI-guard vocabulary
 # (specify/plan/tasks_outline/tasks_packages/tasks_finalize/implement/review)
 # and the composed-action vocabulary (specify/plan/tasks[+legacy_step_id]/
 # implement/review). specify/plan/implement/review are identical between the
@@ -796,139 +763,137 @@ def analysis_error_code(guard_failures: Sequence[str]) -> str | None:
     return None
 
 
-def _evaluate_software_dev_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    step_id = snapshot.step_id
-    if step_id == ANALYZE_STEP_ID:
-        return evaluate_analysis_currency(snapshot.status_facts.get(ANALYSIS_CURRENCY_FACT))
-    if step_id == "specify":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if step_id == "plan":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if step_id in _CLI_TASKS_STEP_IDS:
-        return _evaluate_cli_tasks_guard(step_id, snapshot)
-    if step_id == "tasks":
-        return _evaluate_composed_tasks_guard(snapshot)
-    if step_id in ("implement", "review"):
-        return _evaluate_wp_iteration_guard(step_id, snapshot)
-    return []
+def _evaluate_analyze_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+    return evaluate_analysis_currency(snapshot.status_facts.get(ANALYSIS_CURRENCY_FACT))
 
 
-# ---------------------------------------------------------------------------
-# plan mission family (composed-action guard only, FR-002) + T003's
-# _GUARD_TABLES registry (FR-001/FR-006) and the strict/tolerant split
-# (FR-003–FR-005, FR-011). Placed after all four per-family evaluators are
-# defined (above) since ``_GUARD_TABLES`` is a module-level dict literal
-# built at import time from direct function-object references, not a lazy
-# lookup — it cannot forward-reference names not yet bound.
-# ---------------------------------------------------------------------------
+def _artifact_guard(tag: str) -> Callable[[_ArtifactPresenceSnapshotLike], list[str]]:
+    def _guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+        return _check_artifact_present(snapshot, tag)
+
+    return _guard
 
 
-def _evaluate_plan_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Guard chain for the ``"plan"`` mission family (FR-002, issue #3386).
+def _cli_tasks_step(step_key: str) -> Callable[[_ArtifactPresenceSnapshotLike], list[str]]:
+    def _guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
+        return _evaluate_cli_tasks_guard(step_key, snapshot)
 
-    ``specify``/``plan`` mirror the software-dev artifact-presence checks;
-    ``research`` checks the new ``"research.md"`` presence tag (T004);
-    ``review`` is a terminal status-commit step (direct analogy to
-    ``_evaluate_documentation_guards``'s ``accept`` case above — publish gate
-    is sufficient); any other action fails closed, matching the research/
-    documentation families' own unknown-action convention.
-    """
-    action = snapshot.step_id
-    if action == "specify":
-        return _check_artifact_present(snapshot, SPEC_ARTIFACT)
-    if action == "research":
-        return _check_artifact_present(snapshot, "research.md")
-    if action == "plan":
-        return _check_artifact_present(snapshot, PLAN_ARTIFACT)
-    if action == "review":
-        return []  # terminal status commit step; publish gate is sufficient
-    return [f"No guard registered for plan action: {action}"]
+    return _guard
 
 
-class UnregisteredMissionFamilyError(ValueError):
-    """Raised by :func:`evaluate_guards_strict` when ``snapshot.mission_family``
-    has no entry in ``_GUARD_TABLES`` (FR-006/FR-011).
+#: The step guards, keyed on the step id a recorded definition declares (FR-014,
+#: Operator ruling "Key guards on step ids"). A guard applies because the Mission's
+#: definition declares its step, never because of the Mission Type id: a new id
+#: that declares these steps gets exactly these guards. Keys are normalised by
+#: :func:`guard_step_key`. ``implement``/``review`` are not here: their
+#: work-package guard belongs to a definition that declares the work-package steps
+#: (``snapshot.wp_driven``), see :func:`evaluate_guards`.
+STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] = {
+    ANALYZE_STEP_ID: _evaluate_analyze_guard,
+    "specify": _artifact_guard(SPEC_ARTIFACT),
+    "plan": _artifact_guard(PLAN_ARTIFACT),
+    "research": _artifact_guard("research.md"),
+    "tasks": _evaluate_composed_tasks_guard,
+    **{step_key: _cli_tasks_step(step_key) for step_key in _CLI_TASKS_STEP_IDS},
+    "scoping": _artifact_guard(SPEC_ARTIFACT),
+    "methodology": _artifact_guard(PLAN_ARTIFACT),
+    "gathering": _evaluate_gathering_guard,
+    "synthesis": _artifact_guard("findings.md"),
+    "output": _evaluate_output_guard,
+    "discover": _artifact_guard(SPEC_ARTIFACT),
+    "audit": _artifact_guard("gap-analysis.md"),
+    "design": _artifact_guard(PLAN_ARTIFACT),
+    "generate": _evaluate_generate_docs_guard,
+    "validate": _artifact_guard("audit-report.md"),
+    "publish": _artifact_guard("release.md"),
+}
 
-    Sibling concept: ``charter.activation.mission_type_profiles.UnknownMissionTypeError``
-    — same shape (a ``ValueError`` carrying the offending string), different
-    layer (this one is runtime guard-family dispatch; that one is charter
-    mission-type resolution). The two are intentionally NOT unified.
-    """
+_WP_ITERATION_STEP_IDS = frozenset({"implement", "review"})
 
+_WP_FILES_PATTERN = "tasks/WP*.md"
+_TASKS_TERMINAL_CHECKS = frozenset({TASKS_ARTIFACT, _WP_FILES_PATTERN})
 
-_GUARD_TABLES: dict[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] = {
-    "research": _evaluate_research_guards,
-    "documentation": _evaluate_documentation_guards,
-    "software-dev": _evaluate_software_dev_guards,
-    "plan": _evaluate_plan_guards,
+#: Exactly the declared output patterns each step's own guard checks, so the declared
+#: blocking-outputs check reports nothing twice and skips nothing a guard does not check
+#: (WP07 review cycle 2). A guard that checks no file has no entry (``analyze``,
+#: ``gathering``, ``implement``/``review``); the composed ``tasks`` step depends on its
+#: ``legacy_step_id`` (:func:`_covered_by_own_guard`).
+GUARD_COVERS: Mapping[str, frozenset[str]] = {
+    "specify": frozenset({SPEC_ARTIFACT}),
+    "plan": frozenset({PLAN_ARTIFACT}),
+    "research": frozenset({"research.md"}),
+    "tasks": _TASKS_TERMINAL_CHECKS,
+    "tasks_outline": frozenset({TASKS_INDEX_ARTIFACT}),
+    "tasks_packages": frozenset({_WP_FILES_PATTERN}),
+    "tasks_finalize": _TASKS_TERMINAL_CHECKS,
+    "scoping": frozenset({SPEC_ARTIFACT}),
+    "methodology": frozenset({PLAN_ARTIFACT}),
+    "synthesis": frozenset({"findings.md"}),
+    "output": frozenset({"report.md"}),
+    "discover": frozenset({SPEC_ARTIFACT}),
+    "audit": frozenset({"gap-analysis.md"}),
+    "design": frozenset({PLAN_ARTIFACT}),
+    "generate": frozenset({"docs/**/*.md"}),
+    "validate": frozenset({"audit-report.md"}),
+    "publish": frozenset({"release.md"}),
 }
 
 
-def evaluate_guards_strict(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Strict guard-table lookup (FR-006/FR-011): raises
-    :class:`UnregisteredMissionFamilyError` instead of silently falling
-    through to the software-dev chain for an unregistered
-    ``mission_family``. Direct callers: ``_check_cli_guards``
-    (``runtime_bridge.py``, T006 — caught by the WP-iteration runtime path,
-    logged at WARNING, degrades to ``[]``) and
-    ``_check_composed_action_guard`` (``runtime_bridge_composition.py``,
-    T005 — caught, logged at WARNING, degrades to ``[]``).
+def _covered_by_own_guard(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> frozenset[str]:
+    """The declared patterns the guard that runs for ``snapshot`` checks itself."""
+    if step_key in _WP_ITERATION_STEP_IDS and snapshot.wp_driven:
+        return frozenset()
+    if step_key == "tasks" and snapshot.legacy_step_id in ("tasks_outline", "tasks_packages"):
+        return GUARD_COVERS[snapshot.legacy_step_id]
+    return GUARD_COVERS.get(step_key, frozenset())
 
-    WP01 (FR-001/FR-002/FR-006, #3704 Part 1): when the family is not in
-    ``_GUARD_TABLES``, this no longer unconditionally raises. It checks
-    ``snapshot.blocking_artifact_names`` — data already gathered by
-    :func:`~runtime.next.runtime_bridge_io.gather_artifact_presence`, never
-    computed here (this module stays a stdlib-only pure leaf; see
-    ``_ArtifactPresenceSnapshotLike``'s docstring / the import-boundary
-    gate). ``None`` (no expected-artifacts manifest reachable at any tier)
-    keeps the original fail-closed raise — unchanged. A real, possibly-empty
-    ``frozenset`` means a manifest WAS resolved for this custom family, so
-    the dispatch miss is evaluated genuinely instead: the blocking artifacts
-    not already in ``present_artifacts`` are returned (empty list when the
-    blocking set is fully satisfied). Uses ``is None`` explicitly —
-    ``frozenset()`` is falsy in Python, and bare falsiness would silently
-    collapse the None-vs-frozenset() distinction SPEC-FRESH-001 requires.
+
+def guard_step_key(step_id: str) -> str:
+    """The one place a step id is normalised for guard lookup.
+
+    Definitions spell on-demand steps with hyphens (``tasks-outline``); the
+    runtime vocabulary uses underscores (``tasks_outline``). Both name one step.
     """
-    guard_table_entry = _GUARD_TABLES.get(snapshot.mission_family)
-    if guard_table_entry is not None:
-        return guard_table_entry(snapshot)
-    # A custom family whose DAG declares ``implement`` is WP-driven: its implement/review
-    # steps get the same WP-advance guard software-dev has, never the neutral skip.
-    wp_gated = bool(getattr(snapshot, "wp_driven", False)) and snapshot.step_id in ("implement", "review")
-    wp_failures = _evaluate_wp_iteration_guard(snapshot.step_id, snapshot) if wp_gated else []
-    if snapshot.blocking_artifact_names is None:
-        if wp_gated:
-            return wp_failures
-        raise UnregisteredMissionFamilyError(snapshot.mission_family)
-    missing = snapshot.blocking_artifact_names - snapshot.present_artifacts
-    return wp_failures + sorted(missing)
+    return step_id.replace("-", "_")
+
+
+def _declared_blocking_outputs_missing(snapshot: _ArtifactPresenceSnapshotLike, *, covered: frozenset[str] = frozenset()) -> list[str]:
+    """The blocking outputs the recorded definition declares for the step, each one
+    missing reported, less those the step's own guard already checks (``covered``)."""
+    declared = (snapshot.blocking_artifact_names or frozenset()) - covered
+    return [MISSING_ARTIFACT_MESSAGE.format(name=name) for name in sorted(declared - snapshot.present_artifacts)]
+
+
+def _own_guard_failures(snapshot: _ArtifactPresenceSnapshotLike, step_key: str) -> list[str]:
+    if snapshot.step_id in _WP_ITERATION_STEP_IDS and snapshot.wp_driven:
+        return _evaluate_wp_iteration_guard(snapshot.step_id, snapshot)
+    guard = STEP_GUARDS.get(step_key)
+    return guard(snapshot) if guard is not None else []
 
 
 def evaluate_guards(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Pure decision folding ``_check_cli_guards`` + ``_check_composed_action_guard``
-    (+ ``_check_requirement_mapping_ready``'s tail, via the precomputed
-    ``status_facts["requirement_mapping_failures"]`` fact) over one
-    ``ArtifactPresenceSnapshot``-shaped input (FR-009, SC-007).
+    """The guard failures of ``snapshot.step_id`` (FR-009, FR-013, FR-014).
 
-    Tolerant wrapper over :func:`evaluate_guards_strict` (FR-006): an
-    unregistered ``mission_family`` degrades to ``[]`` here instead of
-    raising. Kept tolerant/public only for existing direct test callers
-    (this module's own docstring/SC-004 compat contract); any **new**
-    production call site should use :func:`evaluate_guards_strict` instead
-    so an unregistered family is never silently swallowed.
+    Keyed on the step, never on the Mission Type id. Two checks apply, in this order:
+    the step's own guard (:data:`STEP_GUARDS`; for ``implement``/``review`` of a
+    definition that declares the work-package steps, the work-package guard), then
+    the blocking outputs the recorded definition declares for the step that the own
+    guard does not already check (:data:`GUARD_COVERS`). A step with no guard of its
+    own is judged by its declared blocking outputs alone; none declared passes
+    (Operator ruling "Declared blocking outputs"; the declared check is additive where
+    a guard exists, coordinator decision, WP07 review cycle 1).
     """
-    try:
-        return evaluate_guards_strict(snapshot)
-    except UnregisteredMissionFamilyError:
-        return []
+    step_key = guard_step_key(snapshot.step_id)
+    covered = _covered_by_own_guard(snapshot, step_key)
+    return _own_guard_failures(snapshot, step_key) + _declared_blocking_outputs_missing(snapshot, covered=covered)
 
 
 # ---------------------------------------------------------------------------
 # T025/T026 — DecisionEnvelope + step_or_blocked (FR-011)
 #
 # Collapses the 29 open-coded ``Decision(...)`` constructions in
-# ``runtime_bridge.py`` (19 blocked / 4 step / 4 query / 1 terminal / 1
-# decision_required — data-model.md §DecisionEnvelope) plus the 4x
+# ``runtime_bridge.py`` (blocked / step / query / terminal —
+# data-model.md §DecisionEnvelope) plus the 4x
 # ``_state_to_action -> _build_prompt_or_error -> step-or-blocked`` triad
 # into one normalized-input value object + one materializer.
 # ---------------------------------------------------------------------------
@@ -945,11 +910,10 @@ class DecisionEnvelope:
     call sites default it independently of the rest of the envelope) and
     MINUS ``is_query`` (derived from ``kind == DecisionKind.query``; every one
     of the 29 original sites set ``is_query`` 1:1 with that condition, never
-    independently). ``timestamp``/``run_id``/``decision_id`` are ordinary
+    independently). ``timestamp``/``run_id`` are ordinary
     pass-through fields here — the caller/residual computes and threads their
     values (a single ``now = datetime.now(UTC).isoformat()`` per
-    ``decide_next_via_runtime`` call, ``run_ref.run_id``, the runtime's own
-    ULIDs, …); neither this dataclass nor :func:`step_or_blocked` ever mints
+    ``decide_next_via_runtime`` call, ``run_ref.run_id``, …); neither this dataclass nor :func:`step_or_blocked` ever mints
     a fresh one (NFR-003 — the builder must stay deterministic and testable
     without monkeypatching a clock or an ID generator).
 
@@ -981,10 +945,6 @@ class DecisionEnvelope:
     origin: dict[str, Any] = field(default_factory=dict)
     run_id: str | None = None
     step_id: str | None = None
-    decision_id: str | None = None
-    input_key: str | None = None
-    question: str | None = None
-    options: list[str] | None = None
     preview_step: str | None = None
     # owned-checkout-lifecycle-authority WP11 (#4867, FR-012): the typed
     # OwnedRefusalCode a blocked owned-checkout decision carries. ``None``
@@ -996,27 +956,11 @@ class DecisionEnvelope:
     next_command: str | None = None
     suppress_step_pairing: bool = False
 
-    def with_prompt(self, prompt: PendingDecisionPrompt | None) -> DecisionEnvelope:
-        """This envelope with its four prompt fields set from a validated prompt (FR-010).
-
-        ``None`` clears all four, so a builder can never set a half-built prompt.
-        """
-        if prompt is None:
-            return replace(self, decision_id=None, question=None, input_key=None, options=None)
-        return replace(
-            self,
-            decision_id=prompt.decision_id,
-            question=prompt.question,
-            input_key=prompt.input_key,
-            options=prompt.options,
-        )
-
 
 def _non_step_decision(envelope: DecisionEnvelope, guard_failures: list[str]) -> Decision:
     """Pure materializer for every ``kind`` other than ``step``.
 
-    Covers the 19 ``blocked`` + 4 ``query`` + 1 ``terminal`` + 1
-    ``decision_required`` sites (25 of the 29) uniformly: a straight
+    Covers the ``blocked``, ``query`` and ``terminal`` sites uniformly: a straight
     field-for-field pass-through, no I/O, no branching on ``prompt_file``.
     """
     return Decision(
@@ -1036,10 +980,6 @@ def _non_step_decision(envelope: DecisionEnvelope, guard_failures: list[str]) ->
         origin=envelope.origin,
         run_id=envelope.run_id,
         step_id=envelope.step_id,
-        decision_id=envelope.decision_id,
-        input_key=envelope.input_key,
-        question=envelope.question,
-        options=envelope.options,
         is_query=envelope.kind == DecisionKind.query,
         preview_step=envelope.preview_step,
         error_code=envelope.error_code,
@@ -1114,7 +1054,7 @@ def step_or_blocked(
 ) -> Decision:
     """Materialize a :class:`Decision` from a :class:`DecisionEnvelope` (FR-011).
 
-    The ``blocked``/``query``/``terminal``/``decision_required`` branch is
+    The ``blocked``/``query``/``terminal`` branch is
     PURE (:func:`_non_step_decision` — no I/O, no branching). The ``step``
     branch is PORT-INJECTED: it calls ``prompt_exists`` (production passes
     ``Path.is_file``; unit tests pass an in-memory stub) instead of relying

@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 from specify_cli import acceptance as acc
 from specify_cli import app as cli_app
 from specify_cli.acceptance.matrix import AcceptanceCriterion, AcceptanceMatrix, write_acceptance_matrix
+from specify_cli.acceptance.recorded_conventions import RecordedConfig, RecordedMission
 from specify_cli.config.path_conventions import ProjectPathConventions
 from specify_cli.lanes.persistence import require_lanes_json
 from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
@@ -915,17 +916,13 @@ def test_lenient_downgrades_path_conventions_to_warning(feature_repo: Path, miss
     with ``--lenient`` the same shortfall is surfaced as a non-blocking warning,
     so repos with a non-default layout can be accepted.
     """
-    from types import SimpleNamespace
     from unittest.mock import patch
 
     # feature_repo has no src/ tests/ contracts/ directories, so a software-dev
     # mission's declared path conventions are unmet.
-    fake_mission = SimpleNamespace(
-        name="Software Dev Kitty",
-        config=SimpleNamespace(paths={"workspace": "src", "tests": "tests", "deliverables": "contracts"}),
-    )
+    fake_mission = _software_dev_fake_mission()
 
-    with patch("specify_cli.acceptance.get_mission_for_feature", return_value=fake_mission):
+    with patch("specify_cli.acceptance.recorded_mission", return_value=fake_mission):
         strict = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True, mutate_matrix=False)
         lenient = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=False, mutate_matrix=False)
 
@@ -938,12 +935,12 @@ def test_lenient_downgrades_path_conventions_to_warning(feature_repo: Path, miss
     assert any("expects" in warning for warning in lenient.warnings)
 
 
-def _software_dev_fake_mission() -> object:
-    from types import SimpleNamespace
-
-    return SimpleNamespace(
-        name="Software Dev Kitty",
-        config=SimpleNamespace(paths={"workspace": "src", "tests": "tests", "deliverables": "contracts"}),
+def _software_dev_fake_mission() -> RecordedMission:
+    """A recorded software-dev definition declaring the base path conventions (FR-003)."""
+    return RecordedMission(
+        name="software-dev",
+        domain="software-dev",
+        config=RecordedConfig(paths={"workspace": "src", "tests": "tests", "deliverables": "contracts"}),
     )
 
 
@@ -973,7 +970,7 @@ def test_no_override_still_blocks_strict(feature_repo: Path, mission_slug: str) 
     from unittest.mock import patch
 
     fake_mission = _software_dev_fake_mission()
-    with patch("specify_cli.acceptance.get_mission_for_feature", return_value=fake_mission):
+    with patch("specify_cli.acceptance.recorded_mission", return_value=fake_mission):
         strict = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True, mutate_matrix=False)
 
     assert strict.path_violations  # blocking preserved
@@ -993,7 +990,7 @@ def test_override_accepts_non_src_layout(feature_repo: Path, mission_slug: str) 
     _set_path_conventions(feature_repo, {"workspace": "apps"})
 
     fake_mission = _software_dev_fake_mission()
-    with patch("specify_cli.acceptance.get_mission_for_feature", return_value=fake_mission):
+    with patch("specify_cli.acceptance.recorded_mission", return_value=fake_mission):
         strict = acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True, mutate_matrix=False)
 
     joined = "\n".join(strict.path_violations)
@@ -1007,7 +1004,7 @@ def test_override_read_exactly_once_per_accept_run(feature_repo: Path, mission_s
 
     fake_mission = _software_dev_fake_mission()
     with (
-        patch("specify_cli.acceptance.get_mission_for_feature", return_value=fake_mission),
+        patch("specify_cli.acceptance.recorded_mission", return_value=fake_mission),
         patch("specify_cli.acceptance.summary_core.load_project_path_conventions", return_value=ProjectPathConventions()) as spy,
     ):
         acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True, mutate_matrix=False)
@@ -1026,7 +1023,7 @@ def test_malformed_override_fails_closed(feature_repo: Path, mission_slug: str) 
 
     fake_mission = _software_dev_fake_mission()
     with (
-        patch("specify_cli.acceptance.get_mission_for_feature", return_value=fake_mission),
+        patch("specify_cli.acceptance.recorded_mission", return_value=fake_mission),
         pytest.raises(PathConventionsConfigError, match="must be a mapping"),
     ):
         acc.collect_feature_summary(feature_repo, mission_slug, strict_metadata=True, mutate_matrix=False)

@@ -30,7 +30,7 @@ Three details are deliberate:
   the macOS and Windows branches from any host (spec C-005). The Windows choice
   goes through :func:`kernel.paths.is_windows`, the seam the tests already fake.
 * ``appauthor=False`` keeps one Windows convention across the tool:
-  :func:`kernel.paths.get_kittify_home` and ``specify_cli.paths.windows_paths``
+  :func:`kernel.paths.get_runtime_state_root` and ``specify_cli.paths.windows_paths``
   pass it too. The default (``appauthor`` = app name) would produce the doubled
   ``%LOCALAPPDATA%\\spec-kitty\\spec-kitty\\Cache``.
 * ``ensure_exists`` stays ``False``: resolving a directory is a pure environment

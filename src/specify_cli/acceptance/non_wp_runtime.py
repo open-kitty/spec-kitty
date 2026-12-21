@@ -10,28 +10,29 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
 from runtime.next.runtime_bridge import read_runtime_acceptance_facts
-from runtime.next.runtime_bridge_cores import MISSING_ARTIFACT_MESSAGE, evaluate_guards_strict
+from runtime.next.runtime_bridge_cores import MISSING_ARTIFACT_MESSAGE, evaluate_guards
 from runtime.next.runtime_bridge_io import gather_artifact_presence, presence_seam
 from specify_cli.mission_metadata import resolve_mission_identity
-from specify_cli.runtime.resolver import required_artifacts_for
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
 
-#: The one mission type whose acceptance is vouched for by its completed
-#: runtime and declared artifacts instead of work packages.
-_ARTIFACT_ONLY_MISSION_TYPE = "plan"
 
+def is_artifact_only_acceptance(feature_dir: Path) -> bool:
+    """Return whether the Mission in ``feature_dir`` may be accepted without work packages.
 
-def is_artifact_only_acceptance(mission_type: str | None) -> bool:
-    """Return whether ``mission_type`` may be accepted without work packages.
-
-    Deliberately limited to the built-in ``plan`` family; every other type keeps
-    the WP path with its runtime-independent gates. Generalising this to other
-    artifact-producing mission types is tracked in #4983.
+    It may when its recorded definition declares no work-package steps (FR-014,
+    Operator ruling 20 December 2026, "Move both to declared steps"); it was the
+    ``plan`` Mission Type id before. A Mission with no readable recorded definition
+    keeps the WP path, which refuses it with the definition's own code.
     """
-    return mission_type == _ARTIFACT_ONLY_MISSION_TYPE
+    try:
+        definition = frozen_definition(feature_dir)
+    except MissionDefinitionError:
+        return False
+    return definition is not None and not definition.code_producing()
 
 
 @dataclass(frozen=True)
@@ -60,7 +61,7 @@ def collect_non_wp_runtime_facts(
     from . import AcceptanceError
 
     identity = resolve_mission_identity(feature_dir)
-    if not is_artifact_only_acceptance(identity.mission_type):
+    if not identity.mission_type or not is_artifact_only_acceptance(feature_dir):
         return None
     runtime_root = owned.owned_root if owned is not None else repo_root
     try:
@@ -77,10 +78,10 @@ def collect_non_wp_runtime_facts(
 
     activity: list[str] = []
     if "review" not in facts.step_ids:
-        activity.append("Plan runtime has no review action; acceptance refused")
+        activity.append("The recorded runtime declares no review step; acceptance refused")
     incomplete = sorted(set(facts.step_ids) - set(facts.completed_step_ids))
-    if not facts.step_ids or incomplete or facts.issued_step_id or facts.blocked_reason or facts.pending_decision_ids:
-        activity.append("Non-WP runtime is not complete; remaining steps: " + (", ".join(incomplete) or "pending runtime decision/result"))
+    if not facts.step_ids or incomplete or facts.issued_step_id or facts.blocked_reason:
+        activity.append("Non-WP runtime is not complete; remaining steps: " + (", ".join(incomplete) or "pending runtime result"))
     required: set[str] = set()
     missing: set[str] = set()
     missing_prefix = MISSING_ARTIFACT_MESSAGE.format(name="")
@@ -88,9 +89,10 @@ def collect_non_wp_runtime_facts(
     # classified artifacts resolve to their canonical home from the status directory.
     seam = presence_seam(repo_root, feature_dir.name, owned=owned)
     for step_id in facts.step_ids:
-        required.update(required_artifacts_for(step_id, facts.mission_family, repo_root=runtime_root))
-        snapshot = gather_artifact_presence(status_feature_dir, mission_family=facts.mission_family, step_id=step_id, repo_root=repo_root, seam=seam)
-        for failure in evaluate_guards_strict(snapshot):
+        snapshot = gather_artifact_presence(status_feature_dir, mission_family=facts.mission_family, step_id=step_id, seam=seam)
+        # The blocking artifacts are the ones the recorded definition declares (FR-003).
+        required.update(snapshot.blocking_artifact_names or ())
+        for failure in evaluate_guards(snapshot):
             if failure.startswith(missing_prefix):
                 missing.add(failure[len(missing_prefix) :])
             else:

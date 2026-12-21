@@ -322,6 +322,14 @@ from kernel.clock import now_utc_iso
 # ``origin_binding`` (``{attempted, succeeded, error}``). The pending-origin binding it reported
 # was retired with the tracker integration; since #6164 it could only read ``attempted: false``.
 # A declared removal of a field, so a major bump; no ``error_code`` is added, removed or renamed.
+# 2.0.0, also (ruling (c), 20 December 2026): the runtime decision-input mechanism is retired for
+# 4.0.0. The ``answer-decision`` verb is withdrawn, with its codes ``RESULT_REQUIRED``,
+# ``INVALID_RESULT``, ``NO_PENDING_DECISION``, ``AMBIGUOUS_PENDING_DECISION`` and
+# ``DECISION_NOT_PENDING``; the ``next`` verb loses its ``--answer`` and ``--decision-id``
+# options; and the ``next`` ``data`` (``Decision.to_dict()``) no longer carries the
+# ``decision_required`` kind or the ``decision_id`` / ``input_key`` / ``question`` /
+# ``options`` fields. A verb, options, codes and fields are removed, so a major bump.
+# The four ledger verbs (``open-decision`` ... ``cancel-decision``) are unchanged.
 CONTRACT_VERSION = "2.0.0"
 MIN_PROVIDER_VERSION = "0.1.0"
 

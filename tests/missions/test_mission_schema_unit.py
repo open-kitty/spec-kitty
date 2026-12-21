@@ -169,21 +169,6 @@ def feature_with_mission(tmp_path: Path, sample_kittify_dir: Path) -> Path:
 
 
 @pytest.fixture
-def feature_with_research_mission(tmp_path: Path, sample_kittify_dir: Path) -> Path:
-    """Create a feature directory with a research mission_type in meta.json."""
-    feature_dir = tmp_path / "kitty-specs" / "002-research-feature"
-    feature_dir.mkdir(parents=True)
-    meta = {
-        "feature_number": "002",
-        "slug": "002-research-feature",
-        "friendly_name": "Research Feature",
-        "mission_type": "research",
-    }
-    (feature_dir / "meta.json").write_text(json.dumps(meta))
-    return feature_dir
-
-
-@pytest.fixture
 def legacy_feature(tmp_path: Path, sample_kittify_dir: Path) -> Path:
     """Create a feature directory WITHOUT mission field (legacy)."""
     feature_dir = tmp_path / "kitty-specs" / "000-legacy"
@@ -220,10 +205,6 @@ class TestGetFeatureMissionKey:
         """Should extract mission key from meta.json."""
         assert get_mission_type(feature_with_mission) == "software-dev"
 
-    def test_returns_research_mission(self, feature_with_research_mission: Path) -> None:
-        """Should extract research mission key."""
-        assert get_mission_type(feature_with_research_mission) == "research"
-
     def test_degrades_neutrally_when_no_mission_field(self, legacy_feature: Path) -> None:
         """FR-003a: a typeless meta.json degrades to neutral, never software-dev."""
         result = get_mission_type(legacy_feature)
@@ -252,17 +233,12 @@ class TestGetFeatureMissionKey:
 class TestGetMissionForFeature:
     """Tests for get_mission_for_feature() function (T004)."""
 
-    def test_returns_correct_mission(self, feature_with_mission: Path, sample_kittify_dir: Path) -> None:
-        """Should return the mission specified in meta.json."""
-        mission = get_mission_for_feature(feature_with_mission, sample_kittify_dir.parent)
-        assert mission.name == "Software Dev Kitty"
-        assert mission.domain == "software"
-
-    def test_returns_research_mission(self, feature_with_research_mission: Path, sample_kittify_dir: Path) -> None:
-        """Should return research mission when specified."""
-        mission = get_mission_for_feature(feature_with_research_mission, sample_kittify_dir.parent)
-        assert mission.name == "Deep Research Kitty"
-        assert mission.domain == "research"
+    def test_a_local_mission_yaml_is_not_looked_up(self, feature_with_mission: Path, sample_kittify_dir: Path) -> None:
+        """FR-003: a Mission's configuration is its recorded definition; a project-local
+        ``mission.yaml`` for the Mission's type is present here and is still not used."""
+        assert (sample_kittify_dir / "missions" / "software-dev" / "mission.yaml").is_file()
+        with pytest.raises(MissionNotFoundError, match="recorded in it at create"):
+            get_mission_for_feature(feature_with_mission, sample_kittify_dir.parent)
 
     def test_typed_unknown_mission_raises(self, feature_with_invalid_mission: Path, sample_kittify_dir: Path) -> None:
         """A typed-but-unknown mission type surfaces a visible error (#3831/#4088,
@@ -273,48 +249,6 @@ class TestGetMissionForFeature:
         rather than falling back."""
         with pytest.raises(MissionNotFoundError):
             get_mission_for_feature(feature_with_invalid_mission, sample_kittify_dir.parent)
-
-    def test_raises_when_no_kittify_dir(self, tmp_path: Path) -> None:
-        """Should raise MissionNotFoundError when .kittify not found."""
-        feature_dir = tmp_path / "orphan-feature"
-        feature_dir.mkdir(parents=True)
-        meta = {"feature_number": "999", "slug": "orphan", "mission": "software-dev"}
-        (feature_dir / "meta.json").write_text(json.dumps(meta))
-
-        with pytest.raises(MissionNotFoundError, match="Could not find .kittify"):
-            get_mission_for_feature(feature_dir)
-
-
-class TestGetMissionForFeatureLegacy:
-    """Tests for backward compatibility with legacy features (T005)."""
-
-    def test_legacy_feature_defaults_to_software_dev(self, legacy_feature: Path, sample_kittify_dir: Path) -> None:
-        """Features without mission field should use software-dev."""
-        mission = get_mission_for_feature(legacy_feature, sample_kittify_dir.parent)
-        assert mission.domain == "software"
-        assert "software" in mission.name.lower()
-
-    def test_legacy_feature_no_type_fallback_warning(self, legacy_feature: Path, sample_kittify_dir: Path) -> None:
-        """A typeless feature defaults to the software-dev template with no
-        'mission not found / using software-dev as default' warning — that
-        warn-and-substitute path was removed in the org-aware loader.
-
-        The separate legacy-tier ('.kittify/missions/') 'run spec-kitty migrate'
-        deprecation nudge (emitted by the shared resolver, consistent with how
-        command-templates already resolve) is expected here and is not what this
-        test guards."""
-        import warnings as w
-
-        with w.catch_warnings(record=True) as caught:
-            w.simplefilter("always")
-            get_mission_for_feature(legacy_feature, sample_kittify_dir.parent)
-            fallback_warnings = [
-                c
-                for c in caught
-                if "not found" in str(c.message).lower() or "using software-dev as default" in str(c.message).lower()
-            ]
-            assert fallback_warnings == []
-
 
 class TestDiscoverMissions:
     """Tests for discover_missions() function."""

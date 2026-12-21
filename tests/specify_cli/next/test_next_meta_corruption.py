@@ -40,27 +40,6 @@ runner = CliRunner()
 _MISSION_SLUG = "042-corrupt-meta-mission"
 
 
-@pytest.fixture(autouse=True)
-def _bypass_charter_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Bypass the charter preflight gate (verbatim pattern from
-    ``tests/next/test_next_command_integration.py``): this fixture stages
-    minimal mission state and does not run ``spec-kitty charter sync``, so
-    the real preflight gate would otherwise block every call this test makes
-    before it ever reaches the corrupt-meta code path under test.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    result = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_args, **_kwargs: result,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_args, **_kwargs: result,
-    )
-
-
 # ---------------------------------------------------------------------------
 # Fixture-mission builder -- verbatim-pattern reuse of
 # ``tests/next/test_next_command_integration.py``'s ``_scaffold_project``

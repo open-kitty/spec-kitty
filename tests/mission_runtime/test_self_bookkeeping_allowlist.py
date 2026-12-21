@@ -432,7 +432,12 @@ def test_preflight_passes_with_an_uncommitted_lifecycle_closure(tmp_path: Path) 
 
 
 def test_preflight_still_refuses_a_non_record_file_in_the_lifecycle_dir(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Only the exact ``<ULID>.json`` shape is exempt; another file there is real dirt."""
+    """Only the exact ``<ULID>.json`` shape is exempt; another file there is real dirt.
+
+    Checked without a Mission slug, where every non-bookkeeping dirty path blocks:
+    with one, #7556 only warns about dirt outside the Mission that is not a material
+    input, so the refusal would not show whether the allowlist dropped the file.
+    """
     repo_root = _init_repo(tmp_path)
     _seed_committed_mission(repo_root)
     lifecycle = _seed_committed_lifecycle_dir(repo_root)
@@ -440,6 +445,6 @@ def test_preflight_still_refuses_a_non_record_file_in_the_lifecycle_dir(tmp_path
     (lifecycle / "notes.json").write_text("{}\n", encoding="utf-8")
 
     with pytest.raises(typer.Exit):
-        _enforce_analysis_report_write_preflight(repo_root, json_output=True, placement_ref=None, mission_slug=_MISSION_SLUG)
+        _enforce_analysis_report_write_preflight(repo_root, json_output=True, placement_ref=None, mission_slug=None)
     payload = json.loads(capsys.readouterr().out)
     assert payload["dirty_paths"] == ["kitty-ops/lifecycle/notes.json"]

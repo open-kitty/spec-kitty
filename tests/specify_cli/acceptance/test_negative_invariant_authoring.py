@@ -35,11 +35,11 @@ Covers:
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from pathlib import Path
 
 import pytest
+
 import typer
 
 from specify_cli.acceptance.matrix import (
@@ -84,7 +84,6 @@ from tests.specify_cli.test_accept_no_commit_readonly import (
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
-_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 def _seed_matrix(feature_dir: Path, slug: str) -> None:
@@ -540,51 +539,6 @@ class TestFreshVerdictPersistPin:
         assert activity_issues == []
         persisted = json.loads((feature_dir / "acceptance-matrix.json").read_text())
         assert persisted["overall_verdict"] == "pass"
-
-
-# ===========================================================================
-# T023 — accept prompt SOURCE drives acceptance-verdict (structural check)
-# ===========================================================================
-
-
-class TestAcceptPromptDrivesAcceptanceVerdict:
-    _PROMPT_PATH = (
-        _REPO_ROOT
-        / "packs"
-        / "built-in"
-        / "missions"
-        / "mission-steps"
-        / "software-dev"
-        / "accept"
-        / "prompt.md"
-    )
-
-    def test_prompt_source_exists_at_the_canonical_path(self) -> None:
-        assert self._PROMPT_PATH.is_file(), (
-            f"expected the accept mission-step prompt SOURCE at {self._PROMPT_PATH} "
-            "(never a generated agent copy)"
-        )
-
-    def test_prompt_source_contains_executable_acceptance_verdict_invocation(self) -> None:
-        """priti M2: the prompt must DRIVE the CLI -- an executable
-        invocation inside a fenced code block in the Steps section -- not
-        merely mention it in prose."""
-        text = self._PROMPT_PATH.read_text(encoding="utf-8")
-        assert "## Steps" in text
-        steps_section = text.split("## Steps", 1)[1]
-        code_blocks = re.findall(r"```bash\n(.*?)```", steps_section, re.DOTALL)
-        assert code_blocks, "expected at least one fenced bash block in the Steps section"
-        assert any(
-            "spec-kitty agent mission acceptance-verdict" in block for block in code_blocks
-        ), "accept prompt SOURCE must DRIVE acceptance-verdict via an executable invocation"
-        # Both modes (criterion + negative-invariant) must be driven, not just
-        # mentioned -- the "zero hand-edited JSON" guarantee covers both.
-        assert any("--criterion" in block for block in code_blocks)
-        assert any("--negative-invariant" in block for block in code_blocks)
-
-    def test_prompt_source_forbids_hand_editing_the_matrix(self) -> None:
-        text = self._PROMPT_PATH.read_text(encoding="utf-8")
-        assert "hand-edit" in text.lower()
 
 
 # ===========================================================================

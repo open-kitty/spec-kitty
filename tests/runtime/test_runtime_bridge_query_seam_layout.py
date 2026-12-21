@@ -7,8 +7,8 @@ Mission ``runtime-bridge-query-seam-01M490EQ`` moved code out of
   the engine adapter and the read path use to turn a runtime ``NextDecision``
   into a CLI ``Decision``;
 * ``runtime_bridge_decision_log`` -- the coordination-aware decision-log
-  wrapper used by the advance path and the answer path;
-* ``runtime_bridge_query`` -- query mode and answer mode;
+  wrapper used by the advance path (the answer path was retired by ruling (c));
+* ``runtime_bridge_query`` -- query mode (answer mode was retired by ruling (c));
 * ``runtime_bridge_guards`` -- the guard facts io reads and the WP-advance
   guard composition reads (``_resolve_runtime_feature_dir`` went to
   ``runtime_bridge_identity``).
@@ -62,7 +62,6 @@ _BRIDGE_ALL = {
     "DecisionGitLogUnavailable",
     "MissionNotFoundError",
     "QueryModeValidationError",
-    "answer_decision_via_runtime",
     "build_operational_context_for_claim",
     "decide_next_via_runtime",
     "get_or_start_run",

@@ -15,34 +15,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 @pytest.mark.windows_ci
-def test_runtime_consumers_share_single_windows_root() -> None:
-    """Kernel runtime state resolves under RuntimeRoot.base.
-
-    (The sync/daemon and auth sections of this probe died with the sync
-    transport, issue #5, and the hosted-surface removal, issue #6164; the
-    tracker section with the tracker integration, ADR 2026-12-17-1.)
-    """
-    from specify_cli.paths import get_runtime_root
-
-    root = get_runtime_root()
-    assert root.platform == "win32", (
-        f"This test must run on Windows; platform={root.platform}"
-    )
-    base_str = str(root.base).lower()
-
-    # kernel.paths — get_kittify_home() Windows branch uses the same
-    # platformdirs call (app="spec-kitty", roaming=False) as get_runtime_root(),
-    # so both must resolve to the same %LOCALAPPDATA%\spec-kitty base.
-    from kernel import paths as kernel_paths
-
-    kittify_home = kernel_paths.get_kittify_home()
-    assert base_str in str(kittify_home).lower(), (
-        f"kernel.paths.get_kittify_home() resolves to {kittify_home}, "
-        f"outside the unified Windows root {root.base}"
-    )
-
-
-@pytest.mark.windows_ci
 def test_runtime_root_platform_field_is_win32() -> None:
     """RuntimeRoot.platform is 'win32' when running on Windows."""
     from specify_cli.paths import get_runtime_root

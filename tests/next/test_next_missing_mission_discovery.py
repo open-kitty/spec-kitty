@@ -27,6 +27,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
+from tests._support.mission_definition import record_mission_type
 from tests._factories import provision_test_charter
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -81,6 +82,7 @@ def _add_mission(
     if friendly_name is not None:
         meta["friendly_name"] = friendly_name
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_mission_type(feature_dir, mission_type)
     if mission_id is None:
         # Canonical #5875 selection counts identity-less legacy markers only
         # when tracked; untracked id-less files intentionally remain residue.
@@ -100,32 +102,12 @@ def _track_missions(repo_root: Path) -> None:
     subprocess.run(["git", "commit", "-m", "missions"], cwd=repo_root, check=True, capture_output=True)
 
 
-@pytest.fixture
-def _bypass_preflight(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Patch the charter preflight hook so tests reach the discovery logic.
-
-    Deliberately NOT autouse: the FR-009 test omits it to prove the
-    zero-mission nudge is reachable through the real (non-bypassed) preflight.
-    """
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
-
-    ok = CharterPreflightResult(passed=True, checks=[])
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_a, **_kw: ok,
-    )
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_warn_only",
-        lambda *_a, **_kw: ok,
-    )
-
-
 # ---------------------------------------------------------------------------
 # (a) exactly one mission -> auto-select and proceed
 # ---------------------------------------------------------------------------
 
 
-def test_single_mission_auto_selected_bare_next(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_single_mission_auto_selected_bare_next(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path, charter=True)
     _add_mission(repo_root, "042-only-mission", mission_id=_ULID_A, friendly_name="Only Mission")
     monkeypatch.chdir(repo_root)
@@ -137,7 +119,7 @@ def test_single_mission_auto_selected_bare_next(tmp_path: Path, monkeypatch: pyt
     assert payload["mission_slug"] == "042-only-mission"
 
 
-def test_single_mission_bare_next_has_no_usage_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_single_mission_bare_next_has_no_usage_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path, charter=True)
     _add_mission(repo_root, "042-only-mission", mission_id=_ULID_A)
     monkeypatch.chdir(repo_root)
@@ -154,7 +136,7 @@ def test_single_mission_bare_next_has_no_usage_error(tmp_path: Path, monkeypatch
 # ---------------------------------------------------------------------------
 
 
-def test_multiple_missions_listed_human(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_multiple_missions_listed_human(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path)
     _add_mission(repo_root, "042-alpha", mission_id=_ULID_A, friendly_name="Alpha Mission")
     _add_mission(repo_root, "043-beta", mission_id=_ULID_B, friendly_name="Beta Mission")
@@ -175,7 +157,7 @@ def test_multiple_missions_listed_human(tmp_path: Path, monkeypatch: pytest.Monk
     assert "--mission" in result.output
 
 
-def test_multiple_missions_json_available_missions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_multiple_missions_json_available_missions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path)
     _add_mission(repo_root, "042-alpha", mission_id=_ULID_A, friendly_name="Alpha Mission")
     _add_mission(repo_root, "043-beta", mission_id=_ULID_B, friendly_name="Beta Mission")
@@ -194,7 +176,7 @@ def test_multiple_missions_json_available_missions(tmp_path: Path, monkeypatch: 
     assert by_slug["042-alpha"]["friendly_name"] == "Alpha Mission"
 
 
-def test_multiple_missions_backfill_nudge_when_legacy_present(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_multiple_missions_backfill_nudge_when_legacy_present(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path)
     _add_mission(repo_root, "042-alpha", mission_id=_ULID_A)
     _add_mission(repo_root, "043-legacy")  # no mission_id
@@ -212,7 +194,7 @@ def test_multiple_missions_backfill_nudge_when_legacy_present(tmp_path: Path, mo
 # ---------------------------------------------------------------------------
 
 
-def test_zero_missions_nudge_human(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_zero_missions_nudge_human(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path)
     monkeypatch.chdir(repo_root)
 
@@ -224,7 +206,7 @@ def test_zero_missions_nudge_human(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     assert "specify" in result.output.lower()
 
 
-def test_zero_missions_nudge_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_zero_missions_nudge_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path)
     monkeypatch.chdir(repo_root)
 
@@ -241,7 +223,7 @@ def test_zero_missions_nudge_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 # ---------------------------------------------------------------------------
 
 
-def test_sole_legacy_mission_auto_selected_with_backfill_nudge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_sole_legacy_mission_auto_selected_with_backfill_nudge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path, charter=True)
     _add_mission(repo_root, "042-legacy-only")  # no mission_id -> legacy
     _track_missions(repo_root)
@@ -260,7 +242,7 @@ def test_sole_legacy_mission_auto_selected_with_backfill_nudge(tmp_path: Path, m
 # ---------------------------------------------------------------------------
 
 
-def test_present_but_bad_handle_still_clean_not_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _bypass_preflight: None) -> None:
+def test_present_but_bad_handle_still_clean_not_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo_root = _new_repo(tmp_path)
     _add_mission(repo_root, "042-real-mission", mission_id=_ULID_A)
     monkeypatch.chdir(repo_root)
@@ -274,13 +256,12 @@ def test_present_but_bad_handle_still_clean_not_found(tmp_path: Path, monkeypatc
 
 
 # ---------------------------------------------------------------------------
-# (f) FR-009: zero-mission nudge reachable WITHOUT bypassing charter preflight
+# (f) FR-009: zero-mission nudge reachable through the real query path
 # ---------------------------------------------------------------------------
 
 
 def test_zero_missions_nudge_reachable_without_preflight_bypass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # No ``_bypass_preflight`` fixture: query mode runs the real dashboard
-    # preflight (warn-and-continue) so the nudge must still be reachable.
+    # Nothing is patched: query mode runs its real path, so the nudge must be reachable.
     repo_root = _new_repo(tmp_path)
     monkeypatch.chdir(repo_root)
 

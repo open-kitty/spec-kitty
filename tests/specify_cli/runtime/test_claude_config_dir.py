@@ -105,7 +105,7 @@ def test_switching_to_claude_config_dir_leaves_owned_home_copies_untouched(home:
     ensure_global_agent_commands(agent_keys=["claude"])
     legacy_root = home / ".claude"
     assert (legacy_root / "skills" / "spk-gate-consolidate" / "SKILL.md").is_file(), "control: the sync owns ~/.claude"
-    assert (legacy_root / "commands" / "spec-kitty.plan.md").is_file(), "control: the sync owns ~/.claude"
+    assert (legacy_root / "commands" / "spec-kitty.status.md").is_file(), "control: the sync owns ~/.claude"
     before = _tree_bytes(legacy_root)
 
     claude_root = tmp_path / "claude-alt"
@@ -114,7 +114,7 @@ def test_switching_to_claude_config_dir_leaves_owned_home_copies_untouched(home:
     ensure_global_agent_commands(agent_keys=["claude"])
 
     assert (claude_root / "skills" / "spk-gate-consolidate" / "SKILL.md").is_file()
-    assert (claude_root / "commands" / "spec-kitty.plan.md").is_file()
+    assert (claude_root / "commands" / "spec-kitty.status.md").is_file()
     assert _tree_bytes(legacy_root) == before, "the ~/.claude tree is not migrated, retired or rewritten"
 
 
@@ -205,7 +205,10 @@ def test_relative_config_root_cli_prints_clean_error(home: Path, monkeypatch: py
 
     monkeypatch.setenv(CLAUDE_CONFIG_DIR_ENV, "cfg")
     work = tmp_path / "work"
-    work.mkdir()
+    # Startup reads an agent's user-global root only for the agents the working
+    # project configures (DL6), so the project names claude.
+    (work / ".kittify").mkdir(parents=True)
+    (work / ".kittify" / "config.yaml").write_text("agents:\n  available:\n    - claude\n", encoding="utf-8")
     result = subprocess.run(
         [sys.executable, "-c", "import sys; from specify_cli import main; sys.argv=['spec-kitty','agent','tasks','status']; main()"],
         cwd=work,

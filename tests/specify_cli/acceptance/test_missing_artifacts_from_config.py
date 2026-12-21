@@ -39,6 +39,7 @@ from specify_cli.acceptance import (
     collect_feature_summary,
 )
 from specify_cli.mission import Mission
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -146,6 +147,7 @@ def _software_dev_repo_missing_contracts(tmp_path: Path) -> tuple[Path, str]:
     for fname in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
 
+    record_mission_type(feature_dir)  # FR-003: the definition agent mission create records
     _git(repo_root, "add", "-A")
     _git(repo_root, "commit", "-qm", "init")
     return repo_root, slug

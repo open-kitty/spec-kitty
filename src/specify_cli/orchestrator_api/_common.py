@@ -246,7 +246,7 @@ def _resolve_mission_dir_or_fail(command: str, main_repo_root: Path, mission_slu
     orchestrator-api endpoint routes through to resolve an EXISTING
     mission's directory -- reads and MUTATING verbs alike
     (``record-analysis``, ``open-decision``/``resolve-decision``/
-    ``defer-decision``/``cancel-decision``/``answer-decision``), not only
+    ``defer-decision``/``cancel-decision``), not only
     reads. Deliberately NOT documented as a call-site count: a hardcoded
     number in this docstring has drifted twice already (an original "all 8
     read endpoints" framing, both undercounted and miscategorized once this
