@@ -407,7 +407,8 @@
         "WP11: upgrade how-to, changelog fragments (two earlier fragments corrected), AGENTS/README/packs docs, retired pages marked in place, stated losses and interim limitations, notice wording corrected.",
         "Changes requested: live pages still send users/agents to removed commands (upgrade-floor, retrospective loop, make sync-packs in maintainer pages)",
         "Review cycle 1 fixed: live pages no longer send users to removed commands; changelog gaps filled; implementation map and how-to corrected; notice GUIDE is the published URL; mission-type-flag-deprecation kept active (a live warning links to it), removed-command lines dropped.",
-        "Changes requested: notice GUIDE .html URL will 404; site serves directory URLs"
+        "Changes requested: notice GUIDE .html URL will 404; site serves directory URLs",
+        "Review cycle 2 fixed by the coordinator: notice GUIDE uses the published directory URL (572090f1b5)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
