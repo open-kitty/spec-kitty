@@ -1,32 +1,15 @@
 # Templates
 
-**Templates** are output artifact scaffolds and interaction contracts deployed to
-user projects. They shape how agents and humans produce consistent output across
-missions.
+Core's own scaffold templates: the few files Spec Kitty itself reads or installs.
 
-## Subdirectories
-
-| Directory | Purpose |
-|-----------|---------|
-| `agent-onboarding/` | External-agent onboarding evidence, decomposition, and handoff templates |
-| `architecture/` | Architectural design document templates (ADRs, stakeholder personas, user journeys) |
-| `command-templates/` | Prompt files for `/spec-kitty.*` slash commands |
-| `sets/` | Named bundles grouping related templates for coordinated deployment |
-| `structure/` | Structural mapping templates (REPO_MAP, SURFACES) for repository orientation |
-| `triage/` | Issue triage interaction templates (agent briefs, out-of-scope records) |
-
-## Top-Level Templates
-
-| File | Purpose |
+| File | Read by |
 |------|---------|
-| `AGENTS.md` | Agent behavioral rules (path references, encoding, git discipline) |
-| `agent-file-template.md` | CLAUDE.md-style project guidelines scaffold |
-| `checklist-template.md` | Review/acceptance checklist scaffold |
+| `AGENTS.md` | `spec-kitty init` (the project's agent rules) |
+| `claudeignore-template` | `spec-kitty init` (`.claudeignore`) |
+| `vscode-settings.json` | command install for GitHub Copilot (`.vscode/settings.json`) |
+| `occurrence-map-template.yaml` | the bulk-edit occurrence map (`specify_cli.bulk_edit.occurrence_map`) |
+| `mission-tracer-files/` | the author-facing format of the Mission tracer files the retrospective reads |
 
 Mission content templates come with each Mission Type's definition (Open Packs, or the
-project's own `.kittify/mission-types/<id>/`); Core ships none.
-
-## Glossary Reference
-
-See [Template Set](../../../docs/context/charter.md#template-set) in the
-charter glossary context.
+project's own `.kittify/mission-types/<id>/`); Core ships none. Analysis, architecture,
+diagram, onboarding and triage templates are not Core's: they belong in Open Packs.

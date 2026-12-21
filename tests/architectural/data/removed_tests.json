@@ -13442,6 +13442,21 @@
       "subject": "specify_cli.acceptance._FALLBACK_OPTIONAL_ARTIFACTS",
       "reason": "Operator answer 21 December 2026 (pre-PR review): the fallback list is removed. Guarantee: an artifacts-less config fell back to Core's hardcoded optional list without AttributeError. Consumers: _optional_artifact_tokens. Consequence: retargeted as test_artifacts_less_mission_declares_no_optional_artifact (no AttributeError, no list Core manufactures).",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_spk_show_me_skill.py",
+      "test": "test_bundled_theme_matches_canonical_template",
+      "kind": "retired",
+      "subject": "src/specify_cli/assets/templates/diagrams/themes/ (the canonical Mermaid theme templates)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): templates without a legitimate Core consumer are retired; their material is identified for recovery in Open Packs. Guarantee: the show-me skill's bundled Mermaid themes stayed byte-identical to the canonical diagram theme templates. Consumers: none in Core (no code reads the file; init's full copy into .kittify/templates/ had no reader). Consequence: the canonical copies are deleted; the skill's own assets are the only copies, and test_installed_skill_carries_portable_sources_and_themes still checks they install.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/assets/test_structure_templates.py",
+      "kind": "retired",
+      "subject": "src/specify_cli/assets/templates/structure/ (REPO_MAP and SURFACES templates)",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): templates without a legitimate Core consumer are retired; their material is identified for recovery in Open Packs. Guarantee: the structure templates existed and carried their placeholders. Consumers: none in Core (no code reads the file; init's full copy into .kittify/templates/ had no reader). Consequence: the templates are deleted and listed for Open Packs recovery.",
+      "work_package": "pre-PR review"
     }
   ]
 }

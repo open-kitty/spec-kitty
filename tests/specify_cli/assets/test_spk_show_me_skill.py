@@ -220,19 +220,6 @@ def test_installed_skill_carries_portable_sources_and_themes(
 
 
 @pytest.mark.parametrize(
-    "filename",
-    [
-        "mermaid-theme-common-template.md",
-        "mermaid-theme-bluegray-conversation-template.md",
-    ],
-)
-def test_bundled_theme_matches_canonical_template(filename: str) -> None:
-    bundled = SKILL.parent / "assets" / filename
-    canonical = REPO_ROOT / "src" / "specify_cli" / "assets" / "templates" / "diagrams" / "themes" / filename
-    assert bundled.read_bytes() == canonical.read_bytes()
-
-
-@pytest.mark.parametrize(
     "relative_path",
     [
         "src/specify_cli/assets/skills/spk-mission-specify/SKILL.md",

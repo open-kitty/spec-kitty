@@ -254,15 +254,22 @@ def test_code_example_links_would_false_red_without_their_discriminator(tmp_path
     assert scan_built_in_cross_links_shipped().code_examples == (), "C1 has a live effect again: pin it"
 
 
-def test_placeholder_links_would_false_red_without_their_discriminator() -> None:
-    """NFR-003 proof for discriminator C2, with its effect set pinned."""
-    scan = scan_built_in_cross_links_shipped()
-    excluded = sorted({(site.path, site.text) for site in scan.placeholders})
-    assert excluded == [
-        ("src/specify_cli/assets/templates/guides/HOW-TO.template.md", "../explanation/{topic}.md"),
-        ("src/specify_cli/assets/templates/guides/HOW-TO.template.md", "../reference/{file}.md"),
-        ("src/specify_cli/assets/templates/guides/HOW-TO.template.md", "./{related-guide}.md"),
-    ], f"C2's effect set moved: {excluded}"
+def test_placeholder_links_would_false_red_without_their_discriminator(tmp_path: Path) -> None:
+    """NFR-003 proof for discriminator C2 on a fixture.
+
+    The live asset tree has no placeholder links any more (the HOW-TO guide
+    template that carried them was retired with the templates without a Core
+    consumer, pre-PR review 21 December 2026), so the proof plants them: a
+    ``{placeholder}`` target is excluded, the same shape without braces is
+    unresolved.
+    """
+    root = tmp_path / "c2"
+    root.mkdir()
+    (root / "guide.md").write_text("See [a](explanation/{topic}.md).\nSee [b](explanation/topic.md).\n", encoding="utf-8")
+    scan = scan_built_in_cross_links(root)
+    assert [(site.line, site.text) for site in scan.placeholders] == [(1, "explanation/{topic}.md")]
+    assert [(site.line, site.text) for site in scan.unresolved] == [(2, "explanation/topic.md")]
+    assert scan_built_in_cross_links_shipped().placeholders == (), "C2 has a live effect again: pin it"
 
 
 def test_boundary_escaping_link_would_false_red_without_its_discriminator(tmp_path: Path) -> None:
@@ -395,12 +402,14 @@ def test_boundary_escape_live_count_has_a_floor() -> None:
     silencing move -- still fails. Re-measured 2026-12-20 over the re-scoped
     asset root (core-consumes-only-01MA3P9W): 22 (links into the repository's
     ``docs/`` and into the ``packs/built-in/`` paths Core no longer ships); the
-    floor stays.
+    floor stays. Re-measured 2026-12-21 after the templates without a Core consumer
+    were retired (pre-PR review, Operator answer of 21 December 2026): 3, the
+    skills' links into the repository's ``docs/``; re-pinned at that count.
     """
     scan = scan_built_in_cross_links_shipped()
-    assert len(scan.boundary_escapes) >= 12, (
+    assert len(scan.boundary_escapes) >= 3, (
         f"C3's live boundary_escapes count fell to {len(scan.boundary_escapes)} from a "
-        "measured 18 (post-B1-fix). This bucket is Gate C's only live check on these "
+        "measured 3 (after the template retirement). This bucket is Gate C's only live check on these "
         "sites (relative_link_fixer.py scans docs/ only) -- a collapse toward zero means "
         "_escapes_boundary stopped matching real cross-boundary links, silently "
         "removing coverage rather than exercising the AS3 exemption. If intentional, "
@@ -416,13 +425,15 @@ def test_cross_link_scope_is_pinned() -> None:
     is skipped. Floor lowered from 135 (143 under ``src/charter/offering``) to the
     measured 111 under ``src/specify_cli/assets`` (core-consumes-only-01MA3P9W,
     WP05): the governance package's markdown was deleted and the retired skills
-    went with it (rounds 3, 9, 10, 11). Moving files out of scope must re-pin it.
+    went with it (rounds 3, 9, 10, 11). Lowered to the measured 65 when the templates
+    without a Core consumer were retired (pre-PR review, 21 December 2026). Moving files
+    out of scope must re-pin it.
     """
     skipped = _ASSETS_ROOT / _DEPLOYMENT_RELATIVE_SUBTREE
     in_scope = {_rel(path, _ASSETS_ROOT) for path in _ASSETS_ROOT.rglob("*.md") if skipped not in path.parents}
     assert _ASSETS_ROOT.is_dir()
-    assert len(in_scope) >= 111, (
-        f"Gate C's in-scope set fell to {len(in_scope)} from a measured 111. "
+    assert len(in_scope) >= 65, (
+        f"Gate C's in-scope set fell to {len(in_scope)} from a measured 65. "
         "Moving files out of the asset tree or under a skipped `missions/` subtree removes them from link "
         "checking entirely — if that is intended, say why and re-pin."
     )
