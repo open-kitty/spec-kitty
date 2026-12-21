@@ -39,6 +39,9 @@ def _charter_group() -> None:
     """Governance guidance from the project's governance provider."""
 
 
+_ACTION_REQUIRED_CODE = "CHARTER_CONTEXT_ACTION_REQUIRED"
+_ACTION_REQUIRED_MESSAGE = "--action is required unless --include is provided."
+
 _NOT_ESTABLISHED_MESSAGE = (
     "No governance provider is established for this project (no .kittify/charter/charter-service.json). spec-kitty holds no local governance to show in its place."
 )
@@ -92,7 +95,10 @@ def context(
     its code. Nothing local is shown in either case.
     """
     if action is None and not include:
-        console.print("Error: --action is required unless --include is provided.", markup=False)
+        if json_output:
+            print(json.dumps({"result": "error", "success": False, "text": _ACTION_REQUIRED_MESSAGE, "code": _ACTION_REQUIRED_CODE}, indent=2))
+        else:
+            console.print(f"Error: {_ACTION_REQUIRED_MESSAGE}", markup=False)
         raise typer.Exit(code=1)
     repo_root: Path = find_repo_root()
     _emit(consult(repo_root, mission_type=mission_type, action=action), json_output=json_output)
