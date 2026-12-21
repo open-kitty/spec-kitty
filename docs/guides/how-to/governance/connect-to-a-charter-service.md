@@ -41,11 +41,11 @@ You need:
 2. **The id of that activation**, for example `my-project`.
 3. **A file holding the service's token**, readable only by you.
 
-This journey is qualified with Charter `service-v0.1.0-rc.6`, which serves contract `0.2.0-rc.6`. That is the
-contract of the client this Spec Kitty installs, `openkitty-charter-client` 0.2.0rc6. It was qualified on
-linux-x64 with Java 25 (Eclipse Temurin). Other platforms are not yet qualified.
-Spec Kitty reads only that exact contract version: a service on any other, Charter `service-v0.1.0-rc.7`
-(contract `0.2.0-rc.7`) included, is refused with `CHARTER_CONTRACT_MISMATCH`.
+This journey is qualified with Charter `service-v0.1.0-rc.7`, which serves contract `0.2.0-rc.7`, with packs
+from Open Packs v0.3.0. That is the contract of the client this Spec Kitty installs, `openkitty-charter-client`
+0.2.0rc7. It was qualified on linux-x64 with Java 25 (Eclipse Temurin). Other platforms are not yet qualified.
+Spec Kitty reads only that exact contract version: a service on any other contract version is refused with
+`CHARTER_CONTRACT_MISMATCH`.
 
 ## 1. Install Spec Kitty with the Charter client
 
