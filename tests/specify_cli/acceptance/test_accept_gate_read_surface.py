@@ -41,6 +41,7 @@ from specify_cli.acceptance import (
     collect_feature_summary,
 )
 from specify_cli.coordination.workspace import CoordinationWorkspace
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -92,6 +93,7 @@ def _write_meta(feature_dir: Path, *, coord: bool) -> None:
     if coord:
         meta["coordination_branch"] = _COORD_BRANCH
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_without_path_conventions(feature_dir)
 
 
 def _plant_planning(feature_dir: Path) -> None:

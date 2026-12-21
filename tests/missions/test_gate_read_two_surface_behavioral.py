@@ -67,6 +67,7 @@ from specify_cli.missions._read_path_resolver import (
     candidate_feature_dir_for_mission,
     resolve_planning_read_dir,
 )
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -142,6 +143,7 @@ def _write_meta(feature_dir: Path, *, with_target: bool) -> None:
     if with_target:
         meta["target_branch"] = _TARGET
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_without_path_conventions(feature_dir)
 
 
 def _plant_planning(feature_dir: Path) -> None:
@@ -405,6 +407,7 @@ def test_record_analysis_allowlist_and_g5_dirt(
         ),
         encoding="utf-8",
     )
+    record_without_path_conventions(primary_dir)
     provenance = repo_root / ".kittify" / "encoding-provenance"
     provenance.mkdir(parents=True, exist_ok=True)
     (provenance / "global.jsonl").write_text(
@@ -513,6 +516,7 @@ def test_write_twin_anchors_on_primary_not_candidate(
     (no_target_dir / "meta.json").write_text(
         json.dumps({"mission_slug": _HANDLE, "mid8": _MID8}), encoding="utf-8"
     )
+    record_without_path_conventions(no_target_dir)
     # read-side-seam-primary-primitive-closure-01KYKMMT WP08 (T035): patch
     # target moved from the deleted public wrapper to the module-private
     # ``_compose_primary_feature_dir`` leaf -- ``get_feature_target_branch``

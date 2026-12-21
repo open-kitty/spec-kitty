@@ -45,6 +45,7 @@ from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.status.reducer import materialize
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import commit_lane_implementation
+from tests._support.mission_definition import record_without_path_conventions
 
 # Real git + the real accept pipeline: mutmut's forked sandbox cannot host it.
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
@@ -231,6 +232,7 @@ def _create_pr_merged_feature(
         "created_at": "2026-01-01T00:00:00Z",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    record_without_path_conventions(feature_dir)
 
     for fname in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")

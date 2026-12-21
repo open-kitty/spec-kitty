@@ -33,6 +33,7 @@ from specify_cli.missions._read_path_resolver import (
     _compose_primary_feature_dir,
     resolve_planning_read_dir,
 )
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -102,6 +103,7 @@ def flattened_mission(tmp_path: Path) -> tuple[Path, Path]:
         # No coordination_branch → flattened topology.
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_without_path_conventions(feature_dir)
     for name in _PLANNING_FILES:
         (feature_dir / name).write_text(f"# {name}\n\nContent.\n", encoding="utf-8")
     (feature_dir / "status.events.jsonl").write_text(

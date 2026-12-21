@@ -37,6 +37,7 @@ from specify_cli.status.store import StoreError, append_annotations_atomic_verif
 from specify_cli.task_utils import LANES
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_mission_meta, write_single_lane_manifest
+from tests._support.mission_definition import record_without_path_conventions
 
 # Marked for mutmut sandbox skip — see ADR 2026-04-20-1.
 # Reason: subprocess CLI invocation
@@ -288,6 +289,7 @@ def _create_test_feature(
         "created_at": "2026-01-01T00:00:00Z",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    record_without_path_conventions(feature_dir)
 
     # Minimal required artifacts
     for fname in ("spec.md", "plan.md", "tasks.md"):
@@ -516,6 +518,7 @@ def test_collect_feature_summary_reads_planning_artifacts_from_primary(tmp_path:
         json.dumps(meta, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    record_without_path_conventions(coord_feature_dir)
     (repo_root / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
     (coord_feature_dir / "tasks.md").write_text("# tasks.md\n- [ ] Coord-only unfinished task\n", encoding="utf-8")
     # Coord ``spec.md`` carries a clarification marker; primary ``spec.md`` is
@@ -586,6 +589,7 @@ def test_collect_feature_summary_anchors_primary_across_handle_tiers(tmp_path: P
         json.dumps(meta, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    record_without_path_conventions(coord_feature_dir)
     (repo_root / ".gitignore").write_text(".worktrees/\n", encoding="utf-8")
     subprocess.run(["git", "-C", str(repo_root), "add", "-A"], check=True, capture_output=True)
     subprocess.run(

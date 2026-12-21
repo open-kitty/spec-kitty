@@ -38,6 +38,7 @@ from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from tests.lane_test_utils import commit_lane_implementation, commit_reviewed_wp01
 from tests.terminus.conftest import pin_planning_commit
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
 
@@ -95,6 +96,7 @@ def _create_lane_feature(repo_root: Path, *, with_negative_invariant: bool) -> P
         "created_at": "2026-01-01T00:00:00Z",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    record_without_path_conventions(feature_dir)
 
     for fname in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")

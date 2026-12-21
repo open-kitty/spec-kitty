@@ -1502,7 +1502,9 @@ def _collect_summary_or_exit(
         # AcceptanceMatrix.from_dict) also fixes every OTHER accept mode that
         # hits the same load path, without weakening gates_core.py's /
         # post_consolidation.py's own loud-crash contract on malformed input.
-        _fail(run.json_output, str(exc), tracker=run.tracker, step="verify")
+        code = getattr(exc, "error_code", None)
+        extra: dict[str, object] | None = {"error_code": code, "error_codes": [code]} if isinstance(code, str) else None
+        _fail(run.json_output, str(exc), tracker=run.tracker, step="verify", extra_json=extra)
     return summary
 
 

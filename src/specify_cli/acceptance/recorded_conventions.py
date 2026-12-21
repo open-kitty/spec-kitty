@@ -8,7 +8,10 @@ declared artifacts come from there:
 - ``config.paths`` is the definition's ``path_conventions``;
 - ``config.artifacts.required`` / ``optional`` are the path patterns of its
   blocking / non-blocking mission-level ``expected_output_artifacts``;
-- ``domain`` is the definition id (the research-deliverables prefix keys on it).
+- ``domain`` is the definition id (the research-deliverables prefix keys on it,
+  a transitional limitation);
+- ``blocking_outputs`` are every output it declares blocking, mission level and per
+  ordered step (on-demand steps excluded).
 """
 
 from __future__ import annotations
@@ -44,10 +47,20 @@ class RecordedMission:
     name: str
     domain: str
     config: RecordedConfig
+    #: Every output the definition declares blocking, mission level and per ordered step, in declaration order.
+    blocking_outputs: tuple[str, ...] = ()
 
     def get_optional_artifacts(self) -> list[str]:
         """The optional artifacts the definition declares."""
         return list(self.config.artifacts.optional)
+
+
+def _blocking_outputs(definition: MissionDefinition) -> tuple[str, ...]:
+    # On-demand steps run only when needed, so their outputs are not required of every Mission.
+    declared = [*definition.expected_outputs]
+    for step in definition.steps:
+        declared.extend(step.expected_outputs)
+    return tuple(dict.fromkeys(artifact.path_pattern for artifact in declared if artifact.blocking))
 
 
 def _from_definition(definition: MissionDefinition) -> RecordedMission:
@@ -62,6 +75,7 @@ def _from_definition(definition: MissionDefinition) -> RecordedMission:
                 optional=tuple(artifact.path_pattern for artifact in outputs if not artifact.blocking),
             ),
         ),
+        blocking_outputs=_blocking_outputs(definition),
     )
 
 

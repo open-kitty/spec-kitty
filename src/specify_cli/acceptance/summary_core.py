@@ -22,7 +22,7 @@ from typing import Any
 
 from specify_cli.config.path_conventions import ProjectPathConventions, load_project_path_conventions
 from specify_cli.core.paths import ContractsWaiver, read_contracts_waiver_from_meta, read_path_conventions_waiver_from_meta
-from specify_cli.mission import MISSION_TYPE_SOFTWARE_DEV, get_deliverables_path, get_mission_type
+from specify_cli.mission import get_deliverables_path
 from specify_cli.status_lanes import has_operator_provenance, is_acceptable_ending
 from specify_cli.task_utils import WorkPackage
 from specify_cli.validators.paths import artifact_tokens_for_mission, normalize_path_token, validate_mission_paths
@@ -242,6 +242,8 @@ def build_canceled_wp_report(wp_id: str, wp_snapshot: Mapping[str, Any] | None) 
 
 
 def _path_prefix_for_mission(mission: Any, feature_dir: Path) -> str | None:
+    # Transitional limitation (4.0.0): the research deliverables prefix keys on the
+    # definition id (``mission.get_deliverables_path``'s default).
     if getattr(mission, "domain", None) != "research":
         return None
     path = get_deliverables_path(feature_dir, mission_slug=feature_dir.name)
@@ -294,7 +296,6 @@ def _joined_notice(*notices: str | None) -> str | None:
 #: misses so the decision stays auditable in the accept output.
 _RUN_WAIVER_NOTICE = "path conventions waived for this run (--waive-path-conventions): {reason}"
 #: Said instead of checking when there is nothing to check, so the check never vanishes silently.
-_NO_DEFINITION_NOTICE = "path conventions not checked: the Mission recorded no mission-type definition"
 _NO_CONVENTIONS_NOTICE = "path conventions not checked: the Mission's recorded definition declares none"
 _META_WAIVER_NOTICE = "path conventions waived by meta.json (path_conventions: waived): {rationale}"
 
@@ -342,8 +343,9 @@ def evaluate_path_conventions(
     invoked non-strict here so the caller owns the blocking decision rather
     than catching a raise. ``mission`` is the Mission's recorded definition as
     :func:`~specify_cli.acceptance.recorded_conventions.recorded_mission` reads
-    it. When there is none, or it declares no path conventions, nothing is
-    checked and the returned warning says so: ``([], <notice>, frozenset())``.
+    it (acceptance refuses a Mission that recorded none before this runs). When
+    it declares no path conventions, nothing is checked and the returned warning
+    says so: ``([], <notice>, frozenset())``.
 
     #5298: a Mission may waive the ``contracts`` deliverable with a
     ``meta.json`` declaration (``"contracts": "none"`` + ``contracts_rationale``,
@@ -366,16 +368,13 @@ def evaluate_path_conventions(
     ``"path_conventions": "waived"`` with a rationale. The latter applies on every
     accept path, orchestrator-api included (operator ruling Q4).
     """
-    if mission is None:
-        return [], _NO_DEFINITION_NOTICE, frozenset()
     if not mission.config.paths:
         return [], _NO_CONVENTIONS_NOTICE, frozenset()
     waived_tokens, waiver_notice = _contracts_waiver_effect(mission, feature_dir, planning_read_dir)
-    # The type is read from ``feature_dir``, the Mission whose recorded definition
-    # ``mission`` was read from, so the per-type overrides always match the conventions being
-    # checked. The waivers read ``planning_read_dir``, the one surface every #5298 / #7566
-    # waiver reader uses; the two answer different questions and need not share a file.
-    mission_type = get_mission_type(feature_dir) or MISSION_TYPE_SOFTWARE_DEV
+    # The type is the recorded definition's own id, so the per-type overrides always match
+    # the conventions being checked; no default type is assumed. The waivers read
+    # ``planning_read_dir``, the one surface every #5298 / #7566 waiver reader uses.
+    mission_type = str(mission.domain)
 
     # Mission-artifact paths (e.g. ``contracts/``) live on the PRIMARY mission
     # surface, not the repo root — resolve them via the canonical

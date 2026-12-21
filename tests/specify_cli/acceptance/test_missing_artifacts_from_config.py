@@ -4,10 +4,11 @@
 ``_missing_artifacts`` used to derive its optional-artifact set from a hardcoded
 list that had drifted from the mission's declared ``artifacts.optional`` -- it
 omitted software-dev's ``checklists/`` (FR-006, User Story 3). The fold makes the
-set config-driven via :meth:`Mission.get_optional_artifacts`, with a load-bearing
-fallback (C-009) for the ``mission is None`` and artifacts-less-config cases so the
-#3783 regression (a ``SimpleNamespace`` mission with no ``artifacts`` attribute)
-never raises ``AttributeError``.
+set config-driven via :meth:`Mission.get_optional_artifacts`, and a load-bearing
+guard (C-009) for an artifacts-less config so the #3783 regression (a
+``SimpleNamespace`` mission with no ``artifacts`` attribute) never raises
+``AttributeError``. The hardcoded fallback list is removed (Operator answer,
+21 December 2026): a Mission with no recorded definition is refused instead.
 
 Tests here pin, with dict/set-equality assertions:
 
@@ -19,8 +20,7 @@ Tests here pin, with dict/set-equality assertions:
   ``optional_missing`` -- a severity assertion, not list membership (C-003; severity
   is decided downstream in ``evaluate_path_conventions``, not in
   ``_missing_artifacts``).
-* Both fallback triggers -- ``mission is None`` AND an artifacts-less mission stub --
-  return the hardcoded fallback with no ``AttributeError``.
+* An artifacts-less mission stub declares no optional artifact, with no ``AttributeError``.
 """
 
 from __future__ import annotations
@@ -33,7 +33,6 @@ from types import SimpleNamespace
 import pytest
 
 from specify_cli.acceptance import (
-    _FALLBACK_OPTIONAL_ARTIFACTS,
     _missing_artifacts,
     _optional_artifact_tokens,
     collect_feature_summary,
@@ -81,10 +80,8 @@ def test_optional_tokens_derived_from_mission_include_checklists(tmp_path: Path)
     tokens = set(_optional_artifact_tokens(mission))
 
     assert tokens == _EXPECTED_SOFTWARE_DEV_OPTIONAL
-    # Regression pin: the fold's whole point is that ``checklists/`` is now
-    # considered, unlike the hardcoded fallback.
+    # Regression pin: the fold's whole point is that ``checklists/`` is now considered.
     assert "checklists/" in tokens
-    assert "checklists/" not in set(_FALLBACK_OPTIONAL_ARTIFACTS)
 
 
 def test_missing_artifacts_reports_checklists_from_config(tmp_path: Path) -> None:
@@ -188,45 +185,18 @@ def test_contracts_stays_blocking_after_config_driven_fold(tmp_path: Path) -> No
 
 
 # ---------------------------------------------------------------------------
-# C-009: fallback guards -- None AND artifacts-less mission (no AttributeError)
+# C-009: an artifacts-less mission (no AttributeError, and no manufactured list)
 # ---------------------------------------------------------------------------
 
 
-def test_none_mission_falls_back_to_hardcoded_list() -> None:
-    """``mission is None`` (``MissionError``) ⇒ the hardcoded fallback."""
-    assert _optional_artifact_tokens(None) == list(_FALLBACK_OPTIONAL_ARTIFACTS)
-
-
-def test_artifacts_less_mission_falls_back_without_attribute_error() -> None:
+def test_artifacts_less_mission_declares_no_optional_artifact() -> None:
     """C-009: a mission whose ``config`` has no ``artifacts`` attribute -- the
-    #3783 ``SimpleNamespace`` stub -- falls back without raising ``AttributeError``.
-
-    A bare ``mission.config.artifacts.optional`` (or an unguarded
-    ``get_optional_artifacts()``) would raise here.
+    #3783 ``SimpleNamespace`` stub -- declares no optional artifact, without
+    raising ``AttributeError``; Core adds none of its own.
     """
     stub = SimpleNamespace(
         name="Software Dev Kitty",
         config=SimpleNamespace(paths={"workspace": "src", "tests": "tests", "deliverables": "contracts"}),
     )
 
-    # Must not raise, and must return the hardcoded fallback verbatim.
-    assert _optional_artifact_tokens(stub) == list(_FALLBACK_OPTIONAL_ARTIFACTS)
-
-
-def test_missing_artifacts_fallback_matches_for_none_and_artifacts_less(tmp_path: Path) -> None:
-    """Both fallback triggers produce identical ``_missing_artifacts`` output on
-    the same empty feature dir -- confirming the artifacts-less path degrades to
-    exactly the ``None`` behavior."""
-    feature_dir = tmp_path / "feature"
-    feature_dir.mkdir()
-    for name in ("spec.md", "plan.md", "tasks.md"):
-        (feature_dir / name).write_text("done\n")
-
-    stub = SimpleNamespace(config=SimpleNamespace(paths={}))
-
-    _req_none, optional_none = _missing_artifacts(feature_dir, None)
-    _req_stub, optional_stub = _missing_artifacts(feature_dir, stub)
-
-    assert optional_none == optional_stub
-    # The fallback set (no ``checklists/``): quickstart/data-model/research/contracts.
-    assert set(optional_none) == {"quickstart.md", "data-model.md", "research.md", "contracts"}
+    assert _optional_artifact_tokens(stub) == []

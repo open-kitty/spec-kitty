@@ -330,12 +330,6 @@ class TestBuildWorkPackageState:
 
 
 class TestEvaluatePathConventions:
-    def test_mission_none_checks_nothing_and_says_so(self, tmp_path: Path) -> None:
-        violations, notice, tokens = evaluate_path_conventions(None, tmp_path, tmp_path, tmp_path, strict_metadata=True)
-
-        assert (violations, tokens) == ([], frozenset())
-        assert notice is not None and "recorded no mission-type definition" in notice
-
     def test_mission_without_path_conventions_checks_nothing_and_says_so(self, tmp_path: Path) -> None:
         mission = SimpleNamespace(config=SimpleNamespace(paths=None), domain="software-dev")
 

@@ -36,6 +36,7 @@ from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.mocked_env import setup_mocked_env
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.integration, pytest.mark.fast]
 
@@ -92,6 +93,7 @@ def _scaffold_mission(tmp_path: Path, mission_slug: str, wp_ids: list[str]) -> P
         json.dumps(_minimal_meta(mission_slug), indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
+    record_without_path_conventions(feature_dir)
     for artifact in ("spec.md", "plan.md", "tasks.md"):
         # A single CHECKED row keeps the unchecked-tasks gate silent regardless
         # of the FR-009 normalization, so the assertions isolate the acceptable-

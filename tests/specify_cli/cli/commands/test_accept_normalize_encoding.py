@@ -55,6 +55,7 @@ from specify_cli.status.models import Lane, StatusEvent
 from specify_cli.status.reducer import materialize
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import commit_lane_implementation
+from tests._support.mission_definition import record_without_path_conventions
 
 # Marked for mutmut sandbox skip — subprocess CLI/git invocation.
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
@@ -125,6 +126,7 @@ def _create_accept_ready_feature(repo_root: Path) -> Path:
         "created_at": "2026-01-01T00:00:00Z",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    record_without_path_conventions(feature_dir)
 
     for fname in ("spec.md", "plan.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
@@ -471,6 +473,7 @@ def _create_accept_ready_feature_for_commit(repo_root: Path) -> Path:
         "created_at": "2026-01-01T00:00:00Z",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    record_without_path_conventions(feature_dir)
 
     for fname in ("spec.md", "tasks.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n")
