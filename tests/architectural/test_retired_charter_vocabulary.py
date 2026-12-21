@@ -243,8 +243,9 @@ _C004_NAMES: tuple[str, ...] = ("doctrine-daphne", "DIRECTIVE_039")
 #: configurations (src/specify_cli/missions/*/mission.yaml, C-004 / FR-014): 1531 - 4 = 1527.
 #: The pre-PR review folds deleted Core's experimental-type label modules and the
 #: software-dev template-marker plan check (Operator answer, 21 December 2026); re-floored
-#: to the measured count (1525).
-_FILE_FLOOR = 1525
+#: to the measured count (1525). They then retired the 53 scaffold templates without a Core
+#: consumer and one test file of them (1525 - 53 = 1472, the measured count).
+_FILE_FLOOR = 1472
 
 
 @dataclass(frozen=True)

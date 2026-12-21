@@ -26,5 +26,4 @@ Packs; this skill does not bundle copies of them. Reach them through the
 
 Use this skill's portable `assets/mermaid-theme-common-template.md` or
 `assets/mermaid-theme-bluegray-conversation-template.md` as optional visual
-baselines. The bundled themes mirror Spec Kitty's diagram theme templates;
-repository parity tests prevent silent drift.
+baselines. The bundled themes are this skill's own copies.
