@@ -47949,14 +47949,14 @@
       "captured_at": "2026-12-15T05:59:02.323326+00:00",
       "selection": "not performance and not stress and not timing",
       "workers": 4,
-      "files_measured": 228,
+      "files_measured": 226,
       "run_ids": [
         "nightly-49471291808",
         "nightly-49466590868",
         "nightly-49455305716"
       ],
       "unresolved_testcases": 0,
-      "pruned_after_capture": "44 of the 276 measured files were deleted by Mission core-consumes-only-01MA3P9W (FR-001/FR-002) and their keys removed (WP05 T021); files_measured counts the remaining table. The next nightly recapture replaces this table. A later WP05 T020 prune (gates retired with removed_tests.json entries) removed 4 more keys without updating files_measured; set by hand to the table's row count, 228, at WP05 Part A (2026-12-20)."
+      "pruned_after_capture": "44 of the 276 measured files were deleted by Mission core-consumes-only-01MA3P9W (FR-001/FR-002) and their keys removed (WP05 T021); files_measured counts the remaining table. The next nightly recapture replaces this table. A later WP05 T020 prune (gates retired with removed_tests.json entries) removed 4 more keys without updating files_measured; set by hand to the table's row count, 228, at WP05 Part A (2026-12-20). The landing review's fold (ff10f6e979) retired 2 more gates whose charter subject was deleted (test_no_inert_schema_slots.py, test_catalog_mission_single_reader.py); files_measured set by hand to the table's row count, 226 (2026-12-21)."
     },
     "integration_next": {
       "producer": "scripts/ci/capture_shard_timings.py",

@@ -416,10 +416,6 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
         "used by the intake command and intake/"
     ),
-    "src/specify_cli/plan_validation.py": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "used by the research command"
-    ),
     "src/specify_cli/readiness/**": (
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
         "used by cli/helpers.py and the upgrade command (tests/readiness is out of matrix)"
