@@ -185,7 +185,8 @@ The upgrade lists, by existence only, the files the earlier governance machinery
   `synthesis-manifest.yaml` and `activation.yaml`
 - `.kittify/charter-packs/`
 - `.kittify/glossaries/`
-- `.kittify/doctrine/`
+- the project doctrine layer directory under `.kittify/` that releases 3.2.7 to 4.0.0rc5 wrote
+  (`charter new`, `charter synthesize`); the notice prints its path
 
 and every file under `.kittify/overrides/` except `workflows/` (which `spec-kitty workflow` still reads).
 

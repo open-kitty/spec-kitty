@@ -206,6 +206,10 @@ _TOMBSTONE_FILES: dict[str, str] = {
         "frozen digests of every render each skill ever shipped, retired ids included, so the sync can prove and drain them (#7700)"
     ),
     "src/specify_cli/upgrade/metadata.py": "recorded migration ids of consumer projects",
+    "src/specify_cli/upgrade/incumbent_notice.py": (
+        "the upgrade notice lists, by existence, the incumbent governance paths 4.0.0 no longer reads, "
+        "the retired project doctrine layer directory among them (core-consumes-only-01MA3P9W FR-008)"
+    ),
 }
 #: Historical migrations: their ``migration_id`` values are recorded in consumer projects.
 _HISTORICAL_MIGRATION = re.compile(r"^src/specify_cli/upgrade/migrations/m_[^/]*\.py$")
@@ -235,8 +239,9 @@ _C004_NAMES: tuple[str, ...] = ("doctrine-daphne", "DIRECTIVE_039")
 #: repository's concern. Re-floored to the measured count on the #6451 branch (1825).
 #: core-consumes-only-01MA3P9W deleted the governance package (src/charter, its ring and
 #: their tests, FR-001) and the glossary pipeline (round 7); re-floored to the measured
-#: living-surface count on its lane (1531).
-_FILE_FLOOR = 1531
+#: living-surface count on its lane (1531). Its closeout deleted the four packaged Mission Type
+#: configurations (src/specify_cli/missions/*/mission.yaml, C-004 / FR-014): 1531 - 4 = 1527.
+_FILE_FLOOR = 1527
 
 
 @dataclass(frozen=True)
