@@ -134,11 +134,22 @@ message names the supply command.
 
 ## 2. Upgrade a project that has unfinished Missions
 
-A Mission an earlier release created records no definition. Once it is finished (its landing is recorded, or
-every work package is `done` or `canceled`) it needs none, and its history stays readable. An unfinished one
-cannot be continued by 4.0 until a definition is recorded for it.
+A Mission an earlier release created records no definition. Once no work of it is outstanding it needs none,
+and its history stays readable; one with outstanding work cannot be continued by 4.0 until a definition is
+recorded for it. For this upgrade-safety check (it does not judge whether a Mission was delivered):
 
-So `spec-kitty upgrade` from a release before 4.0.0 first looks for unfinished Missions that record no
+- a Mission whose landing is recorded has no outstanding work;
+- an `approved`, `done` or `canceled` work package needs no further implementation; any other lane
+  (`planned`, `claimed`, `in_progress`, `for_review`, `in_review`, `blocked`) is outstanding work;
+- a Mission with no work packages has outstanding work only when its runtime run shows it (a step issued or
+  blocked, or a step not completed) or cannot be read;
+- a Mission whose status cannot be read, for example because its coordination branch was deleted, is
+  reported as `cannot be read` and counts as outstanding.
+
+`accept` refuses a Mission that records no definition (`MISSION_DEFINITION_NOT_FOUND`): record one first with
+`spec-kitty mission-type record`.
+
+So `spec-kitty upgrade` from a release before 4.0.0 first looks for Missions with outstanding work that record no
 definition, including Missions that live only on their own Mission branch. When it finds any, it names them,
 changes nothing, and exits 1 with `UPGRADE_IN_FLIGHT_MISSIONS`. Choose one of two options.
 

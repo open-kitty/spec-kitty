@@ -2111,6 +2111,8 @@ def _announce_in_flight(missions: tuple[InFlightMission, ...], *, dry_run: bool)
     names = escape(", ".join(mission.slug for mission in missions))
     if dry_run:
         console.print(f"[yellow]In-flight Missions ({names}):[/yellow] a real run stops until you choose `--in-flight wait` or `--in-flight salvage`.")
+        for mission in missions:
+            console.print(f"  - {escape(mission.slug)}: {escape(mission.reason)}", highlight=False)
     else:
         console.print(
             f"[yellow]Salvage chosen for in-flight Missions ({names}).[/yellow] Continue each with `spec-kitty mission-type record <mission> <definition>`."
@@ -3204,6 +3206,7 @@ def _run_planner_json(
         semantic_code = _project_target_refusal(payload, target_refusal, semantic_code)
     else:
         payload["pending_migrations"] = _real_pending_migrations_contract(project_path, target_version)
+        payload.update(_in_flight_preview(project_path, current_version, target_version))
 
     # This preview exits 0 with its verdict in the document, except for the two coded
     # eligibility refusals, which exit as the real run does: a project too new for this
@@ -3229,6 +3232,19 @@ def _run_planner_json(
             payload["exit_code"] = exit_code
     print(json.dumps(payload, indent=2))
     raise typer.Exit(exit_code)
+
+
+def _in_flight_preview(project_path: Path, current_version: str, target_version: str) -> dict[str, object]:
+    """The in-flight result for the planner preview: the Missions a real run would stop on (S1).
+
+    Read only. ``in_flight_stop_code`` is ``UPGRADE_IN_FLIGHT_MISSIONS`` when a real run
+    without ``--in-flight`` would stop on them, else ``None``; the lists are empty when
+    the upgrade does not cross into recorded-definition-only execution.
+    """
+    from specify_cli.upgrade.in_flight import UPGRADE_IN_FLIGHT_MISSIONS, find_in_flight_missions
+
+    missions = find_in_flight_missions(project_path) if stop_applies(current_version, target_version) else ()
+    return {**in_flight_payload(missions, choice=None), "in_flight_stop_code": UPGRADE_IN_FLIGHT_MISSIONS if missions else None}
 
 
 def _project_target_refusal(payload: dict[str, object], refusal: UpgradeTargetRefusal, semantic_code: int) -> int:

@@ -2,10 +2,21 @@
 
 Core 4.0.0 runs a Mission only from the definition recorded in it at create
 (ADR-0007 I-1). A Mission an earlier release created carries no recorded
-definition: once it is *finished* (its landing is recorded, or every work package
-is ``done`` or ``canceled``) nothing needs one, and its history stays readable;
-while it is *unfinished* it cannot be continued by this release. Such a Mission is
-*in flight*, and an upgrade from an earlier release would strand it.
+definition: once no work of it is outstanding nothing needs one, and its history
+stays readable; while work is outstanding it cannot be continued by this release.
+Such a Mission is *in flight*, and an upgrade from an earlier release would strand it.
+
+What counts as outstanding is an upgrade-safety judgement, not a judgement of
+fulfilment or delivery (Operator answer, 21 December 2026):
+
+* a Mission whose landing is recorded has none;
+* an ``approved``, ``done`` or ``canceled`` work package needs no further
+  implementation; any other lane (``planned``, ``claimed``, ``in_progress``,
+  ``for_review``, ``in_review``, ``blocked``, or none) is unfinished activity;
+* a Mission with no work packages has no implementation outstanding. It is in
+  flight only when its runtime run shows unfinished activity (a step issued or
+  blocked, or a declared step not completed) or cannot be read; with no run, or a
+  completed one, nothing demonstrates unfinished work.
 
 So a writing ``upgrade`` from a release before 4.0.0 stops while in-flight Missions
 exist (:data:`UPGRADE_IN_FLIGHT_MISSIONS`), names them, and changes nothing until
@@ -71,7 +82,8 @@ IN_FLIGHT_CHOICES: tuple[str, ...] = (IN_FLIGHT_WAIT, IN_FLIGHT_SALVAGE)
 #: earlier release that could finish its in-flight work is no longer the project's.
 RECORDED_DEFINITION_RELEASE = Version("4.0.0")
 
-_TERMINAL_LANES = frozenset({"done", "canceled"})
+#: Lanes whose work package needs no further implementation (not a delivery verdict).
+_SETTLED_LANES = frozenset({"approved", "done", "canceled"})
 
 
 @dataclass(frozen=True)
@@ -153,11 +165,12 @@ class BranchMission:
 
         if merge_marker_at(dict(self.meta)) is not None:
             return None
-        return _lanes_reason(self._lanes(repo_root))
+        return _lanes_reason(self._lanes(repo_root), repo_root, self.slug)
 
     def _lanes(self, repo_root: Path) -> Mapping[str, str] | str:
         from mission_runtime import MissionTopology
 
+        from mission_runtime.refusals import StatusReadPathNotFound
         from specify_cli.status.read_surface import StatusReadSource, StatusReadSurface, materialize_status
         from specify_cli.status.store import StoreError
 
@@ -172,7 +185,7 @@ class BranchMission:
                 ref=self.ref,
             )
             snapshot = materialize_status(surface)
-        except (OSError, ValueError, RuntimeError, StoreError) as exc:
+        except (OSError, ValueError, RuntimeError, StoreError, StatusReadPathNotFound) as exc:
             return f"its status on {self.branch} cannot be read ({exc})"
         return {wp: _lane(state) for wp, state in snapshot.work_packages.items()}
 
@@ -250,29 +263,54 @@ def _unfinished_reason(repo_root: Path, slug: str, primary_dir: Path) -> str | N
 
     if mission_has_landed(primary_dir):
         return None
-    return _lanes_reason(_work_package_lanes(repo_root, slug))
+    return _lanes_reason(_work_package_lanes(repo_root, slug), repo_root, slug)
 
 
-def _lanes_reason(lanes: Mapping[str, str] | str) -> str | None:
-    """Why a Mission with these work-package lanes is unfinished, or ``None`` when every one is done or canceled."""
+def _lanes_reason(lanes: Mapping[str, str] | str, repo_root: Path, slug: str) -> str | None:
+    """Why a Mission with these work-package lanes has outstanding work, or ``None`` when it has none."""
     if isinstance(lanes, str):
         return lanes
     if not lanes:
-        return "no work packages, and its landing is not recorded"
-    open_wps = sorted(wp for wp, lane in lanes.items() if lane not in _TERMINAL_LANES)
+        return _runtime_reason(repo_root, slug)
+    open_wps = sorted(wp for wp, lane in lanes.items() if lane not in _SETTLED_LANES)
     if not open_wps:
         return None
-    return f"{len(open_wps)} of {len(lanes)} work packages not done or canceled ({', '.join(open_wps)})"
+    return f"{len(open_wps)} of {len(lanes)} work packages not approved, done or canceled ({', '.join(open_wps)})"
+
+
+def _runtime_reason(repo_root: Path, slug: str) -> str | None:
+    """Why a Mission with no work packages shows unfinished activity in its runtime run, or ``None``."""
+    import yaml
+
+    from runtime.next.runtime_bridge_io import read_runtime_acceptance_facts
+
+    try:
+        facts = read_runtime_acceptance_facts(repo_root, slug)
+    except (OSError, ValueError, RuntimeError, yaml.YAMLError) as exc:
+        return f"no work packages, and its runtime run cannot be read ({exc})"
+    if facts is None:
+        return None
+    if facts.blocked_reason:
+        return f"no work packages, and its runtime run is blocked ({facts.blocked_reason})"
+    if facts.issued_step_id:
+        return f"no work packages, and its runtime run has step {facts.issued_step_id!r} issued"
+    remaining = [step for step in facts.step_ids if step not in set(facts.completed_step_ids)]
+    if remaining:
+        return f"no work packages, and its runtime run has steps not completed ({', '.join(remaining)})"
+    return None
 
 
 def _work_package_lanes(repo_root: Path, slug: str) -> Mapping[str, str] | str:
     """Each work package's lane from the status read door, or why it could not be read."""
+    from mission_runtime.refusals import StatusReadPathNotFound
     from specify_cli.status.read_surface import materialize_status, resolve_status_read
     from specify_cli.status.store import StoreError
 
+    # The status read door refuses a Mission whose status surface is gone (for example
+    # ``CoordinationBranchDeleted``); that Mission cannot be read, so it counts as in flight.
     try:
         snapshot = materialize_status(resolve_status_read(repo_root, slug))
-    except (OSError, ValueError, RuntimeError, StoreError) as exc:
+    except (OSError, ValueError, RuntimeError, StoreError, StatusReadPathNotFound) as exc:
         return f"its status cannot be read ({exc})"
     return {wp: _lane(state) for wp, state in snapshot.work_packages.items()}
 
@@ -285,12 +323,14 @@ def _lane(state: Mapping[str, Any]) -> str:
 def in_flight_stop_message(missions: Iterable[InFlightMission]) -> str:
     """The stop text: the Missions by name, and the two choices."""
     lines = [
-        f"{UPGRADE_IN_FLIGHT_MISSIONS}: these Missions are unfinished and record no Mission Type definition; "
+        f"{UPGRADE_IN_FLIGHT_MISSIONS}: these Missions have outstanding work and record no Mission Type definition; "
         "this release runs a Mission only from its recorded definition, so upgrading would strand them:",
     ]
     lines.extend(f"  - {mission.slug}: {mission.reason}" for mission in missions)
     lines.extend(
         [
+            "This is an upgrade-safety check: approved, done and canceled work packages need no further work here. "
+            "It does not judge whether a Mission was delivered.",
             "Nothing was changed. Choose one:",
             f"  spec-kitty upgrade --in-flight {IN_FLIGHT_WAIT}      stop here; finish these Missions with the release that created them, then upgrade",
             f"  spec-kitty upgrade --in-flight {IN_FLIGHT_SALVAGE}   "
