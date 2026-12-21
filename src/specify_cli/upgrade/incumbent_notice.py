@@ -65,7 +65,9 @@ _STILL_READ_OVERRIDES: frozenset[str] = frozenset({"workflows"})
 #: The re-authoring and Charter establishment route (WP11): the published page of
 #: ``docs/guides/how-to/installation/upgrade-to-4-0.md`` (docsite base ``/spec-kitty/``,
 #: ``site/astro.config.mjs``). A consumer project has no ``docs/`` tree, so the notice names the URL.
-GUIDE = "https://open-kitty.github.io/spec-kitty/guides/how-to/installation/upgrade-to-4-0.html"
+#: The site publishes pages at directory URLs; ``.html`` routes exist only as redirect stubs for
+#: pages in ``site/url-baseline.txt``, which a new page is not.
+GUIDE = "https://open-kitty.github.io/spec-kitty/guides/how-to/installation/upgrade-to-4-0/"
 
 #: RC9 integrity class 1: static text, no inspection.
 CAVEAT = (
