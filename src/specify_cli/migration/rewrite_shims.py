@@ -1,11 +1,11 @@
-"""Regenerate all agent command files (CLI commands + prompt-driven templates).
+"""Regenerate all agent command files (CLI commands + command shells).
 
-Writes all 16 consumer-facing command files for every configured agent:
+Writes the consumer-facing command files for every configured agent:
 
-- **CLI-driven** commands (7): thin command files calling canonical
+- **CLI-driven** commands: thin command files calling canonical
   ``spec-kitty`` commands directly (e.g. ``spec-kitty agent action implement``).
-- **Prompt-driven** commands (9): full rendered prompt templates from
-  the package-bundled mission command-templates.
+- **Prompt-driven** commands: rendered from Core's command shells
+  (``specify_cli.assets.commands_root()``); ``charter`` has none.
 
 After generation, any ``spec-kitty.*`` files that remain in agent command
 directories but were **not** freshly written are routed through the
@@ -56,38 +56,19 @@ class RewriteResult:
 
 
 def _get_command_templates_dir() -> Path | None:
-    """Return the bundled command prompt source directory, or ``None``."""
-    try:
-        from charter.missions import (  # noqa: PLC0415
-            MissionsRootNotFound,
-            MissionTemplateRepository,
-        )
+    """Return the directory holding Core's command shells (``<command>.md`` each).
 
-        # Typed pin: ``charter.*`` is ``follow_imports = "skip"`` in pyproject, so the
-        # facade re-export is ``Any`` to mypy; the runtime type is ``Path``.
-        offering_steps: Path = MissionTemplateRepository.default_missions_root() / "mission-steps" / _MISSION_NAME
-        if offering_steps.is_dir():
-            return offering_steps
-    except (ImportError, MissionsRootNotFound):
-        pass
+    The sources this used to read -- the charter mission templates, the package
+    mission assets and the user-global ``~/.kittify`` copy -- are gone
+    (ADR-0007 I-2); the prompt-driven commands render from Core's own shells
+    (Mission core-consumes-only-01MA3P9W, FR-011). ``None`` when the shells are
+    missing (a corrupted install): no prompt file is generated and the caller
+    says so.
+    """
+    from specify_cli.assets import commands_root
 
-    from specify_cli.runtime.home import get_kittify_home, get_package_asset_root
-
-    # Legacy package-bundled assets.
-    try:
-        pkg_root = get_package_asset_root()
-        pkg_templates = pkg_root / _MISSION_NAME / "command-templates"
-        if pkg_templates.is_dir():
-            return pkg_templates
-    except FileNotFoundError:
-        pass
-
-    # Global runtime (~/.kittify/) — populated by historical ensure_runtime().
-    runtime_templates = get_kittify_home() / "missions" / _MISSION_NAME / "command-templates"
-    if runtime_templates.is_dir():
-        return runtime_templates
-
-    return None
+    shells = commands_root()
+    return shells if shells.is_dir() else None
 
 
 def _resolve_script_type() -> str:
@@ -123,7 +104,7 @@ def _generate_prompt_templates(repo_root: Path) -> list[Path]:
         get_agent_dirs_for_project,
     )
     from specify_cli.core.config import AGENT_COMMAND_CONFIG
-    from specify_cli.shims.registry import PROMPT_DRIVEN_COMMANDS
+    from specify_cli.shims.registry import SHELL_COMMANDS
     from specify_cli.template.asset_generator import render_command_template
 
     templates_dir = _get_command_templates_dir()
@@ -147,10 +128,8 @@ def _generate_prompt_templates(repo_root: Path) -> list[Path]:
         agent_cmd_dir = repo_root / agent_root / command_subdir
         agent_cmd_dir.mkdir(parents=True, exist_ok=True)
 
-        for command in sorted(PROMPT_DRIVEN_COMMANDS):
-            template_path = templates_dir / command / "prompt.md"
-            if not template_path.is_file():
-                template_path = templates_dir / f"{command}.md"
+        for command in sorted(SHELL_COMMANDS):
+            template_path = templates_dir / f"{command}.md"
             if not template_path.is_file():
                 logger.warning("Template not found: %s — skipping", template_path)
                 continue
@@ -212,7 +191,7 @@ def rewrite_agent_shims(repo_root: Path) -> RewriteResult:
         result.warnings.append(msg)
         return result
 
-    # Step 2: Generate prompt-driven full templates (9 commands)
+    # Step 2: Render the prompt-driven commands from Core's command shells
     try:
         prompt_written = _generate_prompt_templates(repo_root)
         result.files_written.extend(prompt_written)

@@ -30,6 +30,10 @@ from tests.upgrade._legacy_upgrade_fixture import (
     status_z,
 )
 
+#: The fixture's Mission is unfinished and records no definition, so a writing upgrade to 4.0.0 needs the operator's choice (FR-009).
+_SALVAGE = ("--in-flight", "salvage")
+
+
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
 
 _SECRET = "s3cr3t-5443"
@@ -61,7 +65,7 @@ def test_upgrade_never_commits_operator_work(tmp_path: Path) -> None:
     staged0 = staged(project, env)
     assert staged0 == ["docs/old.md", "src/staged.py"]
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     committed = new_commit_files(project, env, head0)
     committed_paths = {path for _status, path in committed}
@@ -100,7 +104,7 @@ def test_rejecting_hook_is_honoured_and_never_bypassed(tmp_path: Path) -> None:
     head0 = head(project, env)
     staged0 = staged(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     assert head(project, env) == head0, "a rejecting hook must leave HEAD alone (no --no-verify retry)"
     assert counter.read_text(encoding="utf-8").splitlines() == ["x"], "the hook runs exactly once, for the upgrade's single attempt"
@@ -116,7 +120,7 @@ def test_accepting_hook_commits_normally(tmp_path: Path) -> None:
     counter = install_pre_commit_hook(project, tmp_path, reject=False)
     head0 = head(project, env)
 
-    result = run_upgrade(project, env)
+    result = run_upgrade(project, env, *_SALVAGE)
 
     assert len(new_commits(project, env, head0)) == 1
     assert counter.read_text(encoding="utf-8").splitlines() == ["x"]

@@ -77,7 +77,6 @@ class UpgradeFailureReason(StrEnum):
     """Why a run is not a success. Declaration order is the order of ``reasons``."""
 
     MIGRATION_FAILED = "migration_failed"
-    ACTIVATION_ERROR = "activation_error"
     WORKTREE_FAILURE = "worktree_failure"
     COMMIT_RECOVERY_FAILED = "commit_recovery_failed"
     REPAIR_PREPARATION_FAILED = "repair_preparation_failed"
@@ -170,7 +169,6 @@ class UpgradeOutcome:
     result: UpgradeResult
     manual_review_paths: list[Path] = field(default_factory=list)
     worktree_failures: list[str] = field(default_factory=list)
-    activation_errors: list[str] = field(default_factory=list)
     repair_preparation_errors: list[str] = field(default_factory=list)
     repair: MissionStateReportOutcome = field(default_factory=MissionStateReportOutcome)
     committed: bool = False
@@ -199,7 +197,6 @@ class UpgradeOutcome:
     def reasons(self) -> tuple[UpgradeFailureReason, ...]:
         """Every reason this run is not a success, in declaration order."""
         others = (
-            (UpgradeFailureReason.ACTIVATION_ERROR, bool(self.activation_errors)),
             (UpgradeFailureReason.WORKTREE_FAILURE, bool(self.worktree_failures)),
             (UpgradeFailureReason.COMMIT_RECOVERY_FAILED, self.commit_recovery_failed),
             (UpgradeFailureReason.REPAIR_PREPARATION_FAILED, bool(self.repair_preparation_errors)),
@@ -251,7 +248,7 @@ class UpgradeOutcome:
     def errors(self) -> list[str]:
         """Every message that explains a non-success, ordered and de-duplicated.
 
-        Order: migration errors, activation errors, worktree failures, repair-preparation
+        Order: migration errors, worktree failures, repair-preparation
         errors, surface-repair failure messages, then the drift message when any file is drifted (its count
         is ``len(drifted_paths)``). A surface-repair or preview reason that left no
         message of its own gets its generic line even when other messages exist;
@@ -260,7 +257,6 @@ class UpgradeOutcome:
         """
         collected = [
             *self.result.errors,
-            *self.activation_errors,
             *self.worktree_failures,
             *self.repair_preparation_errors,
             *self.surface_repair_messages,

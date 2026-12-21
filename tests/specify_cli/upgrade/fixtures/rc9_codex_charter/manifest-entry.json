@@ -1,0 +1,9 @@
+{
+  "agents": [
+    "codex"
+  ],
+  "content_hash": "422b50ade3554d9d806d7873a0f161cd7a0637476016b7ecb1f259031e1e36b1",
+  "installed_at": "2026-12-21T06:20:28.777803+00:00",
+  "path": ".agents/skills/spec-kitty-charter/SKILL.md",
+  "spec_kitty_version": "4.0.0rc9"
+}

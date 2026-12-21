@@ -17,7 +17,6 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
-from kernel.paths import get_package_asset_root
 from specify_cli.upgrade.migrations import m_3_2_8_provision_kitty_env as provision_module
 from specify_cli.upgrade.migrations.m_3_2_8_provision_kitty_env import (
     ClaudeignorePathError,
@@ -198,10 +197,6 @@ class TestNeverSeedPacksRoot:
         # PACKS_ROOT that a subsequent load could apply. Cross-check directly:
         content = _env_file_path(project).read_text(encoding="utf-8")
         assert not _has_active_assignment(content, "SPEC_KITTY_PACKS_ROOT")
-
-        # And TEMPLATE_ROOT still resolves the real asset root as expected --
-        # unaffected by the scaffold's presence.
-        assert get_package_asset_root() == missions
 
     def test_secret_vars_never_seeded_by_value_even_when_set(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         for var in GOVERNED_SECRET_VARS:
@@ -723,71 +718,14 @@ class TestClaudeignoreSymlinkSafety:
 class TestOrdering:
     @pytest.fixture(autouse=True, scope="class")
     def _discover_migrations(self) -> None:
-        """Register both migrations this class asserts on, every time it runs.
+        """Register the migrations every time the class runs (#5186).
 
-        The module imports only the provision migration, so the heal migration
-        was registered only as a side effect of some earlier test (#5186). A
-        module-level import would not survive either: other tests call
-        ``MigrationRegistry.clear()``, and ``auto_discover_migrations()`` is
-        the rediscovery path that re-registers cleared modules exactly once.
+        Other tests call ``MigrationRegistry.clear()``, and
+        ``auto_discover_migrations()`` is the rediscovery path that
+        re-registers cleared modules exactly once. (The heal migration this
+        class once ordered against was retired with the governance package.)
         """
         auto_discover_migrations()
-
-    def test_shares_target_version_with_heal_migration(self) -> None:
-        """Both migrations are capped at the same installed package version --
-        the tie is deliberate (see module docstring), not an oversight."""
-        heal = MigrationRegistry.get_by_id("3.2.7_heal_provenance_paths")
-        provision = MigrationRegistry.get_by_id(MIGRATION_ID)
-        assert heal is not None
-        assert provision is not None
-        assert heal.target_version == provision.target_version == "3.2.6rc2"
-
-    def test_registration_order_between_heal_and_provision_is_import_sequence_dependent(self) -> None:
-        """Documents (does not paper over) the finding in the module docstring:
-        registration order between the two same-target_version migrations
-        follows import order, which is NOT a fixed contract either module
-        controls alone -- it depends on which auto-discovery chain (doctor.py's
-        sibling scan vs. upgrade's own migrations-dir scan) happens to run
-        first in a given process. Both orders are legitimate and observed:
-        this test pins that BOTH migrations end up registered exactly once
-        regardless, never raising a duplicate-ID error, which is the actual
-        invariant that matters (order-independence is covered separately by
-        ``test_order_between_heal_and_provision_is_immaterial``).
-        """
-        heal = MigrationRegistry.get_by_id("3.2.7_heal_provenance_paths")
-        provision = MigrationRegistry.get_by_id(MIGRATION_ID)
-        assert heal is not None
-        assert provision is not None
-
-        ids = [migration.migration_id for migration in MigrationRegistry.get_all()]
-        assert ids.count("3.2.7_heal_provenance_paths") == 1
-        assert ids.count(MIGRATION_ID) == 1
-
-    def test_order_between_heal_and_provision_is_immaterial(self, tmp_path: Path) -> None:
-        """The real regression guard: heal and provision are function-disjoint
-        (heal touches charter.yaml/agent_profiles_manifest.json only;
-        provision touches .kitty.env/config.yaml's env_file key/the two
-        ignore files only), so applying them in either order against the
-        same project produces an identical provision-owned end state.
-        """
-        from specify_cli.upgrade.migrations.m_3_2_7_heal_provenance_paths import (
-            HealProvenancePathsMigration,
-        )
-
-        heal_first = tmp_path / "heal_first"
-        heal_first.mkdir()
-        HealProvenancePathsMigration().apply(heal_first, dry_run=False)
-        ProvisionKittyEnvMigration().apply(heal_first, dry_run=False)
-
-        provision_first = tmp_path / "provision_first"
-        provision_first.mkdir()
-        ProvisionKittyEnvMigration().apply(provision_first, dry_run=False)
-        HealProvenancePathsMigration().apply(provision_first, dry_run=False)
-
-        assert _env_file_path(heal_first).read_text(encoding="utf-8") == _env_file_path(provision_first).read_text(encoding="utf-8")
-        heal_config = YAML().load(_config_yaml_path(heal_first).read_text(encoding="utf-8"))
-        provision_config = YAML().load(_config_yaml_path(provision_first).read_text(encoding="utf-8"))
-        assert heal_config["env_file"] == provision_config["env_file"]
 
     def test_module_docstring_documents_3381_ordering_coordination(self) -> None:
         """T017 explicitly calls out coordinating ordering with #3381 (the open

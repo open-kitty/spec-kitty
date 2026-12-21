@@ -12,8 +12,8 @@ from specify_cli.upgrade import assessment
 
 pytestmark = pytest.mark.fast
 
+#: ``agent_profiles`` left with the agent-profile projection (Mission core-consumes-only-01MA3P9W).
 EXPECTED_OWNERS = {
-    "agent_profiles",
     "command_skills",
     "managed_skills",
     "native_config",

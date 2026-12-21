@@ -26,7 +26,6 @@ import shutil
 import subprocess
 import sys
 import time
-import uuid
 from kernel.clock import now_utc
 from pathlib import Path
 from typing import Any
@@ -297,20 +296,6 @@ def _extract_uv_run_argv_prefix(source_path: Path, function_name: str) -> list[s
     return prefix
 
 
-def _new_home_scratch_venv_path() -> Path:
-    """A scratch ``UV_PROJECT_ENVIRONMENT`` directory path rooted under this
-    checkout (on ``/home``, never pytest's ``tmp_path`` -- which resolves
-    under system ``/tmp``, tmpfs/RAM on hosts this mission's instructions
-    warn about -- and never the checkout's own ``.venv`` / ``.venv313`` /
-    ``.venv312``, which WP01's baseline and WP05's re-measurement depend on).
-    The name matches the repo's ``.venv*/`` gitignore glob. Callers must
-    remove the directory unconditionally (``finally``) regardless of test
-    outcome.
-    """
-    repo_root = Path(__file__).resolve().parents[2]
-    return repo_root / f".venv-hazard-test-{uuid.uuid4().hex[:8]}"
-
-
 class TestExtractUvRunArgvPrefixUniqueness:
     """#4866 pre-merge squad finding pr-merged-003.
 
@@ -544,94 +529,6 @@ class TestVenvCorruptionHazardFR003b:
         assert len(runs) == 1, f"expected exactly one .run([...]) call, found {len(runs)}"
         first = runs[0].args[0].elts[0]
         assert ast.unparse(first) == "sys.executable", f"the call site must run sys.executable, not {ast.unparse(first)!r}"
-
-    @pytest.mark.slow
-    @pytest.mark.parametrize(
-        ("source_relpath", "function_name"),
-        [
-            (
-                "tests/charter/test_interview_mapping_mission_alias.py",
-                "test_synthetic_mission_type_is_picked_up_by_both_rosters",
-            ),
-        ],
-    )
-    def test_named_call_site_argv_does_not_rebuild_a_mismatched_dedicated_venv(self, source_relpath: str, function_name: str) -> None:
-        """RED-FIRST end-to-end hazard test (#4866 WP04 scope extension --
-        follow-up #4922, now authorized in-mission per C-011).
-
-        Extracts the REAL ``uv run`` argv prefix the named call site uses
-        (via ``_extract_uv_run_argv_prefix``, AST-driven -- not a
-        hand-copied duplicate) and runs it, unmodified, against a scratch
-        ``UV_PROJECT_ENVIRONMENT`` venv deliberately built for Python 3.12 --
-        a DIFFERENT interpreter than the repo's own ``.python-version`` pin
-        (3.11.15) that a bare ``uv run --frozen`` silently resyncs toward.
-        Asserts the scratch venv's ``pyvenv.cfg`` is byte-identical
-        before/after -- i.e. the nested call did not resync/rebuild it.
-
-        Before this WP's fix: both call sites' argv was a bare
-        ``["uv", "run", "--frozen", "python"]`` with no ``--no-sync`` guard,
-        so uv silently resynced the 3.12 scratch venv down to 3.11.15,
-        dropping every optional extra in the process (reproduced manually
-        and recorded in ``tracer-design-decisions.md``) -- this assertion
-        was RED. After the fix lands ``--no-sync`` on both argv lists, the
-        AST-extracted prefix carries that flag and this assertion is GREEN.
-        Revert either fixed call site and this test goes red again for that
-        parametrization -- the mechanism this mission's reviewer uses as the
-        revert-check.
-        """
-        if shutil.which("uv") is None:
-            pytest.skip("uv not on PATH")
-
-        repo_root = Path(__file__).resolve().parents[2]
-        source_path = repo_root / source_relpath
-        argv_prefix = _extract_uv_run_argv_prefix(source_path, function_name)
-        assert argv_prefix[:2] == ["uv", "run"], f"expected an `uv run` invocation, extracted {argv_prefix!r} from {function_name} in {source_relpath}"
-
-        mismatched_python_version = "3.12"
-        scratch_env = _new_home_scratch_venv_path()
-        env = dict(os.environ)
-        env["UV_PROJECT_ENVIRONMENT"] = str(scratch_env)
-        try:
-            sync = subprocess.run(
-                [
-                    "uv",
-                    "sync",
-                    "--frozen",
-                    "--all-extras",
-                    "--python",
-                    mismatched_python_version,
-                ],
-                cwd=repo_root,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=180,
-            )
-            assert sync.returncode == 0, f"scratch sync failed: {sync.stdout}\n{sync.stderr}"
-
-            before = (scratch_env / "pyvenv.cfg").read_text(encoding="utf-8")
-
-            argv = [*argv_prefix, "-c", "print('hazard-test-ok')"]
-            result = subprocess.run(
-                argv,
-                cwd=repo_root,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=120,
-            )
-            assert result.returncode == 0, f"argv={argv!r} failed: stdout={result.stdout!r} stderr={result.stderr!r}"
-            assert "hazard-test-ok" in result.stdout
-
-            after = (scratch_env / "pyvenv.cfg").read_text(encoding="utf-8")
-            assert after == before, (
-                f"{function_name}'s real `uv run` argv ({argv_prefix!r}) rebuilt a "
-                f"dedicated scratch venv pinned to Python {mismatched_python_version} "
-                "-- the venv-corruption hazard this WP fixes. "
-                f"pyvenv.cfg changed:\nbefore={before!r}\nafter={after!r}"
-            )
-        finally:
-            shutil.rmtree(scratch_env, ignore_errors=True)
 
 
 class TestPartialMigrationRecovery:

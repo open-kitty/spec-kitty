@@ -1,23 +1,20 @@
-"""Backfill a profile-resolving ``mission_type`` into legacy ``meta.json`` (rc3 M0).
+"""Backfill a ``mission_type`` a recorded definition backs into legacy ``meta.json`` (rc3 M0).
 
 Legacy missions store their type in the deprecated ``mission`` field of
-``meta.json``; newer missions use ``mission_type``. Upcoming missions **M3**
-(per-type hard-fail on a profile-less ``mission_type``) and **M5** (drops the
-legacy ``mission`` resolution fallback entirely) make an un-migrated
-``mission``-only mission break on upgrade. This module mints a
-**profile-resolving** ``mission_type`` for every eligible legacy mission so
-that combined change is non-breaking (spec.md "Program gate for rc3").
+``meta.json``; newer missions use ``mission_type``. Readers no longer fall back
+to the legacy ``mission`` field, so an un-migrated ``mission``-only mission has
+no type. This module mints a ``mission_type`` for every eligible legacy mission.
 
-Predicate = profile-resolution, NOT charter activation (M3 §B authority,
-operator decision "B"). A candidate is written only when
-``MissionTypeProfileRepository.for_project(repo_root).get(canonical_key)``
-resolves a governance profile at *any* layer (built-in / org / project) —
-this is **activation-independent**: a built-in type such as ``software-dev``
-or ``research`` always resolves via its shipped profile, so an unprovisioned
-legacy repo (no ``.kittify/`` at all) backfills cleanly. Keying the writer on
-the audit's activation-based ``resolved`` split instead would refuse to
-backfill exactly the population this migration targets (spec "Why the
-tolerance predicate is profile-resolution, NOT charter activation").
+Predicate = a recorded definition, never activation and never a governance
+profile. A candidate is written only when a Mission Type definition with that
+id is recorded where Core reads definitions (``runtime.next.mission_definition``):
+the Mission's own frozen copy (``<mission>/mission-type/``) or the project's
+supplied copy (``.kittify/mission-types/<id>/``). Core defines no Mission Type
+and resolves none from a layer, so a value no recorded definition backs is
+reported ``needs_manual_resolution`` and never written: the backfill never
+manufactures a type nothing can run (Mission core-consumes-only-01MA3P9W, WP04;
+the former predicate, profile resolution through the deleted governance
+package, left Core with it).
 
 Structured after the single-field sibling ``backfill_topology.py`` (NOT the
 two-dimension ``backfill_identity.py``): one dataclass, one per-mission
@@ -37,7 +34,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from kernel.mission_type_key import canonical_mission_type_key
-from charter.activation.mission_type_profile_repository import MissionTypeProfileRepository
+from runtime.next.mission_definition import frozen_definition, supplied_definition
 from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
 from specify_cli.mission_metadata import locked_update_meta
 from specify_cli.mission import MissionNotFoundError
@@ -63,10 +60,11 @@ class MissionTypeBackfillResult:
     Attributes:
         feature_dir: Absolute path to the mission directory.
         slug: Directory name used as the mission slug.
-        action: ``"wrote"`` — a profile-resolving ``mission_type`` was minted
+        action: ``"wrote"`` — a recorded-definition-backed ``mission_type`` was minted
             and persisted; ``"skip"`` — no meta.json, an existing
             ``mission_type`` key, or no candidate legacy value; ``"error"`` —
-            unreadable / corrupt ``meta.json``.
+            unreadable / corrupt ``meta.json``, or a recorded definition that
+            cannot be run.
         mission_type: The canonical key written, when *action* is
             ``"wrote"``.
         legacy_value: The raw legacy ``mission`` value seen, when reporting
@@ -83,9 +81,28 @@ class MissionTypeBackfillResult:
     reason: str | None = None
 
 
-def _profile_resolves(repo: MissionTypeProfileRepository, key: str) -> bool:
-    """The M3 §B tolerance authority — activation-independent, id-matched."""
-    return repo.get(key) is not None
+class RecordedDefinitions:
+    """Which Mission Type ids a recorded definition backs, read once per project.
+
+    The project's supplied definitions (``.kittify/mission-types/<id>/``) are read
+    at most once per id for the whole walk; a Mission's own frozen copy is read
+    per Mission. A definition that is present but cannot be run raises
+    (:class:`runtime.next.mission_definition.MissionDefinitionError`): it is an
+    error for that Mission, never treated as absent.
+    """
+
+    def __init__(self, repo_root: Path) -> None:
+        self._repo_root = repo_root
+        self._supplied: dict[str, bool] = {}
+
+    def backs(self, feature_dir: Path, key: str) -> bool:
+        """True when the Mission's frozen definition or the project's supplied one has id ``key``."""
+        frozen = frozen_definition(feature_dir)
+        if frozen is not None and frozen.id == key:
+            return True
+        if key not in self._supplied:
+            self._supplied[key] = supplied_definition(self._repo_root, key) is not None
+        return self._supplied[key]
 
 
 def _record_mission_type(meta: dict[str, Any], key: str) -> bool:
@@ -99,22 +116,22 @@ def _record_mission_type(meta: dict[str, Any], key: str) -> bool:
 def backfill_mission_mission_type(
     feature_dir: Path,
     *,
-    repo: MissionTypeProfileRepository,
+    definitions: RecordedDefinitions,
     dry_run: bool = False,
 ) -> MissionTypeBackfillResult:
-    """Idempotently persist a profile-resolving ``mission_type`` into ``meta.json``.
+    """Idempotently persist a recorded-definition-backed ``mission_type`` into ``meta.json``.
 
     Never overwrites an existing ``mission_type`` key (AC-2a — key-presence
     skip, not value-validity: a present-but-blank ``mission_type`` is the
     deferred/out-of-scope ``typeless`` case and is deliberately left alone).
-    A candidate whose legacy value canonicalizes but resolves no governance
-    profile at any layer is reported ``needs_manual_resolution`` and never
-    written (AC-4/R-4) — the backfill never manufactures an M3-breaker.
+    A candidate whose legacy value canonicalizes but no recorded definition
+    backs is reported ``needs_manual_resolution`` and never written (AC-4/R-4)
+    — the backfill never manufactures a type nothing can run.
 
     Args:
         feature_dir: Absolute path to a single mission directory.
-        repo: A :class:`MissionTypeProfileRepository` built once by the
-            caller (never per-mission) via ``.for_project(repo_root)``.
+        definitions: The :class:`RecordedDefinitions` the caller built once
+            for the project (never per-mission).
         dry_run: When ``True``, report the would-write without touching disk.
 
     Returns:
@@ -148,7 +165,7 @@ def backfill_mission_mission_type(
         if key is None:
             # Non-string / blank legacy value: not a candidate. This mirrors
             # the audit's ``typeless`` classification (AC-6) — never crashes,
-            # never becomes a candidate for the profile-resolution check.
+            # never becomes a candidate for the recorded-definition check.
             return MissionTypeBackfillResult(
                 feature_dir=feature_dir,
                 slug=slug,
@@ -156,13 +173,13 @@ def backfill_mission_mission_type(
                 reason=_REASON_NO_LEGACY_VALUE,
             )
 
-        if not _profile_resolves(repo, key):
+        if not definitions.backs(feature_dir, key):
             return MissionTypeBackfillResult(
                 feature_dir=feature_dir,
                 slug=slug,
                 action="needs_manual_resolution",
                 legacy_value=raw,
-                reason=f"no governance profile resolves for {key!r} at any layer",
+                reason=f"no recorded definition backs {key!r} (neither the Mission's mission-type/ nor .kittify/mission-types/{key}/)",
             )
 
         if not dry_run:
@@ -201,7 +218,7 @@ def backfill_mission_type_repo(
 ) -> list[MissionTypeBackfillResult]:
     """Walk ``kitty-specs/`` and idempotently backfill every mission's ``mission_type``.
 
-    The :class:`MissionTypeProfileRepository` is built **once** for the whole
+    The :class:`RecordedDefinitions` reader is built **once** for the whole
     walk (never per-mission), mirroring the audit's resolve-once posture.
 
     Args:
@@ -243,9 +260,9 @@ def backfill_mission_type_repo(
     else:
         candidates = all_dirs
 
-    repo = MissionTypeProfileRepository.for_project(repo_root)
+    definitions = RecordedDefinitions(repo_root)
     return [
-        backfill_mission_mission_type(feature_dir, repo=repo, dry_run=dry_run)
+        backfill_mission_mission_type(feature_dir, definitions=definitions, dry_run=dry_run)
         for feature_dir in candidates
     ]
 
