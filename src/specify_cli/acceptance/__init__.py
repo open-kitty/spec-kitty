@@ -20,7 +20,7 @@ from specify_cli.core.paths import read_target_branch_from_meta
 from specify_cli.decisions.models import DecisionStatus
 from specify_cli.decisions.store import load_index
 from specify_cli.acceptance.recorded_conventions import RecordedMission, recorded_mission
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, MissionDefinitionError, MissionDefinitionNotFoundError, present_patterns
 from specify_cli.mission_metadata import locked_update_meta, record_acceptance, resolve_mission_identity
 from specify_cli.status import CanonicalStatusNotFoundError
 from specify_cli.core.constants import PLAN_FILENAME, SPEC_FILENAME, TASKS_FILENAME
@@ -467,20 +467,43 @@ class AcceptanceError(TaskCliError):
 ACCEPT_RECORD_COMMIT_FAILED = "ACCEPT_RECORD_COMMIT_FAILED"
 
 
-def _recorded_mission_or_refuse(planning_read_dir: Path) -> RecordedMission | None:
-    """The Mission's recorded definition, ``None`` when it recorded none; refuse when it is unreadable.
+class AcceptanceDefinitionError(AcceptanceError):
+    """Acceptance refused because the Mission's recorded definition is absent or unreadable.
+
+    ``error_code`` is the runtime's own ``MISSION_DEFINITION_*`` code, the one
+    ``next`` and ``check-prerequisites`` refuse the same Mission with; the message
+    starts with it.
+    """
+
+    def __init__(self, error_code: str, message: str) -> None:
+        super().__init__(f"{error_code}: {message}")
+        self.error_code = error_code
+
+
+def _recorded_mission_or_refuse(planning_read_dir: Path) -> RecordedMission:
+    """The Mission's recorded definition; refuse when it recorded none or it is unreadable.
 
     The refusal carries the runtime's own code (``MISSION_DEFINITION_*``), the
     same one ``next`` refuses the Mission with, so an unreadable definition is
     never reported as an unrecorded one (ADR-0007 D-1a: no silent fallback).
+    Without a recorded definition there is no authority for what the Mission
+    must deliver, so Core manufactures no acceptance criteria and refuses
+    (Operator answer, 21 December 2026).
     """
+    recorded_dir = planning_read_dir / FROZEN_DEFINITION_DIRNAME
     try:
-        return recorded_mission(planning_read_dir)
+        mission = recorded_mission(planning_read_dir)
     except MissionDefinitionError as exc:
-        raise AcceptanceError(
-            f"{exc.error_code}: the Mission's recorded mission-type definition in "
-            f"{planning_read_dir / FROZEN_DEFINITION_DIRNAME} cannot be read ({exc}); acceptance refused."
+        raise AcceptanceDefinitionError(
+            exc.error_code, f"the Mission's recorded mission-type definition in {recorded_dir} cannot be read ({exc}); acceptance refused."
         ) from exc
+    if mission is None:
+        raise AcceptanceDefinitionError(
+            MissionDefinitionNotFoundError.error_code,
+            f"the Mission records no mission-type definition ({recorded_dir} is absent), so nothing says what it must deliver; "
+            "acceptance refused. Record one with `spec-kitty mission-type record`.",
+        )
+    return mission
 
 
 class AcceptanceRecordCommitError(AcceptanceError):
@@ -901,33 +924,15 @@ def _iter_clarification_decision_ids(text: str) -> Iterable[str]:
             yield decision_id_text.split(maxsplit=1)[0]
 
 
-# Fallback optional-artifact tokens used when a mission is absent or its config
-# carries no ``artifacts`` block (#3785). This mirrors the historical hardcoded
-# list; it deliberately omits software-dev's ``checklists/`` — the mission's own
-# ``artifacts.optional`` declaration is the SSOT when available (FR-006).
-_FALLBACK_OPTIONAL_ARTIFACTS: tuple[str, ...] = (
-    QUICKSTART_FILE,
-    DATA_MODEL_FILE,
-    RESEARCH_FILE,
-    "contracts",
-)
+def _optional_artifact_tokens(mission: RecordedMission) -> list[str]:
+    """Optional-artifact tokens: the recorded definition's non-blocking mission-level outputs (#3785, FR-006).
 
-
-def _optional_artifact_tokens(mission: RecordedMission | None) -> list[str]:
-    """Optional-artifact tokens for a mission (#3785, FR-006).
-
-    Prefers the mission's declared ``artifacts.optional`` (via the null-safe
-    :meth:`RecordedMission.get_optional_artifacts`, from the recorded definition) so
-    the set stays the single source of truth. Falls back to
-    :data:`_FALLBACK_OPTIONAL_ARTIFACTS` when the Mission recorded no definition
-    OR the mission config has no ``artifacts`` attribute. The ``getattr`` guard is
-    load-bearing (C-009): the #3783 regression injects an artifacts-less
-    ``SimpleNamespace`` config, on which ``get_optional_artifacts()`` would raise
-    ``AttributeError`` (paths.py:160 uses the same guard).
+    The ``getattr`` guard is load-bearing (C-009): the #3783 regression injects an
+    artifacts-less ``SimpleNamespace`` config, which declares no optional artifact.
     """
-    if mission is not None and getattr(mission.config, "artifacts", None) is not None:
-        return list(mission.get_optional_artifacts())
-    return list(_FALLBACK_OPTIONAL_ARTIFACTS)
+    if getattr(mission.config, "artifacts", None) is None:
+        return []
+    return list(mission.get_optional_artifacts())
 
 
 def _approved_lane_source_roots(
@@ -980,13 +985,22 @@ def _approved_lane_source_roots(
     return tuple(roots)
 
 
-def _missing_artifacts(feature_dir: Path, mission: RecordedMission | None) -> tuple[list[str], list[str]]:
-    required = [feature_dir / _spec_file(), feature_dir / _plan_file(), feature_dir / _tasks_file()]
+def _missing_artifacts(feature_dir: Path, mission: RecordedMission) -> tuple[list[str], list[str]]:
+    """The declared blocking and optional outputs the Mission directory lacks.
+
+    Required is every output the recorded definition declares blocking, mission
+    level and per ordered step (a glob such as ``tasks/WP*.md`` needs one match;
+    on-demand steps are excluded, since they run only when needed); optional
+    is its non-blocking mission-level outputs. Nothing is added that the
+    definition does not declare.
+    """
+    required = mission.blocking_outputs
+    present = present_patterns(frozenset(required), feature_dir)
+    missing_required = [pattern for pattern in required if pattern not in present]
     # ``Path`` normalizes trailing slashes, so a ``contracts/`` token maps to the
     # same relative string ``contracts`` the ``normalize_path_token`` dedup expects
     # (C-003: severity for ``contracts/`` is decided downstream, unchanged here).
     optional = [feature_dir / token for token in _optional_artifact_tokens(mission)]
-    missing_required = [str(p.relative_to(feature_dir)) for p in required if not p.exists()]
     missing_optional = [str(p.relative_to(feature_dir)) for p in optional if not p.exists()]
     return missing_required, missing_optional
 

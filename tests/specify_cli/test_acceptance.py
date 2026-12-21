@@ -34,6 +34,7 @@ from kernel.clock import now_utc_iso
 from specify_cli.acceptance import AcceptanceSummary, collect_feature_summary
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
 
@@ -127,6 +128,7 @@ def _create_mission(
     tasks_dir.mkdir(parents=True)
 
     (feature_dir / "meta.json").write_text(json.dumps(_meta(topology=topology), indent=2) + "\n")
+    record_without_path_conventions(feature_dir)
     (feature_dir / "spec.md").write_text("# spec\nDone.\n")
     (feature_dir / "plan.md").write_text("# plan\nDone.\n")
     (feature_dir / "tasks.md").write_text(tasks_md)

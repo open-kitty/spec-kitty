@@ -63,6 +63,7 @@ from tests.migration.test_birth_cutover import (
 )
 from tests.lane_test_utils import commit_lane_implementation
 from tests.specify_cli.test_specify_topology_flag import _git
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
 
@@ -134,6 +135,7 @@ def _build_accept_ready_mission(repo: Path) -> Path:
         "created_at": "2026-01-01T00:00:00Z",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    record_without_path_conventions(feature_dir)
 
     for fname in ("spec.md", "plan.md"):
         (feature_dir / fname).write_text(f"# {fname}\nDone.\n", encoding="utf-8")

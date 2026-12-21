@@ -16,6 +16,7 @@ from specify_cli.config.path_conventions import ProjectPathConventions
 from specify_cli.lanes.persistence import require_lanes_json
 from tests.lane_test_utils import commit_lane_implementation, write_single_lane_manifest
 from tests.terminus.conftest import declare_owned_files, record_evidence_prerequisites
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.integration]
 
@@ -43,6 +44,7 @@ def _write_acceptance_meta(feature_repo: Path, mission_slug: str) -> None:
         + "\n",
         encoding="utf-8",
     )
+    record_without_path_conventions(feature_dir)
 
 
 def _approve_wp(feature_repo: Path, mission_slug: str, wp_id: str) -> None:

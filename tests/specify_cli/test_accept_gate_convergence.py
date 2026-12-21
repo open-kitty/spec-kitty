@@ -30,6 +30,7 @@ from kernel.clock import now_utc_iso
 from specify_cli.acceptance import collect_feature_summary
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.non_sandbox, pytest.mark.git_repo]
 
@@ -65,6 +66,7 @@ def _create_minimal_feature(tmp_path: Path) -> tuple[Path, Path]:
         "created_at": "2026-01-01T00:00:00Z",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    record_without_path_conventions(feature_dir)
 
     # Required planning artifacts
     for fname in ("spec.md", "plan.md", "tasks.md"):

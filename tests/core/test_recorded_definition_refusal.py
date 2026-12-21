@@ -1,9 +1,10 @@
 """Acceptance tells an unreadable recorded definition apart from an absent one.
 
-A Mission that recorded no definition is accepted with a notice that path
-conventions were not checked. A Mission whose recorded definition cannot be
-read is refused with the runtime's own code, never reported as unrecorded
-(ADR-0007 D-1a: no silent fallback).
+A Mission that recorded no definition is refused with
+``MISSION_DEFINITION_NOT_FOUND`` (Operator answer, 21 December 2026: Core
+manufactures no acceptance criteria without one). A Mission whose recorded
+definition cannot be read is refused with the runtime's own code, never
+reported as unrecorded (ADR-0007 D-1a: no silent fallback).
 """
 
 from __future__ import annotations
@@ -43,9 +44,11 @@ def test_recorded_definition_is_read(tmp_path: Path) -> None:
     assert mission.domain == "software-dev"
 
 
-def test_no_recorded_definition_reads_as_none(tmp_path: Path) -> None:
-    """An unrecorded Mission is absent, which acceptance reports with a notice."""
-    assert _recorded_mission_or_refuse(_mission_dir(tmp_path)) is None
+def test_no_recorded_definition_refuses_as_not_found(tmp_path: Path) -> None:
+    """An unrecorded Mission is refused, naming the absent definition's code."""
+    with pytest.raises(AcceptanceError) as refusal:
+        _recorded_mission_or_refuse(_mission_dir(tmp_path))
+    assert str(refusal.value).startswith("MISSION_DEFINITION_NOT_FOUND:")
 
 
 def test_unreadable_recorded_definition_refuses_with_the_runtime_code(tmp_path: Path) -> None:

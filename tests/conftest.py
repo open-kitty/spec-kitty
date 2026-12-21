@@ -1330,6 +1330,11 @@ def feature_repo(temp_repo: Path) -> Path:
     write_wp(temp_repo, mission_slug, "planned", "WP01")
     # ``write_wp`` seeds both the planned transition and canonical runtime
     # metadata; do not overwrite that event stream with a frontmatter-era stub.
+    # The definition ``agent mission create`` records (FR-003): acceptance and
+    # check-prerequisites refuse a Mission without one.
+    from tests._support.mission_definition import record_without_path_conventions
+
+    record_without_path_conventions(feature_dir)
     run(["git", "add", "."], cwd=temp_repo)
     run(["git", "commit", "-m", "Initial commit"], cwd=temp_repo)
     return temp_repo

@@ -13402,6 +13402,46 @@
       "subject": "specify_cli.core.experimental_mission_types and specify_cli.cli.experimental_notice (the experimental label for research and documentation)",
       "reason": "Operator answer 21 December 2026 (pre-PR review): Core has no authority to judge a definition as experimental or inferior by its id. Guarantee: these pinned the notice on agent mission create (human and --json experimental_notice key), next and mission-type info/show. Consumers: none remain; the label is removed from those surfaces and from Core's skills. Consequence: the modules are deleted; tests/specify_cli/missions/test_unfamiliar_mission_type.py::test_mission_type_show_labels_no_definition_experimental checks research, documentation and an unfamiliar type print no label.",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_missing_artifacts_from_config.py",
+      "test": "test_none_mission_falls_back_to_hardcoded_list",
+      "kind": "retired",
+      "subject": "specify_cli.acceptance fallback for a Mission with no recorded definition",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): accept refuses a Mission with no recorded definition with MISSION_DEFINITION_NOT_FOUND and the fallback file lists are removed. Guarantee: a Mission with no recorded definition was checked against Core's hardcoded optional list (_FALLBACK_OPTIONAL_ARTIFACTS). Consumers: accept and orchestrator-api accept-mission, which now refuse before any list is read. Consequence: the fallback is deleted; tests/specify_cli/acceptance/test_accept_requires_recorded_definition.py pins the refusal (human, --json, orchestrator envelope) and the declared required outputs.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_missing_artifacts_from_config.py",
+      "test": "test_missing_artifacts_fallback_matches_for_none_and_artifacts_less",
+      "kind": "retired",
+      "subject": "specify_cli.acceptance fallback for a Mission with no recorded definition",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): accept refuses a Mission with no recorded definition with MISSION_DEFINITION_NOT_FOUND and the fallback file lists are removed. Guarantee: the no-definition and artifacts-less cases yielded the same hardcoded optional list. Consumers: accept and orchestrator-api accept-mission, which now refuse before any list is read. Consequence: the fallback is deleted; tests/specify_cli/acceptance/test_accept_requires_recorded_definition.py pins the refusal (human, --json, orchestrator envelope) and the declared required outputs.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_acceptance_cores.py",
+      "test": "TestEvaluatePathConventions::test_mission_none_checks_nothing_and_says_so",
+      "kind": "retired",
+      "subject": "specify_cli.acceptance fallback for a Mission with no recorded definition",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): accept refuses a Mission with no recorded definition with MISSION_DEFINITION_NOT_FOUND and the fallback file lists are removed. Guarantee: with no recorded definition the path-convention check was skipped with a notice (_NO_DEFINITION_NOTICE). Consumers: accept and orchestrator-api accept-mission, which now refuse before any list is read. Consequence: the fallback is deleted; tests/specify_cli/acceptance/test_accept_requires_recorded_definition.py pins the refusal (human, --json, orchestrator envelope) and the declared required outputs.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/core/test_recorded_definition_refusal.py",
+      "test": "test_no_recorded_definition_reads_as_none",
+      "kind": "retired",
+      "subject": "specify_cli.acceptance fallback for a Mission with no recorded definition",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): accept refuses a Mission with no recorded definition with MISSION_DEFINITION_NOT_FOUND and the fallback file lists are removed. Guarantee: an unrecorded Mission read as None so acceptance continued with a notice (retargeted as test_no_recorded_definition_refuses_as_not_found). Consumers: accept and orchestrator-api accept-mission, which now refuse before any list is read. Consequence: the fallback is deleted; tests/specify_cli/acceptance/test_accept_requires_recorded_definition.py pins the refusal (human, --json, orchestrator envelope) and the declared required outputs.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_missing_artifacts_from_config.py",
+      "test": "test_artifacts_less_mission_falls_back_without_attribute_error",
+      "kind": "retired",
+      "subject": "specify_cli.acceptance._FALLBACK_OPTIONAL_ARTIFACTS",
+      "reason": "Operator answer 21 December 2026 (pre-PR review): the fallback list is removed. Guarantee: an artifacts-less config fell back to Core's hardcoded optional list without AttributeError. Consumers: _optional_artifact_tokens. Consequence: retargeted as test_artifacts_less_mission_declares_no_optional_artifact (no AttributeError, no list Core manufactures).",
+      "work_package": "pre-PR review"
     }
   ]
 }

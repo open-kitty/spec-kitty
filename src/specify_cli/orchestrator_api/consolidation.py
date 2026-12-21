@@ -1254,8 +1254,13 @@ def accept_mission(
     except (AcceptanceError, AcceptanceMatrixParseError) as exc:
         # A malformed acceptance matrix or an undecodable artifact (the host
         # ``accept`` CLI reports both) refuses inside the JSON envelope rather
-        # than escaping as a traceback.
-        _fail(cmd, "MISSION_NOT_READY", str(exc), _common._mission_identity_payload(mission_dir))
+        # than escaping as a traceback. A refusal over the recorded definition
+        # carries its own code in ``definition_error_code``.
+        refusal_data: dict[str, object] = dict(_common._mission_identity_payload(mission_dir))
+        definition_code = getattr(exc, "error_code", None)
+        if isinstance(definition_code, str) and definition_code.startswith("MISSION_DEFINITION_"):
+            refusal_data["definition_error_code"] = definition_code
+        _fail(cmd, "MISSION_NOT_READY", str(exc), refusal_data)
         return
 
     if not summary.ok:

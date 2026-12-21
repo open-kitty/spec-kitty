@@ -170,6 +170,10 @@ def _make_acceptable_mission(tmp_path: Path, mission_slug: str = "099-test-missi
         "status_phase": 1,
     }
     (mission_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # The definition ``agent mission create`` records; acceptance refuses a Mission without one.
+    from tests._support.mission_definition import record_without_path_conventions
+
+    record_without_path_conventions(mission_dir)
     _seed_planned_events(mission_dir, mission_slug, ("WP01", "WP02"))
     # #6715: commit the planning state first, so lanes.json records the planning commit the
     # evidence window starts from, as ``finalize-tasks`` does on a real Mission.

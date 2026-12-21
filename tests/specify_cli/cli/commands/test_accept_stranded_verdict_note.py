@@ -23,6 +23,7 @@ import typer
 from specify_cli.cli.commands.accept import _stranded_verdict_provenance_note, accept
 from specify_cli.migration.verdict_provenance_backfill import backfill_verdict_provenance
 from specify_cli.review.artifacts import ReviewCycleArtifact
+from tests._support.mission_definition import record_without_path_conventions
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -37,6 +38,7 @@ def _write_stranded_mission(tmp_path: Path, *, wp_id: str = "WP01") -> Path:
         ),
         encoding="utf-8",
     )
+    record_without_path_conventions(feature_dir)
     sub_dir = feature_dir / "tasks" / f"{wp_id}-demo"
     artifact = ReviewCycleArtifact(
         cycle_number=1,
@@ -78,6 +80,7 @@ def test_note_none_when_nothing_stranded(tmp_path: Path) -> None:
         json.dumps({"mission_slug": "042-empty", "mission_id": "01JRDEMPTY0000000000000000"}),
         encoding="utf-8",
     )
+    record_without_path_conventions(feature_dir)
 
     assert _stranded_verdict_provenance_note(feature_dir) is None
 
