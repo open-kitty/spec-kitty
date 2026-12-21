@@ -9,10 +9,10 @@ crash of `spec-kitty upgrade` for any project whose `.gitignore` happens to
 be a symlink (a normal pattern for dotfile managers / monorepos), not only
 for a malicious repo checkout. These tests pin the fix at each call site the
 squad named: ``MigrationRunner._apply_migration``, the worktree loop, and
-``MigrationRegistry.get_applicable``. (The end-to-end reproduction with a real
-shipped migration was retired with its last subject,
-``4.0.0rc7_track_charter_pack_yaml``, Mission core-consumes-only-01MA3P9W: every
-shipped migration now catches ``GitignorePathError`` in ``detect()`` itself.)
+``MigrationRegistry.get_applicable`` -- plus one end-to-end reproduction with
+a real shipped migration that writes ``.gitignore``. (Its first subject,
+``4.0.0rc7_track_charter_pack_yaml``, was retired with Mission
+core-consumes-only-01MA3P9W; the guarantee is unchanged.)
 """
 
 from __future__ import annotations
@@ -216,6 +216,47 @@ class TestRegistryGetApplicableGuard:
         # The failed migration is recorded in the ledger (the applied authority).
         record = next(r for r in MigrationLedger(migration_project).read_all() if r.id == "3.2.8_detect_raises")
         assert record.result == "failed"
+
+
+class TestRealMigrationEndToEnd:
+    """The squad's repro on PR #636 with a shipped migration that writes
+    ``.gitignore`` (``MigrationBackupGitignoreBackfillMigration``), driven
+    through the ``MigrationRunner.upgrade()`` entry point ``spec-kitty upgrade``
+    uses, against a symlinked ``.gitignore``: no crash, the symlink's target
+    untouched, the migration not settled (its ``can_apply()`` refusal is the
+    runner's unrecorded warn-and-skip), and the retry applies once the
+    ``.gitignore`` is a real file."""
+
+    def test_symlinked_gitignore_does_not_crash_or_strand_upgrade(self, migration_project: Path, tmp_path: Path, registry_restore: Any) -> None:
+        from specify_cli.upgrade.migrations.m_4_0_0rc9_migration_backup_gitignore_backfill import (
+            MigrationBackupGitignoreBackfillMigration,
+        )
+
+        _register(MigrationBackupGitignoreBackfillMigration)
+        migration_id = MigrationBackupGitignoreBackfillMigration.migration_id
+        outside_target = tmp_path / "outside-target.txt"
+        outside_target.write_text("do-not-touch\n")
+        (migration_project / ".gitignore").symlink_to(outside_target)
+
+        runner = MigrationRunner(migration_project)
+        result = runner.upgrade("4.0.0rc9", include_worktrees=False, force=True)
+
+        assert migration_id not in result.migrations_applied
+        assert any(migration_id in warning and "symlink" in warning for warning in result.warnings)
+        # The guard must not have followed the symlink.
+        assert outside_target.read_text() == "do-not-touch\n"
+        # A migration the runner could not safely run must not be settled:
+        # with no success record, the next upgrade selects it again.
+        assert not any(r.id == migration_id and r.result == "success" for r in MigrationLedger(migration_project).read_all())
+
+        (migration_project / ".gitignore").unlink()
+        (migration_project / ".gitignore").write_text("# real file\n")
+
+        retry = runner.upgrade("4.0.0rc9", include_worktrees=False, force=True)
+
+        assert retry.success, retry.errors
+        assert migration_id in retry.migrations_applied
+        assert ".kittify/.migration-backup/" in (migration_project / ".gitignore").read_text()
 
 
 _test_app = typer.Typer(add_completion=False)

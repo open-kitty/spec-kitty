@@ -1,11 +1,12 @@
-"""Tests for specify_cli.runtime.doctor -- global runtime health checks.
+"""Tests for specify_cli.runtime.doctor -- the health checks ``agent status doctor`` runs first.
 
 Covers:
-- T029: Global runtime health check functions
-- T031: Missing ~/.kittify/ detected (1A-11)
-- T032: version.lock mismatch detected (1A-12)
-- T033: Corrupted mission directory detected (1A-13)
+- T029: the DoctorCheck result and ``run_global_checks()``
 - T034: Stale legacy assets counted (1A-10)
+
+The global runtime checks (missing ``~/.kittify/``, ``version.lock`` mismatch,
+managed mission directories; 1A-11..13) left with the global runtime-asset
+bootstrap (ADR-0007 I-2); see tests/architectural/data/removed_tests.json.
 """
 
 from __future__ import annotations
@@ -17,15 +18,12 @@ import pytest
 from specify_cli.runtime.doctor import (
     DoctorCheck,
     check_stale_legacy_assets,
+    run_global_checks,
 )
 
 
-# ---------------------------------------------------------------------------
-# T029: DoctorCheck dataclass
-# ---------------------------------------------------------------------------
-
-
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
+
 
 class TestDoctorCheck:
     """DoctorCheck dataclass holds name, passed, message, severity."""
@@ -48,27 +46,6 @@ class TestDoctorCheck:
         )
         assert check.passed is False
         assert check.severity == "error"
-
-
-# ---------------------------------------------------------------------------
-# T031: Missing ~/.kittify/ detected (1A-11)
-# ---------------------------------------------------------------------------
-
-
-
-
-# ---------------------------------------------------------------------------
-# T032: version.lock mismatch detected (1A-12)
-# ---------------------------------------------------------------------------
-
-
-
-
-# ---------------------------------------------------------------------------
-# T033: Corrupted mission directory detected (1A-13)
-# ---------------------------------------------------------------------------
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -152,20 +129,36 @@ class TestCheckStaleLegacyAssets:
 
 
 # ---------------------------------------------------------------------------
-# T029: run_global_checks() aggregation
+# T029: run_global_checks() -- what ``agent status doctor`` reports before the Mission
 # ---------------------------------------------------------------------------
 
 
+class TestRunGlobalChecks:
+    """Only project checks remain: nothing global is asserted to exist."""
 
+    def test_no_global_runtime_is_required(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An absent ``~/.kittify/`` is not reported: Core keeps no global runtime assets to miss."""
+        monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "absent"))
 
-# ---------------------------------------------------------------------------
-# #4836: the template-fallback hint names the real charter.yaml key
-# ---------------------------------------------------------------------------
+        assert run_global_checks() == []
 
+    def test_a_project_with_legacy_assets_reports_them(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "absent"))
+        project = tmp_path / "project"
+        (project / ".kittify" / "templates").mkdir(parents=True)
+        (project / ".kittify" / "templates" / "spec.md").write_text("stale")
 
+        checks = run_global_checks(project_dir=project)
 
+        assert [(c.name, c.passed, c.severity) for c in checks] == [("stale_legacy", False, "warning")]
 
+    def test_a_clean_project_passes(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "absent"))
+        project = tmp_path / "project"
+        (project / ".kittify").mkdir(parents=True)
+        (project / ".kittify" / "config.yaml").write_text("agents:\n  available: []\n")
 
+        checks = run_global_checks(project_dir=project)
 
-
-
+        assert all(c.passed for c in checks)
+        assert [c.name for c in checks] == ["stale_legacy"]

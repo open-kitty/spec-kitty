@@ -13638,6 +13638,142 @@
       "subject": "charter.activation.charter_yaml_io",
       "reason": "pinned that the deleted charter YAML writer was in scan scope; the gate's remaining roots stay",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/__init__.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "package marker of the cutover acceptance suite; the suite is removed whole",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/_effective_set.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "measured a project's effective charter set (NFR-001) through the deleted activation engine; no charter set is resolved in Core",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/_requirements.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "closed requirement data of the cutover spec the suite judged; the requirements' subject (activation presets, packs, charter commands) is deleted",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/_support.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "suite helpers (covers() traceability, in-process CLI runner) used only by the removed suite",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/conftest.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "fixtures building legacy charter-pack project shapes for the removed suite",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/generate_golden_before.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "generator of the frozen pre-cutover golden sets and cli_before.json; the legacy shapes it measured are no longer read by Core",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/legacy_fixtures.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "builders of pre-cutover charter/pack project shapes; Core reads none of those paths in 4.0.0",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_cli_surface.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "pinned the charter/doctrine CLI leaves of the cutover (FR-005..007, FR-011); those commands are deleted (removed_commands.json)",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_gates_latency_messaging.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "gates, latency and messaging of the charter-pack activation (FR-017/018, NFR-002/003); the gates' subject is deleted",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_golden_before.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "kept the frozen golden 'before' sets equal to what the cutover base produced; no code reads them now",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_package_split.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "pinned the charter/doctrine package split and retired-tier wording (FR-010); the packages are deleted",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_presets.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "activation presets applied as pack data (FR-001..004, FR-019); presets and the active_charter reader are deleted",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_project_pack_root.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "project pack root read and write (FR-016); Core resolves no pack root (ADR-0007)",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_rename_skills_glossary.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "skill families, glossary and reachability pins of the cutover (FR-008/009/013/014); the glossary pipeline and pack skills are deleted",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/acceptance/charter_pack_cutover/test_traceability.py",
+      "kind": "subject_deleted",
+      "subject": "charter-pack cutover (Mission charter-pack-cutover-01M491G6): charter.activation, the charter packs and their CLI",
+      "reason": "traceability of the removed suite's covers() decorators against its spec",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/charter/test_hasher.py",
+      "kind": "subject_deleted",
+      "subject": "charter.hasher",
+      "reason": "hashed charter.md content for staleness; the module is deleted with src/charter and Core reads no local charter",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/runtime/test_doctor_unit.py",
+      "test": "TestCheckGlobalRuntimeExists, TestCheckVersionLock, TestCheckMissionIntegrity",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.runtime.doctor check_global_runtime_exists / check_version_lock / check_mission_integrity",
+      "reason": "guaranteed that `agent status doctor` flagged a missing ~/.kittify, a stale cache/version.lock and missing managed mission directories; the global runtime-asset bootstrap is gone (ADR-0007 I-2), ~/.kittify holds none of these, and the three checks are deleted with no other consumer. Consequence: doctor no longer reports them, by design; TestRunGlobalChecks.test_no_global_runtime_is_required pins that an absent ~/.kittify is not reported",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/runtime/test_doctor_unit.py",
+      "test": "TestRunGlobalChecks::test_returns_list_of_checks, TestRunGlobalChecks::test_includes_three_global_checks_without_project, TestRunGlobalChecks::test_includes_legacy_check_with_project, TestRunGlobalChecks::test_all_pass_with_healthy_setup",
+      "kind": "retired",
+      "subject": "specify_cli.runtime.doctor.run_global_checks",
+      "reason": "asserted the deleted global checks and governance_resolution in run_global_checks' result; run_global_checks survives (its one caller is `agent status doctor`) with only the stale_legacy project check, verified by the rewritten TestRunGlobalChecks in the same file",
+      "work_package": "landing review"
+    },
+    {
+      "file": "tests/runtime/test_doctor_unit.py",
+      "test": "test_template_fallback_hint_names_the_real_charter_key, test_governance_check_warns_on_unknown_selection_diagnostics, test_governance_check_classifies_dropped_selection_by_code_not_wording, test_governance_check_ignores_unknown_wording_under_other_code",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.runtime.doctor.check_governance_resolution (resolve_project_governance, charter.activation diagnostics)",
+      "reason": "the doctor's local governance-resolution check is deleted with the governance package; governance is the Charter provider's and is reported through `spec-kitty charter context`",
+      "work_package": "landing review"
     }
   ]
 }
