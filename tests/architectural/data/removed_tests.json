@@ -13457,6 +13457,38 @@
       "subject": "src/specify_cli/assets/templates/structure/ (REPO_MAP and SURFACES templates)",
       "reason": "Operator answer 21 December 2026 (pre-PR review): templates without a legitimate Core consumer are retired; their material is identified for recovery in Open Packs. Guarantee: the structure templates existed and carried their placeholders. Consumers: none in Core (no code reads the file; init's full copy into .kittify/templates/ had no reader). Consequence: the templates are deleted and listed for Open Packs recovery.",
       "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/architectural/test_issue_matrix_json_migration_completeness.py",
+      "test": "test_glossary_pack_names_the_json_artifact",
+      "kind": "subject_deleted",
+      "subject": "packs/built-in/glossary_packs/spec-kitty-core.glossary-pack.yaml",
+      "reason": "Guarantee: the built-in glossary pack named issue-matrix.json. Consumers: none; Core no longer pins or ships the built-in pack (core-consumes-only-01MA3P9W), so the file is gone and the test read a missing path. Consequence: retired; glossary content is Open Packs' concern.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cross_cutting/misc/test_template_compliance.py",
+      "test": "test_command_templates_removed",
+      "kind": "subject_deleted",
+      "subject": "bundled Mission Type and doctrine template trees",
+      "reason": "Guarantee: no command-templates directory survived under the Mission and doctrine template trees. Consumers: none; this Mission deleted the scanned trees (src/specify_cli/missions/*/, src/charter/offering/, packs/built-in/), so the test failed or passed over an empty set. Consequence: retired; Core keeps its command shells in src/specify_cli/assets/commands and has no command-templates trees.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cross_cutting/misc/test_template_compliance.py",
+      "test": "test_no_command_templates_in_mission_dirs",
+      "kind": "subject_deleted",
+      "subject": "bundled Mission Type and doctrine template trees",
+      "reason": "Guarantee: no command-templates directory existed under a Mission directory of Core's bundled Mission Types. Consumers: none; this Mission deleted the scanned trees (src/specify_cli/missions/*/, src/charter/offering/, packs/built-in/), so the test failed or passed over an empty set. Consequence: retired; Core bundles no Mission Type.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/cross_cutting/misc/test_template_compliance.py",
+      "test": "test_task_prompt_templates_include_branch_contract_metadata",
+      "kind": "subject_deleted",
+      "subject": "bundled Mission Type and doctrine template trees",
+      "reason": "Guarantee: the bundled task-prompt templates carried branch-contract metadata. Consumers: none; this Mission deleted the scanned trees (src/specify_cli/missions/*/, src/charter/offering/, packs/built-in/), so the test failed or passed over an empty set. Consequence: retired; task-prompt templates come with each recorded definition (Open Packs), outside Core.",
+      "work_package": "pre-PR review"
     }
   ]
 }

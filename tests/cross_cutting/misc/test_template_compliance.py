@@ -1,4 +1,4 @@
-"""Test that all templates comply with feature 007 flat tasks/ structure."""
+"""Core's command shells and scaffold templates comply with the flat tasks/ structure (feature 007)."""
 
 from pathlib import Path
 import pytest
@@ -8,28 +8,15 @@ import re
 pytestmark = [pytest.mark.integration]
 
 def find_mission_templates() -> list[Path]:
-    """Find all command template files in missions."""
-    spec_kitty_root = Path(__file__).parent.parent.parent.parent
-    missions_dir = spec_kitty_root / "src" / "specify_cli" / "missions"
+    """Core's own command shells and scaffold templates.
 
-    templates = []
-    if missions_dir.exists():
-        for mission_dir in missions_dir.iterdir():
-            if mission_dir.is_dir():
-                cmd_templates = mission_dir / "command-templates"
-                if cmd_templates.exists():
-                    templates.extend(cmd_templates.glob("*.md"))
-
-                mission_templates = mission_dir / "templates"
-                if mission_templates.exists():
-                    templates.extend(mission_templates.glob("*.md"))
-
-    # Also check root templates
-    root_templates = spec_kitty_root / "src" / "specify_cli" / "templates"
-    if root_templates.exists():
-        templates.extend(root_templates.glob("**/*.md"))
-
-    return templates
+    Mission Type templates (spec, plan, task prompts) come from each Mission's
+    recorded definition, supplied from Open Packs or the project, not from this
+    repository (core-consumes-only-01MA3P9W); what Core still writes for agents
+    is its command shells and its few scaffold templates.
+    """
+    assets_root = Path(__file__).parent.parent.parent.parent / "src" / "specify_cli" / "assets"
+    return sorted([*(assets_root / "commands").glob("*.md"), *(assets_root / "templates").rglob("*.md")])
 
 
 def test_no_lane_subdirectories_in_templates():
@@ -122,123 +109,10 @@ def test_no_phase_subdirectories_in_templates():
         pytest.fail(msg)
 
 
-def test_command_templates_removed():
-    """WP10: command-templates directories must be fully removed.
-
-    Shim generation (spec-kitty agent shim) replaces template-based commands.
-
-    Exception: src/specify_cli/missions/software-dev/command-templates/ is
-    intentionally retained as the canonical source for prompt-driven commands
-    (restored in feature 058).
-    """
-    spec_kitty_root = Path(__file__).parent.parent.parent.parent
-    missions_dir = spec_kitty_root / "src" / "specify_cli" / "missions"
-    templates_dir = spec_kitty_root / "src" / "specify_cli" / "templates"
-    doctrine_missions_dir = spec_kitty_root / "src" / "charter" / "offering" / "missions"
-    doctrine_templates_dir = spec_kitty_root / "src" / "charter" / "offering" / "templates"
-    # Mission doctrine-consumer-surface-missions-extraction-01KZ6G6H (FR-005)
-    # relocated missions/ from src/charter/offering/missions to packs/built-in/missions;
-    # scan the relocated tree too so this stays a real coverage gate rather
-    # than silently scanning only the now data-less src/charter/offering/missions.
-    relocated_missions_dir = spec_kitty_root / "packs" / "built-in" / "missions"
-
-    # software-dev/command-templates/ is the canonical source for prompt-driven
-    # commands and is intentionally kept (feature 058).
-    allowed = {
-        str((missions_dir / "software-dev" / "command-templates").relative_to(spec_kitty_root)),
-    }
-
-    found = []
-    for parent in [missions_dir, templates_dir, doctrine_missions_dir, doctrine_templates_dir, relocated_missions_dir]:
-        if parent.exists():
-            for d in parent.rglob("command-templates"):
-                if d.is_dir():
-                    rel = str(d.relative_to(spec_kitty_root))
-                    if rel not in allowed:
-                        found.append(rel)
-
-    assert len(found) == 0, (
-        f"command-templates directories still present (should be deleted in WP10): {found}"
-    )
-
-
-def test_task_prompt_templates_include_branch_contract_metadata():
-    """Every bundled WP prompt template should carry explicit branch-intent metadata."""
-    templates = [
-        path
-        for path in find_mission_templates()
-        if path.name == "task-prompt-template.md"
-    ]
-
-    assert templates, "No task-prompt-template.md files found"
-
-    missing = []
-    for template_path in templates:
-        content = template_path.read_text(encoding="utf-8")
-        required_tokens = [
-            "planning_base_branch",
-            "merge_target_branch",
-            "branch_strategy",
-            "## Branch Strategy",
-        ]
-        absent = [token for token in required_tokens if token not in content]
-        if absent:
-            missing.append((template_path, absent))
-
-    if missing:
-        msg = "\n\nTask prompt templates missing explicit branch contract metadata:\n"
-        for template_path, absent in missing:
-            msg += f"\n{template_path}\n  Missing: {', '.join(absent)}\n"
-        pytest.fail(msg)
-
-
-def test_no_command_templates_in_mission_dirs():
-    """WP10: No command-templates subdirectories should exist under any mission directory.
-
-    Command templates were deleted in WP10 in favour of shim generation.
-    Each agent slot now contains a thin 3-line shim file produced by
-    ``spec-kitty agent shim`` rather than a rendered workflow template.
-
-    Exception: src/specify_cli/missions/software-dev/command-templates/ is
-    intentionally retained as the canonical source for prompt-driven commands
-    (restored in feature 058).
-    """
-    spec_kitty_root = Path(__file__).parent.parent.parent.parent
-    missions_dir = spec_kitty_root / "src" / "specify_cli" / "missions"
-    doctrine_dir = spec_kitty_root / "src" / "charter" / "offering" / "missions"
-    # Mission doctrine-consumer-surface-missions-extraction-01KZ6G6H (FR-005)
-    # relocated missions/ from src/charter/offering/missions to packs/built-in/missions;
-    # scan the relocated tree too, for the same reason noted above.
-    relocated_missions_dir = spec_kitty_root / "packs" / "built-in" / "missions"
-
-    # software-dev/command-templates/ is the canonical source for prompt-driven
-    # commands and is intentionally kept (feature 058).
-    allowed = {
-        str((missions_dir / "software-dev" / "command-templates").relative_to(spec_kitty_root)),
-    }
-
-    violations = []
-    for base in [missions_dir, doctrine_dir, relocated_missions_dir]:
-        if not base.exists():
-            continue
-        for child in base.rglob("command-templates"):
-            if child.is_dir():
-                rel = str(child.relative_to(spec_kitty_root))
-                if rel not in allowed:
-                    violations.append(rel)
-
-    assert not violations, (
-        f"command-templates directories must be deleted (WP10): {violations}"
-    )
-
-
 def test_agents_md_shows_flat_structure():
     """AGENTS.md must document the flat tasks/ structure."""
     spec_kitty_root = Path(__file__).parent.parent.parent.parent
-    agents_md = spec_kitty_root / "src" / "specify_cli" / "templates" / "AGENTS.md"
-
-    if not agents_md.exists():
-        pytest.skip("AGENTS.md not found")
+    agents_md = spec_kitty_root / "src" / "specify_cli" / "assets" / "templates" / "AGENTS.md"
 
     content = agents_md.read_text(encoding="utf-8")
 

@@ -35,13 +35,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # Template guard helpers
 # ---------------------------------------------------------------------------
 
+#: Core's own templates and command shells (core-consumes-only-01MA3P9W): Mission Type
+#: templates now come from each Mission's recorded definition, not from this repository.
 TEMPLATE_DIRS = [
-    REPO_ROOT / "src" / "specify_cli" / "missions",
-    REPO_ROOT / "src" / "specify_cli" / "templates",  # shared packaged templates
-    REPO_ROOT / "src" / "charter" / "offering" / "templates",
-    # Mission doctrine-consumer-surface-missions-extraction-01KZ6G6H (FR-005)
-    # relocated missions/ from src/charter/offering/missions to packs/built-in/missions.
-    REPO_ROOT / "packs" / "built-in" / "missions",
+    REPO_ROOT / "src" / "specify_cli" / "assets" / "templates",
+    REPO_ROOT / "src" / "specify_cli" / "assets" / "commands",
 ]
 
 

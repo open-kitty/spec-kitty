@@ -44,7 +44,7 @@ the smallest useful workflow.
 - Existing mission needs advancement: use `spk-run-next`.
 - Multi-mission or multi-repo program: use `spk-run-program-orchestrate`.
 - Review or approval work: use `spk-run-review-wp`, then `spk-gate-accept`.
-- Charter or governance concern: use the `spk-charter-*` family.
+- Charter or governance concern: Spec Kitty carries no governance of its own; ask the project's Charter provider (`spec-kitty charter context --action <action>` reports what it supplies, or that none is established).
 - Engineering practice (bulk edit, visuals, code reduction): use the `spk-practice-*` family.
 - Visual explanation or diagram request: use `spk-practice-show-me`.
 - Unsure which skill applies: use `spk-meta-skill-map`.
