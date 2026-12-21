@@ -95,11 +95,11 @@ def _scanned_files() -> list[Path]:
 
 
 def test_scan_is_not_vacuous() -> None:
-    """Concrete floor: the scan reads the real tree, the skill that motivated it included."""
+    """The scan reads the real tree, the skill that motivated it and the ban-list definition included."""
     scanned = {path.relative_to(REPO_ROOT).as_posix() for path in _scanned_files()}
-    assert len(scanned) > 1000
-    assert "src/charter/offering/skills/spec-kitty-implement-review/SKILL.md" in scanned
-    assert "src/charter/offering/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md" in scanned
+    assert "src/specify_cli/assets/skills/spec-kitty-implement-review/SKILL.md" in scanned
+    assert "src/specify_cli/assets/skills/spec-kitty-implement-review/references/agent-dispatch-matrix.md" in scanned
+    assert _ALLOWED_FILES <= scanned
 
 
 @pytest.mark.parametrize(
