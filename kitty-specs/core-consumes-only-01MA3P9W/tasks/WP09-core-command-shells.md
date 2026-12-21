@@ -124,6 +124,8 @@ Sources: `analysis-report.md` and `research/post-spec-squad.md` §6. These bind;
 - **Attributed reds found in WP06 review (out-of-matrix, pass at base 09c76ee62f):** `test_init_vibe`, `test_init_manifest_coexistence` (2) and `test_init_pi_letta` (2) fail because command skills such as `spec-kitty-accept` are no longer rendered (WP03 narrowed rendering to `RENDERED_COMMANDS`). They go green when Core's shells render the step skills again (FR-011); confirm each in the DoD run.
 - **Dotted command-skill copies** of commands Core no longer renders are kept with a warning unless the manifest or a recorded hash proves Core generated them (charter, User Customization Preservation); no retirement by name (with WP10 T039).
 
+- **Operator answer (21 December 2026, given directly in the coordinating session): "Reword, migration knows old text".** The `status` and `consolidate` command skills drop "do not rediscover mission context from ... separate charter loads" and use the wording of the other wrappers (complementary routes, 19 December). The ownership proof for unrecorded dotted copies also accepts the earlier released text, so those copies are still retired. A shipped migration module is never edited (DIRECTIVE_044; its content hash would drift): the earlier text's proof lives where the migration already reads its expected render, or goes through the supersession mechanism; if neither works, stop and list it.
+
 ## Definition of Done
 
 - [ ] SC-005 tests pass.
