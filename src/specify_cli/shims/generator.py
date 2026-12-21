@@ -24,19 +24,12 @@ from specify_cli.agent_utils.directories import (
     AGENT_DIR_TO_KEY,
     get_agent_dirs_for_project,
 )
-from specify_cli.shims.registry import CLI_DRIVEN_COMMANDS
+from specify_cli.shims.registry import CLI_COMMAND_CALLS, CLI_COMMAND_DESCRIPTIONS, CLI_DRIVEN_COMMANDS
 
 # Human-readable one-line descriptions shown by agent slash-command pickers
 # (e.g. Claude Code's UI populates its description column from frontmatter).
-# Keys must match entries in :data:`CLI_DRIVEN_COMMANDS`.
-SHIM_DESCRIPTIONS: dict[str, str] = {
-    "implement": "Execute a work package implementation",
-    "review": "Review a work package implementation",
-    "accept": "Validate an approved mission before merge",
-    "consolidate": "Consolidate an accepted mission",
-    "status": "Show mission and work package status",
-    "tasks-finalize": "Finalize a mission's work packages",
-}
+# The registry holds them, shared with the command skills.
+SHIM_DESCRIPTIONS: dict[str, str] = CLI_COMMAND_DESCRIPTIONS
 
 
 def _get_cli_version() -> str:
@@ -48,7 +41,7 @@ def _get_cli_version() -> str:
     except Exception:
         from specify_cli import __version__
 
-        return __version__
+        return str(__version__)
 
 # Agent-specific argument placeholders.
 # Claude Code passes slash-command arguments as $ARGUMENTS.
@@ -73,19 +66,11 @@ def _canonical_command(command: str, agent_name: str, arg_placeholder: str) -> s
     Returns:
         A single-line canonical CLI command string.
     """
-    _COMMAND_MAP: dict[str, str] = {
-        "implement": "spec-kitty agent action implement {args} --agent {agent}",
-        "review": "spec-kitty agent action review {args} --agent {agent}",
-        "accept": "spec-kitty agent mission accept {args}",
-        "status": "spec-kitty agent tasks status {args}",
-        "consolidate": "spec-kitty consolidate {args}",
-        "tasks-finalize": "spec-kitty agent mission finalize-tasks {args}",
-    }
-    template = _COMMAND_MAP.get(command)
+    template = CLI_COMMAND_CALLS.get(command)
     if template is None:
         raise ValueError(
             f"Unknown CLI-driven command '{command}'. "
-            f"Expected one of: {', '.join(sorted(_COMMAND_MAP))}."
+            f"Expected one of: {', '.join(sorted(CLI_COMMAND_CALLS))}."
         )
     return template.format(args=arg_placeholder, agent=agent_name)
 

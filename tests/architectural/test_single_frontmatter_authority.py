@@ -16,9 +16,9 @@ not in the AST), flattening f-strings with ``{}`` placeholders, and flags:
 * a literal opening a frontmatter block with a ``name:`` line (``---\\nname:``);
 * a ``def`` of the authority's projection functions anywhere else.
 
-The neutral pack skill renderer (``pack_skill_renderer.py``) is the one
-documented exception (plan A-M3: it renders canonical keys once and the
-projection is applied per root). The allowlist is otherwise empty.
+There is no exception: the neutral pack skill renderer that once rendered
+canonical keys itself (plan A-M3) was deleted with pack skills (Mission
+core-consumes-only-01MA3P9W, FR-001).
 """
 
 from __future__ import annotations
@@ -36,9 +36,6 @@ pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src"
 _AUTHORITY = "src/specify_cli/skills/skill_frontmatter.py"
-
-#: The neutral pack renderer (A-M3); nothing else may build SKILL.md frontmatter.
-_EXEMPT: frozenset[str] = frozenset({"src/specify_cli/skills/pack_skill_renderer.py"})
 
 _PLACEHOLDER = "{}"
 _TEXT_SHAPES: tuple[re.Pattern[str], ...] = (
@@ -89,7 +86,7 @@ def _scanned_files() -> list[str]:
     files = []
     for path in sorted(_SRC.rglob("*.py")):
         rel = path.relative_to(_REPO_ROOT).as_posix()
-        if rel == _AUTHORITY or rel in _EXEMPT:
+        if rel == _AUTHORITY:
             continue
         files.append(rel)
     return files
@@ -117,13 +114,6 @@ def test_scan_covers_real_source() -> None:
         assert rel in files
     assert _AUTHORITY not in files
     assert (_REPO_ROOT / _AUTHORITY).is_file()
-    assert all((_REPO_ROOT / rel).is_file() for rel in _EXEMPT)
-
-
-def test_exempt_renderer_still_needs_its_exemption() -> None:
-    """The exemption must stay justified: the neutral renderer does emit canonical keys."""
-    for rel in _EXEMPT:
-        assert offenders_in_source(read_source(_REPO_ROOT / rel, display=rel), rel)
 
 
 @pytest.mark.parametrize(

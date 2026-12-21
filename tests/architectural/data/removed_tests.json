@@ -13204,6 +13204,14 @@
       "subject": "packaged src/specify_cli/missions/documentation/mission.yaml",
       "reason": "Operator ruling 2026-12-21 (closeout, 'Remove in closeout'): every test in the file loaded or inspected the packaged documentation mission.yaml, which is deleted (C-004/FR-014). The documentation Mission Type is now an Open Packs definition a project supplies; its shape is that pack's concern.",
       "work_package": "closeout"
+    },
+    {
+      "file": "tests/architectural/test_single_frontmatter_authority.py",
+      "test": "test_exempt_renderer_still_needs_its_exemption",
+      "kind": "subject_deleted",
+      "subject": "src/specify_cli/skills/pack_skill_renderer.py (the gate's one exemption)",
+      "reason": "The neutral pack skill renderer was deleted with pack skills (FR-001); the gate has no exemption left, so the check that the exemption is still needed iterated over nothing. Removed with the exemption list (closeout review LOW).",
+      "work_package": "closeout"
     }
   ]
 }
