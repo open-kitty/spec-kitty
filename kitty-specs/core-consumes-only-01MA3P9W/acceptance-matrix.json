@@ -136,13 +136,13 @@
     },
     {
       "criterion_id": "FR-014",
-      "description": "Verify FR-014 is satisfied",
+      "description": "Executor capabilities derive from what the definition declares (code-producing from a declared work-package step; requires_substantive_spec when declared), not from a table of type ids or a Core default.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "lane-b 91b740f88f: tests/next/test_mission_definition.py (software-dev code-producing and substantive-spec; a new id declaring the same steps behaves the same; software-dev id without work-package steps is not code-producing; research is not); tests/runtime/test_step_keyed_guards.py 48 passed; tests/next/test_board_follows_declared_steps.py 3 passed; tests/specify_cli/cli/commands/agent/test_ready_for_review_code_producing_gate.py 10 passed; test_mission_check_prerequisites.py 32 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude::reviewer-renata",
+      "verified_at": "2026-12-21T09:28:33.242393+00:00",
+      "notes": "Judged against FR-014 as narrowed by rulings: step guards are keyed on step ids (Operator answer, WP07); the analyze 'no governance alignment checked' line is keyed on the analyze step id (round 6, tension with FR-014 accepted); the research requirement-reference kinds (DR/AR/QR) stay keyed on the 'research' id as a recorded interim limitation until spec-kitty-charter#826 (open-packs#443). RESIDUAL FLAGGED (not covered by any ruling): packaged src/specify_cli/missions/*/mission.yaml, keyed by type id with a software-dev fallback, still feed core/worktree.py's artifact inventory (see FR-003 notes)."
     },
     {
       "criterion_id": "FR-015",
