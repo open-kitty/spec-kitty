@@ -180,13 +180,13 @@ class CommandSkillsProvider:
         tool_key: str,
         project_root: Path,
     ) -> list[SurfaceInstance]:
-        """Expand into one instance per canonical command for ``tool_key``."""
+        """Expand into one instance per command skill Core renders for ``tool_key``."""
         if tool_key not in command_installer.SUPPORTED_AGENTS:
             return []
         manifest = manifest_store.load(project_root)
         instances: list[SurfaceInstance] = []
         expected_rels: set[str] = set()
-        for command in command_installer.CANONICAL_COMMANDS:
+        for command in command_installer.RENDERED_COMMANDS:
             rel = _rel_path(command)
             expected_rels.add(rel)
             abs_path = project_root / rel

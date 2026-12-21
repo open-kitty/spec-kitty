@@ -58,12 +58,11 @@ def _apply_once(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> tuple[dict[str, Path], ManagedSkillsProvider, tuple[OwnerApplyResult, ...]]:
-    roots, _before, provisioning, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
+    roots, _before, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
     _simulate_windows_dir_modes(monkeypatch, windows=True)
     composition = provider.compose_installation(installation, commands)
     with provider.preflight_composition(composition, consent) as errors:
         assert not errors, errors
-        provisioning.apply()
         results = provider.apply_composition(composition, consent)
     return roots, provider, results
 
@@ -124,14 +123,13 @@ def test_posix_wrong_dir_mode_still_refuses(tmp_path: Path, monkeypatch: pytest.
     The relaxation is host-gated: with ``is_windows()`` False the mode divergence
     is a genuine drift and the completion re-check must refuse, never converge.
     """
-    roots, _before, provisioning, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
+    roots, _before, consent, installation, commands, provider = _shared_parent_case(tmp_path, monkeypatch)
     # POSIX host, but force freshly-created directories to a wrong mode.
     _simulate_windows_dir_modes(monkeypatch, windows=False)
 
     composition = provider.compose_installation(installation, commands)
     with provider.preflight_composition(composition, consent) as errors:
         assert not errors, errors
-        provisioning.apply()
         results = provider.apply_composition(composition, consent)
 
     # The command writer applies; the owners gated behind the completion re-check

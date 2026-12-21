@@ -213,12 +213,13 @@ class TestAgentSurfaces:
         _setup_project(tmp_path, ["codex"])
         install(tmp_path, "codex")
 
-        skill_md = tmp_path / ".agents" / "skills" / "spec-kitty-implement" / "SKILL.md"
+        # Core renders the CLI-wrapper command skills only (status, consolidate).
+        skill_md = tmp_path / ".agents" / "skills" / "spec-kitty-status" / "SKILL.md"
         assert skill_md.exists(), (
             f"Expected Agent Skills package at {skill_md} (post-083 codex layout)"
         )
         content = skill_md.read_text()
-        assert "spec-kitty agent action implement" in content
+        assert "spec-kitty agent tasks status" in content
         assert "agent shim" not in content
 
     def test_opencode_commands_have_direct_calls(self, tmp_path: Path) -> None:

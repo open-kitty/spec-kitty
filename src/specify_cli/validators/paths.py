@@ -70,9 +70,8 @@ class PathValidationResult:
     #: the ``project.path_conventions`` remap is the remedy named for it instead.
     creatable_missing_paths: list[str] = field(default_factory=list)
     #: #6633: the mission-type slug (``<...>/missions/<type>``'s last segment,
-    #: e.g. ``software-dev``) used to name the project mission-override route
-    #: (``.kittify/overrides/missions/<type>/mission.yaml``, #4088) in the
-    #: failure text. ``None`` when the slug cannot be derived from the
+    #: e.g. ``software-dev``) that keys the per-type ``project.path_conventions``
+    #: remap example in the failure text. ``None`` when the slug cannot be derived from the
     #: mission's resolver path -- ``format_errors`` then renders a generic
     #: ``<mission-type>`` placeholder rather than guessing.
     mission_type: str | None = None
@@ -95,7 +94,6 @@ class PathValidationResult:
         for warning in self.warnings:
             lines.append(f"  - {warning}")
         lines.extend(self._remap_guidance_lines())
-        lines.extend(self._last_resort_lines())
         lines.extend(self._deliverable_action_lines("Suggestions:"))
         return "\n".join(lines)
 
@@ -105,10 +103,11 @@ class PathValidationResult:
         Remedy order (#7566, Mission path-conventions-per-type-01M7VRQM): the
         per-type ``project.path_conventions`` remap for the failing mission type
         first; then the narrow path-convention waivers and ``accept --lenient``
-        (still before any ``mkdir -p``, the #3783 ordering contract); then the
-        mission.yaml copy as a last resort; and ``mkdir -p`` only for real
+        (still before any ``mkdir -p``, the #3783 ordering contract); and ``mkdir -p`` only for real
         deliverables (Mission artifact and research deliverable paths, #7512),
-        with the ``contracts: none`` waiver named beside ``contracts/``.
+        with the ``contracts: none`` waiver named beside ``contracts/``. The
+        former last resort, copying mission.yaml into ``.kittify/overrides/``, is
+        not offered: the override tier is retired (Operator ruling (b)).
         """
         if self.is_valid:
             return ""
@@ -118,7 +117,6 @@ class PathValidationResult:
             lines.append(f"  - {warning}")
         lines.extend(self._remap_guidance_lines())
         lines.extend(_WAIVER_GUIDANCE_LINES)
-        lines.extend(self._last_resort_lines())
         lines.extend(self._deliverable_action_lines("Required Actions:"))
         return "\n".join(lines)
 
@@ -150,17 +148,6 @@ class PathValidationResult:
         for key in self.remappable_missing_keys:
             lines.append(f"        {key}: <real-directory>/  # where this project keeps its {key}")
         return lines
-
-    def _last_resort_lines(self) -> list[str]:
-        """The mission.yaml copy, demoted to a last resort (#7566 FR-008)."""
-        if not self.remappable_missing_keys:
-            return []
-        return [
-            "",
-            "Last resort: copying the packaged mission.yaml to "
-            f"`.kittify/overrides/missions/{self._mission_type_label()}/mission.yaml` and deleting a key "
-            "drops it, but freezes that mission definition at this CLI version.",
-        ]
 
     def _deliverable_action_lines(self, heading: str) -> list[str]:
         """``mkdir -p`` for real deliverables only, plus the ``contracts: none`` alternative."""

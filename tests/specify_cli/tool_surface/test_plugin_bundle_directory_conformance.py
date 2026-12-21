@@ -92,7 +92,8 @@ def test_claude_manifest_carries_identity_links_and_semver(tmp_path: Path) -> No
     assert manifest["author"]["url"] == "https://github.com/open-kitty/spec-kitty"
     # Component declarations keep the ``./`` form the host resolves.
     assert all(str(path).startswith("./skills/") for path in manifest["skills"])
-    assert all(str(path).startswith("./agents/") for path in manifest["agents"])
+    # Core bundles no agent profiles without a provider (FR-018), so no agents key.
+    assert "agents" not in manifest
 
 
 # ---------------------------------------------------------------------------

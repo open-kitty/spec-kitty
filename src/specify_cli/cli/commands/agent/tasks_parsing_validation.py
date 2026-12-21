@@ -61,6 +61,7 @@ from specify_cli.lanes._git import lane_has_commit_beyond_base
 from specify_cli.lanes.lane_specs_hygiene import LaneArtifactHome, carried_to_home, present_at, resolve_lane_artifact_home
 from specify_cli.meta_keys import TOPOLOGY_SOURCE_KEY, TopologySource
 from specify_cli.review.dirty_classifier import status_entry_paths
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, frozen_definition, recorded_code_producing
 from specify_cli.status import (
     Lane,
     ReviewResultLookup,
@@ -1169,23 +1170,38 @@ def _validate_worktree_state(
     return None
 
 
-def _is_code_producing(repo_root: Path, mission_type: str) -> bool:
-    """Whether *mission_type* produces committed code — a capability, not a family name.
+#: The refusal for a Mission that recorded no definition: the runtime's code (ADR-0007 D-1a).
+_DEFINITION_NOT_FOUND_CODE = "MISSION_DEFINITION_NOT_FOUND"
 
-    Routes through the activation public seam (``charter.activation.api``), never
-    ``charter.activation.mission_type_profiles``: the boundary gate forbids a new
-    external reach into the activation internals. The resolve + built-in fallback
-    lives behind that seam, so this never raises and a resolution failure leaves
-    ``software-dev`` gated and an unknown type ungated (#6327 / #6328).
+
+def _unrecorded_definition_refusal(mission_dir: Path, mission_slug: str) -> list[str] | None:
+    """Guidance refusing review readiness when the Mission recorded no definition, else ``None``.
+
+    Whether a Mission produces code is a capability its recorded definition
+    declares (R-10); without one the question has no answer, so readiness
+    refuses as the runtime does instead of skipping the lane check
+    (ADR-0007 D-1a: nothing fails open).
     """
-    from charter.activation.api import code_producing_for
 
-    # Bind to a bool-annotated local before returning: under the ``specify_cli.*``
-    # ``follow_imports = "skip"`` narrow mypy check, a name imported from the
-    # (``charter.*``-skipped) activation seam resolves as ``Any``, so a bare
-    # ``return`` would read "Returning Any from function declared to return bool".
-    produces_code: bool = code_producing_for(repo_root, mission_type)
-    return produces_code
+    if frozen_definition(mission_dir) is not None:
+        return None
+    return [
+        f"{_DEFINITION_NOT_FOUND_CODE}: Mission {mission_slug!r} records no mission-type definition "
+        f"({mission_dir / FROZEN_DEFINITION_DIRNAME} is absent), so whether it produces code is unknown.",
+        f"Record one with: spec-kitty mission-type record {mission_slug} <definition-path>",
+    ]
+
+
+def _is_code_producing(mission_dir: Path) -> bool:
+    """Whether the Mission produces committed code — a capability its recorded definition declares (R-10).
+
+    Never the ``software-dev`` family name: a definition that declares the
+    work-package steps is code-producing. Callers refuse an unrecorded Mission
+    first (:func:`_unrecorded_definition_refusal`); one that reaches here anyway
+    raises ``MISSION_DEFINITION_NOT_FOUND`` rather than reading as not code-producing.
+    """
+
+    return recorded_code_producing(mission_dir)
 
 
 def _validate_ready_for_review(
@@ -1259,6 +1275,10 @@ def _validate_ready_for_review(
 
     feature_dir = placement_seam(main_repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.RESEARCH)
 
+    unrecorded = _unrecorded_definition_refusal(feature_dir, mission_slug)
+    if unrecorded is not None:
+        return False, unrecorded
+
     # Detect mission type from feature's meta.json
     mission_type = get_mission_type(feature_dir)
 
@@ -1283,7 +1303,7 @@ def _validate_ready_for_review(
     # fail review-readiness with nothing implemented, and a non-code type
     # (research / documentation / plan / a custom non-code type) keeps bypassing
     # this block, exactly as it does today.
-    if _is_code_producing(main_repo_root, mission_type):
+    if _is_code_producing(feature_dir):
         worktree_result = _validate_worktree_state(
             repo_root=repo_root,
             main_repo_root=main_repo_root,

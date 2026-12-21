@@ -1,8 +1,8 @@
-"""``rendering_inputs`` learns the activation source from the resolver only (WP04, carry-forward L5).
+"""``rendering_inputs`` names only the agent configuration (FR-001).
 
-Strict (swept): rendering identity needs the source, never the activation
-values, so a malformed value in the ledger does not raise there; the ledger
-path is still the rendering authority.
+Command rendering depends on which agents are configured; no governance file
+(an activation ledger or a charter pointer) is a rendering input, so a
+governance file Core no longer reads cannot change rendering identity.
 """
 
 from __future__ import annotations
@@ -11,22 +11,37 @@ from pathlib import Path
 
 import pytest
 
-from kernel.activation_ledger_store import activation_ledger_path
+from specify_cli.core.agent_config import AgentConfigError
 from specify_cli.skills.command_renderer import rendering_inputs
 
 pytestmark = [pytest.mark.fast]
 
 
-def test_a_non_list_ledger_value_does_not_raise_in_rendering_identity(tmp_path: Path) -> None:
-    (tmp_path / ".kittify" / "charter").mkdir(parents=True)
-    (tmp_path / ".kittify" / "config.yaml").write_text("{}\n", encoding="utf-8")
-    activation_ledger_path(tmp_path).write_text("activated_tactics: not-a-list\n", encoding="utf-8")
-
-    assert rendering_inputs(tmp_path)[-1] == activation_ledger_path(tmp_path)
-
-
-def test_a_fresh_project_renders_against_the_ledger_path(tmp_path: Path) -> None:
+def _project(tmp_path: Path) -> Path:
     (tmp_path / ".kittify").mkdir()
     (tmp_path / ".kittify" / "config.yaml").write_text("{}\n", encoding="utf-8")
+    return tmp_path
 
-    assert rendering_inputs(tmp_path) == (tmp_path / ".kittify" / "config.yaml", activation_ledger_path(tmp_path))
+
+def test_rendering_inputs_are_the_agent_configuration(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+
+    assert rendering_inputs(project) == (project / ".kittify" / "config.yaml",)
+
+
+def test_a_governance_file_is_not_a_rendering_input(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    charter = project / ".kittify" / "charter"
+    charter.mkdir()
+    (charter / "activation.yaml").write_text("activated_tactics: not-a-list\n", encoding="utf-8")
+    (charter / "charter.yaml").write_text("{}\n", encoding="utf-8")
+
+    assert rendering_inputs(project) == (project / ".kittify" / "config.yaml",)
+
+
+def test_a_malformed_agent_configuration_is_refused(tmp_path: Path) -> None:
+    project = _project(tmp_path)
+    (project / ".kittify" / "config.yaml").write_text("agents: 3\n", encoding="utf-8")
+
+    with pytest.raises(AgentConfigError):
+        rendering_inputs(project)

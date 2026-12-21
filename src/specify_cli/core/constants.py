@@ -14,19 +14,19 @@ WORKTREES_DIR = ".worktrees"
 # sites MUST import and use this constant; bare string literals are forbidden.
 RETROSPECTIVE_FILENAME = "retrospective.yaml"
 
-# Canonical filename for the repo-global charter-lint decay report, written to
-# ``<repo_root>/.kittify/lint-report.json`` by the lint engine and read back by
-# the dossier stager.  All path-composition sites MUST
-# use ``core.paths.lint_report_path`` / this constant; bare literals are
-# forbidden (#2628 SSOT fold).
-LINT_REPORT_FILENAME = "lint-report.json"
-
 # Canonical filename for a bulk-edit mission's occurrence map, written to
 # ``kitty-specs/<mission>/occurrence_map.yaml`` (DIRECTIVE_035).  The semantic
 # owner is ``specify_cli.bulk_edit.occurrence_map``; this is the shared path
 # literal (Sonar S1192) so the two kitty-specs lane guards below express the
 # occurrence-map exception once instead of duplicating the string.
 OCCURRENCE_MAP_FILENAME = "occurrence_map.yaml"
+
+# The planning files Core's work-package lifecycle reads: the specification, the
+# plan and the task list (acceptance, the analysis report's inputs). They are
+# Core's own file names, not looked up in any Mission Type's artifact manifest.
+SPEC_FILENAME = "spec.md"
+PLAN_FILENAME = "plan.md"
+TASKS_FILENAME = "tasks.md"
 
 
 def is_occurrence_map_path(path: str) -> bool:
@@ -70,7 +70,6 @@ __all__ = [
     "KITTY_SPECS_DIR",
     "KITTIFY_DIR",
     "RETROSPECTIVE_FILENAME",
-    "LINT_REPORT_FILENAME",
     "OCCURRENCE_MAP_FILENAME",
     "WORKTREES_DIR",
     "MISSION_TYPE_SOFTWARE_DEV",

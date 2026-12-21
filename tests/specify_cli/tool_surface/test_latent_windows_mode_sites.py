@@ -32,7 +32,7 @@ from specify_cli.tool_surface.operations import (
     PhysicalEffect,
     expected_with_mode,
 )
-from specify_cli.tool_surface.providers import agent_profiles, native_config
+from specify_cli.tool_surface.providers import native_config
 from tests.specify_cli.tool_surface.ntfs_emulation import emulate_ntfs
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -148,41 +148,6 @@ def test_finalize_posix_twin_applies_the_exact_mode(tmp_path: Path, monkeypatch:
 
     assert (succeeded, failed) == ([effect.id], [])
     assert stat.S_IMODE((tmp_path / "created_dir").stat().st_mode) == 0o555
-
-
-# ── agent profiles: a sibling owner created the shared directory first ──────
-
-
-def test_sibling_created_directory_is_host_equivalent(monkeypatch: pytest.MonkeyPatch) -> None:
-    absent, observed, planned = FileState("absent"), FileState("directory", mode=0o777, mtime_ns=1), FileState("directory", mode=0o755)
-
-    monkeypatch.setattr(kernel_paths, "is_windows", lambda: True)
-    assert agent_profiles._sibling_created_planned_dir(absent, observed, planned) is True
-    monkeypatch.setattr(kernel_paths, "is_windows", lambda: False)
-    assert agent_profiles._sibling_created_planned_dir(absent, observed, planned) is False
-
-
-def test_profile_write_accepts_a_sibling_created_directory_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "agents").mkdir()
-    effect = _create_dir_effect(tmp_path, "agents", 0o755, owner="agent_profiles")
-    emulate_ntfs(monkeypatch)
-
-    agent_profiles._write_profile_effect(effect, None)  # must not raise FileExistsError
-
-    assert (tmp_path / "agents").is_dir()
-
-
-def test_profile_write_posix_twin_refuses_a_different_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "agents").mkdir()
-    os.chmod(tmp_path / "agents", 0o700)
-    effect = _create_dir_effect(tmp_path, "agents", 0o755, owner="agent_profiles")
-    monkeypatch.setattr(kernel_paths, "is_windows", lambda: False)
-
-    with pytest.raises(FileExistsError):
-        agent_profiles._write_profile_effect(effect, None)
-
-
-# ── native config: directory creation postcondition ─────────────────────────
 
 
 def test_native_config_directory_postcondition_holds_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -46,6 +46,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -53,7 +54,6 @@ from typing import Any
 
 from spec_kitty_events.mission_next import MISSION_RUN_COMPLETED
 
-from glossary.events import EVENT_LOG_SUFFIX, GLOSSARY_EVENTS_DIR, sanitize_mission_id
 from kernel.clock import DEFAULT_CLOCK, datetime
 from kernel.event_log_append import event_log_lock_path
 from kernel.locks import LockAcquireTimeout, LockNotAcquired, SyncMachineFileLock, machine_file_lock
@@ -127,8 +127,18 @@ _PRUNING_RULES = (RetentionRule.LEDGER_RETENTION, RetentionRule.REBUILDABLE)
 # Every root and file name below comes from its owner (AR-M1); a unit test
 # pins each against the registry ``path_pattern`` of the surface it scans.
 _RUNS_DIR = run_index.runs_root(Path())
-_GLOSSARY_LOG_DIR = GLOSSARY_EVENTS_DIR
-_GLOSSARY_LOG_SUFFIX = EVENT_LOG_SUFFIX
+# Glossary logs written before the glossary pipeline left Core (round-7 ruling).
+# Nothing writes them now; retention still reclaims those an upgraded project
+# carries, so their on-disk layout is named here.
+_GLOSSARY_LOG_DIR = Path(".kittify", "events", "glossary")
+_GLOSSARY_LOG_SUFFIX = ".events.jsonl"
+
+
+def _glossary_log_stem(mission_id: str) -> str:
+    """The filename stem a glossary log used for ``mission_id``."""
+    return re.sub(r"[^a-zA-Z0-9_\-.]", "-", mission_id)
+
+
 #: Glossary logs that name no Mission (``_cli``, ``_renderer``) start with this.
 _NON_MISSION_LOG_PREFIX = "_"
 #: Op-scoped glossary logs are named for the Op they belong to (#6739).
@@ -333,7 +343,7 @@ class _Missions:
         mission_id = meta.get("mission_id")
         if isinstance(mission_id, str) and mission_id:
             _claim(self._by_id, mission_id, feature_dir)
-            _claim(self._by_stem, sanitize_mission_id(mission_id), feature_dir)
+            _claim(self._by_stem, _glossary_log_stem(mission_id), feature_dir)
 
     def by_slug(self, slug: object) -> Path | None:
         return self._by_slug.get(slug) if isinstance(slug, str) else None

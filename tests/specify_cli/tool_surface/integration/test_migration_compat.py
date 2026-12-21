@@ -165,41 +165,6 @@ def test_doctor_surface_kinds_are_known_enum_members() -> None:
     )
 
 
-def test_doctor_emits_agent_profile_kind(tmp_path: Path) -> None:
-    """``doctor tool-surfaces --json`` must surface ``agent_profile`` after renderers land.
-
-    A claude+codex project has native agent-profile surfaces, so the kind must
-    appear in the report. FR-016: Codex no longer reports ``research_gap`` once
-    its renderer is wired.
-    """
-    project = write_controlled_project(tmp_path, agents=["claude", "codex"])
-    result = run_spec_kitty("doctor", "tool-surfaces", "--json", cwd=project)
-    assert result.returncode in (0, 1), result.stderr
-    payload = result.json()
-
-    actual_kinds = {surface["kind"] for surface in payload["surfaces"]}
-    assert "agent_profile" in actual_kinds, (
-        "doctor tool-surfaces must report the agent_profile surface kind"
-    )
-    # Additive-only: nothing emitted may be an unknown kind.
-    from specify_cli.tool_surface.enums import ToolSurfaceKind
-
-    valid = {kind.value for kind in ToolSurfaceKind}
-    assert actual_kinds <= valid, (
-        f"doctor emitted unknown surface kinds: {actual_kinds - valid}"
-    )
-
-    # FR-016: agent_profile states for codex are concrete (not research_gap).
-    codex_profile_states = {
-        surface["state"]
-        for surface in payload["surfaces"]
-        if surface["kind"] == "agent_profile" and surface["tool"] == "codex"
-    }
-    assert "research_gap" not in codex_profile_states, (
-        "Codex agent-profile must not report research_gap after its renderer lands"
-    )
-
-
 def test_baseline_fixture_is_machine_independent() -> None:
     """The baseline must not leak machine-specific paths or ambient config."""
     raw = _BASELINE.read_text(encoding="utf-8")

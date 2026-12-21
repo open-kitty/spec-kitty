@@ -61,7 +61,6 @@ _DOCTOR_REPORT_SUBCOMMANDS: frozenset[str] = frozenset(
     {
         "bytecode",
         "channel",
-        "charter-packs",
         "command-files",
         "contracts",
         "coordination",
@@ -71,9 +70,7 @@ _DOCTOR_REPORT_SUBCOMMANDS: frozenset[str] = frozenset(
         "event-logs",
         "identity",
         "invocation-pairing",
-        "mission-type",
         "ops",
-        "provenance",
         "review-cycle-reconcile",
         "run-index",
         "skills",
@@ -139,7 +136,6 @@ _ORCHESTRATOR_API_READ_ONLY_SUBCOMMANDS: frozenset[str] = frozenset(
 _ORCHESTRATOR_API_UNSAFE_SUBCOMMANDS: frozenset[str] = frozenset(
     {
         "accept-mission",
-        "answer-decision",
         "append-history",
         "artifact-submit",
         "cancel-decision",

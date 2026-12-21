@@ -92,17 +92,12 @@ def test_implement_finalization_gate_reads_the_resolved_coordination_status_surf
 
     import typer
 
-    from specify_cli.charter_runtime.preflight.result import CharterPreflightResult
     from specify_cli.cli.commands.implement import implement
     from mission_runtime import MissionTopology
     from specify_cli.status import StatusReadSource, StatusReadSurface
     from tests.specify_cli.cli.commands._implement_fixtures import create_meta_json, seed_planned
 
     monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
-    monkeypatch.setattr(
-        "specify_cli.charter_runtime.preflight.hook.run_preflight_or_abort",
-        lambda *_a, **_k: CharterPreflightResult(passed=True, checks=[]),
-    )
     # A real (empty) repository: no implement collaborator is patched, so the oracle survives the
     # implement module being split.
     git_setup = (

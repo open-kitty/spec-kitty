@@ -2,23 +2,21 @@
 
 Subcommands:
 
-- ``spec-kitty migrate`` — Migrate project .kittify/ to centralized model.
+- ``spec-kitty migrate`` (no subcommand) — show this group's help. On Windows it
+  first moves legacy runtime state roots to ``%LOCALAPPDATA%\\spec-kitty``. It no
+  longer moves project files into ``.kittify/overrides/``: Core keeps no user-global
+  mission assets, so that move had no target (Operator round 12, 2026-12-19).
 - ``spec-kitty migrate backfill-identity`` — Write ULID ``mission_id`` into
   any ``meta.json`` that lacks one.  Idempotent and non-destructive.
 - ``spec-kitty migrate backfill-merge-commit`` — Record a GitHub PR's real
   merge commit as a mission's post-merge review baseline (#4231). Verifies
   the commit against git before writing; idempotent.
-- ``spec-kitty migrate charter-encoding`` — Scan charter content for non-UTF-8
-  encodings; normalize-or-fail-loud. Implements FR-026, FR-027, NFR-006.
 - ``spec-kitty migrate backfill-provenance`` — Stamp the ``legacy_unrecorded``
   provenance sentinel onto non-``pending`` negative invariants recorded before
   the provenance schema existed. Implements FR-014.
-- ``spec-kitty migrate rewrite-opposed-by`` — Rewrite a downstream/org pack's
-  legacy ``opposed_by`` entries into ``in_tension_with``/``rejects`` DRG
-  edges. Implements FR-015.
-- ``spec-kitty migrate backfill-mission-type`` — Mint a profile-resolving
-  ``mission_type`` into any legacy ``meta.json`` whose only type signal is
-  the deprecated ``mission`` field. Idempotent; never overwrites an existing
+- ``spec-kitty migrate backfill-mission-type`` — Mint a ``mission_type`` a
+  recorded definition backs into any legacy ``meta.json`` whose only type
+  signal is the deprecated ``mission`` field. Idempotent; never overwrites an existing
   ``mission_type``. Implements FR-006, FR-007, FR-008.
 - ``spec-kitty migrate backfill-wp-status`` — Seed the ``planned`` (or, for a
   finished Mission, forced ``done``) lane events a Mission's ``tasks/WP*.md``
@@ -32,16 +30,11 @@ Subcommands:
 
 Usage examples::
 
-    spec-kitty migrate --dry-run
     spec-kitty migrate backfill-identity --dry-run --json
     spec-kitty migrate backfill-identity --mission 083-foo-bar
-    spec-kitty migrate charter-encoding --dry-run
-    spec-kitty migrate charter-encoding --yes --json
-    spec-kitty migrate charter-encoding --mission 083-foo-bar --yes
     spec-kitty migrate backfill-provenance --dry-run --json
     spec-kitty migrate backfill-provenance --mission 083-foo-bar
     spec-kitty migrate rebaseline-dossier-hashes --mission 083-foo-bar
-    spec-kitty migrate rewrite-opposed-by --pack ./org-packs/acme --dry-run
     spec-kitty migrate backfill-mission-type --dry-run --json
     spec-kitty migrate repin-hooks --json
 """
@@ -50,9 +43,9 @@ from __future__ import annotations
 
 import json
 import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, NoReturn
+from typing import Annotated, Any
 
 import click
 import typer
@@ -62,20 +55,14 @@ from specify_cli.cli.console import console
 from specify_cli.cli.helpers import ROOT_COMMAND_ARGS_META_KEY, _with_ignored_mission_option, parameter_source_name
 from specify_cli.cli.console import err_console
 
-from kernel.activation_ledger_store import ACTIVATION_LEDGER
 from kernel.paths import is_windows
 from specify_cli.core.paths import locate_project_root
-from specify_cli.paths import get_runtime_root, render_runtime_path
+from specify_cli.paths import render_runtime_path
 from specify_cli.paths.windows_migrate import MigrationOutcome
-from specify_cli.runtime.bootstrap import ensure_runtime
-from specify_cli.runtime.migrate import ConflictReason, MigrationReport, execute_migration
-
-if TYPE_CHECKING:
-    from charter.activation.api import LedgerMove
 
 app = typer.Typer(
     name="migrate",
-    help=("Migration commands: update .kittify/ layout and backfill identity fields in legacy missions."),
+    help="Migration commands: backfill and repair state in legacy projects and Missions, and read the migration ledger.",
     no_args_is_help=False,
     invoke_without_command=True,
 )
@@ -134,7 +121,7 @@ _MISSION_TYPE_MISSION_HELP = "Scope to a single mission slug (e.g. 083-foo). Omi
 _MISSION_TYPE_MISSION_METAVAR = "SLUG"
 _MISSION_TYPE_JSON_HELP = "Emit the per-mission backfill result list as structured JSON."
 _MISSION_TYPE_MANUAL_DIAGNOSTIC = (
-    "Fix: assign a mission type whose governance profile resolves at some layer (built-in / org / project), or author/activate that type. Not necessarily a typo."
+    "Fix: supply the definition in .kittify/mission-types/<id>/ or assign a mission type a recorded definition backs. Not necessarily a typo."
 )
 
 #: #4964: the group's own forwardable flags, by their typer/click
@@ -293,48 +280,6 @@ def _forward_or_refuse_group_flags(ctx: typer.Context) -> None:
         ctx.default_map = {**default_map, sub_name: sub_defaults}
 
 
-#: Operator wording per conflict reason (#5450); keyed by the stable enum.
-_CONFLICT_REASON_TEXT: dict[ConflictReason, str] = {
-    ConflictReason.DESTINATION_EXISTS: "override already exists",
-    ConflictReason.DESTINATION_PARENT_BLOCKED: "a non-folder blocks the overrides path",
-    ConflictReason.SOURCE_IS_SYMLINK: "legacy file is a symbolic link",
-}
-
-_MIGRATION_COMPLETE_CLEAN = "\n[green]Migration complete.[/green] Zero legacy warnings expected. Run `spec-kitty config --show-origin` to verify resolution tiers."
-
-
-def _render_conflict_summary(report: MigrationReport, *, dry_run: bool) -> None:
-    """Print the always-visible count of legacy files that were NOT moved (#5450)."""
-    if not report.conflicts:
-        return
-    count = len(report.conflicts)
-    if dry_run:
-        console.print(f"  [yellow]{count} files would NOT be moved to overrides/ -- would be kept in place (review the legacy copies)[/yellow]")
-    else:
-        console.print(f"  [yellow]{count} files NOT moved to overrides/ -- kept in place (review the legacy copies)[/yellow]")
-
-
-def _render_conflict_details(report: MigrationReport) -> None:
-    """Print one verbose line per conflict, naming the reason (#5450)."""
-    for conflict in report.conflicts:
-        reason = _CONFLICT_REASON_TEXT[conflict.reason]
-        console.print(f"    [yellow]not moved ({reason}): {conflict.source} -> {conflict.destination}[/yellow]")
-
-
-def _render_completion(report: MigrationReport) -> None:
-    """Print the closing message of a real run, honest about conflicts (#5450)."""
-    if not report.conflicts:
-        console.print(_MIGRATION_COMPLETE_CLEAN)
-        return
-    console.print(
-        f"\n[yellow]Migration complete with {len(report.conflicts)} file(s) not moved.[/yellow] "
-        "The legacy copies were left in place because an override already exists, a non-folder blocks "
-        "the overrides path, or the file is a symbolic link; run `spec-kitty migrate --dry-run --verbose` "
-        "to list them, then delete the ones you no longer need. "
-        "Run `spec-kitty config --show-origin` to verify resolution tiers."
-    )
-
-
 def _parsed_subcommand_params(ctx: typer.Context) -> dict[str, Any] | None:
     """The invoked subcommand's parameters as Click will parse them, or ``None`` when it will not run.
 
@@ -374,9 +319,6 @@ def _refuse_below_upgrade_floor(ctx: typer.Context, *, dry_run: bool) -> None:
     """The upgrade floor for ``migrate`` (#8132): the root gate never runs for this group."""
     from specify_cli.migration.gate import check_upgrade_floor_for_migrate  # noqa: PLC0415
 
-    if ctx.invoked_subcommand is None:
-        check_upgrade_floor_for_migrate(None, dry_run=dry_run, project_root=None)
-        return
     params = _parsed_subcommand_params(ctx)
     if params is None:
         return
@@ -389,7 +331,7 @@ def _refuse_below_upgrade_floor(ctx: typer.Context, *, dry_run: bool) -> None:
 
 
 @app.callback(invoke_without_command=True)
-def migrate(  # noqa: C901
+def migrate(
     ctx: typer.Context,
     dry_run: bool = typer.Option(
         False,
@@ -408,31 +350,24 @@ def migrate(  # noqa: C901
         help=f"Skip confirmation prompt. {_GROUP_FLAG_FORWARDING_HELP}",
     ),
 ) -> None:
-    """Migrate project .kittify/ to centralized model.
+    """Migration commands for legacy projects and Missions.
 
-    First ensures the global runtime is up to date, then classifies
-    per-project files as identical (removed), customized (moved to
-    overrides/), or project-specific (kept). Use --dry-run to preview
-    changes before applying.
-
-    Running this command multiple times is safe (idempotent). After the
-    first successful run, subsequent invocations are a near-instant no-op.
-
-    Examples:
-        spec-kitty migrate --dry-run    # Preview
-        spec-kitty migrate --force      # Apply without confirmation
+    Without a subcommand this shows the help below and exits 0. On Windows it
+    first moves legacy runtime state roots to the canonical location
+    (``--dry-run`` previews that move). It moves no project file: the former
+    move of shared ``.kittify/`` files into ``.kittify/overrides/`` is removed
+    (Operator round 12, 2026-12-19).
     """
     # If a subcommand was invoked, forward-or-refuse group flags for it
-    # (#4964), then don't run the migrate callback body.
+    # (#4964), then don't run the callback body.
     if ctx.invoked_subcommand is not None:
         _forward_or_refuse_group_flags(ctx)
         _refuse_below_upgrade_floor(ctx, dry_run=dry_run)
         return
+    del verbose, force  # meaningful only when forwarded to a subcommand
 
-    # Windows-only: run legacy state migration BEFORE any tracker/sync/daemon reads.
-    # This ensures post-upgrade invocations pick up state from the correct root.
-    # --dry-run is plumbed through: in preview mode the function computes outcomes
-    # without performing any filesystem moves (FR-006, contracts/cli-migrate.md).
+    # Windows-only: legacy runtime state roots move to the canonical location.
+    # --dry-run computes outcomes without moving anything (FR-006, contracts/cli-migrate.md).
     if is_windows():
         from specify_cli.paths.windows_migrate import migrate_windows_state  # noqa: PLC0415
 
@@ -443,78 +378,8 @@ def migrate(  # noqa: C901
             raise typer.Exit(69) from exc
         _render_windows_migration_summary(console, outcomes, dry_run=dry_run)
 
-    project_dir = locate_project_root()
-    if project_dir is None:
-        console.print("[red]Could not locate project root. No .kittify/ directory found in any parent directory.[/red]")
-        raise typer.Exit(1)
-
-    if not (project_dir / ".kittify").exists():
-        console.print("[red]No .kittify/ directory found in current project.[/red]")
-        raise typer.Exit(1)
-    _refuse_below_upgrade_floor(ctx, dry_run=dry_run)
-
-    if not dry_run and not force:
-        confirmed = typer.confirm("Migrate .kittify/ to centralized model?")
-        if not confirmed:
-            raise typer.Abort()
-
-    # Step 1: Ensure global runtime is installed and current.
-    # This is idempotent -- fast-path returns immediately if version matches.
-    if dry_run:
-        console.print("[bold]Step 1:[/bold] Global runtime check (no changes in dry-run)")
-    else:
-        runtime_root = get_runtime_root()
-        runtime_path_display = render_runtime_path(runtime_root.base)
-        console.print(f"[bold]Step 1:[/bold] Ensuring global runtime ({runtime_path_display}/) is up to date...")
-        ensure_runtime()
-        console.print("  [green]Global runtime is current.[/green]")
-
-    # Step 2: Per-project migration.
-    console.print("[bold]Step 2:[/bold] Per-project .kittify/ cleanup...")
-    report = execute_migration(project_dir, dry_run=dry_run, verbose=verbose)
-
-    # Display results
-    if dry_run:
-        console.print("[bold]Dry run -- no changes made[/bold]")
-
-    action_removed = "would remove" if dry_run else "removed"
-    action_moved = "would move" if dry_run else "moved"
-    # #4961: a file that differs from its shipped counterpart is PRESERVED in
-    # place (customisation or outdated default alike), never removed. The label
-    # must not claim "superseded (outdated defaults) -- removed" for content the
-    # migration keeps (NFR-002 honest messaging).
-    action_preserved = "would preserve" if dry_run else "preserved"
-
-    console.print(f"  {len(report.removed)} files identical to global -- {action_removed}")
-    if report.superseded:
-        console.print(f"  {len(report.superseded)} files differ from package defaults (customised or outdated) -- {action_preserved} in place")
-    console.print(f"  {len(report.moved)} files customized -- {action_moved} to overrides/")
-    console.print(f"  {len(report.kept)} files project-specific -- kept")
-    _render_conflict_summary(report, dry_run=dry_run)
-
-    if report.unknown:
-        console.print(f"  [yellow]{len(report.unknown)} files unknown -- kept with warning[/yellow]")
-
-    if verbose:
-        for path in report.removed:
-            console.print(f"    [dim]removed: {path}[/dim]")
-        for path in report.superseded:
-            console.print(f"    [dim]preserved (differs from package default): {path}[/dim]")
-        for src, dst in report.moved:
-            console.print(f"    [blue]moved: {src} -> {dst}[/blue]")
-        _render_conflict_details(report)
-        for path in report.kept:
-            console.print(f"    [green]kept: {path}[/green]")
-        for path in report.unknown:
-            console.print(f"    [yellow]unknown: {path}[/yellow]")
-
-    if not dry_run:
-        _render_completion(report)
-
-    # Credential path decision: auth credentials stay in the runtime auth/ subdir.
-    # This is a security boundary decision -- credentials have a different
-    # lifecycle and permission model from runtime assets.  Documented here
-    # per WP08 acceptance criteria.
+    typer.echo(ctx.get_help())
+    raise typer.Exit(0)
 
 
 @app.command(name="backfill-identity")
@@ -1046,24 +911,23 @@ def backfill_mission_type_cmd(
         ),
     ] = None,
 ) -> None:
-    """Mint a profile-resolving ``mission_type`` into legacy ``meta.json`` (rc3 M0).
+    """Mint a ``mission_type`` a recorded definition backs into legacy ``meta.json`` (rc3 M0).
 
     Legacy missions store their type only in the deprecated ``mission`` field.
     This command writes a canonical ``mission_type`` for every candidate whose
-    legacy value resolves a governance profile at *any* layer (built-in / org
-    / project) — activation-independent, per the M3 tolerance authority.  A
-    mission that already has a ``mission_type`` key is always skipped and
-    left byte-for-byte unchanged.
+    legacy value names a Mission Type a recorded definition backs: the
+    Mission's own ``mission-type/`` copy or the project's
+    ``.kittify/mission-types/<id>/``. A mission that already has a
+    ``mission_type`` key is always skipped and left byte-for-byte unchanged.
 
     This command is **idempotent** — running it twice reports ``wrote=0`` on
     the second pass.
 
-    A candidate whose legacy value resolves **no** governance profile is
-    never written; it is reported ``needs_manual_resolution`` instead. This
-    does **not** by itself fail the command — see the exit codes below — but
-    a distinct, actionable diagnostic is printed naming the affected
-    mission(s): the fix is to assign a valid mission type whose governance
-    profile resolves at some layer, or to author/activate that type. It is
+    A candidate no recorded definition backs is never written; it is reported
+    ``needs_manual_resolution`` instead. This does **not** by itself fail the
+    command — see the exit codes below — but a distinct, actionable diagnostic
+    is printed naming the affected mission(s): the fix is to supply that
+    type's definition, or to assign a type a recorded definition backs. It is
     not necessarily a typo.
 
     Exit codes:
@@ -1110,109 +974,6 @@ def backfill_mission_type_cmd(
     errored = [r for r in results if r.action == "error"]
     if not dry_run and errored:
         raise typer.Exit(1)
-
-
-@app.command(name="charter-encoding")
-def charter_encoding(
-    dry_run: Annotated[
-        bool,
-        typer.Option(
-            "--dry-run",
-            help=("Show what would change without writing any files.  Returns exit 0 unless ambiguous files are found."),
-        ),
-    ] = False,
-    yes: Annotated[
-        bool,
-        typer.Option(
-            "--yes",
-            "-y",
-            help=(
-                "Apply normalizations without prompting.  "
-                "Exits non-zero if any file is ambiguous (CI-safe).  "
-                "Do NOT pass --yes to silently bypass ambiguous files — "
-                "manual repair is required for those."
-            ),
-        ),
-    ] = False,
-    json_output: Annotated[
-        bool,
-        typer.Option("--json", help="Emit a JSON-stable summary report on stdout."),
-    ] = False,
-    mission: Annotated[
-        str | None,
-        typer.Option(
-            _MISSION_FLAG,
-            help=_MISSION_HELP,
-            metavar=_MISSION_METAVAR,
-        ),
-    ] = None,
-    project_root: Annotated[
-        Path,
-        typer.Option(
-            "--project-root",
-            help="Root of the Spec Kitty project (default: current working directory).",
-            metavar="DIR",
-        ),
-    ] = Path("."),
-) -> None:
-    """Scan charter content for non-UTF-8 encodings; normalize-or-fail-loud.
-
-    Walks every existing mission's charter content
-    (``kitty-specs/*/charter/*.{yaml,md,txt}``) and the global charter store
-    (``.kittify/charter/*.{yaml,md,txt}``), detects the encoding of each file
-    via the WP06 chokepoint, and either:
-
-    \\b
-    * **skips** the file (already pure UTF-8; idempotency pre-check passes)
-    * **normalizes** the file to UTF-8 in-place with a provenance record
-    * **surfaces** the file as ambiguous (exits non-zero; manual repair required)
-
-    This migration is **idempotent** (NFR-006): running it twice on an
-    already-normalized corpus is a near-instant no-op — no new provenance
-    records are written for already-UTF-8 files.
-
-    Implements FR-026, FR-027, NFR-006.
-
-    ``--mission`` (#6347) narrows the walk to one Mission's charter content and
-    **excludes the global charter store**, which is reported in both the human
-    summary and the ``--json`` payload (``global_store_excluded``) and left
-    byte-for-byte untouched. Omitting ``--mission`` keeps the corpus-wide walk,
-    global store included, exactly as before.
-
-    Exit codes:
-
-    - ``0`` — the walked corpus (the scoped Mission, or the whole corpus when
-      ``--mission`` is omitted) is fully UTF-8 compliant (all files
-      already-UTF-8 or successfully normalized)
-    - ``1`` — one or more walked files are ambiguous (manual repair required)
-    - ``2`` — the ``--mission`` handle does not resolve (human mode)
-    - ``1`` — the ``--mission`` handle does not resolve (``--json`` mode)
-
-    Examples:
-
-        spec-kitty migrate charter-encoding --dry-run
-
-        spec-kitty migrate charter-encoding --yes --json
-
-        spec-kitty migrate charter-encoding --mission 042-my-mission --yes
-
-        spec-kitty migrate charter-encoding
-    """
-    from specify_cli.cli.commands.migrate.charter_encoding import (  # noqa: PLC0415
-        run_charter_encoding_migration,
-    )
-
-    resolved_root = project_root.resolve()
-    mission_slug = _scoped_mission_slug(mission, resolved_root, json_output=json_output)
-    exit_code = run_charter_encoding_migration(
-        project_root=resolved_root,
-        dry_run=dry_run,
-        yes=yes,
-        json_output=json_output,
-        mission_slug=mission_slug,
-    )
-    if exit_code != 0:
-        raise typer.Exit(exit_code)
 
 
 @app.command(name="backfill-provenance")
@@ -1395,127 +1156,6 @@ def normalize_lifecycle(
         _print_normalize_lifecycle_summary(results, dry_run=dry_run)
 
     if payload["summary"]["error"]:
-        raise typer.Exit(1)
-
-
-@app.command(name="rewrite-opposed-by", cls=CorpusWideCommand)
-def rewrite_opposed_by(
-    pack: Annotated[
-        Path,
-        typer.Option(
-            "--pack",
-            help="Root directory of the target pack to migrate (org pack or any directory shaped like the built-in charter pack tree).",
-            metavar="PATH",
-        ),
-    ] = Path("."),
-    dry_run: Annotated[
-        bool,
-        typer.Option(
-            "--dry-run",
-            help=("Report planned rewrites without writing any files. The JSON shape is identical to a live run."),
-        ),
-    ] = False,
-    json_output: Annotated[
-        bool,
-        typer.Option("--json", help="Emit a structured JSON report on stdout."),
-    ] = False,
-) -> None:
-    """Rewrite a pack's legacy ``opposed_by`` entries into DRG edges.
-
-    Scans every ``*.directive.yaml``/``*.tactic.yaml``/``*.paradigm.yaml``
-    file under ``--pack`` for ``opposed_by`` entries, classifies each as
-    tension-style (rewritten to an ``in_tension_with`` edge) or
-    anti-pattern-rejection-style (rewritten to a ``rejects`` edge, creating
-    the target ``anti_pattern`` node if absent), writes the new edges into
-    the pack's ``<kind>.graph.yaml`` fragments, and removes the migrated
-    ``opposed_by`` key from the source YAML.
-
-    This command is **idempotent** — once a pack has no remaining
-    ``opposed_by`` entries, running it again is a no-op.
-
-    **When to run:**
-
-    - Before upgrading to a spec-kitty release that drops ``opposed_by``
-      from the ``directive``/``tactic``/``paradigm`` schemas
-    - As part of CI checks on an org pack that still authors ``opposed_by``
-
-    Exit codes:
-
-    - ``0`` — every entry was rewritten (or, in ``--dry-run``, would be)
-    - ``1`` — one or more entries could not be unambiguously classified
-
-    Examples:
-
-        spec-kitty migrate rewrite-opposed-by --pack ./org-packs/acme --dry-run
-
-        spec-kitty migrate rewrite-opposed-by --pack ./org-packs/acme --json
-
-        spec-kitty migrate rewrite-opposed-by --pack ./org-packs/acme
-    """
-    from specify_cli.migration.rewrite_opposed_by import rewrite_opposed_by_pack
-
-    pack_root = pack.resolve()
-    if not pack_root.is_dir():
-        _error(f"Pack root not found: {pack_root}")
-        raise typer.Exit(1)
-
-    result = rewrite_opposed_by_pack(pack_root, dry_run=dry_run)
-
-    if json_output:
-        payload = {
-            "dry_run": dry_run,
-            "pack_root": str(pack_root),
-            "summary": {
-                "rewritten": len(result.rewritten),
-                "unclassifiable": len(result.unclassifiable),
-            },
-            "rewritten": [
-                {
-                    "source_file": str(r.source_file),
-                    "source": f"{r.source_type}:{r.source_id}",
-                    "target": f"{r.target_type}:{r.target_id}",
-                    "relation": r.relation,
-                    "reason": r.reason,
-                    "created_anti_pattern_node": r.created_anti_pattern_node,
-                }
-                for r in result.rewritten
-            ],
-            "unclassifiable": [
-                {
-                    "source_file": str(u.source_file),
-                    "source": f"{u.source_type}:{u.source_id}",
-                    "target": f"{u.target_type}:{u.target_id}",
-                    "message": u.message,
-                }
-                for u in result.unclassifiable
-            ],
-        }
-        print(json.dumps(payload, indent=2))
-    else:
-        prefix = "[dim](dry-run)[/dim] " if dry_run else ""
-        console.print(f"\n{prefix}[bold]rewrite-opposed-by summary[/bold]")
-        console.print(f"  Pack root      : {pack_root}")
-        console.print(f"  Rewritten      : {len(result.rewritten)}")
-        console.print(f"  Unclassifiable : {len(result.unclassifiable)}")
-
-        for r in result.rewritten:
-            verb = "would rewrite" if dry_run else "rewrote"
-            node_note = " (creates anti_pattern node)" if r.created_anti_pattern_node else ""
-            console.print(f"  [green]{verb}[/green] {r.source_type}:{r.source_id} --{r.relation}--> {r.target_type}:{r.target_id}{node_note}")
-
-        if result.unclassifiable:
-            console.print("\n[red]Unclassifiable entries (manual review required):[/red]")
-            for u in result.unclassifiable:
-                console.print(f"  [red]{u.source_file}:[/red] {u.message}")
-
-        if dry_run:
-            console.print("\n[dim]Dry run — no files were modified.[/dim]")
-        elif result.rewritten:
-            console.print(f"\n[green]Done.[/green] {len(result.rewritten)} opposed_by entry(ies) rewritten to DRG edges.")
-        else:
-            console.print("\n[green]Done.[/green] No opposed_by entries found.")
-
-    if result.unclassifiable:
         raise typer.Exit(1)
 
 
@@ -1996,7 +1636,8 @@ def ledger(
     * whether its source **content changed since it ran** (drift).
 
     Records of steps this release no longer ships (migrations removed below the
-    upgrade floor) are listed separately as retired; their history is kept.
+    upgrade floor, or retired with the code they needed) are listed separately as
+    retired; their history is kept.
 
     Drift is **audit-only**: it is reported, never re-applied. This command never
     commits and never writes a file.
@@ -2026,176 +1667,16 @@ def ledger(
             _error(_NO_PROJECT_ROOT)
         raise typer.Exit(1)
 
-    from specify_cli.upgrade.migrations.base import legacy_upgrade_scope
-
     auto_discover_migrations()
     declared = MigrationRegistry.get_all()
-    # The report runs migrations' detect() and the selection: both read the
-    # legacy activation surface the shipped migrations expect (FR-017).
-    with legacy_upgrade_scope(repo_root):
-        rows = assemble_report(declared, repo_root)
-        pending_ids = {m.migration_id for m in VersionDetector(repo_root).applicable_migrations(__version__)}
+    rows = assemble_report(declared, repo_root)
+    pending_ids = {m.migration_id for m in VersionDetector(repo_root).applicable_migrations(__version__)}
     payload = _ledger_payload(rows, pending_ids, retired_records(declared, repo_root))
 
     if json_output:
         print(json.dumps(payload, indent=2))
     else:
         _print_ledger_summary(payload)
-
-
-# --------------------------------------------------------------------------- #
-# migrate activation-ledger (FR-021, ADR 2026-10-19-1)
-# --------------------------------------------------------------------------- #
-
-_ACTIVATION_LEDGER_MIGRATION_ID = "4.0.0rc8_activation_ledger"
-_RECORD_WRITTEN = "written"
-_RECORD_NOT_RECORDED = "not_recorded"
-_ACTIVATION_LEDGER_DRY_RUN_HELP = "List the moves (key, from-file, to-file) and write nothing."
-_ACTIVATION_LEDGER_JSON_HELP = "Emit the result, the moves, any refusal and the migration-ledger record as JSON."
-_ACTIVATION_LEDGER_REL = ACTIVATION_LEDGER.as_posix()
-
-
-def _project_relative(repo_root: Path, path: Path) -> str:
-    try:
-        return path.relative_to(repo_root).as_posix()
-    except ValueError:
-        return str(path)
-
-
-def _activation_moves(repo_root: Path, moves: Iterable[LedgerMove]) -> list[dict[str, str]]:
-    return [{"key": move.key, "from": _project_relative(repo_root, move.source), "to": _project_relative(repo_root, move.target)} for move in moves]
-
-
-def _activation_refusal(repo_root: Path, refusal: Any) -> dict[str, Any]:
-    return {"key": refusal.key, "files": [_project_relative(repo_root, path) for path in refusal.files], "reason": refusal.reason}
-
-
-def _record_activation_ledger_success(repo_root: Path) -> str:
-    """Record ``4.0.0rc8_activation_ledger`` as applied, only in a ledger-adopted project (T051.2).
-
-    Creating ``.kittify/migration-ledger.jsonl`` would mark the project
-    ledger-adopted, and the next ``metadata.yaml`` save would drop its
-    ``migrations:`` history before the backfill reads it. So with no migration
-    ledger nothing is recorded; a later ``spec-kitty upgrade`` then selects the
-    migration, finds nothing to move and records it skipped.
-    """
-    from specify_cli.upgrade.ledger import SETTLED_RESULT, TRACKED_LEDGER_RELPATH, MigrationLedger, build_record
-    from specify_cli.upgrade.migrations import auto_discover_migrations
-    from specify_cli.upgrade.registry import MigrationRegistry, migration_settled
-
-    if not (repo_root / TRACKED_LEDGER_RELPATH).is_file():
-        return _RECORD_NOT_RECORDED
-    auto_discover_migrations()
-    migration = MigrationRegistry.get_by_id(_ACTIVATION_LEDGER_MIGRATION_ID)
-    if migration is None:
-        raise RuntimeError(f"migration {_ACTIVATION_LEDGER_MIGRATION_ID} is not registered")
-    ledger = MigrationLedger(repo_root)
-    if not migration_settled(ledger, migration):
-        ledger.append(build_record(migration, SETTLED_RESULT))
-    return _RECORD_WRITTEN
-
-
-def _activation_ledger_payload(repo_root: Path, *, dry_run: bool) -> tuple[dict[str, Any], str | None]:
-    """Plan, and unless refused or a dry run, apply the move.
-
-    Returns the one JSON shape (data-model.md §11) and, for a refusal, its
-    operator-facing message.
-    """
-    from charter.activation.api import apply_ledger_migration, plan_ledger_migration
-
-    plan = plan_ledger_migration(repo_root)
-    payload: dict[str, Any] = {"result": "noop", "moves": [], "refusal": None, "ledger_record": _RECORD_NOT_RECORDED}
-    if plan.refusal is not None:
-        payload.update(result="refused", refusal=_activation_refusal(repo_root, plan.refusal))
-        return payload, plan.refusal.message
-    payload["moves"] = _activation_moves(repo_root, plan.moves)
-    if dry_run:
-        payload["result"] = "noop" if plan.noop else "dry_run"
-        return payload, None
-    if not plan.noop:
-        apply_ledger_migration(repo_root, plan)
-        payload["result"] = "moved"
-    payload["ledger_record"] = _record_activation_ledger_success(repo_root)
-    return payload, None
-
-
-def _print_activation_ledger(payload: dict[str, Any], refusal_message: str | None) -> None:
-    if refusal_message is not None:
-        console.print(f"[red]Refused:[/red] {refusal_message}")
-        return
-    verb = {"dry_run": "Would move", "moved": "Moved"}.get(payload["result"])
-    if verb is None or not payload["moves"]:
-        console.print(f"Nothing to do: no activation key is left outside {_ACTIVATION_LEDGER_REL}.")
-        return
-    for move in payload["moves"]:
-        console.print(f"  {verb} {move['key']}: {move['from']} -> {move['to']}")
-    if payload["result"] == "moved":
-        console.print(f"[green]Moved the activation keys into {_ACTIVATION_LEDGER_REL}.[/green] Migration-ledger record: {payload['ledger_record']}.")
-
-
-@app.command(name="activation-ledger")
-def activation_ledger(
-    dry_run: Annotated[bool, typer.Option(_DRY_RUN_FLAG, help=_ACTIVATION_LEDGER_DRY_RUN_HELP)] = False,
-    json_output: Annotated[bool, typer.Option(_JSON_FLAG, help=_ACTIVATION_LEDGER_JSON_HELP)] = False,
-) -> None:
-    """Move charter activation keys into the activation ledger, and nothing else.
-
-    Runs exactly the move of the ``4.0.0rc8_activation_ledger`` upgrade
-    migration: the ``activated_<kind>``, ``activated_kinds`` and
-    ``mission_type_activations`` keys leave the ``charter.yaml`` that
-    ``.kittify/config.yaml`` points to (or ``config.yaml`` itself, and any
-    leftover copy there) for ``.kittify/charter/activation.yaml``, verbatim,
-    and the synthesis manifest is re-stamped. Use it on a project that an
-    older CLI wrote activation keys into again, without a full upgrade.
-
-    \b
-    * It refuses, writing nothing (exit 1), when the files disagree about a
-      key, or when a legacy file holds a ``deactivated_<kind>`` key.
-    * It is idempotent: a re-run reports nothing to do and writes nothing.
-    * When ``.kittify/migration-ledger.jsonl`` exists it records the
-      migration as applied (``ledger_record: written``); otherwise it records
-      nothing (``not_recorded``) and a later upgrade finds nothing to move.
-
-    Exit codes: 0 moved or nothing to do, 1 refused (nothing written), 2 usage error.
-
-    Examples:
-
-        spec-kitty migrate activation-ledger --dry-run
-
-        spec-kitty migrate activation-ledger
-
-        spec-kitty migrate activation-ledger --json
-    """
-    from charter.activation.api import ActiveCharterConfigError
-    from specify_cli.upgrade.ledger import MigrationLedgerLockTimeoutError
-    from specify_cli.upgrade.migrations.base import legacy_upgrade_scope
-
-    repo_root = locate_project_root()
-    if repo_root is None:
-        _activation_ledger_error(_NO_PROJECT_ROOT_CODE, _NO_PROJECT_ROOT, json_output=json_output)
-    try:
-        with legacy_upgrade_scope(repo_root):
-            payload, refusal_message = _activation_ledger_payload(repo_root, dry_run=dry_run)
-    except MigrationLedgerLockTimeoutError as exc:
-        _activation_ledger_error("MIGRATION_LEDGER_LOCK_TIMEOUT", str(exc), json_output=json_output)
-    except (ActiveCharterConfigError, ValueError) as exc:
-        message = exc.body if isinstance(exc, ActiveCharterConfigError) else str(exc)
-        _activation_ledger_error("ACTIVATION_LEDGER_MIGRATION_FAILED", message, json_output=json_output)
-    if json_output:
-        print(json.dumps(payload, indent=2))
-    else:
-        _print_activation_ledger(payload, refusal_message)
-    if refusal_message is not None:
-        raise typer.Exit(1)
-
-
-def _activation_ledger_error(code: str, message: str, *, json_output: bool) -> NoReturn:
-    """Report a failure (no project, unreadable surface, files changed meanwhile) and exit 1."""
-    if json_output:
-        print(json.dumps({"ok": False, "error": {"code": code, "message": message}}, indent=2))
-    else:
-        _error(message)
-    raise typer.Exit(1)
 
 
 def _error(message: str) -> None:

@@ -197,14 +197,11 @@ class SlashCommandsProvider:
             _compute_output_filename,
             get_global_command_dir,
         )
-        from specify_cli.shims.registry import (
-            CLI_DRIVEN_COMMANDS,
-            PROMPT_DRIVEN_COMMANDS,
-        )
+        from specify_cli.shims.registry import RENDERED_SLASH_COMMANDS
 
         cmd_dir = get_global_command_dir(tool_key)
         instances: list[SurfaceInstance] = []
-        for command in sorted(PROMPT_DRIVEN_COMMANDS | CLI_DRIVEN_COMMANDS):
+        for command in sorted(RENDERED_SLASH_COMMANDS):
             path = cmd_dir / _compute_output_filename(command, tool_key)
             instances.append(
                 SurfaceInstance(
@@ -233,7 +230,7 @@ class SlashCommandsProvider:
             _VERSION_MARKER_HEAD_LINES,
             _VERSION_MARKER_PREFIX,
         )
-        from specify_cli.runtime.bootstrap import _get_cli_version
+        from specify_cli.runtime.cli_version import get_cli_version as _get_cli_version
 
         try:
             head = "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[:_VERSION_MARKER_HEAD_LINES])

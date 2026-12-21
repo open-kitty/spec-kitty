@@ -42,7 +42,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NoReturn, TypeAlias
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 
@@ -79,13 +79,6 @@ from specify_cli.task_utils import extract_scalar, split_frontmatter
 from specify_cli.workspace.context import get_normalized_wp
 
 logger = logging.getLogger(__name__)
-
-#: The 👤 sentinel map one render builds for the profile ids its rows name
-#: (#6917): ``{profile_id: profile.sentinel}``, produced once per render by
-#: ``charter.activation.active_charter_service_builder.build_agent_profile_sentinels``
-#: and read by ``_get_hic_marker``. Keyed exactly on the ids the board names, so a
-#: render never materialises the profile catalogue.
-SentinelMap: TypeAlias = "Mapping[str, bool]"
 
 
 def _default_status_ports() -> TasksPorts:
@@ -315,7 +308,7 @@ def _st_runtime_row(state: Mapping[str, Any] | None) -> dict[str, Any]:
 
     ``resolved_agent_profile`` / ``resolved_role`` / ``resolved_model`` are the
     DISTINCT resolved-binding actuals (empty when unrecorded). The board's authored
-    ``agent_profile`` row field stays separate and feeds the HiC marker — the two
+    ``agent_profile`` row field stays separate — the two
     are never conflated (C-008).
     """
     from specify_cli.status import resolved_group_from_state
@@ -507,7 +500,7 @@ def _st_load_work_packages(st: _StatusState) -> None:
         # agent/shell_pid + the resolved-binding actuals come from the SAME one
         # reduction the lane came from (SC-007, #3829 item 3, #7335), so a row
         # never mixes two sources. The authored ``agent_profile`` stays
-        # frontmatter-canonical (design intent for the HiC marker) and DISTINCT
+        # frontmatter-canonical and DISTINCT
         # from ``resolved_agent_profile`` (what actually ran) — C-008.
         _st_row = _st_runtime_row(st.wp_states.get(wp_id) if wp_id else None)
         row_lane = str(_st_row["lane"] or "")
@@ -619,13 +612,10 @@ def _st_emit_json(st: _StatusState, ports: TasksPorts) -> None:
     print(ports.render.json_envelope(result))
 
 
-def _st_board_cell(wp: Any, lane: Lane, main_repo_root: Path, sentinels: SentinelMap | None) -> str:
-    """Build one kanban cell string (marker + stale/claimed/review decoration)."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
+def _st_board_cell(wp: Any, lane: Lane) -> str:
+    """Build one kanban cell string (stale/claimed/review decoration)."""
     title_truncated = wp["title"][:22] + "..." if len(wp["title"]) > 22 else wp["title"]
-    marker = _tasks._get_hic_marker(wp.get("agent_profile"), main_repo_root, sentinels=sentinels)
-    display_id = f"{marker}{wp['id']}"
+    display_id = wp["id"]
     if wp.get("_stale_verdict"):
         return f"[yellow]⚠ {display_id}[/yellow]\n{title_truncated}"
     if lane == Lane.IN_PROGRESS and wp.get("is_stale"):
@@ -667,7 +657,7 @@ def _st_render_overview(ports: TasksPorts, st: _StatusState, view: StatusView) -
     ports.render.human("")
 
 
-def _st_render_board(ports: TasksPorts, st: _StatusState, view: StatusView, sentinels: SentinelMap | None) -> None:
+def _st_render_board(ports: TasksPorts, view: StatusView) -> None:
     """Render the kanban board table via the Render port.
 
     Folds claimed + in_review WPs into the "Doing" column with markers; the row
@@ -707,7 +697,7 @@ def _st_render_board(ports: TasksPorts, st: _StatusState, view: StatusView, sent
         row = []
         for lane, lane_list in display_columns:
             if i < len(lane_list):
-                row.append(_st_board_cell(lane_list[i], lane, st.main_repo_root, sentinels))
+                row.append(_st_board_cell(lane_list[i], lane))
             else:
                 row.append("")
         table.add_row(*row)
@@ -750,23 +740,20 @@ def _st_render_arbiter(ports: TasksPorts, st: _StatusState) -> None:
         pass  # review package not yet available
 
 
-def _st_render_review_queues(ports: TasksPorts, st: _StatusState, view: StatusView, sentinels: SentinelMap | None) -> None:
+def _st_render_review_queues(ports: TasksPorts, view: StatusView) -> None:
     """Render the for_review / approved / done-with-stale-verdict sections."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
 
     by_lane = view.lanes
     if by_lane[Lane.FOR_REVIEW]:
         ports.render.human("[bold cyan]👀 Ready for Review:[/bold cyan]")
         for wp in by_lane[Lane.FOR_REVIEW]:
-            marker = _tasks._get_hic_marker(wp.get("agent_profile"), st.main_repo_root, sentinels=sentinels)
-            ports.render.human(f"  • {marker}{wp['id']} - {wp['title']}")
+            ports.render.human(f"  • {wp['id']} - {wp['title']}")
         ports.render.human("")
 
     if by_lane[Lane.APPROVED]:
         ports.render.human("[bold magenta]👍 Approved (merge when all WPs approved):[/bold magenta]")
         for wp in by_lane[Lane.APPROVED]:
-            marker = _tasks._get_hic_marker(wp.get("agent_profile"), st.main_repo_root, sentinels=sentinels)
-            line = f"  • {marker}{wp['id']} - {wp['title']}"
+            line = f"  • {wp['id']} - {wp['title']}"
             if wp.get("_stale_verdict"):
                 line += "  [bold yellow]⚠ review artifact: verdict=rejected[/bold yellow]"
             ports.render.human(line)
@@ -777,17 +764,14 @@ def _st_render_review_queues(ports: TasksPorts, st: _StatusState, view: StatusVi
     if done_stale:
         ports.render.human("[bold green]✅ Done (with stale verdict warnings):[/bold green]")
         for wp in done_stale:
-            marker = _tasks._get_hic_marker(wp.get("agent_profile"), st.main_repo_root, sentinels=sentinels)
-            ports.render.human(f"  • {marker}{wp['id']} - {wp['title']}  [bold yellow]⚠ review artifact: verdict=rejected[/bold yellow]")
+            ports.render.human(f"  • {wp['id']} - {wp['title']}  [bold yellow]⚠ review artifact: verdict=rejected[/bold yellow]")
         ports.render.human("")
 
 
 def _st_render_active(
     ports: TasksPorts,
-    st: _StatusState,
     view: StatusView,
     stale_results: Any,
-    sentinels: SentinelMap | None,
 ) -> None:
     """Render the claimed / in_progress / in_review sections via the Render port."""
     from specify_cli.cli.commands.agent import tasks as _tasks
@@ -796,25 +780,23 @@ def _st_render_active(
     if by_lane[Lane.CLAIMED]:
         ports.render.human("[bold blue]🔄 Claimed (shown in Doing column):[/bold blue]")
         for wp in by_lane[Lane.CLAIMED]:
-            marker = _tasks._get_hic_marker(wp.get("agent_profile"), st.main_repo_root, sentinels=sentinels)
             agent = wp.get("agent", "unknown")
-            ports.render.human(f"  • {marker}{wp['id']} - {wp['title']} [dim](agent: {agent})[/dim]")
+            ports.render.human(f"  • {wp['id']} - {wp['title']} [dim](agent: {agent})[/dim]")
         ports.render.human("")
 
     if by_lane[Lane.IN_PROGRESS]:
         ports.render.human("[bold blue]🔄 In Progress:[/bold blue]")
         stale_wps = []
         for wp in by_lane[Lane.IN_PROGRESS]:
-            marker = _tasks._get_hic_marker(wp.get("agent_profile"), st.main_repo_root, sentinels=sentinels)
             stale_label = _tasks._render_stale_status(stale_results.get(wp["id"]))
             agent = wp.get("agent", "unknown")
             if wp.get("is_stale"):
-                ports.render.human(f"  • [red]⚠️ {marker}{wp['id']}[/red] - {wp['title']} [dim]({stale_label}, agent: {agent})[/dim]")
+                ports.render.human(f"  • [red]⚠️ {wp['id']}[/red] - {wp['title']} [dim]({stale_label}, agent: {agent})[/dim]")
                 stale_wps.append(wp)
             elif stale_label:
-                ports.render.human(f"  • {marker}{wp['id']} - {wp['title']} [dim]({stale_label}, agent: {agent})[/dim]")
+                ports.render.human(f"  • {wp['id']} - {wp['title']} [dim]({stale_label}, agent: {agent})[/dim]")
             else:
-                ports.render.human(f"  • {marker}{wp['id']} - {wp['title']}")
+                ports.render.human(f"  • {wp['id']} - {wp['title']}")
         ports.render.human("")
 
         if stale_wps:
@@ -825,24 +807,21 @@ def _st_render_active(
     if by_lane.get(Lane.IN_REVIEW):
         ports.render.human("[bold bright_cyan]🔍 In Review (shown in Doing column):[/bold bright_cyan]")
         for wp in by_lane[Lane.IN_REVIEW]:
-            marker = _tasks._get_hic_marker(wp.get("agent_profile"), st.main_repo_root, sentinels=sentinels)
-            line = f"  • {marker}{wp['id']} - {wp['title']}"
+            line = f"  • {wp['id']} - {wp['title']}"
             if wp.get("_stall_label"):
                 line += f"  [bold yellow]⚠ {wp['_stall_label']}[/bold yellow]"
             ports.render.human(line)
         ports.render.human("")
 
 
-def _st_render_planned(ports: TasksPorts, st: _StatusState, view: StatusView, sentinels: SentinelMap | None) -> None:
+def _st_render_planned(ports: TasksPorts, view: StatusView) -> None:
     """Render the "Next Up (Planned)" section via the Render port."""
-    from specify_cli.cli.commands.agent import tasks as _tasks
 
     by_lane = view.lanes
     if by_lane[Lane.PLANNED]:
         ports.render.human("[bold yellow]📋 Next Up (Planned):[/bold yellow]")
         for wp in by_lane[Lane.PLANNED][:3]:
-            marker = _tasks._get_hic_marker(wp.get("agent_profile"), st.main_repo_root, sentinels=sentinels)
-            ports.render.human(f"  • {marker}{wp['id']} - {wp['title']}")
+            ports.render.human(f"  • {wp['id']} - {wp['title']}")
         if len(by_lane[Lane.PLANNED]) > 3:
             ports.render.human(f"  [dim]... and {len(by_lane[Lane.PLANNED]) - 3} more[/dim]")
         ports.render.human("")
@@ -913,47 +892,6 @@ def _st_render_human(st: _StatusState, ports: TasksPorts) -> None:
     except MissingLanesError as exc:
         stale_results = build_stale_fallback_results(by_lane[Lane.IN_PROGRESS], exc)
 
-    # Lazy read (#6917): skip the lookup entirely when no rendered WP carries an
-    # ``agent_profile`` -- e.g. a freshly-tasked mission where nothing has been
-    # claimed yet.
-    sentinels: SentinelMap | None = None
-    _profile_ids = sorted(
-        {row["agent_profile"] for rows in by_lane.values() for row in rows if isinstance(row.get("agent_profile"), str) and row.get("agent_profile")}
-    )
-    if _profile_ids:
-        try:
-            # ISSUE #6917: one id-scoped structural read replaces the whole
-            # ``ActiveCharterService`` build plus the complete
-            # ``AgentProfileRepository`` (26 shipped profile documents and the
-            # lineage graph) this site used to pay for one boolean per row.
-            # ``build_agent_profile_sentinels`` resolves only the ids below,
-            # through the same built-in → org → project layers and the same
-            # loader, and consults no activation *state* because ``sentinel`` is
-            # a *structural* property, not an activation-gated one (the
-            # charter-sole-door-bypass-closure-01KZ3WAA rationale for
-            # ``agent_profile_repository``); it does build a ``PackContext`` for
-            # its side effect of validating the config. The marker therefore
-            # still survives a narrowed or denied ``activated_agent_profiles``.
-            from charter.activation.active_charter_service_builder import (  # noqa: PLC0415
-                build_agent_profile_sentinels,
-            )
-
-            sentinels = build_agent_profile_sentinels(_st_config_root(st), _profile_ids)
-        except ImportError:
-            # Genuinely-absent-module case only: ``charter`` is first-party
-            # and ships in the same wheel, so this can only fire under a
-            # broken/partial install. Any other failure here -- most
-            # notably the charter configuration error the builder raises for a
-            # malformed or invalid ``.kittify/config.yaml`` --
-            # MUST propagate to ``_do_status``'s outer ``except Exception``
-            # handler and surface as a structured error (FR-002's fail-closed
-            # contract), not degrade this dashboard to a markerless render.
-            # The builder validates ``.kittify/config.yaml`` through the charter
-            # configuration authority before it reads any layer, so an unreadable
-            # or invalid config raises here exactly as the activation-aware
-            # service build did.
-            sentinels = None
-
     for wp in by_lane[Lane.IN_PROGRESS]:
         wp_id = wp["id"]
         if wp_id in stale_results:
@@ -962,11 +900,11 @@ def _st_render_human(st: _StatusState, ports: TasksPorts) -> None:
             wp["is_stale"] = False
 
     _st_render_overview(ports, st, view)
-    _st_render_board(ports, st, view, sentinels)
+    _st_render_board(ports, view)
     _st_render_arbiter(ports, st)
-    _st_render_review_queues(ports, st, view, sentinels)
-    _st_render_active(ports, st, view, stale_results, sentinels)
-    _st_render_planned(ports, st, view, sentinels)
+    _st_render_review_queues(ports, view)
+    _st_render_active(ports, view, stale_results)
+    _st_render_planned(ports, view)
     _st_render_summary(ports, st, view)
 
 
@@ -1012,8 +950,7 @@ def _do_status(
 # WP09 (tasks-py-degod-wave2-01KWH9EQ / FR-008, IC-07): the final
 # registration-shim sweep relocates the status-family stragglers that remained
 # ``tasks.py``-resident after WP07 — the review-stall threshold reader
-# (``_review_stall_threshold_minutes``), the human-in-charge marker
-# (``_get_hic_marker``) and the staleness shapers
+# (``_review_stall_threshold_minutes``) and the staleness shapers
 # (``_apply_stale_status_fields`` / ``_render_stale_status``). Moved VERBATIM
 # (no patched seam symbol appears in their bodies — the lazy ``yaml`` /
 # doctrine-repository imports stay in-function). The family call sites above
@@ -1036,54 +973,6 @@ def _review_stall_threshold_minutes(repo_root: Path) -> int:
         return int(value)
     except (AttributeError, OSError, TypeError, ValueError):
         return 30
-
-
-def _get_hic_marker(
-    agent_profile: object,
-    repo_root: Path,
-    *,
-    sentinels: SentinelMap | None = None,
-) -> str:
-    """Return the 👤 marker when the work package profile is a human-run sentinel.
-
-    Accepts ``object`` because the callers read ``agent_profile`` out of the
-    heterogeneous ``dict[str, object]`` status rows; a non-``str`` (or falsy)
-    value yields no marker, exactly as the historical ``if not agent_profile``
-    guard did for ``None``/empty strings.
-
-    ``sentinels`` is the per-render map built by ``_st_render_human`` from the
-    ids the board's rows name (issue #6917). All production call sites pass it,
-    so a render parses only those profile documents instead of the whole
-    catalogue. ``sentinels=None`` is the self-resolving fallback for
-    direct/external callers: it resolves this one id through
-    ``build_agent_profile_sentinels``, which stays inside the charter sole door,
-    answers ``profile.sentinel`` (a *structural* property, never
-    activation-gated), and consults no activation state.
-    """
-    if not isinstance(agent_profile, str) or not agent_profile:
-        return ""
-
-    try:
-        if sentinels is None:
-            from charter.activation.active_charter_service_builder import (  # noqa: PLC0415
-                build_agent_profile_sentinels,
-            )
-
-            sentinels = build_agent_profile_sentinels(repo_root, [agent_profile])
-
-        if sentinels.get(agent_profile, False):
-            return "👤 "
-    except ImportError:
-        # Genuinely-absent-module case only, matching the sibling call site
-        # (``_st_render_human``): ``charter`` is first-party and ships in the
-        # same wheel, so this can only fire under a broken/partial install.
-        # Any other failure -- most notably the charter configuration error the
-        # builder's layer resolution raises for a malformed
-        # ``.kittify/config.yaml`` -- MUST propagate to the caller rather than
-        # degrade this marker to a silent "" (FR-002's fail-closed contract).
-        return ""
-
-    return ""
 
 
 def _apply_stale_status_fields(wp: dict[str, Any], stale_result: StaleCheckResult) -> None:
