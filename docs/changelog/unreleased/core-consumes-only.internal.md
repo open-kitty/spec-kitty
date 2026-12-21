@@ -1,0 +1,1 @@
+- **The calibration gate is retired.** `specify_cli.calibration` walked the deleted doctrine-graph resolver over the built-in pack graphs; it and its tests were removed with the governance package.

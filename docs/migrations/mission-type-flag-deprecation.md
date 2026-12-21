@@ -25,16 +25,16 @@ during the migration window.
 This applies to the inverse-drift command family:
 
 - `spec-kitty agent mission create`
-- `spec-kitty charter interview`
 - `spec-kitty lifecycle specify`
 - any additional first-party blueprint selector updated as part of Mission 077
+
+(`spec-kitty charter interview` was also on this list; it was removed in 4.0.0.)
 
 ## What Changed
 
 | Before | After |
 | --- | --- |
 | `spec-kitty agent mission create new-thing --mission software-dev` | `spec-kitty agent mission create new-thing --mission-type software-dev` |
-| `spec-kitty charter interview --mission research` | `spec-kitty charter interview --mission-type research` |
 | `spec-kitty specify new-thing --mission software-dev` | `spec-kitty specify new-thing --mission-type software-dev` |
 
 ## Behavioral Changes

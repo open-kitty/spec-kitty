@@ -67,14 +67,14 @@ Entries may also carry optional rows, used where they add clarity:
 
 ## Runtime Anchors
 
-- `src/glossary/`
-- `src/charter/offering/missions/glossary_hook.py`
-- `src/charter/offering/missions/primitives.py`
-- `src/specify_cli/cli/commands/glossary.py`
+- `glossary` (removed in 4.0.0)
+- `charter.offering.missions.glossary_hook` (removed in 4.0.0)
+- `charter.offering.missions.primitives` (removed in 4.0.0)
+- `specify_cli.cli.commands.glossary` (removed in 4.0.0)
 
 ## PDR Alignment Notes
 
 - Scoped glossary model: `spec_kitty_core`, `team_domain`, `audience_domain`, `mission_local`
 - Strictness modes: `off`, `medium` (global default), `max`
-- Generation block policy: `medium` blocks only unresolved high-severity semantic conflicts, `max` blocks any unresolved conflict, `off` never blocks (`src/glossary/strictness.py`)
+- Generation block policy: `medium` blocks only unresolved high-severity semantic conflicts, `max` blocks any unresolved conflict, `off` never blocks (`glossary.strictness`) (removed in 4.0.0)
 - History model: append-only glossary evolution events, replayable from canonical logs

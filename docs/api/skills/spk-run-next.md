@@ -14,7 +14,7 @@ related:
 
 Drives the canonical `spec-kitty next --mission <handle>` control loop for
 mission advancement and routes the returned decision — `query`, `step`,
-`blocked`, `decision_required`, or `terminal` — to the correct next action.
+`blocked`, or `terminal` — to the correct next action.
 
 ## When to reach for it
 
@@ -36,10 +36,12 @@ is the next task," "continue the workflow," "what step comes next."
 
 1. `query` — inspect only; do not execute a prompt or mark a result.
 2. `step` — execute the generated prompt file.
-3. `decision_required` — answer with `--answer`, `--result`, `--agent`, and
-   `--decision-id` when multiple decisions are pending.
-4. `blocked` — fix guard failures before retrying.
-5. `terminal` — route to `spk-gate-accept`.
+3. `blocked` — fix guard failures before retrying.
+4. `terminal` — route to `spk-gate-accept`.
+
+The `decision_required` kind and `next --answer` were retired in 4.0.0
+(ruling (c), 20 December 2026): a Mission run no longer pauses for declared
+decision inputs.
 
 ## Legacy alias
 

@@ -3,7 +3,7 @@ title: The Mission System Explained
 description: "Why mission types exist and how they nest: the Mission Type, Mission, work package, and Workspace hierarchy, the four blueprints, and the two state machines next coordinates."
 doc_status: active
 kind: Explanation
-updated: '2026-11-29T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -14,6 +14,8 @@ related:
 - architecture/spec-driven-development
 ---
 # The Mission System Explained
+
+> **Spec Kitty 4.0.0.** Core bundles no Mission Type and resolves no template tier: a project supplies each definition (or takes it from its Charter provider), and a Mission runs only from the definition recorded in it. The hierarchy, the state machines and the guards below still apply. The sections on the four built-in Missions, Mission Types as doctrine artifacts, template resolution and per-Mission versus global assets describe releases before 4.0.0; see the [Mission Types Reference](../api/missions.md) for the current behavior.
 
 Spec Kitty's mission system lets you choose a workflow blueprint optimized for your type of work. This document explains why mission types exist, how they shape your experience, and how the pieces fit together.
 

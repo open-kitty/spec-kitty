@@ -111,7 +111,7 @@ page governs prose. Surfaces are lowercase to match the seed.
 The terms above are tracker-organization vocabulary. They are **not** yet bound to
 a runtime [Glossary Scope](./system-events.md#glossary-scope); the current scope
 enum is `mission_local`, `team_domain`, `audience_domain`, `spec_kitty_core`
-(see `src/glossary/scope.py`).
+(see `glossary.scope`). (removed in 4.0.0)
 
 **Deferred (FR-011, tracked as [#1418]).** Promoting the planning-and-tracking
 subset to a first-class runtime `GlossaryScope` enum value is intentionally

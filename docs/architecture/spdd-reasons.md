@@ -1,14 +1,16 @@
 ---
 title: SPDD and the REASONS Canvas
 description: Optional set of Spec Kitty built-in artifacts that records change-intent and change-boundary as a structured artifact alongside the spec and plan.
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
 ---
 # SPDD and the REASONS Canvas (opt-in artifact set)
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 This is an **optional** set of built-in Charter Pack artifacts. Projects that do not activate it see no
 behavior change. Projects that do select it gain a structured way to capture

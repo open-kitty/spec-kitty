@@ -1,9 +1,9 @@
 ---
 title: 'Tutorial: Governed Charter Workflow End-to-End'
 description: A guided tour connecting charter setup, doctrine synthesis, a governed mission run, and the retrospective loop into one journey.
-doc_status: active
+doc_status: deprecated
 kind: Tutorial
-updated: '2026-08-11T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -14,6 +14,8 @@ related:
 - guides/how-to/governance/use-retrospective-learning
 ---
 # Tutorial: Governed Charter Workflow End-to-End
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../how-to/installation/upgrade-to-4-0.md).
 
 > **Background**: If you're new to Charter, read [How Charter Works](../../context/charter-overview.md) first.
 

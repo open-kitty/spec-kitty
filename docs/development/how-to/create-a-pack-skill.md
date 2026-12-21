@@ -1,9 +1,9 @@
 ---
 title: Create and activate a pack skill
 description: Author a pack skill, set its namespace, activate it into each configured tool's project skill root, and keep it healthy with doctor skills and upgrade.
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-10-21T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -14,6 +14,8 @@ related:
 - adr/3.x/2026-09-27-1-pack-skills-share-commands-through-charter-packs
 ---
 # Create and activate a pack skill
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../../guides/how-to/installation/upgrade-to-4-0.md).
 
 A **pack skill** is a short entry point your team shares through a pack, such as "draft release
 notes". Before: each person kept a private copy in their own tool. After: one reviewed

@@ -39,21 +39,21 @@ implementation-agnostic:
 | Event Store | Filesystem (JSONL, frontmatter, meta.json) | Database, cloud event store |
 | Orchestration | Python modules (lifecycle engine, status) | Same — domain logic |
 | Agent Tool Connectors | In-tool (`spec-kitty implement`) | Async shell, SDK, remote API |
-| Doctrine | Pack content in `packs/built-in/`; doctrine code + canonical skill packs in `src/charter/offering/` (incl. `src/charter/offering/skills/`); deployment bridge in `src/specify_cli/skills/` | Same — knowledge artifacts, different deployment target |
-| Charter | Governance authority in `src/charter/` (the doctrine code lives at `src/charter/offering/`); compiled Charter Bundle in `.kittify/charter/` | Same — governance artifacts |
-| Glossary | Terminology / semantic-integrity pipeline + DRG glossary bridge in `src/glossary/` | Same — knowledge artifacts |
+| Doctrine | Outside Core since 4.0.0: Mission Type definitions and doctrine are authored in Open Packs and established by the Charter service; Core keeps its own operating skills in `src/specify_cli/assets/skills/` and the deployment bridge in `src/specify_cli/skills/` | Same — knowledge artifacts, different deployment target |
+| Charter | The `spec-kitty-charter` service, consumed through the provider seam `src/specify_cli/core/governance_provider.py` (pointer: `.kittify/charter/charter-service.json`); Core 4.0.0 carries no governance package | Separate service |
+| Glossary | Removed from Core in 4.0.0; glossary is governance, routed to Charter and Open Packs | Charter / Open Packs |
 | Runtime | Canonical mission control loop in `src/runtime/next/_internal_runtime/` | Same — domain logic |
 | Mission Runtime | Artifact-placement seam in `src/mission_runtime/` (PlacementSeam, resolver port, identity, lifecycle_phase) | Same — domain logic |
 | Kernel | Zero-dependency shared primitives in `src/kernel/` | Same — utility layer |
 
-> **Note:** Kernel, Glossary, Runtime, and Mission Runtime are layer packages in
+> **Note:** Kernel, Runtime, and Mission Runtime are layer packages in
 > the enforced import chain (`tests/architectural/test_layer_rules.py`), not
 > narrated Domain Containers — they have no matching `###` section below.
 
 Whether a module is in-process, a separate service, or a remote API is an
 implementation detail — the contracts between them remain stable regardless.
 
-> **October direction (2026-10-12).** The open-core line is framed as a **producer**
+> **October direction (2026-10-12; point (a) is history: Core 4.0.0 deleted the Python charter and consumes the `spec-kitty-charter` service).** The open-core line is framed as a **producer**
 > ecosystem with Team Kitty as its **consumer**. (a) The **charter** is slated to become an
 > external contract package **in its own repository**, consumed through
 > `charter.offering.api` alongside `spec-kitty-events` / `spec-kitty-tracker` (ADR
@@ -198,20 +198,21 @@ directives, tactics, paradigms, styleguides, toolguides, agent profiles,
 canonical skill packs, and mission templates.
 Includes per-action governance indexes (`actions/<action>/index.yaml`) that
 scope which artifacts apply to each execution phase within a mission.
-Consumed by Charter (compilation source and action-scoped intersection)
-and by Agent Tool Connectors (execution-time governance context). The Skills
-Installer (`specify_cli/skills/`) deploys canonical skill packs from
-`src/charter/offering/skills/` into agent directories during `spec-kitty init`.
-The doctrine code now lives under `src/charter/offering/` (the former top-level
-doctrine source tree was absorbed there in the convergence, and its deprecation shim was
-removed, #805) — it depends on nothing except Kernel.
+Since 4.0.0 it lives outside Core: doctrine and Mission Type definitions are
+authored in Open Packs and established by Charter, and a Mission records the
+definition it runs. Agent Tool Connectors receive execution-time governance
+from Charter for governed projects. The Skills Installer
+(`specify_cli/skills/`) deploys Core's own operating skills from
+`src/specify_cli/assets/skills/` into agent directories during `spec-kitty init`.
 
 ### Charter
 
-Compiled governance rules. Built from Doctrine artifacts through the
-charter interview flow (initiated via Control Plane by the User).
-Consumed by Agent Tool Connectors at execution time. Depends on Doctrine
-as its source material.
+Governance rules established by the `spec-kitty-charter` service from packs.
+Since 4.0.0 Core no longer builds them (the interview, synthesis and
+activation machinery was removed); a governed project names a Charter
+activation in `.kittify/charter/charter-service.json`, and Core asks Charter
+once per operation for the step's governance. Consumed by Agent Tool
+Connectors at execution time.
 
 ## System Landscape Diagram
 
@@ -305,19 +306,19 @@ flowchart TB
 | User | Control Plane | → | Commands, interview answers, approvals |
 | User | Dashboard | → | Read-only queries (kanban, status) |
 | Control Plane | Kitty-core | → | Planning workflow invocations (specify, plan, tasks) |
-| Control Plane | Charter | → | Governance interview flow, charter updates |
+| Control Plane | Charter | → | Provider consultation (`charter context`, `agent profile show`); no local governance authoring since 4.0.0 |
 | Kitty-core | Event Store | → write | Planning artifacts, mission events |
 | Orchestration | Event Store | ↔ read/write | Reads state for scheduling; writes lifecycle/execution events |
 | Dashboard | Event Store | ← read | WP status, mission progress, execution history |
 | Orchestration | Agent Tool Connectors | → | Work dispatch (WP prompt, context, constraints) |
-| Agent Tool Connectors | Doctrine | ← uses | Directive/tactic/paradigm context at execution time (served through Charter's offering surface) |
+| Agent Tool Connectors | Doctrine | ← uses | Directive/tactic/paradigm context at execution time (served through Charter's answer for the step) |
 | Agent Tool Connectors | Charter | ← uses | Governance rules at execution time |
 
 ## Dependency Rules
 
-1. **Kernel is a root dependency** — zero-dependency shared primitives (`atomic_write`, etc.) consumed by `specify_cli` and `charter` (including `charter.offering`). Nothing imports from Kernel except to use its utilities; Kernel imports nothing from them.
-2. **Doctrine ships inside Charter, not as a separate dependency peer** — the knowledge store lives at `src/charter/offering/` and depends on nothing except Kernel. Agent Tool Connectors still consume Doctrine content (directive/tactic/paradigm context) through Charter's offering surface at execution time.
-3. **Charter depends only on Kernel** — never on Kitty-core, Orchestration, or Event Store. (Doctrine's content is carried internally within Charter, not consumed as an external dependency.)
+1. **Kernel is a root dependency** — zero-dependency shared primitives (`atomic_write`, etc.) consumed by `runtime`, `mission_runtime` and `specify_cli`. Nothing imports from Kernel except to use its utilities; Kernel imports nothing from them.
+2. **Doctrine is outside Core** — authored in Open Packs and established by Charter (4.0.0). Agent Tool Connectors receive its content at execution time through Charter's answer, not from a local store.
+3. **Charter is a separate service** — Core reaches it only through the provider seam and never resolves governance locally (Wayfinder ADR-0007).
 4. **Event Store is a shared persistence boundary** — writers (Kitty-core, Orchestration) and readers (Dashboard, Orchestration) interact through interface contracts, never directly with each other through the store.
 5. **Dashboard has no write path** — strictly read-only against Event Store.
 6. **Agent Tool Connectors are leaf nodes** — they execute work and consume governance context; they do not write to other containers except through Orchestration (results/events flow back through Orchestration to Event Store).
@@ -341,7 +342,7 @@ pair** — the two surfaces CI actually defends, which agree with each other and
   to them.
 
 ```
-kernel <- charter <- {glossary, runtime, mission_runtime} <- specify_cli
+kernel <- {runtime, mission_runtime} <- specify_cli
 ```
 
 Every other module map (this document, `04_implementation_mapping`, the `AGENTS.md` package
@@ -350,8 +351,8 @@ pair; on any conflict, the enforced pair wins. The former self-declared authorit
 `05_ownership_manifest.yaml` was deleted (mission `post-convergence-governance-01M1TMPH`) after
 it drifted from reality.
 
-**Client-repo inversion.** `charter.offering` holds the doctrine code (the former top-level
-doctrine source tree; its deprecation shim was removed, #805). The former
+**Client-repo inversion.** The `charter` and `glossary` packages were removed in 4.0.0
+(Mission `core-consumes-only-01MA3P9W`); governance is consumed from Charter. The former
 hosted client packages were removed from open-core (#6164; the code is preserved in `spec-kitty/event-router`). See ADR
 `docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md`.
 

@@ -47,7 +47,7 @@ audience:
 | Information | Actionable guidance | Expects architecture docs to clarify behavior, not restate code structure. |
 | Interaction | Fast feedback loops | Needs rapid validation for governance and workflow changes. |
 | Support | Reusable patterns | Prefers patterns that can be applied across Missions without re-interpretation. |
-| Governance | Explicit activation rules | Must know when a curated practice is actually active (`spec-kitty charter list`, `spec-kitty charter context --action <action>`). |
+| Governance | Explicit activation rules | Must know when a curated practice is actually active (`spec-kitty charter context --action <action>`, which answers from the project's Charter provider). |
 | Decision Authority | Practice adoption recommendation | Proposes and validates practical adoption paths before final approval. |
 
 ---
@@ -80,7 +80,7 @@ audience:
 
 ## Design Impact
 
-- **Affected By**: Doctrine curation, charter activation (`spec-kitty charter activate` and `deactivate`), and validation gates.
+- **Affected By**: Doctrine curation, activation in the Charter service, and validation gates.
 - **Needs From Design**: Clear ownership of transitions from proposal to active behavior.
 - **Risk If Ignored**: Shadow conventions and inconsistent implementation quality.
 - **Acceptance Signal**: Curated practices can be activated and observed without manual interpretation.

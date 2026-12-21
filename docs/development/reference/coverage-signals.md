@@ -65,12 +65,11 @@ for the same commit — a second measurement of the same tests, discarded.
 ### The internal gate's critical-path allowlist
 
 The enforced internal gate restricts itself (`diff-cover ... --include`) to these
-paths — the kernel, charter, status, merge, and mission-runtime
+paths — the kernel, status, merge, and mission-runtime
 surfaces where a coverage miss is highest-risk:
 
 ```
 src/kernel/*
-src/charter/*
 src/specify_cli/status/*
 src/specify_cli/lanes/branch_naming.py
 src/specify_cli/consolidation/*

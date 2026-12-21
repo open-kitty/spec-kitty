@@ -62,7 +62,7 @@ Terms describing where policy, runtime configuration, and mission artifacts live
 
 | | |
 |---|---|
-| **Definition** | Policy-level language authority for terminology and semantic contracts. A project has no top-level `glossary/` directory: the glossary seed files live in `.kittify/glossaries/<scope>.yaml`, and the glossary code lives in `src/glossary/`. |
+| **Definition** | Policy-level language authority for terminology and semantic contracts. A project has no top-level `glossary/` directory: the glossary seed files live in `.kittify/glossaries/<scope>.yaml`, and the glossary code lives in `glossary`. (removed in 4.0.0) |
 | **Context** | Configuration & Project Structure |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
@@ -74,7 +74,7 @@ Terms describing where policy, runtime configuration, and mission artifacts live
 
 | | |
 |---|---|
-| **Definition** | Proposed onboarding flow to collect project intent, constraints, and glossary context early. It is not a CLI command: today `spec-kitty charter interview` captures the charter answers. Not to be confused with the bootstrap mode of charter context loading ([Bootstrap vs Compact Context](./charter-overview.md#bootstrap-vs-compact-context)). |
+| **Definition** | Proposed onboarding flow to collect project intent, constraints, and glossary context early. It is not a CLI command; the `spec-kitty charter interview` that captured charter answers was removed in 4.0.0. |
 | **Context** | Configuration & Project Structure |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |
@@ -98,7 +98,7 @@ Terms describing where policy, runtime configuration, and mission artifacts live
 
 | | |
 |---|---|
-| **Definition** | The project-local collection of doctrine source documents that the HiC has selected, stored alongside the Project Charter and indexed by a reference manifest. The compiler writes no separate library directory today: the references are listed in the `catalog` section of `charter.yaml` (`_build_catalog_dict` in `src/charter/activation/compiler.py`). |
+| **Definition** | The project-local collection of doctrine source documents that the HiC has selected, stored alongside the Project Charter and indexed by a reference manifest. The compiler writes no separate library directory today: the references are listed in the `catalog` section of `charter.yaml` (`_build_catalog_dict` in `charter.activation.compiler`). (removed in 4.0.0) |
 | **Context** | Configuration & Project Structure |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |

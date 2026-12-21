@@ -260,9 +260,8 @@ overlay is absent or invalid. See [Handoff Packet v1](../contracts/handoff-packe
      If absent (older mission, generator failure under warn policy), author with
      `spec-kitty retrospect create --mission <slug>`.
   3. **Surface findings** — `spec-kitty retrospect summary` aggregates across
-     missions (read-only); `spec-kitty agent retrospect synthesize --mission <slug>`
-     previews or applies proposals from one record (dry-run by default; add
-     `--apply` to mutate).
+     missions (read-only). Proposals in a record are not applied by Spec Kitty
+     (`agent retrospect synthesize` was removed in 4.0.0).
 
 **Creates/updates**:
 - Merges mission branch into target branch.

@@ -1,9 +1,9 @@
 ---
 title: 'Understanding Charter: Synthesis, DRG, and Governed Context'
 description: How charter synthesize works, what the DRG is, how governed context flows to agents, the shipped-graph orphan residual, and known limitations.
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -13,6 +13,8 @@ related:
 - context/governance-files
 ---
 # Understanding Charter: Synthesis, DRG, and Governed Context
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 This document explains the Charter synthesis model and the DRG-backed context system. For a
 practical walkthrough, see [How Charter Works](../context/charter-overview.md). For step-by-step

@@ -1,9 +1,9 @@
 ---
 title: Troubleshooting Charter Failures
 description: Diagnose and fix stale bundle, missing doctrine, compact-context, retrospective gate, and synthesizer rejection failures.
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -13,6 +13,8 @@ related:
 - guides/how-to/governance/extend-charter-for-unsupported-language
 ---
 # Troubleshooting Charter Failures
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../installation/upgrade-to-4-0.md).
 
 This guide covers the most common Charter failure modes and how to fix them.
 

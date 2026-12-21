@@ -14,8 +14,6 @@ related:
 
 This guide covers running a mission action under Charter governance using `spec-kitty next`.
 
-For background on governed profile invocation, see [How Charter Works](../../../context/charter-overview.md).
-
 To run Missions on the governance a Charter service establishes, connect the project first: see
 [How to Connect a Project to a Charter Service](connect-to-a-charter-service.md).
 
@@ -23,16 +21,17 @@ To run Missions on the governance a Charter service establishes, connect the pro
 
 ## Before you begin
 
-Confirm your governance is ready before running a mission:
+Confirm the project is governed and Charter answers:
 
-1. Charter bundle is current: `uv run spec-kitty charter status`
-2. Bundle validates: `uv run spec-kitty charter bundle validate`
-3. Doctrine is synthesized: check that `.kittify/charter-packs/` is present. Fresh projects may only
-   have `PROVENANCE.md`; in that state the runtime falls back to the built-in Charter Pack until
-   agent-generated artifacts are promoted.
+1. `.kittify/charter/charter-service.json` names the activation, and `SPEC_KITTY_CHARTER_URL` and
+   `SPEC_KITTY_CHARTER_TOKEN_FILE` are set (see the connection guide above).
+2. `uv run spec-kitty charter context --action specify` returns Charter's governance for that action.
+   It says `CHARTER_PROVIDER_NOT_ESTABLISHED` when the project names no activation, or a
+   `CHARTER_*` code when Charter cannot be asked.
 
-If the bundle is stale, run the synthesis flow first. See
-[How to Synthesize and Maintain Doctrine](synthesize-doctrine.md).
+Spec Kitty 4.0.0 reads no local governance (`.kittify/charter/charter.md`, `.kittify/charter-packs/`
+and the other files earlier releases wrote): see
+[Upgrade a project to Spec Kitty 4.0](../installation/upgrade-to-4-0.md).
 
 ---
 
@@ -56,7 +55,7 @@ mission state without advancing it. This is safe to call repeatedly to check wha
 uv run spec-kitty next --mission my-feature-slug --json
 ```
 
-Charter context is rendered automatically into the prompt file returned by `next`. The command
+The governance Charter puts in force for the step is rendered into the prompt file returned by `next` (Spec Kitty asks Charter once, before the run advances to the step). The command
 does not spawn the agent itself; it emits the action, state, and `prompt_file` for the caller to
 read and execute. You do not need to pass governance flags manually.
 
@@ -68,14 +67,12 @@ read and execute. You do not need to pass governance flags manually.
 
 | Field | Type | Description |
 |---|---|---|
-| `kind` | string | Decision kind: `query`, `step`, `decision_required`, `blocked`, or `terminal` |
+| `kind` | string | Decision kind: `query`, `step`, `blocked`, or `terminal` |
 | `action` | string/null | The action the agent should perform (e.g., `specify`, `plan`, `implement`) |
 | `mission_state` | string | Current state machine state |
 | `step_id` | string/null | Runtime step identifier for the issued step |
 | `prompt_file` | string/null | Absolute path to the prompt file. Non-null and resolvable for `kind: "step"` |
 | `preview_step` | string/null | Next step preview in query mode |
-| `decision_id` | string/null | Pending decision identifier for `decision_required` responses |
-| `question` / `options` | string/list/null | Decision prompt data when input is required |
 | `reason` / `guard_failures` | string/list | Explanation for blocked or guarded states |
 | `progress` | object/null | Work-package progress summary when available |
 
@@ -146,21 +143,14 @@ After resolving, resume the mission:
 uv run spec-kitty next --agent claude --mission my-feature-slug --result success --json
 ```
 
-You can also answer a decision inline while reporting a result:
-
-```bash
-uv run spec-kitty next --agent claude --mission my-feature-slug \
-  --answer "approve" \
-  --decision-id "input:review" \
-  --result success \
-  --json
-```
+Answering a decision inline through `next --answer` was retired in 4.0.0 (ruling (c),
+20 December 2026), together with the `decision_required` kind; record decisions with
+`spec-kitty agent decision` as shown above.
 
 ---
 
 ## See Also
 
-- [How Charter Works](../../../context/charter-overview.md)
-- [Understanding Governed Profile Invocation](../../../architecture/governed-profile-invocation.md)
-- [Charter CLI Reference](../../../api/charter-commands.md)
-- [How to Synthesize and Maintain Doctrine](synthesize-doctrine.md)
+- [How to Connect a Project to a Charter Service](connect-to-a-charter-service.md)
+- [Upgrade a project to Spec Kitty 4.0](../installation/upgrade-to-4-0.md)
+- [CLI Command Reference](../../../api/cli-commands.md)

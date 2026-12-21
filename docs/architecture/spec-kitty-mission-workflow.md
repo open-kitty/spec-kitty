@@ -148,15 +148,12 @@ Use the review to confirm spec-to-code fidelity and requirement coverage.
 
 ## Phase 9: Retrospective
 
-Verify or create the retrospective, then inspect synthesis proposals:
+Verify or create the retrospective, then review its findings and proposals:
 
 ```bash
 spec-kitty retrospect create --mission <mission-slug>
-spec-kitty agent retrospect synthesize --mission <mission-slug>
+spec-kitty retrospect summary
 ```
 
-Apply only the proposals you intend to preserve:
-
-```bash
-spec-kitty agent retrospect synthesize --mission <mission-slug> --apply <proposal-id>
-```
+Spec Kitty 4.0.0 does not apply proposals to governance (`agent retrospect synthesize` was
+removed); take the ones you want to keep to Open Packs or the project's Charter material.

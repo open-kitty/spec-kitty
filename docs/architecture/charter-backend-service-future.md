@@ -1,9 +1,9 @@
 ---
 title: Charter Backend Service (Future — Backlog)
 description: 'Preliminary backlog design for a separate charter/doctrine resolution process behind a stable API/MCP endpoint: remote compute, shared caching, out-of-cycle precompute. Backlog.'
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-10-19T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -13,6 +13,8 @@ related:
 - architecture/multi-agent-orchestration
 ---
 # Charter Backend Service (Future — Backlog)
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 > **Scope:** **BACKLOG — not scheduled for 4.0.0** (design spike #3815 sits in the Product backlog; see the [4.0.0 roadmap](../plans/4-0-0-milestone-roadmap.md)). This is a *preliminary* design sketch
 > for discussion, not committed work. The near-term stabilization that must land first

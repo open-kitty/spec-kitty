@@ -120,7 +120,7 @@ The categories below are listed by the question they answer.
 
 | | |
 |---|---|
-| **Definition** | A smoke or integration test against the charter offering package — verifying that directives, tactics, paradigms, styleguides, toolguides, procedures, agent profiles, and mission step contracts load correctly from `src/charter/offering/`, merge across layers (built-in / org / project), and surface through `CharterOfferingService`. |
+| **Definition** | A smoke or integration test against the charter offering package — verifying that directives, tactics, paradigms, styleguides, toolguides, procedures, agent profiles, and mission step contracts load correctly from `charter.offering`, merge across layers (built-in / org / project), and surface through `CharterOfferingService`. (removed in 4.0.0) |
 | **Use when** | The test exercises the three-layer charter offering, the DRG (doctrine reference graph) loader, profile resolution, or the offering catalog. |
 | **Do NOT use when** | The test is for charter-side composition (use `unit` and let the file live under `tests/charter/`) or for a single doctrine helper function (use `unit`). |
 | **CI role** | No CI `-m doctrine` gate exists; use `uv run pytest -m doctrine` locally for fast feedback on doctrine drift. |

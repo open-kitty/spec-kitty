@@ -117,7 +117,7 @@ the plan step do it. For the reasoning, see the
 The other path conventions, such as `src/`, `tests/` and `docs/`, stay in force for the
 Mission type. A project whose real layout differs has honest project-level levers. The strict
 failure text leads with the per-type remap for the failing Mission type, then names both
-waivers and `accept --lenient`, then the last-resort copy; `mkdir -p` is offered only for real
+waivers and `accept --lenient`; `mkdir -p` is offered only for real
 deliverables such as `contracts/`, never for these directories: an empty `src/` would pass the
 check without making it true (#7512). The levers in full:
 
@@ -133,17 +133,17 @@ check without making it true (#7512). The levers in full:
         tests: packs/
   ```
 
-  Documentation, plan and research Missions still check `docs/`, `docs/` and `research/`.
-  The section id must be a Mission type the project knows (built-in, org or project), and
+  Missions of the other types keep their own definitions' conventions.
+  The section id must be a Mission type the project supplies (`.kittify/mission-types/<id>/`), and
   every value must be a repository-relative directory; anything else stops `accept` with a
   configuration error.
 
   That error stops `accept` for every Mission in the project, not only the type the section
-  names. If a section names a Mission type that no longer exists (for example a type removed
-  from an org pack), delete or rename that section in `.kittify/config.yaml`; the error names
-  the unknown id and lists the known types. If the error says the mission-type roster could
-  not be read, run `spec-kitty doctor charter-packs` to find the broken pack, fix or
-  re-sync it, or remove the per-type sections until it is fixed (plain values need no roster).
+  names. If a section names a Mission type the project no longer supplies, delete or rename
+  that section in `.kittify/config.yaml`; the error names the unknown id and lists the known
+  types. If the error says the mission-type roster could not be read, check that
+  `.kittify/mission-types/` is a readable directory, or remove the per-type sections until it
+  is fixed (plain values need no roster).
 - **Remap for every Mission type.** A plain string value applies to every type that
   declares the key:
 
@@ -174,10 +174,11 @@ check without making it true (#7512). The levers in full:
     `"path_conventions_rationale"` to the Mission's `meta.json`. Every accept path honors
     it, `orchestrator-api` included, and accept prints the rationale. A malformed
     declaration waives nothing and says what is wrong with it.
-- **Last resort: drop a key.** Copying the packaged `mission.yaml` to
-  `.kittify/overrides/missions/<mission-type>/mission.yaml` and deleting the key's line drops
-  it, but the copy freezes that Mission type's definition at the CLI version you copied it
-  from, so later changes to the packaged Mission type no longer reach you.
+- **No override copy.** Earlier releases offered copying the packaged `mission.yaml` to
+  `.kittify/overrides/missions/<mission-type>/mission.yaml` as a last resort. Spec Kitty 4.0.0
+  no longer reads `.kittify/overrides/`: a Mission's conventions come from its recorded
+  definition. To change a convention for good, change the definition you supply (or the one
+  Charter establishes) before creating the Mission.
 
 Prefer all of these over `accept --lenient`: lenient mode also skips the per-work-package
 `agent`, `assignee` and `shell_pid` metadata checks, so it gives up more than the path
@@ -401,18 +402,15 @@ spec-kitty retrospect create --mission <handle>
 Reserve the noun "capture" for the event-log fact `RetrospectiveCaptured`, not for the
 operator verb.
 
-**3. Surface findings** — aggregate across recent missions or inspect proposals for this one:
+**3. Surface findings** — aggregate across recent missions:
 
 ```bash
 # Cross-mission view (read-only aggregation)
 spec-kitty retrospect summary
-
-# Preview proposals in this mission's retrospective.yaml (dry-run by default)
-spec-kitty agent retrospect synthesize --mission <handle>
-
-# Apply a proposal (requires explicit --apply)
-spec-kitty agent retrospect synthesize --mission <handle> --apply <proposal-id>
 ```
+
+The record's proposals are not applied by Spec Kitty 4.0.0 (`agent retrospect synthesize` was
+removed); take the ones you want to keep to Open Packs or the project's Charter material.
 
 For full details on each command, see
 [How to Use Retrospective Learning](../governance/use-retrospective-learning.md).

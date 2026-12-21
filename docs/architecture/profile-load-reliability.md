@@ -1,9 +1,9 @@
 ---
 title: Profile-Load Reliability (Squads & WP Prompts)
 description: 'Why adversarial and research squads stopped loading charter agent profiles, and the stabilization design: resolve-then-inject, fail-loud dispatch, and /spk-load-profile.'
-doc_status: active
+doc_status: deprecated
 kind: Explanation
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -15,6 +15,8 @@ external_references:
   title: Charter Backend Service (Future — Backlog)
 ---
 # Profile-Load Reliability (Squads & WP Prompts)
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 This document records a corroborated investigation into why **research / adversarial
 squads recently stopped loading charter agent profiles**, and defines the **near-term

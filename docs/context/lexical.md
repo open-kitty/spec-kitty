@@ -34,7 +34,7 @@ Terms describing the glossary's own internal data model — how terms are repres
 
 | | |
 |---|---|
-| **Definition** | The specific meaning of a term surface within a particular glossary scope. Carries the definition, where it came from (provenance), how confident the system is in it, and its status: `draft` (auto-extracted), `active` or `deprecated` (`TermSense` and `SenseStatus` in `src/glossary/models.py`). |
+| **Definition** | The specific meaning of a term surface within a particular glossary scope. Carries the definition, where it came from (provenance), how confident the system is in it, and its status: `draft` (auto-extracted), `active` or `deprecated` (`TermSense` and `SenseStatus` in `glossary.models`). (removed in 4.0.0) |
 | **Context** | Lexical |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |
@@ -58,7 +58,7 @@ Terms describing the glossary's own internal data model — how terms are repres
 
 | | |
 |---|---|
-| **Definition** | A value between 0.0 and 1.0 indicating how certain the system is about a term extraction or sense resolution. Higher values mean higher certainty. It feeds conflict severity scoring (`score_severity` in `src/glossary/conflict.py`): an unknown term with confidence below 0.5 at a critical step scores high severity, which blocks generation under `medium` strictness. |
+| **Definition** | A value between 0.0 and 1.0 indicating how certain the system is about a term extraction or sense resolution. Higher values mean higher certainty. It feeds conflict severity scoring (`score_severity` in `glossary.conflict`): an unknown term with confidence below 0.5 at a critical step scores high severity, which blocks generation under `medium` strictness. (removed in 4.0.0) |
 | **Context** | Lexical |
 | **Status** | candidate |
 | **Applicable to** | `1.x`, `2.x` |

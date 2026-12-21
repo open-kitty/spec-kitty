@@ -1,9 +1,9 @@
 ---
 title: How to Set Up Project Governance
 description: The complete interview-to-generation flow for creating, validating, and activating your Spec Kitty project charter.
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-10-08T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -18,6 +18,8 @@ related:
 - architecture/charter-pack-usage-journey
 ---
 # How to Set Up Project Governance
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../installation/upgrade-to-4-0.md).
 
 This is the single, start-to-finish walkthrough for creating your project's Charter: from a
 project with no governance configured, through the interview, generation, validation, and

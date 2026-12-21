@@ -404,7 +404,7 @@ At the heart of SDD lies a charter—a set of principles that govern how specifi
 
 ### The Core Articles of Development
 
-> **Example articles.** The articles below are the example constitution from GitHub Spec Kit. Spec Kitty does not ship them: each project writes its own charter through `spec-kitty charter interview` and `spec-kitty charter generate`. The built-in software-dev mission's agent context names three of them (Library-First, CLI Interface, Test-First) as practices.
+> **Example articles.** The articles below are the example constitution from GitHub Spec Kit. Spec Kitty does not ship them: each project establishes its own governance through the Charter service (the `spec-kitty charter interview` and `generate` commands were removed in 4.0.0). The built-in software-dev mission's agent context names three of them (Library-First, CLI Interface, Test-First) as practices.
 
 The example charter defines several core articles that shape every aspect of the development process:
 

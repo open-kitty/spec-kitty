@@ -35,7 +35,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 
 | | |
 |---|---|
-| **Definition** | Append-only sequence of glossary-related events that records candidate extraction, semantic checks, clarifications, and sense updates. Stored per Mission in `.kittify/events/glossary/<mission_id>.events.jsonl` (`src/glossary/events.py`). |
+| **Definition** | Append-only sequence of glossary-related events that records candidate extraction, semantic checks, clarifications, and sense updates. Stored per Mission in `.kittify/events/glossary/<mission_id>.events.jsonl` (`glossary.events`). (removed in 4.0.0) |
 | **Context** | System Events |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
@@ -51,7 +51,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 | **Context** | System Events |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Allowed values** | `spec_kitty_core`, `team_domain`, `audience_domain`, `mission_local` (`GlossaryScope` in `src/glossary/scope.py`) |
+| **Allowed values** | `spec_kitty_core`, `team_domain`, `audience_domain`, `mission_local` (`GlossaryScope` in `glossary.scope`) (removed in 4.0.0) |
 
 ---
 
@@ -63,7 +63,7 @@ Terms describing Spec Kitty's append-only event model, replay behavior, and syst
 | **Context** | System Events |
 | **Status** | canonical |
 | **Applicable to** | `1.x`, `2.x` |
-| **Block rule** | Depends on the glossary strictness (`src/glossary/strictness.py`): `off` never blocks, `medium` blocks on an unresolved high-severity conflict, `max` blocks on any unresolved conflict |
+| **Block rule** | Depends on the glossary strictness (`glossary.strictness`): `off` never blocks, `medium` blocks on an unresolved high-severity conflict, `max` blocks on any unresolved conflict (removed in 4.0.0) |
 
 ---
 

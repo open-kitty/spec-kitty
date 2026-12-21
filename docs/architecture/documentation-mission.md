@@ -930,9 +930,9 @@ governed prompt file for that profile and action. Standalone commands such as `a
 **Retrospective learning**: When a documentation mission completes, the retrospective gate
 activates. The facilitator captures findings and proposals for doctrine improvements based on
 gaps encountered during documentation authoring (for example, glossary terms that were missing
-or directives that were unhelpful). Apply synthesis proposals with
-`spec-kitty agent retrospect synthesize --mission <slug>` to feed improvements back into
-governance.
+or directives that were unhelpful). Spec Kitty 4.0.0 records these proposals but does not apply
+them (`agent retrospect synthesize` was removed); feed them back to whoever maintains the
+governance, in Open Packs or the project's Charter material.
 
 To run a documentation mission under governance:
 
