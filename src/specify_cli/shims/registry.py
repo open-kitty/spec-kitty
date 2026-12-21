@@ -90,18 +90,22 @@ CLI_COMMAND_CALLS: dict[str, str] = {
     "tasks-finalize": "spec-kitty agent mission finalize-tasks {args}",
 }
 
-assert set(CLI_COMMAND_DESCRIPTIONS) == set(CLI_COMMAND_CALLS) == CLI_DRIVEN_COMMANDS, (
-    "Every CLI-driven command has exactly one description and one canonical call"
-)
+class CommandRegistryInconsistent(RuntimeError):
+    """The command tables below disagree with each other: a programming error in this module."""
 
-# Invariant: the two classification sets must cover all consumer skills
-# exactly (no gaps, no overlaps).
-assert PROMPT_DRIVEN_COMMANDS | CLI_DRIVEN_COMMANDS == CONSUMER_SKILLS, (
-    "Command classification sets must cover all consumer skills exactly"
-)
-assert frozenset() == PROMPT_DRIVEN_COMMANDS & CLI_DRIVEN_COMMANDS, (
-    "PROMPT_DRIVEN_COMMANDS and CLI_DRIVEN_COMMANDS must be disjoint"
-)
+
+def _check_command_tables() -> None:
+    """Hold the tables' invariants at import, also under ``python -O`` (which drops ``assert``)."""
+    if not set(CLI_COMMAND_DESCRIPTIONS) == set(CLI_COMMAND_CALLS) == CLI_DRIVEN_COMMANDS:
+        raise CommandRegistryInconsistent("Every CLI-driven command has exactly one description and one canonical call")
+    # The two classification sets cover all consumer skills exactly (no gaps, no overlaps).
+    if PROMPT_DRIVEN_COMMANDS | CLI_DRIVEN_COMMANDS != CONSUMER_SKILLS:
+        raise CommandRegistryInconsistent("Command classification sets must cover all consumer skills exactly")
+    if PROMPT_DRIVEN_COMMANDS & CLI_DRIVEN_COMMANDS:
+        raise CommandRegistryInconsistent("PROMPT_DRIVEN_COMMANDS and CLI_DRIVEN_COMMANDS must be disjoint")
+
+
+_check_command_tables()
 
 #: Consumer commands Core renders nothing for. ``charter`` has no shell: the
 #: thin guidance command ``spec-kitty charter context`` is a CLI command, and
