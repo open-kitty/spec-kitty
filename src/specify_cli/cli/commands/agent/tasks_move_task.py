@@ -215,6 +215,7 @@ from specify_cli.cli.commands.agent.tasks_move_task_gates import (
     _mt_lanes_manifest_marks_planning_artifact as _mt_lanes_manifest_marks_planning_artifact,
     _mt_pre_review_planning_lane_wp as _mt_pre_review_planning_lane_wp,
     _mt_empty_changed_files_reason as _mt_empty_changed_files_reason,
+    _mt_unresolved_workspace_reason as _mt_unresolved_workspace_reason,
     _PRE_REVIEW_GATE_NOT_DECLARED_REASON as _PRE_REVIEW_GATE_NOT_DECLARED_REASON,
     _mt_not_declared_skip_verdict as _mt_not_declared_skip_verdict,
     _mt_cancelled_verdict as _mt_cancelled_verdict,
