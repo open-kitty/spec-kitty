@@ -215,7 +215,7 @@
     },
     "in_flight_missions": {
       "type": "array",
-      "description": "Missions with outstanding work that record no Mission Type definition, which a real upgrade across 4.0.0rc10 stops on (an upgrade-safety judgement, not a delivery verdict). Present when the target is not refused; empty when the upgrade does not cross 4.0.0.",
+      "description": "Missions with outstanding work that record no Mission Type definition, which a real upgrade across 4.0.0rc10 stops on (an upgrade-safety judgement, not a delivery verdict). Present when the target is not refused; empty when the upgrade does not cross 4.0.0rc10.",
       "items": {
         "type": "object",
         "required": ["mission", "reason"],
