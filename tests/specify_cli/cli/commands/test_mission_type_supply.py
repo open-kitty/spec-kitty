@@ -256,22 +256,25 @@ def test_an_archive_with_one_invalid_definition_places_none(project: Path, tmp_p
 #: extraction would write ``tmp_path / "planted-escape"``, outside staging and the project.
 _ESCAPE = "software-dev/" + "../" * 5 + "planted-escape"
 
-_TAR_PLANTS: dict[str, Plant] = {
-    "absolute path": _tar_entry("/tmp/planted-absolute", tarfile.REGTYPE, data=b"x"),
-    "parent traversal": _tar_entry(_ESCAPE, tarfile.REGTYPE, data=b"x"),
-    "symlink": _tar_entry("software-dev/link", tarfile.SYMTYPE, linkname="/etc/passwd"),
-    "hard link": _tar_entry("software-dev/hard", tarfile.LNKTYPE, linkname="software-dev/README.md"),
-    "character device": _tar_entry("software-dev/dev", tarfile.CHRTYPE),
-    "block device": _tar_entry("software-dev/blk", tarfile.BLKTYPE),
-    "FIFO": _tar_entry("software-dev/fifo", tarfile.FIFOTYPE),
+#: Each plant is built against the test's own ``tmp_path``, so the absolute-path member names a
+#: location only that test owns: an unguarded extraction would write ``tmp_path / "planted-absolute"``.
+_TAR_PLANTS: dict[str, Callable[[Path], Plant]] = {
+    "absolute path": lambda root: _tar_entry((root / "planted-absolute").as_posix(), tarfile.REGTYPE, data=b"x"),
+    "parent traversal": lambda _root: _tar_entry(_ESCAPE, tarfile.REGTYPE, data=b"x"),
+    "symlink": lambda _root: _tar_entry("software-dev/link", tarfile.SYMTYPE, linkname="/etc/passwd"),
+    "hard link": lambda _root: _tar_entry("software-dev/hard", tarfile.LNKTYPE, linkname="software-dev/README.md"),
+    "character device": lambda _root: _tar_entry("software-dev/dev", tarfile.CHRTYPE),
+    "block device": lambda _root: _tar_entry("software-dev/blk", tarfile.BLKTYPE),
+    "FIFO": lambda _root: _tar_entry("software-dev/fifo", tarfile.FIFOTYPE),
 }
 
 
 @pytest.mark.parametrize("plant", list(_TAR_PLANTS), ids=list(_TAR_PLANTS))
 def test_an_unsafe_tar_member_is_refused_and_nothing_is_placed(project: Path, tmp_path: Path, plant: str) -> None:
-    code, output = _add(_tar(tmp_path / "planted.tar.gz", "software-dev", plant=_TAR_PLANTS[plant]))
+    code, output = _add(_tar(tmp_path / "planted.tar.gz", "software-dev", plant=_TAR_PLANTS[plant](tmp_path)))
 
     assert not (tmp_path / "planted-escape").exists()  # checked first: nothing was written outside the project
+    assert not (tmp_path / "planted-absolute").exists()
     assert code == 1, output
     assert _refusal_code(output) == _UNSAFE
     assert _supplied_ids(project) == []
@@ -279,21 +282,22 @@ def test_an_unsafe_tar_member_is_refused_and_nothing_is_placed(project: Path, tm
     assert _add(_tar(tmp_path / "clean.tar.gz", "software-dev"))[0] == 0  # the control: the same archive, unplanted
 
 
-_ZIP_PLANTS: dict[str, ZipPlant] = {
-    "absolute path": _zip_entry("/tmp/planted-absolute", stat.S_IFREG | 0o644),
-    "parent traversal": _zip_entry(_ESCAPE, stat.S_IFREG | 0o644),
-    "windows drive": _zip_entry("C:\\planted", stat.S_IFREG | 0o644),
-    "symlink": _zip_entry("software-dev/link", stat.S_IFLNK | 0o777, b"/etc/passwd"),
-    "character device": _zip_entry("software-dev/dev", stat.S_IFCHR | 0o644),
-    "FIFO": _zip_entry("software-dev/fifo", stat.S_IFIFO | 0o644),
+_ZIP_PLANTS: dict[str, Callable[[Path], ZipPlant]] = {
+    "absolute path": lambda root: _zip_entry((root / "planted-absolute").as_posix(), stat.S_IFREG | 0o644),
+    "parent traversal": lambda _root: _zip_entry(_ESCAPE, stat.S_IFREG | 0o644),
+    "windows drive": lambda _root: _zip_entry("C:\\planted", stat.S_IFREG | 0o644),
+    "symlink": lambda _root: _zip_entry("software-dev/link", stat.S_IFLNK | 0o777, b"/etc/passwd"),
+    "character device": lambda _root: _zip_entry("software-dev/dev", stat.S_IFCHR | 0o644),
+    "FIFO": lambda _root: _zip_entry("software-dev/fifo", stat.S_IFIFO | 0o644),
 }
 
 
 @pytest.mark.parametrize("plant", list(_ZIP_PLANTS), ids=list(_ZIP_PLANTS))
 def test_an_unsafe_zip_member_is_refused_and_nothing_is_placed(project: Path, tmp_path: Path, plant: str) -> None:
-    code, output = _add(_zip(tmp_path / "planted.zip", "software-dev", plant=_ZIP_PLANTS[plant]))
+    code, output = _add(_zip(tmp_path / "planted.zip", "software-dev", plant=_ZIP_PLANTS[plant](tmp_path)))
 
     assert not (tmp_path / "planted-escape").exists()  # checked first: nothing was written outside the project
+    assert not (tmp_path / "planted-absolute").exists()
     assert code == 1, output
     assert _refusal_code(output) == _UNSAFE
     assert _supplied_ids(project) == []

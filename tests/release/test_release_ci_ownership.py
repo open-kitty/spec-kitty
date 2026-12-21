@@ -652,12 +652,16 @@ def test_release_wheel_gate_counts_the_assets_and_skills_and_refuses_a_governanc
     workflow = load_workflow("release.yml")
     step = next(step for step in workflow["jobs"]["build-release"]["steps"] if step.get("name") == "Verify wheel contents")
     run = step["run"]
+    # The directory the step unpacks the wheel into, read from the step itself.
+    unpacked = re.search(r'unzip -q "\$WHEEL_FILE" -d (\S+)', run)
+    assert unpacked is not None, "the step no longer unpacks the wheel: the checks below would be vacuous"
+    wheel_dir = unpacked.group(1)
 
     assert "git ls-files src/specify_cli/assets" in run
-    assert "find /tmp/wheel_check/specify_cli/assets" in run
+    assert f"find {wheel_dir}/specify_cli/assets" in run
     assert "git ls-files src/specify_cli/assets/skills" in run
-    assert "/tmp/wheel_check/specify_cli/assets/skills" in run
-    assert "/tmp/wheel_check/charter" in run and "/tmp/wheel_check/packs" in run
+    assert f"{wheel_dir}/specify_cli/assets/skills" in run
+    assert f"{wheel_dir}/charter" in run and f"{wheel_dir}/packs" in run
     assert "git ls-files src/charter" not in run
     assert "git ls-files src/doctrine" not in run
 
