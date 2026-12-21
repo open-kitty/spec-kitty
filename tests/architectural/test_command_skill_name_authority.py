@@ -142,7 +142,8 @@ def test_no_module_outside_the_authority_composes_the_command_skill_name() -> No
 def test_scan_covers_real_source() -> None:
     files = _scanned_files()
     assert "src/specify_cli/skills/command_renderer.py" in files
-    assert "src/specify_cli/skills/pack_skill_renderer.py" in files
+    # pack_skill_renderer.py went with the pack skills (WP03 0edd2b63be); the installer is the other renderer.
+    assert "src/specify_cli/skills/command_installer.py" in files
     assert _AUTHORITY not in files
     assert (_REPO_ROOT / _AUTHORITY).is_file()
 
