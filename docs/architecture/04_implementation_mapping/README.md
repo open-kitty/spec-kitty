@@ -149,12 +149,26 @@ User runs: spec-kitty implement WP01
   → src/specify_cli/cli/commands/ (Control Plane)
   → src/specify_cli/lanes/ + workspace/ (Orchestration)
   → src/specify_cli/status/store.py (Event Store read — WP state)
-  → packs/built-in/missions/mission-steps/software-dev/implement/prompt.md (Connector)
+  → kitty-specs/<mission>/mission-type/steps/implement.prompt.md (Connector: the recorded definition's step prompt)
+  → src/specify_cli/core/governance_provider.py (governed project: one Charter consultation for the step)
   → Agent executes work (external)
   → src/specify_cli/status/emit.py (Event Store write — lifecycle event)
 ```
 
-### Loop C: Governance (User → Charter → Charter Offering)
+### Loop C: Governance (User → Charter service) — since 4.0.0
+
+```
+Agent calls: spec-kitty charter context --action implement   (or next / implement / review)
+  → src/specify_cli/core/governance_provider.py (reads .kittify/charter/charter-service.json)
+  → src/specify_cli/core/charter_provider.py → spec-kitty-charter service (one consultation)
+  → the provider's answer, its named unavailability, or CHARTER_PROVIDER_NOT_ESTABLISHED
+```
+
+The two loops below are **historical** (before 4.0.0): the interview, compiler, offering service
+and local context resolver they name were removed with the governance package.
+
+#### Loop C (historical): Governance (User → Charter → Charter Offering)
+
 
 ```
 User runs: spec-kitty charter interview / generate
@@ -166,7 +180,7 @@ User runs: spec-kitty charter interview / generate
   → .kittify/charter/ (compiled governance bundle)
 ```
 
-### Loop C': action context bootstrap (Agent → Charter → Charter Offering)
+#### Loop C' (historical): action context bootstrap (Agent → Charter → Charter Offering)
 
 ```
 Agent calls: spec-kitty charter context --action implement

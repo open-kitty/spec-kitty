@@ -97,11 +97,11 @@ To connect a project, see [How to connect a project to a Charter service](../gui
 #### How-to guides — task-oriented
 
 - [How to Set Up Project Governance](../guides/how-to/governance/setup-governance.md) — Charter interview and generate (`charter sync` was removed, #5828)
-- [How to Synthesize and Maintain Doctrine](../guides/how-to/governance/synthesize-doctrine.md) — `charter synthesize`, `charter resynthesize`, bundle validation
-- [How to Run a Governed Mission](../guides/how-to/governance/run-governed-mission.md) — `spec-kitty next --agent` with Charter context injection
-- [How to Manage the Glossary](../guides/how-to/governance/manage-glossary.md) — Living glossary, Charter integration, retrospective proposals
-- [How to Use the Retrospective Learning Loop](../guides/how-to/governance/use-retrospective-learning.md) — `retrospect summary`, `agent retrospect synthesize`
-- [Troubleshooting Charter Failures](../guides/how-to/governance/troubleshoot-charter.md) — Stale bundle, missing doctrine, compact-context, retro gate failures
+- [How to Synthesize and Maintain Doctrine](../guides/how-to/governance/synthesize-doctrine.md) — retired in 4.0.0 (historical record)
+- [How to Run a Governed Mission](../guides/how-to/governance/run-governed-mission.md) — `spec-kitty next --agent` with governance from a Charter service
+- [How to Manage the Glossary](../guides/how-to/governance/manage-glossary.md) — retired in 4.0.0 (historical record)
+- [How to Use the Retrospective Learning Loop](../guides/how-to/governance/use-retrospective-learning.md) — `retrospect create`, `retrospect summary`
+- [Troubleshooting Charter Failures](../guides/how-to/governance/troubleshoot-charter.md) — retired in 4.0.0 (historical record)
 
 #### Reference — authoritative specifications
 

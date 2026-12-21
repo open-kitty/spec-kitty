@@ -149,7 +149,7 @@ Fill in this template. The angle-bracket parts are yours.
 ```text
 You are <role> (identity claude::<profile>; no model names).
 Report to the orchestrator with send_message to "@parent".
-Read CLAUDE.md and the charter first (core: make dev-setup, make sync-packs).
+Read CLAUDE.md and the charter first (core: make dev-setup).
 
 GOAL: <what done looks like>
 KNOWN SO FAR: <facts and links> (verify, don't assume)

@@ -62,8 +62,10 @@ OVERRIDES_ROOT = ".kittify/overrides"
 #: Override subtrees something still reads (``spec-kitty workflow`` stores project workflows here).
 _STILL_READ_OVERRIDES: frozenset[str] = frozenset({"workflows"})
 
-#: The re-authoring and Charter establishment route (WP11).
-GUIDE = "docs/guides/how-to/installation/upgrade-to-4-0.md"
+#: The re-authoring and Charter establishment route (WP11): the published page of
+#: ``docs/guides/how-to/installation/upgrade-to-4-0.md`` (docsite base ``/spec-kitty/``,
+#: ``site/astro.config.mjs``). A consumer project has no ``docs/`` tree, so the notice names the URL.
+GUIDE = "https://open-kitty.github.io/spec-kitty/guides/how-to/installation/upgrade-to-4-0.html"
 
 #: RC9 integrity class 1: static text, no inspection.
 CAVEAT = (

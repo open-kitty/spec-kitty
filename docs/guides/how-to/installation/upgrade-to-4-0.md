@@ -110,9 +110,9 @@ message names the supply command.
 - **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,
   and says which it could not. Open Packs' `research` type does not yet link its templates
   (open-kitty/open-packs#427).
-- **Steps named like a guarded step get its guard.** Guards are keyed on the step id. A definition that declares
-  a step named, for example, `validate`, `publish`, `audit` or `design` gets that step's guard and its required
-  file (`release.md`, `audit-report.md`, `gap-analysis.md`, `plan.md` and so on).
+- **Steps named like a guarded step get its guard.** Guards are keyed on the step id, whatever Mission Type
+  declares the step. For example, a step named `validate` waits for `audit-report.md`, `publish` for
+  `release.md`, `audit` for `gap-analysis.md` and `design` for `plan.md`.
 
 ---
 
@@ -155,7 +155,7 @@ spec-kitty next --agent <agent> --mission <mission>
 | `MISSION_ALREADY_RECORDED` | The Mission records a definition already. |
 | `SALVAGE_STEP_NOT_IN_DEFINITION` | The Mission's run is at a step the definition does not declare. That Mission cannot be continued with this definition. |
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id is not the Mission's type. |
-| `MISSION_NOT_FOUND` | The Mission lives only on its Mission branch. Run `git switch <branch>` as the message says, then record it there. |
+| `MISSION_NOT_FOUND` | No Mission with that handle exists, or it lives only on its Mission branch. In the second case the message names the branch: run `git switch <branch>`, then record it there. |
 
 A project whose earlier Missions are all finished upgrades without asking.
 

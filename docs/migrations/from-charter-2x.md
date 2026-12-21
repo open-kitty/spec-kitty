@@ -1,9 +1,9 @@
 ---
 title: Migrating from 2.x / Early 3.x Charter Projects
 description: What changed when upgrading from Spec Kitty 2.x or early 3.x to current Charter-era 3.x, migration steps, and known failure modes.
-doc_status: active
+doc_status: deprecated
 kind: How-To
-updated: '2026-12-13T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 related:
 - context
 - changelog/2x
@@ -11,6 +11,8 @@ related:
 > Migration note: This page documents a migration path or historical transition. It is not the current 3.2 happy path.
 
 # Migrating from 2.x / Early 3.x Charter Projects
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 This guide covers what changed when upgrading a project from Spec Kitty 2.x (or early 3.x before
 the Charter era) to the current Charter-era 3.x.

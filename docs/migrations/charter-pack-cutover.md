@@ -1,12 +1,12 @@
 ---
 title: 'Migration: Charter Pack Cutover'
 description: 'Runbook for the charter pack cutover (#3732): run spec-kitty upgrade once, handle LEGACY_CHARTER_STATE and lanes in flight, update packs, and rewrite saved scripts.'
-doc_status: active
+doc_status: deprecated
 kind: How-To
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
-updated: '2026-12-13T00:00:00Z'
+updated: '2026-12-21T00:00:00Z'
 related:
 - adr/4.x/2026-10-06-2-charter-offering-active-charter-and-activation-presets
 - context/charter
@@ -15,6 +15,8 @@ related:
 - migrations/relocate-builtin-doctrine-packs
 ---
 # Migration: Charter Pack Cutover
+
+> **Retired in Spec Kitty 4.0.0.** This page describes governance machinery that Core 4.0.0 removed (Mission `core-consumes-only-01MA3P9W`): governance is now established by the Charter service and consumed through its provider, and Mission Types are supplied explicitly. The page is kept as a historical record so that links resolve; it does not describe the current CLI, and commands it names may no longer exist. See [Upgrade a project to Spec Kitty 4.0](../guides/how-to/installation/upgrade-to-4-0.md).
 
 **Issue**: [#3732](https://github.com/spec-kitty/spec-kitty/issues/3732)
 **Ships in**: spec-kitty-cli 4.0.0rc6
