@@ -124,6 +124,9 @@ def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:
     for listing in list_missions_for_selection(repo_root):
         listed.add(listing.mission_slug)
         primary_dir = _primary_dir(repo_root, listing.mission_slug)
+        if isinstance(primary_dir, str):
+            found[listing.mission_slug] = InFlightMission(listing.mission_slug, primary_dir)
+            continue
         if _records_definition(primary_dir):
             continue
         reason = _unfinished_reason(repo_root, listing.mission_slug, primary_dir)
@@ -168,9 +171,8 @@ class BranchMission:
         return _lanes_reason(self._lanes(repo_root), repo_root, self.slug)
 
     def _lanes(self, repo_root: Path) -> Mapping[str, str] | str:
-        from mission_runtime import MissionTopology
+        from mission_runtime import MissionTopology, StatusReadPathNotFound
 
-        from mission_runtime.refusals import StatusReadPathNotFound
         from specify_cli.status import StatusReadSource, StatusReadSurface, StoreError, materialize_status
 
         try:
@@ -210,15 +212,17 @@ def branch_missions(repo_root: Path) -> tuple[BranchMission, ...]:
 
 def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[BranchMission]:
     """The Missions on ``branch`` whose ``meta.json`` names ``branch`` as their Mission branch."""
+    from kernel.git.listing import tree_paths
     from kernel.git.runner import GitCommandError, run_git
     from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, record_names_are_complete
 
     ref = f"refs/heads/{branch}"
     try:
-        names = run_git(repo_root, "ls-tree", "-r", "--name-only", ref, "--", "kitty-specs").stdout.decode("utf-8", "replace").splitlines()
+        paths = tree_paths(repo_root, ref, pathspecs=("kitty-specs",))
     except GitCommandError as exc:
         return [BranchMission(mission_dir, branch, {}, False, f"branch {branch} cannot be read ({exc})")]
-    slugs = sorted({name.split("/")[1] for name in names if name.count("/") == 2 and name.endswith("/meta.json")})
+    names = [str(path) for path in paths]
+    slugs = sorted({path.parts[1] for path in paths if len(path.parts) == 3 and path.parts[2] == "meta.json"})
     found: list[BranchMission] = []
     for slug in slugs:
         try:
@@ -233,21 +237,19 @@ def _missions_on(repo_root: Path, branch: str, mission_dir: str) -> list[BranchM
     return found
 
 
-def _primary_dir(repo_root: Path, slug: str) -> Path:
-    """The directory holding ``slug``'s ``meta.json`` (a default Mission's topic-branch copy before it lands)."""
-    from specify_cli.core.paths import MissionMetaReadError
-    from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
-    from specify_cli.status import resolve_primary_partition_dir
+def _primary_dir(repo_root: Path, slug: str) -> Path | str:
+    """The directory holding ``slug``'s ``meta.json``, or why it cannot be resolved.
 
-    held: Path | None
+    The placement seam's one PRIMARY read (a default Mission's topic-branch copy
+    before it lands, #7546). A Mission it cannot resolve counts as in flight: an
+    unknown state is never read as finished.
+    """
+    from mission_runtime import MissionArtifactKind, MissionSelectorAmbiguous, read_dir_for
+
     try:
-        held = resolve_primary_partition_dir(repo_root, slug)
-    except (MissionMetaReadError, OSError, ValueError):
-        held = None
-    if held is not None:
-        return held
-    fallback: Path = candidate_feature_dir_for_mission(repo_root, slug)
-    return fallback
+        return read_dir_for(repo_root, slug, kind=MissionArtifactKind.PRIMARY_METADATA)
+    except (RuntimeError, OSError, ValueError, MissionSelectorAmbiguous) as exc:
+        return f"its Mission directory cannot be read ({exc})"
 
 
 def _records_definition(primary_dir: Path) -> bool:
@@ -302,7 +304,7 @@ def _runtime_reason(repo_root: Path, slug: str) -> str | None:
 
 def _work_package_lanes(repo_root: Path, slug: str) -> Mapping[str, str] | str:
     """Each work package's lane from the status read door, or why it could not be read."""
-    from mission_runtime.refusals import StatusReadPathNotFound
+    from mission_runtime import StatusReadPathNotFound
     from specify_cli.status import StoreError, materialize_status, resolve_status_read
 
     # The status read door refuses a Mission whose status surface is gone (for example
