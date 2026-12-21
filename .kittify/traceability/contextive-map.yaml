@@ -20,12 +20,6 @@
 context_base_dir: "src/specify_cli/.contextive"
 
 scopes:
-  - path: "src/glossary"
-    description: "Core glossary subsystem — term model, pipeline, and events"
-    contexts:
-      - lexical
-      - system-events
-
   - path: "src/specify_cli/status"
     description: "Work-package status model and lane transitions"
     contexts:
