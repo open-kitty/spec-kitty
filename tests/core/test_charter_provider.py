@@ -88,7 +88,10 @@ class _Service:
     step_ids: tuple[str, ...] = ("specify", "plan", "retro")
     skeleton_path: str = "templates/spec-template.md"
     #: The requirement kinds the type declares (prefix, term, coverage).
-    requirement_kinds: tuple[tuple[str, str, str], ...] = (("FR", "term:spec-kitty-core/functional-requirement", "gated"), ("NFR", "term:spec-kitty-core/non-functional-requirement", "untracked"))
+    requirement_kinds: tuple[tuple[str, str, str], ...] = (
+        ("FR", "term:spec-kitty-core/functional-requirement", "gated"),
+        ("NFR", "term:spec-kitty-core/non-functional-requirement", "untracked"),
+    )
     list_reads: int = 0
 
 
