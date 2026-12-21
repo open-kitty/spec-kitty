@@ -22,8 +22,8 @@ So a writing ``upgrade`` from a release before 4.0.0rc10 stops while in-flight M
 exist (:data:`UPGRADE_IN_FLIGHT_MISSIONS`), names them, and changes nothing until
 the operator chooses (``--in-flight``):
 
-* ``wait``: stop now and change nothing; finish the work with the earlier release,
-  then upgrade;
+* ``wait``: stop now and change nothing; reinstall the earlier CLI release, finish the
+  work with it, then upgrade;
 * ``salvage``: upgrade anyway, then continue each Mission by recording a definition
   the operator supplies for it (``spec-kitty mission-type record``, FR-010).
 
@@ -59,10 +59,12 @@ __all__ = [
     "UPGRADE_IN_FLIGHT_MISSIONS",
     "InFlightMission",
     "branch_missions",
+    "MissionSurvey",
     "find_in_flight_missions",
     "in_flight_payload",
     "in_flight_stop_message",
     "stop_applies",
+    "survey_missions",
 ]
 
 #: Refusal code of a writing ``upgrade`` that would strand in-flight Missions (NFR-003).
@@ -114,30 +116,57 @@ def _below_release(version: str) -> bool:
         return version == "unknown" or not version
 
 
+@dataclass(frozen=True)
+class MissionSurvey:
+    """The Missions without a recorded definition an upgrade must speak about.
+
+    ``in_flight`` stops a writing upgrade (FR-009). ``settled_unlanded`` does not: every
+    work package is approved, done or canceled (at least one not canceled), so nothing
+    needs further implementation, but the Mission has not landed, and ``accept`` and
+    ``consolidate`` read the recorded definition, so they refuse it until one is recorded.
+    The upgrade notice names these so the refusal is not a surprise.
+    """
+
+    in_flight: tuple[InFlightMission, ...]
+    settled_unlanded: tuple[str, ...]
+
+
 def find_in_flight_missions(repo_root: Path) -> tuple[InFlightMission, ...]:
     """The in-flight Missions of ``repo_root``, in slug order: checkout-listed and branch-only."""
+    return survey_missions(repo_root).in_flight
+
+
+def survey_missions(repo_root: Path) -> MissionSurvey:
+    """In-flight and settled-but-not-landed Missions of ``repo_root``, each in slug order."""
     from specify_cli.context.mission_resolver import list_missions_for_selection
 
     found: dict[str, InFlightMission] = {}
+    settled: set[str] = set()
     listed: set[str] = set()
     for listing in list_missions_for_selection(repo_root):
-        listed.add(listing.mission_slug)
-        primary_dir = _primary_dir(repo_root, listing.mission_slug)
+        slug = listing.mission_slug
+        listed.add(slug)
+        primary_dir = _primary_dir(repo_root, slug)
         if isinstance(primary_dir, str):
-            found[listing.mission_slug] = InFlightMission(listing.mission_slug, primary_dir)
+            found[slug] = InFlightMission(slug, primary_dir)
             continue
-        if _records_definition(primary_dir):
+        if _records_definition(primary_dir) or _has_landed(primary_dir):
             continue
-        reason = _unfinished_reason(repo_root, listing.mission_slug, primary_dir)
-        if reason is not None:
-            found[listing.mission_slug] = InFlightMission(listing.mission_slug, reason)
+        _sort_into(found, settled, slug, _assess_lanes(_work_package_lanes(repo_root, slug), repo_root, slug))
     for mission in branch_missions(repo_root):
         if mission.slug in listed or mission.slug in found:
             continue
-        reason = mission.unfinished_reason(repo_root)
-        if reason is not None:
-            found[mission.slug] = InFlightMission(mission.slug, f"{reason}; on branch {mission.branch}")
-    return tuple(found[slug] for slug in sorted(found))
+        reason, is_settled = mission.assess(repo_root)
+        _sort_into(found, settled, mission.slug, (None if reason is None else f"{reason}; on branch {mission.branch}", is_settled))
+    return MissionSurvey(tuple(found[slug] for slug in sorted(found)), tuple(sorted(settled)))
+
+
+def _sort_into(found: dict[str, InFlightMission], settled: set[str], slug: str, assessment: tuple[str | None, bool]) -> None:
+    reason, is_settled = assessment
+    if reason is not None:
+        found[slug] = InFlightMission(slug, reason)
+    elif is_settled:
+        settled.add(slug)
 
 
 @dataclass(frozen=True)
@@ -157,17 +186,20 @@ class _BranchMission:
     def matches(self, handle: str) -> bool:
         return handle in {self.slug, str(self.meta.get("mid8") or ""), str(self.meta.get("mission_id") or "")}
 
-    def unfinished_reason(self, repo_root: Path) -> str | None:
-        """``None`` when finished or recorded, else why it is unfinished (an unreadable branch is unfinished)."""
+    def assess(self, repo_root: Path) -> tuple[str | None, bool]:
+        """Why it is unfinished (an unreadable branch is unfinished) and whether it is settled but not landed.
+
+        ``(None, False)`` when it records a definition or has landed.
+        """
         if self.problem is not None:
-            return self.problem
+            return self.problem, False
         if self.records_definition:
-            return None
+            return None, False
         from specify_cli.status import merge_marker_at
 
         if merge_marker_at(dict(self.meta)) is not None:
-            return None
-        return _lanes_reason(self._lanes(repo_root), repo_root, self.slug)
+            return None, False
+        return _assess_lanes(self._lanes(repo_root), repo_root, self.slug)
 
     def _lanes(self, repo_root: Path) -> Mapping[str, str] | str:
         from mission_runtime import MissionTopology, StatusReadPathNotFound
@@ -258,13 +290,23 @@ def _records_definition(primary_dir: Path) -> bool:
     return record_is_complete(primary_dir)
 
 
-def _unfinished_reason(repo_root: Path, slug: str, primary_dir: Path) -> str | None:
-    """``None`` for a finished Mission, else why it is unfinished."""
+def _has_landed(primary_dir: Path) -> bool:
     from mission_runtime import mission_has_landed
 
-    if mission_has_landed(primary_dir):
-        return None
-    return _lanes_reason(_work_package_lanes(repo_root, slug), repo_root, slug)
+    return bool(mission_has_landed(primary_dir))
+
+
+def _assess_lanes(lanes: Mapping[str, str] | str, repo_root: Path, slug: str) -> tuple[str | None, bool]:
+    """For a Mission that has not landed: why it has outstanding work, and whether it is settled.
+
+    Settled means every work package is approved, done or canceled and at least one is not
+    canceled: no implementation is outstanding, but the Mission has yet to be accepted and
+    consolidated, which read its recorded definition.
+    """
+    reason = _lanes_reason(lanes, repo_root, slug)
+    if reason is not None or isinstance(lanes, str) or not lanes:
+        return reason, False
+    return None, any(lane != "canceled" for lane in lanes.values())
 
 
 def _lanes_reason(lanes: Mapping[str, str] | str, repo_root: Path, slug: str) -> str | None:
@@ -332,7 +374,8 @@ def in_flight_stop_message(missions: Iterable[InFlightMission]) -> str:
             "This is an upgrade-safety check: approved, done and canceled work packages need no further work here. "
             "It does not judge whether a Mission was delivered.",
             "Nothing was changed. Choose one:",
-            f"  spec-kitty upgrade --in-flight {_IN_FLIGHT_WAIT}      stop here; finish these Missions with the release that created them, then upgrade",
+            f"  spec-kitty upgrade --in-flight {_IN_FLIGHT_WAIT}      stop here; reinstall the earlier spec-kitty CLI "
+            "(the release these Missions were created with), finish them with it, then upgrade",
             f"  spec-kitty upgrade --in-flight {IN_FLIGHT_SALVAGE}   "
             "upgrade now; then continue each Mission with `spec-kitty mission-type record <mission> <definition>`",
         ]

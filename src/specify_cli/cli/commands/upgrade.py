@@ -2133,8 +2133,8 @@ def _stop_for_in_flight(
     notice = collect_notice(project_path, crosses_release=crosses_release, include_generated=False)
     waited = choice is not None
     message = (
-        "Waiting, as chosen: nothing was changed. Finish these Missions with the release that created them, then upgrade: "
-        + ", ".join(mission.slug for mission in missions)
+        "Waiting, as chosen: nothing was changed. Reinstall the earlier spec-kitty CLI (the release these Missions were created with), "
+        "finish them with it, then upgrade: " + ", ".join(mission.slug for mission in missions)
         if waited
         else in_flight_stop_message(missions)
     )
