@@ -24,14 +24,12 @@ release, and the one checked cannot bring a Mission through acceptance.
 
 **Reproduced limitation.** On 4.0.0rc9 with `spec-kitty-orchestrator` 0.1.3 (commit
 `55df93b`), `spec-kitty accept --mission <m>` refuses the Mission with
-`REVIEW_NOT_INDEPENDENT`. Two things in the Orchestrator's current execution and
-attribution behavior cause it:
-
-- it moves a work package from `in_review` straight to `done`, with no move into
-  `approved`;
-- it records one identity (tool `spec-kitty-orchestrator`, with no profile or model)
-  for both the implementer and the reviewer, so the reviewer cannot be shown to be
-  someone other than the implementer.
+`REVIEW_NOT_INDEPENDENT`. It has one cause: the Orchestrator records one identity
+(tool `spec-kitty-orchestrator`, with no profile or model) for both the implementer
+and the reviewer, so the reviewer cannot be shown to be someone other than the
+implementer. Its move from `in_review` straight to `done` is not a cause: an unforced
+`in_review -> done` counts as the approval, and with distinct recorded identities the
+same move raises no independence refusal.
 
 Spec Kitty requires the approver to be provably another identity than the
 implementer of record (see `REVIEW_NOT_INDEPENDENT` in the
@@ -47,10 +45,16 @@ belong to a later architectural assessment, not to the 4.0.0 release.
 **The integration surface.** What Spec Kitty does commit to is the host contract,
 `spec-kitty orchestrator-api` ([reference](../../../api/orchestrator-api.md)): host
 workflow state is owned by `spec-kitty`, and an external provider changes it only
-through that contract. A provider that wants its Missions accepted must record a
-review approval (a move into `approved`) by a reviewer whose recorded identity differs
-from the implementer's. To write such a provider, see
+through that contract. A provider that wants its Missions accepted must record each
+review approval (a move into `approved`, or an unforced move from `in_review` to
+`done`) under a reviewer identity that differs from the implementer's. To write such
+a provider, see
 [How to Build a Custom Orchestrator](build-custom-orchestrator.md).
+
+**Caution.** The independence check compares the recorded identity strings, nothing
+more. A provider that records distinct labels for the implementer and reviewer roles
+passes it without any independent review having taken place. Meeting the check is
+not evidence that an independent review happened.
 
 ## Historical workflow (unverified on 4.0.0)
 
@@ -197,9 +201,9 @@ Historically, the orchestrator loop ran these steps:
 6. Claim `in_review`.
 7. Transition to `done` on approval with review evidence, or back to `in_progress` for rework.
 
-Step 7 is where 0.1.3 departs from what acceptance needs: it skips `approved`, and it
-records the same identity for implementer and reviewer, whichever agents you chose
-in step 2.
+Step 7 is where 0.1.3 departs from what acceptance needs: it records the same
+identity for implementer and reviewer, whichever agents you chose in step 2. The move
+from `in_review` to `done` itself counts as the approval.
 
 The host returns the intended workspace path. The provider must ensure that
 path exists and is usable before spawning an agent. The host remains the source

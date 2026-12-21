@@ -14,8 +14,8 @@ related:
 
 > **Experimental and unqualified for Spec Kitty 4.0.0.** No `spec-kitty-orchestrator`
 > release is verified as compatible with 4.0.0. On 4.0.0rc9 with 0.1.3, acceptance
-> refuses the Mission with `REVIEW_NOT_INDEPENDENT`: the Orchestrator moves work
-> packages from `in_review` to `done` without `approved`, and records one identity for
+> refuses the Mission with `REVIEW_NOT_INDEPENDENT`: the Orchestrator records one
+> identity (tool `spec-kitty-orchestrator`, with no profile or model) for both
 > implementer and reviewer. This tutorial records the earlier workflow; see
 > [the status section of Run the External Orchestrator](../how-to/collaboration/run-external-orchestrator.md#status-for-400-experimental-and-unqualified).
 
@@ -185,8 +185,9 @@ Historically, the orchestrator loop ran these steps:
 7. transition to `done` with the required review evidence when the review passes
 8. move rejected work back to `in_progress` for rework
 
-Step 7 is why acceptance refuses on 4.0.0: the move skips `approved`, and the
-implementer and reviewer are recorded as the same identity.
+Acceptance refuses on 4.0.0 because the implementer and the reviewer are recorded
+as the same identity. The move in step 7 is not the cause: an unforced move from
+`in_review` to `done` counts as the approval.
 
 The orchestrator writes its local run state under `.kittify/` and agent logs
 under `.kittify/logs/`.
