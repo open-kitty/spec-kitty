@@ -129,7 +129,7 @@ of the upstream contract at a known point in time.
   (FR-022, FR-023, FR-024, FR-025, FR-026)
 - Research: `kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/research.md` D8
 - Contract: `kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/contracts/events-envelope.md`
-- Companion ADR: `architecture/2.x/adr/2026-04-25-1-shared-package-boundary.md`
+- Companion ADR: `docs/adr/3.x/2026-04-25-1-shared-package-boundary.md`
 - Dev workflow: `docs/development/contract-pinning.md`
 - Implementation:
   - `scripts/snapshot_events_envelope.py`

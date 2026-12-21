@@ -83,8 +83,8 @@ As of **2026-02-17**, some mission mappings/templates for `spec-kitty next` are 
 These are accepted short-term constraints and MUST remain explicitly tracked via:
 
 1. Per-mission tracking docs:
-   `architecture/2.x/initiatives/next-mission-mappings/issue-plan-mission-next-mapping.md`
-   `architecture/2.x/initiatives/next-mission-mappings/issue-documentation-mission-next-mapping.md`
+   `docs/archive/plans/next-mission-mappings/issue-plan-mission-next-mapping.md`
+   `docs/archive/plans/next-mission-mappings/issue-documentation-mission-next-mapping.md`
 2. `xfail(strict=True)` integration tests that express desired behavior and fail loudly on accidental drift/partial fixes.
 
 When either mission is implemented end-to-end, the corresponding tracking doc MUST be updated to closed and the `xfail` test MUST be converted to a normal passing test in the same PR.

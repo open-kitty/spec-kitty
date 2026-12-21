@@ -66,7 +66,7 @@ Without structured decision documentation, we face:
 
 #### Neutral
 
-- ADRs are stored in `architecture/1.x/adr/` and `architecture/2.x/adr/` directory
+- ADRs are stored in `docs/adr/1.x/` and `docs/adr/2.x/` (originally `architecture/1.x/adr/` and `architecture/2.x/adr/` before the Common Docs move)
 - Use sequential numbering (0001, 0002, etc.)
 - Follow standardized template format
 

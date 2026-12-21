@@ -8,7 +8,7 @@ date: '2026-01-23'
 updated: '2026-01-23T00:00:00Z'
 ---
 
-> Superseded by `architecture/2.x/adr/2026-04-03-1-execution-lanes-own-worktrees-and-mission-branches.md`.
+> Superseded by `docs/adr/3.x/2026-04-03-1-execution-lanes-own-worktrees-and-mission-branches.md`.
 > This ADR was written for the legacy filtered-worktree era. The current
 > runtime uses mandatory execution lanes, mission/lane branches, and
 > lane-scoped runtime context instead of per-WP workspace metadata.
