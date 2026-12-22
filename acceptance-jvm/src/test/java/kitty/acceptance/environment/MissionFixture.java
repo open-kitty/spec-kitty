@@ -2,6 +2,8 @@ package kitty.acceptance.environment;
 
 import kitty.acceptance.driver.CliResult;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -16,7 +18,8 @@ import java.util.regex.Pattern;
  * Builds a project that holds a Mission, only by running the CLI (constraint C-002).
  *
  * <p>The sequence is the one a user follows: a git repository with a commit, {@code spec-kitty init},
- * a commit of whatever {@code init} left uncommitted, then
+ * {@code spec-kitty mission-type add} for each Mission Type the scenarios create (Core defines none),
+ * a commit of whatever {@code init} and those adds left uncommitted, then
  * {@code spec-kitty agent mission create <slug> --json}. Since #7555 {@code init} commits its own
  * writes, so that middle commit is usually not needed; it is made only when the tree is dirty. Nothing
  * under {@code .kittify/} or {@code kitty-specs/} is written from here. Each step fails fast with the
@@ -30,6 +33,16 @@ public final class MissionFixture {
 
     private static final Duration GIT_TIMEOUT = Duration.ofSeconds(60);
     private static final Pattern MISSION_SLUG = Pattern.compile("\"mission_slug\"\\s*:\\s*\"([^\"]+)\"");
+
+    /**
+     * The Mission Types a scenario project is supplied with: {@code software-dev}, which
+     * {@code mission create} uses when none is named, and {@code documentation}, which a scenario names.
+     */
+    static final List<String> SUPPLIED_MISSION_TYPES = List.of("software-dev", "documentation");
+
+    /** Where the Python tests' pin of the Open Packs definitions is recorded (its one authority). */
+    private static final String PIN_MODULE = "tests/_support/mission_definition.py";
+    private static final Pattern OPEN_PACKS_SHA = Pattern.compile("(?m)^OPEN_PACKS_SHA\\s*=\\s*\"([0-9a-f]{40})\"");
 
     private final Path workDir;
     private final Map<String, String> environment;
@@ -66,6 +79,10 @@ public final class MissionFixture {
             gitRepoWithCommit.run();
         }
         succeed(List.of("spec-kitty", "init", "--non-interactive", "--ai", "claude"));
+        Path definitions = pinnedDefinitions();
+        for (String missionType : SUPPLIED_MISSION_TYPES) {
+            succeed(List.of("spec-kitty", "mission-type", "add", definitions.resolve(missionType).toString()));
+        }
         if (!git("status", "--porcelain").isBlank()) {
             git("add", "-A");
             git("commit", "-m", "set up spec-kitty");
@@ -94,6 +111,30 @@ public final class MissionFixture {
             throw new IllegalStateException("No mission_slug in the output of 'mission create':\n" + result);
         }
         return matcher.group(1);
+    }
+
+    /**
+     * The pinned copy of the Open Packs Mission Type definitions the Python tests supply
+     * ({@code tests/_support/fixtures/open_packs/<sha>/missions/}), at the revision
+     * {@value #PIN_MODULE} records, so both suites supply the same definitions.
+     */
+    static Path pinnedDefinitions() {
+        Path repoRoot = CliUnderTest.findRepoRoot();
+        String module;
+        try {
+            module = Files.readString(repoRoot.resolve(PIN_MODULE));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read the Open Packs pin in " + PIN_MODULE, e);
+        }
+        Matcher sha = OPEN_PACKS_SHA.matcher(module);
+        if (!sha.find()) {
+            throw new IllegalStateException("No OPEN_PACKS_SHA in " + PIN_MODULE);
+        }
+        Path definitions = repoRoot.resolve("tests/_support/fixtures/open_packs").resolve(sha.group(1)).resolve("missions");
+        if (!Files.isDirectory(definitions)) {
+            throw new IllegalStateException("The pinned Open Packs definitions are missing: " + definitions);
+        }
+        return definitions;
     }
 
     private CliResult succeed(List<String> args) {
