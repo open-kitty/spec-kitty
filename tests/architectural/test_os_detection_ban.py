@@ -50,6 +50,7 @@ from tests.architectural._content_identity import (
     with_blank_line_at_top,
     with_probe_above_statement,
 )
+from tests.architectural import _os_detection_exemptions as _os_exemptions_module
 from tests.architectural._os_detection_exemptions import load_os_detection_exemptions
 from tests.architectural._ratchet_keys import CompositeKey, ContentDescriptor, composite_key
 
@@ -139,7 +140,7 @@ def test_every_exemption_entry_is_a_real_violation() -> None:
         "entries no longer correspond to a real violation -- delete them "
         "(the site is already clean):\n" + "\n".join(stale)
     )
-    assert checked == len(exemptions) >= _OS_EXEMPTION_FLOOR
+    assert checked == len(exemptions)
 
 
 def test_stale_exemption_removal_reds_the_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -390,12 +391,6 @@ def _exemptions_for_collection() -> frozenset[ContentDescriptor]:
 
 _DRIFT_FILES: tuple[str, ...] = tuple(sorted({descriptor.rel_path for descriptor in _exemptions_for_collection()}))
 
-#: Floor on ``_DRIFT_FILES`` so the drift proof cannot pass over a shrunken set.
-_DRIFT_FILES_FLOOR = 3
-
-#: The six content-addressed os-detect sites (SC-001); floor for the stale and no-line-pin tests.
-_OS_EXEMPTION_FLOOR = 6
-
 
 def _exemption_count_for(relpath: str) -> int:
     return sum(1 for descriptor in load_os_detection_exemptions() if descriptor.rel_path == relpath)
@@ -413,8 +408,11 @@ def _probe_every_site(source: str, linenos: list[int]) -> str:
 
 
 def test_os_detection_drift_files_meet_floor() -> None:
-    """NFR-002: the drift parameter set is non-trivial and every file in it is live."""
-    assert len(_DRIFT_FILES) >= _DRIFT_FILES_FLOOR
+    """NFR-002: every file in the drift parameter set holds a live suppressed finding.
+
+    The set is derived from the exemption files, so it needs no size floor: fixing an
+    exempted site and deleting its line shrinks it legitimately (#8399).
+    """
     _, suppressed = _os_detection_partition(_scanned_sources())
     empty = [relpath for relpath in _DRIFT_FILES if _count_for(suppressed, relpath) < 1]
     assert not empty, f"Drift files with no suppressed finding on the unmutated tree: {empty}"
@@ -460,12 +458,13 @@ def test_os_detection_loader_rejects_line_pinned_entry(monkeypatch: pytest.Monke
 
 
 def test_os_detection_exemption_files_hold_no_line_pin() -> None:
-    """Guard: the real ``os-detect-ban-*.txt`` files parse as exactly the six content descriptors.
+    """Guard: every entry line of the real ``os-detect-ban-*.txt`` files parses to its own content descriptor.
 
     The loader refuses a ``path:line`` row (see
     ``test_os_detection_loader_rejects_line_pinned_entry``), so a line pin
     creeping back into any committed file reds this test with the file named.
     """
     exemptions = load_os_detection_exemptions()
+    entries = _os_exemptions_module._iter_exemption_entries()
 
-    assert len(exemptions) == _OS_EXEMPTION_FLOOR, sorted(render_descriptor_line(descriptor) for descriptor in exemptions)
+    assert len(exemptions) == len(entries), sorted(render_descriptor_line(descriptor) for descriptor in exemptions)

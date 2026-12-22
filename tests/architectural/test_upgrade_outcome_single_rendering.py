@@ -112,10 +112,6 @@ _PINNED_FRAGMENTS = (
 )
 _MIN_FRAGMENT_LENGTH = 12
 
-# Floors, taken from the code as merged (outcome.py defines five closing lines).
-_CLOSING_CONSTANT_FLOOR = 5
-_SCANNED_FILE_FLOOR = 100
-
 
 # --------------------------------------------------------------------------- #
 # Pure checkers (source text in, violation strings out)
@@ -501,7 +497,7 @@ class TestFloor:
 
     def test_finds_every_closing_constant_and_matches_the_runtime_values(self, outcome_source: str) -> None:
         parsed = closing_constants(outcome_source)
-        assert len(parsed) >= _CLOSING_CONSTANT_FLOOR
+        assert {"_CLOSING_NO_OP", "_CLOSING_APPLIED", "_CLOSING_FAILED"} <= set(parsed)
         assert parsed == {name: getattr(outcome_module, name) for name in parsed}
 
     def test_derived_fragments_cover_every_closing_line(self, outcome_source: str) -> None:
@@ -514,7 +510,6 @@ class TestFloor:
         tail = _tail_after_finalizer(command_source)
         assert tail is not None
         assert len(list(_exits_in(tail))) == 1
-        assert len(src_sources) >= _SCANNED_FILE_FLOOR
         assert {_FINALIZER, _OUTCOME_MODULE} <= set(src_sources)
 
     def test_the_functions_that_may_not_exit_include_the_finalizer_steps_and_the_tail_helpers(self, command_source: str) -> None:

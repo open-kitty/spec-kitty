@@ -1,9 +1,9 @@
 ---
 title: 'Deviation: inline-meta-read allow-list governed without a count baseline'
 description: 'Why the inline-meta-read allow-list is governed by equality + shrink-only controls rather than a _baselines.yaml count baseline (C-006 deviation; #3240).'
-doc_status: active
+doc_status: superseded
 kind: Explanation
-updated: '2026-09-30T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -20,6 +20,13 @@ related:
 **Governed surface:** `tests/architectural/inline_meta_read_allowlist.yaml`
 (the `inline_meta_read` composite-key allow-list) and its gate
 `tests/architectural/test_inline_meta_read_gate.py`.
+
+**Note (2026-12-22):** the equality floor (`INLINE_META_READ_FLOOR`, `FLOOR_MARGIN`,
+`test_allowlist_matches_floor`) and the shrink-only count (`inline_meta_read_baseline`,
+`test_allowlist_shrink_only`) described below were also retired (Operation Shattered Glass,
+#8399): the allow-list is keyed on named entries, an added entry is a reviewed edit of it, and
+stale-entry eviction plus the planted-site self-tests are the controls that remain. This page
+is kept as the historical record.
 
 **Note (2026-12-13):** `tests/architectural/_baselines.yaml` and the rule that required a
 count baseline there were retired (charter Allowlist Policy; ADR `2026-09-30-1`, Amendment

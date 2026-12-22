@@ -12,12 +12,7 @@
 # reports into ``token:`` (and refresh ``line:``).
 #
 # DRAIN PROCEDURE (routing a deferred site onto the canonical reader): delete
-# the entry AND lower ``INLINE_META_READ_FLOOR`` / ``inline_meta_read_baseline``
-# in test_inline_meta_read_gate.py to the new honest census — never leave a
-# routed-away entry in place (the staleness twin-guard would catch it, but the
-# ceiling floor should also shrink to reflect the real drain).
+# the entry; the staleness twin-guard fails on a routed-away entry left in place.
 # Core 4.0.0 (Mission core-consumes-only-01MA3P9W) deleted ``src/charter``,
 # which held the last two deferred sites; the list is drained.
-inline_meta_read_baseline: 0
-
 inline_meta_read: []

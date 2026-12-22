@@ -131,34 +131,6 @@ def load_allowlist(path: Path) -> list[RequirementIdPatternKey]:
     return keys
 
 
-def load_baseline(path: Path) -> int:
-    """Return the frozen shrink-only baseline scalar."""
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    value = raw.get("baseline")
-    if not isinstance(value, int):
-        raise AllowlistEntryError(f"baseline scalar missing or non-integer in {path.name}")
-    return value
-
-
-def check_allowlist_ratchet(path: Path) -> list[str]:
-    """Shrink-only, two-sided allow-list ratchet: entry count must equal baseline.
-
-    Growth (more entries than baseline) and an un-lowered drop (fewer entries
-    than a stale baseline) are both violations. Shared by the live gate test
-    and the synthetic growth/drop tests below, so a future WP (e.g. WP04's
-    transitional-entry drain) edits only the YAML -- never this test file --
-    to keep the live check passing.
-    """
-    keys = load_allowlist(path)
-    baseline = load_baseline(path)
-    if len(keys) != baseline:
-        return [
-            f"allow-list entry count ({len(keys)}) != baseline ({baseline}) in {path.name} -- "
-            "a growth must raise baseline in the same edit; a drop must lower it in the same edit"
-        ]
-    return []
-
-
 def staleness_twin_guard(allowlist_keys: set[RequirementIdPatternKey], live_keys: set[RequirementIdPatternKey]) -> list[RequirementIdPatternKey]:
     """Allow-list keys with no matching live site (a masking or speculative entry)."""
     return sorted(allowlist_keys - live_keys, key=lambda k: (k.rel_path, k.qualname, k.constant, k.literal))
@@ -442,51 +414,9 @@ def test_allowlist_entries_are_still_live() -> None:
     assert stale == [], f"stale requirement-ID pattern allow-list entries: {stale}"
 
 
-def test_allowlist_entry_count_equals_baseline() -> None:
-    """Shrink-only, two-sided ratchet: entry count must equal baseline.
-
-    Uses :func:`check_allowlist_ratchet` rather than a hard-coded number, so
-    a future WP (e.g. WP04 draining the transitional entry) edits only the
-    YAML -- never this test -- to keep this passing.
-    """
-    assert check_allowlist_ratchet(ALLOWLIST_PATH) == []
-
-
 def test_allowlist_accounts_for_every_live_site_two_sided() -> None:
     """The allow-list size EQUALS the live census -- every literal outside grammar.py is justified."""
     assert len(load_allowlist(ALLOWLIST_PATH)) == len(live_sites())
-
-
-def test_allowlist_growth_beyond_a_smaller_baseline_is_detectable(tmp_path: Path) -> None:
-    """A synthetic allow-list with more entries than its baseline is caught (growth side)."""
-    grown = tmp_path / "grown.yaml"
-    grown.write_text(
-        "baseline: 1\n"
-        "requirement_id_pattern_literals:\n"
-        "  - file: src/a.py\n    qualname: \"<module>\"\n    literal: 'FR-\\d'\n    frozen: true\n    followup: x\n    rationale: y\n"
-        "  - file: src/b.py\n    qualname: \"<module>\"\n    literal: 'NFR-\\d'\n    frozen: true\n    followup: x\n    rationale: y\n",
-        encoding="utf-8",
-    )
-    violations = check_allowlist_ratchet(grown)
-    assert violations != [], "a synthetic allow-list with more entries than baseline must be caught"
-
-
-def test_allowlist_drop_without_lowering_baseline_is_detectable(tmp_path: Path) -> None:
-    """A synthetic allow-list with fewer entries than a stale baseline is caught (drop side)."""
-    shrunk = tmp_path / "shrunk.yaml"
-    shrunk.write_text(
-        "baseline: 3\n"
-        "requirement_id_pattern_literals:\n"
-        "  - file: src/a.py\n"
-        '    qualname: "<module>"\n'
-        "    literal: 'FR-\\d'\n"
-        "    frozen: true\n"
-        "    followup: x\n"
-        "    rationale: y\n",
-        encoding="utf-8",
-    )
-    violations = check_allowlist_ratchet(shrunk)
-    assert violations != [], "a synthetic allow-list with fewer entries than a stale baseline must be caught"
 
 
 def test_glob_shaped_allowlist_entry_is_refused(tmp_path: Path) -> None:

@@ -197,24 +197,6 @@ _ALLOWED_SITES_FILES: dict[tuple[str, str], str] = {
 
 _ALLOWED_SITES: frozenset[tuple[str, str]] = frozenset(_ALLOWED_SITES_FILES)
 
-# Pinned count of name-COMPOSE offenders the detector currently flags across the
-# scan roots (excluding the seam), pinned as a committed literal so the
-# allow-list cannot rot undetected. Mirrors the short-id ratchet's
-# ``_SHORTID_BASELINE_RAW_MATCHES``: a stale allow-list entry (one that no longer
-# points at a live offender) or an extra unjustified entry would drift this
-# count and trip the cross-check. Composition (re-verified after
-# the ``vcs/detection.py`` and ``lifecycle_sync.py`` sites were fixed and their
-# carve-outs dropped, 5 -> 3):
-#   recovery.py:135                    (branch-list glob — benign carve-out)
-#   surface_resolver.py:499            (post-merge coord-primary-partition-lock
-#                                        01KWZ46V — _coord_mid8 DIAG raise payload,
-#                                        benign carve-out)
-#   workspace.py:123                   (post-merge coord-primary-partition-lock
-#                                        01KWZ46V — CoordinationWorkspaceIdentityUnresolved
-#                                        diagnostic message, benign carve-out)
-# => 3 raw offenders, all accounted for by the allow-list => 0 un-accounted.
-_NAME_COMPOSE_BASELINE_RAW_MATCHES = 3
-
 # Helper text appended to every failure so the offender knows the fix.
 # No longer recommends worktree_path()/worktree_dir_name() WITH an
 # identity (lane names take no mission_id, FR-002) — points instead at
@@ -586,23 +568,6 @@ _SHORTID_ALLOWED_SITES_FILES: dict[tuple[str, str], str] = {
         "return resolve_mid8 ( mission_slug , mission_id = mission_id ) or mission_id [ : 8 ]",
     ): "src/specify_cli/cli/commands/_coordination_doctor.py",
 }
-
-# Pre-mission baseline of mission-identity ``[:8]`` slices across ``src/`` (the
-# raw count BEFORE home/allow-list filtering), pinned as a committed literal so
-# "the consumer class is empty" is an OBJECTIVE, diff-checkable claim rather
-# than a re-derivation of the live tree. Composition (verified at WP02 land;
-# doctor sites collapsed 2→1 by the coord-trust Surface D fold; re-verified
-# after the coord-trust-2841 relocation of ``resolve_mid8`` into
-# ``mission_runtime/identity.py``):
-#   mission_runtime/identity.py:84  (1, HOME — ``resolve_mid8``'s derivation,
-#       post-relocation)
-#   branch_naming.py:146/363  (2, HOME — ``_mid8`` + ``resolve_transaction_mid8``)
-#   mission_runtime/context.py:152/165  (2, HOME)
-#   cli/commands/_coordination_doctor.py  (1, allow-listed tolerance in the
-#       shared ``_resolve_coord_short`` helper; was 2 byte-identical sites
-#       before the coord-trust Surface D dedup)
-# => 6 raw matches; 5 in homes + 1 allow-listed => 0 un-accounted consumers.
-_SHORTID_BASELINE_RAW_MATCHES = 6
 
 
 def _unwrap_str_call(node: ast.expr) -> ast.expr:

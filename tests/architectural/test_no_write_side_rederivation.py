@@ -1442,9 +1442,6 @@ _PRE_SPLIT_QUALNAMES: dict[tuple[str, str], tuple[str, ...]] = {
     ("src/specify_cli/coordination/status_transition.py", "_emit_on_coord_then_commit"): ("_coord_feature_dir",),
 }
 
-#: research D18 "Floor assertion": at least this many scanned writer functions.
-_COORD_WRITER_FLOOR = 22
-
 #: ``MissionArtifactKind`` members that live on the COORD partition. A
 #: ``read_dir(PRIMARY_METADATA)`` in a writer is the ledger/planning PRIMARY
 #: read and is NOT flagged.
@@ -1733,13 +1730,14 @@ def test_coord_writers_do_not_derive_write_location_from_read_resolver() -> None
 
 
 def test_coord_writer_census_floor_is_live() -> None:
-    """Non-vacuity: the census meets its floor and every pair resolves to a live definition."""
+    """Non-vacuity: every census pair resolves to a live definition.
+
+    The census is a named list, so it needs no size floor: removing a pair is a reviewed
+    edit of this file (#8399). Its non-vacuity is ``test_census_names_the_real_base_offenders``.
+    """
     if _gate_scan_root() != _REPO_ROOT:
         pytest.skip(f"{_SCAN_ROOT_ENV} override: the red-at-base proof does not assert the floor")
-    assert len(set(_COORD_WRITER_CENSUS)) == len(_COORD_WRITER_CENSUS), "duplicate census pairs would inflate the floor"
-    assert len(_COORD_WRITER_CENSUS) >= _COORD_WRITER_FLOOR, (
-        f"the COORD writer census holds {len(_COORD_WRITER_CENSUS)} pairs; the floor is {_COORD_WRITER_FLOOR} (research D18)"
-    )
+    assert len(set(_COORD_WRITER_CENSUS)) == len(_COORD_WRITER_CENSUS), "duplicate census pairs"
     absent = _scan_census(_REPO_ROOT).absent
     assert not absent, (
         "Stale COORD writer census pair(s) (no live definition): "
