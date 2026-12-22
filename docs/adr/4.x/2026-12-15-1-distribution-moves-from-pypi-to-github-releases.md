@@ -146,8 +146,15 @@ only, which takes each package from the first index that lists it: `uv tool inst
 and `uv pip install --index <url>` for an existing virtual environment (#8386). `release.yml` checks
 exactly those two (`check_exact_install.py --installer uv` and `--installer uv-pip`), on the built
 wheel and again from the index, and no longer checks a pip route for the extra. The CLI's own pip
-and pipx routes, whose names the maintainers control, are unchanged. The rest of this record is
-unchanged.
+and pipx routes, whose names the maintainers control, are unchanged.
+
+Residuals, each open. uv's first-index rule holds only while the release index lists the client: if
+its page goes missing (a `build_simple_index.py` regression, a partial Pages deploy), uv finds the
+name on PyPI alone and installs from there without a warning. The release workflow's import check
+passes on such an install too, since it checks that a client imports, not where it came from. uv's
+command line cannot bind one package to one index outside a project, so the documented commands
+cannot close this. `UV_INDEX_STRATEGY=unsafe-best-match` (or the same setting in `uv.toml`) removes
+the first-index rule; the Charter how-to warns about it. The rest of this record is unchanged.
 
 ## Amendment 2026-12-19: a release carries no companion wheel
 
