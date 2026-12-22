@@ -40,8 +40,8 @@ first decision in any hygiene pass.
   stabilization checklist, or a dashboard view. Its body is a checklist that
   *references* issues owned elsewhere, and it has **no native children of its own**.
 
-**Parents are native sub-issues only** (operator ruling 2026-12-21, shared with the
-Charter and Open Packs trackers). The `epic` and `meta-tracker` labels are legacy:
+**Parents are native sub-issues only**, in the Core, Charter and Open Packs trackers
+(Op record `01MACX3X`). The `epic` and `meta-tracker` labels are legacy:
 do not apply them to new issues, and do not rely on them to find a parent. Older
 issues still carry them until they are reworked.
 
@@ -304,7 +304,7 @@ applies. These points are easy to miss:
 ## Milestones are functional
 
 A milestone names a **capability or outcome**, defined by what is true when it
-closes ("Done when …"), never by a release number (operator ruling 2026-12-21). The
+closes ("Done when …"), never by a release number (Op records `01MAD0F9`, `01MAD180`). The
 version in an M1 or M2 title names the release that the outcome qualifies.
 **Give every open issue exactly one milestone.** The triage pass assigns one to
 auto-filed issues, such as nightly-red issues, which arrive without one. An issue that
@@ -331,7 +331,7 @@ M1 and M2 are release-qualification milestones: they hold only the issues their 
 when" names. A P0 `Bug` keeps its functional milestone; do not move it to M2 for being
 P0. Otherwise, when two milestones fit, choose the most specific functional milestone.
 
-**Reading M12** (operator disposition, 2026-12-21). Challenge whether a mechanism is
+**Reading M12** (Op record `01MAD4YE`). Challenge whether a mechanism is
 needed before improving it; retiring an unnecessary ratchet is a valid outcome. Delete
 unnecessary code before improving its coverage, typing or internal structure. Preserve the
 legitimate guarantee, not necessarily its incumbent implementation, and add no replacement
@@ -353,7 +353,7 @@ milestone.
 ## Label taxonomy
 
 Core, Charter and Open Packs share one label taxonomy; `from:*` labels are Core-only.
-This guide states Core's convention for each label.
+This guide states Core's convention for each label (Op record `01MACX3X`).
 
 Two orthogonal axes carry the load and are documented above: the **native type**
 (`Bug` / `Feature` / `Task` — the sole kind carrier) and **priority**
@@ -362,10 +362,9 @@ Two orthogonal axes carry the load and are documented above: the **native type**
 `type:feature` / `type:chore` / `type:fix` / `type:finding` / `type:flake` /
 `type:thesis`) duplicated the native issue type as a parallel, drift-prone kind
 carrier and are **retired**: the native GitHub type is the single canonical
-authority for kind. These labels were deleted from the repository on 2026-10-19;
-if one reappears, strip it and set the native type (`bug` and `type:bug` reappeared
-and were deleted again on 2026-12-21). The former `type:decision`
-label is now `triage:needs-decision` (see
+authority for kind. These labels are deleted. If one reappears, strip it and set the
+native issue type. Mark a pending decision with `triage:needs-decision`, not a
+`type:*` label (see
 [Triage-state labels](#triage-state-labels--transient-hygiene-state-not-classification)).
 Beyond type and
 priority, labels fall into the families below. Apply as many as genuinely apply; a `catfooding` `reliability` `Bug` at
@@ -384,8 +383,8 @@ orthogonal to native type (a `catfooding` issue is still a Bug, Feature, or Task
   post-convergence dogfooding backlog; expect clusters of `catfooding`
   `workflow`/`git`/`usability` issues that circle a single root cause.
 - `tidy-up` — Campsite / declutter / degodding cleanup surfaced *during other
-  work* (the boy-scout residue a mission couldn't fold in-line). The former
-  `cleanup` label was merged into it.
+  work* (the boy-scout residue a mission couldn't fold in-line). Use it, not
+  `cleanup`.
 - `tech-debt` — Accumulated lint, type-checking, static-analysis, and
   code-quality debt.
 - `design-spike` — Foundational design work.
@@ -458,15 +457,15 @@ below.
 package, removed in #6164; formerly `domain:hosted`) and `legacy:tracker` (the
 tracker integration, retired by ADR 2026-12-17-1; formerly `domain:tracker`) mark
 closed issues for history. Never apply them; re-home any live issue to the
-`domain:*` label whose code the fix edits. The earlier renames of the
-non-namespaced labels (`dashboard`, `saas`, `agent-profiles`,
-`schema-versioning`, `git`) are complete. A `legacy:*` label exists only for a
-retired *code area*; retired *process* labels are deleted outright.
+`domain:*` label whose code the fix edits. Do not use the non-namespaced labels
+`dashboard`, `saas`, `agent-profiles`, `schema-versioning` or `git`. A `legacy:*`
+label exists only for a retired *code area*; retired *process* labels are deleted
+outright.
 
-The coordination labels of the retired agent fleet were deleted the same way:
-`ready-for-squad`, `squad:*`, `needs:implementer`, `ci:green` / `ci:red`,
-`status:claimed`, `taken-by-human`, `stage:*` and `build-kitty:*`. Old issues and
-pull requests may still mention them; they carry no meaning now.
+Do not use the coordination labels `ready-for-squad`, `squad:*`,
+`needs:implementer`, `ci:green` / `ci:red`, `status:claimed`, `taken-by-human`,
+`stage:*` or `build-kitty:*`. Where an issue or pull request mentions one, it carries
+no meaning.
 
 ### Cross-cutting concern labels — *what quality/experience axis*, not a code domain
 
@@ -553,8 +552,8 @@ These live on pull requests, not issues.
 - `duplicate` — A confirmed duplicate; pair it with the native "Close as
   duplicate". `invalid`, `wontfix`, `question` and `help wanted` are retired:
   use the native close reason "not planned", or a `triage:*` label.
-- Docs work is routed by `domain:docs` (the former `documentation` label was
-  merged into it); doctrine prose is routed by `domain:charter`.
+- Route docs work with `domain:docs`, not a `documentation` label; route doctrine
+  prose with `domain:charter`.
 
 ### Legacy grouping labels
 
