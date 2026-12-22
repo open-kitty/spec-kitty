@@ -893,13 +893,13 @@ def _os_detect_entry_lines_inspected() -> int:
 
 
 def test_architectural_text_universe_meets_floor() -> None:
-    """Anti-vacuity (#5085 NFR-002): the text walker sees the exemption files,
-    and the os-detect exemption files still carry the six entry lines the text
-    arm inspects (they survive WP03 as content lines)."""
-    files = _iter_architectural_text_files()
-    assert len(files) >= 20, f"only {len(files)} tests/architectural/**/*.txt files discovered"
-    inspected = _os_detect_entry_lines_inspected()
-    assert inspected >= 6, f"only {inspected} os-detect exemption entry line(s) inspected"
+    """Anti-vacuity (#5085 NFR-002): the text walker reaches the exemption files,
+    and the text arm inspects real os-detect entry lines. Proven by named files,
+    not a file count, so retiring an exemption file moves no number (#8394)."""
+    names = {path.name for path in _iter_architectural_text_files()}
+    anchors = {"root_vacuous_denial.txt", "os-detect-ban-sanctioned-raw.txt"}
+    assert anchors <= names, f"the text walker missed {sorted(anchors - names)}"
+    assert _os_detect_entry_lines_inspected() > 0, "no os-detect exemption entry line inspected"
 
 
 def test_no_int_line_sink_in_architectural_python_seeds() -> None:

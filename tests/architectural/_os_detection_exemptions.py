@@ -31,11 +31,6 @@ Sec C):
   Windows-only C-module import guards (``if <win-check>: import
   msvcrt/fcntl``). This file is not expected to reach zero (terminal state
   per the contract: "OS allowlist: import-guards only").
-- ``os-detect-ban-wp03.txt`` / ``os-detect-ban-wp04.txt`` -- not-yet-routed
-  sites owned by WP03 (kernel lock primitive) / WP04 (migrate stdlib lock
-  sites), seeded fail-closed with every site their own WP task file names.
-  Each WP shrinks only its own file, so parallel lanes never collide on a
-  shared allow-list file (post-tasks squad S-2).
 - ``os-detect-ban-deferred.txt`` -- sites deferred outside this mission's
   scope entirely: ``specify_cli/__init__.py`` (NG-01, argv-work/version-bump
   coupling) and ``paths/windows_paths.py`` (a census gap discovered during

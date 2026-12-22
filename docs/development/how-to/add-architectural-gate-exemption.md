@@ -3,7 +3,7 @@ title: Add an exemption to an architectural gate
 description: 'How to exempt a source site from a tests/architectural gate by content, never by line number: hand-curated allowlists, census gates and the dead-symbol YAML.'
 doc_status: active
 kind: How-To
-updated: '2026-10-01T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -25,9 +25,12 @@ anywhere under `tests/architectural/`, and its own exemption set is pinned empty
 
 ## 1. Identify which kind of allowlist the gate uses
 
+A **stale entry** is one whose file was deleted or renamed, or whose site is now clean.
+Remove it in the same change; the gate's failure names it.
+
 | Kind | Examples | Entry form | Stale entry |
 |---|---|---|---|
-| Hand-curated | join allowlist, kernel/doctrine import exemptions, os-detect / lock-ban / clock `_exemptions/*.txt` | content descriptor | **fails** the gate |
+| Hand-curated | join allowlist, kernel import exemptions, os-detect `_exemptions/os-detect-ban-*.txt`, `_exemptions/root_vacuous_denial.txt` | content descriptor | **fails** the gate |
 | Census | destructive-op, mutation-ownership, overwrite-ownership gates | `CensusKey(...)` | **warns** only |
 | Dead-symbol YAML | `test_no_dead_symbols.py` via `tests/architectural/dead_symbol_allowlist.yaml` | `(module, name)` entry with a category and rationale | **fails** the gate |
 

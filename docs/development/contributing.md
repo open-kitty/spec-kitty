@@ -3,7 +3,7 @@ title: Contributing to Spec Kitty
 description: The full contributor guide for Spec Kitty — developer setup, running tests, submitting pull requests, AI-assistance disclosure, and the release process.
 doc_status: active
 kind: How-To
-updated: '2026-12-17T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -201,6 +201,43 @@ Do not run the whole suite (`pytest` with no path, `pytest tests/`, or
 architectural gate files your change implicates. The blast-radius rule is spelled
 out under "Test policy" in [`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md); how the parallel run
 works is in [Running the test suite in parallel](testing/testing-parallel.md).
+
+### When a gate fails after you delete or rename a file
+
+A few gates exempt a file by its path. When you delete or rename that file, the gate
+names the entry that now points at nothing; remove that line in the same change. The entry
+must go rather than be ignored: left in place, it would exempt a new file created later at
+the same path without review. If a gate fails because it pins a number (a count, a floor,
+a list length), do not edit the number to make it pass: report the gate (see below).
+
+### Adding, keeping or retiring a gate
+
+A test under `tests/architectural/`, `tests/ci/` or `tests/docs/` that checks the repository's
+own structure is a gate. It has to earn its place, under the binding *Purpose before proxy*
+directive in [`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md):
+
+- **State the guarantee.** Its docstring says what defect it prevents and for whom, in one
+  or two sentences. "Keeps the list in sync" is not a guarantee.
+- **Show that it catches something.** It has a negative case: a planted violation it
+  flags. Check that nothing else already catches that violation (an import error, ruff,
+  mypy, the layer rules, the module's own tests, the CI router). If something does, you do
+  not need the gate.
+- **Do not pin numbers.** No count floors, exact list lengths or stored counts of another
+  file. Prove the scan ran by naming something it must find. A ratchet on known violations
+  lists them by name, not by count.
+- **Ask whether it needs exemptions at all.** A gate whose exemption list has emptied
+  drops the list and its loader; it does not keep the machinery for a future entry.
+  Where exemptions are needed, key them on content or a stable name, never a line
+  number ([how](how-to/add-architectural-gate-exemption.md)), and do not build tooling
+  to maintain them: if a list needs tooling, question the gate.
+- **Retire completion checks.** A gate written to prove a refactor or migration finished
+  ("every X was moved") goes when that work is done; it should not stay as a standing rule
+  over new code.
+
+Before a gate's failure costs you an edit in an unrelated file, ask whether the gate is
+still needed. If you think it is not, say so in your pull request or the tracker rather than
+feeding it. Retired gates are recorded in `tests/architectural/data/removed_tests.json` with the
+reason and what still covers the guarantee.
 
 ### Testing Unreleased Main or a Pull Request
 

@@ -13810,6 +13810,38 @@
       "subject": "raw 'git commit' recipe strings under src/specify_cli must come from the shared renderer",
       "reason": "Operation Shattered Glass batch 2 (#8399), research squad 22 December 2026 (history, Sonar, redundancy with Wayfinder bda2dd1, opposed planted-violation lens). Operator ruling 22 December 2026: retire. Original purpose: keep printed commit remedies at _commit_recipes.safe_commit_recipe. Why retired: it guards printed remedy text, low safety value (opposed lens); a stale recipe is visible to the operator and to the command's own tests. Kept: tests/specify_cli/cli/commands/unit/test_commit_recipes.py (the renderer's behaviour) and test_subtask_recipe_strings.py (unchanged).",
       "work_package": "Shattered Glass batch 2"
+    },
+    {
+      "file": "tests/architectural/test_clock_call_ban.py",
+      "test": "test_every_call_exemption_entry_is_a_real_violation, test_stale_exemption_removal_reds_the_gate, test_clock_call_loader_rejects_line_pinned_entry",
+      "kind": "retired",
+      "subject": "the gate's empty exemption list and its per-owner loader",
+      "reason": "Operation Shattered Glass batch 3 (#8399). Operator ruling 22 December 2026: retire exemption machinery a gate no longer needs, and build no tooling to maintain it. The exemption list was empty (remediation finished), so the tests of the list, its loader and its staleness went with it. The gate still checks the whole tree, and its planted-violation tests keep it non-vacuous.",
+      "work_package": "Shattered Glass batch 3"
+    },
+    {
+      "file": "tests/architectural/test_clock_import_ban.py",
+      "test": "test_every_import_exemption_entry_is_a_real_violation, test_stale_exemption_removal_reds_the_gate, test_exemption_union_is_empty",
+      "kind": "retired",
+      "subject": "the gate's empty exemption list and its per-owner loader",
+      "reason": "Operation Shattered Glass batch 3 (#8399). Operator ruling 22 December 2026: retire exemption machinery a gate no longer needs, and build no tooling to maintain it. The exemption list was empty (remediation finished), so the tests of the list, its loader and its staleness went with it. The gate still checks the whole tree, and its planted-violation tests keep it non-vacuous.",
+      "work_package": "Shattered Glass batch 3"
+    },
+    {
+      "file": "tests/architectural/test_lock_primitive_ban.py",
+      "test": "test_every_exemption_entry_is_a_real_violation, test_stale_exemption_removal_reds_the_gate, test_lock_ban_loader_rejects_line_pinned_entry",
+      "kind": "retired",
+      "subject": "the gate's empty exemption list and its per-owner loader",
+      "reason": "Operation Shattered Glass batch 3 (#8399). Operator ruling 22 December 2026: retire exemption machinery a gate no longer needs, and build no tooling to maintain it. The exemption list was empty (remediation finished), so the tests of the list, its loader and its staleness went with it. The gate still checks the whole tree, and its planted-violation tests keep it non-vacuous.",
+      "work_package": "Shattered Glass batch 3"
+    },
+    {
+      "file": "tests/architectural/test_no_follow_symlinks_apply_ban.py",
+      "test": "test_every_exemption_entry_is_a_real_violation, test_exemption_file_is_empty_shrink_only_floor",
+      "kind": "retired",
+      "subject": "the gate's empty exemption list and its per-owner loader",
+      "reason": "Operation Shattered Glass batch 3 (#8399). Operator ruling 22 December 2026: retire exemption machinery a gate no longer needs, and build no tooling to maintain it. The exemption list was empty (remediation finished), so the tests of the list, its loader and its staleness went with it. The gate still checks the whole tree, and its planted-violation tests keep it non-vacuous.",
+      "work_package": "Shattered Glass batch 3"
     }
   ]
 }

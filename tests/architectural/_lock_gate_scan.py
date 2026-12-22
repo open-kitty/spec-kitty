@@ -22,9 +22,7 @@ re-forking the raw primitive in *production* code only.
   form ``filelock.FileLock(...)``.
 
 The one sanctioned door is ``src/kernel/locks.py`` (this same WP -- T010).
-Every other occurrence is either routed through it or named in a per-owner
-exemption file under ``tests/architectural/_exemptions/lock-ban-*.txt``
-(unioned by ``tests.architectural._lock_ban_exemptions.load_lock_ban_exemptions``).
+Every other occurrence is a violation; there is no exemption list (#8399).
 """
 
 from __future__ import annotations
