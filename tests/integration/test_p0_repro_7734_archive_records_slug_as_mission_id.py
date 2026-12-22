@@ -1,4 +1,4 @@
-"""Red-first reproduction of OPEN P0 #7734: ``archive create`` records the slug as ``mission_id``.
+"""Regression guard for P0 #7734 (fixed): ``archive create`` recorded the slug as ``mission_id``.
 
 ``spec-kitty archive create`` appends a record to
 ``.kittify/archive/archived-missions.jsonl`` keyed by ``mission_id``;
@@ -19,10 +19,10 @@ the record ``archive create`` writes carries the Mission's own ``mission_id``,
 and ``reclaim`` does not answer that a just-archived Mission is not archived.
 Whatever ``reclaim`` decides next (landing, coordination tip) is out of scope.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_7734_archive_records_slug_as_mission_id.py -q``.
-The fix PR removes the marker.
+The fix reads the identity from the Mission's PRIMARY-partition ``meta.json``, through the
+placement seam ``archive reclaim`` uses, and refuses (``MISSION_ID_UNRECORDED``) rather than
+record any other key. The red-first reproduction carried ``p0_repro(issue=7734)``
+(ADR 2026-07-17-1); the fix removed the marker, so it now runs per PR as an ordinary guard.
 """
 
 from __future__ import annotations
@@ -57,7 +57,6 @@ def _json_document(stdout: str) -> dict[str, object]:
     return payload
 
 
-@pytest.mark.p0_repro(issue=7734)
 def test_archive_create_records_the_id_reclaim_looks_up(tmp_path: Path, run_cli: RunCli) -> None:
     repo = tmp_path / "repo"
     repo.mkdir()

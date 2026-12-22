@@ -27,6 +27,7 @@ from specify_cli.acceptance.matrix import (
     write_acceptance_matrix,
 )
 from specify_cli.missions._archive import (
+    MISSION_ID_UNRECORDED,
     MissionArchiveRefused,
     archive_mission,
     evaluate_archive_eligibility,
@@ -219,6 +220,21 @@ def test_clean_terminal_mission_is_archived_enumerable_and_excluded(
     listed = list_archived_missions(project_root)
     assert [r.mission_id for r in listed] == [_MISSION_ID]
     assert listed[0].reason == record.reason
+
+
+def test_mission_with_no_recorded_mission_id_is_refused_and_nothing_is_recorded(tmp_path: Path) -> None:
+    """#7734: a record keyed by anything but the recorded ``mission_id`` could never be found, so none is written."""
+    project_root, feature_dir = _seed_mission(tmp_path, wp_chains={"WP01": _DONE_CHAIN})
+    meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
+    del meta["mission_id"]
+    (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    with pytest.raises(MissionArchiveRefused) as refused:
+        archive_mission(project_root=project_root, feature_dir=feature_dir, archived_by="stijn", reason="retiring")
+
+    assert refused.value.code == MISSION_ID_UNRECORDED
+    assert "backfill-identity" in refused.value.reason
+    assert list_archived_missions(project_root) == []
 
 
 # ---------------------------------------------------------------------------
