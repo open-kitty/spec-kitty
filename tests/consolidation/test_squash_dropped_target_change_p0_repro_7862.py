@@ -26,10 +26,9 @@ them: ``build_approved_wp_set`` builds the claim and ``MergeOutcomeVerifier.veri
 judges the landed target with ``verify_reachability=False`` (what
 ``phase_gate`` hands the verifier for a squash).
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/consolidation/test_squash_dropped_target_change_p0_repro_7862.py -q``.
-The fix PR removes the marker.
+It was marked ``p0_repro`` (ADR 2026-07-17-1) while #7862 was open. The fix (the squash
+target-presence axis, ``TARGET_CHANGE_REVERTED``) removed the marker, so it now runs per PR as an
+ordinary guard; ``test_squash_target_presence_7862.py`` pins the rule's negative cases.
 """
 
 from __future__ import annotations
@@ -63,7 +62,6 @@ _FIX = "CHECK = True\n"
 _LANE_EDIT = "CHECK = False  # lane: documented\n"
 
 
-@pytest.mark.p0_repro(issue=7862)
 def test_squash_landing_that_drops_a_target_fix_does_not_pass(tmp_path: Path) -> None:
     repo, feature_dir, manifest, _bootstrap = _init_repo(tmp_path)
     manifest.lanes = [_lane("lane-a", "WP01")]

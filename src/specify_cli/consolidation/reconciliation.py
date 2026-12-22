@@ -90,6 +90,7 @@ from specify_cli.consolidation.reconciliation_claim_types import (
     LaneContribution as LaneContribution,
     MissingApprovedContent as MissingApprovedContent,
     PresenceGap as PresenceGap,
+    RevertedTargetChange as RevertedTargetChange,
     _GAP_ABSENT as _GAP_ABSENT,
     _GAP_UNCHANGED as _GAP_UNCHANGED,
 )

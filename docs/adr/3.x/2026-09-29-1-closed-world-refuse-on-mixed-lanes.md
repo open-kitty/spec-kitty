@@ -617,7 +617,7 @@ branch's own commits a second time, commit by commit, although the real squash g
 - The squash landing (the real gate and the forecast) does not judge a dropped TARGET change
   where both sides changed a path and a merge kept the Mission side's change: the final blob is
   the approved lane's own, so blob attribution accepts it. This predates this amendment;
-  tracked by #7862.
+  tracked by #7862 and closed by Amendment 2026-12-22.
 - The remerge path set depends on the clone's merge attributes and drivers (pre-existing since
   #7307; tracked by #5604 WP01).
 
@@ -750,7 +750,7 @@ No attestation is added. The hint only changes text.
   lane, or committed on the target after the run started, is not honoured; git older than 2.40
   honours no committed `union` (over-refusal).
 - The pre-existing squash residual #7862 (a dropped target change where both sides changed a path)
-  is not touched by this amendment.
+  is not touched by this amendment; Amendment 2026-12-22 closes it.
 - **Closes a residual of Amendment 2026-11-25.** That amendment lists "the remerge path set
   depends on the clone's merge attributes and drivers (tracked by #5604 WP01)". The merge
   attribute guard above closes it: an unregistered effective attribute or driver now refuses
@@ -762,3 +762,67 @@ both probes, the committed `union` rule, `merge.renormalize`, the config pins),
 `tests/consolidation/test_unreviewed_merge_hint.py` (the hint),
 `tests/consolidation/test_canceled_via_reapproved_dependency.py` (#7497) and
 `tests/consolidation/test_dependency_merge_attribution_7307.py`.
+
+## Amendment 2026-12-22: the squash landing keeps the target's changes (#7862)
+
+**Status: Accepted** (Operator ruling of 21 December 2026 on #7862, option (a): "a
+target-presence axis that refuses"). It closes the squash residual that Amendments 2026-11-25
+and 2026-11-26 record as tracked by #7862.
+
+**Problem.** Every squash content axis asks whether the landed content is approved content.
+None asked whether the landing keeps what the target did meanwhile. A lane that merged the
+target and resolved a conflicted path by keeping its own version carried that version to the
+target at exit 0: the final blob is the approved lane's own (blob attribution accepts it), the
+presence axis judges approved content only, the approved bound skips merges, and a resolution
+made before the approval is reviewed, so `RESOLUTION_MERGE_UNREVIEWED` rightly does not refuse
+it. A security fix on the target was silently reverted. Under `--strategy merge` the closed world
+already FAILs the same landing (Amendment 2026-11-25).
+
+**Decision: the target-presence axis (`TARGET_CHANGE_REVERTED`).** Under squash, for every path
+the squash window `excluded_window_base..landed` changes and an approved lane holds
+(`ApprovedLaneContent.final_state`, holders reduced to those no other holder was built atop),
+the gate reads the target commit each holder's chain was cut from: `merge-base(pre-run target
+tip, fork point)`. When the target's pre-run state of the path differs from that state for any
+holder, the target changed the path inside the window, and the landed state must equal the clean
+three-way merge of the target's pre-run state with each holder's final state against that
+holder's base (`git merge-file`, git's built-in text merge, folded over the holders in lane-id
+order). A conflict, a deletion against a change, a binary path, or a landed state other than the
+clean merge FAILs and rolls back through the one rollback authority. A git probe error REFUSEs.
+Code: `consolidation/reconciliation_target_presence.py`, `git_probes.merge_base_of` and
+`git_probes.three_way_merge_state`, run inside `MergeOutcomeVerifier._verify_squash_content`, so
+the real gate and the `--dry-run` forecast share it.
+
+- **Why an explicit base.** `n_way_merge_blob` (the #7626 merge-resolution second chance) lets
+  git derive merge bases. A lane that already merged the target has that merge as its base, so
+  the fold reproduces the lane's own version and attributes the drop. The fork point is the
+  commit the lane was cut from and does not move when the lane later merges the target.
+- **Why the built-in merge only.** `git merge-file` reads no `.gitattributes` driver. A path
+  with a registered driver can only merge less cleanly here than in the real landing, so the
+  axis can over-refuse but never attribute a blob the inputs do not contain (a clean three-way
+  merge takes every line from one of its two sides).
+- **What still passes.** A path the target left alone since every holder was cut; a landing that
+  keeps the target's state; a tool-made clean merge (git merges only hunks it can separate, so
+  the same three-way merge is clean again).
+- **Strategy.** Squash only. Merge and rebase keep the closed world, which already fails the
+  drop. No attestation lifts it. The recovery keeps the target's change: send the work package
+  back, merge the target into the lane keeping that change, review and approve again. An
+  intended undo of a target change is its own change on the target, not part of a Mission.
+
+**Residuals.**
+
+- **Adjacent hand resolutions over-refuse.** A resolution that keeps both the target's change
+  and the lane's change on adjacent lines is not a clean three-way merge (git conflicts on
+  adjacent hunks) and FAILs, although it keeps the target's change. This follows the ruling's
+  literal rule ("the target's state or a clean merge"); `--strategy merge` refuses the same
+  resolution as content.
+- **A lane cannot revert a target change.** A lane's deliberate undo of a target change made
+  after the lane was cut FAILs, as the recovery text says.
+- **The forecast's lane-only content.** The forecast judges the staged squash tree, which holds
+  the Mission branch but not lanes not yet folded in (#7268). A reverting resolution that only a
+  lane carries is caught by the real gate, not by the forecast.
+- **Mode changes** are not judged (states are blob ids), as on every other squash axis.
+
+**Confirmation.** `tests/consolidation/test_squash_dropped_target_change_p0_repro_7862.py` (the
+red-first reproduction, marker removed) and `tests/consolidation/test_squash_target_presence_7862.py`
+(the forecast, a deletion on the target, and the two cases that must pass: a tool-made clean
+merge and a resolution keeping the target's version).
