@@ -31,6 +31,7 @@ module is outside this WP's ``owned_files``).
 from __future__ import annotations
 
 import json
+import os
 import re
 import shlex
 import subprocess
@@ -702,6 +703,16 @@ def _husk_events_off_branch(repo_root: Path, husk: Path, coord_branch: str, miss
     return [event_id for event_id in husk_ids if event_id not in on_branch]
 
 
+def _is_registered_checkout(repo_root: Path, worktree: Path) -> bool:
+    """True when *worktree* has a ``.git`` entry and ``git worktree list`` registers it (#5764)."""
+    from specify_cli.status.doctor_husks import registered_worktree_paths
+
+    if not (worktree / ".git").exists():
+        return False
+    registered = registered_worktree_paths(repo_root)
+    return registered.error is None and worktree.resolve() in registered.paths
+
+
 def _coord_worktree_husk_finding(
     repo_root: Path, worktree: Path, coord_branch: str, mission_slug: str, mid8: str
 ) -> DoctorFinding | None:
@@ -710,8 +721,11 @@ def _coord_worktree_husk_finding(
     ``git -C <husk>`` walks up to the primary checkout, so the head check would misread its
     branch; it is a husk, not a worktree. A path ``git worktree list`` registers (a broken
     worktree) is left to the checks below and to ``git worktree repair``: ``--fix`` never moves
-    a registered worktree. An unreadable registration is not judged a husk either.
+    a registered worktree. An unreadable registration is not judged a husk either. When the
+    coordination branch no longer exists, nothing can be materialized there: the finding says
+    so and ``--fix`` leaves the husk in place (``extra["fixable"]`` is ``False``).
     """
+    from specify_cli.coordination.surface_resolver import _coord_branch_exists
     from specify_cli.status.doctor_husks import registered_worktree_paths
 
     if (worktree / ".git").exists():
@@ -721,6 +735,18 @@ def _coord_worktree_husk_finding(
         return None
     off_branch = _husk_events_off_branch(repo_root, worktree, coord_branch, mission_slug)
     recorded = f" Its status log holds {len(off_branch)} event(s) the coordination branch does not: {', '.join(off_branch)}." if off_branch else ""
+    fixable = _coord_branch_exists(repo_root, coord_branch)
+    if fixable:
+        next_step = (
+            f"Run: `spec-kitty doctor coordination --mission {mission_slug} --fix` (it moves the husk aside, "
+            "keeping it, and re-materializes the coordination worktree from its branch)."
+        )
+    else:
+        next_step = (
+            f"The coordination branch {coord_branch!r} does not exist, so `--fix` cannot materialize a worktree "
+            f"and leaves the husk in place. Copy out what the husk holds ({worktree}), then follow the "
+            "missing-branch recovery: " + _COORD_BRANCH_ABSENT_HINT
+        )
     return DoctorFinding(
         severity="warning",
         message=(
@@ -728,13 +754,28 @@ def _coord_worktree_husk_finding(
             f"that is not a registered git worktree (a husk); status readers take it as the "
             f"coordination surface instead of the branch {coord_branch!r}.{recorded}"
         ),
-        next_step=(
-            f"Run: `spec-kitty doctor coordination --mission {mission_slug} --fix` (it moves the husk aside, "
-            "keeping it, and re-materializes the coordination worktree from its branch)."
-        ),
+        next_step=next_step,
         error_code=_COORD_HUSK_CODE,
-        extra={"mission_slug": mission_slug, "mid8": mid8, "coord_branch": coord_branch, "husk_path": str(worktree), "off_branch_events": off_branch},
+        extra={
+            "mission_slug": mission_slug,
+            "mid8": mid8,
+            "coord_branch": coord_branch,
+            "husk_path": str(worktree),
+            "off_branch_events": off_branch,
+            "fixable": fixable,
+        },
     )
+
+
+def coordination_husk_findings(repo_root: Path) -> list[DoctorFinding]:
+    """Every ``COORDINATION_WORKTREE_HUSK`` finding in *repo_root*: the doctor's own detection, for ``upgrade`` (#5764).
+
+    Report only: it moves nothing. Discovery problems are left to ``doctor coordination``.
+    """
+    findings: list[DoctorFinding] = []
+    for scanned in _scan_missions(repo_root, None).missions:
+        findings.extend(f for f in _check_coordination_worktree_health(repo_root, scanned.meta) if f.error_code == _COORD_HUSK_CODE)
+    return findings
 
 
 # ---------------------------------------------------------------------------
@@ -1278,7 +1319,7 @@ def _mission_findings(repo_root: Path, scanned: _ScannedMission, check_staleness
     for f in coord_findings:
         if f.error_code == "COORDINATION_WORKTREE_NEVER_CREATED" and scanned.mission_dir is not None:
             f.extra["meta_path"] = str(scanned.mission_dir / "meta.json")
-        if f.error_code == "COORDINATION_WORKTREE_MISSING" and scanned.branch_only:
+        if f.error_code in ("COORDINATION_WORKTREE_MISSING", _COORD_HUSK_CODE) and scanned.branch_only:
             f.extra[_BRANCH_ONLY_EXTRA] = True
     findings = [*coord_findings, *_check_lane_sparse_checkout_drift(repo_root, meta)]
     if check_staleness:
@@ -1941,7 +1982,7 @@ def _apply_coordination_fixes(
     order-irrelevant fixers have already applied.
     """
     _apply_never_created_fix(findings, repo_root)
-    warnings = _apply_husk_fix(findings, repo_root)
+    warnings = _apply_husk_fix(findings, repo_root, scoped=scoped)
     warnings += _apply_missing_worktree_fix(findings, repo_root, scoped=scoped)
     return warnings + _apply_stranded_revert_fix(findings, repo_root)
 
@@ -1957,52 +1998,106 @@ def _husk_preserve_dir(repo_root: Path, husk: Path) -> Path | None:
     return common / "spec-kitty" / "coordination-husks" / f"{husk.name}-{stamp}"
 
 
-def _apply_husk_fix(findings: list[DoctorFinding], repo_root: Path) -> list[DoctorFinding]:
-    """#5764: move a coordination-worktree husk aside, then re-materialize the worktree from its branch.
+def _husk_warning(mission_slug: str, message: str, next_step: str) -> DoctorFinding:
+    return DoctorFinding(severity="warning", message=message, next_step=next_step, error_code=_COORD_HUSK_CODE, extra={"mission_slug": mission_slug})
 
-    Nothing is deleted: the husk is moved, whole, under the git common dir and its path is
-    printed with any status events the branch lacks, so the operator can re-record them. When
-    the materializer refuses, the husk is moved back, so a refused fix leaves the checkout as
-    it found it. The materializer is the canonical one ``COORDINATION_WORKTREE_MISSING`` uses.
+
+def _put_husk_back(husk: Path, keep: Path) -> str | None:
+    """Move the kept husk back to *husk*; ``None`` when it is back, else why it stays at *keep*.
+
+    ``os.rename`` only: it moves the directory or fails, never copying and then deleting. A path
+    something created at *husk* in the meantime (a refused ``git worktree add``) is never
+    replaced.
     """
-    import shutil
+    if husk.exists():
+        return f"{husk} exists again, so the husk was not moved back over it"
+    try:
+        os.rename(keep, husk)
+    except OSError as exc:
+        return f"moving it back failed: {exc}"
+    return None
 
+
+def _materialize_in_place_of_husk(repo_root: Path, f: DoctorFinding, mission_slug: str, husk: Path) -> str | None:
+    """Materialize the worktree at *husk*'s path; ``None`` on success, else why it did not happen.
+
+    Success is the postcondition, not the absence of an error: the materializer returns quietly
+    for some states it cannot fix (a deleted branch), so the path must be a registered
+    checkout afterwards.
+    """
     from specify_cli.coordination.surface_resolver import CoordinationWorktreeUnmaterialized, materialize_coord_surface_for_write
 
+    try:
+        materialize_coord_surface_for_write(repo_root, mission_slug, **_branch_only_identity(f))
+    except CoordinationWorktreeUnmaterialized as exc:
+        return str(exc.next_step)
+    if _is_registered_checkout(repo_root, husk):
+        return None
+    return f"no registered coordination worktree exists at {husk} afterwards"
+
+
+def _fix_one_husk(repo_root: Path, f: DoctorFinding, mission_slug: str, husk: Path) -> DoctorFinding | None:
+    """Move *husk* aside, materialize the worktree, and put the husk back on any failure (#5764)."""
+    keep = _husk_preserve_dir(repo_root, husk)
+    if keep is None:
+        return _husk_warning(
+            mission_slug, f"Could not locate the git common dir to keep the husk at {husk}; nothing was changed.", "Check the repository, then re-run."
+        )
+    try:
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(husk, keep)
+    except OSError as exc:
+        return _husk_warning(
+            mission_slug, f"Could not move the husk at {husk} aside ({exc}); nothing was changed.", "Check the directory's permissions, then re-run."
+        )
+    console.print(f"[yellow]Husk moved aside:[/yellow] {husk} is kept at {keep} while the coordination worktree is materialized.")
+    failure: str | None = "interrupted"
+    try:
+        failure = _materialize_in_place_of_husk(repo_root, f, mission_slug, husk)
+    finally:
+        if failure is not None:
+            not_back = _put_husk_back(husk, keep)
+            where = f"the husk was put back at {husk}" if not_back is None else f"the husk stays at {keep} ({not_back})"
+            console.print(f"[yellow]Coordination worktree not materialized for mission {mission_slug!r}:[/yellow] {where}.")
+    if failure is not None:
+        return _husk_warning(mission_slug, f"Could not materialize the coordination worktree for mission {mission_slug!r}: {failure}", failure)
+    console.print(f"[green]Materialized:[/green] coordination worktree for mission {mission_slug!r}; the husk is kept at {keep}.")
+    recorded = f.extra.get("off_branch_events")
+    off_branch = [str(event_id) for event_id in recorded] if isinstance(recorded, list) else []
+    if off_branch:
+        console.print(
+            f"[yellow]Not on the coordination branch:[/yellow] {len(off_branch)} status event(s) from the husk "
+            f"({', '.join(off_branch)}); see {keep / KITTY_SPECS_DIR / mission_slug / 'status.events.jsonl'} and re-record them."
+        )
+    return None
+
+
+def _apply_husk_fix(findings: list[DoctorFinding], repo_root: Path, *, scoped: bool = False) -> list[DoctorFinding]:
+    """#5764: move a coordination-worktree husk aside, then re-materialize the worktree from its branch.
+
+    Nothing is deleted: the husk is moved with ``os.rename`` under the git common dir, and its
+    kept path is printed before anything else can fail. The worktree must exist and be
+    registered afterwards; if it does not, or anything raises (an interrupt included), the
+    husk is moved back, and what happened is reported truthfully. A husk whose branch no
+    longer exists is left in place, and a branch-only Mission's husk is fixed only under
+    ``--mission``, as for ``COORDINATION_WORKTREE_MISSING``.
+    """
     warnings: list[DoctorFinding] = []
     for f in findings:
-        if f.error_code != _COORD_HUSK_CODE:
+        if f.error_code != _COORD_HUSK_CODE or not f.extra.get("fixable"):
             continue
         mission_slug, husk_value = f.extra.get("mission_slug"), f.extra.get("husk_path")
         if not isinstance(mission_slug, str) or not isinstance(husk_value, str):
             continue
+        if f.extra.get(_BRANCH_ONLY_EXTRA) and not scoped:
+            warnings.append(_branch_only_skip_warning(mission_slug))
+            continue
         husk = Path(husk_value)
-        keep = _husk_preserve_dir(repo_root, husk)
-        if keep is None or (husk / ".git").exists():
+        if (husk / ".git").exists():
             continue
-        keep.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(husk), str(keep))
-        try:
-            materialize_coord_surface_for_write(repo_root, mission_slug)
-        except CoordinationWorktreeUnmaterialized as exc:
-            if not husk.exists():
-                shutil.move(str(keep), str(husk))
-            warnings.append(DoctorFinding(
-                severity="warning",
-                message=f"Could not materialize the coordination worktree for mission {mission_slug!r}; the husk was put back. {exc.next_step}",
-                next_step=exc.next_step,
-                error_code=_COORD_HUSK_CODE,
-                extra={"mission_slug": mission_slug},
-            ))
-            continue
-        recorded = f.extra.get("off_branch_events")
-        off_branch = [str(event_id) for event_id in recorded] if isinstance(recorded, list) else []
-        console.print(f"[green]Materialized:[/green] coordination worktree for mission {mission_slug!r}; the husk is kept at {keep}.")
-        if off_branch:
-            console.print(
-                f"[yellow]Not on the coordination branch:[/yellow] {len(off_branch)} status event(s) from the husk "
-                f"({', '.join(off_branch)}); see {keep / KITTY_SPECS_DIR / mission_slug / 'status.events.jsonl'} and re-record them."
-            )
+        warning = _fix_one_husk(repo_root, f, mission_slug, husk)
+        if warning is not None:
+            warnings.append(warning)
     return warnings
 
 
