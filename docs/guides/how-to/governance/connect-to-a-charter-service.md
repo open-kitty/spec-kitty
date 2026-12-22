@@ -132,7 +132,7 @@ activation determined that no governance applies to that step.
 |---|---|---|---|---|
 | `agent mission create` | Takes and records the definition | Refused | Refused | Refused |
 | `agent action implement`, `agent action review` | Delivers the governance in force for the step | Refused before any change | Refused before any change | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
-| `next` (advancing) | Delivers the governance in force for the step it issues | Refused before the run advances to that step | Refused before the run advances to that step | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
+| `next` (advancing) | Delivers the governance in force for the step it issues | Refused before the run advances to that step | Refused before the run advances to that step | Goes on; the prompt states the gap. A `Warning:` line on stderr says so at a step of the Mission's definition such as `specify`, but not at a work-package step such as `implement`: there only the prompt states it (`agent action implement` and `review` print the line) |
 | Every other command, including status and `next` without a result | Not asked | Not asked | Not asked | Not asked |
 
 Creating a Mission always refuses without a definition from Charter. Spec Kitty never uses a local definition in

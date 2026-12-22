@@ -161,6 +161,18 @@ message names the supply command.
     `research` Mission and `docs(...)` otherwise;
   - `.kittify/config.yaml` `project.path_conventions`, including a per-type section, takes precedence over the
     path conventions the Mission's recorded definition declares at acceptance.
+- **A Mission Type without work packages cannot yet be finished with Spec Kitty commands alone** (#8454). This
+  covers Open Packs' `research`, `plan` and `documentation` and project-defined types like them. They start and run
+  under `next`, but:
+  - `research` waits at `gathering` and `output` for `source_documented` and `publication_approved` events
+    that no command writes;
+  - `spec-kitty accept` refuses a type with no step named `review` ("The recorded runtime declares no review
+    step"), which includes `research` and `documentation`;
+  - an accepted Mission of such a type has no route to an end: `consolidate` asks for `lanes.json`,
+    `mission close` for a landing, and `archive` for a terminal state. Only `mission close --discard --force`
+    ends it, by deleting its branch;
+  - a step named `implement` in such a type is never issued (`next` answers `blocked`, "No action mapped for WP
+    step 'implement'"), yet the run later records it as completed.
 - **Steps named like a guarded step get its guard.** Guards are keyed on the step id, whatever Mission Type
   declares the step. For example, a step named `validate` waits for `audit-report.md`, `publish` for
   `release.md`, `audit` for `gap-analysis.md` and `design` for `plan.md`.
