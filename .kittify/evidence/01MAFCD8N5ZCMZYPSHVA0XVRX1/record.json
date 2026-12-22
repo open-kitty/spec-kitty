@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAFCD8N5ZCMZYPSHVA0XVRX1",
+  "completed_at": "2026-12-22T21:24:20.253261+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "PR #8460 (per-PR CI green); branch nightly 51142734047: every commissioned suite green; remaining reds attributed (main: #8471 #8472; Op B: #8452; P0 lane; macOS runner not acquired)"
+}
