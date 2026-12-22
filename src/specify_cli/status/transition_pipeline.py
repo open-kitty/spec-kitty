@@ -184,14 +184,16 @@ def _wp_window_value(request: TransitionRequest, reading: LaneHeadReading, resol
     It qualifies only on a non-migration move into ``claimed`` / ``in_progress`` (after
     alias resolution) whose reading is applicable. The value comes from the one codec
     (``status/wp_window.py``): a sha writes ``open_sha``; a failed reading writes the gap
-    its cause maps to.
+    its cause maps to. A reading that carries the recorded pre-resolution base
+    (``claim_base_sha``, #8392) opens the window there, so the work package's review covers the
+    resolution commit the dependency self-heal asked for.
     """
     if resolved_lane not in WINDOW_OPENING_LANES or is_migration_actor(request.actor) or not reading.applicable:
         return None
     # Annotated locals re-narrow the codec's return type (the narrow-file mypy override skips following it).
     value: dict[str, Any]
     if reading.sha is not None:
-        value = encode_open(reading.sha)
+        value = encode_open(reading.claim_base_sha or reading.sha)
         return value
     assert reading.cause is not None  # LaneHeadReading's invariant: applicable and no sha means a cause
     value = encode_gap(reading.cause, reading.detail)

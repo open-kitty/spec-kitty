@@ -82,6 +82,21 @@ def review_presync_ref(branch: str) -> str:
     return f"{REVIEW_PRESYNC_REF_PREFIX}{branch}"
 
 
+#: #8392: the clone-local ref namespace the dependency self-heal records a work package's pre-resolution base under.
+CLAIM_BASE_REF_PREFIX: Final = "refs/spec-kitty/claim-base/"
+
+
+def claim_base_ref(branch: str, wp_id: str) -> str:
+    """The clone-local ref that holds *branch*'s head from before the manual resolution the self-heal asked *wp_id*'s claim for (#8392).
+
+    ``implement``'s dependency self-heal writes it when it refuses with ``DEPENDENCY_LANE_MERGE_CONFLICT``
+    and asks the operator to merge, resolve and commit by hand; the work package's window then opens there,
+    so the review of that work package covers the resolution (Operator ruling on #8392, 21 Dec 2026).
+    It is keyed by work package, so it never widens another work package's window on the same lane.
+    """
+    return f"{CLAIM_BASE_REF_PREFIX}{branch}/{wp_id}"
+
+
 @dataclass(frozen=True)
 class LaneHeadReading:
     """What the injected reader observed for one work package at one transition.
@@ -93,6 +108,10 @@ class LaneHeadReading:
 
     ``presync_sha`` (#7802) is extra, valid only beside ``sha`` and never equal to it: the lane
     tip before the review's own sync merge(s), when ``sha`` sits on top of nothing but merges.
+
+    ``claim_base_sha`` (#8392) is extra, valid only beside ``sha`` and never equal to it: the
+    recorded pre-resolution base (:func:`claim_base_ref`), a strict ancestor of ``sha``. A move
+    that opens the work package's window opens it there instead of at ``sha``.
     """
 
     sha: str | None
@@ -100,6 +119,7 @@ class LaneHeadReading:
     cause: CaptureCause | None
     detail: str = ""
     presync_sha: str | None = None
+    claim_base_sha: str | None = None
 
     def __post_init__(self) -> None:
         states = (self.sha is not None, not self.applicable, self.cause is not None)
@@ -107,12 +127,14 @@ class LaneHeadReading:
             raise ValueError(f"LaneHeadReading needs exactly one of sha / not applicable / cause, got {self!r}")
         if self.presync_sha is not None and (self.sha is None or self.presync_sha in ("", self.sha)):
             raise ValueError(f"LaneHeadReading.presync_sha needs a distinct sha beside it, got {self!r}")
+        if self.claim_base_sha is not None and (self.sha is None or self.claim_base_sha in ("", self.sha)):
+            raise ValueError(f"LaneHeadReading.claim_base_sha needs a distinct sha beside it, got {self!r}")
         if len(self.detail) > GAP_DETAIL_MAX_LENGTH:
             object.__setattr__(self, "detail", self.detail[:GAP_DETAIL_MAX_LENGTH])
 
     @classmethod
-    def of_sha(cls, sha: str, presync_sha: str | None = None) -> LaneHeadReading:
-        return cls(sha=sha, applicable=True, cause=None, presync_sha=presync_sha)
+    def of_sha(cls, sha: str, presync_sha: str | None = None, claim_base_sha: str | None = None) -> LaneHeadReading:
+        return cls(sha=sha, applicable=True, cause=None, presync_sha=presync_sha, claim_base_sha=claim_base_sha)
 
     @classmethod
     def not_applicable(cls) -> LaneHeadReading:
@@ -300,6 +322,32 @@ def _presync_of(repo_root: Path, branch: str, head: str) -> str | None:
     return presync if sits_on_through_merges(repo_root, presync, head) else None
 
 
+def _claim_base_of(repo_root: Path, branch: str, wp_id: str, head: str) -> str | None:
+    """#8392: *wp_id*'s recorded pre-resolution base on *branch* when it is a strict ancestor of *head*, else ``None``.
+
+    The base is the clone-local :func:`claim_base_ref`. A missing ref, a base that is *head* itself or
+    not an ancestor of it (the lane was rebuilt), or any git failure is ``None``: the reading then
+    opens the window at *head*, as it did before.
+    """
+    from specify_cli.core.git_ops import run_command
+
+    try:
+        ret, out, _err = run_command(
+            ["git", "rev-parse", "--verify", "--quiet", f"{claim_base_ref(branch, wp_id)}^{{commit}}"],
+            capture=True,
+            check_return=False,
+            cwd=repo_root,
+        )
+        base = out.strip() if ret == 0 else ""
+        if not base or base == head:
+            return None
+        ancestor, _out, _err = run_command(["git", "merge-base", "--is-ancestor", base, head], capture=True, check_return=False, cwd=repo_root)
+    except Exception:  # noqa: BLE001 — best-effort (C-1): the extra base never fails the reading
+        logger.debug("read_lane_head: could not read the claim base of %s on %s", wp_id, branch, exc_info=True)
+        return None
+    return base if ancestor == 0 else None
+
+
 #: A ``rev-list --parents`` row of a merge commit: the commit and at least two parents.
 _MERGE_ROW_MIN_FIELDS: Final = 3
 
@@ -389,7 +437,7 @@ def _read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: Ow
         _warn_no_stamp(mission_slug, wp_id, lane.lane_id, f"git error: {exc}")
         return LaneHeadReading.failed(CaptureCause.GIT_ERROR, _redacted(str(exc), repo_root))
     if sha is not None:
-        return LaneHeadReading.of_sha(sha, _presync_of(repo_root, branch, sha))
+        return LaneHeadReading.of_sha(sha, _presync_of(repo_root, branch, sha), _claim_base_of(repo_root, branch, wp_id, sha))
     other_branches = (lane_created_branch(manifest, other.lane_id) for other in manifest.lanes if other.lane_id != lane.lane_id and not is_planning_lane(other))
     if _any_branch_exists(repo_root, other_branches):
         _warn_no_stamp(mission_slug, wp_id, lane.lane_id, f"lane branch {branch} does not exist")

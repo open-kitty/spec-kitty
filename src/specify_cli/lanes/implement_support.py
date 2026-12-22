@@ -795,6 +795,7 @@ def reenter_lane_self_heal(
         lane,
         manifest,
         clean_worktree_policy=clean_worktree_policy,
+        wp_id=wp_id,
     )
     if branch is not None:
         # #5115/WP07 (FR-018): a CODE lane self-heal re-entry (never the

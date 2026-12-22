@@ -1001,6 +1001,7 @@ def adopt_lane_ancestry(
     *,
     clean_worktree_policy: Literal["refuse-dirty", "allow-dirty"],
     target_tip: str | None = None,
+    wp_id: str | None = None,
 ) -> None:
     """Adopt the recorded planning commit and the approved dependency tips onto *worktree_path*.
 
@@ -1046,6 +1047,9 @@ def adopt_lane_ancestry(
     propagates as the allocator's own structured exception
     (:class:`PlanningCommitMergeConflictError`,
     :class:`DependencyLaneMergeConflictError`); this seam never swallows it.
+    *wp_id* names the work package whose claim this allocation serves: on a
+    dependency conflict its pre-resolution base is recorded (#8392, see
+    :func:`_record_claim_base`).
 
     Raises:
         ValueError: *clean_worktree_policy* is neither of the two policies.
@@ -1061,7 +1065,7 @@ def adopt_lane_ancestry(
         target_tip = capture_branch_tip(repo_root, lanes_manifest.target_branch)
 
     _merge_recorded_planning_commit(repo_root, worktree_path, lane.lane_id, lanes_manifest.planning_commit_sha, target_tip, mission_slug=mission_slug)
-    _merge_dependency_lane_tips(repo_root, worktree_path, mission_slug, lane, lanes_manifest)
+    _merge_dependency_lane_tips(repo_root, worktree_path, mission_slug, lane, lanes_manifest, wp_id=wp_id)
 
 
 def allocate_lane_worktree(
@@ -1216,6 +1220,7 @@ def allocate_lane_worktree(
             lanes_manifest,
             clean_worktree_policy="refuse-dirty",
             target_tip=target_tip,
+            wp_id=wp_id,
         )
         # #5115/WP07 (FR-018/FR-021): refresh the lane-tip ref to the reused
         # worktree's current HEAD -- backfills a lane that predates tip
@@ -1295,6 +1300,7 @@ def allocate_lane_worktree(
             lanes_manifest,
             clean_worktree_policy="refuse-dirty",
             target_tip=target_tip,
+            wp_id=wp_id,
         )
         # #5115/WP07 (FR-018/FR-021): the branch survived (worktree dir was
         # lost) -- backfill/refresh its tip from the re-attached HEAD.
@@ -1457,6 +1463,7 @@ def allocate_lane_worktree(
             lanes_manifest,
             clean_worktree_policy="allow-dirty",
             target_tip=target_tip,
+            wp_id=wp_id,
         )
     except PlanningCommitMergeConflictError:
         # Only the WORKTREE is removed, not the branch: a retry then resolves
@@ -1776,6 +1783,8 @@ def _merge_dependency_lane_tips(
     mission_slug: str,
     lane: ExecutionLane,
     lanes_manifest: LanesManifest,
+    *,
+    wp_id: str | None = None,
 ) -> None:
     """Merge each dependency lane's tip into ``worktree_path`` (issue #1684).
 
@@ -1800,6 +1809,10 @@ def _merge_dependency_lane_tips(
       survives a *later* dep conflict. Without this, ``git merge --abort`` only
       undoes the conflicting merge, orphaning a partially-propagated state the
       operator never asked for. The whole multi-dep loop is all-or-nothing.
+      With *wp_id*, the pre-loop ref is recorded as that work package's
+      pre-resolution base before the refusal (#8392): the claim the operator
+      re-runs after resolving by hand opens its review window there, so the
+      work package's review covers the resolution it asked for.
 
     FR-008 (#3571): an explicit ``base`` is threaded into
     :func:`allocate_lane_worktree` as its own parameter (never smuggled
@@ -1871,7 +1884,32 @@ def _merge_dependency_lane_tips(
                 _abort_merge_guarded(repo_root, worktree_path, mission_slug, env)
                 if pre_loop_ref is not None:
                     guarded_reset_hard(worktree_path, pre_loop_ref, context=_lane_residue_context(repo_root, worktree_path, mission_slug))
+                    if wp_id is not None:
+                        _record_claim_base(repo_root, lanes_manifest, lane, wp_id, pre_loop_ref)
                 raise DependencyLaneMergeConflictError(lane.lane_id, dep_lane.lane_id, dep_branch)
+
+
+def _record_claim_base(repo_root: Path, lanes_manifest: LanesManifest, lane: ExecutionLane, wp_id: str, base: str) -> None:
+    """Record *base* as *wp_id*'s pre-resolution base on *lane*'s branch (#8392); best-effort.
+
+    The self-heal is about to ask the operator to merge, resolve and commit by hand. The claim
+    re-run afterwards opens the work package's review window at this base
+    (``status.claim_base_ref``, read by the lane-head reader), so its review covers that
+    resolution instead of ``consolidate`` refusing it as committed before the window opened.
+    A record already on this history (an ancestor of *base*, from an earlier refusal) is kept:
+    the window opens at the earliest base. A failed write only leaves the window where it
+    opened before; it never changes the refusal.
+    """
+    from specify_cli.git.ref_advance import write_bookkeeping_ref
+    from specify_cli.lanes.compute import lane_created_branch
+    from specify_cli.status import claim_base_ref
+
+    ref = claim_base_ref(lane_created_branch(lanes_manifest, lane.lane_id), wp_id)
+    recorded = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=str(repo_root), capture_output=True, text=True, check=False)
+    earlier = recorded.stdout.strip() if recorded.returncode == 0 else ""
+    if earlier and subprocess.run(["git", "merge-base", "--is-ancestor", earlier, base], cwd=str(repo_root), capture_output=True, check=False).returncode == 0:
+        return
+    write_bookkeeping_ref(repo_root, ref, base)
 
 
 def _stored_topology_for_fail_closed_guard(repo_root: Path, mission_slug: str) -> MissionTopology | None:

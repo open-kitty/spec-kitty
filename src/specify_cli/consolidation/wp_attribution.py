@@ -30,9 +30,11 @@ from typing import NamedTuple
 
 from specify_cli.status import (
     WINDOW_OPENING_LANES,
+    WP_WINDOW_KEY,
     StatusEvent,
     WindowGap,
     is_migration_event,
+    parse_wp_window,
     stamp_of,
     window_opener_events,
 )
@@ -702,13 +704,26 @@ def first_governed_open_stamp(events: Sequence[StatusEvent], wp_ids: frozenset[s
     in before work started (dependency lanes fast-forwarded without ``--no-ff``,
     ``lanes/worktree_allocator.py``; the recorded planning-artifact commit merge,
     which can fast-forward target-branch commits). None of that is a straggler.
+
+    The stamp is the event's recorded window open (``wp_window.open_sha``) when it carries one,
+    else its ``lane_head``. The two are the same reading on every window-opening event except a
+    claim whose pre-resolution base was recorded (#8392): the manual resolution the dependency
+    self-heal asked for then belongs to the lane's work, which that work package's review covers,
+    instead of to the inherited history before it.
     """
     for event in events:
         if event.wp_id in wp_ids and not is_migration_event(event) and _classify(event.to_lane) is WindowKind.IMPLEMENTATION:
-            stamp: str | None = stamp_of(event)
+            stamp: str | None = _window_open_sha(event) or stamp_of(event)
             if stamp is not None:
                 return stamp
     return None
+
+
+def _window_open_sha(event: StatusEvent) -> str | None:
+    """The event's recorded window-open SHA (``wp_window.open_sha``), ``None`` when it records none (#8392)."""
+    metadata = event.policy_metadata
+    parsed = parse_wp_window(metadata[WP_WINDOW_KEY]) if metadata and WP_WINDOW_KEY in metadata else None
+    return parsed.open_sha if parsed is not None else None
 
 
 def approval_window_open_stamp(events: Sequence[StatusEvent], wp_id: str) -> str | None:
