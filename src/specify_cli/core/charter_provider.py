@@ -192,9 +192,9 @@ class _Session:
         if not _contract_compatible(client_contract, info.contract_version):
             raise _NoAnswer(
                 UnavailableCode.CONTRACT_MISMATCH,
-                f"the service answers contract {info.contract_version}; this Core is qualified on contract {client_contract} "
-                "(client openkitty-charter-client) and reads no other version; run the Charter service release "
-                "qualified on that contract (docs/guides/how-to/governance/connect-to-a-charter-service.md)",
+                f"the service answers contract {info.contract_version}; this Core reads contract {client_contract} "
+                "(client openkitty-charter-client) and no other version; run a Charter service release "
+                "that serves that contract (docs/guides/how-to/governance/connect-to-a-charter-service.md)",
             )
 
     def call(self, operation: Any, *args: Any, **kwargs: Any) -> Any:

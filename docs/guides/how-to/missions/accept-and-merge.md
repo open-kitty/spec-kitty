@@ -189,14 +189,14 @@ check.
 The accept gate runs a negative invariant's `verification_command` only while
 that invariant's `result` is still `pending`, in the checkout accept runs from.
 An invariant that already carries a result (`confirmed_absent`, `still_present`
-or `verification_error`) is kept as recorded and is **not** run again, at accept
-or later. `overall_verdict` is derived from the rows each time the matrix is
+or `verification_error`) is kept as recorded and is **not** run again by accept. `overall_verdict` is derived from the rows each time the matrix is
 read, so a hand-set `overall_verdict` is ignored, but a hand-set or stale
 `result` on a row is trusted (#5464). Two consequences follow:
 
-- **A recorded result is final.** Review a negative invariant's `result` before
-  you accept; if it is wrong, record the correct result rather than relying on
-  accept to re-run the command.
+- **Accept does not correct a recorded result.** Review each negative
+  invariant's `result` before you accept. To judge one again, register it again
+  with `spec-kitty agent acceptance-verdict --negative-invariant <id>`, which
+  resets it to `pending` and runs its command.
 - **Accept before you consolidate, even when an invariant asserts the consolidated
   post-state.** If an invariant asserts a state that only exists **once the mission is
   consolidated** (for example, "`shell: bash` is present in `ci-quality.yml`" when that
@@ -266,7 +266,7 @@ deferral is outstanding.
 - **Nothing verifies it after consolidation.** Spec Kitty does not re-judge a
   `deferred_to_consolidation` invariant once `spec-kitty consolidate` has run:
   no command runs the post-consolidation step, so the invariant stays deferred
-  (#8427). Cancelling a Mission resolves its deferrals; landing one does not.
+  (#8427). `spec-kitty archive` on a canceled Mission reports its deferrals as canceled; nothing rewrites the matrix.
 - **Nothing stops a pull request that carries one.**
   `scripts/ci/check_dangling_deferrals.py` reports any
   `kitty-specs/*/acceptance-matrix.json` that still carries a
@@ -274,9 +274,10 @@ deferral is outstanding.
   runs it.
 
 So an invariant that could not be judged before consolidation is accepted
-without proof. If that matters for your Mission, prefer the first two choices
-above (scope the invariant to a path that exists on the lane branch, or use a
-`custom_command` that is meaningful before consolidation) over a deferral. ADR
+without proof. If that matters for your Mission, prefer the first choice in
+the list above (scope the invariant to a path that exists on the lane branch,
+or use a `custom_command` that is meaningful before consolidation) over a
+deferral. ADR
 [2026-07-23-2](../../../adr/3.x/2026-07-23-2-post-consolidation-deferral-and-external-enforcement.md)
 describes the intended design; #8427 tracks the gap.
 
