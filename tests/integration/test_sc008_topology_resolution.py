@@ -45,6 +45,7 @@ from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.core.paths import is_worktree_context
 from specify_cli.orchestrator_api.commands import app as orch_app
 from specify_cli.status.store import read_event_stream
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -94,6 +95,7 @@ def _build_repo_with_worktree(root: Path) -> tuple[Path, Path]:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "spec.md").write_text(_SPEC_CONTENT, encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (tasks_dir / "WP01-fixture.md").write_text(
         "---\n"
         "work_package_id: WP01\n"

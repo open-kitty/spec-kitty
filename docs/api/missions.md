@@ -57,8 +57,8 @@ A definition is one directory in the packs-contract layout:
 The reader is closed-world: a definition may carry only the fields Spec Kitty executes.
 
 - **Top level:** `schema_version`, `id`, `title`, `description`, `content`, `steps`,
-  `on_demand_steps`, `requires_substantive_spec`, `path_conventions` and
-  `expected_output_artifacts`.
+  `on_demand_steps`, `requires_substantive_spec`, `path_conventions`,
+  `expected_output_artifacts` and `requirement_kinds` (see [Requirement kinds](#requirement-kinds)).
 - **Per step:** `id`, `title`, `description`, `prompt_path`, `guidelines_path`, `role`,
   `expected_input_artifacts` and `expected_output_artifacts`.
 - **Carried as written:** a step's `substeps`, kept as authored and rendered as prompt text.
@@ -71,10 +71,27 @@ directory that the definition does not name are not read.
 What the executor needs from a type comes from what its definition declares, not from its id:
 a type that declares a step iterating work packages is code-producing (it gets the
 implementation-commit prerequisite and the pre-review gate); `requires_substantive_spec` is read
-from the definition. One interim exception: the research requirement-reference kinds (`DR`,
-`AR`, `QR`) still apply only to a type whose id is `research`, until Spec Kitty consumes
-Charter's requirement system. Step guards are keyed on the step id, so a step named like a
-guarded step gets that guard.
+from the definition. Step guards are keyed on the step id, so a step named like a guarded step
+gets that guard.
+
+## Requirement kinds
+
+A Mission's requirement IDs are the kinds its definition declares under `requirement_kinds`
+(Charter ADR-0092), and nothing else. Each entry has a `prefix` (1 to 8 capital letters, unique),
+the glossary `term` that defines it, and a `coverage`:
+
+| Coverage | What Spec Kitty does with the kind's IDs |
+|---|---|
+| `gated` | `finalize-tasks` refuses until every declared ID is mapped to a work package, and a work package must cite at least one requirement. |
+| `reported` | Counted and shown with the work packages that cite them (`success_criteria_coverage`); never blocks. |
+| `untracked` | Recognised and citable by a work package, with no coverage expectation. |
+
+A prefix the type does not declare is not a requirement ID: `FR-001` in a spec of a type that
+declares only `DR`, `AR` and `QR` is plain text. A type that declares no kinds (an absent list) has
+no requirement IDs; `finalize-tasks` and `map-requirements` say "This Mission Type declares no
+requirement kinds". `setup-plan` and the spec substance check accept a row of any declared kind, and
+their messages name the declared prefixes. For example, Open Packs v0.3.0 declares `FR` gated,
+`NFR` and `C` untracked and `SC` reported for `software-dev`.
 
 ## Refusal codes
 

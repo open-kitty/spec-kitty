@@ -24,6 +24,7 @@ from unittest.mock import patch
 
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.missions._read_path_resolver import _compose_primary_feature_dir
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -58,6 +59,7 @@ def _write_mission_dir(base: Path, *, coordination: bool) -> Path:
     if coordination:
         meta["coordination_branch"] = f"kitty/mission-{_SLUG}"
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n## Functional Requirements\n| ID | Requirement | Acceptance | Status |\n| - | - | - | - |\n| FR-001 | x | y | proposed |\n",
         encoding="utf-8",

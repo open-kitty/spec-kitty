@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import shutil
+
 import pytest
 from pathlib import Path
+
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 
 from specify_cli.consolidation.retention import (
     MissionRetention,
     load_mission_retention,
     retention_cleanup_conflicts,
 )
+from tests._support.mission_definition import record_mission_type
 from tests.reliability.fixtures import create_mission_fixture
 from tests.reliability.fixtures.mission import MissionFixture
 
@@ -23,6 +28,7 @@ def _write_spec_rows(tmp_path: Path, rows: list[tuple[str, str]]) -> MissionFixt
         f"| C-{index:03d} | Retention {index} | {constraint} | Operational | High | {status} |" for index, (constraint, status) in enumerate(rows, start=1)
     ]
     mission = create_mission_fixture(tmp_path)
+    record_mission_type(mission.mission_dir, "software-dev")
     (mission.mission_dir / "spec.md").write_text(
         "\n".join(
             [
@@ -50,6 +56,7 @@ def _write_spec_rows_with_ids(tmp_path: Path, rows: list[tuple[str, str, str]]) 
     """
     constraint_rows = [f"| {id_cell} | Retention | {constraint} | Operational | High | {status} |" for id_cell, constraint, status in rows]
     mission = create_mission_fixture(tmp_path)
+    record_mission_type(mission.mission_dir, "software-dev")
     (mission.mission_dir / "spec.md").write_text(
         "\n".join(
             [
@@ -202,6 +209,23 @@ class TestConstraintRowIdGrammarRewire:
         assert retention.constraint == "Keep branches after merge."
         assert retention.retains_branch is True
         assert retention.retains_worktree is True
+
+
+def test_a_constraint_row_is_read_only_where_the_mission_type_declares_the_c_kind(tmp_path: Path) -> None:
+    """#8389: ``C-001`` is a requirement ID only in a Mission whose type declares ``C``.
+
+    The same terminal row retains in a software-dev Mission (positive
+    control) and is plain text in a research Mission, which declares DR, AR
+    and QR only.
+    """
+    rows = [("C-001", "Keep branches after merge.", "Accepted")]
+    software_dev = _write_spec_rows_with_ids(tmp_path / "software-dev", rows)
+    assert load_mission_retention(software_dev.repo_root, software_dev.mission_slug) is not None
+
+    research = _write_spec_rows_with_ids(tmp_path / "research", rows)
+    shutil.rmtree(research.mission_dir / FROZEN_DEFINITION_DIRNAME)
+    record_mission_type(research.mission_dir, "research")
+    assert load_mission_retention(research.repo_root, research.mission_slug) is None
 
 
 def test_retention_cleanup_conflicts_requires_each_explicit_choice() -> None:

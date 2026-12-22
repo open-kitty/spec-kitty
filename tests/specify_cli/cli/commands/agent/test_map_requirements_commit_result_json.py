@@ -25,6 +25,7 @@ from typer.testing import CliRunner
 from mission_runtime import CommitTarget
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.git.commit_helpers import CommitResult
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.fast]
 
@@ -65,6 +66,7 @@ def _build_primary_and_coord(tmp_path: Path) -> tuple[Path, Path, Path]:
         ),
         encoding="utf-8",
     )
+    record_mission_type(primary_mission_dir, "software-dev")
 
     coord_root = primary_root / ".worktrees" / f"{MISSION_SLUG}-coord"
     coord_mission_dir = coord_root / "kitty-specs" / MISSION_SLUG

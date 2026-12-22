@@ -15,6 +15,7 @@ import pytest
 
 from specify_cli.status.models import Lane
 from specify_cli.status.wp_state import wp_state_for
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = pytest.mark.fast
 
@@ -280,7 +281,7 @@ Ignored line
 Requirement Refs: C-003, FR-004
 """.strip()
 
-    assert _parse_requirement_refs_from_tasks_md(tasks_md, grammar=grammar) == {
+    assert _parse_requirement_refs_from_tasks_md(tasks_md, grammar=grammar, prefixes=SOFTWARE_DEV_KINDS.prefixes) == {
         "WP01": ["FR-001", "NFR-002"],
         "WP02": ["C-003", "FR-004"],
     }
@@ -298,7 +299,7 @@ def test_parse_requirement_refs_supports_heading_and_bullet_list_format() -> Non
 - nfr-001
 """.strip()
 
-    assert _parse_requirement_refs_from_tasks_md(tasks_md, grammar=grammar) == {
+    assert _parse_requirement_refs_from_tasks_md(tasks_md, grammar=grammar, prefixes=SOFTWARE_DEV_KINDS.prefixes) == {
         "WP01": ["FR-999", "NFR-001"],
     }
 

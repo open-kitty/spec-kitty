@@ -39,6 +39,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import mission as mission_mod
 from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -79,6 +80,7 @@ def _write_meta(feature_dir: Path, meta: dict[str, object]) -> None:
 
     feature_dir.mkdir(parents=True, exist_ok=True)
     _write_meta_canonical(feature_dir / "meta.json", meta)
+    record_mission_type(feature_dir, "software-dev")
 
 
 def _seed_coord_topology(repo_root: Path) -> tuple[Path, Path]:

@@ -34,6 +34,7 @@ from specify_cli.coordination.status_transition import read_events_transactional
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.status.bootstrap import bootstrap_canonical_state
 from specify_cli.status.store import EVENTS_FILENAME
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -161,6 +162,7 @@ def _build_coord_topology(
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
 
     _write_wp_file(tasks_dir, "WP01")
     _write_wp_file(tasks_dir, "WP02")
@@ -283,6 +285,7 @@ class TestT025NonCoordMissionCommitsStatusFiles:
             json.dumps({"target_branch": "main"}) + "\n",
             encoding="utf-8",
         )
+        record_mission_type(feature_dir, "software-dev")
         _write_wp_file(tasks_dir, "WP01")
         _write_minimal_spec(feature_dir)
         _write_tasks_md(feature_dir, ["WP01"])

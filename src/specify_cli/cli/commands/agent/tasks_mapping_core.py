@@ -27,7 +27,7 @@ Design (functional core / imperative shell):
     the format check, ``unknown_spec_id`` from the spec-membership check). The
     shell gates on these BEFORE the write loop, so a bad new ref refuses with NO
     write, exactly as the un-refactored command did.
-  - ``unmapped_fr`` — the functional FRs left uncovered after the projected
+  - ``unmapped_fr`` — the gated requirement ids (#8389) left uncovered after the projected
     write, i.e. ``compute_coverage``'s ``unmapped_functional`` over
     ``{**existing_all_refs, **to_write}``.
 
@@ -45,7 +45,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from specify_cli.requirement_mapping import compute_coverage, grammar
+from specify_cli.requirement_mapping import RequirementKinds, compute_coverage, grammar
 
 # Operator-facing mode token (data-model §MappingRequest) whose merge arm writes
 # no ``requirement_refs`` — only ``tracker_refs`` (persisted by the shell).
@@ -63,7 +63,8 @@ class MappingRequest:
 
     # Parsed spec requirement ids (``parse_requirement_ids_from_spec_md``):
     spec_all_ids: frozenset[str]
-    spec_functional_ids: frozenset[str]
+    #: The ids of the kinds the Mission Type declares ``gated`` (#8389): the coverage projected below.
+    spec_gated_ids: frozenset[str]
     # New mappings the operator supplied, per WP, already canonicalised by the
     # shell (malformed tokens verbatim) -- mode-specific building (batch JSON
     # parse / individual comma-split) stays in the shell because its error
@@ -77,11 +78,12 @@ class MappingRequest:
     tasks_md_refs: dict[str, list[str]]
     mode: str
     replace: bool
+    #: The requirement kinds the Mission Type declares (#8389): the only kinds the grammar recognises.
+    kinds: RequirementKinds
     # WP06 (#3396) T032a: bare-prose requirement ids already computed by the
     # shell (``find_bare_prose_requirement_ids`` over spec.md's raw text) --
     # ``plan_mapping`` never touches raw spec text itself (INV-4 pure/no-I/O).
     bare_prose_requirement_ids: frozenset[str] = frozenset()
-    mission_type: str = "software-dev"
 
 
 @dataclass(frozen=True)
@@ -123,7 +125,7 @@ class MappingPlan:
     replaced_refs_removed: dict[str, list[str]] = field(default_factory=dict)
 
 
-def _dedup_key(item: str) -> str:
+def _dedup_key(item: str, kinds: RequirementKinds) -> str:
     """The canonical-form dedup key for *item* (C-001); a malformed item keys itself.
 
     ``FR-006A`` and ``FR-006a`` share a key (both canonicalise to ``FR-006a``);
@@ -131,7 +133,7 @@ def _dedup_key(item: str) -> str:
     raw text, so it still dedupes against an identical repeat without being
     silently folded onto an unrelated well-formed ref.
     """
-    return grammar.canonical(item) or item
+    return grammar.canonical(item, prefixes=kinds.prefixes) or item
 
 
 def _merge_refs(
@@ -140,6 +142,7 @@ def _merge_refs(
     existing: list[str],
     tasks_md_fallback: list[str],
     replace: bool,
+    kinds: RequirementKinds,
 ) -> list[str]:
     """The per-WP merge (FR-005, append-only -- operator ruling DM 01M3NSKHE8T6TBKNFPSJ6BRD2G).
 
@@ -169,19 +172,19 @@ def _merge_refs(
     / ``test_legacy_compound_list_item_splits_into_single_id_items``.
     """
     if replace:
-        return _replace_preserving_spelling(existing, new_refs)
+        return _replace_preserving_spelling(existing, new_refs, kinds)
     base = list(existing) or list(tasks_md_fallback)
     merged = list(base)
-    seen = {_dedup_key(item) for item in base}
+    seen = {_dedup_key(item, kinds) for item in base}
     for ref in new_refs:
-        key = _dedup_key(ref)
+        key = _dedup_key(ref, kinds)
         if key not in seen:
             seen.add(key)
             merged.append(ref)
     return merged
 
 
-def _replace_preserving_spelling(existing: list[str], new_refs: list[str]) -> list[str]:
+def _replace_preserving_spelling(existing: list[str], new_refs: list[str], kinds: RequirementKinds) -> list[str]:
     """``--replace``'s overwrite set: deduped by canonical form, stored spelling wins.
 
     The FIRST occurrence of each canonical key in *new_refs* decides the
@@ -193,26 +196,26 @@ def _replace_preserving_spelling(existing: list[str], new_refs: list[str]) -> li
     """
     existing_by_key: dict[str, str] = {}
     for item in existing:
-        existing_by_key.setdefault(_dedup_key(item), item)
+        existing_by_key.setdefault(_dedup_key(item, kinds), item)
     written_by_key: dict[str, str] = {}
     for ref in new_refs:
-        key = _dedup_key(ref)
+        key = _dedup_key(ref, kinds)
         written_by_key.setdefault(key, existing_by_key.get(key, ref))
     return sorted(written_by_key.values())
 
 
-def _replaced_items_removed(existing: list[str], written: list[str]) -> list[str]:
+def _replaced_items_removed(existing: list[str], written: list[str], kinds: RequirementKinds) -> list[str]:
     """The raw *existing* items an explicit ``--replace`` dropped (FR-005).
 
     Compared by canonical form (:func:`_dedup_key`) so a written item that is
     merely the SAME ref under its stored spelling is never reported as
     "removed". Order is the original on-disk order.
     """
-    written_keys = {_dedup_key(item) for item in written}
-    return [item for item in existing if _dedup_key(item) not in written_keys]
+    written_keys = {_dedup_key(item, kinds) for item in written}
+    return [item for item in existing if _dedup_key(item, kinds) not in written_keys]
 
 
-def _classify_new_ref_offenders(all_new_refs: list[str], declared: frozenset[str], mission_type: str = "software-dev") -> MappingOffenders:
+def _classify_new_ref_offenders(all_new_refs: list[str], declared: frozenset[str], kinds: RequirementKinds) -> MappingOffenders:
     """The PRE-write offender buckets, one grammar verdict per new ref (FR-010/FR-019).
 
     Routes every new ref through the single grammar authority
@@ -226,7 +229,7 @@ def _classify_new_ref_offenders(all_new_refs: list[str], declared: frozenset[str
     malformed: list[str] = []
     unknown: list[str] = []
     for ref in all_new_refs:
-        verdict = grammar.classify(ref, declared, mission_type=mission_type)
+        verdict = grammar.classify(ref, declared, prefixes=kinds.prefixes)
         if isinstance(verdict, grammar.Rejected):
             if verdict.reason == grammar.MALFORMED:
                 malformed.append(verdict.raw)
@@ -246,7 +249,7 @@ def plan_mapping(req: MappingRequest) -> MappingPlan:
     original positions.
     """
     all_new_refs = [ref for refs in req.new_mappings.values() for ref in refs]
-    offenders = _classify_new_ref_offenders(all_new_refs, req.spec_all_ids, req.mission_type)
+    offenders = _classify_new_ref_offenders(all_new_refs, req.spec_all_ids, req.kinds)
 
     to_write: dict[str, list[str]] = {}
     replaced_refs_removed: dict[str, list[str]] = {}
@@ -258,13 +261,14 @@ def plan_mapping(req: MappingRequest) -> MappingPlan:
                 existing=existing,
                 tasks_md_fallback=req.tasks_md_refs.get(wp_id, []),
                 replace=req.replace,
+                kinds=req.kinds,
             )
             to_write[wp_id] = written
             if req.replace:
-                replaced_refs_removed[wp_id] = _replaced_items_removed(existing, written)
+                replaced_refs_removed[wp_id] = _replaced_items_removed(existing, written, req.kinds)
 
     projected: dict[str, list[str]] = {**req.existing_all_refs, **to_write}
-    coverage = compute_coverage(projected, set(req.spec_functional_ids))
+    coverage = compute_coverage(projected, set(req.spec_gated_ids), kinds=req.kinds)
     return MappingPlan(
         to_write=to_write,
         offenders=offenders,

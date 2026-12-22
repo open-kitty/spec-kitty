@@ -31,9 +31,6 @@ from specify_cli.status import FrontmatterError, read_authored_wp_frontmatter
 from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND, resolve_workspace_for_wp
 
 
-_DEFAULT_MISSION_TYPE = "software-dev"
-
-
 def build_prompt(
     action: str,
     feature_dir: Path,
@@ -168,7 +165,7 @@ def _build_wp_prompt(
     lines.append("")
 
     if action == "review":
-        lines.extend(_review_command_lines(repo_root, mission_slug, wp_id, wp_meta, workspace, owned, mission_type=mission_type))
+        lines.extend(_review_command_lines(repo_root, mission_slug, wp_id, wp_meta, workspace, owned))
 
     # WP content
     lines.append("=" * 78)
@@ -254,8 +251,6 @@ def _review_command_lines(
     wp_meta: WPMetadata,
     workspace: ResolvedWorkspace,
     owned: OwnedCheckout | None,
-    *,
-    mission_type: str = _DEFAULT_MISSION_TYPE,
 ) -> list[str]:
     """The review-context block plus the anti-pattern checklist (review action only).
 
@@ -279,7 +274,6 @@ def _review_command_lines(
         wp_id,
         owned_files=owned_files,
         requirement_refs=list(wp_meta.requirement_refs or []),
-        mission_type=mission_type,
         owned=owned,
     )
     if refuses and review_range.status is RangeStatus.UNAVAILABLE:

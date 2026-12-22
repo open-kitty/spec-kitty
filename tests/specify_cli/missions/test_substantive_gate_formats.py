@@ -21,6 +21,7 @@ import pytest
 from specify_cli.missions._substantive import is_substantive
 from specify_cli.requirement_mapping import parse_requirement_ids_from_spec_md
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -32,6 +33,26 @@ def _research_mission(tmp_path: Path, *, recorded: bool = True) -> Path:
     if recorded:
         record_mission_type(mission_dir, "research")
     return mission_dir
+
+
+def _research_without_spec_template(directory: Path) -> Path:
+    """The pinned research definition with every ``spec.md`` output's template removed."""
+    import shutil
+
+    import yaml
+
+    shutil.copytree(PINNED_DEFINITIONS / "research", directory)
+    path = directory / "research.mission-type.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for step in data["steps"]:
+        for artifact in step.get("expected_output_artifacts", []):
+            if artifact.get("path_pattern") == "spec.md":
+                artifact.pop("template_path", None)
+    for artifact in data.get("expected_output_artifacts", []):
+        if artifact.get("path_pattern") == "spec.md":
+            artifact.pop("template_path", None)
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return directory
 
 
 def _question_and_scope_filled() -> str:
@@ -56,19 +77,25 @@ def test_research_spec_compares_against_the_recorded_template_only(tmp_path: Pat
 
     Same spec text in both Missions: with the research definition recorded, its
     unedited unbracketed rows (DR-002, AR-002, QR-...) match the recorded
-    template and do not count; in a Mission that recorded no definition there
-    is no template to compare against, so those rows count as written.
-    Editing one row of each kind away from the recorded template makes the
-    recorded Mission's spec substantive (the positive control).
+    template and do not count; in a Mission whose recorded definition declares
+    the same requirement kinds but names no spec template there is nothing to
+    compare against, so those rows count as written. A Mission that recorded no
+    definition declares no requirement kind at all (#8389), so its spec carries
+    no requirement row. Editing one row of each kind away from the recorded
+    template makes the recorded Mission's spec substantive (the positive control).
     """
     body = _question_and_scope_filled()
     recorded = _research_mission(tmp_path / "recorded") / "spec.md"
+    untemplated_dir = _research_mission(tmp_path / "untemplated", recorded=False)
+    record_mission_type(untemplated_dir, "research", source=_research_without_spec_template(tmp_path / "definition"))
+    untemplated = untemplated_dir / "spec.md"
     unrecorded = _research_mission(tmp_path / "unrecorded", recorded=False) / "spec.md"
-    recorded.write_text(body, encoding="utf-8")
-    unrecorded.write_text(body, encoding="utf-8")
+    for spec in (recorded, untemplated, unrecorded):
+        spec.write_text(body, encoding="utf-8")
 
     assert not is_substantive(recorded, "spec", mission_type="research")
-    assert is_substantive(unrecorded, "spec", mission_type="research")
+    assert is_substantive(untemplated, "spec", mission_type="research")
+    assert not is_substantive(unrecorded, "spec", mission_type="research")
 
     edited = body.replace(
         "All sources MUST be documented in `research/source-register.csv`",
@@ -203,6 +230,7 @@ def test_research_spec_requires_question_scope_and_native_requirements(tmp_path:
     from specify_cli.missions._substantive import is_substantive
 
     template = _read_template("research/templates/research-spec-template.md")
+    record_mission_type(tmp_path, "research")
     spec = tmp_path / "spec.md"
     spec.write_text(template, encoding="utf-8")
     assert not is_substantive(spec, "spec", mission_type="research")
@@ -214,7 +242,12 @@ def test_research_spec_requires_question_scope_and_native_requirements(tmp_path:
     populated = populated.replace("All claims MUST be supported by cited evidence", "All claims MUST be supported by cited interviews")
     spec.write_text(populated, encoding="utf-8")
     assert is_substantive(spec, "spec", mission_type="research")
-    assert not is_substantive(spec, "spec", mission_type="software-dev")
+    # The same rows in a Mission whose type declares FR, NFR, C and SC are not requirements (#8389).
+    software_dev = tmp_path / "software-dev"
+    software_dev.mkdir()
+    record_mission_type(software_dev, "software-dev")
+    (software_dev / "spec.md").write_text(populated, encoding="utf-8")
+    assert not is_substantive(software_dev / "spec.md", "spec", mission_type="software-dev")
 
     spec.write_text(populated.replace("**Scope**:", "**Other**:"), encoding="utf-8")
     assert not is_substantive(spec, "spec", mission_type="research")
@@ -293,6 +326,7 @@ class TestSpecTemplateDeliveryLabels:
         """(1) Ratchet -- the unfilled scaffold marks itself
         ``[ratchet] · no-op passable: yes``, controlled by (2) below on the
         SAME fixture."""
+        record_mission_type(tmp_path, "software-dev")
         scaffold = tmp_path / "spec.md"
         scaffold.write_text(self._template_text(), encoding="utf-8")
 
@@ -311,6 +345,7 @@ class TestSpecTemplateDeliveryLabels:
         )
         assert filled != text, "fixture setup: the FR-001 row text to replace was not found in the live template"
 
+        record_mission_type(tmp_path, "software-dev")
         scaffold = tmp_path / "spec.md"
         scaffold.write_text(filled, encoding="utf-8")
 
@@ -332,7 +367,7 @@ class TestSpecTemplateDeliveryLabels:
         text = self._template_text()
         assert "| FR-EXAMPLE |" in text
 
-        declared = parse_requirement_ids_from_spec_md(text)
+        declared = parse_requirement_ids_from_spec_md(text, kinds=SOFTWARE_DEV_KINDS)
         assert set(declared["all"]) == {
             "FR-001",
             "FR-002",
@@ -351,18 +386,20 @@ class TestSpecTemplateDeliveryLabels:
 
 
 class TestSpecGateReadsTheRequirementIdGrammar:
-    """#5387: the setup-plan spec gate reads FR ids through the shared grammar.
+    """#5387: the setup-plan spec gate reads requirement ids through the shared grammar.
 
     Before this fix the gate carried its own ``FR-\\d{3}`` row pattern, so a
     spec whose functional requirements were all letter-suffixed (``FR-006a``)
     or wider than three digits (``FR-1001``) -- both declared ids under the
     grammar, accepted by ``finalize-tasks`` and ``map-requirements`` -- was
     judged "not substantive" at ``setup-plan``. The gate now counts a row only
-    when its lead is a local functional id the grammar declares.
+    when its lead is a local id of a kind the Mission Type declares (#8389);
+    these Missions record the software-dev definition.
     """
 
     @staticmethod
     def _spec(tmp_path: Path, body: str) -> Path:
+        record_mission_type(tmp_path, "software-dev")
         path = tmp_path / "spec.md"
         path.write_text(f"# Spec\n\n## Functional Requirements\n\n{body}\n", encoding="utf-8")
         return path
@@ -381,26 +418,34 @@ class TestSpecGateReadsTheRequirementIdGrammar:
     )
     def test_grammar_valid_functional_ids_are_substantive(self, tmp_path: Path, body: str) -> None:
         spec = self._spec(tmp_path, body)
-        # Positive control: the grammar authority declares a functional id here.
-        assert parse_requirement_ids_from_spec_md(spec.read_text(encoding="utf-8"))["functional"]
+        # Positive control: the grammar authority declares a gated id here.
+        assert parse_requirement_ids_from_spec_md(spec.read_text(encoding="utf-8"), kinds=SOFTWARE_DEV_KINDS)["gated"]
         assert is_substantive(spec, "spec") is True
 
     @pytest.mark.parametrize(
         "body",
+        ["| NFR-001 | Latency | p95 under 300ms. |", "| SC-001 | Adoption | Ten teams use it. |", "- **C-001**: Runs offline."],
+        ids=["nfr-only", "sc-only", "constraint-only"],
+    )
+    def test_a_row_of_any_declared_kind_is_substantive(self, tmp_path: Path, body: str) -> None:
+        """#8389: the gate accepts any prefix the Mission Type declares, not only the gated one."""
+        assert is_substantive(self._spec(tmp_path, body), "spec") is True
+
+    @pytest.mark.parametrize(
+        "body",
         [
-            "| NFR-001 | Latency | p95 under 300ms. |",
-            "| SC-001 | Adoption | Ten teams use it. |",
+            "| DR-001 | Interviews | Interview ten operators. |",
             "| other-mission#FR-001 | Export | Operators can export the ledger as CSV. |",
             "| FR-001.1 | Export | Operators can export the ledger as CSV. |",
             "| FR-006A | Export | Operators can export the ledger as CSV. |",
             "<!--\n| FR-001 | Export | Operators can export the ledger as CSV. |\n-->",
             "- **FR-001-mandated**: Operators can export the ledger as CSV.",
         ],
-        ids=["nfr-only", "sc-only", "foreign-qualified", "dotted-tail", "uppercase-suffix", "html-commented", "compound-tail"],
+        ids=["undeclared-prefix", "foreign-qualified", "dotted-tail", "uppercase-suffix", "html-commented", "compound-tail"],
     )
-    def test_rows_the_grammar_does_not_declare_as_local_frs_are_not_substantive(self, tmp_path: Path, body: str) -> None:
+    def test_rows_the_grammar_does_not_declare_as_local_ids_are_not_substantive(self, tmp_path: Path, body: str) -> None:
         spec = self._spec(tmp_path, body)
-        assert parse_requirement_ids_from_spec_md(spec.read_text(encoding="utf-8"))["functional"] == []
+        assert parse_requirement_ids_from_spec_md(spec.read_text(encoding="utf-8"), kinds=SOFTWARE_DEV_KINDS)["all"] == []
         assert is_substantive(spec, "spec") is False
 
     def test_suffixed_placeholder_row_stays_non_substantive(self, tmp_path: Path) -> None:

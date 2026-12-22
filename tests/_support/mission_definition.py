@@ -12,6 +12,14 @@ and ``packs/cave-kitty/missions/cave-dev``. The revision is :data:`OPEN_PACKS_SH
 committed under ``tests/_support/fixtures/open_packs/<sha>/missions/<id>/``, one
 directory per id. Pinning is a test-fixture fact, not a Core runtime pin: Core
 fetches nothing.
+
+One overlay on that revision: each ``<id>.mission-type.yaml`` also carries the
+``requirement_kinds`` list Open Packs v0.3.0 (:data:`REQUIREMENT_KINDS_REVISION`)
+declares for the same id, copied verbatim and appended (``plan`` declares none).
+The pinned revision predates ``requirement_kinds``, and Core takes a Mission's
+requirement kinds only from that declaration (#8389), so without it no fixture
+Mission would have a requirement ID. Moving the pin to v0.3.0 or later retires
+the overlay.
 """
 
 from __future__ import annotations
@@ -24,6 +32,8 @@ import yaml
 
 #: The Open Packs revision the vendored definitions were copied from.
 OPEN_PACKS_SHA = "138e91730d117bc327e4c5480bdf7327c2125193"
+#: The Open Packs release whose ``requirement_kinds`` the vendored definitions carry (see the module docstring).
+REQUIREMENT_KINDS_REVISION = "v0.3.0 (6b7b0b1bc4b39789d4b8057c716030d70adfa24a)"
 #: The vendored definitions, one directory per Mission Type id.
 PINNED_DEFINITIONS = Path(__file__).resolve().parent / "fixtures" / "open_packs" / OPEN_PACKS_SHA / "missions"
 #: The foundation Mission Types, which shared fixtures supply to a test project.
@@ -35,6 +45,7 @@ _SUPPLIED = Path(".kittify") / "mission-types"
 
 __all__ = [
     "ALL_PINNED_MISSION_TYPES",
+    "REQUIREMENT_KINDS_REVISION",
     "OPEN_PACKS_SHA",
     "PINNED_DEFINITIONS",
     "PINNED_MISSION_TYPES",
@@ -206,6 +217,8 @@ def write_unfamiliar_definition(directory: Path) -> Path:
         "title": "Field Survey",
         "description": "Plan, run and report a field survey",
         "steps": step_entries,
+        # The requirement kind its spec template's rows use (#8389): Core knows no kind it does not declare.
+        "requirement_kinds": [{"prefix": "FR", "term": "term:field-survey/survey-requirement", "coverage": "gated"}],
     }
     (directory / f"{UNFAMILIAR_MISSION_TYPE}.mission-type.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return directory

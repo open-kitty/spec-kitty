@@ -376,3 +376,10 @@ on_demand_steps:
   description: Capture what helped, what did not and the governance gaps of a finished mission as a retrospective record.
   role: facilitator
   prompt_path: steps/retrospect.prompt.md
+requirement_kinds:
+- prefix: FR
+  term: foundation::term:spec-kitty-core/functional-requirement
+  coverage: untracked
+- prefix: SC
+  term: foundation::term:spec-kitty-core/success-criterion
+  coverage: untracked

@@ -66,6 +66,7 @@ from typing import Any
 import pytest
 
 from specify_cli.requirement_mapping import find_bare_prose_requirement_ids
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 from tests.utils import REPO_ROOT
 
 pytestmark = [pytest.mark.architectural, pytest.mark.corpus]
@@ -92,7 +93,7 @@ def _corpus_spec_paths() -> list[Path]:
 def _live_flagged_ids(spec_path: Path) -> list[str]:
     """The live detector's flagged ids for one spec, deduplicated, order-stable."""
     content = spec_path.read_text(encoding="utf-8")
-    candidates = find_bare_prose_requirement_ids(content)
+    candidates = find_bare_prose_requirement_ids(content, kinds=SOFTWARE_DEV_KINDS)
     ids: list[str] = []
     for candidate in candidates:
         for requirement_id in candidate.ids:
@@ -186,7 +187,7 @@ def test_ratchet_fails_when_detector_is_stubbed_to_always_return_empty(
     monkeypatch.setitem(
         module_globals,
         "find_bare_prose_requirement_ids",
-        lambda _spec_content: [],
+        lambda _spec_content, **_kwargs: [],
     )
     with pytest.raises(AssertionError, match="EMPTY live result"):
         _assert_fixture_specs_have_non_empty_live_result()

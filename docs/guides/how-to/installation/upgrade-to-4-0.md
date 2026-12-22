@@ -108,10 +108,20 @@ message names the supply command.
 - **Decision inputs are withdrawn.** A definition that declares `requires_inputs`, `audit_steps` or a per-step
   `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
   being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.
-- **Research requirement references (transitional).** The `DR`, `AR` and `QR` requirement-reference kinds apply
-  only to a Mission Type whose id is `research`, until Spec Kitty consumes the requirement kinds a
-  Mission Type declares (Charter ADR-0092, `requirementKinds`, first served by Charter rc.7; tracked in
-  open-kitty/spec-kitty#8389; related: open-kitty/open-packs#443).
+- **Requirement IDs come from the Mission Type's declared requirement kinds.** A Mission's requirement-ID
+  prefixes are the `requirement_kinds` its recorded definition declares (Charter ADR-0092), and nothing else:
+  `FR-001` is a requirement ID only in a Mission whose type declares `FR`. Each kind declares its coverage.
+  `gated` IDs must each be mapped to a work package before `finalize-tasks` passes. `reported` IDs are counted
+  and shown with the work packages that cite them (the `success_criteria_coverage` key of `finalize-tasks
+  --json`), and never block. `untracked` IDs can be cited by a work package, with no coverage expectation. A
+  Mission Type that declares no kinds has no requirement IDs, and `finalize-tasks` and `map-requirements` say
+  so: "This Mission Type declares no requirement kinds".
+- **A Mission whose definition was recorded before Open Packs v0.3.0 has no requirement kinds.** Definitions
+  from Open Packs before v0.3.0 (Charter before rc.7) carry no `requirement_kinds`, so a Mission created from
+  one shows no requirement IDs: `finalize-tasks` no longer applies its coverage gate to it, and `setup-plan`
+  finds no requirement row in its spec. To restore them, re-supply the definition from Open Packs v0.3.0 or
+  later (replace the project's copy in `.kittify/mission-types/<id>/`) and re-record it in the Mission (replace
+  the copy in the Mission's `mission-type/` directory with it). New Missions record the re-supplied definition.
 - **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,
   and says which it could not. Open Packs' `research` type does not yet link its templates
   (open-kitty/open-packs#427).
@@ -124,7 +134,8 @@ message names the supply command.
   - `agent mission create` seeds a `documentation_state` in `meta.json` for a `documentation` Mission;
   - `setup-plan` runs documentation gap analysis and generator detection for a `documentation` Mission;
   - the spec gate at `setup-plan` asks a `research` spec for a populated `Research Question & Scope` section and
-    one `DR`, `AR` and `QR` requirement each, and every other spec for an `FR` row with real content;
+    one requirement of each kind the Mission Type declares, and every other spec for one requirement row of a
+    declared kind with real content;
   - a `research` Mission gets the default deliverables path `docs/research/<slug>/`, shown by `implement` and
     used by the path check at acceptance;
   - the commit message `move-task` suggests for uncommitted planning artifacts starts `research(...)` for a

@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -113,6 +114,7 @@ def _scaffold_finalize_ready_feature(
     if change_mode is not None:
         meta["change_mode"] = change_mode
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n"

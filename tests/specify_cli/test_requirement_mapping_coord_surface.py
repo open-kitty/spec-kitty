@@ -44,7 +44,6 @@ from pathlib import Path
 import pytest
 
 from mission_runtime import CommitTarget, MissionTopology
-
 from specify_cli.cli.commands.agent import tasks as tasks_mod
 from specify_cli.cli.commands.agent.tasks import (
     _map_requirements_feature_dir,
@@ -58,6 +57,7 @@ from specify_cli.requirement_mapping import (
     compute_coverage,
     read_all_wp_raw_requirement_refs,
 )
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -191,7 +191,7 @@ def test_map_resolves_primary_planning_surface_on_coord_topology(
     assert "-coord" in str(finalize_feature_dir)
 
     # Cross-command consequence: reading the WP frontmatter through the
-    # seam-resolved PRIMARY surface yields FULL coverage — zero unmapped FRs.
+    # seam-resolved PRIMARY surface yields FULL coverage — zero unmapped gated requirements.
     # WP06 (requirement-id-grammar-01M3NRCA, C6/F13 disposal): the typed
     # normalizing reader this test used (``read_all_wp_requirement_refs``)
     # was deleted with its zero product callers; the raw reader is
@@ -199,7 +199,7 @@ def test_map_resolves_primary_planning_surface_on_coord_topology(
     # canonical (``compute_coverage`` canonicalises via ``grammar.canonical``
     # regardless of reader).
     refs = read_all_wp_raw_requirement_refs(map_feature_dir / "tasks")
-    coverage = compute_coverage(refs, _FUNCTIONAL_IDS)
+    coverage = compute_coverage(refs, _FUNCTIONAL_IDS, kinds=SOFTWARE_DEV_KINDS)
     assert coverage["unmapped_functional"] == []
 
     # Witness the model flip #2115 consummates: the coord husk (where the
@@ -207,7 +207,7 @@ def test_map_resolves_primary_planning_surface_on_coord_topology(
     # THERE would surface every FR as unmapped (the spurious-unmapped class of
     # bug). map_requirements no longer routes there.
     coord_refs = read_all_wp_raw_requirement_refs(finalize_feature_dir / "tasks")
-    coord_coverage = compute_coverage(coord_refs, _FUNCTIONAL_IDS)
+    coord_coverage = compute_coverage(coord_refs, _FUNCTIONAL_IDS, kinds=SOFTWARE_DEV_KINDS)
     assert sorted(coord_coverage["unmapped_functional"]) == sorted(_FUNCTIONAL_IDS)
 
 

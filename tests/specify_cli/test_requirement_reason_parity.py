@@ -32,6 +32,7 @@ from specify_cli.cli.commands.agent.mission import app as finalize_app
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -94,6 +95,7 @@ def _build_fixture(tmp_path: Path, *, wp01_refs: list[str], wp02_refs: list[str]
     _write_wp_frontmatter(tasks_dir, "WP02", wp02_refs)
     (feature_dir / "tasks.md").write_text("# Tasks\n\n## WP01\n\n## WP02\n", encoding="utf-8")
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test"}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     return feature_dir
 
 
@@ -236,7 +238,7 @@ def test_all_three_gates_agree_same_verdict_and_reason(tmp_path: Path) -> None:
     assert "WP01" not in finalize_payload.get("missing_requirement_refs_wps", [])  # type: ignore[operator]
     assert "FR-001" not in stale_reasons["malformed"]
     assert "FR-001" not in stale_reasons["unknown_spec_id"]
-    assert "unmapped FRs: FR-001" not in runtime_text
+    assert "unmapped gated requirements: FR-001" not in runtime_text
     assert "missing refs for WPs: WP01" not in runtime_text
 
 

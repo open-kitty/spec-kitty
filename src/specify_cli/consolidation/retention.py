@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mission_runtime import MissionArtifactKind, placement_seam
-from specify_cli.requirement_mapping import grammar
+from specify_cli.requirement_mapping import RequirementKinds, grammar
 
 MISSION_RETENTION_CLEANUP_CONFLICT = "MISSION_RETENTION_CLEANUP_CONFLICT"
 _NEGATED_RETENTION = re.compile(
@@ -49,9 +49,12 @@ def load_mission_retention(repo_root: Path, mission_slug: str) -> MissionRetenti
     constraint is present; both retain the historical cleanup defaults.
     """
 
-    spec_path = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.SPEC) / "spec.md"
+    spec_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.SPEC)
+    spec_path = spec_dir / "spec.md"
     if not spec_path.is_file():
         return None
+    # #8389: only a prefix the Mission Type declares is a requirement kind.
+    prefixes = RequirementKinds.for_mission(spec_dir).prefixes
 
     constraint_id: str | None = None
     constraint: str | None = None
@@ -67,7 +70,7 @@ def load_mission_retention(repo_root: Path, mission_slug: str) -> MissionRetenti
         # case-insensitive, as before; a letter-suffixed constraint (C-007a)
         # now counts (intended behaviour change); a qualified citation
         # (other-mission#C-001) never counts.
-        row_constraint_id = grammar.parse(cells[0])
+        row_constraint_id = grammar.parse(cells[0], prefixes=prefixes)
         if row_constraint_id is None or row_constraint_id.mission is not None or row_constraint_id.kind != "C":
             continue
         if cells[-1].casefold() not in _TERMINAL_STATUSES:

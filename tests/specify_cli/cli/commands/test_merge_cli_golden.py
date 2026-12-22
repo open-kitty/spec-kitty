@@ -39,6 +39,7 @@ from tests.reliability.fixtures import (
     write_work_package,
 )
 from tests.reliability.fixtures.mission import MissionFixture
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -438,6 +439,8 @@ def _write_lanes_json(mission: MissionFixture) -> None:
 
 
 def _write_retention_spec(mission: MissionFixture) -> None:
+    # The C-005 row is a requirement ID only where the Mission Type declares C (#8389).
+    record_mission_type(mission.mission_dir, "software-dev")
     (mission.mission_dir / "spec.md").write_text(
         "\n".join(
             [

@@ -30,6 +30,7 @@ import typer
 from click.testing import Result
 
 from mission_runtime import CommitTarget, MissionTopology
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
@@ -342,6 +343,7 @@ def _scaffold_residue_mission(repo: Path) -> str:
     import json as _json
 
     (feature_dir / "meta.json").write_text(_json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     # Real spec-kitty projects gitignore the worktree root and local sync
     # state; without this, fixture-environment noise (not stager residue)
     # would pollute the porcelain assertions.

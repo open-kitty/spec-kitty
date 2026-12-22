@@ -39,8 +39,9 @@ configured lifecycle, C-005) and the retired decision-input keys
   ADR-0092), each with exactly ``prefix``, ``term`` and ``coverage``. The reader
   refuses an entry with another key, a prefix that is not 1 to 8 capital letters or
   repeats another's, or a coverage outside ``gated``, ``reported`` and ``untracked``.
-  An absent list means the type declares none. Core does not act on them yet: its
-  requirement IDs are still keyed by Mission Type id until #8389.
+  An absent list means the type declares none. They are the only requirement kinds
+  Core knows (#8389): ``specify_cli.requirement_mapping.kinds.RequirementKinds``
+  reads them from the Mission's recorded definition.
 * Executed, per expected input or output artifact entry (:data:`ARTIFACT_FIELDS`):
   ``artifact_key``, ``path_pattern``, ``blocking``, ``artifact_class`` and
   ``template_path``.
@@ -115,7 +116,7 @@ STEP_FIELDS: frozenset[str] = frozenset(
 )
 #: The step keys carried as written and not interpreted (FR-013).
 CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps"})
-#: The top-level keys carried and checked but not yet acted on: the declared requirement kinds (#8389).
+#: The top-level keys carried and checked here and acted on by the requirement-ID grammar's callers (#8389).
 CARRIED_DEFINITION_FIELDS: frozenset[str] = frozenset({"requirement_kinds"})
 #: The keys of a ``requirement_kinds`` entry, and the coverage values a kind may declare (Charter ADR-0092).
 REQUIREMENT_KIND_FIELDS: frozenset[str] = frozenset({"prefix", "term", "coverage"})

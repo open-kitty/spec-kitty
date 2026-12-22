@@ -1,0 +1,20 @@
+schema_version: '1.0'
+id: software-dev
+title: software-dev
+steps:
+- id: specify
+  title: specify
+  prompt_path: steps/specify.md
+requirement_kinds:
+- prefix: FR
+  term: term:spec-kitty-core/functional-requirement
+  coverage: gated
+- prefix: NFR
+  term: term:spec-kitty-core/non-functional-requirement
+  coverage: untracked
+- prefix: C
+  term: term:spec-kitty-core/constraint
+  coverage: untracked
+- prefix: SC
+  term: term:spec-kitty-core/success-criterion
+  coverage: reported

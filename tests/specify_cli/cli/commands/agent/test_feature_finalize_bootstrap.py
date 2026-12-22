@@ -25,6 +25,7 @@ import typer
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.commit_guard import GuardCapability
 from specify_cli.status.bootstrap import BootstrapResult
+from tests._support.mission_definition import record_mission_type
 
 
 # ---------------------------------------------------------------------------
@@ -69,6 +70,7 @@ def _setup_feature(tmp_path: Path, mission_slug: str = "060-test-feature") -> Pa
     # meta.json for event emission
     meta = feature_dir / "meta.json"
     meta.write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     return feature_dir
 
@@ -462,6 +464,7 @@ def _setup_feature_with_existing_deps(
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     for wp_id, refs in [("WP01", ["FR-001"]), ("WP02", ["FR-001"])]:
         dep_lines = ""
@@ -572,6 +575,7 @@ def _setup_lane_based_feature(tmp_path: Path, mission_slug: str = "061-lane-feat
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     src_dir = tmp_path / "src"
     src_dir.mkdir(parents=True)
@@ -778,6 +782,7 @@ class TestFinalizeScaffoldsAcceptanceMatrix:
             encoding="utf-8",
         )
         (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
 
         for wp_id, refs in [("WP01", ["FR-001"]), ("WP02", ["FR-001"])]:
             dep_line = "dependencies: []\n" if wp_id == "WP01" else "dependencies:\n  - WP01\n"
@@ -1018,6 +1023,7 @@ class TestValidateOnlyUsesInMemoryOwnership:
 
         meta = feature_dir / "meta.json"
         meta.write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
 
         return feature_dir
 
@@ -1321,6 +1327,7 @@ def _setup_feature_with_string_form_deps(tmp_path: Path, mission_slug: str = "06
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     for wp_id, dep_line in [("WP01", 'dependencies: "[]"'), ("WP02", "dependencies: WP01")]:
         (tasks_dir / f"{wp_id}-test.md").write_text(
@@ -1439,6 +1446,7 @@ def _write_overlap_feature(
     )
     (feature_dir / "tasks.md").write_text(tasks_md, encoding="utf-8")
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": mission_slug}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     for wp_id, owned, surface, deps, scope in wps:
         lines = [
             "---",

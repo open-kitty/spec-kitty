@@ -387,7 +387,7 @@ def test_declared_requirement_kinds_load_in_declared_order(tmp_path: Path) -> No
 
 def test_a_definition_that_declares_no_requirement_kinds_has_none(tmp_path: Path) -> None:
     # An absent list means the type declares none; the reader supplies no default set.
-    assert load_mission_definition(_pinned(tmp_path, "software-dev")).requirement_kinds == ()
+    assert load_mission_definition(_pinned(tmp_path, "plan")).requirement_kinds == ()
 
 
 @pytest.mark.parametrize(

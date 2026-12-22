@@ -39,6 +39,7 @@ from mission_runtime import (
     resolve_topology,
     routes_through_coordination,
 )
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -100,6 +101,7 @@ def test_flattened_topology_both_commits_land_on_target_branch(tmp_path: Path) -
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (feature_dir / "status.events.jsonl").write_text("{}\n", encoding="utf-8")
     _git(repo, "add", "-A")
@@ -161,6 +163,7 @@ def _scaffold_coord_mission_with_mapping(repo: Path, *, target_branch: str) -> s
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
     (repo / ".gitignore").write_text(".worktrees/\n.kittify/sync-state.json\n", encoding="utf-8")
     branch_strategy = (
         f"Planning artifacts for this mission were generated on {target_branch}. "
@@ -293,6 +296,7 @@ def _build_protected_coord_mission(tmp_path: Path) -> _ProtectedCoordMission:
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", "seed protected coord mission")

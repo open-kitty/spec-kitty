@@ -24,7 +24,7 @@ from specify_cli.design.receipts import api_authoring_enabled, authoring_lock, c
 from specify_cli.frontmatter import FrontmatterError, read_frontmatter
 from specify_cli.mission import get_mission_type
 from specify_cli.missions._substantive import is_committed, is_substantive
-from specify_cli.requirement_mapping import parse_requirement_ids_from_spec_md
+from specify_cli.requirement_mapping import RequirementKinds, parse_requirement_ids_from_spec_md
 from specify_cli.requirement_mapping.lint import lint_spec_requirement_ids
 from specify_cli.core.constants import SPEC_FILENAME
 from specify_cli.status import StoreError, tasks_are_finalized
@@ -106,12 +106,15 @@ def _validate_manifest_graph(manifest: WpsManifest, mission_dir: Path) -> None:
     ids = {entry.id for entry in packages}
     if not packages or len(packages) > 64 or len(ids) != len(packages):
         raise DesignError("DESIGN_PREREQUISITES_FAILED", "The outline requires 1–64 unique package keys")
-    declared = set(parse_requirement_ids_from_spec_md((mission_dir / SPEC_FILENAME).read_text(encoding="utf-8"), mission_type=get_mission_type(mission_dir))["all"])
+    kinds = RequirementKinds.for_mission(mission_dir)
+    declared = set(parse_requirement_ids_from_spec_md((mission_dir / SPEC_FILENAME).read_text(encoding="utf-8"), kinds=kinds)["all"])
+    # Only a Mission Type that declares a gated requirement kind asks every package to cite one (#8389).
+    refs_required = bool(kinds.gated)
     for entry in packages:
         manifest_prompt_name(manifest, entry.id)
         if len(entry.dependencies) > 64 or set(entry.dependencies) - ids:
             raise DesignError("DESIGN_PREREQUISITES_FAILED", "Package dependencies must identify declared bounded packages")
-        if not entry.title.strip() or not entry.requirement_refs or set(entry.requirement_refs) - declared:
+        if not entry.title.strip() or (refs_required and not entry.requirement_refs) or set(entry.requirement_refs) - declared:
             raise DesignError("DESIGN_PREREQUISITES_FAILED", "Packages require objectives and declared requirement references")
     if detect_cycles({entry.id: entry.dependencies for entry in packages}):
         raise DesignError("DESIGN_PREREQUISITES_FAILED", "The package graph contains a dependency cycle")
@@ -140,7 +143,7 @@ def _validate_source(mission_dir: Path, item: ArtifactInput) -> None:
         substantive = is_substantive(path, kind, mission_type=get_mission_type(mission_dir), mission_dir=mission_dir)
     if not substantive:
         raise DesignError("DESIGN_PREREQUISITES_FAILED", "The authored source is still a placeholder scaffold")
-    if kind == "spec" and lint_spec_requirement_ids(item.content, mission_type=get_mission_type(mission_dir)).blocking:
+    if kind == "spec" and lint_spec_requirement_ids(item.content, kinds=RequirementKinds.for_mission(mission_dir)).blocking:
         raise DesignError("DESIGN_PREREQUISITES_FAILED", "The specification declares malformed or duplicate requirement identifiers")
 
 

@@ -36,6 +36,7 @@ import typer
 
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.status.bootstrap import BootstrapResult
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -97,6 +98,7 @@ def _setup_mission(tmp_path: Path, *, matrix: str | None) -> Path:
             encoding="utf-8",
         )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": _MISSION_SLUG}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     if matrix is not None:
         (feature_dir / "issue-matrix.md").write_text(matrix, encoding="utf-8")
     return feature_dir

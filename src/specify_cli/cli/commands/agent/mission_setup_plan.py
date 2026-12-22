@@ -48,6 +48,7 @@ from specify_cli.core.constants import MISSION_TYPE_DOCUMENTATION
 from specify_cli.doc_analysis.doc_state import GeneratorConfig
 from specify_cli.mission import get_mission_type
 from runtime.next.mission_definition import frozen_definition
+from specify_cli.requirement_mapping import RequirementKinds
 from specify_cli.core.paths import read_target_branch_from_meta
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
@@ -424,23 +425,7 @@ def _evaluate_spec_gate(
     if spec_is_committed and spec_is_substantive:
         return _evaluate_requirement_id_gate(spec_file, feature_dir, mission_slug)
 
-    # Transitional limitation (4.0.0): the spec gate is chosen by the Mission
-    # Type id (``_substantive.is_substantive``), so its message is too; both go
-    # when a definition can declare what makes its spec filled in.
-    if mission_type == "research":
-        blocked_reason = (
-            "spec.md must be committed AND substantive before setup-plan can run. "
-            "Under the exact 'Research Question & Scope' heading, populate the primary research "
-            "question and a bare '**Scope**:' line with an in-scope boundary; author at least one "
-            "substantive DR/AR/QR requirement each, replacing shipped template lines; "
-            "commit spec.md, then re-run setup-plan."
-        )
-    else:
-        blocked_reason = (
-            "spec.md must be committed AND substantive before setup-plan can run. "
-            "Populate the Functional Requirements (at least one FR-### row with "
-            "real description content), commit spec.md, then re-run setup-plan."
-        )
+    blocked_reason = _spec_gate_blocked_reason(mission_type, RequirementKinds.for_mission(feature_dir))
     payload = {
         "result": "blocked",
         "phase_complete": False,
@@ -466,13 +451,46 @@ def _evaluate_spec_gate(
     )
 
 
-def _requirement_id_gate_remediation() -> list[str]:
-    """FR-013's remediation list: the kind vocabulary, the suffix rule, the
+_SPEC_GATE_BLOCKED_LEAD = "spec.md must be committed AND substantive before setup-plan can run. "
+
+
+def _spec_gate_blocked_reason(mission_type: str, kinds: RequirementKinds) -> str:
+    """Why the spec gate blocks, naming the requirement kinds the Mission Type declares (#8389).
+
+    Transitional limitation (4.0.0): the research spec gate is chosen by the
+    Mission Type id (``_substantive.is_substantive``), so its section wording
+    is too; both go when a definition can declare what makes its spec filled
+    in. The requirement kinds named are always the declared ones.
+    """
+    if kinds.is_empty:
+        return (
+            f"{_SPEC_GATE_BLOCKED_LEAD}This Mission Type declares no requirement kinds, so spec.md "
+            "can carry no requirement row; supply a definition that declares its requirement_kinds "
+            "(Open Packs v0.3.0 or later), then re-run setup-plan."
+        )
+    if mission_type == "research":
+        return (
+            f"{_SPEC_GATE_BLOCKED_LEAD}"
+            "Under the exact 'Research Question & Scope' heading, populate the primary research "
+            "question and a bare '**Scope**:' line with an in-scope boundary; author at least one "
+            f"substantive requirement of each declared kind ({kinds.listing()}), replacing shipped "
+            "template lines; commit spec.md, then re-run setup-plan."
+        )
+    return (
+        f"{_SPEC_GATE_BLOCKED_LEAD}"
+        f"Populate the requirements (at least one {kinds.listing()} row with "
+        "real description content), commit spec.md, then re-run setup-plan."
+    )
+
+
+def _requirement_id_gate_remediation(kinds: RequirementKinds) -> list[str]:
+    """FR-013's remediation list: the declared kind vocabulary (#8389), the suffix rule, the
     foreign-citation form, the #5674 one-declaration rule, and the resolution step -- never a kind
     alternation literal (C-001)."""
+    example = kinds.declared[0].prefix if kinds.declared else "<kind>"
     return [
-        "Use one of the recognised requirement-ID kinds: FR, NFR, C or SC.",
-        "Write the letter suffix in lowercase (e.g. FR-006a, not FR-006A).",
+        f"Use one of the requirement-ID kinds this Mission Type declares: {kinds.listing()}.",
+        f"Write the letter suffix in lowercase (e.g. {example}-006a, not {example}-006A).",
         "To cite another mission's ID, write <mission-slug>#<ID> instead of declaring it here.",
         "Declare each requirement ID once; renumber a repeated row.",
         "Commit spec.md and re-run setup-plan.",
@@ -509,7 +527,8 @@ def _evaluate_requirement_id_gate(
     """
     from specify_cli.requirement_mapping.lint import lint_spec_requirement_ids
 
-    result = lint_spec_requirement_ids(spec_file.read_text(encoding="utf-8"), mission_type=get_mission_type(feature_dir))
+    kinds = RequirementKinds.for_mission(feature_dir)
+    result = lint_spec_requirement_ids(spec_file.read_text(encoding="utf-8"), kinds=kinds)
     if not result.blocking:
         return None, None
 
@@ -524,7 +543,7 @@ def _evaluate_requirement_id_gate(
         "mission_dir": str(feature_dir.resolve()),
         "feature_dir": str(feature_dir.resolve()),  # legacy alias of mission_dir (#5206)
         "spec_file": str(spec_file.resolve()),
-        "remediation": _requirement_id_gate_remediation(),
+        "remediation": _requirement_id_gate_remediation(kinds),
     }
     message = _render_requirement_id_gate_message(invalid_ids)
     return SetupPlanLocalOutcome(payload, 1, "error"), message
@@ -542,7 +561,7 @@ def _spec_requirement_id_warnings(spec_file: Path) -> list[dict[str, object]]:
         return []
     from specify_cli.requirement_mapping.lint import lint_spec_requirement_ids
 
-    result = lint_spec_requirement_ids(spec_file.read_text(encoding="utf-8"), mission_type=get_mission_type(spec_file.parent))
+    result = lint_spec_requirement_ids(spec_file.read_text(encoding="utf-8"), kinds=RequirementKinds.for_mission(spec_file.parent))
     return [warning.as_dict() for warning in result.warnings]
 
 

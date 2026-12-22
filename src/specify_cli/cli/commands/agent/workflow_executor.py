@@ -2200,7 +2200,6 @@ def review_compute_dependents_warning(repo_root: Path, mission_slug: str, normal
 
 _REVIEW_CONTEXT_HEADING = "─── GIT REVIEW CONTEXT " + "─" * 57
 _REVIEW_CONTEXT_RULE = "─" * 80
-_DEFAULT_MISSION_TYPE = "software-dev"
 _NO_REVIEW_RANGE_DIFF_COMMAND = "unavailable: no review range was resolved for this review"
 
 
@@ -2221,17 +2220,13 @@ def _topology_review_diff_command(review_ctx: dict[str, object]) -> str:
     return review_diff_command(review_range) if review_range is not None else _NO_REVIEW_RANGE_DIFF_COMMAND
 
 
-def review_cited_requirements(
-    *, repo_root: Path, mission_slug: str, wp: WorkPackage, mission_type: str | None, owned: OwnedCheckout | None
-) -> tuple[CitedRequirement, ...]:
+def review_cited_requirements(*, repo_root: Path, mission_slug: str, wp: WorkPackage, owned: OwnedCheckout | None) -> tuple[CitedRequirement, ...]:
     """The work package's cited requirements with their texts from the Mission's spec (unreadable spec: none declared).
 
     Read exactly as ``spec-kitty next`` reads them (``review.context_inputs``), the owned checkout included.
     """
     wp_meta, _ = read_wp_frontmatter(wp.path)
-    cited: tuple[CitedRequirement, ...] = cited_requirements(
-        repo_root, mission_slug, list(wp_meta.requirement_refs or []), mission_type=mission_type or _DEFAULT_MISSION_TYPE, owned=owned
-    )
+    cited: tuple[CitedRequirement, ...] = cited_requirements(repo_root, mission_slug, list(wp_meta.requirement_refs or []), owned=owned)
     return cited
 
 
@@ -2430,7 +2425,7 @@ def build_review_prompt_lines(
         lines.append(f"[Topology unavailable: {exc}]")
         lines.append("")
 
-    cited = review_cited_requirements(repo_root=main_repo_root, mission_slug=mission_slug, wp=wp, mission_type=review_mission_type, owned=owned)
+    cited = review_cited_requirements(repo_root=main_repo_root, mission_slug=mission_slug, wp=wp, owned=owned)
     lines.extend(_review_context_line(workspace_path=workspace_path, review_ctx=review_ctx, cited=cited, branch=workspace.branch_name))
 
     wp_slug = wp.path.stem

@@ -26,6 +26,7 @@ from tests._support.mission_definition import record_mission_type
 from tests._perf_helpers import assert_timing_budget
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import analysis_is_current
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -478,7 +479,7 @@ def _parse_requirement_refs_from_tasks_md(tasks_md: str) -> dict[str, list[str]]
     from runtime.next import runtime_bridge_cores
     from specify_cli.requirement_mapping import grammar
 
-    return runtime_bridge_cores._parse_requirement_refs_from_tasks_md(tasks_md, grammar=grammar)
+    return runtime_bridge_cores._parse_requirement_refs_from_tasks_md(tasks_md, grammar=grammar, prefixes=SOFTWARE_DEV_KINDS.prefixes)
 
 
 class TestTasksMarkdownParsing:
@@ -840,7 +841,7 @@ class TestAtomicTaskSteps:
         failures = _check_cli_guards("tasks_packages", feature_dir)
         assert len(failures) == 1
         assert "Requirement mapping incomplete" in failures[0]
-        assert "unmapped FRs: FR-002" in failures[0]
+        assert "unmapped gated requirements: FR-002" in failures[0]
         assert "map-requirements" in failures[0]
 
     # -----------------------------------------------------------------
@@ -1704,6 +1705,7 @@ class TestMissionRoutesThroughCoordinationOwnedCheckout:
             ),
             encoding="utf-8",
         )
+        record_mission_type(feature_dir, "software-dev")
 
         def _must_not_be_consulted(*_a: object, **_k: object) -> None:
             raise AssertionError("mission_context_for must not be consulted: the PRIMARY dir is the fact's mission_dir")

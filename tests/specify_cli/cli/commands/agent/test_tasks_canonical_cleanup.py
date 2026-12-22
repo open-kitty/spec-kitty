@@ -23,6 +23,7 @@ from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -109,6 +110,7 @@ def _build_minimal_feature(tmp_path: Path, mission_slug: str = "060-test") -> Pa
             f"---\n\n# {wp_id}\n\n## Activity Log\n",
             encoding="utf-8",
         )
+    record_mission_type(feature_dir, "software-dev")
     return feature_dir
 
 
@@ -183,6 +185,7 @@ class TestFinalizeTasksBootstrap:
         # explicit canonical mission_type (mission_number is deliberately still
         # omitted, see the assertion note below).
         (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
 
         mock_root.return_value = tmp_path
         mock_slug.return_value = mission_slug
@@ -239,6 +242,7 @@ class TestFinalizeTasksBootstrap:
         # explicit canonical mission_type (mission_number is deliberately still
         # omitted, see the assertion note below).
         (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
 
         mock_root.return_value = tmp_path
         mock_slug.return_value = mission_slug
@@ -780,6 +784,7 @@ class TestTypedFrontmatterMigration:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         (tmp_path / ".kittify").mkdir(exist_ok=True)
+        record_mission_type(feature_dir, "software-dev")
 
         # Create spec.md with requirement IDs
         (feature_dir / "spec.md").write_text(

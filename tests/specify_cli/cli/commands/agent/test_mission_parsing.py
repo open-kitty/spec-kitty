@@ -17,6 +17,7 @@ import pytest
 
 from specify_cli.cli.commands.agent import mission_parsing as seam
 from specify_cli.status import WPMetadata
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -64,27 +65,27 @@ def test_parse_wp_sections_empty_when_no_headings() -> None:
 
 def test_parse_requirement_refs_uppercases_and_dedupes() -> None:
     content = "## WP01\nRequirements: fr-001, NFR-002, FR-001, C-003\n"
-    refs = seam._parse_requirement_refs_from_tasks_md(content)
+    refs = seam._parse_requirement_refs_from_tasks_md(content, kinds=SOFTWARE_DEV_KINDS)
     assert refs["WP01"] == ["FR-001", "NFR-002", "C-003"]
 
 
 def test_parse_requirement_refs_empty_when_none() -> None:
     content = "## WP01\njust prose\n"
-    assert seam._parse_requirement_refs_from_tasks_md(content)["WP01"] == []
+    assert seam._parse_requirement_refs_from_tasks_md(content, kinds=SOFTWARE_DEV_KINDS)["WP01"] == []
 
 
 def test_parse_requirement_refs_suffixed_and_sc_are_canonicalised() -> None:
     """WP01 grammar rewire: a letter-suffixed FR (case-tolerant) and an SC id
     are now recognised and rendered canonical."""
     content = "## WP01\nRequirements: fr-006A, SC-001\n"
-    assert seam._parse_requirement_refs_from_tasks_md(content)["WP01"] == ["FR-006a", "SC-001"]
+    assert seam._parse_requirement_refs_from_tasks_md(content, kinds=SOFTWARE_DEV_KINDS)["WP01"] == ["FR-006a", "SC-001"]
 
 
 def test_parse_requirement_refs_qualified_citation_kept_foreign() -> None:
     """A qualified citation is kept as-is (foreign), never folded into a
     local, unqualified id."""
     content = "## WP01\nRequirements: other-mission#FR-001\n"
-    assert seam._parse_requirement_refs_from_tasks_md(content)["WP01"] == ["other-mission#FR-001"]
+    assert seam._parse_requirement_refs_from_tasks_md(content, kinds=SOFTWARE_DEV_KINDS)["WP01"] == ["other-mission#FR-001"]
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +95,7 @@ def test_parse_requirement_refs_qualified_citation_kept_foreign() -> None:
 
 def test_parse_requirement_ids_from_spec_md_delegates() -> None:
     spec = "- **FR-001**: do a thing\n- **NFR-002**: be fast\n"
-    result = seam._parse_requirement_ids_from_spec_md(spec)
+    result = seam._parse_requirement_ids_from_spec_md(spec, kinds=SOFTWARE_DEV_KINDS)
     assert isinstance(result, dict)
     # The pure delegate groups requirement IDs; FR-001 must surface somewhere.
     flat = {ref for refs in result.values() for ref in refs} | set(result)

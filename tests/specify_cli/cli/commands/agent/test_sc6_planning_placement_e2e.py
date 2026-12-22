@@ -57,6 +57,7 @@ from mission_runtime import (
 )
 from specify_cli.cli.commands.agent.mission import app
 
+from tests._support.mission_definition import record_mission_type
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     protected_target_repo,
@@ -231,6 +232,7 @@ def _scaffold_mission(repo: Path, topology: _Topology) -> tuple[str, Path, str]:
     if topology.coordination_branch is not None:
         meta["coordination_branch"] = topology.coordination_branch
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     _write_wp(tasks_dir, "WP01")
     _write_spec(feature_dir)

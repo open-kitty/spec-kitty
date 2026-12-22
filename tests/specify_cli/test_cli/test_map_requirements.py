@@ -16,6 +16,7 @@ from specify_cli.frontmatter import read_frontmatter
 from tests._meta_write_support import write_meta_canonical
 
 import pytest
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -61,6 +62,7 @@ def _setup_feature(tmp_path: Path, *, wp_ids: list[str] | None = None) -> Path:
             encoding="utf-8",
         )
 
+    record_mission_type(feature_dir, "software-dev")
     return feature_dir
 
 
@@ -97,6 +99,7 @@ class TestMapRequirementsIndividual:
             json.dumps({"mission_type": "software-dev", "slug": "001-test"}),
             encoding="utf-8",
         )
+        record_mission_type(feature_dir, "software-dev")
 
         result = runner.invoke(
             tasks_app,
@@ -233,6 +236,7 @@ class TestMapRequirementsBatch:
             json.dumps({"mission_type": "software-dev", "slug": "001-test"}),
             encoding="utf-8",
         )
+        record_mission_type(feature_dir, "software-dev")
 
         batch = json.dumps({"WP01": ["FR-001", "FR-002"], "WP02": ["FR-003"]})
         result = runner.invoke(tasks_app, ["map-requirements", "--batch", batch, "--json"])
@@ -538,7 +542,7 @@ class TestMapRequirementsValidation:
         # gains a foreign_qualified bucket, and the hint now names the grammar
         # rule text rather than restating "FR-NNN, NFR-NNN, or C-NNN".
         assert payload["stale_ref_reasons"]["WP02"]["foreign_qualified"] == []
-        assert "kind FR, NFR, C or SC" in payload["hint"]
+        assert "with a kind this Mission Type declares: FR, NFR, C or SC" in payload["hint"]
 
     @patch("specify_cli.cli.commands.agent.tasks.locate_project_root")
     @patch("specify_cli.cli.commands.agent.tasks._find_mission_slug")
@@ -588,6 +592,7 @@ def _record_mission(feature_dir: Path) -> None:
     """
     meta = {"mission_slug": feature_dir.name, "mission_id": "01M9W6AAAAAAAAAAAAAAAAAAAA", "target_branch": "main", "friendly_name": "Test"}
     write_meta_canonical(feature_dir / "meta.json", meta)
+    record_mission_type(feature_dir, "software-dev")
 
 
 class TestFinalizeTasksWithFrontmatterRefs:

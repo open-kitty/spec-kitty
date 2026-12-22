@@ -47,6 +47,7 @@ from specify_cli.cli.commands.agent.tasks import app
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.mocked_env import setup_mocked_env
+from tests._support.mission_definition import record_mission_type
 
 # In-process CliRunner over the ``app`` object — no subprocess, no git — so the
 # whole suite stays in the ``fast`` lane, matching the sibling
@@ -168,6 +169,7 @@ def build_mission(project_root: Path, *, stale_wp02_refs: bool = False) -> Path:
         ),
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(_SPEC_MD, encoding="utf-8")
     (feature_dir / "tasks.md").write_text(_TASKS_MD, encoding="utf-8")
     (tasks_dir / "WP01-baseline-latency-probe-instrumentation.md").write_text(_WP01_MD, encoding="utf-8")

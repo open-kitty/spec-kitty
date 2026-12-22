@@ -65,7 +65,7 @@ from specify_cli.coordination.commit_outcome import (
     commit_outcome_payload,
     render_commit_outcome,
 )
-from specify_cli.requirement_mapping import CoverageSummary, grammar
+from specify_cli.requirement_mapping import NO_REQUIREMENT_KINDS_NOTICE, CoverageSummary, RequirementKinds, grammar
 from specify_cli.status import mission_write_lock
 from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 
@@ -74,25 +74,32 @@ from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 #: sibling agent commands (e.g. ``mission.FINALIZE_TASKS_COMMAND_NAME``).
 MAP_REQUIREMENTS_COMMAND_NAME = "spec-kitty agent tasks map-requirements"
 
-#: requirement-id-grammar-01M3NRCA WP03 (FR-012, Sonar S1192): the ONE hint
-#: naming the grammar, composed from :data:`grammar.RULE_TEXT` rather than
-#: restating the retired per-kind rule text locally (C-001 -- this string
-#: has no ``<kind>-\d`` shape, so it never trips the single-source
-#: pattern-literal gate). Every refusal site below (the
-#: pre-write malformed gate and the post-write stale gate, JSON and console
-#: legs alike) derives from this ONE constant.
-_REQUIREMENT_ID_GRAMMAR_HINT = (
-    f"Requirement IDs must match {grammar.RULE_TEXT} with kind FR, NFR, C or SC (e.g. FR-003, FR-003a, SC-001); cite another mission's ID as <mission-slug>#<ID>."
-)
 
-#: The post-write stale-gate hint: the grammar hint plus the reason
-#: explanation plus the ``--replace`` recovery example.
-_STALE_REFS_HINT = (
-    f"{_REQUIREMENT_ID_GRAMMAR_HINT} 'malformed' refs violate that format; "
-    "'unknown_spec_id' refs are well-formed but not declared in spec.md "
-    "(see parsed_spec_ids). Re-run with --replace to correct, "
-    "e.g.: map-requirements --wp WP01 --refs FR-001 --replace"
-)
+def _requirement_id_grammar_hint(kinds: RequirementKinds) -> str:
+    """The ONE hint naming the grammar (requirement-id-grammar-01M3NRCA WP03, FR-012).
+
+    Composed from :data:`grammar.RULE_TEXT` and the kinds the Mission Type
+    declares (#8389) rather than a kind list of its own (C-001). Every
+    refusal site below (the pre-write malformed gate and the post-write stale
+    gate, JSON and console legs alike) derives from this one function.
+    """
+    if kinds.is_empty:
+        return f"{NO_REQUIREMENT_KINDS_NOTICE} Cite another mission's ID as <mission-slug>#<ID>."
+    example = kinds.declared[0].prefix
+    return (
+        f"Requirement IDs must match {grammar.RULE_TEXT} with a kind this Mission Type declares: "
+        f"{kinds.listing()} (e.g. {example}-003, {example}-003a); cite another mission's ID as <mission-slug>#<ID>."
+    )
+
+
+def _stale_refs_hint(kinds: RequirementKinds) -> str:
+    """The post-write stale-gate hint: the grammar hint plus the reason explanation and the ``--replace`` recovery."""
+    return (
+        f"{_requirement_id_grammar_hint(kinds)} 'malformed' refs violate that format; "
+        "'unknown_spec_id' refs are well-formed but not declared in spec.md "
+        "(see parsed_spec_ids). Re-run with --replace to correct, "
+        "e.g.: map-requirements --wp WP01 --refs <ID> --replace"
+    )
 
 
 def _mr_sorted_spec_ids(spec_ids: set[str]) -> list[str]:
@@ -100,7 +107,7 @@ def _mr_sorted_spec_ids(spec_ids: set[str]) -> list[str]:
     return sorted(spec_ids)
 
 
-def _canonical_input_refs(refs: list[str]) -> list[str]:
+def _canonical_input_refs(refs: list[str], kinds: RequirementKinds) -> list[str]:
     """Canonicalise operator-supplied refs through the grammar (FR-006).
 
     A token the grammar cannot parse is passed through VERBATIM (never
@@ -109,7 +116,7 @@ def _canonical_input_refs(refs: list[str]) -> list[str]:
     token (SC, letter-suffixed, or foreign-qualified included) is rendered in
     its canonical form.
     """
-    return [grammar.canonical(ref) or ref for ref in refs]
+    return [grammar.canonical(ref, prefixes=kinds.prefixes) or ref for ref in refs]
 
 
 def _default_map_requirements_ports(target_branch: str | None) -> TasksPorts:
@@ -163,7 +170,8 @@ class _MapReqState:
     primary_dir: Path = field(default_factory=Path)
     tasks_dir: Path = field(default_factory=Path)
     all_spec_ids: set[str] = field(default_factory=set)
-    functional_ids: set[str] = field(default_factory=set)
+    #: The ids of the kinds the Mission Type declares ``gated`` (#8389): the coverage map-requirements reports.
+    gated_ids: set[str] = field(default_factory=set)
     #: #3394 review F1 -- non-blocking signal: raw requirement-shaped tokens in
     #: spec.md that matched none of the recognized declared shapes.
     requirement_extraction_warnings: list[str] = field(default_factory=list)
@@ -172,7 +180,7 @@ class _MapReqState:
     #: detector -- previously this text was read locally in this phase and
     #: discarded, leaving Phase D with no access to it.
     spec_content: str = ""
-    mission_type: str = "software-dev"
+    kinds: RequirementKinds = field(default_factory=RequirementKinds)
     new_mappings: dict[str, list[str]] = field(default_factory=dict)
     # --- phase D: pure decision ---
     mapping_plan: MappingPlan | None = None
@@ -287,7 +295,7 @@ def _mr_build_new_mappings(st: _MapReqState) -> None:
                     f"Refs for {wp_id} must be a list of strings",
                 )
                 raise typer.Exit(1)
-            st.new_mappings[wp_id.upper()] = _canonical_input_refs(grammar.tokenize_refs(ref_list))
+            st.new_mappings[wp_id.upper()] = _canonical_input_refs(grammar.tokenize_refs(ref_list), st.kinds)
     elif st.tracker_only_mode:
         # Only --wp + --tracker-ref: no requirement refs to validate, but we still
         # register the WP key so the persistence loop visits it.
@@ -298,7 +306,7 @@ def _mr_build_new_mappings(st: _MapReqState) -> None:
             _tasks._output_error(st.json_output, "Both --wp and --refs are required in individual mode.")
             raise typer.Exit(1)
         ref_list_parsed = grammar.tokenize_refs(st.refs)
-        st.new_mappings[st.wp.upper()] = _canonical_input_refs(ref_list_parsed)
+        st.new_mappings[st.wp.upper()] = _canonical_input_refs(ref_list_parsed, st.kinds)
 
 
 def _mr_unknown_wp_gate(st: _MapReqState) -> None:
@@ -376,19 +384,19 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
         raise typer.Exit(1)
 
     spec_content = spec_md.read_text(encoding="utf-8")
-    from specify_cli.mission import get_mission_type
-
-    st.mission_type = get_mission_type(st.primary_dir)
-    spec_ids = parse_requirement_ids_from_spec_md(spec_content, mission_type=st.mission_type)
+    st.kinds = RequirementKinds.for_mission(st.primary_dir)
+    spec_ids = parse_requirement_ids_from_spec_md(spec_content, kinds=st.kinds)
     st.all_spec_ids = set(spec_ids["all"])
-    st.functional_ids = set(spec_ids["functional"])
+    st.gated_ids = set(spec_ids["gated"])
     # #3394 review F1: non-blocking signal, never a gate -- see _mr_emit_output.
-    st.requirement_extraction_warnings = find_undeclared_requirement_citations(spec_content)
+    # A Mission that declares no requirement kinds says so (#8389), never "full coverage".
+    st.requirement_extraction_warnings = ([NO_REQUIREMENT_KINDS_NOTICE] if st.kinds.is_empty else []) + find_undeclared_requirement_citations(
+        spec_content, kinds=st.kinds
+    )
     # WP06 (#3396) T032a: stash the raw text for Phase D's bare-prose detector.
     st.spec_content = spec_content
 
     _mr_build_new_mappings(st)
-    st.new_mappings = {wp_id: [grammar.canonical(ref, mission_type=st.mission_type) or ref for ref in refs] for wp_id, refs in st.new_mappings.items()}
 
     # #2107 / FR-004 (gate-read-surface-completion WP04): the WP ``tasks/*.md``
     # files are WORK_PACKAGE_TASK — a PRIMARY-partition kind. Resolve the read dir
@@ -398,7 +406,7 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
     _mr_unknown_wp_gate(st)
 
 
-def _mr_detect_bare_prose_requirement_ids(spec_content: str) -> frozenset[str]:
+def _mr_detect_bare_prose_requirement_ids(spec_content: str, kinds: RequirementKinds) -> frozenset[str]:
     """WP06 (#3396) T032a fail-loud wrapper: bare-prose requirement-id
     detection for ``map-requirements``.
 
@@ -414,7 +422,7 @@ def _mr_detect_bare_prose_requirement_ids(spec_content: str) -> frozenset[str]:
     try:
         from specify_cli.requirement_mapping import find_bare_prose_requirement_ids
 
-        candidates = find_bare_prose_requirement_ids(spec_content)
+        candidates = find_bare_prose_requirement_ids(spec_content, kinds=kinds)
         return frozenset(req_id for candidate in candidates for req_id in candidate.ids)
     except Exception as exc:  # noqa: BLE001 -- fail-loud: converted below into an explicit, non-empty failure, never swallowed
         return frozenset({f"<bare-prose-detection-error: {exc!r} -- treating as blocking, never silently clean (NFR-002)>"})
@@ -443,7 +451,7 @@ def _mr_plan(st: _MapReqState) -> None:
             _parse_requirement_refs_from_tasks_md,
         )
 
-        tasks_md_refs = _parse_requirement_refs_from_tasks_md(tasks_md_file.read_text(encoding="utf-8"), mission_type=st.mission_type)
+        tasks_md_refs = _parse_requirement_refs_from_tasks_md(tasks_md_file.read_text(encoding="utf-8"), kinds=st.kinds)
 
     if st.tracker_only_mode:
         _mapping_mode = TRACKER_ONLY_MODE
@@ -451,18 +459,18 @@ def _mr_plan(st: _MapReqState) -> None:
         _mapping_mode = "batch"
     else:
         _mapping_mode = "wp_refs"
-    bare_prose_requirement_ids = _mr_detect_bare_prose_requirement_ids(st.spec_content)
+    bare_prose_requirement_ids = _mr_detect_bare_prose_requirement_ids(st.spec_content, st.kinds)
     st.mapping_plan = _tasks.plan_mapping(
         MappingRequest(
             spec_all_ids=frozenset(st.all_spec_ids),
-            spec_functional_ids=frozenset(st.functional_ids),
+            spec_gated_ids=frozenset(st.gated_ids),
             new_mappings=st.new_mappings,
             existing_all_refs=existing_all_refs,
             tasks_md_refs=tasks_md_refs,
             mode=_mapping_mode,
             replace=st.replace,
             bare_prose_requirement_ids=bare_prose_requirement_ids,
-            mission_type=st.mission_type,
+            kinds=st.kinds,
         )
     )
 
@@ -485,14 +493,14 @@ def _mr_gate_offenders(st: _MapReqState) -> None:
             "error": "Invalid requirement ref format",
             "malformed_refs": malformed,
             "parsed_spec_ids": parsed_spec_ids,
-            "hint": _REQUIREMENT_ID_GRAMMAR_HINT,
+            "hint": _requirement_id_grammar_hint(st.kinds),
         }
         if st.json_output:
             render = _tasks.RealRender()
             print(render.json_envelope(payload))
         else:
             _tasks.console.print(f"[red]Error:[/red] Invalid ref format: {', '.join(malformed)}")
-            _tasks.console.print(f"  {_REQUIREMENT_ID_GRAMMAR_HINT}")
+            _tasks.console.print(f"  {_requirement_id_grammar_hint(st.kinds)}")
             _tasks.console.print(f"  Parsed spec IDs: {', '.join(parsed_spec_ids) or '(none)'}")
         raise typer.Exit(1)
 
@@ -589,7 +597,7 @@ def _mr_write_frontmatter(st: _MapReqState) -> None:
             )
 
 
-def _mr_classify_wp_refs(all_wp_raw: dict[str, list[str]], declared: set[str], mission_type: str = "software-dev") -> dict[str, dict[str, list[str]]]:
+def _mr_classify_wp_refs(all_wp_raw: dict[str, list[str]], declared: set[str], kinds: RequirementKinds) -> dict[str, dict[str, list[str]]]:
     """Classify every raw token per WP into the three rejection-reason buckets.
 
     Pure (no I/O): one :func:`grammar.classify` verdict per raw token.
@@ -609,7 +617,7 @@ def _mr_classify_wp_refs(all_wp_raw: dict[str, list[str]], declared: set[str], m
             grammar.FOREIGN_QUALIFIED: [],
         }
         for token in tokens:
-            verdict = grammar.classify(token, declared, mission_type=mission_type)
+            verdict = grammar.classify(token, declared, prefixes=kinds.prefixes)
             if isinstance(verdict, grammar.Rejected):
                 buckets[verdict.reason].append(verdict.raw)
         for bucket in buckets.values():
@@ -618,7 +626,7 @@ def _mr_classify_wp_refs(all_wp_raw: dict[str, list[str]], declared: set[str], m
     return result
 
 
-def _mr_accepted_refs_by_wp(all_wp_raw: dict[str, list[str]], declared: set[str], mission_type: str = "software-dev") -> dict[str, list[str]]:
+def _mr_accepted_refs_by_wp(all_wp_raw: dict[str, list[str]], declared: set[str], kinds: RequirementKinds) -> dict[str, list[str]]:
     """Per-WP ACCEPTED refs, canonical and sorted (FR-019 / #3396 C1).
 
     Companion to :func:`_mr_classify_wp_refs`: reads through the SAME raw
@@ -633,7 +641,7 @@ def _mr_accepted_refs_by_wp(all_wp_raw: dict[str, list[str]], declared: set[str]
             {
                 verdict.requirement_id.canonical
                 for token in tokens
-                if isinstance(verdict := grammar.classify(token, declared, mission_type=mission_type), grammar.Accepted)
+                if isinstance(verdict := grammar.classify(token, declared, prefixes=kinds.prefixes), grammar.Accepted)
             }
         )
         if accepted:
@@ -657,7 +665,7 @@ def _mr_stale_gate(st: _MapReqState) -> None:
     from specify_cli.requirement_mapping import read_all_wp_raw_requirement_refs
 
     all_wp_raw = read_all_wp_raw_requirement_refs(st.tasks_dir)
-    classified = _mr_classify_wp_refs(all_wp_raw, st.all_spec_ids, st.mission_type)
+    classified = _mr_classify_wp_refs(all_wp_raw, st.all_spec_ids, st.kinds)
 
     stale_refs: dict[str, list[str]] = {}
     stale_ref_reasons: dict[str, dict[str, list[str]]] = {}
@@ -686,14 +694,14 @@ def _mr_stale_gate(st: _MapReqState) -> None:
         "stale_refs": stale_refs,
         "stale_ref_reasons": stale_ref_reasons,
         "parsed_spec_ids": parsed_spec_ids,
-        "hint": _STALE_REFS_HINT,
+        "hint": _stale_refs_hint(st.kinds),
     }
     if st.json_output:
         render = _tasks.RealRender()
         print(render.json_envelope(payload))
     else:
         _tasks.console.print("[red]Error:[/red] Stale or invalid refs in WP frontmatter:")
-        _tasks.console.print(f"  {_REQUIREMENT_ID_GRAMMAR_HINT}")
+        _tasks.console.print(f"  {_requirement_id_grammar_hint(st.kinds)}")
         for wp_id, bad_refs in sorted(stale_refs.items()):
             _tasks.console.print(f"  {wp_id}: {', '.join(bad_refs)}")
         _tasks.console.print(f"  Parsed spec IDs: {', '.join(parsed_spec_ids) or '(none)'}")
@@ -802,6 +810,16 @@ def _mr_surfaces_payload(st: _MapReqState) -> list[dict[str, object]]:
     return cast("list[dict[str, object]]", surfaces)
 
 
+def _coverage_line(coverage: CoverageSummary, kinds: RequirementKinds) -> str:
+    """The console coverage line: the gated ids mapped, or why there is nothing to cover (#8389)."""
+    if kinds.is_empty:
+        return "Coverage: none (this Mission Type declares no requirement kinds)"
+    if not kinds.gated:
+        return f"Coverage: none required. This Mission Type declares no gated requirement kind ({kinds.listing()} are not gated)."
+    gated = ", ".join(kind.prefix for kind in kinds.declared if kind.prefix in kinds.gated)
+    return f"Coverage: {coverage['mapped_functional']}/{coverage['total_functional']} gated requirements ({gated}) mapped"
+
+
 def _mr_emit_output(st: _MapReqState) -> None:
     """Phase F(ii): reconstruct coverage from the core + emit the success envelope."""
     from specify_cli.cli.commands.agent import tasks as _tasks
@@ -816,13 +834,13 @@ def _mr_emit_output(st: _MapReqState) -> None:
     # failing (malformed/unknown) ref, and a ``foreign_qualified`` ref is
     # correctly excluded (it is not this mission's own mapping). The coverage
     # summary is reconstructed from the core's ``unmapped_fr``: every
-    # functional FR is either mapped or unmapped, so ``mapped = total - len(unmapped)``
+    # gated id is either mapped or unmapped, so ``mapped = total - len(unmapped)``
     # is byte-identical to ``compute_coverage`` over the post-write state (WP04).
     all_wp_raw = read_all_wp_raw_requirement_refs(st.tasks_dir)
-    all_wp_refs = _mr_accepted_refs_by_wp(all_wp_raw, st.all_spec_ids, st.mission_type)
+    all_wp_refs = _mr_accepted_refs_by_wp(all_wp_raw, st.all_spec_ids, st.kinds)
     coverage: CoverageSummary = {
-        "total_functional": len(st.functional_ids),
-        "mapped_functional": len(st.functional_ids) - len(st.mapping_plan.unmapped_fr),
+        "total_functional": len(st.gated_ids),
+        "mapped_functional": len(st.gated_ids) - len(st.mapping_plan.unmapped_fr),
         "unmapped_functional": st.mapping_plan.unmapped_fr,
     }
     st.coverage = coverage
@@ -833,6 +851,7 @@ def _mr_emit_output(st: _MapReqState) -> None:
         "mapped": {wp_id: sorted(refs) for wp_id, refs in st.new_mappings.items()},
         "total_mappings": {wp_id: sorted(refs) for wp_id, refs in all_wp_refs.items() if refs},
         "coverage": coverage,
+        "requirement_kinds": st.kinds.as_payload(),
         "committed": st.committed,
         "commit_sha": st.commit_sha,
         "commit_result": st.commit_result_payload,
@@ -860,7 +879,7 @@ def _mr_emit_output(st: _MapReqState) -> None:
         _tasks.console.print("[green]✓[/green] Requirement mappings saved")
         for wp_id, ref_list in sorted(st.new_mappings.items()):
             _tasks.console.print(f"  {wp_id}: {', '.join(ref_list)}")
-        _tasks.console.print(f"\n  Coverage: {coverage['mapped_functional']}/{coverage['total_functional']} FRs mapped")
+        _tasks.console.print(f"\n  {_coverage_line(coverage, st.kinds)}")
         if coverage["unmapped_functional"]:
             _tasks.console.print(f"  [yellow]Unmapped:[/yellow] {', '.join(coverage['unmapped_functional'])}")
         if st.committed:

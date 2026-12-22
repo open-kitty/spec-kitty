@@ -33,6 +33,7 @@ from specify_cli.cli.commands.agent.tasks import map_requirements
 from specify_cli.frontmatter import read_frontmatter, write_frontmatter
 from specify_cli.status.locking import feature_status_lock_path, holds_status_lock
 from tests._meta_overlap import run_overlap
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit]
 
@@ -77,6 +78,7 @@ def mission(tmp_path: Path) -> tuple[Path, Path, Path]:
         "target_branch": "main",
     }
     (primary / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_mission_type(primary, "software-dev")
     (primary / "spec.md").write_text(SPEC_CONTENT, encoding="utf-8")
     wp_file = primary / "tasks" / f"{WP_ID}-test.md"
     wp_file.write_text(
@@ -749,6 +751,7 @@ def test_backfill_ownership_heals_a_mission_whose_coordination_key_is_unresolvab
     feature_dir = repo / "kitty-specs" / "legacy-mission"
     (feature_dir / "tasks").mkdir(parents=True)
     (feature_dir / "meta.json").write_text(json.dumps({"slug": "legacy-mission", "coordination_branch": "kitty/x"}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     wp_file = feature_dir / "tasks" / "WP01-legacy.md"
     wp_file.write_text('---\nwork_package_id: "WP01"\ntitle: "Legacy"\ndependencies: []\n---\n\n# WP01\n', encoding="utf-8")
 

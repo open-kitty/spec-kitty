@@ -38,6 +38,7 @@ from specify_cli.ownership.validation import (
     validate_no_overlap,
 )
 from specify_cli.status import WPMetadata
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -51,6 +52,7 @@ def _write_common(feature_dir: Path) -> Path:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n"
         "## Functional Requirements\n"

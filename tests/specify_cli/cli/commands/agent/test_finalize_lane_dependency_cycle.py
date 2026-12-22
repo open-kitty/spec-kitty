@@ -17,6 +17,7 @@ from tests.specify_cli.cli.commands.agent.test_feature_finalize_bootstrap import
     _common_patches,
     _make_bootstrap_result,
 )
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [
     pytest.mark.integration,
@@ -79,6 +80,7 @@ def _write_cyclic_mission(
         json.dumps({"mission_slug": _MISSION_SLUG, "target_branch": "main"}),
         encoding="utf-8",
     )
+    record_mission_type(mission_dir, "software-dev")
 
     definitions = (
         (

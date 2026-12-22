@@ -95,3 +95,16 @@ steps:
   - artifact_key: workflow.tasks.cave-dev
     path_pattern: tasks.md
     blocking: true
+requirement_kinds:
+- prefix: FR
+  term: foundation::term:spec-kitty-core/functional-requirement
+  coverage: gated
+- prefix: NFR
+  term: foundation::term:spec-kitty-core/non-functional-requirement
+  coverage: untracked
+- prefix: C
+  term: foundation::term:spec-kitty-core/constraint
+  coverage: untracked
+- prefix: SC
+  term: foundation::term:spec-kitty-core/success-criterion
+  coverage: reported

@@ -29,6 +29,8 @@ from runtime.next import runtime_bridge_cores, runtime_bridge_io
 from runtime.next._internal_runtime import MissionRunRef
 from runtime.next.runtime_bridge_cores import RequirementGrammarLike
 from specify_cli.requirement_mapping import grammar
+from tests._support.mission_definition import record_mission_type
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 from tests.runtime._next_mission_scaffold import scaffold_software_dev
 from runtime.next import runtime_bridge_guards as bridge_guards
 
@@ -119,6 +121,7 @@ def _seed_tasks_md_mission(tmp_path: Path, tasks_md: str) -> Path:
     tasks_dir.mkdir(parents=True)
     (feature_dir / "spec.md").write_text(_SPEC, encoding="utf-8")
     (feature_dir / "meta.json").write_text("{}", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "tasks.md").write_text(tasks_md, encoding="utf-8")
     for wp_id in ("WP01", "WP02", "WP03"):
         glob = f"src/{wp_id.lower()}/**"
@@ -175,8 +178,8 @@ Requirement Refs: FR-004, FR-004
 
 
 def test_cores_parse_with_injected_grammar_pins_each_reference_form() -> None:
-    """The post-mission call shape: ``_parse_requirement_refs_from_tasks_md(content, grammar=grammar)``."""
-    parsed = runtime_bridge_cores._parse_requirement_refs_from_tasks_md(_GRAMMAR_FORMS_TASKS_MD, grammar=_GRAMMAR)
+    """The post-mission call shape: ``_parse_requirement_refs_from_tasks_md(content, grammar=grammar, prefixes=...)``."""
+    parsed = runtime_bridge_cores._parse_requirement_refs_from_tasks_md(_GRAMMAR_FORMS_TASKS_MD, grammar=_GRAMMAR, prefixes=SOFTWARE_DEV_KINDS.prefixes)
     assert parsed == {
         "WP01": ["FR-001", "FR-002a", "NFR-001", "C-001", "SC-003"],
         "WP02": ["other-mission#FR-003"],
