@@ -416,12 +416,14 @@ def _evaluate_spec_gate(
     # never reaches here: ``_find_feature_directory`` raises
     # ``CoordinationBranchDeleted`` (a ``StatusReadPathNotFound``) above,
     # caught as ``ActionContextError`` → ``Exit(1)``.
-    from specify_cli.missions._substantive import is_committed, is_substantive
+    from specify_cli.missions._substantive import is_committed, is_substantive, requires_substantive_spec
 
     _commit_diagnostics: list[str] = []
     spec_is_committed = is_committed(spec_file, repo_root, diagnostics=_commit_diagnostics)
     mission_type = get_mission_type(feature_dir)
-    spec_is_substantive = is_substantive(spec_file, "spec", mission_type=mission_type)
+    # The same predicate ``check-prerequisites`` applies: the substance check runs only for a
+    # Mission Type whose recorded definition declares ``requires_substantive_spec``.
+    spec_is_substantive = not requires_substantive_spec(feature_dir) or is_substantive(spec_file, "spec", mission_type=mission_type)
     if spec_is_committed and spec_is_substantive:
         return _evaluate_requirement_id_gate(spec_file, feature_dir, mission_slug)
 
@@ -455,42 +457,44 @@ _SPEC_GATE_BLOCKED_LEAD = "spec.md must be committed AND substantive before setu
 
 
 def _spec_gate_blocked_reason(mission_type: str, kinds: RequirementKinds) -> str:
-    """Why the spec gate blocks, naming the requirement kinds the Mission Type declares (#8389).
+    """Why the spec gate blocks, naming the requirement kinds the spec needs a row of (#8389).
 
-    Transitional limitation (4.0.0): the research spec gate is chosen by the
+    A substantive spec carries one populated row of each kind the Mission
+    Type declares ``gated`` (Charter ADR-0092 decision 7); a type that gates
+    no kind needs none, so only the commit is asked for. Transitional
+    limitation (4.0.0): the research spec gate's section rule is chosen by the
     Mission Type id (``_substantive.is_substantive``), so its section wording
-    is too; both go when a definition can declare what makes its spec filled
-    in. The requirement kinds named are always the declared ones.
+    is too; it goes when a definition can declare what makes its spec filled in.
     """
-    if kinds.is_empty:
-        return (
-            f"{_SPEC_GATE_BLOCKED_LEAD}This Mission Type declares no requirement kinds, so spec.md "
-            "can carry no requirement row; supply a definition that declares its requirement_kinds "
-            "(Open Packs v0.3.0 or later), then re-run setup-plan."
-        )
+    required = kinds.substantive_kinds
+    rows = (
+        f"author at least one substantive row of each gated requirement kind ({kinds.listing(required, conjunction='and')}), replacing shipped template lines; "
+        if required
+        else ""
+    )
     if mission_type == "research":
         return (
             f"{_SPEC_GATE_BLOCKED_LEAD}"
             "Under the exact 'Research Question & Scope' heading, populate the primary research "
-            "question and a bare '**Scope**:' line with an in-scope boundary; author at least one "
-            f"substantive requirement of each declared kind ({kinds.listing()}), replacing shipped "
-            "template lines; commit spec.md, then re-run setup-plan."
+            f"question and a bare '**Scope**:' line with an in-scope boundary; {rows}"
+            "commit spec.md, then re-run setup-plan."
         )
-    return (
-        f"{_SPEC_GATE_BLOCKED_LEAD}"
-        f"Populate the requirements (at least one {kinds.listing()} row with "
-        "real description content), commit spec.md, then re-run setup-plan."
-    )
+    if required:
+        return f"{_SPEC_GATE_BLOCKED_LEAD}{rows[0].upper()}{rows[1:]}commit spec.md, then re-run setup-plan."
+    return f"{_SPEC_GATE_BLOCKED_LEAD}Commit spec.md, then re-run setup-plan."
 
 
 def _requirement_id_gate_remediation(kinds: RequirementKinds) -> list[str]:
     """FR-013's remediation list: the declared kind vocabulary (#8389), the suffix rule, the
     foreign-citation form, the #5674 one-declaration rule, and the resolution step -- never a kind
     alternation literal (C-001)."""
-    example = kinds.declared[0].prefix if kinds.declared else "<kind>"
+    lowercase_rule = "Write the letter suffix in lowercase."
+    if kinds.declared:
+        example = kinds.declared[0].prefix
+        lowercase_rule = f"Write the letter suffix in lowercase (e.g. {example}-006a, not {example}-006A)."
     return [
         f"Use one of the requirement-ID kinds this Mission Type declares: {kinds.listing()}.",
-        f"Write the letter suffix in lowercase (e.g. {example}-006a, not {example}-006A).",
+        lowercase_rule,
         "To cite another mission's ID, write <mission-slug>#<ID> instead of declaring it here.",
         "Declare each requirement ID once; renumber a repeated row.",
         "Commit spec.md and re-run setup-plan.",

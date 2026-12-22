@@ -144,8 +144,8 @@ def test_research_refs_validate_without_fake_fr(tmp_path: Path) -> None:
 def test_research_spec_ids_of_kinds_research_does_not_declare_are_not_requirements(tmp_path: Path) -> None:
     """#8389: research declares DR, AR and QR only, so C/SC/NFR/FR rows are not requirement IDs.
 
-    A work package citing one of them cites something the grammar does not
-    read as an ID of this Mission, so it is rejected as malformed.
+    A work package citing one of them cites a well-formed ID of a kind the
+    type does not declare, so it is rejected as ``undeclared_kind``.
     """
     spec = """# Research
 
@@ -168,12 +168,12 @@ def test_research_spec_ids_of_kinds_research_does_not_declare_are_not_requiremen
     mission = _seed_mission(tmp_path / "cites-fr", spec_md=spec, wp_refs={"WP01": ["DR-001", "AR-001", "QR-001", "FR-001"]}, mission_type="research")
     result = _invoke_finalize(tmp_path / "cites-fr", mission, validate_only=True)
     assert result.exit_code == 1
-    assert json.loads(result.output)["rejected_requirement_refs"] == {"WP01": [{"ref": "FR-001", "reason": "malformed"}]}
+    assert json.loads(result.output)["rejected_requirement_refs"] == {"WP01": [{"ref": "FR-001", "reason": "undeclared_kind"}]}
 
 
-def _invoke_finalize(tmp_path: Path, feature_dir: Path, *, validate_only: bool = False):
+def _invoke_finalize(tmp_path: Path, feature_dir: Path, *, validate_only: bool = False, json_output: bool = True):
     """Invoke the real ``finalize-tasks`` typer command (never the phase helpers)."""
-    args = ["finalize-tasks", "--json", "--target-branch", "main"]
+    args = ["finalize-tasks", *(["--json"] if json_output else []), "--target-branch", "main"]
     if validate_only:
         args.append("--validate-only")
     with (
@@ -636,3 +636,33 @@ def test_a_type_that_declares_no_kinds_says_so_instead_of_reporting_coverage(tmp
     assert payload["parsed_spec_ids"]["requirement_kinds_notice"] == NO_REQUIREMENT_KINDS_NOTICE
     assert NO_REQUIREMENT_KINDS_NOTICE in payload["requirement_extraction_warnings"]
     assert "declares no requirement kinds" in NO_REQUIREMENT_KINDS_NOTICE
+
+
+def test_a_refusal_of_a_mission_with_no_kinds_says_why_first_in_text_mode(tmp_path: Path) -> None:
+    """Never silent: a WP citing ``FR-001`` in a plan Mission (no kinds) is refused, and the notice comes first."""
+    from specify_cli.requirement_mapping import NO_REQUIREMENT_KINDS_NOTICE
+
+    mission = _seed_mission(tmp_path, spec_md=_SPEC_FIXTURE, wp_refs={"WP01": ["FR-001"]}, mission_type="plan")
+    result = _invoke_finalize(tmp_path, mission, validate_only=True, json_output=False)
+    assert result.exit_code == 1
+    output = " ".join(result.output.split())
+    assert "FR-001 (undeclared_kind)" in output
+    assert "Requirement kinds this Mission Type declares: none" in output
+    notice = " ".join(NO_REQUIREMENT_KINDS_NOTICE.split())
+    assert notice in output
+    assert output.index(notice) < output.index("Requirement mapping validation failed")
+
+
+def test_an_unreadable_recorded_definition_refuses_finalize_without_the_no_kinds_notice(tmp_path: Path) -> None:
+    """Fail-closed: a corrupt recorded definition is refused with its own code, never read as 'no kinds'."""
+    from specify_cli.requirement_mapping import NO_RECORDED_DEFINITION_NOTICE, NO_REQUIREMENT_KINDS_NOTICE
+
+    mission = _seed_mission(tmp_path, spec_md=_SPEC_FIXTURE, wp_refs={"WP01": ["FR-001", "FR-006a"]})
+    (definition,) = (mission / "mission-type").glob("*.mission-type.yaml")
+    definition.write_text("schema_version: '1.0'\nid: [unterminated\n", encoding="utf-8")
+    for json_output in (True, False):
+        result = _invoke_finalize(tmp_path, mission, validate_only=True, json_output=json_output)
+        assert result.exit_code == 1
+        assert "MISSION_DEFINITION_" in result.output
+        assert "declares no requirement kinds" not in result.output
+        assert NO_REQUIREMENT_KINDS_NOTICE not in result.output and NO_RECORDED_DEFINITION_NOTICE not in result.output

@@ -7,7 +7,7 @@ is implemented (T019). Once green, every named branch of the ``MappingPlan``
 decision entity (``data-model.md`` §MappingPlan) is exercised with ``--cov-branch``:
 the offender buckets (malformed / unknown_spec_id), each mode (wp_refs / batch /
 tracker_only), the replace-vs-union merge fork, the tasks.md union fallback, and
-the ``unmapped_fr`` coverage projection over untouched WPs.
+the ``unmapped_gated`` coverage projection over untouched WPs.
 
 ``plan_mapping`` is PURE (INV-4): every input here is an in-memory fact — no
 filesystem, git, or clock access — so a Fake reader is unnecessary; the injected
@@ -289,14 +289,14 @@ def test_offenders_preserve_input_order() -> None:
 
 
 # ---------------------------------------------------------------------------
-# unmapped_fr coverage projection
+# unmapped_gated coverage projection
 # ---------------------------------------------------------------------------
 
 
 def test_unmapped_fr_lists_uncovered_functional_ids() -> None:
     plan = plan_mapping(_req(new_mappings={"WP01": ["FR-001"]}, mode="wp_refs", replace=True))
     # FR-002 is functional but unmapped after the write.
-    assert plan.unmapped_fr == ["FR-002"]
+    assert plan.unmapped_gated == ["FR-002"]
 
 
 def test_unmapped_fr_empty_when_all_functional_mapped() -> None:
@@ -307,7 +307,7 @@ def test_unmapped_fr_empty_when_all_functional_mapped() -> None:
             replace=True,
         )
     )
-    assert plan.unmapped_fr == []
+    assert plan.unmapped_gated == []
 
 
 def test_unmapped_fr_counts_untouched_wps() -> None:
@@ -321,13 +321,13 @@ def test_unmapped_fr_counts_untouched_wps() -> None:
             existing_all_refs={"WP02": ["FR-002"]},
         )
     )
-    assert plan.unmapped_fr == []
+    assert plan.unmapped_gated == []
 
 
 def test_nonfunctional_refs_do_not_affect_unmapped_fr() -> None:
     # Mapping only NFR-001 / C-001 leaves both functional FRs unmapped.
     plan = plan_mapping(_req(new_mappings={"WP01": ["NFR-001", "C-001"]}, mode="wp_refs", replace=True))
-    assert plan.unmapped_fr == ["FR-001", "FR-002"]
+    assert plan.unmapped_gated == ["FR-001", "FR-002"]
 
 
 def test_returns_mapping_plan_instance() -> None:
@@ -380,7 +380,7 @@ def test_sentinel_offenders_drive_the_command_to_exit_1(tmp_path: Path, monkeypa
         return MappingPlan(
             to_write={},
             offenders=MappingOffenders(malformed=("SENTINEL-BAD-9c1f",), unknown_spec_id=()),
-            unmapped_fr=[],
+            unmapped_gated=[],
         )
 
     monkeypatch.setattr(tasks_module, "plan_mapping", _fake)
@@ -394,7 +394,7 @@ def test_sentinel_offenders_drive_the_command_to_exit_1(tmp_path: Path, monkeypa
 
 
 def test_sentinel_to_write_drives_the_written_refs_and_coverage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A sentinel ``to_write`` / ``unmapped_fr`` drives the write + the envelope.
+    """A sentinel ``to_write`` / ``unmapped_gated`` drives the write + the envelope.
 
     The operator asks to map WP01 → FR-001, but the sentinel plan writes FR-002 and
     reports FR-001 as unmapped. The command's observable result FOLLOWS the plan:
@@ -402,7 +402,7 @@ def test_sentinel_to_write_drives_the_written_refs_and_coverage(tmp_path: Path, 
     * ``mapped`` (echoing the operator INPUT) stays ``FR-001``,
     * ``total_mappings`` (re-read from disk AFTER the write) is ``FR-002`` — proving
       the sentinel ``to_write`` drove the frontmatter write, not the input, and
-    * ``coverage.unmapped_functional`` is ``FR-001`` — proving ``unmapped_fr`` drove
+    * ``coverage.unmapped_functional`` is ``FR-001`` — proving ``unmapped_gated`` drove
       the reported coverage.
     """
     fd = _mapping_mission(tmp_path, f"sentinel-map-write-{_MID8}")
@@ -411,7 +411,7 @@ def test_sentinel_to_write_drives_the_written_refs_and_coverage(tmp_path: Path, 
         return MappingPlan(
             to_write={"WP01": ["FR-002"]},
             offenders=MappingOffenders(malformed=(), unknown_spec_id=()),
-            unmapped_fr=["FR-001"],
+            unmapped_gated=["FR-001"],
         )
 
     monkeypatch.setattr(tasks_module, "plan_mapping", _fake)
@@ -476,7 +476,7 @@ def test_map_requirements_surfaces_undeclared_requirement_citations_without_fail
 def test_plan_mapping_surfaces_bare_prose_requirement_ids() -> None:
     """``plan_mapping`` reads ``req.bare_prose_requirement_ids`` (already
     computed by the shell) and surfaces it, sorted, under the SAME field name
-    on the returned ``MappingPlan`` -- never merged into ``unmapped_fr``."""
+    on the returned ``MappingPlan`` -- never merged into ``unmapped_gated``."""
     plan = plan_mapping(
         _req(
             new_mappings={"WP01": ["NFR-001"]},
@@ -554,8 +554,14 @@ def test_map_requirements_coverage_counts_only_the_declared_gated_kinds(tmp_path
         refused = CliRunner().invoke(app, ["map-requirements", "--wp", "WP01", "--refs", "FR-001", "--mission", fd.name, "--no-auto-commit", "--json"])
     assert refused.exit_code == 1
     refusal = json.loads(refused.stdout)
-    assert refusal["malformed_refs"] == ["FR-001"]
+    assert refusal["error"] == "Undeclared requirement kind"
+    assert refusal["undeclared_kind_refs"] == ["FR-001"]
     assert "RISK or OBS" in refusal["hint"]
+
+    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name):
+        malformed = CliRunner().invoke(app, ["map-requirements", "--wp", "WP01", "--refs", "RISK_001", "--mission", fd.name, "--no-auto-commit", "--json"])
+    assert malformed.exit_code == 1
+    assert json.loads(malformed.stdout)["malformed_refs"] == ["RISK_001"]
 
 
 def test_map_requirements_says_when_the_type_declares_no_kinds(tmp_path: Path) -> None:

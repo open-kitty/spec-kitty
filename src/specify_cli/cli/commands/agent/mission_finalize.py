@@ -103,7 +103,6 @@ from specify_cli.cli.commands.agent.finalization_eligibility import (
     FinalizationEligibility,
 )
 from specify_cli.core.constants import KITTY_SPECS_DIR
-from specify_cli.requirement_mapping import RequirementKinds
 from specify_cli.cli.commands.agent.mission_parsing import (
     _invalid_mission_specs_owned_files,
     _extract_wp_ids_from_task_files,
@@ -163,6 +162,7 @@ from specify_cli.cli.commands.agent.mission_finalize_validation import (
     _frontmatter_fallback_dependencies as _frontmatter_fallback_dependencies,
     _load_manifest as _load_manifest,
     _mission_protection_policy as _mission_protection_policy,
+    _read_requirement_kinds as _read_requirement_kinds,
     _read_spec_requirement_ids as _read_spec_requirement_ids,
     _resolve_dependencies_and_refs as _resolve_dependencies_and_refs,
     _scaffold_issue_matrix_if_present as _scaffold_issue_matrix_if_present,
@@ -1003,7 +1003,7 @@ def _run_finalize_validation_gates(
     wp_files = list(tasks_dir.glob("WP*.md"))
     expected_wp_ids = _extract_wp_ids_from_task_files(wp_files)
 
-    requirement_kinds = RequirementKinds.for_mission(planning_dir)
+    requirement_kinds = _read_requirement_kinds(planning_dir, json_output=json_output)
     (
         all_spec_requirement_ids,
         gated_spec_requirement_ids,

@@ -18,6 +18,7 @@ inner logic. This pins registration alongside the surface.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -439,8 +440,6 @@ def _write_lanes_json(mission: MissionFixture) -> None:
 
 
 def _write_retention_spec(mission: MissionFixture) -> None:
-    # The C-005 row is a requirement ID only where the Mission Type declares C (#8389).
-    record_mission_type(mission.mission_dir, "software-dev")
     (mission.mission_dir / "spec.md").write_text(
         "\n".join(
             [
@@ -547,6 +546,41 @@ def test_retained_mission_requires_explicit_cleanup_choice(tmp_path: Path, monke
     keep_payload = json.loads(keep_result.stdout.strip().splitlines()[-1])
     assert keep_payload["delete_branch"] is False
     assert keep_payload["remove_worktree"] is False
+
+
+def _in_flight_software_dev(directory: Path) -> Path:
+    """The pinned software-dev definition as recorded before Open Packs v0.3.0: no ``requirement_kinds`` key."""
+    from specify_cli.requirement_mapping import RequirementKinds
+    from tests._support.mission_definition import PINNED_DEFINITIONS
+    from tests._support.requirement_kinds import with_requirement_kinds
+
+    shutil.copytree(PINNED_DEFINITIONS / "software-dev", directory)
+    return with_requirement_kinds(directory, RequirementKinds())
+
+
+@pytest.mark.parametrize("recorded", ["in-flight-software-dev", "research", "none"])
+def test_retention_reads_the_c_row_whatever_the_mission_type_declares(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded: str) -> None:
+    """#8389 / #8447: a terminal ``C`` retention row blocks default cleanup in every Mission.
+
+    Retention owns its ``C`` row kind: a Mission whose recorded definition
+    predates ``requirement_kinds``, a research Mission (which declares no
+    ``C``) and a Mission with no recorded definition all keep it, as on main.
+    """
+    mission = create_mission_fixture(tmp_path, accepted=True)
+    if recorded == "in-flight-software-dev":
+        record_mission_type(mission.mission_dir, "software-dev", source=_in_flight_software_dev(tmp_path / "definition" / "software-dev"))
+    elif recorded == "research":
+        record_mission_type(mission.mission_dir, "research")
+    _write_retention_spec(mission)
+    write_work_package(mission, WorkPackageSpec(lane="approved"))
+    append_status_event(mission, from_lane=Lane.FOR_REVIEW, to_lane=Lane.APPROVED, event_id="01KVXHDKRETENTION00000002")
+    _write_lanes_json(mission)
+    monkeypatch.chdir(mission.repo_root)
+    _patch_dry_run_git_boundaries(monkeypatch, mission)
+
+    result = CliRunner().invoke(_build_merge_app(), ["--mission", mission.mission_slug, "--dry-run", "--json"])
+    assert result.exit_code == 1
+    assert json.loads(result.stdout.strip().splitlines()[-1])["diagnostic_code"] == "MISSION_RETENTION_CLEANUP_CONFLICT"
 
 
 def test_real_merge_with_retention_never_reaches_default_cleanup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

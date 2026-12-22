@@ -31,10 +31,9 @@ def test_contract_version_response_reports_the_current_contract_version() -> Non
     assert result.exit_code == 0, result.output
     envelope = json.loads(result.output.strip().split("\n")[0])
     assert envelope["success"] is True
-    # 2.0.0: ruling (c), 20 December 2026 withdrew ``answer-decision``; ADR 2026-12-17-1 removed
-    # ``origin_binding`` (both major removals in the one 2.0.0).
-    assert envelope["data"]["api_version"] == "2.0.0"
-    assert envelope["contract_version"] == "2.0.0"
+    # 2.1.0 (#8389): the tasks verb's pass-through ``parsed_spec_ids`` groups IDs by declared coverage.
+    assert envelope["data"]["api_version"] == "2.1.0"
+    assert envelope["contract_version"] == "2.1.0"
 
 
 def test_min_provider_version_unchanged() -> None:

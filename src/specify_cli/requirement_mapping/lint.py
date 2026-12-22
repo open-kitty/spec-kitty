@@ -46,12 +46,13 @@ if TYPE_CHECKING:
 
 __all__ = ["lint_spec_requirement_ids"]
 
+#: A template over the offending token's own kind (``.format(kind=...)``).
 #: Reported when a declared lead case-tolerantly parses (so it names a real
 #: kind + digits) but fails the lowercase-only spec-scan check -- an
 #: uppercase letter suffix, or a placeholder digit-position letter such as
 #: ``FR-00N``. Hoisted to a module constant (Sonar S1192): used by the rule
 #: selector below, and referenced by name in three-plus tests.
-RULE_LOWERCASE_SUFFIX = "write the letter suffix in lowercase (FR-006a); replace placeholders such as FR-00N with a real ID"
+RULE_LOWERCASE_SUFFIX = "write the letter suffix in lowercase ({kind}-006a); replace placeholders such as {kind}-00N with a real ID"
 
 #: Reported when a spec declares the same requirement ID more than once
 #: (#5674): the declared-id collector is a set, so the second row silently
@@ -142,8 +143,10 @@ def _is_well_formed_declaration(token: str, prefixes: AbstractSet[str]) -> bool:
 def _rule_for_malformed(token: str, prefixes: AbstractSet[str]) -> str:
     """FR-013's rule text: the uppercase-suffix/placeholder case gets its own
     remediation; everything else names the grammar rule verbatim."""
-    if grammar.parse(token, prefixes=prefixes) is not None:
-        return RULE_LOWERCASE_SUFFIX
+    requirement_id = grammar.parse(token, prefixes=prefixes)
+    if requirement_id is not None:
+        # The example names the token's own declared kind (#8389).
+        return RULE_LOWERCASE_SUFFIX.format(kind=requirement_id.kind)
     return grammar.RULE_TEXT
 
 

@@ -71,7 +71,11 @@ def test_only_declared_prefixes_are_kinds() -> None:
     research = RESEARCH_KINDS.prefixes
     assert grammar.parse("DR-001", prefixes=software_dev) is None
     assert grammar.find_all("AR-1 QR-2", spec_scan=True, prefixes=software_dev) == []
-    assert grammar.classify("DR-001", {"DR-001"}, prefixes=software_dev).reason == grammar.MALFORMED
+    # Well-formed for a kind this type does not declare: its own reason, not malformed (#8389).
+    assert grammar.classify("DR-001", {"DR-001"}, prefixes=software_dev).reason == grammar.UNDECLARED_KIND
+    assert grammar.classify("DR_001", set(), prefixes=software_dev).reason == grammar.MALFORMED
+    # A qualified citation of another Mission's kind is never failing, whatever kinds it uses.
+    assert grammar.classify("other-mission#DR-001", set(), prefixes=software_dev).reason == grammar.FOREIGN_QUALIFIED
     assert grammar.parse("DR-001", prefixes=research).canonical == "DR-001"
     assert [item.canonical for item in grammar.find_all("AR-1 QR-2 FR-3", spec_scan=True, prefixes=research)] == ["AR-1", "QR-2"]
     assert grammar.parse("FR-001", prefixes=research) is None
@@ -403,7 +407,7 @@ def test_verdict_table() -> None:
     assert isinstance(accepted_sc, grammar.Accepted)
     assert accepted_sc.requirement_id.canonical == "SC-001"
 
-    assert {grammar.MALFORMED, grammar.UNKNOWN_SPEC_ID} == grammar.FAILING_REASONS
+    assert {grammar.MALFORMED, grammar.UNDECLARED_KIND, grammar.UNKNOWN_SPEC_ID} == grammar.FAILING_REASONS
     assert grammar.FOREIGN_QUALIFIED not in grammar.FAILING_REASONS
 
 

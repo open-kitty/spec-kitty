@@ -514,7 +514,7 @@ FR-099 must hold.
         # unmapped on BOTH sides. An empty ``existing_all_refs`` also means
         # this assertion cannot pass vacuously the way a fully-mapped one
         # would if a declaration silently dropped: dropping FR-001's
-        # declaration on either side would flip its ``unmapped_fr`` to
+        # declaration on either side would flip its ``unmapped_gated`` to
         # ``[]``, a real, observable difference.
         existing_all_refs: dict[str, list[str]] = {"WP01": []}
 
@@ -547,7 +547,7 @@ FR-099 must hold.
         # row (FR-002) is undeclared on the labelled side -- it never even
         # reaches the coverage projection, it is neither mapped nor
         # unmapped, it simply does not exist.
-        assert labelled_plan.unmapped_fr == twin_plan.unmapped_fr == ["FR-001"]
+        assert labelled_plan.unmapped_gated == twin_plan.unmapped_gated == ["FR-001"]
 
     def test_trailing_label_citation_does_not_create_bare_prose_finding(self) -> None:
         """A `[folded] (FR-001)` citation inside a properly declared row's

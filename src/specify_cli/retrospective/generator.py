@@ -26,6 +26,7 @@ import contextlib
 import json
 import logging
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -545,7 +546,7 @@ def _detect_implementation_cycles(events: list[dict[str, Any]]) -> dict[str, int
     return {wp_id: n for wp_id, n in counts.items() if n > 0}
 
 
-def _collect_fr_references(wp_files: list[tuple[str, str]], declared_frs: set[str], kinds: RequirementKinds) -> dict[str, set[str]]:
+def _collect_gated_references(wp_files: list[tuple[str, str]], declared_gated: set[str], kinds: RequirementKinds) -> dict[str, set[str]]:
     """Return mapping of declared gated requirement id -> set of WP filenames that cite it.
 
     Every requirement-ID token in a WP file is read through the shared
@@ -555,18 +556,18 @@ def _collect_fr_references(wp_files: list[tuple[str, str]], declared_frs: set[st
     foreign-qualified citation (``other-mission#FR-001``) covers nothing
     here, and a suffix spelled in either case maps to its canonical id.
     """
-    fr_to_wps: dict[str, set[str]] = {}
+    gated_to_wps: dict[str, set[str]] = {}
     for filename, content in wp_files:
         for requirement_id in grammar.find_all(content, spec_scan=False, prefixes=kinds.prefixes):
-            verdict = grammar.classify(str(requirement_id), declared_frs, prefixes=kinds.prefixes)
+            verdict = grammar.classify(str(requirement_id), declared_gated, prefixes=kinds.prefixes)
             if isinstance(verdict, grammar.Accepted):
-                fr_to_wps.setdefault(verdict.requirement_id.canonical, set()).add(filename)
-    return fr_to_wps
+                gated_to_wps.setdefault(verdict.requirement_id.canonical, set()).add(filename)
+    return gated_to_wps
 
 
-def _find_unmapped_frs(declared_frs: set[str], fr_to_wps: dict[str, set[str]]) -> list[str]:
+def _find_unmapped_gated(declared_gated: set[str], gated_to_wps: dict[str, set[str]]) -> list[str]:
     """Declared gated requirement ids of spec.md that no WP task file cites."""
-    return sorted(fr for fr in declared_frs if fr not in fr_to_wps)
+    return sorted(fr for fr in declared_gated if fr not in gated_to_wps)
 
 
 def _classify_risk(suggested_action: str) -> tuple[str, bool]:
@@ -1125,7 +1126,7 @@ def _build_findings(
     review_report_rel: str,
     generate_proposals: bool,
     ev_reg: _EvidenceRegistry,
-    requirement_kinds: RequirementKinds,
+    read_requirement_kinds: Callable[[], RequirementKinds],
     agent_review_text: str | None = None,
     agent_review_rel: str = "",
 ) -> tuple[list[GenFinding], list[GenFinding], list[GenFinding], list[GenProposal]]:
@@ -1232,16 +1233,18 @@ def _build_findings(
 
     # --- Gaps: gated requirement ids in spec.md with no WP coverage (#8389)
     if spec_text and wp_files:
-        declared_frs = set(parse_requirement_ids_from_spec_md(spec_text, kinds=requirement_kinds)["gated"])
-        fr_to_wps_map = _collect_fr_references(wp_files, declared_frs, requirement_kinds)
-        for fr_id in _find_unmapped_frs(declared_frs, fr_to_wps_map):
+        # Read only here, where it is used: the recorded definition is not opened for a retrospective with no gap to judge.
+        requirement_kinds = read_requirement_kinds()
+        declared_gated = set(parse_requirement_ids_from_spec_md(spec_text, kinds=requirement_kinds)["gated"])
+        gated_to_wps_map = _collect_gated_references(wp_files, declared_gated, requirement_kinds)
+        for requirement_id in _find_unmapped_gated(declared_gated, gated_to_wps_map):
             spec_ev_id = ev_reg.add_file(spec_rel)
             gaps.append(
                 GenFinding(
                     id=_next_finding_id("g", finding_id_counters),
                     category="spec_quality",
-                    summary=f"{fr_id} defined in spec.md has no WP coverage",
-                    details=(f"Requirement {fr_id} appears in spec.md but is not referenced by any work package task file. It may be unimplemented."),
+                    summary=f"{requirement_id} defined in spec.md has no WP coverage",
+                    details=(f"Requirement {requirement_id} appears in spec.md but is not referenced by any work package task file. It may be unimplemented."),
                     evidence_refs=[ev_reg.add_file(spec_rel)],
                 )
             )
@@ -1440,7 +1443,7 @@ def generate_retrospective(
         review_report_rel=review_report_rel,
         generate_proposals=policy.generate_proposals,
         ev_reg=ev_reg,
-        requirement_kinds=RequirementKinds.for_mission(feature_dir),
+        read_requirement_kinds=lambda: RequirementKinds.for_mission(feature_dir),
         agent_review_text=agent_review_text,
         agent_review_rel=agent_review_rel,
     )

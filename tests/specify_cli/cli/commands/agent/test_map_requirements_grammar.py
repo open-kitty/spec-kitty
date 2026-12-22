@@ -475,21 +475,23 @@ class TestCanonicalInputRefs:
 class TestMrClassifyWpRefs:
     """T018 pure helper: ``_mr_classify_wp_refs``."""
 
-    def test_one_reason_per_ref_all_three_buckets(self) -> None:
+    def test_one_reason_per_ref_in_its_bucket(self) -> None:
         declared = {"FR-001"}
         result = _mr_classify_wp_refs({"WP01": ["FR_1", "FR-999", "other-mission-01KAAAAA#FR-001", "FR-001"]}, declared, kinds=SOFTWARE_DEV_KINDS)
         assert result["WP01"] == {
             grammar.MALFORMED: ["FR_1"],
             grammar.UNKNOWN_SPEC_ID: ["FR-999"],
             grammar.FOREIGN_QUALIFIED: ["other-mission-01KAAAAA#FR-001"],
+            grammar.UNDECLARED_KIND: [],
         }
 
-    def test_every_wp_present_gets_all_three_keys_even_when_empty(self) -> None:
+    def test_every_wp_present_gets_every_key_even_when_empty(self) -> None:
         result = _mr_classify_wp_refs({"WP01": ["FR-001"]}, {"FR-001"}, kinds=SOFTWARE_DEV_KINDS)
         assert result["WP01"] == {
             grammar.MALFORMED: [],
             grammar.UNKNOWN_SPEC_ID: [],
             grammar.FOREIGN_QUALIFIED: [],
+            grammar.UNDECLARED_KIND: [],
         }
 
 

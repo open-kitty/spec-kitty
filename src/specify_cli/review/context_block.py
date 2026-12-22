@@ -386,6 +386,9 @@ def _requirement_line(cited: CitedRequirement) -> str:
     if cited.resolution is Resolution.DECLARED and cited.text:
         text = cited.text if cited.text.startswith(cited.ref) else f"{cited.ref}{_REQUIREMENT_SEPARATOR}{cited.text}"
         return f"{_INDENT}{_capped(text)}"
+    if cited.resolution is Resolution.DEFINITION_UNREADABLE:
+        reason = _capped(cited.text or "unknown error")
+        return f"{_INDENT}{cited.ref}{_REQUIREMENT_SEPARATOR}not resolved: the Mission's recorded definition cannot be read ({reason})"
     note = _REQUIREMENT_NOTES.get(cited.resolution, cited.resolution.value)
     return f"{_INDENT}{cited.ref}{_REQUIREMENT_SEPARATOR}{note}"
 

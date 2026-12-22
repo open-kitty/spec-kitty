@@ -315,7 +315,7 @@ def test_patched_identity_payload_intercepts_emit_output(tmp_path: Path) -> None
     st.kinds = SOFTWARE_DEV_KINDS
     st.gated_ids = {"FR-001"}
     st.new_mappings = {"WP01": ["FR-001"]}
-    st.mapping_plan = cast(Any, SimpleNamespace(unmapped_fr=[], bare_prose_requirement_ids=[]))
+    st.mapping_plan = cast(Any, SimpleNamespace(unmapped_gated=[], bare_prose_requirement_ids=[]))
     with (
         patch(
             f"{_TASKS}._mission_identity_payload",

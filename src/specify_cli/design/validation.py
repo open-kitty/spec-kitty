@@ -109,7 +109,7 @@ def _validate_manifest_graph(manifest: WpsManifest, mission_dir: Path) -> None:
     kinds = RequirementKinds.for_mission(mission_dir)
     declared = set(parse_requirement_ids_from_spec_md((mission_dir / SPEC_FILENAME).read_text(encoding="utf-8"), kinds=kinds)["all"])
     # Only a Mission Type that declares a gated requirement kind asks every package to cite one (#8389).
-    refs_required = bool(kinds.gated)
+    refs_required = kinds.requires_wp_citation
     for entry in packages:
         manifest_prompt_name(manifest, entry.id)
         if len(entry.dependencies) > 64 or set(entry.dependencies) - ids:

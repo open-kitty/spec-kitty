@@ -41,6 +41,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from kernel._safe_re import re
+from kernel.requirement_kind_vocabulary import REQUIREMENT_PREFIX_PATTERN
 
 if TYPE_CHECKING:
     from collections.abc import Set as AbstractSet
@@ -64,6 +65,7 @@ __all__ = [
     "declared_list_item",
     "malformed_declared_lead",
     "MALFORMED",
+    "UNDECLARED_KIND",
     "UNKNOWN_SPEC_ID",
     "FOREIGN_QUALIFIED",
     "FAILING_REASONS",
@@ -75,7 +77,7 @@ Kind = str
 
 #: The shape a declared prefix must have (the definition reader refuses any
 #: other); checked again here because a prefix is spliced into a pattern.
-_PREFIX_SHAPE: Pattern[str] = re.compile(r"[A-Z]{1,8}")
+_PREFIX_SHAPE: Pattern[str] = re.compile(REQUIREMENT_PREFIX_PATTERN)
 
 #: The kind alternation when the Mission declares no kind: a class no
 #: character belongs to, so every pattern built from it matches nothing.
@@ -384,9 +386,17 @@ def blank_html_comments(text: str) -> str:
 # --------------------------------------------------------------------------- #
 
 MALFORMED = "malformed"
+#: Well-formed under the ID shape every Mission Type shares (a ``[A-Z]{1,8}``
+#: prefix), but its prefix is not a kind this Mission's type declares (#8389).
+UNDECLARED_KIND = "undeclared_kind"
 UNKNOWN_SPEC_ID = "unknown_spec_id"
 FOREIGN_QUALIFIED = "foreign_qualified"
-FAILING_REASONS: frozenset[str] = frozenset({MALFORMED, UNKNOWN_SPEC_ID})
+FAILING_REASONS: frozenset[str] = frozenset({MALFORMED, UNDECLARED_KIND, UNKNOWN_SPEC_ID})
+
+#: The ID shape of any kind a Mission Type could declare: the declared-prefix
+#: rule in place of the declared alternation. Read only to tell an undeclared
+#: kind from a malformed token; it never makes a token a requirement ID.
+_ANY_DECLARABLE_ID: Pattern[str] = re.compile(rf"^(?:(?P<mission>{_SLUG})#)?(?i:{REQUIREMENT_PREFIX_PATTERN})-\d+[a-zA-Z]?$")
 
 RULE_TEXT = "<kind>-<digits>[<lowercase letter>]"
 
@@ -412,13 +422,19 @@ RefVerdict = Accepted | Rejected
 def classify(raw: str, declared: AbstractSet[str], *, prefixes: AbstractSet[str]) -> RefVerdict:
     """Apply the FR-019 verdict table to *raw* against the *declared* canonical-ID set.
 
-    Order: does not parse -> ``malformed``; has a qualifier ->
-    ``foreign_qualified`` (never fails); not in ``declared`` by canonical
-    form -> ``unknown_spec_id``; otherwise accepted.
+    Order: does not parse under the declared kinds -> ``foreign_qualified``
+    when it is a qualified citation of any declarable kind (another Mission's
+    kinds are its own; never fails), ``undeclared_kind`` when it is
+    well-formed for a kind this Mission's type does not declare, else
+    ``malformed``; has a qualifier -> ``foreign_qualified``; not in
+    ``declared`` by canonical form -> ``unknown_spec_id``; otherwise accepted.
     """
     requirement_id = parse(raw, prefixes=prefixes)
     if requirement_id is None:
-        return Rejected(raw, MALFORMED)
+        shape = _ANY_DECLARABLE_ID.fullmatch(raw)
+        if shape is None:
+            return Rejected(raw, MALFORMED)
+        return Rejected(raw, FOREIGN_QUALIFIED if shape.group("mission") else UNDECLARED_KIND)
     if requirement_id.mission is not None:
         return Rejected(raw, FOREIGN_QUALIFIED)
     if requirement_id.canonical not in declared:

@@ -299,7 +299,7 @@ class TestCitedRequirementInvariant:
             setattr(cited, field_name, "FR-002")
 
     def test_resolution_members(self) -> None:
-        assert {member.value for member in Resolution} == {"declared", "not_declared", "other_mission", "ambiguous"}
+        assert {member.value for member in Resolution} == {"declared", "not_declared", "other_mission", "ambiguous", "definition_unreadable"}
 
 
 class TestThisMissionsSpec:

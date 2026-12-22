@@ -80,8 +80,8 @@ def test_research_spec_compares_against_the_recorded_template_only(tmp_path: Pat
     template and do not count; in a Mission whose recorded definition declares
     the same requirement kinds but names no spec template there is nothing to
     compare against, so those rows count as written. A Mission that recorded no
-    definition declares no requirement kind at all (#8389), so its spec carries
-    no requirement row. Editing one row of each kind away from the recorded
+    definition has no gated requirement kind (#8389), so its spec needs no
+    requirement row: only the research section rule applies. Editing one row of each kind away from the recorded
     template makes the recorded Mission's spec substantive (the positive control).
     """
     body = _question_and_scope_filled()
@@ -95,7 +95,7 @@ def test_research_spec_compares_against_the_recorded_template_only(tmp_path: Pat
 
     assert not is_substantive(recorded, "spec", mission_type="research")
     assert is_substantive(untemplated, "spec", mission_type="research")
-    assert not is_substantive(unrecorded, "spec", mission_type="research")
+    assert is_substantive(unrecorded, "spec", mission_type="research")
 
     edited = body.replace(
         "All sources MUST be documented in `research/source-register.csv`",
@@ -427,9 +427,9 @@ class TestSpecGateReadsTheRequirementIdGrammar:
         ["| NFR-001 | Latency | p95 under 300ms. |", "| SC-001 | Adoption | Ten teams use it. |", "- **C-001**: Runs offline."],
         ids=["nfr-only", "sc-only", "constraint-only"],
     )
-    def test_a_row_of_any_declared_kind_is_substantive(self, tmp_path: Path, body: str) -> None:
-        """#8389: the gate accepts any prefix the Mission Type declares, not only the gated one."""
-        assert is_substantive(self._spec(tmp_path, body), "spec") is True
+    def test_a_row_of_a_kind_that_is_not_gated_is_not_substantive(self, tmp_path: Path, body: str) -> None:
+        """#8389, ADR-0092 decision 7: a software-dev spec needs a populated row of its gated kind, FR."""
+        assert is_substantive(self._spec(tmp_path, body), "spec") is False
 
     @pytest.mark.parametrize(
         "body",

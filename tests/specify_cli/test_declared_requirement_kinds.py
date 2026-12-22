@@ -74,7 +74,9 @@ def test_an_undeclared_prefix_is_not_a_requirement_id(kinds: RequirementKinds, u
     spec = f"- **{declared}**: Declared kind.\n- **{undeclared}**: Not a kind of this type.\n"
     assert parse_requirement_ids_from_spec_md(spec, kinds=kinds)["all"] == [declared]
     assert [str(rid) for rid in grammar.find_all(f"see {undeclared} and {declared}", spec_scan=False, prefixes=kinds.prefixes)] == [declared]
-    assert grammar.classify(undeclared, {undeclared}, prefixes=kinds.prefixes).reason == grammar.MALFORMED
+    # A well-formed ID of a kind the type does not declare gets its own failing reason.
+    assert grammar.classify(undeclared, {undeclared}, prefixes=kinds.prefixes).reason == grammar.UNDECLARED_KIND
+    assert grammar.UNDECLARED_KIND in grammar.FAILING_REASONS
 
 
 def test_a_type_that_declares_no_kinds_has_no_requirement_ids() -> None:
@@ -111,25 +113,62 @@ def _mission(tmp_path: Path, source: Path | None, mission_type: str) -> Path:
     return mission_dir
 
 
-def test_the_spec_substance_check_accepts_a_row_of_any_declared_prefix(tmp_path: Path) -> None:
+def test_the_spec_substance_check_needs_a_row_of_each_gated_kind(tmp_path: Path) -> None:
+    """ADR-0092 decision 7: the unfamiliar type (RISK gated, OBS reported) needs a RISK row; OBS alone is not enough."""
     mission_dir = _mission(tmp_path, unfamiliar_definition(tmp_path / "definition" / UNFAMILIAR_MISSION_TYPE), UNFAMILIAR_MISSION_TYPE)
     spec = mission_dir / "spec.md"
     spec.write_text("# Survey Brief\n\n- **OBS-001**: Record the water level at each site.\n", encoding="utf-8")
-    assert is_substantive(spec, "spec", mission_type=UNFAMILIAR_MISSION_TYPE)
-    # Same shape, a prefix this type does not declare: no requirement row.
-    spec.write_text("# Survey Brief\n\n- **FR-001**: Record the water level at each site.\n", encoding="utf-8")
     assert not is_substantive(spec, "spec", mission_type=UNFAMILIAR_MISSION_TYPE)
+    # Same shape, a prefix this type does not declare: no requirement row either.
+    spec.write_text("# Survey Brief\n\n- **FR-001**: Flooded sites are identified.\n", encoding="utf-8")
+    assert not is_substantive(spec, "spec", mission_type=UNFAMILIAR_MISSION_TYPE)
+    spec.write_text("# Survey Brief\n\n- **RISK-001**: Flooded sites are identified before fieldwork.\n", encoding="utf-8")
+    assert is_substantive(spec, "spec", mission_type=UNFAMILIAR_MISSION_TYPE)
 
 
-def test_the_spec_substance_check_finds_no_row_where_no_kind_is_declared(tmp_path: Path) -> None:
-    """No recorded definition, or one that declares no kinds: nothing in the spec is a requirement row."""
-    body = "# Spec\n\n- **FR-001**: Operators can export the ledger as CSV.\n"
+def test_a_software_dev_spec_needs_an_fr_row_not_only_nfr(tmp_path: Path) -> None:
+    mission_dir = _mission(tmp_path, None, "software-dev")
+    record_mission_type(mission_dir, "software-dev")
+    spec = mission_dir / "spec.md"
+    spec.write_text("# Spec\n\n| NFR-001 | Latency | p95 under 300ms. |\n", encoding="utf-8")
+    assert not is_substantive(spec, "spec")
+    spec.write_text("# Spec\n\n| FR-001 | Export | Operators can export the ledger as CSV. |\n", encoding="utf-8")
+    assert is_substantive(spec, "spec")
+
+
+def test_a_type_with_no_gated_kind_needs_no_requirement_row(tmp_path: Path) -> None:
+    """plan declares no kind, documentation gates none, and a Mission with no definition has none: no row needed."""
+    body = "# Spec\n\nA plan for the quarter.\n"
+    plan = _mission(tmp_path, None, "plan")
+    record_mission_type(plan, "plan")
+    documentation = _mission(tmp_path, None, "documentation")
+    record_mission_type(documentation, "documentation")
+    unrecorded = _mission(tmp_path, None, "unrecorded")
+    for mission_dir in (plan, documentation, unrecorded):
+        (mission_dir / "spec.md").write_text(body, encoding="utf-8")
+        assert is_substantive(mission_dir / "spec.md", "spec")
+
+
+def test_the_no_kinds_notice_says_whether_a_definition_was_recorded(tmp_path: Path) -> None:
+    from specify_cli.requirement_mapping import NO_RECORDED_DEFINITION_NOTICE, NO_REQUIREMENT_KINDS_NOTICE
+
     none_declared = _mission(tmp_path, write_definition(tmp_path / "definition" / "bare", "bare", ["specify"]), "bare")
     unrecorded = _mission(tmp_path, None, "unrecorded")
-    for mission_dir in (none_declared, unrecorded):
-        (mission_dir / "spec.md").write_text(body, encoding="utf-8")
-        assert RequirementKinds.for_mission(mission_dir).is_empty
-        assert not is_substantive(mission_dir / "spec.md", "spec")
+    assert RequirementKinds.for_mission(none_declared).notice == NO_REQUIREMENT_KINDS_NOTICE
+    assert RequirementKinds.for_mission(unrecorded).notice == NO_RECORDED_DEFINITION_NOTICE
+    assert "recorded no Mission Type definition" in NO_RECORDED_DEFINITION_NOTICE
+    assert SOFTWARE_DEV_KINDS.notice is None
+    assert RequirementKinds.for_mission(unrecorded).with_notice(["x"]) == [NO_RECORDED_DEFINITION_NOTICE, "x"]
+
+
+@pytest.mark.parametrize(("mention", "blocks"), [("SC-009", False), ("FR-009", True)])
+def test_a_bare_prose_mention_blocks_for_gated_and_untracked_kinds_only(mention: str, blocks: bool) -> None:
+    """software-dev: SC is reported, so its prose mention is no lost requirement; FR is gated, so it is."""
+    from specify_cli.requirement_mapping import find_bare_prose_requirement_ids
+
+    spec = f"# Spec\n\n## Functional Requirements\n\n- **FR-001**: Export.\n{mention} must also hold.\n"
+    flagged = [token for candidate in find_bare_prose_requirement_ids(spec, kinds=SOFTWARE_DEV_KINDS) for token in candidate.ids]
+    assert (mention in flagged) is blocks
 
 
 def test_setup_plan_requirement_id_refusal_names_the_declared_prefixes(tmp_path: Path) -> None:
@@ -150,18 +189,57 @@ def test_setup_plan_requirement_id_refusal_names_the_declared_prefixes(tmp_path:
 @pytest.mark.parametrize(
     ("mission_type", "kinds", "named"),
     [
-        ("research", RESEARCH_KINDS, "DR, AR or QR"),
-        (UNFAMILIAR_MISSION_TYPE, UNFAMILIAR_KINDS, "RISK or OBS"),
-        ("software-dev", SOFTWARE_DEV_KINDS, "FR, NFR, C or SC"),
+        ("research", RESEARCH_KINDS, "DR, AR and QR"),
+        (UNFAMILIAR_MISSION_TYPE, UNFAMILIAR_KINDS, "(RISK)"),
+        ("software-dev", SOFTWARE_DEV_KINDS, "(FR)"),
     ],
 )
-def test_setup_plan_spec_gate_message_names_the_declared_prefixes(mission_type: str, kinds: RequirementKinds, named: str) -> None:
+def test_setup_plan_spec_gate_message_names_the_gated_kinds(mission_type: str, kinds: RequirementKinds, named: str) -> None:
     from specify_cli.cli.commands.agent.mission_setup_plan import _spec_gate_blocked_reason
 
-    assert named in _spec_gate_blocked_reason(mission_type, kinds)
+    reason = _spec_gate_blocked_reason(mission_type, kinds)
+    assert named in reason
+    assert "re-supply" not in reason and "mission-type/" not in reason
 
 
-def test_setup_plan_spec_gate_message_says_when_no_kind_is_declared() -> None:
+def test_setup_plan_spec_gate_message_asks_only_for_the_commit_where_no_kind_is_gated() -> None:
+    """No hand-edit or re-supply advice: a type that gates no kind needs no requirement row."""
     from specify_cli.cli.commands.agent.mission_setup_plan import _spec_gate_blocked_reason
 
-    assert "This Mission Type declares no requirement kinds" in _spec_gate_blocked_reason("plan", RequirementKinds())
+    reason = _spec_gate_blocked_reason("plan", RequirementKinds())
+    assert reason.endswith("Commit spec.md, then re-run setup-plan.")
+    assert "requirement_kinds" not in reason and "Open Packs" not in reason
+
+
+@pytest.mark.parametrize(
+    ("source", "spec_body", "blocked"),
+    [
+        ("software-dev", "# Spec\n\n| NFR-001 | Latency | p95 under 300ms. |\n", True),
+        ("software-dev", "# Spec\n\n| FR-001 | Export | Operators can export the ledger as CSV. |\n", False),
+        ("plan", "# Spec\n\nA plan for the quarter.\n", False),
+        (UNFAMILIAR_MISSION_TYPE, "# Survey Brief\n\nNo rows yet.\n", False),
+    ],
+    ids=["software-dev-nfr-only", "software-dev-fr", "plan", "unfamiliar-not-requiring-a-substantive-spec"],
+)
+def test_setup_plan_judges_substance_as_check_prerequisites_does(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, source: str, spec_body: str, blocked: bool
+) -> None:
+    """setup-plan asks for substance only where the definition declares ``requires_substantive_spec``, and then
+    for a row of each gated kind (ADR-0092 decision 7) -- the same predicate check-prerequisites applies."""
+    from specify_cli.cli.commands.agent import mission_setup_plan as seam
+
+    definition = unfamiliar_definition(tmp_path / "definition" / UNFAMILIAR_MISSION_TYPE) if source == UNFAMILIAR_MISSION_TYPE else None
+    mission_dir = _mission(tmp_path, definition, source)
+    if definition is None:
+        record_mission_type(mission_dir, source)
+    (mission_dir / "meta.json").write_text(f'{{"mission_type": "{source}"}}', encoding="utf-8")
+    spec = mission_dir / "spec.md"
+    spec.write_text(spec_body, encoding="utf-8")
+    monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: True)
+    monkeypatch.setattr(seam, "_evaluate_requirement_id_gate", lambda *a: (None, None))
+
+    outcome, _ = seam._evaluate_spec_gate(spec, mission_dir, source, tmp_path, target_branch="main", current_branch="main")
+    assert (outcome is not None) is blocked
+    if blocked:
+        assert outcome is not None
+        assert "(FR)" in str(outcome.payload["blocked_reason"])

@@ -33,7 +33,6 @@ from specify_cli.frontmatter import FrontmatterError
 from specify_cli.status import StoreError, WPMetadata
 from specify_cli.requirement_mapping import (
     FAILING_REASONS,
-    NO_REQUIREMENT_KINDS_NOTICE,
     RequirementKinds,
     grammar,
     read_all_wp_raw_requirement_refs,
@@ -51,13 +50,34 @@ from specify_cli.cli.commands.agent.mission_parsing import (
 from specify_cli.cli.commands.agent.mission_finalize_seams import ISSUE_MATRIX_FILENAME, TASKS_MD_FILENAME
 
 
+def _read_requirement_kinds(planning_dir: Path, *, json_output: bool) -> RequirementKinds:
+    """Phase: the requirement kinds the Mission's recorded definition declares (#8389).
+
+    Fail-closed: an unreadable recorded definition refuses with its own
+    ``error_code`` and never reads as a Mission that declares no kinds, so the
+    no-kinds notice is never shown for it.
+    """
+    from runtime.next.mission_definition import MissionDefinitionError
+
+    from specify_cli.cli.commands.agent import mission_finalize as _mf
+
+    try:
+        return RequirementKinds.for_mission(planning_dir)
+    except MissionDefinitionError as exc:
+        if json_output:
+            _mf._emit_json({"error": str(exc), "error_code": exc.error_code})
+        else:
+            _mf.console.print(f"[red]Error:[/red] {exc.error_code}: {exc}")
+        raise typer.Exit(1) from None
+
+
 def _read_spec_requirement_ids(planning_dir: Path, *, json_output: bool, kinds: RequirementKinds) -> tuple[set[str], set[str], list[str], str]:
     """Phase: parse spec.md requirement ids (all + gated) + #3394 F1 warnings.
 
     Only the kinds the Mission's Mission Type declares are requirement kinds
     (#8389); the second element is the ids of its ``gated`` kinds, the ones
     the coverage gate requires a work package for. A Mission that declares
-    no kinds gets :data:`NO_REQUIREMENT_KINDS_NOTICE` as its first warning,
+    no kinds gets :attr:`RequirementKinds.notice` as its first warning,
     so its empty coverage is never read as full coverage.
 
     The third element is a (possibly empty) list of non-blocking warning
@@ -86,8 +106,7 @@ def _read_spec_requirement_ids(planning_dir: Path, *, json_output: bool, kinds: 
     spec_content = spec_md.read_text(encoding="utf-8")
     spec_requirement_ids = _parse_requirement_ids_from_spec_md(spec_content, kinds=kinds)
     extraction_warnings = _find_undeclared_requirement_citations(spec_content, kinds=kinds)
-    if kinds.is_empty:
-        extraction_warnings = [NO_REQUIREMENT_KINDS_NOTICE, *extraction_warnings]
+    extraction_warnings = kinds.with_notice(extraction_warnings)
     return (
         set(spec_requirement_ids["all"]),
         set(spec_requirement_ids["gated"]),
@@ -518,7 +537,7 @@ def _classify_wp_requirement_refs(
             failing_refs = sorted(entry["ref"] for entry in rejections if entry["reason"] in FAILING_REASONS)
             if failing_refs:
                 unknown_requirement_refs[wp_id] = failing_refs
-        if not accepted and kinds.gated:
+        if not accepted and kinds.requires_wp_citation:
             missing_requirement_refs_wps.append(wp_id)
         mapped_requirement_ids.update(accepted)
 
@@ -611,8 +630,8 @@ def _build_requirement_diagnostics(
         "untracked": declared["untracked"],
         "by_prefix": declared["by_prefix"],
     }
-    if kinds.is_empty:
-        parsed_spec_ids["requirement_kinds_notice"] = NO_REQUIREMENT_KINDS_NOTICE
+    if kinds.notice is not None:
+        parsed_spec_ids["requirement_kinds_notice"] = kinds.notice
     return {
         "parsed_spec_ids": parsed_spec_ids,
         "rejected_requirement_refs": rejected_requirement_refs,
@@ -649,6 +668,32 @@ def _build_requirement_mapping_failure_payload(
     }
 
 
+def _parsed_spec_ids(diagnostics: dict[str, object]) -> dict[str, object]:
+    parsed = diagnostics.get("parsed_spec_ids")
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _print_rejected_refs(diagnostics: dict[str, object]) -> None:
+    """Console leg of ``rejected_requirement_refs``; an ``undeclared_kind`` rejection names the declared kinds (#8389)."""
+
+    from specify_cli.cli.commands.agent import mission_finalize as _mf
+
+    rejected = diagnostics.get("rejected_requirement_refs")
+    if not isinstance(rejected, dict) or not rejected:
+        return
+    _mf.console.print("[red]Rejected requirement refs:[/red]")
+    undeclared = False
+    for wp_id, entries in rejected.items():
+        for entry in entries:
+            _mf.console.print(f"  - {wp_id}: {entry['ref']} ({entry['reason']})")
+            undeclared = undeclared or entry["reason"] == grammar.UNDECLARED_KIND
+    if undeclared:
+        declared = _parsed_spec_ids(diagnostics).get("requirement_kinds")
+        prefixes = [str(kind["prefix"]) for kind in declared] if isinstance(declared, list) else []
+        named = ", ".join(prefixes) if prefixes else "none"
+        _mf.console.print(f"  Requirement kinds this Mission Type declares: {named}")
+
+
 def _emit_requirement_mapping_report(
     *,
     json_output: bool,
@@ -678,6 +723,10 @@ def _emit_requirement_mapping_report(
         )
         print(json.dumps(payload))
         return
+    notice = _parsed_spec_ids(diagnostics).get("requirement_kinds_notice")
+    if notice:
+        # Never silent: a refusal of a Mission with no requirement kinds says why first.
+        _mf.console.print(f"[yellow]Warning:[/yellow] {notice}")
     _mf.console.print(f"[red]Error:[/red] {error_msg}")
     if missing_requirement_refs_wps:
         _mf.console.print("[red]Missing requirement refs:[/red]")
@@ -695,12 +744,7 @@ def _emit_requirement_mapping_report(
         _mf.console.print("[red]Bare-prose requirement id(s) found, uncounted:[/red]")
         for req_id in bare_prose_requirement_ids:
             _mf.console.print(f"  - {req_id}")
-    rejected = diagnostics.get("rejected_requirement_refs")
-    if isinstance(rejected, dict) and rejected:
-        _mf.console.print("[red]Rejected requirement refs:[/red]")
-        for wp_id, entries in rejected.items():
-            for entry in entries:
-                _mf.console.print(f"  - {wp_id}: {entry['ref']} ({entry['reason']})")
+    _print_rejected_refs(diagnostics)
 
 
 def _validate_requirement_mapping(

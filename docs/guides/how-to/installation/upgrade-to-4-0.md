@@ -111,17 +111,22 @@ message names the supply command.
 - **Requirement IDs come from the Mission Type's declared requirement kinds.** A Mission's requirement-ID
   prefixes are the `requirement_kinds` its recorded definition declares (Charter ADR-0092), and nothing else:
   `FR-001` is a requirement ID only in a Mission whose type declares `FR`. Each kind declares its coverage.
-  `gated` IDs must each be mapped to a work package before `finalize-tasks` passes. `reported` IDs are counted
-  and shown with the work packages that cite them (the `success_criteria_coverage` key of `finalize-tasks
-  --json`), and never block. `untracked` IDs can be cited by a work package, with no coverage expectation. A
-  Mission Type that declares no kinds has no requirement IDs, and `finalize-tasks` and `map-requirements` say
-  so: "This Mission Type declares no requirement kinds".
+  `gated` IDs must each be mapped to a work package before `finalize-tasks` passes, a work package must cite at
+  least one requirement only when the type gates a kind, and a substantive spec needs one populated row of each
+  gated kind. `reported` IDs are counted and shown with the work packages that cite them (the
+  `success_criteria_coverage` key of `finalize-tasks --json`), and never block. `untracked` IDs can be cited by
+  a work package, with no coverage expectation. A work package that cites a well-formed ID of a kind its type
+  does not declare is refused with the reason `undeclared_kind`. A Mission Type that declares no kinds has no
+  requirement IDs, and `finalize-tasks` and `map-requirements` say so: "This Mission Type declares no
+  requirement kinds". A Mission that recorded no definition says "This Mission recorded no Mission Type
+  definition" instead.
 - **A Mission whose definition was recorded before Open Packs v0.3.0 has no requirement kinds.** Definitions
-  from Open Packs before v0.3.0 (Charter before rc.7) carry no `requirement_kinds`, so a Mission created from
-  one shows no requirement IDs: `finalize-tasks` no longer applies its coverage gate to it, and `setup-plan`
-  finds no requirement row in its spec. To restore them, re-supply the definition from Open Packs v0.3.0 or
-  later (replace the project's copy in `.kittify/mission-types/<id>/`) and re-record it in the Mission (replace
-  the copy in the Mission's `mission-type/` directory with it). New Missions record the re-supplied definition.
+  from Open Packs before v0.3.0 (Charter before rc.7) carry no `requirement_kinds`. A Mission created from one
+  keeps running with no requirement kinds: `finalize-tasks` and `map-requirements` print the notice above, no
+  coverage gate applies and no requirement row is needed in its spec, and a work package that cites a
+  requirement ID such as `FR-001` is refused with `undeclared_kind`, because the type declares no kind (remove
+  the citation to finalize). A recorded definition is never edited. If you want requirement coverage for that
+  work, create the Mission again from a definition of Open Packs v0.3.0 or later.
 - **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,
   and says which it could not. Open Packs' `research` type does not yet link its templates
   (open-kitty/open-packs#427).
@@ -133,9 +138,8 @@ message names the supply command.
   the Mission Type id or project configuration:
   - `agent mission create` seeds a `documentation_state` in `meta.json` for a `documentation` Mission;
   - `setup-plan` runs documentation gap analysis and generator detection for a `documentation` Mission;
-  - the spec gate at `setup-plan` asks a `research` spec for a populated `Research Question & Scope` section and
-    one requirement of each kind the Mission Type declares, and every other spec for one requirement row of a
-    declared kind with real content;
+  - the spec gate at `setup-plan` asks a `research` spec for a populated `Research Question & Scope` section,
+    beside the populated row of each gated requirement kind every type's spec needs;
   - a `research` Mission gets the default deliverables path `docs/research/<slug>/`, shown by `implement` and
     used by the path check at acceptance;
   - the commit message `move-task` suggests for uncommitted planning artifacts starts `research(...)` for a

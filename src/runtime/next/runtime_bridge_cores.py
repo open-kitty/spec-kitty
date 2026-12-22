@@ -367,9 +367,11 @@ class RequirementMappingFacts:
     wp_requirement_refs: Mapping[str, tuple[str, ...]]
     feature_dir_name: str
     grammar: RequirementGrammarLike
-    #: Every requirement-kind prefix the Mission Type declares, and the ``gated`` ones (#8389).
+    #: Every requirement-kind prefix the Mission Type declares (#8389).
     prefixes: frozenset[str]
-    gated_prefixes: frozenset[str]
+    #: Whether every WP must cite a requirement (``RequirementKinds.requires_wp_citation``): the
+    #: interpretation is decided once, upstream, and passed in as data.
+    requires_wp_citation: bool
 
 
 def _classify_wp_refs(
@@ -424,7 +426,7 @@ def _evaluate_requirement_mapping(facts: RequirementMappingFacts) -> list[str]:
         accepted, rejected = _classify_wp_refs(refs, grammar=facts.grammar, declared=facts.spec_requirement_ids, prefixes=facts.prefixes)
         if rejected:
             rejected_requirement_refs[wp_id] = sorted(rejected)
-        if not accepted and facts.gated_prefixes:
+        if not accepted and facts.requires_wp_citation:
             missing_requirement_refs_wps.append(wp_id)
         mapped_requirement_ids.update(accepted)
 

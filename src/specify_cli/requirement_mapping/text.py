@@ -71,19 +71,25 @@ class Resolution(StrEnum):
     NOT_DECLARED = "not_declared"
     OTHER_MISSION = "other_mission"
     AMBIGUOUS = "ambiguous"
+    #: The Mission's recorded definition cannot be read, so its requirement kinds are unknown (#8389).
+    DEFINITION_UNREADABLE = "definition_unreadable"
 
 
 @dataclass(frozen=True)
 class CitedRequirement:
-    """One cited ID and its resolution; ``text`` is set only when ``DECLARED``."""
+    """One cited ID and its resolution.
+
+    ``text`` is the declared text when ``DECLARED``, the reader's error when
+    ``DEFINITION_UNREADABLE``, and unset otherwise.
+    """
 
     ref: str
     resolution: Resolution
     text: str | None = None
 
     def __post_init__(self) -> None:
-        if self.text is not None and self.resolution is not Resolution.DECLARED:
-            raise ValueError(f"text is only carried by a DECLARED citation, not {self.resolution.value}")
+        if self.text is not None and self.resolution not in (Resolution.DECLARED, Resolution.DEFINITION_UNREADABLE):
+            raise ValueError(f"text is only carried by a DECLARED or DEFINITION_UNREADABLE citation, not {self.resolution.value}")
 
 
 @dataclass(frozen=True)
