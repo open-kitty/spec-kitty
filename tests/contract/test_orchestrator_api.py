@@ -41,8 +41,7 @@ def _make_mission(tmp_path: Path, mission_slug: str = "099-test-mission") -> tup
 
     for wp_id in ("WP01", "WP02"):
         (tasks_dir / f"{wp_id}.md").write_text(
-            f"---\nwork_package_id: {wp_id}\ntitle: Test {wp_id}\n"
-            f"lane: planned\ndependencies: []\n---\n\n# {wp_id}\n",
+            f"---\nwork_package_id: {wp_id}\ntitle: Test {wp_id}\nlane: planned\ndependencies: []\n---\n\n# {wp_id}\n",
             encoding="utf-8",
         )
 
@@ -57,7 +56,8 @@ def _make_mission(tmp_path: Path, mission_slug: str = "099-test-mission") -> tup
         "status_phase": 2,
     }
     (mission_dir / "meta.json").write_text(
-        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+        json.dumps(meta, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
     )
     return repo_root, mission_dir
 
@@ -133,9 +133,7 @@ class TestMissionNotFoundError:
         )
 
         for forbidden_code in orchestrator_api_contract["forbidden_error_codes"]:
-            assert envelope["error_code"] != forbidden_code, (
-                f"Error code '{forbidden_code}' is forbidden by contract"
-            )
+            assert envelope["error_code"] != forbidden_code, f"Error code '{forbidden_code}' is forbidden by contract"
 
 
 class TestAcceptMissionNotReady:
@@ -223,10 +221,7 @@ class TestAllowedCommandNames:
 
         allowed_commands = set(orchestrator_api_contract["allowed_commands"])
         undeclared = registered - allowed_commands
-        assert not undeclared, (
-            f"Registered orchestrator-api command(s) missing from upstream_contract.json "
-            f"allowed_commands: {sorted(undeclared)}"
-        )
+        assert not undeclared, f"Registered orchestrator-api command(s) missing from upstream_contract.json allowed_commands: {sorted(undeclared)}"
 
     def test_commands_register_in_help_order(self):
         """``--help`` lists the verbs in registration order; the sets alone do not pin it."""
@@ -267,9 +262,7 @@ class TestAllowedCommandNames:
         registered = set(group.commands.keys()) if hasattr(group, "commands") else set()
 
         for forbidden_cmd in orchestrator_api_contract["forbidden_commands"]:
-            assert forbidden_cmd not in registered, (
-                f"Forbidden command '{forbidden_cmd}' is registered in orchestrator-api app"
-            )
+            assert forbidden_cmd not in registered, f"Forbidden command '{forbidden_cmd}' is registered in orchestrator-api app"
 
 
 class TestAllowedErrorCodes:
@@ -279,8 +272,7 @@ class TestAllowedErrorCodes:
         # The verbs live in per-concern modules behind the ``commands`` facade, so the
         # scan must cover every module of the package, not the facade alone.
         source = "\n".join(
-            inspect.getsource(importlib.import_module(f"{orchestrator_api.__name__}.{module.name}"))
-            for module in pkgutil.iter_modules(orchestrator_api.__path__)
+            inspect.getsource(importlib.import_module(f"{orchestrator_api.__name__}.{module.name}")) for module in pkgutil.iter_modules(orchestrator_api.__path__)
         )
         emitted = set(
             re.findall(
@@ -351,8 +343,7 @@ _ENUMERATION_SURFACES: tuple[tuple[str, str, Path], ...] = tuple(
     for relative, kind in (
         ("docs/api/orchestrator-api.md", "bullets"),
         (
-            "src/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator"
-            "/references/orchestrator-api-contract.md",
+            "src/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md",
             "table",
         ),
     )
@@ -382,10 +373,7 @@ def _parse_enumeration_entries(text: str, kind: str) -> list[str]:
     begins = [index for index, line in enumerate(lines) if line.strip() == _BEGIN_ANCHOR]
     ends = [index for index, line in enumerate(lines) if line.strip() == _END_ANCHOR]
     if len(begins) != 1 or len(ends) != 1:
-        raise ProseEnumerationError(
-            f"expected exactly one {_BEGIN_ANCHOR!r} and one {_END_ANCHOR!r}; "
-            f"found {len(begins)} begin and {len(ends)} end anchor(s)"
-        )
+        raise ProseEnumerationError(f"expected exactly one {_BEGIN_ANCHOR!r} and one {_END_ANCHOR!r}; found {len(begins)} begin and {len(ends)} end anchor(s)")
     if begins[0] > ends[0]:
         raise ProseEnumerationError(f"{_END_ANCHOR!r} appears before {_BEGIN_ANCHOR!r}")
 
@@ -400,14 +388,10 @@ def _parse_enumeration_entries(text: str, kind: str) -> list[str]:
             continue
         if kind == "table" and (_TABLE_HEADER.match(line) or _TABLE_SEPARATOR.match(line)):
             continue
-        raise ProseEnumerationError(
-            f"line {number + 1} inside the enumeration region is not a {kind} entry: {lines[number]!r}"
-        )
+        raise ProseEnumerationError(f"line {number + 1} inside the enumeration region is not a {kind} entry: {lines[number]!r}")
 
     if not entries:
-        raise ProseEnumerationError(
-            "the enumeration region holds no code entries; an empty region cannot agree with the contract"
-        )
+        raise ProseEnumerationError("the enumeration region holds no code entries; an empty region cannot agree with the contract")
     return entries
 
 
@@ -434,8 +418,7 @@ def _assert_enumeration_matches_contract(
     if duplicated:
         problems.append(f"listed more than once: {duplicated}")
     assert not problems, (
-        f"{surface}: the documented error-code enumeration disagrees with "
-        f"orchestrator_api.allowed_error_codes ({len(allowed)} codes) — " + "; ".join(problems)
+        f"{surface}: the documented error-code enumeration disagrees with orchestrator_api.allowed_error_codes ({len(allowed)} codes) — " + "; ".join(problems)
     )
 
 
@@ -449,6 +432,7 @@ class TestProseErrorCodeEnumerations:
         # "agreement", because this floor names a code every surface has always had.
         assert "USAGE_ERROR" in entries, f"{surface}: parsed region does not even hold USAGE_ERROR"
         _assert_enumeration_matches_contract(entries, set(orchestrator_api_contract["allowed_error_codes"]), surface)
+
     def test_a_newly_registered_code_is_reported_per_surface(self, orchestrator_api_contract):
         """A code added to the contract but not to a surface must fail naming both.
 
@@ -491,11 +475,5 @@ class TestProseErrorCodeEnumerations:
         assert _parse_enumeration_entries(text, "bullets") == ["SAFE_COMMIT_INDEX_RESIDUE"]
 
     def test_table_description_does_not_add_an_entry(self):
-        text = (
-            f"{_BEGIN_ANCHOR}\n"
-            "| Error Code | Commands | Description |\n"
-            "|---|---|---|\n"
-            "| `USAGE_ERROR` | all | Also see `MISSION_NOT_FOUND` |\n"
-            f"{_END_ANCHOR}\n"
-        )
+        text = f"{_BEGIN_ANCHOR}\n| Error Code | Commands | Description |\n|---|---|---|\n| `USAGE_ERROR` | all | Also see `MISSION_NOT_FOUND` |\n{_END_ANCHOR}\n"
         assert _parse_enumeration_entries(text, "table") == ["USAGE_ERROR"]

@@ -215,9 +215,7 @@ class TestUpgradeWithAllMissions:
 
         # Initialize git after init
         subprocess.run(["git", "init", "-b", "main"], cwd=project_dir, check=True, capture_output=True)
-        subprocess.run(
-            ["git", "config", "user.email", "test@test.com"], cwd=project_dir, check=True, capture_output=True
-        )
+        subprocess.run(["git", "config", "user.email", "test@test.com"], cwd=project_dir, check=True, capture_output=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=project_dir, check=True, capture_output=True)
 
         # Initial commit
@@ -246,13 +244,8 @@ class TestUpgradeWithAllMissions:
         # child emits a `logged_out_on_connected_teamspace` banner and exits
         # non-zero before doing real work — that is an environment condition,
         # not a product regression, so skip rather than red the suite.
-        if "logged_out_on_connected_teamspace" in upgrade_result.stdout or (
-            "logged_out_on_connected_teamspace" in upgrade_result.stderr
-        ):
-            pytest.skip(
-                "spec-kitty upgrade requires connected-teamspace auth; skipping in a "
-                "logged-out environment (e.g. CI without credentials)."
-            )
+        if "logged_out_on_connected_teamspace" in upgrade_result.stdout or ("logged_out_on_connected_teamspace" in upgrade_result.stderr):
+            pytest.skip("spec-kitty upgrade requires connected-teamspace auth; skipping in a logged-out environment (e.g. CI without credentials).")
 
         # Upgrade should complete (may report "already up to date")
         assert upgrade_result.returncode == 0, f"Upgrade failed: {upgrade_result.stderr}"

@@ -136,9 +136,7 @@ def test_resolve_transitions_to_resolved(tmp_path: Path) -> None:
     assert not resp.idempotent
 
     # Check index
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.RESOLVED
     assert entry.final_answer == "1-5"
 
@@ -196,9 +194,7 @@ def test_resolve_after_defer_transitions_to_resolved(tmp_path: Path) -> None:
 
     assert resp.status == DecisionStatus.RESOLVED
     assert resp.terminal_outcome == "resolved"
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.RESOLVED
     assert entry.final_answer == "accept plan default"
 
@@ -231,9 +227,7 @@ def test_defer_transitions_to_deferred(tmp_path: Path) -> None:
     assert resp.terminal_outcome == "deferred"
     assert not resp.idempotent
 
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.DEFERRED
     assert entry.rationale == "need more info"
 
@@ -251,9 +245,7 @@ def test_cancel_transitions_to_canceled(tmp_path: Path) -> None:
     assert resp.terminal_outcome == "canceled"
     assert not resp.idempotent
 
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.CANCELED
     assert entry.rationale == "no longer applicable"
 
@@ -310,9 +302,7 @@ def test_resolve_empty_final_answer_raises_missing_step_or_slot(tmp_path: Path) 
     assert exc_info.value.code == DecisionErrorCode.MISSING_STEP_OR_SLOT
     assert exc_info.value.details == {"field": "final_answer"}
 
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.OPEN
     assert entry.final_answer is None
 
@@ -328,9 +318,7 @@ def test_resolve_whitespace_only_final_answer_raises_missing_step_or_slot(
 
     assert exc_info.value.code == DecisionErrorCode.MISSING_STEP_OR_SLOT
 
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.OPEN
     assert entry.final_answer is None
 
@@ -349,9 +337,7 @@ def test_resolve_dry_run_returns_response(tmp_path: Path) -> None:
     assert not resp.idempotent
 
     # Index entry should still be OPEN
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.OPEN
 
 
@@ -359,9 +345,7 @@ def test_defer_dry_run_no_side_effects(tmp_path: Path) -> None:
     did = _open_decision(tmp_path)
     _defer(tmp_path, did, dry_run=True)
 
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.OPEN
 
 
@@ -369,9 +353,7 @@ def test_cancel_dry_run_no_side_effects(tmp_path: Path) -> None:
     did = _open_decision(tmp_path)
     _cancel(tmp_path, did, dry_run=True)
 
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.status == DecisionStatus.OPEN
 
 
@@ -392,9 +374,7 @@ def test_resolve_other_answer_recorded(tmp_path: Path) -> None:
             actor="alice",
         )
 
-    entry = next(
-        e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did
-    )
+    entry = next(e for e in _store.load_index(_mission_dir(tmp_path)).entries if e.decision_id == did)
     assert entry.other_answer is True
     assert entry.final_answer == "something custom"
 
@@ -479,11 +459,7 @@ def _rows(repo_root: Path, did: str, outcome: str) -> list[dict]:
             continue
         row = json.loads(line)
         payload = row.get("payload") or {}
-        if (
-            row.get("event_type") == "DecisionPointResolved"
-            and payload.get("decision_point_id") == did
-            and payload.get("terminal_outcome") == outcome
-        ):
+        if row.get("event_type") == "DecisionPointResolved" and payload.get("decision_point_id") == did and payload.get("terminal_outcome") == outcome:
             out.append(row)
     return out
 

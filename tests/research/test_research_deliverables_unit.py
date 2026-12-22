@@ -6,10 +6,10 @@ import json
 from pathlib import Path
 
 
-
 import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
+
 
 class TestGetDeliverablesPath:
     """Tests for get_deliverables_path function."""
@@ -22,10 +22,7 @@ class TestGetDeliverablesPath:
         feature_dir = tmp_path / "kitty-specs" / "001-test"
         feature_dir.mkdir(parents=True)
         meta_file = feature_dir / "meta.json"
-        meta_file.write_text(json.dumps({
-            "mission": "research",
-            "deliverables_path": "docs/research/test-feature/"
-        }))
+        meta_file.write_text(json.dumps({"mission": "research", "deliverables_path": "docs/research/test-feature/"}))
 
         result = get_deliverables_path(feature_dir)
         assert result == "docs/research/test-feature/"
@@ -38,10 +35,7 @@ class TestGetDeliverablesPath:
         feature_dir = tmp_path / "kitty-specs" / "001-market-research"
         feature_dir.mkdir(parents=True)
         meta_file = feature_dir / "meta.json"
-        meta_file.write_text(json.dumps({
-            "mission_type": "research",
-            "slug": "001-market-research"
-        }))
+        meta_file.write_text(json.dumps({"mission_type": "research", "slug": "001-market-research"}))
 
         result = get_deliverables_path(feature_dir)
         assert result == "docs/research/001-market-research/"
@@ -54,9 +48,7 @@ class TestGetDeliverablesPath:
         feature_dir = tmp_path / "kitty-specs" / "001-feature"
         feature_dir.mkdir(parents=True)
         meta_file = feature_dir / "meta.json"
-        meta_file.write_text(json.dumps({
-            "mission": "software-dev"
-        }))
+        meta_file.write_text(json.dumps({"mission": "software-dev"}))
 
         result = get_deliverables_path(feature_dir)
         assert result is None
@@ -180,7 +172,7 @@ class TestMetaJsonDeliverablesPath:
             "friendly_name": "Test Research",
             "mission": "research",
             "deliverables_path": "docs/research/test/",
-            "created_at": "2025-01-25T10:00:00Z"
+            "created_at": "2025-01-25T10:00:00Z",
         }
         meta_file.write_text(json.dumps(meta_data))
 
@@ -198,10 +190,7 @@ class TestMetaJsonDeliverablesPath:
         meta_file = feature_dir / "meta.json"
 
         # Write meta.json WITHOUT deliverables_path but WITH research mission
-        meta_data = {
-            "mission_type": "research",
-            "slug": "018-literature-review"
-        }
+        meta_data = {"mission_type": "research", "slug": "018-literature-review"}
         meta_file.write_text(json.dumps(meta_data))
 
         result = get_deliverables_path(feature_dir)

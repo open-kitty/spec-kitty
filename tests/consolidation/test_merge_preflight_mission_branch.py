@@ -89,12 +89,8 @@ def _prepare_dry_run(
     # WP06 (#2057): the dry-run preview now runs in the ``forecast`` seam, so the
     # collaborators it consumes must be patched there (the shim no longer binds
     # ``require_lanes_json`` — it moved with the executor/forecast seams).
-    monkeypatch.setattr(
-        "specify_cli.consolidation.forecast.get_main_repo_root", lambda repo_root: repo_root
-    )
-    monkeypatch.setattr(
-        "specify_cli.consolidation.forecast.require_lanes_json", lambda _feature_dir: _manifest()
-    )
+    monkeypatch.setattr("specify_cli.consolidation.forecast.get_main_repo_root", lambda repo_root: repo_root)
+    monkeypatch.setattr("specify_cli.consolidation.forecast.require_lanes_json", lambda _feature_dir: _manifest())
     monkeypatch.setattr(
         merge_mod,
         "_enforce_target_branch_sync_preflight",
@@ -132,12 +128,12 @@ def _invoke_merge_dry_run(*, json_output: bool) -> None:
     )
 
 
-
 def _write_accepted_meta(repo_root: Path) -> None:
     """An acceptance-only ``meta.json`` (#8241): these Missions are accepted; the mission-branch check is under test."""
     feature_dir = repo_root / "kitty-specs" / MISSION_SLUG
     feature_dir.mkdir(parents=True, exist_ok=True)
     (feature_dir / "meta.json").write_text(json.dumps(ACCEPTED_META_FIELDS), encoding="utf-8")
+
 
 class TestCheckMissionBranch:
     # Modern slug (no NNN- prefix, no embedded mid8) + a declared mission_id:
@@ -154,24 +150,23 @@ class TestCheckMissionBranch:
             "specify_cli.consolidation.preflight._has_branch_ref",
             return_value=True,
         ):
-            exists, blocker = _check_mission_branch(
-                "my-mission", tmp_path, mission_id=self._RESOLVABLE_ID
-            )
+            exists, blocker = _check_mission_branch("my-mission", tmp_path, mission_id=self._RESOLVABLE_ID)
 
         assert exists is True
         assert blocker is None
 
     def test_branch_missing_returns_false_with_payload(self, tmp_path: Path) -> None:
-        with patch(
-            "specify_cli.consolidation.preflight._has_branch_ref",
-            return_value=False,
-        ), patch(
-            "specify_cli.consolidation.preflight.run_command",
-            side_effect=_no_recorded_tip_then_head,
+        with (
+            patch(
+                "specify_cli.consolidation.preflight._has_branch_ref",
+                return_value=False,
+            ),
+            patch(
+                "specify_cli.consolidation.preflight.run_command",
+                side_effect=_no_recorded_tip_then_head,
+            ),
         ):
-            exists, blocker = _check_mission_branch(
-                "my-mission", tmp_path, mission_id=self._RESOLVABLE_ID
-            )
+            exists, blocker = _check_mission_branch("my-mission", tmp_path, mission_id=self._RESOLVABLE_ID)
 
         assert exists is False
         assert blocker is not None
@@ -180,26 +175,30 @@ class TestCheckMissionBranch:
         assert blocker["expected_branch"] == self._RESOLVED_BRANCH
         assert blocker["remediation"] == _last_resort_remediation(self._RESOLVED_BRANCH)
 
-    def test_branch_missing_fail_closed_for_unresolvable_modern_slug(
-        self, tmp_path: Path
-    ) -> None:
+    def test_branch_missing_fail_closed_for_unresolvable_modern_slug(self, tmp_path: Path) -> None:
         """No mission_id + modern slug (no NNN-, no mid8) -> #1978 fail-closed."""
         from specify_cli.lanes.branch_naming import BranchIdentityUnresolved
 
-        with patch(
-            "specify_cli.consolidation.preflight._has_branch_ref",
-            return_value=False,
-        ), pytest.raises(BranchIdentityUnresolved):
+        with (
+            patch(
+                "specify_cli.consolidation.preflight._has_branch_ref",
+                return_value=False,
+            ),
+            pytest.raises(BranchIdentityUnresolved),
+        ):
             _check_mission_branch("my-mission", tmp_path)
 
     def test_branch_missing_uses_manifest_branch_when_supplied(self, tmp_path: Path) -> None:
         manifest_branch = "kitty/mission-my-mission-01KQ-01KQTEST"
-        with patch(
-            "specify_cli.consolidation.preflight._has_branch_ref",
-            return_value=False,
-        ), patch(
-            "specify_cli.consolidation.preflight.run_command",
-            side_effect=_no_recorded_tip_then_head,
+        with (
+            patch(
+                "specify_cli.consolidation.preflight._has_branch_ref",
+                return_value=False,
+            ),
+            patch(
+                "specify_cli.consolidation.preflight.run_command",
+                side_effect=_no_recorded_tip_then_head,
+            ),
         ):
             exists, blocker = _check_mission_branch(
                 "my-mission-01KQ",
@@ -214,12 +213,15 @@ class TestCheckMissionBranch:
 
     def test_branch_missing_prefers_its_recorded_lane_tip(self, tmp_path: Path) -> None:
         manifest_branch = "kitty/mission-my-mission-01KQ-01KQTEST"
-        with patch(
-            "specify_cli.consolidation.preflight._has_branch_ref",
-            return_value=False,
-        ), patch(
-            "specify_cli.consolidation.preflight.run_command",
-            return_value=(0, "f00dfacef00d\n", ""),
+        with (
+            patch(
+                "specify_cli.consolidation.preflight._has_branch_ref",
+                return_value=False,
+            ),
+            patch(
+                "specify_cli.consolidation.preflight.run_command",
+                return_value=(0, "f00dfacef00d\n", ""),
+            ),
         ):
             exists, blocker = _check_mission_branch("my-mission-01KQ", tmp_path, expected_branch=manifest_branch)
 
@@ -629,10 +631,7 @@ class TestMergeDryRunMissingBranch:
 
         assert exc_info.value.exit_code == 1
         payload = json.loads(capsys.readouterr().out)
-        assert payload["error"] == (
-            f"Missing mission branch: kitty/mission-{MISSION_SLUG}. "
-            f"Run: {_last_resort_remediation(f'kitty/mission-{MISSION_SLUG}')}"
-        )
+        assert payload["error"] == (f"Missing mission branch: kitty/mission-{MISSION_SLUG}. Run: {_last_resort_remediation(f'kitty/mission-{MISSION_SLUG}')}")
         assert payload["error_code"] == "MISSION_BRANCH_MISSING"
 
     def test_dry_run_human_missing_branch_refuses(
@@ -794,9 +793,7 @@ class TestMergeDryRunHappyPath:
         """Existing happy-path preflight behavior is unaffected."""
         _write_accepted_meta(tmp_path)
         _prepare_dry_run(monkeypatch, tmp_path, branch_ok=True)
-        monkeypatch.setattr(
-            "specify_cli.consolidation.forecast.needs_number_assignment", lambda _feature_dir: False
-        )
+        monkeypatch.setattr("specify_cli.consolidation.forecast.needs_number_assignment", lambda _feature_dir: False)
 
         _invoke_merge_dry_run(json_output=True)
 

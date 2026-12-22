@@ -91,7 +91,6 @@ _DOC_ROOT_SUFFIXES: Final[tuple[str, ...]] = (".md", ".txt")
 _DOC_ROOT_EXTRA: Final[frozenset[str]] = frozenset({".all-contributorsrc"})
 
 
-
 @dataclass(slots=True, frozen=True)
 class Violation:
     """One touched-set finding: ``{rule_id, path, message}``."""
@@ -138,9 +137,7 @@ def load_structural_config(styleguide_path: Path) -> dict[str, Any]:
     except (OSError, YAMLError) as exc:  # pragma: no cover - defensive
         raise ValueError(f"cannot read styleguide {styleguide_path}: {exc}") from exc
     if not isinstance(raw, dict) or not isinstance(raw.get(_CONFIG_KEY), dict):
-        raise ValueError(
-            f"{styleguide_path} has no '{_CONFIG_KEY}:' mapping block (FR-011)."
-        )
+        raise ValueError(f"{styleguide_path} has no '{_CONFIG_KEY}:' mapping block (FR-011).")
     return dict(raw[_CONFIG_KEY])
 
 
@@ -243,8 +240,7 @@ def check_audience_presence(pages: list[Path], repo_root: Path, docs_root: Path)
             continue
         page_rel = _repo_relative(page, repo_root)
         violations.extend(
-            Violation(rule_id="audience_presence", path=page_rel, message=f"{page_rel} {problem}")
-            for problem in _presence_problems(_frontmatter(page), docs_root)
+            Violation(rule_id="audience_presence", path=page_rel, message=f"{page_rel} {problem}") for problem in _presence_problems(_frontmatter(page), docs_root)
         )
     return violations
 
@@ -273,10 +269,7 @@ def check_description_band(pages: list[Path], repo_root: Path) -> list[Violation
                 Violation(
                     rule_id="description_band",
                     path=page_rel,
-                    message=(
-                        f"{page_rel} description is {length} chars; must be "
-                        f"{_DESC_MIN}-{_DESC_MAX} inclusive"
-                    ),
+                    message=(f"{page_rel} description is {length} chars; must be {_DESC_MIN}-{_DESC_MAX} inclusive"),
                 )
             )
     return violations
@@ -312,15 +305,10 @@ def _audience_orientation(frontmatter: dict[str, Any]) -> str | None:
 
 
 def _is_how_to(frontmatter: dict[str, Any]) -> bool:
-    return any(
-        str(frontmatter.get(key, "")).strip().lower() == "how_to"
-        for key in ("type", "divio_type", "doc_type")
-    )
+    return any(str(frontmatter.get(key, "")).strip().lower() == "how_to" for key in ("type", "divio_type", "doc_type"))
 
 
-def check_audience_placement(
-    pages: list[Path], repo_root: Path, docs_root: Path, config: dict[str, Any]
-) -> list[Violation]:
+def check_audience_placement(pages: list[Path], repo_root: Path, docs_root: Path, config: dict[str, Any]) -> list[Violation]:
     """Flag touched how-to pages sitting outside their audience's section."""
     homes = _placement_homes(config)
     if homes is None:
@@ -342,10 +330,7 @@ def check_audience_placement(
             Violation(
                 rule_id="audience_placement",
                 path=page_rel,
-                message=(
-                    f"{page_rel} is an {orientation}-audience how_to but lives in "
-                    f"'{section}/'; its home is '{expected}/'"
-                ),
+                message=(f"{page_rel} is an {orientation}-audience how_to but lives in '{section}/'; its home is '{expected}/'"),
             )
         )
     return violations
@@ -365,9 +350,7 @@ def _doc_bearing_root_files(repo_root: Path) -> list[Path]:
     return found
 
 
-def check_root_allowlist(
-    repo_root: Path, config: dict[str, Any], *, min_files: int = 1
-) -> tuple[list[Violation], int]:
+def check_root_allowlist(repo_root: Path, config: dict[str, Any], *, min_files: int = 1) -> tuple[list[Violation], int]:
     """Flag doc-bearing root files not in the closed ``root_allowlist``.
 
     Returns the violations and the number of root files examined. Raises via
@@ -394,10 +377,7 @@ def check_root_allowlist(
             Violation(
                 rule_id="root_allowlist",
                 path=entry.name,
-                message=(
-                    f"{entry.name} is a documentation-bearing root file not in "
-                    "the sanctioned root_allowlist"
-                ),
+                message=(f"{entry.name} is a documentation-bearing root file not in the sanctioned root_allowlist"),
             )
         )
     return violations, len(root_files)
@@ -423,9 +403,7 @@ def run_gates(
     violations.extend(check_audience_presence(pages, repo_root, docs))
     violations.extend(check_description_band(pages, repo_root))
     violations.extend(check_audience_placement(pages, repo_root, docs, config))
-    root_violations, root_examined = check_root_allowlist(
-        repo_root, config, min_files=min_root_files
-    )
+    root_violations, root_examined = check_root_allowlist(repo_root, config, min_files=min_root_files)
     violations.extend(root_violations)
     violations.sort(key=lambda v: (v.rule_id, v.path))
     return GateReport(
@@ -460,10 +438,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--styleguide",
         type=Path,
         default=Path(DEFAULT_STYLEGUIDE),
-        help=(
-            "Path to the common-docs styleguide carrying the "
-            f"'{_CONFIG_KEY}:' block (default: {DEFAULT_STYLEGUIDE})."
-        ),
+        help=(f"Path to the common-docs styleguide carrying the '{_CONFIG_KEY}:' block (default: {DEFAULT_STYLEGUIDE})."),
     )
     parser.add_argument(
         "--json",
@@ -503,9 +478,7 @@ def _emit(report: GateReport, *, as_json: bool) -> None:
         f"{len(report.violations)} finding(s).\n"
     )
     for violation in report.violations:
-        sys.stdout.write(
-            f"  [{violation.rule_id}] {violation.path}: {violation.message}\n"
-        )
+        sys.stdout.write(f"  [{violation.rule_id}] {violation.path}: {violation.message}\n")
 
 
 if __name__ == "__main__":  # pragma: no cover - module-level CLI guard

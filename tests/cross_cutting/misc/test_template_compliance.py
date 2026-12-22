@@ -7,6 +7,7 @@ import re
 
 pytestmark = [pytest.mark.integration]
 
+
 def find_mission_templates() -> list[Path]:
     """Core's own command shells and scaffold templates.
 

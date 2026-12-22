@@ -33,9 +33,7 @@ def _ensure_unset(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
 class TestFailLoud:
     """C-EXP-2: a surviving token always raises; ${SPEC_KITTY_PACKS_ROOT} has no default any more."""
 
-    def test_unset_packs_root_raises_naming_the_token(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_unset_packs_root_raises_naming_the_token(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _ensure_unset(monkeypatch, _PACKS_ROOT_VAR)
         with pytest.raises(UnresolvedEnvTokenError) as exc_info:
             expand_env_template("${SPEC_KITTY_PACKS_ROOT}/built-in/x")
@@ -46,15 +44,11 @@ class TestFailLoud:
     def test_unresolved_error_is_a_value_error(self) -> None:
         assert issubclass(UnresolvedEnvTokenError, ValueError)
 
-    def test_no_token_present_returns_expanded_string_unchanged(
-        self, tmp_path: Path
-    ) -> None:
+    def test_no_token_present_returns_expanded_string_unchanged(self, tmp_path: Path) -> None:
         raw = str(tmp_path / "plain" / "path")
         assert expand_env_template(raw) == raw
 
-    def test_set_var_expands_without_raising(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_set_var_expands_without_raising(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(_PACKS_ROOT_VAR, str(tmp_path))
         result = expand_env_template("${SPEC_KITTY_PACKS_ROOT}/x")
         assert result == f"{tmp_path}/x"
@@ -63,9 +57,7 @@ class TestFailLoud:
 class TestEnvironOverride:
     """The optional environ= mapping sources substitution instead of os.environ."""
 
-    def test_custom_environ_used_instead_of_os_environ(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_custom_environ_used_instead_of_os_environ(self, monkeypatch: pytest.MonkeyPatch) -> None:
         _ensure_unset(monkeypatch, "SPEC_KITTY_CUSTOM_HOME")
         result = expand_env_template(
             "${SPEC_KITTY_CUSTOM_HOME}/pack",
@@ -75,19 +67,13 @@ class TestEnvironOverride:
 
     def test_custom_environ_missing_token_still_raises(self) -> None:
         with pytest.raises(UnresolvedEnvTokenError):
-            expand_env_template(
-                "${SPEC_KITTY_CUSTOM_HOME}/pack", environ={}
-            )
+            expand_env_template("${SPEC_KITTY_CUSTOM_HOME}/pack", environ={})
 
-    def test_custom_environ_does_not_see_real_os_environ(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_custom_environ_does_not_see_real_os_environ(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A var set in the real environment must NOT leak into a custom environ call."""
         monkeypatch.setenv("SPEC_KITTY_REAL_ONLY", "/should/not/be/used")
         with pytest.raises(UnresolvedEnvTokenError):
-            expand_env_template(
-                "${SPEC_KITTY_REAL_ONLY}/pack", environ={}
-            )
+            expand_env_template("${SPEC_KITTY_REAL_ONLY}/pack", environ={})
 
 
 class TestExpandRawTemplate:
@@ -102,9 +88,7 @@ class TestExpandRawTemplate:
         assert expand_raw_template("~/pack") == "/home/acme/pack"
 
     def test_environ_mapping_substitutes(self) -> None:
-        assert (
-            expand_raw_template("${FOO}/x", environ={"FOO": "bar"}) == "bar/x"
-        )
+        assert expand_raw_template("${FOO}/x", environ={"FOO": "bar"}) == "bar/x"
 
     def test_environ_mapping_leaves_unknown_token_verbatim(self) -> None:
         assert expand_raw_template("${FOO}/x", environ={}) == "${FOO}/x"

@@ -100,6 +100,7 @@ def _dry_run_is_safe(invocation: _InvocationProtocol) -> Safety:
     """
     return Safety.SAFE if _DRY_RUN_FLAG in invocation.raw_args else Safety.UNSAFE
 
+
 def _reads_a_readable_project(_invocation: _InvocationProtocol) -> Safety:
     """Marker for a command that only reads the project; :func:`classify` decides by identity.
 

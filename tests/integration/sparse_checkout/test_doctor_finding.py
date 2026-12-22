@@ -27,6 +27,7 @@ from specify_cli.lanes.lane_checkout import exclude_lane_status_files, lane_miss
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
+
 def _run(cmd: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         cmd,
@@ -120,9 +121,7 @@ def _add_worktree(repo: Path, name: str) -> Path:
     return wt
 
 
-def test_doctor_managed_lane_sparse_checkout_is_not_legacy_finding(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_doctor_managed_lane_sparse_checkout_is_not_legacy_finding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Managed lane sparse-checkout must not be remediated as legacy state."""
     repo = tmp_path / "managed"
     wt = _init_managed_lane_repo(repo)
@@ -141,9 +140,7 @@ def test_doctor_managed_lane_sparse_checkout_is_not_legacy_finding(
     assert str(wt) not in result.stdout
 
 
-def test_doctor_fix_plan_skips_managed_lane_sparse_checkout(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_doctor_fix_plan_skips_managed_lane_sparse_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = tmp_path / "mixed"
     wt = _init_managed_lane_repo(repo)
     _enable_sparse(repo, pattern="README.md\n")
@@ -231,9 +228,7 @@ def _truncate_lane_patterns(lane_path: Path) -> None:
     pattern_file.write_text("/*\n", encoding="utf-8")
 
 
-def test_doctor_managed_lane_is_clean_on_mission_free_branch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_doctor_managed_lane_is_clean_on_mission_free_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#6844: on a branch that lacks the Mission, the lane is still not legacy.
 
     The refusal used to advertise ``doctor sparse-checkout --fix`` for those
@@ -256,9 +251,7 @@ def test_doctor_managed_lane_is_clean_on_mission_free_branch(
     assert str(wt) not in result.stdout
 
 
-def test_doctor_still_reports_genuine_legacy_on_mission_free_branch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_doctor_still_reports_genuine_legacy_on_mission_free_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Positive control on the same fixture family: drift is still reported."""
     repo = tmp_path / "branch-switched-drift"
     wt, mission_free = _init_managed_lane_repo_with_mission_free_branch(repo)
@@ -283,9 +276,7 @@ def _lane_pattern_file(wt: Path) -> Path:
     return path if path.is_absolute() else wt / path
 
 
-def test_doctor_fix_keeps_lane_with_merged_operator_patterns(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_doctor_fix_keeps_lane_with_merged_operator_patterns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#7276/#7281: --fix never disables a lane whose operator patterns carry the negations."""
     repo = tmp_path / "merged"
     wt = _init_managed_lane_repo(repo)

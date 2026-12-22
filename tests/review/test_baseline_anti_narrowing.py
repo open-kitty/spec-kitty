@@ -12,6 +12,7 @@ COMMAND *authority* is unified (NFR-005: both call the same
 future refactor that threads a ``scope``/``test_targets`` parameter into the
 baseline path (silently narrowing it to match head) fails loudly here first.
 """
+
 from __future__ import annotations
 
 import inspect
@@ -31,6 +32,7 @@ from specify_cli.review.scope_source import RawRunResult
 def _no_scratch_worktree_removal(monkeypatch: pytest.MonkeyPatch) -> None:
     """These tests fake every ``subprocess.run``; the guarded scratch removal has its own tests (WP04)."""
     monkeypatch.setattr(baseline_module, "remove_scratch_worktree", lambda worktree, **kwargs: True)
+
 
 pytestmark = pytest.mark.git_repo
 

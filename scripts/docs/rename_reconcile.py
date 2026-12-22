@@ -157,9 +157,7 @@ def renames_and_deletions(base: str, repo_root: Path) -> list[str]:
 # --- Gate 1: rename/deletion reconciliation (reverse) ------------------------
 
 
-def check_renames_covered(
-    sources: list[str], moves: list[Move], published: set[str]
-) -> list[Violation]:
+def check_renames_covered(sources: list[str], moves: list[Move], published: set[str]) -> list[Violation]:
     """Flag a renamed/deleted published page whose route is not a ledger ``from``."""
     recorded = {move.from_route for move in moves}
     violations: list[Violation] = []
@@ -171,10 +169,7 @@ def check_renames_covered(
             Violation(
                 rule_id="rename_reconcile",
                 path=source,
-                message=(
-                    f"{source} was renamed/deleted but its published route {route} "
-                    "has no site/moves.yaml entry (append one)"
-                ),
+                message=(f"{source} was renamed/deleted but its published route {route} has no site/moves.yaml entry (append one)"),
             )
         )
     return violations
@@ -183,9 +178,7 @@ def check_renames_covered(
 # --- Gate 2: ledger subset of redirect-map (forward) -------------------------
 
 
-def check_occurrence_subset_redirect(
-    moves: list[Move], redirect_keys: set[str]
-) -> list[Violation]:
+def check_occurrence_subset_redirect(moves: list[Move], redirect_keys: set[str]) -> list[Violation]:
     """Flag a ledger move whose ``from`` route is not a redirect-map key.
 
     An index rename (``/x/index.html -> /x/README.html``, #6939) needs no key: its
@@ -201,10 +194,7 @@ def check_occurrence_subset_redirect(
                 Violation(
                     rule_id="occurrence_subset_redirect",
                     path=move.from_route,
-                    message=(
-                        f"{move.from_route} moves to {move.to_route} but '{key}' is "
-                        "absent from the redirect map (run python -m scripts.docs.site_redirects)"
-                    ),
+                    message=(f"{move.from_route} moves to {move.to_route} but '{key}' is absent from the redirect map (run python -m scripts.docs.site_redirects)"),
                 )
             )
     return violations
@@ -320,14 +310,10 @@ def _emit(report: ReconcileReport, *, as_json: bool) -> None:
         sys.stdout.write(json.dumps(report.as_dict(), indent=2, sort_keys=True) + "\n")
         return
     sys.stdout.write(
-        f"rename_reconcile: examined {report.renames_examined} rename/deletion(s) "
-        f"against {report.moves_examined} move(s); "
-        f"{len(report.violations)} finding(s).\n"
+        f"rename_reconcile: examined {report.renames_examined} rename/deletion(s) against {report.moves_examined} move(s); {len(report.violations)} finding(s).\n"
     )
     for violation in report.violations:
-        sys.stdout.write(
-            f"  [{violation.rule_id}] {violation.path}: {violation.message}\n"
-        )
+        sys.stdout.write(f"  [{violation.rule_id}] {violation.path}: {violation.message}\n")
 
 
 if __name__ == "__main__":  # pragma: no cover - module-level CLI guard

@@ -93,9 +93,7 @@ class TestValidateReadyForReview:
     @patch("specify_cli.cli.commands.agent.tasks.get_main_repo_root")
     @patch("specify_cli.cli.commands.agent.tasks.get_mission_type")
     @patch("subprocess.run")
-    def test_research_uncommitted_artifacts_blocks_review(
-        self, mock_run: Mock, mock_mission_type: Mock, mock_main_root: Mock, tmp_path: Path
-    ):
+    def test_research_uncommitted_artifacts_blocks_review(self, mock_run: Mock, mock_mission_type: Mock, mock_main_root: Mock, tmp_path: Path):
         """Should detect uncommitted research artifacts and provide actionable guidance."""
         from specify_cli.cli.commands.agent.tasks import _validate_ready_for_review
 
@@ -109,9 +107,7 @@ class TestValidateReadyForReview:
         record_mission_type(feature_dir, "research")
 
         # Simulate uncommitted research artifacts
-        mock_run.side_effect = _git_status_only(
-            " M kitty-specs/008-research/data-model.md\n M kitty-specs/008-research/research/evidence-log.csv\n"
-        )
+        mock_run.side_effect = _git_status_only(" M kitty-specs/008-research/data-model.md\n M kitty-specs/008-research/research/evidence-log.csv\n")
 
         is_valid, guidance = _validate_ready_for_review(tmp_path, "008-research", "WP01", force=False)
 
@@ -126,9 +122,7 @@ class TestValidateReadyForReview:
     @patch("specify_cli.cli.commands.agent.tasks.get_main_repo_root")
     @patch("specify_cli.cli.commands.agent.tasks.get_mission_type")
     @patch("subprocess.run")
-    def test_research_committed_artifacts_allows_review(
-        self, mock_run: Mock, mock_mission_type: Mock, mock_main_root: Mock, tmp_path: Path
-    ):
+    def test_research_committed_artifacts_allows_review(self, mock_run: Mock, mock_mission_type: Mock, mock_main_root: Mock, tmp_path: Path):
         """Should pass when research artifacts are committed."""
         from specify_cli.cli.commands.agent.tasks import _validate_ready_for_review
 
@@ -208,9 +202,7 @@ class TestValidateReadyForReview:
     @patch("specify_cli.cli.commands.agent.tasks.get_main_repo_root")
     @patch("specify_cli.cli.commands.agent.tasks.get_mission_type")
     @patch("subprocess.run")
-    def test_filters_out_wp_status_files(
-        self, mock_run: Mock, mock_mission_type: Mock, mock_main_root: Mock, tmp_path: Path
-    ):
+    def test_filters_out_wp_status_files(self, mock_run: Mock, mock_mission_type: Mock, mock_main_root: Mock, tmp_path: Path):
         """Should ignore WP status files in tasks/ (auto-committed by move-task)."""
         from specify_cli.cli.commands.agent.tasks import _validate_ready_for_review
 
@@ -252,12 +244,10 @@ class TestMoveTaskPreflightCheck:
         is_valid, guidance = _validate_ready_for_review(repo, _MOVE_TASK_SLUG, "WP01", False)
 
         assert is_valid is False, "Expected validation to fail"
-        assert any(
-            any(keyword in line.lower() for keyword in ["uncommitted", "staged", "unstaged"]) for line in guidance
-        ), f"No uncommitted/staged message in: {guidance}"
-        assert any("<deliverable-path-1> <deliverable-path-2>" in line for line in guidance), (
-            f"No explicit staging guidance in: {guidance}"
+        assert any(any(keyword in line.lower() for keyword in ["uncommitted", "staged", "unstaged"]) for line in guidance), (
+            f"No uncommitted/staged message in: {guidance}"
         )
+        assert any("<deliverable-path-1> <deliverable-path-2>" in line for line in guidance), f"No explicit staging guidance in: {guidance}"
         assert any("spec-kitty safe-commit" in line for line in guidance), f"No 'spec-kitty safe-commit' in: {guidance}"
 
     def test_validate_ready_for_review_allows_clean_worktree(self, tmp_path):

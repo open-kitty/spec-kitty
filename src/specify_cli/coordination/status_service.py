@@ -560,11 +560,7 @@ def merge_append_preserving_coordination_event_log_bytes(
                 return f"id:{event_id}"
         return f"raw:{line}"
 
-    existing_lines = [
-        line
-        for line in existing_coordination.decode("utf-8", "replace").splitlines()
-        if line.strip()
-    ]
+    existing_lines = [line for line in existing_coordination.decode("utf-8", "replace").splitlines() if line.strip()]
     seen = {_key(line) for line in existing_lines}
     merged = list(existing_lines)
     for line in incoming_primary_checkout.decode("utf-8", "replace").splitlines():

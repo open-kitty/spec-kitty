@@ -21,6 +21,7 @@ from specify_cli.migration.gate import check_schema_version
 
 pytestmark = [pytest.mark.integration]
 
+
 @pytest.fixture()
 def fixture_project_old_semver_compat_schema(tmp_path: Path) -> Path:
     """Project with stale spec_kitty.version semver but compatible schema_version."""
@@ -48,5 +49,3 @@ def test_doctor_not_blocked_by_old_semver_field(
         fixture_project_old_semver_compat_schema,
         invoked_subcommand="doctor",
     )
-
-

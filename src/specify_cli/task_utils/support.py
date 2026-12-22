@@ -45,7 +45,6 @@ class TaskCliError(RuntimeError):
     """Raised when task operations cannot be completed safely."""
 
 
-
 def find_repo_root(start: Path | None = None) -> Path:
     """Find the MAIN repository root, even when inside a worktree.
 

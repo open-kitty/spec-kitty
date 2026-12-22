@@ -220,10 +220,7 @@ def _discover_features(repo_root: Path) -> list[Path]:
     kitty_specs = repo_root / "kitty-specs"
     if not kitty_specs.is_dir():
         return []
-    features = [
-        d for d in sorted(kitty_specs.iterdir())
-        if d.is_dir() and (d / "meta.json").exists()
-    ]
+    features = [d for d in sorted(kitty_specs.iterdir()) if d.is_dir() and (d / "meta.json").exists()]
     return features
 
 
@@ -392,9 +389,7 @@ def _settle_failed_backup(repo_root: Path, backup_dir: Path, report: MigrationRe
         if not _cleanup_backup(repo_root):
             report.warnings.append(f"Rollback succeeded but the backup at {backup_dir} could not be removed; delete it by hand.")
         return
-    report.warnings.append(
-        f"Rollback was incomplete: the backup at {backup_dir} holds the pre-migration state; restore from it by hand and then delete it."
-    )
+    report.warnings.append(f"Rollback was incomplete: the backup at {backup_dir} holds the pre-migration state; restore from it by hand and then delete it.")
 
 
 def run_migration(repo_root: Path, dry_run: bool = False) -> MigrationReport:  # noqa: C901
@@ -437,9 +432,7 @@ def run_migration(repo_root: Path, dry_run: bool = False) -> MigrationReport:  #
         features = _discover_features(repo_root)
         report.features_migrated = len(features)
         report.success = True
-        report.warnings.append(
-            f"DRY RUN: would migrate {len(features)} feature(s) to schema v3"
-        )
+        report.warnings.append(f"DRY RUN: would migrate {len(features)} feature(s) to schema v3")
         return report
 
     # ------------------------------------------------------------------

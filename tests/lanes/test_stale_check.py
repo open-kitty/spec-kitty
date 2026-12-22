@@ -54,7 +54,10 @@ class TestCheckLaneStaleness:
         _run(["git", "branch", "kitty/mission-feat-lane-a"], repo)
 
         result = check_lane_staleness(
-            _lane(), "kitty/mission-feat-lane-a", "kitty/mission-feat", repo,
+            _lane(),
+            "kitty/mission-feat-lane-a",
+            "kitty/mission-feat",
+            repo,
         )
         assert result.is_stale is False
 
@@ -74,7 +77,10 @@ class TestCheckLaneStaleness:
         _run(["git", "checkout", "main"], repo)
 
         result = check_lane_staleness(
-            _lane(), "kitty/mission-feat-lane-a", "kitty/mission-feat", repo,
+            _lane(),
+            "kitty/mission-feat-lane-a",
+            "kitty/mission-feat",
+            repo,
         )
         assert result.is_stale is False
 
@@ -94,7 +100,10 @@ class TestCheckLaneStaleness:
         _run(["git", "checkout", "main"], repo)
 
         result = check_lane_staleness(
-            _lane(), "kitty/mission-feat-lane-a", "kitty/mission-feat", repo,
+            _lane(),
+            "kitty/mission-feat-lane-a",
+            "kitty/mission-feat",
+            repo,
         )
         assert result.is_stale is True
         assert result.stale_files == ["src/views.py"]
@@ -151,7 +160,10 @@ class TestCheckLaneStaleness:
         _run(["git", "checkout", "main"], repo)
 
         result = check_lane_staleness(
-            _lane(), "kitty/mission-feat-lane-a", "kitty/mission-feat", repo,
+            _lane(),
+            "kitty/mission-feat-lane-a",
+            "kitty/mission-feat",
+            repo,
         )
         assert result.is_stale is True
         assert result.stale_files == ["src/a.py"]
@@ -162,7 +174,10 @@ class TestStaleRemediation:
 
     def test_code_lane_gets_spec_kitty_reentry_remediation(self):
         remediation = _stale_remediation(
-            _lane(lane_id="lane-a"), "kitty/mission-feat-lane-a", "kitty/mission-feat", mission_slug="feat",
+            _lane(lane_id="lane-a"),
+            "kitty/mission-feat-lane-a",
+            "kitty/mission-feat",
+            mission_slug="feat",
         )
         assert "spec-kitty agent action implement WP01 --mission feat" in remediation
         assert "spec-kitty consolidate --mission feat" in remediation
@@ -171,14 +186,18 @@ class TestStaleRemediation:
 
     def test_multi_wp_code_lane_names_placeholder_and_lists_wps(self):
         remediation = _stale_remediation(
-            _lane(lane_id="lane-b", wp_ids=("WP02", "WP03")), "kitty/mission-feat-lane-b", "kitty/mission-feat",
+            _lane(lane_id="lane-b", wp_ids=("WP02", "WP03")),
+            "kitty/mission-feat-lane-b",
+            "kitty/mission-feat",
         )
         assert "spec-kitty agent action implement <WP> --mission <mission>" in remediation
         assert "WP02, WP03" in remediation
 
     def test_planning_lane_gets_repo_root_remediation(self):
         remediation = _stale_remediation(
-            _lane(lane_id="lane-planning"), "main", "kitty/mission-feat",
+            _lane(lane_id="lane-planning"),
+            "main",
+            "kitty/mission-feat",
         )
         assert ".worktrees/" not in remediation
         assert "repository-root checkout" in remediation
@@ -195,7 +214,9 @@ class TestStaleRemediation:
         -- followed by `git add`, instead of leaving the operator stuck on an
         unreconcilable conflict."""
         remediation = _stale_remediation(
-            _lane(lane_id="lane-planning"), "main", "kitty/mission-feat",
+            _lane(lane_id="lane-planning"),
+            "main",
+            "kitty/mission-feat",
         )
         assert "spec-kitty agent status materialize" in remediation
         assert "git add" in remediation

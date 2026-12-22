@@ -104,9 +104,7 @@ def _materialise_coord_empty(
 
 
 @pytest.mark.parametrize("slug", [BARE_SLUG, SLUG_WITH_MID8], ids=["bare", "slug-mid8"])
-def test_coord_empty_with_lanes_declares_pre_seed_fallback_and_returns_primary(
-    tmp_path: Path, slug: str, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_coord_empty_with_lanes_declares_pre_seed_fallback_and_returns_primary(tmp_path: Path, slug: str, caplog: pytest.LogCaptureFixture) -> None:
     """A ``lanes_with_coord`` Mission whose empty coordination worktree's branch holds no log.
 
     The door declares the pre-seed fallback on the surface (``fallback_reason``); the legacy
@@ -127,9 +125,7 @@ def test_coord_empty_with_lanes_declares_pre_seed_fallback_and_returns_primary(
     assert not [r for r in caplog.records if r.name == _LOGGER_NAME and r.levelno == logging.WARNING]
 
 
-def test_coord_empty_solo_no_lanes_stays_quiet_and_returns_primary(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_coord_empty_solo_no_lanes_stays_quiet_and_returns_primary(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """WP08 T031/T032: the legitimate-solo-empty case does NOT warn.
 
     A solo (no-lanes) coord-topology mission (``MissionTopology.COORD``)
@@ -150,11 +146,7 @@ def test_coord_empty_solo_no_lanes_stays_quiet_and_returns_primary(
     with caplog.at_level(logging.WARNING, logger=_LOGGER_NAME):
         resolved = resolve_status_surface_with_anchor(tmp_path, SOLO_SLUG)
 
-    warning_records = [
-        r
-        for r in caplog.records
-        if r.name == _LOGGER_NAME and r.levelno == logging.WARNING
-    ]
+    warning_records = [r for r in caplog.records if r.name == _LOGGER_NAME and r.levelno == logging.WARNING]
     assert not warning_records, (
         "a solo (no-lanes) coord mission's legitimately empty coord worktree "
         "must NOT emit the split-brain warning — it is an expected, "
@@ -162,8 +154,7 @@ def test_coord_empty_solo_no_lanes_stays_quiet_and_returns_primary(
         f"{[(r.name, r.levelname, r.getMessage()) for r in warning_records]}"
     )
     assert resolved.read_dir.resolve() == primary_dir.resolve(), (
-        "the legitimate-solo-empty case must still resolve to the PRIMARY "
-        f"checkout (Option B routing unchanged). Got: {resolved.read_dir}"
+        f"the legitimate-solo-empty case must still resolve to the PRIMARY checkout (Option B routing unchanged). Got: {resolved.read_dir}"
     )
     assert resolved.primary_anchor.resolve() == primary_dir.resolve()
 

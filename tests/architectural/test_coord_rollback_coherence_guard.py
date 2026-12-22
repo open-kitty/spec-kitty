@@ -187,9 +187,7 @@ def _bake_failure_observed_at_phase_exit(repo: Path) -> dict[str, object]:
     observed: dict[str, object] = {}
 
     def observe() -> None:
-        observed["stranded"] = coord_incoherent_done_wps(
-            COORD_BRANCH, _WRITE_SET, repo_root=repo, feature_dir=_feature_dir(repo)
-        )
+        observed["stranded"] = coord_incoherent_done_wps(COORD_BRANCH, _WRITE_SET, repo_root=repo, feature_dir=_feature_dir(repo))
         observed["marker"] = _marker_stranded_wps(repo)
         observed["violation"] = _coord_rollback_violation(repo)
 
@@ -218,17 +216,13 @@ def test_guard_is_green_with_the_real_mark(tmp_path: Path) -> None:
     # Precondition: the strand genuinely exists (else the guard would be vacuously
     # green — nothing to reconcile). The real mark then names it.
     assert observed["stranded"] == [STRANDED_WP], "precondition: the bake path must strand exactly STRANDED_WP"
-    assert observed["marker"] == {STRANDED_WP}, (
-        "the real mark must record the stranded WP in pending_coord_reconcile"
-    )
+    assert observed["marker"] == {STRANDED_WP}, "the real mark must record the stranded WP in pending_coord_reconcile"
 
     # The behavioral guard is GREEN: strand present, but marked → recoverable.
     _assert_no_violation(cast("set[str]", observed["violation"]))
 
 
-def test_guard_reds_when_persist_marker_is_stubbed_to_noop(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_guard_reds_when_persist_marker_is_stubbed_to_noop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Non-vacuity (FR-008 / SC-005): stub the marker-persist → the guard REDS.
 
     ``_persist_coord_reconcile_marker`` is monkeypatched to a runtime no-op and the
@@ -242,17 +236,13 @@ def test_guard_reds_when_persist_marker_is_stubbed_to_noop(
     _init_git_repo(repo)
     _bootstrap_two_wp_coord_mission(repo)
 
-    monkeypatch.setattr(
-        coord_strand, "_persist_coord_reconcile_marker", lambda run, error: None
-    )
+    monkeypatch.setattr(coord_strand, "_persist_coord_reconcile_marker", lambda run, error: None)
     observed = _bake_failure_observed_at_phase_exit(repo)
 
     # The strand is real (leg-b restore ran; committed ``done`` survives) …
     assert observed["stranded"] == [STRANDED_WP], "precondition: the strand must exist even with the mark stubbed"
     # … and, with the mark stubbed, unrecorded.
-    assert observed["marker"] == set(), (
-        "precondition: the stubbed mark must leave pending_coord_reconcile absent"
-    )
+    assert observed["marker"] == set(), "precondition: the stubbed mark must leave pending_coord_reconcile absent"
 
     # The falsifier: the SAME guard that was green above now REDS.
     with pytest.raises(AssertionError, match="INV-COORD-ROLLBACK"):
@@ -260,9 +250,7 @@ def test_guard_reds_when_persist_marker_is_stubbed_to_noop(
     assert observed["violation"] == {STRANDED_WP}
 
 
-def test_guard_reds_when_strand_authority_is_stubbed_to_noop(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_guard_reds_when_strand_authority_is_stubbed_to_noop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Non-vacuity (second seam): stub the strand-derivation authority → guard REDS.
 
     ``executor.coord_incoherent_done_wps`` is monkeypatched to always return ``[]``.
@@ -276,14 +264,10 @@ def test_guard_reds_when_strand_authority_is_stubbed_to_noop(
     _init_git_repo(repo)
     _bootstrap_two_wp_coord_mission(repo)
 
-    monkeypatch.setattr(
-        coord_strand, "coord_incoherent_done_wps", lambda *args, **kwargs: []
-    )
+    monkeypatch.setattr(coord_strand, "coord_incoherent_done_wps", lambda *args, **kwargs: [])
     observed = _bake_failure_observed_at_phase_exit(repo)
 
-    assert observed["marker"] == set(), (
-        "precondition: a no-op strand authority must leave the marker absent"
-    )
+    assert observed["marker"] == set(), "precondition: a no-op strand authority must leave the marker absent"
     with pytest.raises(AssertionError, match="INV-COORD-ROLLBACK"):
         _assert_no_violation(cast("set[str]", observed["violation"]))
     assert observed["violation"] == {STRANDED_WP}
@@ -377,17 +361,10 @@ def _enclosing_if_tests(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> list[
     return tests
 
 
-def _enclosing_except_try_body_callees(
-    node: ast.AST, parents: dict[ast.AST, ast.AST]
-) -> set[str]:
+def _enclosing_except_try_body_callees(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> set[str]:
     """Callee names in the *try body* of the nearest ``Try`` whose handler holds node."""
     path = _path_to_root(node, parents)
     for lower, upper in zip(path, path[1:], strict=False):
         if isinstance(upper, ast.Try) and lower in upper.handlers:
-            return {
-                _call_name(n)
-                for stmt in upper.body
-                for n in ast.walk(stmt)
-                if isinstance(n, ast.Call)
-            }
+            return {_call_name(n) for stmt in upper.body for n in ast.walk(stmt) if isinstance(n, ast.Call)}
     return set()

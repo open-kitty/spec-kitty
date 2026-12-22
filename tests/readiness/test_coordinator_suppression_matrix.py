@@ -140,17 +140,11 @@ def test_suppression_matrix_no_teamspace_leakage(
     # Assert: result fields. Open-core always returns a disabled result.
     assert isinstance(result, ReadinessResult), f"got {type(result)!r}"
     assert result.enabled is False, f"row={row.name}: open-core is always disabled"
-    assert (
-        result.output_policy == row.expected_policy
-    ), f"row={row.name}: policy mismatch ({result.output_policy})"
+    assert result.output_policy == row.expected_policy, f"row={row.name}: policy mismatch ({result.output_policy})"
     assert result.auth_status == AuthStatus.DISABLED, f"row={row.name}: expected DISABLED"
     assert result.ran is False, f"row={row.name}: disabled result never ran a hosted probe"
 
     # Assert: no Teamspace leakage
     captured = capsys.readouterr()
-    assert "teamspace" not in captured.out.lower(), (
-        f"row={row.name}: Teamspace leaked to stdout: {captured.out!r}"
-    )
-    assert "teamspace" not in captured.err.lower(), (
-        f"row={row.name}: Teamspace leaked to stderr: {captured.err!r}"
-    )
+    assert "teamspace" not in captured.out.lower(), f"row={row.name}: Teamspace leaked to stdout: {captured.out!r}"
+    assert "teamspace" not in captured.err.lower(), f"row={row.name}: Teamspace leaked to stderr: {captured.err!r}"

@@ -193,8 +193,7 @@ class _VerifyResultProto(Protocol):
 class _VerifierProto(Protocol):
     """Subset of the ``skills.verifier`` module this provider delegates to."""
 
-    def verify_installed_skills(self, project_path: Path) -> _VerifyResultProto:
-        ...
+    def verify_installed_skills(self, project_path: Path) -> _VerifyResultProto: ...
 
 
 class _RepairProto(Protocol):
@@ -209,8 +208,7 @@ class _RepairProto(Protocol):
         project_path: Path,
         verify_result: _VerifyResultProto,
         registry: SkillRegistry,
-    ) -> tuple[int, int]:
-        ...
+    ) -> tuple[int, int]: ...
 
 
 def managed_skill_definition() -> SurfaceDefinition:
@@ -244,12 +242,8 @@ class ManagedSkillsProvider:
         # safety) are never bypassed or reimplemented. ``repair_skills`` lives in
         # the verifier module, so the default repair collaborator binds there --
         # the ``installer`` module does not expose it.
-        self._verifier: _VerifierProto = (
-            verifier if verifier is not None else skill_verifier
-        )
-        self._installer: _RepairProto = (
-            installer if installer is not None else cast(_RepairProto, skill_verifier)
-        )
+        self._verifier: _VerifierProto = verifier if verifier is not None else skill_verifier
+        self._installer: _RepairProto = installer if installer is not None else cast(_RepairProto, skill_verifier)
         # An injected factory is a test seam. Production resolves the project's
         # catalog (the skills Core ships) through the one catalog seam.
         self._registry_factory: Callable[[], SkillRegistry] | None = registry_factory
@@ -337,9 +331,7 @@ class ManagedSkillsProvider:
             delegated = {e.id for e in installation.project_skills.effects if e.destination in {p.path for p in receipts}}
             return command_results + tuple(replace(r, skipped=tuple(i for i in r.skipped if i not in delegated)) for r in results)
 
-    def assess(
-        self, inputs: AssessmentInputs, statuses: Sequence[SurfaceStatus], *, selections: tuple[SurfaceSelection, ...]
-    ) -> OwnerAssessment:
+    def assess(self, inputs: AssessmentInputs, statuses: Sequence[SurfaceStatus], *, selections: tuple[SurfaceSelection, ...]) -> OwnerAssessment:
         """Consume the project part of an explicitly coordinated installation."""
         _ = statuses  # Selection policy, including zero expansion, is authoritative.
         agents = tuple(sorted({selection.tool_key for selection in selections if self.can_handle(selection.definition)}))
@@ -350,15 +342,27 @@ class ManagedSkillsProvider:
                 if installation.global_assets.complete:
                     return project
                 return replace(project, complete=False, diagnostics=project.diagnostics + installation.global_assets.diagnostics)
-            return OwnerAssessment(PROVIDER_KEY, inputs.root, complete=False, diagnostics=(
-                Diagnostic("skill_context_mismatch", PROVIDER_KEY, "error", "Coordinated skill context differs from selected project inputs"),
-            ))
+            return OwnerAssessment(
+                PROVIDER_KEY,
+                inputs.root,
+                complete=False,
+                diagnostics=(Diagnostic("skill_context_mismatch", PROVIDER_KEY, "error", "Coordinated skill context differs from selected project inputs"),),
+            )
         catalog = self._catalog_for(inputs.root.path)
         assessment = skill_installer.assess_project_skills(inputs, catalog, agents)
-        return replace(assessment, complete=False, diagnostics=assessment.diagnostics + (
-            Diagnostic("managed_skills_global_context_required", PROVIDER_KEY, "error",
-                       "Prepare and dispatch the separate coordinated global owner using assess_skill_installation"),
-        ))
+        return replace(
+            assessment,
+            complete=False,
+            diagnostics=assessment.diagnostics
+            + (
+                Diagnostic(
+                    "managed_skills_global_context_required",
+                    PROVIDER_KEY,
+                    "error",
+                    "Prepare and dispatch the separate coordinated global owner using assess_skill_installation",
+                ),
+            ),
+        )
 
     def recheck(self, assessment: OwnerAssessment) -> AbstractContextManager[tuple[Diagnostic, ...]]:
         return skill_installer.recheck_project_skills(assessment)
@@ -368,7 +372,9 @@ class ManagedSkillsProvider:
 
     @contextmanager
     def preflight_installation(
-        self, installation: skill_installer.SkillInstallationAssessment, consent: ApplyConsent,
+        self,
+        installation: skill_installer.SkillInstallationAssessment,
+        consent: ApplyConsent,
     ) -> Iterator[tuple[Diagnostic, ...]]:
         """Check BOTH original owners; hold locks through apply.
 
@@ -385,7 +391,9 @@ class ManagedSkillsProvider:
             yield errors
 
     def apply_installation(
-        self, installation: skill_installer.SkillInstallationAssessment, consent: ApplyConsent,
+        self,
+        installation: skill_installer.SkillInstallationAssessment,
+        consent: ApplyConsent,
     ) -> tuple[OwnerApplyResult, ...]:
         """Hold paired preflight/locks around the existing per-owner dispatcher.
 
@@ -401,14 +409,20 @@ class ManagedSkillsProvider:
             if not global_assets.complete or not project.complete or consent != global_assets.consent or consent != project.consent:
                 errors += (Diagnostic("skill_context_mismatch", PROVIDER_KEY, "error", "Complete paired assessments and exact consent required"),)
             if errors:
-                return tuple(OwnerApplyResult(
-                    owner.owner_key, skipped=tuple(effect.id for effect in owner.effects),
-                    outcome="precondition_changed", diagnostics=errors,
-                ) for owner in (global_assets, project))
+                return tuple(
+                    OwnerApplyResult(
+                        owner.owner_key,
+                        skipped=tuple(effect.id for effect in owner.effects),
+                        outcome="precondition_changed",
+                        diagnostics=errors,
+                    )
+                    for owner in (global_assets, project)
+                )
             token = _PAIRED_GLOBAL.set(replace(global_assets, effects=coalesce_effects(global_assets.effects)))
             try:
                 results: tuple[OwnerApplyResult, ...] = SurfaceRepairService([GlobalSkillAssetsProvider(), self]).apply_assessments(
-                    (global_assets, project), consent,
+                    (global_assets, project),
+                    consent,
                 )
                 return results
             finally:
@@ -429,15 +443,8 @@ class ManagedSkillsProvider:
         surfaces.
         """
         manifest = load_manifest(project_root)
-        manifest_entries = (
-            [entry for entry in manifest.entries if entry.agent_key == tool_key]
-            if manifest is not None
-            else []
-        )
-        entries_by_path = {
-            entry.installed_path: entry
-            for entry in self._expected_entries(tool_key, project_root)
-        }
+        manifest_entries = [entry for entry in manifest.entries if entry.agent_key == tool_key] if manifest is not None else []
+        entries_by_path = {entry.installed_path: entry for entry in self._expected_entries(tool_key, project_root)}
         catalog_ships_skills = bool(entries_by_path)
         # Marks describe this expansion only: drop the ones an earlier expansion left for this tool.
         tool_prefix = f"{tool_key}.{ToolSurfaceKind.CHARTER_SKILL}."
@@ -448,9 +455,7 @@ class ManagedSkillsProvider:
                 # #2460: a retired skill the catalog no longer ships; a hash-clean copy
                 # must still be actionable so the retirement drain runs.
                 self._retired_surface_ids.add(_managed_surface_id(tool_key, entry))
-            entries_by_path[entry.installed_path] = (
-                replace(entry, content_hash=expected.content_hash) if expected is not None else entry
-            )
+            entries_by_path[entry.installed_path] = replace(entry, content_hash=expected.content_hash) if expected is not None else entry
         instances: list[SurfaceInstance] = []
         for entry in entries_by_path.values():
             abs_path = project_root / entry.installed_path
@@ -501,8 +506,7 @@ class ManagedSkillsProvider:
                 make_finding(
                     GENERATED_SURFACE_MISSING,
                     SEVERITY_ERROR,
-                    f"Managed charter skill for {instance.owner} is missing: "
-                    f"{instance.path}",
+                    f"Managed charter skill for {instance.owner} is missing: {instance.path}",
                     tool_key=instance.owner,
                     surface_id=_surface_id(instance),
                     path=instance.path,
@@ -538,8 +542,7 @@ class ManagedSkillsProvider:
                 make_finding(
                     MANAGED_FILE_DRIFT,
                     SEVERITY_WARNING,
-                    f"Managed charter skill drifted from manifest hash: "
-                    f"{instance.path}",
+                    f"Managed charter skill drifted from manifest hash: {instance.path}",
                     tool_key=instance.owner,
                     surface_id=_surface_id(instance),
                     path=instance.path,
@@ -568,22 +571,23 @@ class ManagedSkillsProvider:
         dry_run: bool = False,
     ) -> RepairResult:
         """Prepare once, then report only actually permitted/completed repairs."""
-        actionable = [
-            s for s in statuses if s.state in (STATE_MISSING, STATE_DRIFTED, STATE_STALE)
-        ]
+        actionable = [s for s in statuses if s.state in (STATE_MISSING, STATE_DRIFTED, STATE_STALE)]
         if not actionable:
             return RepairResult(dry_run=dry_run)
         ids = tuple(_surface_id(s.instance) for s in actionable)
         tool_keys = tuple(sorted({s.instance.owner for s in actionable}))
         if not self._legacy_collaborators or dry_run:
             return self._repair_prepared(project_root, actionable, tool_keys, dry_run=dry_run)
-        unmanifested = any(
-            not _manifest_owns(project_root, s.instance) for s in actionable
-        )
+        unmanifested = any(not _manifest_owns(project_root, s.instance) for s in actionable)
         return self._delegate_repair(project_root, ids, unmanifested)
 
     def _repair_prepared(
-        self, project_root: Path, statuses: Sequence[SurfaceStatus], tool_keys: tuple[str, ...], *, dry_run: bool,
+        self,
+        project_root: Path,
+        statuses: Sequence[SurfaceStatus],
+        tool_keys: tuple[str, ...],
+        *,
+        dry_run: bool,
     ) -> RepairResult:
         ids = tuple(_surface_id(status.instance) for status in statuses)
         consent = ApplyConsent(automatic=True)
@@ -638,9 +642,7 @@ class ManagedSkillsProvider:
         if verify_result.ok:
             return RepairResult(dry_run=False)
         try:
-            repaired, failed = self._installer.repair_skills(
-                project_root, verify_result, registry
-            )
+            repaired, failed = self._installer.repair_skills(project_root, verify_result, registry)
         except OSError as exc:  # surfaced as a failure, never swallowed
             return RepairResult(
                 failed=(f"managed_skills: {exc}",) + ids,
@@ -649,9 +651,7 @@ class ManagedSkillsProvider:
         return self._repair_outcome(ids, repaired, failed)
 
     @staticmethod
-    def _repair_outcome(
-        ids: tuple[str, ...], repaired: int, failed: int
-    ) -> RepairResult:
+    def _repair_outcome(ids: tuple[str, ...], repaired: int, failed: int) -> RepairResult:
         if failed > 0:
             return RepairResult(
                 failed=(f"managed_skills: {failed} file(s) failed to repair; legacy result has no path identities",) + ids,
@@ -687,9 +687,7 @@ class ManagedSkillsProvider:
         for skill in registry.discover_skills():
             for source_file in skill.all_files:
                 rel_within_skill = source_file.relative_to(skill.skill_dir)
-                installed_path = (
-                    Path(root) / skill.name / rel_within_skill
-                ).as_posix()
+                installed_path = (Path(root) / skill.name / rel_within_skill).as_posix()
                 source = skill_verifier._find_source_file(skill.skill_dir, rel_within_skill.as_posix())
                 if source is None:
                     raise ValueError(f"Unsafe or missing canonical skill source: {source_file}")
@@ -700,9 +698,7 @@ class ManagedSkillsProvider:
                         installed_path=installed_path,
                         installation_class=installation_class,
                         agent_key=tool_key,
-                        content_hash=skill_verifier._expected_content_hash(
-                            source, skill.name, rel_within_skill.as_posix(), installed_path=installed_path
-                        ),
+                        content_hash=skill_verifier._expected_content_hash(source, skill.name, rel_within_skill.as_posix(), installed_path=installed_path),
                         installed_at="",
                         delivery_mode="copy",
                     )
@@ -724,9 +720,7 @@ class GlobalSkillAssetsProvider(ManagedSkillsProvider):
         _ = definition
         return False
 
-    def assess(
-        self, inputs: AssessmentInputs, statuses: Sequence[SurfaceStatus], *, selections: tuple[SurfaceSelection, ...]
-    ) -> OwnerAssessment:
+    def assess(self, inputs: AssessmentInputs, statuses: Sequence[SurfaceStatus], *, selections: tuple[SurfaceSelection, ...]) -> OwnerAssessment:
         _ = inputs, statuses, selections
         raise ValueError("Dispatch the existing coordinated global assessment; do not prepare another global batch")
 
@@ -736,8 +730,11 @@ class GlobalSkillAssetsProvider(ManagedSkillsProvider):
 
         # WP02 coalesces into an equal immutable value, not the same object.
         if _PAIRED_GLOBAL.get() != assessment:
-            yield (Diagnostic("paired_skill_preflight_required", self.provider_key, "error",
-                              "Use ManagedSkillsProvider.apply_installation for paired preflight and dispatch"),)
+            yield (
+                Diagnostic(
+                    "paired_skill_preflight_required", self.provider_key, "error", "Use ManagedSkillsProvider.apply_installation for paired preflight and dispatch"
+                ),
+            )
             return
         with recheck_assets(assessment) as diagnostics:
             yield diagnostics
@@ -746,17 +743,16 @@ class GlobalSkillAssetsProvider(ManagedSkillsProvider):
         from specify_cli.runtime.asset_preparation import apply_assets
 
         if _PAIRED_GLOBAL.get() != assessment:
-            return OwnerApplyResult(self.provider_key, skipped=tuple(effect.id for effect in assessment.effects),
-                                    outcome="precondition_changed", diagnostics=(
-                                        Diagnostic("paired_skill_preflight_required", self.provider_key, "error",
-                                                   "Global skill apply requires the paired guarded context"),
-                                    ))
+            return OwnerApplyResult(
+                self.provider_key,
+                skipped=tuple(effect.id for effect in assessment.effects),
+                outcome="precondition_changed",
+                diagnostics=(Diagnostic("paired_skill_preflight_required", self.provider_key, "error", "Global skill apply requires the paired guarded context"),),
+            )
         return apply_assets(assessment, explicit_consent)
 
 
-def charter_skill_entries(
-    project_root: Path, tool_key: str
-) -> list[ManagedFileEntry]:
+def charter_skill_entries(project_root: Path, tool_key: str) -> list[ManagedFileEntry]:
     """Return the manifest entries owned by ``tool_key`` (helper for tests)."""
     manifest = load_manifest(project_root)
     if manifest is None:
@@ -780,10 +776,7 @@ def _manifest_owns(project_root: Path, instance: SurfaceInstance) -> bool:
             rel = instance.path.resolve().relative_to(project_root.resolve()).as_posix()
         except ValueError:
             return False
-    return any(
-        entry.agent_key == instance.owner and entry.installed_path == rel
-        for entry in manifest.entries
-    )
+    return any(entry.agent_key == instance.owner and entry.installed_path == rel for entry in manifest.entries)
 
 
 # ---------------------------------------------------------------------------

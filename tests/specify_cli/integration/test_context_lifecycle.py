@@ -37,6 +37,7 @@ pytestmark = pytest.mark.fast
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _setup_project(
     tmp_path: Path,
     *,
@@ -102,6 +103,7 @@ def _setup_project(
 # T070: Context resolution — explicit args only, no heuristics
 # ---------------------------------------------------------------------------
 
+
 class TestContextResolutionNoHeuristics:
     """resolve_context requires explicit wp_code + mission_slug; never scans."""
 
@@ -153,9 +155,7 @@ class TestContextResolutionNoHeuristics:
         with pytest.raises(MissingIdentityError, match="config.yaml"):
             resolve_context("WP01", "047-lifecycle-test", "claude", tmp_path)
 
-    def test_no_detect_feature_called_during_resolution(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_no_detect_feature_called_during_resolution(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Verify detection heuristics are not invoked during context resolution.
 
         The old feature_detection module has been removed (WP02). This test
@@ -183,6 +183,7 @@ class TestContextResolutionNoHeuristics:
 # ---------------------------------------------------------------------------
 # T070: Token round-trip (persist + load)
 # ---------------------------------------------------------------------------
+
 
 class TestContextTokenRoundTrip:
     """A resolved context can be persisted and reloaded by token."""
@@ -213,6 +214,7 @@ class TestContextTokenRoundTrip:
 # ---------------------------------------------------------------------------
 # T070: Context field correctness
 # ---------------------------------------------------------------------------
+
 
 class TestContextFieldCorrectness:
     """Context fields are correctly populated from metadata."""

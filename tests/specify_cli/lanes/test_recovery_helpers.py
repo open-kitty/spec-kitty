@@ -58,7 +58,11 @@ pytestmark = [pytest.mark.fast]
     ],
 )
 def test_compute_recovery_action(
-    worktree: bool, context: bool, commits: bool, status_lane: str, expected: str,
+    worktree: bool,
+    context: bool,
+    commits: bool,
+    status_lane: str,
+    expected: str,
 ) -> None:
     assert (
         _compute_recovery_action(
@@ -207,9 +211,7 @@ def test_compute_ready_to_start_unblocks_when_deps_done(tmp_path: Path) -> None:
     assert ready == ["WP02"]
 
 
-def test_compute_ready_to_start_globs_tasks_once_for_n_wps(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_compute_ready_to_start_globs_tasks_once_for_n_wps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#4523: the dependency read must not re-glob ``tasks/`` per WP.
 
     Pre-fix, ``_read_wp_dependencies`` globbed ``tasks/WP*.md`` once per
@@ -244,9 +246,7 @@ def test_compute_ready_to_start_globs_tasks_once_for_n_wps(
     )
 
     assert ready == ["WP02", "WP03"]
-    assert glob_calls.count("WP*.md") == 1, (
-        f"tasks/WP*.md must be globbed exactly once for the whole scan, got {len(glob_calls)}: {glob_calls}"
-    )
+    assert glob_calls.count("WP*.md") == 1, f"tasks/WP*.md must be globbed exactly once for the whole scan, got {len(glob_calls)}: {glob_calls}"
 
 
 # ---------------------------------------------------------------------------
@@ -257,7 +257,9 @@ def test_compute_ready_to_start_globs_tasks_once_for_n_wps(
 def test_append_ready_to_start_adds_synthetic_state() -> None:
     states: list[RecoveryState] = []
     _append_ready_to_start(
-        states, ready_to_start=["WP02"], all_wp_lanes={"WP02": "planned"},
+        states,
+        ready_to_start=["WP02"],
+        all_wp_lanes={"WP02": "planned"},
     )
     assert len(states) == 1
     assert states[0].wp_id == "WP02"
@@ -268,7 +270,9 @@ def test_append_ready_to_start_dedupes_existing() -> None:
     existing = _state("WP02", note="ready_to_start_from_target")
     states = [existing]
     _append_ready_to_start(
-        states, ready_to_start=["WP02"], all_wp_lanes={},
+        states,
+        ready_to_start=["WP02"],
+        all_wp_lanes={},
     )
     assert len(states) == 1  # no duplicate appended
 
@@ -292,9 +296,7 @@ def test_lane_helpers_read_no_status_without_a_surface() -> None:
     assert _get_all_wp_lanes_from_events(None) == {}
 
 
-def test_lane_helpers_propagate_a_door_refusal_but_tolerate_a_corrupt_log(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_lane_helpers_propagate_a_door_refusal_but_tolerate_a_corrupt_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An unreadable ref stays loud (never PLANNED / {}); a corrupt log line still degrades."""
     from specify_cli.coordination.status_service import StatusSurfaceRefUnreadable
     from specify_cli.lanes.recovery import _get_all_wp_lanes_from_events, _wp_lane

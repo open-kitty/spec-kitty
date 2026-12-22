@@ -61,6 +61,7 @@ __all__ = [
 
 logger = logging.getLogger(__name__)
 
+
 @dataclass(frozen=True)
 class ResolvedGroup:
     """The *actual* runtime state, event-sourced from the reduced snapshot.
@@ -194,9 +195,7 @@ def resolved_group_from_state(state: Mapping[str, Any] | None) -> ResolvedGroup:
         review=review,
         role=_opt_str(state.get("role")),
         agent_profile=normalized("agent_profile", RESOLVED_PROFILE_ABSENT),
-        agent_profile_version=normalized(
-            "agent_profile_version", RESOLVED_PROFILE_VERSION_ABSENT
-        ),
+        agent_profile_version=normalized("agent_profile_version", RESOLVED_PROFILE_VERSION_ABSENT),
         model=normalized("model", RESOLVED_MODEL_ABSENT),
         provider=normalized("provider", RESOLVED_PROVIDER_ABSENT),
     )

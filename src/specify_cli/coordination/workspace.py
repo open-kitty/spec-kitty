@@ -89,15 +89,16 @@ class CoordinationWorkspaceBranchMismatch(Exception):
     error_code: str = "COORDINATION_WORKTREE_BRANCH_MISMATCH"
 
     def __init__(
-        self, *, worktree_path: Path, expected_ref: str, actual_ref: str,
+        self,
+        *,
+        worktree_path: Path,
+        expected_ref: str,
+        actual_ref: str,
     ) -> None:
         self.worktree_path = worktree_path
         self.expected_ref = expected_ref
         self.actual_ref = actual_ref
-        super().__init__(
-            f"Coordination worktree at {worktree_path} is on {actual_ref!r}, "
-            f"expected {expected_ref!r}. Manual intervention required."
-        )
+        super().__init__(f"Coordination worktree at {worktree_path} is on {actual_ref!r}, expected {expected_ref!r}. Manual intervention required.")
 
 
 class CoordinationWorkspaceIdentityUnresolved(StructuredError):
@@ -184,7 +185,9 @@ def require_coord_worktree_branch(path: Path, expected_ref: str, *, env: dict[st
     actual, failure_label = probe_coord_branch(path, env)
     if actual is None or _normalize_ref(actual) != _normalize_ref(expected_ref):
         raise CoordinationWorkspaceBranchMismatch(
-            worktree_path=path, expected_ref=expected_ref, actual_ref=actual or failure_label,
+            worktree_path=path,
+            expected_ref=expected_ref,
+            actual_ref=actual or failure_label,
         )
 
 
@@ -297,7 +300,10 @@ class CoordinationWorkspace:
 
     @classmethod
     def resolve(
-        cls, repo_root: Path, mission_slug: str, mid8: str,
+        cls,
+        repo_root: Path,
+        mission_slug: str,
+        mid8: str,
     ) -> Path:
         """Return the coordination worktree path, creating it on first call.
 
@@ -338,7 +344,10 @@ class CoordinationWorkspace:
 
     @classmethod
     def teardown(
-        cls, repo_root: Path, mission_slug: str, mid8: str,
+        cls,
+        repo_root: Path,
+        mission_slug: str,
+        mid8: str,
     ) -> None:
         """Remove the coordination worktree. Idempotent.
 
@@ -367,7 +376,10 @@ class CoordinationWorkspace:
 
     @classmethod
     def is_present(
-        cls, repo_root: Path, mission_slug: str, mid8: str,
+        cls,
+        repo_root: Path,
+        mission_slug: str,
+        mid8: str,
     ) -> bool:
         """Return whether the coordination worktree exists on disk."""
         return cls.worktree_path(repo_root, mission_slug, mid8).exists()
@@ -403,7 +415,8 @@ def lane_status_exclusion_patterns(mission_dir_name: str) -> list[str]:
 
 
 def lane_sparse_checkout_patterns(
-    mission_slug: str, mid8: str,
+    mission_slug: str,
+    mid8: str,
 ) -> list[str]:
     """Return the lane sparse-checkout patterns (one per line).
 

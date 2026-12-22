@@ -65,9 +65,7 @@ class TestMixedDependencyReviewContext:
     resolves to a repo-root planning workspace with ``branch_name=None``.
     """
 
-    def test_planning_artifact_dependency_does_not_crash_review_context(
-        self, tmp_path: Path
-    ) -> None:
+    def test_planning_artifact_dependency_does_not_crash_review_context(self, tmp_path: Path) -> None:
         repo = _make_repo(tmp_path)
         lane_branch = "kitty/mission-078-feature-lane-a"
         worktree = _make_lane_worktree(repo, lane_branch, ".worktrees/078-feature-lane-a")
@@ -109,7 +107,6 @@ class TestMixedDependencyReviewContext:
                 return planning_dependency
             raise ValueError(f"unexpected wp_id {wp_id}")
 
-
         with patch(
             "specify_cli.cli.commands.agent.workflow.resolve_workspace_for_wp",
             side_effect=fake_resolve,
@@ -132,9 +129,7 @@ class TestMixedDependencyReviewContext:
         assert ctx["base_branch"] == "unknown"
         assert ctx["commit_count"] == 0
 
-    def test_planning_artifact_dependency_does_not_pollute_candidates(
-        self, tmp_path: Path
-    ) -> None:
+    def test_planning_artifact_dependency_does_not_pollute_candidates(self, tmp_path: Path) -> None:
         """The exact mechanism: dependency ``branch_name=None`` never reaches
         ``git merge-base`` -- since #7578 no candidate search runs at all.
         """
@@ -184,7 +179,6 @@ class TestMixedDependencyReviewContext:
                     assert arg is not None, f"git merge-base called with None: {args}"
                     assert isinstance(arg, str), f"git merge-base arg is not str: {arg!r} in {args}"
             return original_run(args, *a, **kw)
-
 
         with (
             patch(

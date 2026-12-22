@@ -20,13 +20,7 @@ def test_implement_review_codex_dispatch_stays_sandboxed() -> None:
     ``danger-full-access`` did.
     """
     skill_path = ASSETS_ROOT / "skills" / "spec-kitty-implement-review" / "SKILL.md"
-    matrix_path = (
-        ASSETS_ROOT
-        / "skills"
-        / "spec-kitty-implement-review"
-        / "references"
-        / "agent-dispatch-matrix.md"
-    )
+    matrix_path = ASSETS_ROOT / "skills" / "spec-kitty-implement-review" / "references" / "agent-dispatch-matrix.md"
 
     skill = skill_path.read_text(encoding="utf-8")
     matrix = matrix_path.read_text(encoding="utf-8")

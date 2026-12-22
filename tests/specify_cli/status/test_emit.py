@@ -60,12 +60,18 @@ class TestBuildStatusEvent:
 
     def test_each_call_produces_a_distinct_event_id(self) -> None:
         event_a = build_status_event(
-            mission_slug="m", wp_id="WP01", from_lane="planned",
-            to_lane="claimed", actor="claude",
+            mission_slug="m",
+            wp_id="WP01",
+            from_lane="planned",
+            to_lane="claimed",
+            actor="claude",
         )
         event_b = build_status_event(
-            mission_slug="m", wp_id="WP01", from_lane="planned",
-            to_lane="claimed", actor="claude",
+            mission_slug="m",
+            wp_id="WP01",
+            from_lane="planned",
+            to_lane="claimed",
+            actor="claude",
         )
         assert event_a.event_id != event_b.event_id
 
@@ -73,8 +79,11 @@ class TestBuildStatusEvent:
         # Building an event must not touch the filesystem under tmp_path.
         before = set(tmp_path.iterdir())
         build_status_event(
-            mission_slug="m", wp_id="WP01", from_lane="planned",
-            to_lane="claimed", actor="claude",
+            mission_slug="m",
+            wp_id="WP01",
+            from_lane="planned",
+            to_lane="claimed",
+            actor="claude",
         )
         after = set(tmp_path.iterdir())
         assert before == after

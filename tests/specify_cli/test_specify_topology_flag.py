@@ -81,7 +81,7 @@ def _init_project(tmp_path: Path) -> Path:
     # topology survival through implement+merge, NOT protected-branch policy; the
     # generic legacy-no-coord done-marking is already covered by the merge suite.
     (kittify / "config.yaml").write_text(
-        "project_slug: topology-fixture\n" "protection:\n  protected_branches: []\n",
+        "project_slug: topology-fixture\nprotection:\n  protected_branches: []\n",
         encoding="utf-8",
     )
     # FR-003: creation records a definition the project supplies; every
@@ -132,9 +132,7 @@ def _invoke_specify(args: list[str]) -> Result:
 # ---------------------------------------------------------------------------
 
 
-def test_specify_topology_single_branch_writes_no_coordination_branch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_specify_topology_single_branch_writes_no_coordination_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``--topology single_branch`` persists ``topology=single_branch`` and writes
     NO ``coordination_branch`` key into ``meta.json``.
 
@@ -144,33 +142,22 @@ def test_specify_topology_single_branch_writes_no_coordination_branch(
     with _in_project(repo, monkeypatch):
         result = _invoke_specify(["single-branch-demo", "--topology", "single_branch", "--json"])
 
-    assert result.exit_code == 0, (
-        f"specify --topology single_branch failed (exit {result.exit_code}):\n"
-        f"{result.output}\n{getattr(result, 'exception', None)!r}"
-    )
+    assert result.exit_code == 0, f"specify --topology single_branch failed (exit {result.exit_code}):\n{result.output}\n{getattr(result, 'exception', None)!r}"
     feature_dir = _only_feature_dir(repo)
     meta = _read_meta(feature_dir)
     assert meta["topology"] == "single_branch"
-    assert "coordination_branch" not in meta, (
-        "single_branch must NOT write a coordination_branch key (#2218)"
-    )
+    assert "coordination_branch" not in meta, "single_branch must NOT write a coordination_branch key (#2218)"
 
 
-def test_specify_topology_rejects_non_enum_value(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_specify_topology_rejects_non_enum_value(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A non-enum value (``flat``) is rejected by enum validation (exit 2), and no
     mission directory is created."""
     repo = _init_project(tmp_path)
     with _in_project(repo, monkeypatch):
         result = _invoke_specify(["flat-rejected-demo", "--topology", "flat", "--json"])
 
-    assert result.exit_code == 2, (
-        f"non-enum --topology flat must be rejected with exit 2, got {result.exit_code}:\n{result.output}"
-    )
-    assert not [p for p in (repo / "kitty-specs").iterdir() if p.is_dir()], (
-        "a rejected --topology value must not create a mission directory"
-    )
+    assert result.exit_code == 2, f"non-enum --topology flat must be rejected with exit 2, got {result.exit_code}:\n{result.output}"
+    assert not [p for p in (repo / "kitty-specs").iterdir() if p.is_dir()], "a rejected --topology value must not create a mission directory"
 
 
 # ---------------------------------------------------------------------------
@@ -194,9 +181,7 @@ def test_topology_mints_coordination_branch_truth_table() -> None:
     assert topology_mints_coordination_branch(MissionTopology.LANES) is False
 
 
-def test_specify_topology_lanes_persists_choice_without_coord_branch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_specify_topology_lanes_persists_choice_without_coord_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``--topology lanes`` is STORED verbatim (``topology=lanes``) with NO
     coordination branch.
 
@@ -210,9 +195,7 @@ def test_specify_topology_lanes_persists_choice_without_coord_branch(
 
     assert result.exit_code == 0, f"exit {result.exit_code}:\n{result.output}"
     meta = _read_meta(_only_feature_dir(repo))
-    assert meta["topology"] == "lanes", (
-        "the explicit 'lanes' choice must be persisted, not re-derived to 'single_branch'"
-    )
+    assert meta["topology"] == "lanes", "the explicit 'lanes' choice must be persisted, not re-derived to 'single_branch'"
     assert "coordination_branch" not in meta
 
 
@@ -221,9 +204,7 @@ def test_specify_topology_lanes_persists_choice_without_coord_branch(
 # ---------------------------------------------------------------------------
 
 
-def test_specify_omitted_topology_defaults_to_provisional_single_branch_and_mints_topic_branch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_specify_omitted_topology_defaults_to_provisional_single_branch_and_mints_topic_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Omitting ``--topology`` records the provisional size default (#7276/#7282,
     ADR 2026-11-06-3): ``topology=single_branch``, ``topology_source=default``,
     ``topology_settled=false``, and exactly one Mission topic branch is minted and
@@ -259,9 +240,7 @@ def _add_origin_on_main(repo: Path, tmp_path: Path) -> None:
     _git(repo, "remote", "set-head", "origin", "main")
 
 
-def test_specify_omitted_topology_on_non_primary_branch_is_provisional_single_branch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_specify_omitted_topology_on_non_primary_branch_is_provisional_single_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#2581 re-pinned for #7276/#7282 (ADR 2026-11-06-3): the create-time default
     no longer derives ``lanes`` from a primary/non-primary mismatch. On a
     non-primary branch an omitted ``--topology`` still records the provisional
@@ -280,10 +259,7 @@ def test_specify_omitted_topology_on_non_primary_branch_is_provisional_single_br
     assert meta["topology_source"] == "default", meta
     assert meta["topology_settled"] is False, meta
     assert meta.get("create_return_branch") == "feat/non-primary-change", meta
-    assert "coordination_branch" not in meta, (
-        f"a default create must NOT mint a coordination branch before settlement "
-        f"(got {meta.get('coordination_branch')!r})"
-    )
+    assert "coordination_branch" not in meta, f"a default create must NOT mint a coordination branch before settlement (got {meta.get('coordination_branch')!r})"
 
 
 # ---------------------------------------------------------------------------
@@ -320,8 +296,7 @@ def _no_coord_branch(feature_dir: Path, checkpoint: str) -> None:
     """Assert ``coordination_branch`` is absent at *checkpoint* (T009 fact d)."""
     meta = _read_meta(feature_dir)
     assert "coordination_branch" not in meta, (
-        f"a coordination_branch key was written to meta.json at '{checkpoint}' — "
-        f"a single_branch mission must NEVER mint or record one (#2218)."
+        f"a coordination_branch key was written to meta.json at '{checkpoint}' — a single_branch mission must NEVER mint or record one (#2218)."
     )
 
 
@@ -453,8 +428,6 @@ def _seed_wp_approved(feature_dir: Path, slug: str, wp_id: str) -> None:
     )
 
 
-
-
 @contextmanager
 def _real_merge_external_mocks(repo: Path) -> Iterator[None]:
     """Mock ONLY side effects that touch state outside git. The real
@@ -493,9 +466,7 @@ def _real_merge_external_mocks(repo: Path) -> Iterator[None]:
         gate_eval = MagicMock()
         gate_eval.overall_pass = True
         gate_eval.gates = []
-        stack.enter_context(
-            patch("specify_cli.policy.merge_gates.evaluate_merge_gates", return_value=gate_eval)
-        )
+        stack.enter_context(patch("specify_cli.policy.merge_gates.evaluate_merge_gates", return_value=gate_eval))
         policy = MagicMock()
         policy.merge_gates = []
         stack.enter_context(patch("specify_cli.policy.config.load_policy_config", return_value=policy))
@@ -519,9 +490,7 @@ def _finalize_single_branch_lanes(repo: Path, feature_dir: Path, meta: dict[str,
         repo,
         feature_dir.name,
         {
-            wp: OwnershipManifest(
-                execution_mode=WorkProductKind.CODE_CHANGE, owned_files=(glob,), authoritative_surface=glob.rstrip("*")
-            )
+            wp: OwnershipManifest(execution_mode=WorkProductKind.CODE_CHANGE, owned_files=(glob,), authoritative_surface=glob.rstrip("*"))
             for wp, glob in scopes.items()
         },
         {wp: [] for wp in scopes},
@@ -546,9 +515,7 @@ def _claimed_wps(feature_dir: Path) -> dict[str, str]:
     return {wp: str(state["lane"]) for wp, state in snapshot.work_packages.items()}
 
 
-def test_single_branch_mission_survives_implement_and_merge_end_to_end(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """T009 (FR-005): a create-time ``single_branch`` mission completes the
     implement + merge loop and the four observable facts hold.
 
@@ -602,9 +569,7 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(
     # lock-only residue the second claim must tolerate is that STAGED meta.json.
     meta_rel = (feature_dir / "meta.json").relative_to(repo).as_posix()
     implement("WP01", mission=slug, auto_commit=False, recover=False, actor=_SEED_IMPLEMENTER)
-    assert _read_meta(feature_dir).get("vcs") == "git", (
-        "the real claim path must have written the vcs-lock self-write to meta.json"
-    )
+    assert _read_meta(feature_dir).get("vcs") == "git", "the real claim path must have written the vcs-lock self-write to meta.json"
     # Park WP01: a single_branch mission has ONE shared write checkout that
     # serves one in_progress WP at a time (WriteCheckoutOccupiedError). The
     # direct ``emit_status_transition`` library call below does not commit (the
@@ -631,20 +596,13 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(
     _git(repo, "commit", "-m", f"chore({slug}): commit WP01 claim + park status", "--", *status_rels)
     # ``.kittify/derived/`` is the untracked derived-cache dir, not planning state.
     dirty_paths = sorted(
-        line[3:]
-        for line in _git(repo, "status", "--porcelain").stdout.splitlines()
-        if line.strip() and not line[3:].startswith(".kittify/derived")
+        line[3:] for line in _git(repo, "status", "--porcelain").stdout.splitlines() if line.strip() and not line[3:].startswith(".kittify/derived")
     )
-    assert dirty_paths == [meta_rel], (
-        f"precondition: the only residue facing the second claim must be the "
-        f"lock-staged meta.json, got {dirty_paths!r}"
-    )
+    assert dirty_paths == [meta_rel], f"precondition: the only residue facing the second claim must be the lock-staged meta.json, got {dirty_paths!r}"
     from kernel.vcs_lock import is_vcs_lock_only_change
 
     committed_meta = json.loads(_git(repo, "show", f"HEAD:{meta_rel}").stdout)
-    assert is_vcs_lock_only_change(committed_meta, _read_meta(feature_dir)), (
-        "the meta.json residue must be a vcs-lock-only diff (WP02 scope)"
-    )
+    assert is_vcs_lock_only_change(committed_meta, _read_meta(feature_dir)), "the meta.json residue must be a vcs-lock-only diff (WP02 scope)"
     try:
         implement("WP02", mission=slug, auto_commit=False, recover=False, actor=_SEED_IMPLEMENTER)
     except typer.Exit as exc:  # pragma: no cover - only on a real regression
@@ -704,22 +662,16 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(
     # (b) the status event log reaches done via the lane reader/reducer.
     final = _claimed_wps(feature_dir)
     for wp_id in ("WP01", "WP02"):
-        assert final[wp_id] == Lane.DONE.value, (
-            f"FR-005 regression (b): {wp_id} did not reach done in the persisted event log"
-        )
+        assert final[wp_id] == Lane.DONE.value, f"FR-005 regression (b): {wp_id} did not reach done in the persisted event log"
 
     # (c) read_topology stays single_branch AFTER the full loop.
-    assert read_topology(feature_dir) is MissionTopology.SINGLE_BRANCH, (
-        "FR-005 regression (c): topology did not survive the implement+merge loop"
-    )
+    assert read_topology(feature_dir) is MissionTopology.SINGLE_BRANCH, "FR-005 regression (c): topology did not survive the implement+merge loop"
 
     # (d) no coordination_branch key was EVER written.
     _no_coord_branch(feature_dir, "after merge")
 
 
-def test_single_branch_hand_written_code_lanes_fail_closed_at_implement(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_single_branch_hand_written_code_lanes_fail_closed_at_implement(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Negative twin (#5100): the OLD hand-written shape -- a single_branch
     mission whose ``lanes.json`` carries code lanes -- is refused by the real
     ``implement`` with ``SINGLE_BRANCH_CODE_LANES_UNMIGRATED``, before any
@@ -733,9 +685,7 @@ def test_single_branch_hand_written_code_lanes_fail_closed_at_implement(
     repo = _init_project(tmp_path)
     monkeypatch.chdir(repo)
     monkeypatch.setenv("SPEC_KITTY_SUPPRESS_MISSION_TYPE_DEPRECATION", "1")
-    result = create_mission_core(
-        repo, "hand-written-code-lanes", topology=MissionTopology.SINGLE_BRANCH, commit_to_target=True
-    )
+    result = create_mission_core(repo, "hand-written-code-lanes", topology=MissionTopology.SINGLE_BRANCH, commit_to_target=True)
     feature_dir = result.feature_dir
     slug = feature_dir.name
     _write_lanes(feature_dir, slug, f"kitty/mission-{slug}")

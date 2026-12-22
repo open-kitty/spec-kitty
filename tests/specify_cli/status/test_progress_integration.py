@@ -22,6 +22,7 @@ from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
+
 def _make_snapshot(
     mission_slug: str,
     wp_lanes: dict[str, str],

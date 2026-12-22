@@ -85,7 +85,6 @@ from tests.specify_cli.test_accept_no_commit_readonly import (
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 
-
 def _seed_matrix(feature_dir: Path, slug: str) -> None:
     write_acceptance_matrix(
         feature_dir,
@@ -114,9 +113,7 @@ def _seed_commit(repo_root: Path) -> None:
 
 
 class TestNegativeInvariantRegisterAndExecute:
-    def test_register_and_execute_confirmed_absent_zero_hand_edited_json(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_register_and_execute_confirmed_absent_zero_hand_edited_json(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """FR-007/FR-008/SC-006: registering a negative invariant through the
         CLI persists a well-shaped ``NegativeInvariant`` (no hand-edited
         JSON), and T020 executes it via the real
@@ -169,9 +166,7 @@ class TestNegativeInvariantRegisterAndExecute:
         assert ni.result == "confirmed_absent", "T020: executed via the real engine, not just registered"
         assert reloaded.overall_verdict == "pass"
 
-    def test_execute_records_still_present_when_pattern_matches(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_execute_records_still_present_when_pattern_matches(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """A well-formed-but-FAILING invariant is judged ``still_present``
         (distinct from the malformed case T021 covers) -- proves T020
         genuinely runs the check, it does not just stamp a happy default."""
@@ -205,9 +200,7 @@ class TestNegativeInvariantRegisterAndExecute:
         assert ni.result == "still_present"
         assert reloaded.overall_verdict == "fail"
 
-    def test_register_without_execute_leaves_result_pending(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_register_without_execute_leaves_result_pending(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """``--no-execute`` registers the row without judging it (FR-007
         without FR-008) -- the row is well-shaped but stays ``pending``."""
         slug = "ni-register-only-mission"
@@ -239,9 +232,7 @@ class TestNegativeInvariantRegisterAndExecute:
         ni = next(n for n in reloaded.negative_invariants if n.invariant_id == "NI-003")
         assert ni.result == "pending"
 
-    def test_re_register_same_id_replaces_row_not_duplicates(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_re_register_same_id_replaces_row_not_duplicates(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         slug = "ni-reregister-mission"
         repo_root, feature_dir = _init_flat_mission(tmp_path, slug)
         _seed_matrix(feature_dir, slug)
@@ -363,9 +354,7 @@ class TestDiagnoseHardening:
         data = {
             "mission_slug": "malformed-ni-mission",
             "criteria": [],
-            "negative_invariants": [
-                {"description": "missing invariant_id and verification_method"}
-            ],
+            "negative_invariants": [{"description": "missing invariant_id and verification_method"}],
         }
         with pytest.raises(AcceptanceMatrixParseError) as exc_info:
             AcceptanceMatrix.from_dict(data)
@@ -393,16 +382,8 @@ class TestDiagnoseHardening:
         is not weakened by this hardening."""
         matrix = AcceptanceMatrix(
             mission_slug="well-formed-mission",
-            criteria=[
-                AcceptanceCriterion(
-                    criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass"
-                )
-            ],
-            negative_invariants=[
-                NegativeInvariant(
-                    invariant_id="NI-001", description="y", verification_method="grep_absence"
-                )
-            ],
+            criteria=[AcceptanceCriterion(criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass")],
+            negative_invariants=[NegativeInvariant(invariant_id="NI-001", description="y", verification_method="grep_absence")],
         )
         reloaded = AcceptanceMatrix.from_dict(matrix.to_dict())
         assert reloaded.criteria[0].criterion_id == "FR-001"
@@ -498,9 +479,7 @@ class TestDiagnoseHardening:
 
 
 class TestFreshVerdictPersistPin:
-    def test_all_pass_no_invariants_persists_fresh_pass_not_stale_pending(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_all_pass_no_invariants_persists_fresh_pass_not_stale_pending(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """SC-007 (samuelgoff): an all-pass / no-negative-invariant accept
         persists ``overall_verdict: pass``, never a stale ``pending``. This
         PINS a fix already landed upstream of this mission's base commit
@@ -513,22 +492,14 @@ class TestFreshVerdictPersistPin:
 
         stale = AcceptanceMatrix(
             mission_slug=slug,
-            criteria=[
-                AcceptanceCriterion(
-                    criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pending"
-                )
-            ],
+            criteria=[AcceptanceCriterion(criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pending")],
         )
         write_acceptance_matrix(feature_dir, stale)
         assert json.loads((feature_dir / "acceptance-matrix.json").read_text())["overall_verdict"] == "pending"
 
         fresh = AcceptanceMatrix(
             mission_slug=slug,
-            criteria=[
-                AcceptanceCriterion(
-                    criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass"
-                )
-            ],
+            criteria=[AcceptanceCriterion(criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass")],
             negative_invariants=[],
         )
         monkeypatch.setattr("specify_cli.acceptance.matrix.read_acceptance_matrix", lambda _fd: fresh)
@@ -547,9 +518,7 @@ class TestFreshVerdictPersistPin:
 
 
 class TestWriteAndCommitUsesStagingThunk:
-    def test_write_and_commit_passes_stage_not_files(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_write_and_commit_passes_stage_not_files(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """T024: the write must go through ``write_artifact``'s ``stage=``
         thunk (WP04's no-residue contract) -- never the historical
         pre-staged ``files=`` contract, and the file must not exist on disk
@@ -567,19 +536,13 @@ class TestWriteAndCommitUsesStagingThunk:
                 commit_hash="deadbee",
             )
 
-        monkeypatch.setattr(
-            "specify_cli.coordination.write_seam.write_artifact", _fake_write_artifact
-        )
+        monkeypatch.setattr("specify_cli.coordination.write_seam.write_artifact", _fake_write_artifact)
 
         matrix_dir = tmp_path / "kitty-specs" / "thunk-mission"
         matrix_dir.mkdir(parents=True)
         matrix = AcceptanceMatrix(
             mission_slug="thunk-mission",
-            criteria=[
-                AcceptanceCriterion(
-                    criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass"
-                )
-            ],
+            criteria=[AcceptanceCriterion(criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass")],
         )
         policy = ProtectionPolicy.resolve(tmp_path)
 
@@ -595,9 +558,7 @@ class TestWriteAndCommitUsesStagingThunk:
 
         assert result.status == "committed"
         assert "files" not in captured, "matrix.py must pass stage=, not the historical files= contract"
-        assert not (matrix_dir / "acceptance-matrix.json").exists(), (
-            "must not pre-stage before write_artifact's routability probe"
-        )
+        assert not (matrix_dir / "acceptance-matrix.json").exists(), "must not pre-stage before write_artifact's routability probe"
 
         stage = captured["stage"]
         assert callable(stage)
@@ -623,11 +584,7 @@ class TestRefusedWriteLeavesNoResidue:
 
         matrix = AcceptanceMatrix(
             mission_slug=mission_slug,
-            criteria=[
-                AcceptanceCriterion(
-                    criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass"
-                )
-            ],
+            criteria=[AcceptanceCriterion(criterion_id="FR-001", description="x", proof_type="automated_test", pass_fail="pass")],
         )
 
         result = write_and_commit_acceptance_matrix(
@@ -641,9 +598,7 @@ class TestRefusedWriteLeavesNoResidue:
         )
 
         assert result.status == "refused", result
-        assert not (matrix_dir / "acceptance-matrix.json").exists(), (
-            "a refused write must leave zero untracked residue"
-        )
+        assert not (matrix_dir / "acceptance-matrix.json").exists(), "a refused write must leave zero untracked residue"
         status = _git(repo, "status", "--porcelain", "--untracked-files=all")
         assert status.stdout.strip() == "", f"expected a clean tree, got: {status.stdout!r}"
 
@@ -654,9 +609,7 @@ class TestRefusedWriteLeavesNoResidue:
 
 
 class TestFullAcceptPassWithNegativeInvariantSC006:
-    def test_full_accept_pass_registers_ni_via_cli_and_persists_pass(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_full_accept_pass_registers_ni_via_cli_and_persists_pass(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """SC-006: an agent completes a full accept pass including a
         negative invariant with ZERO hand-edited JSON -- the invariant is
         registered/executed purely through ``acceptance-verdict`` (never
@@ -751,8 +704,7 @@ class TestFullAcceptPassWithNegativeInvariantSC006:
         reloaded_after_accept = read_acceptance_matrix(feature_dir)
         assert reloaded_after_accept is not None
         assert reloaded_after_accept.overall_verdict == "pass", (
-            "SC-006/SC-007: the full pass (incl. the CLI-registered negative "
-            "invariant) must converge to a fresh 'pass', not a stale value"
+            "SC-006/SC-007: the full pass (incl. the CLI-registered negative invariant) must converge to a fresh 'pass', not a stale value"
         )
         assert reloaded_after_accept.negative_invariants[0].invariant_id == "NI-SC006"
         assert reloaded_after_accept.negative_invariants[0].result == "confirmed_absent"
@@ -773,9 +725,7 @@ class TestGrepAbsenceBinaryAndEvidence:
     pre-fix matcher; the text-match case pins the behaviour the fix must not
     weaken."""
 
-    def _register_and_execute(
-        self, repo_root: Path, slug: str, token: str, monkeypatch: pytest.MonkeyPatch
-    ) -> NegativeInvariant:
+    def _register_and_execute(self, repo_root: Path, slug: str, token: str, monkeypatch: pytest.MonkeyPatch) -> NegativeInvariant:
         """Drive the real ``acceptance-verdict --negative-invariant --execute``
         entry point and return the persisted invariant. Exit 0 means the
         registration/write succeeded — it is not a verdict pass; the verdict
@@ -804,9 +754,7 @@ class TestGrepAbsenceBinaryAndEvidence:
         ni = next(n for n in reloaded.negative_invariants if n.invariant_id == "NI-6761")
         return ni
 
-    def test_stale_pyc_is_not_still_present(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_stale_pyc_is_not_still_present(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """FR-001 (SC-001): with every text file free of the pattern and a
         stale ``.pyc`` under ``__pycache__/`` still containing it, the verdict
         is ``confirmed_absent`` — binary files are not part of the text
@@ -831,13 +779,9 @@ class TestGrepAbsenceBinaryAndEvidence:
         assert token.encode() not in legacy_mod.read_bytes()
 
         ni = self._register_and_execute(repo_root, slug, token, monkeypatch)
-        assert ni.result == "confirmed_absent", (
-            f"#6761: stale .pyc must not keep the string present (evidence: {ni.evidence!r})"
-        )
+        assert ni.result == "confirmed_absent", f"#6761: stale .pyc must not keep the string present (evidence: {ni.evidence!r})"
 
-    def test_tracked_text_match_still_blocks_with_named_evidence(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_tracked_text_match_still_blocks_with_named_evidence(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """FR-003 (SC-002), positive control on the same fixture style: a
         pattern in a tracked text file still yields ``still_present`` with
         evidence naming the matching file — binary skipping must not weaken
@@ -851,13 +795,9 @@ class TestGrepAbsenceBinaryAndEvidence:
 
         ni = self._register_and_execute(repo_root, slug, token, monkeypatch)
         assert ni.result == "still_present"
-        assert "notes.md" in (ni.evidence or ""), (
-            "evidence must name the matching file, not be blank"
-        )
+        assert "notes.md" in (ni.evidence or ""), "evidence must name the matching file, not be blank"
 
-    def test_exit0_empty_stdout_falls_back_to_stderr_evidence(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_exit0_empty_stdout_falls_back_to_stderr_evidence(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """FR-002 (SC-003): when grep exits 0 with empty stdout (GNU grep >= 3.5
         prints ``binary file matches`` on stderr), the recorded evidence
         includes that stderr content instead of an empty match list."""
@@ -874,17 +814,11 @@ class TestGrepAbsenceBinaryAndEvidence:
         def _grep_only_fake(args: object, *rest: object, **kw: object) -> object:
             argv = args if isinstance(args, list) else []
             if argv and argv[0] == "grep":
-                return subprocess.CompletedProcess(
-                    args, returncode=0, stdout="", stderr=stderr_line
-                )
+                return subprocess.CompletedProcess(args, returncode=0, stdout="", stderr=stderr_line)
             return real_run(args, *rest, **kw)  # type: ignore[arg-type]
 
         monkeypatch.setattr(matrix_module.subprocess, "run", _grep_only_fake)
 
-        ni = self._register_and_execute(
-            repo_root, slug, "BINARY_ONLY_TOKEN_6761_zzq", monkeypatch
-        )
+        ni = self._register_and_execute(repo_root, slug, "BINARY_ONLY_TOKEN_6761_zzq", monkeypatch)
         assert ni.result == "still_present"
-        assert stderr_line in (ni.evidence or ""), (
-            "evidence must carry the stderr content, not an empty match list"
-        )
+        assert stderr_line in (ni.evidence or ""), "evidence must carry the stderr content, not an empty match list"

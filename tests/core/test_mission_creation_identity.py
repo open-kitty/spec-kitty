@@ -52,10 +52,7 @@ def _mission_summary(slug: str) -> dict[str, str]:
     return {
         "friendly_name": title.title(),
         "purpose_tldr": f"Deliver {title} cleanly for the team.",
-        "purpose_context": (
-            f"This mission delivers {title} so product and engineering can move "
-            "forward with a clear outcome and shared understanding."
-        ),
+        "purpose_context": (f"This mission delivers {title} so product and engineering can move forward with a clear outcome and shared understanding."),
     }
 
 
@@ -91,9 +88,7 @@ def test_mission_id_minted_at_creation(tmp_path: Path) -> None:
 
     assert "mission_id" in meta
     assert isinstance(meta["mission_id"], str)
-    assert len(meta["mission_id"]) == 26, (
-        f"Expected 26-char ULID, got {meta['mission_id']!r}"
-    )
+    assert len(meta["mission_id"]) == 26, f"Expected 26-char ULID, got {meta['mission_id']!r}"
     # Parses without exception — proves it is a valid ULID
     ULID.from_str(meta["mission_id"])
 
@@ -183,12 +178,6 @@ def test_concurrent_creates_no_collision(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
-
-
 class _CallCounter:
     """Thread-safe invocation counter (OBL-2's population-count assertions)."""
 
@@ -199,8 +188,6 @@ class _CallCounter:
     def hit(self) -> None:
         with self._lock:
             self.count += 1
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -220,10 +207,6 @@ class _CallCounter:
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
 # ---------------------------------------------------------------------------
 # OBL-2 -- redundant-population COUNT, SAME cache key (the 6b proof). Fix
 # half isolated: 6b. Revert-cell behavior (plan.md Section 8c): Base red
@@ -237,10 +220,6 @@ class _CallCounter:
 # entry), so there is no ARB-002 deadlock risk: neither thread is ever made
 # to hold a lock across a barrier the other thread needs.
 # ---------------------------------------------------------------------------
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -257,10 +236,6 @@ class _CallCounter:
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
 # ---------------------------------------------------------------------------
 # OBL-5 -- cache_clear() mid-population, no deadlock (NFR-003, spec.md Edge
 # Cases). Fix half isolated: 6b (the per-key lock existing) interacting
@@ -270,7 +245,3 @@ class _CallCounter:
 # step 6 lists OBL-5 in the fact table but defers its concrete
 # implementation to T004, since it needs 6b's lock to interact with).
 # ---------------------------------------------------------------------------
-
-
-
-

@@ -19,6 +19,8 @@ def _git_init(path: Path) -> None:
         check=True,
         capture_output=True,
     )
+
+
 from specify_cli.status.store import (
     EVENTS_FILENAME,
     EventPersistenceError,
@@ -514,9 +516,7 @@ def test_slug_resolver_returns_none_for_malformed_meta(tmp_path: Path) -> None:
     assert resolver.resolve("034-feature-name") is None
 
 
-def test_slug_resolver_returns_none_for_non_dict_meta(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_slug_resolver_returns_none_for_non_dict_meta(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """A meta.json that parses to a non-object (e.g. a JSON array) leaves
     mission_id unresolved instead of crashing on ``data.get`` — and logs why.
 
@@ -533,11 +533,9 @@ def test_slug_resolver_returns_none_for_non_dict_meta(
     with caplog.at_level("WARNING", logger="specify_cli.status.store"):
         assert resolver.resolve("034-feature-name") is None
 
-    assert any(
-        "Expected JSON object" in record.getMessage()
-        and "034-feature-name" in record.getMessage()
-        for record in caplog.records
-    ), "non-dict meta.json must emit the canonical 'Expected JSON object' WARNING"
+    assert any("Expected JSON object" in record.getMessage() and "034-feature-name" in record.getMessage() for record in caplog.records), (
+        "non-dict meta.json must emit the canonical 'Expected JSON object' WARNING"
+    )
 
 
 def test_slug_resolver_happy_path_resolves_from_meta(tmp_path: Path) -> None:
@@ -759,14 +757,20 @@ class TestMalformedAnnotationHandling:
 
     @pytest.mark.parametrize(
         ("delta", "reason"),
-        [([], "'list' object has no attribute 'get'"),
-         ({"subtasks": []}, "'list' object has no attribute 'items'"),
-         ({"subtasks": "invalid"}, "'str' object has no attribute 'items'")],
+        [
+            ([], "'list' object has no attribute 'get'"),
+            ({"subtasks": []}, "'list' object has no attribute 'items'"),
+            ({"subtasks": "invalid"}, "'str' object has no attribute 'items'"),
+        ],
         ids=["delta-list", "subtasks-list", "subtasks-string"],
     )
     @pytest.mark.parametrize("preceding_rows", [False, True], ids=["first-row", "after-blanks"])
     def test_malformed_annotation_raises_line_bearing_store_error(
-        self, tmp_path: Path, delta: object, reason: str, preceding_rows: bool,
+        self,
+        tmp_path: Path,
+        delta: object,
+        reason: str,
+        preceding_rows: bool,
     ) -> None:
         prefix = json.dumps(_make_event(event_id="01ARZ3NDEKTSV4RRFFQ69G5FAV").to_dict()) + "\n\n \n" if preceding_rows else ""
         log = tmp_path / EVENTS_FILENAME

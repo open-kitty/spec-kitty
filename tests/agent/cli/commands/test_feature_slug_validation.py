@@ -53,9 +53,7 @@ def test_mission_slug_starting_with_number_accepted(tmp_path, monkeypatch):
     # worktree context, etc.) but NOT for the slug format.
     result = runner.invoke(app, ["create", slug, "--json"])
     # Assert: error must NOT be about the slug format
-    assert "Invalid feature slug" not in result.stdout, (
-        "Digit-prefixed slug '123-test-feature' must no longer be rejected for slug format"
-    )
+    assert "Invalid feature slug" not in result.stdout, "Digit-prefixed slug '123-test-feature' must no longer be rejected for slug format"
 
 
 def test_mission_slug_with_uppercase_rejected():
@@ -79,9 +77,7 @@ def _init_protected_main_repo(root):
     subprocess.run(["git", "checkout", "-b", "main"], cwd=root, check=True, capture_output=True)
     kittify_dir = root / ".kittify"
     kittify_dir.mkdir()
-    (kittify_dir / "config.yaml").write_text(
-        "agents:\n  available: []\n"
-    )
+    (kittify_dir / "config.yaml").write_text("agents:\n  available: []\n")
     supply_mission_types(root)  # a Mission is created only from a supplied definition
     (kittify_dir / "metadata.yaml").write_text("project_name: test\n")
     (root / "kitty-specs").mkdir()

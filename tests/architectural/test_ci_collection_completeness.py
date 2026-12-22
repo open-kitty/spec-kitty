@@ -42,8 +42,7 @@ def test_restored_windows_suite_runs_on_push_without_filter_match_live() -> None
         ("always() && needs.changes.outputs.cli == 'true'", False),
         ("always() && needs.changes.outputs.core_misc == 'true'", False),
         (
-            "always() && (needs.changes.outputs.cli == 'true' "
-            "|| github.event_name == 'push')",
+            "always() && (needs.changes.outputs.cli == 'true' || github.event_name == 'push')",
             True,
         ),
         ("always() && github.event_name == 'push'", True),
@@ -52,13 +51,11 @@ def test_restored_windows_suite_runs_on_push_without_filter_match_live() -> None
         ("needs.tests-e2e.result == 'success'", True),
         ("needs.kernel-tests.result != 'failure'", True),
         (
-            "${{ (always()) && "
-            "!contains(github.event.pull_request.labels.*.name, 'pr:deferred') }}",
+            "${{ (always()) && !contains(github.event.pull_request.labels.*.name, 'pr:deferred') }}",
             True,
         ),
         (
-            "(github.event.label.name == 'pr:pause-ci' || "
-            "(github.event.action != 'labeled' && github.event.action != 'unlabeled')) && always()",
+            "(github.event.label.name == 'pr:pause-ci' || (github.event.action != 'labeled' && github.event.action != 'unlabeled')) && always()",
             True,
         ),
         ("github.event.action == 'labeled'", False),
@@ -73,7 +70,9 @@ def test_job_runs_under_push_with_no_group_active(
     """The activation truth table, including the fail-closed unknown-term case."""
     assert (
         gc.job_runs_under(
-            condition, event_name=gc.PUSH_EVENT, active_groups=frozenset(),
+            condition,
+            event_name=gc.PUSH_EVENT,
+            active_groups=frozenset(),
         )
         is expected
     )
@@ -83,10 +82,14 @@ def test_job_runs_under_honours_an_active_group() -> None:
     """A group-gated job runs once its group is active — the monotonicity premise."""
     condition = "always() && needs.changes.outputs.cli == 'true'"
     assert not gc.job_runs_under(
-        condition, event_name=gc.PUSH_EVENT, active_groups=frozenset(),
+        condition,
+        event_name=gc.PUSH_EVENT,
+        active_groups=frozenset(),
     )
     assert gc.job_runs_under(
-        condition, event_name=gc.PUSH_EVENT, active_groups=frozenset({"cli"}),
+        condition,
+        event_name=gc.PUSH_EVENT,
+        active_groups=frozenset({"cli"}),
     )
 
 
@@ -99,7 +102,9 @@ def test_fork_guard_holds_on_the_core_repository() -> None:
     assert gc.job_runs_under(guard, event_name=gc.PUSH_EVENT, active_groups=frozenset({"cli"}))
     assert not gc.job_runs_under(guard, event_name=gc.PUSH_EVENT, active_groups=frozenset())
     assert not gc.job_runs_under(
-        "github.repository == 'someone/spec-kitty'", event_name=gc.PUSH_EVENT, active_groups=frozenset(),
+        "github.repository == 'someone/spec-kitty'",
+        event_name=gc.PUSH_EVENT,
+        active_groups=frozenset(),
     )
 
 
@@ -108,7 +113,9 @@ def test_label_guard_blocks_only_pull_requests() -> None:
     guard = "!contains(github.event.pull_request.labels.*.name, 'pr:skip-ci')"
     assert gc.job_runs_under(guard, event_name=gc.PUSH_EVENT, active_groups=frozenset())
     assert not gc.job_runs_under(
-        guard, event_name=gc.PULL_REQUEST_EVENT, active_groups=frozenset(),
+        guard,
+        event_name=gc.PULL_REQUEST_EVENT,
+        active_groups=frozenset(),
     )
 
 
@@ -123,7 +130,9 @@ def test_label_guard_blocks_only_pull_requests() -> None:
     ],
 )
 def test_split_top_level_respects_parentheses(
-    expr: str, operator: str, expected: list[str],
+    expr: str,
+    operator: str,
+    expected: list[str],
 ) -> None:
     assert gc.split_top_level(expr, operator) == expected
 

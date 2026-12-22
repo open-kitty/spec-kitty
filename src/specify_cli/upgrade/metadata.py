@@ -259,6 +259,7 @@ class ProjectMetadata:
             },
         }
 
+
 _VERSION_TRIO_KEYS = ("version", "last_upgraded_at", "schema_version")
 #: What a failed upgrade restores: the trio plus the capability map the schema stamp writes (#5229),
 #: so a failed run leaves the stamp exactly as it found it.

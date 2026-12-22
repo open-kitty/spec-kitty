@@ -141,8 +141,6 @@ class TestReadOnlyResolvers:
         assert _resolve_run_dir_for_mission(tmp_path, "feat") is None
 
 
-
-
 # ---------------------------------------------------------------------------
 # NFR-004: precondition failure has no worktree / status side effects
 # ---------------------------------------------------------------------------
@@ -165,16 +163,12 @@ def _count_status_events(feature_dir: Path) -> int:
 class TestPreconditionFailureNoSideEffects:
     """NFR-004 — a context precondition failure mutates no runtime state."""
 
-    def test_guard_failure_creates_no_worktree_or_status_event(
-        self, tmp_path: Path
-    ) -> None:
+    def test_guard_failure_creates_no_worktree_or_status_event(self, tmp_path: Path) -> None:
         feature_dir = tmp_path / "kitty-specs" / "feat"
         feature_dir.mkdir(parents=True)
         # Pre-seed an existing status event so we can prove none are *added*.
         existing = (
-            '{"actor":"claude","at":"2026-01-01T00:00:00+00:00",'
-            '"event_id":"01HXYZ","from_lane":null,"to_lane":"planned",'
-            '"wp_id":"WP01","feature_slug":"feat"}'
+            '{"actor":"claude","at":"2026-01-01T00:00:00+00:00","event_id":"01HXYZ","from_lane":null,"to_lane":"planned","wp_id":"WP01","feature_slug":"feat"}'
         )
         (feature_dir / "status.events.jsonl").write_text(existing + "\n")
 

@@ -65,9 +65,7 @@ def _write_manifest(project: Path, entries: list[dict[str, str]]) -> None:
         "spec_kitty_version": "",
         "entries": entries,
     }
-    (kittify / "skills-manifest.json").write_text(
-        json.dumps(payload), encoding="utf-8"
-    )
+    (kittify / "skills-manifest.json").write_text(json.dumps(payload), encoding="utf-8")
 
 
 def _entry(
@@ -108,8 +106,9 @@ def test_project_assessment_exposes_effects_but_blocks_uncoordinated_global_cont
     assert isinstance(provider, AssessingSurfaceProvider)
     consent = ApplyConsent(automatic=True)
     before = snapshot({"sandbox": tmp_path})
-    assessment = provider.assess(AssessmentInputs(OperationRoot("project", "project", project), consent=consent), (),
-                                 selections=(SurfaceSelection("codex", managed_skill_definition()),))
+    assessment = provider.assess(
+        AssessmentInputs(OperationRoot("project", "project", project), consent=consent), (), selections=(SurfaceSelection("codex", managed_skill_definition()),)
+    )
     assert assessment.effects and not assessment.complete
     assert any(item.code == "managed_skills_global_context_required" for item in assessment.diagnostics)
     with provider.recheck(assessment) as diagnostics:
@@ -120,10 +119,15 @@ def test_project_assessment_exposes_effects_but_blocks_uncoordinated_global_cont
 
 def _bind_consumer_home(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for key, suffix in {
-        "HOME": "", "USERPROFILE": "", "SPEC_KITTY_HOME": ".kittify",
-        "XDG_CONFIG_HOME": ".config", "XDG_DATA_HOME": ".local/share",
-        "XDG_STATE_HOME": ".local/state", "XDG_CACHE_HOME": ".cache",
-        "APPDATA": "appdata", "LOCALAPPDATA": "localappdata",
+        "HOME": "",
+        "USERPROFILE": "",
+        "SPEC_KITTY_HOME": ".kittify",
+        "XDG_CONFIG_HOME": ".config",
+        "XDG_DATA_HOME": ".local/share",
+        "XDG_STATE_HOME": ".local/state",
+        "XDG_CACHE_HOME": ".cache",
+        "APPDATA": "appdata",
+        "LOCALAPPDATA": "localappdata",
         "OPENCODE_CONFIG_DIR": ".config/opencode",
     }.items():
         monkeypatch.setenv(key, str(home / suffix))
@@ -131,7 +135,9 @@ def _bind_consumer_home(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("all_families", [False, True])
 def test_coordinated_provider_dispatch_keeps_both_owner_batches(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, all_families: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    all_families: bool,
 ) -> None:
     from collections.abc import Sequence
 
@@ -150,19 +156,25 @@ def test_coordinated_provider_dispatch_keeps_both_owner_batches(
     root = OperationRoot("project", "project", project)
     before = snapshot({"sandbox": tmp_path})
     installation = assess_skill_installation(
-        AssessmentInputs(root, consent=consent), registry, ("codex",),
-        commands=all_families, command_agent_keys=["claude"],
+        AssessmentInputs(root, consent=consent),
+        registry,
+        ("codex",),
+        commands=all_families,
+        command_agent_keys=["claude"],
     )
     provider = ManagedSkillsProvider(registry_factory=lambda: registry)
-    assessment = provider.assess(AssessmentInputs(root, projected=installation, consent=consent), (),
-                                 selections=(SurfaceSelection("codex", managed_skill_definition()),))
+    assessment = provider.assess(
+        AssessmentInputs(root, projected=installation, consent=consent), (), selections=(SurfaceSelection("codex", managed_skill_definition()),)
+    )
     assert assessment is installation.project_skills and assessment.complete
     assert_unchanged(before, snapshot({"sandbox": tmp_path}))
     dispatched: list[tuple[OwnerAssessment, ...]] = []
     real_dispatch = SurfaceRepairService.apply_assessments
 
     def observe_dispatch(
-        service: SurfaceRepairService, assessments: Sequence[OwnerAssessment], explicit_consent: ApplyConsent,
+        service: SurfaceRepairService,
+        assessments: Sequence[OwnerAssessment],
+        explicit_consent: ApplyConsent,
     ) -> tuple[OwnerApplyResult, ...]:
         dispatched.append(tuple(assessments))
         results: tuple[OwnerApplyResult, ...] = real_dispatch(service, assessments, explicit_consent)
@@ -171,20 +183,24 @@ def test_coordinated_provider_dispatch_keeps_both_owner_batches(
     monkeypatch.setattr(SurfaceRepairService, "apply_assessments", observe_dispatch)
     results = provider.apply_installation(installation, consent)
     assert dispatched == [(installation.global_assets, assessment)]
-    assert all(result.outcome == "applied" for result in results), [
-        (result.owner_key, result.outcome, result.diagnostics) for result in results
-    ]
+    assert all(result.outcome == "applied" for result in results), [(result.owner_key, result.outcome, result.diagnostics) for result in results]
     effects = installation.global_assets.effects + assessment.effects
     assert {effect.id for effect in effects} == {effect_id for result in results for effect_id in result.succeeded}
-    expected = {(effect.destination.relative_to(tmp_path).as_posix(), effect.action, effect.after.kind,
-                 effect.after.sha256, effect.after.target, effect.after.mode) for effect in effects}
-    assert {(effect.path, effect.action, effect.after.kind, effect.after.sha256, effect.after.target, effect.after.mode)
-            for effect in net_delta(before, snapshot({"sandbox": tmp_path}))} == expected
+    expected = {
+        (effect.destination.relative_to(tmp_path).as_posix(), effect.action, effect.after.kind, effect.after.sha256, effect.after.target, effect.after.mode)
+        for effect in effects
+    }
+    assert {
+        (effect.path, effect.action, effect.after.kind, effect.after.sha256, effect.after.target, effect.after.mode)
+        for effect in net_delta(before, snapshot({"sandbox": tmp_path}))
+    } == expected
 
 
 @pytest.mark.parametrize("route", ["direct", "provider", "paired-provider"])
 def test_paired_consumer_config_change_refuses_before_any_write(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, route: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    route: str,
 ) -> None:
     from specify_cli.skills.installer import apply_skill_installation
     from specify_cli.tool_surface.model import SurfaceSelection
@@ -215,14 +231,17 @@ def test_paired_consumer_config_change_refuses_before_any_write(
     else:
         provider = ManagedSkillsProvider(registry_factory=lambda: registry)
         assessment = provider.assess(
-            AssessmentInputs(inputs.root, projected=installation, consent=consent), (),
+            AssessmentInputs(inputs.root, projected=installation, consent=consent),
+            (),
             selections=(SurfaceSelection("codex", managed_skill_definition()),),
         )
         assert assessment is installation.project_skills
         results = (
-            provider.apply_installation(installation, consent) if route == "paired-provider"
+            provider.apply_installation(installation, consent)
+            if route == "paired-provider"
             else SurfaceRepairService([GlobalSkillAssetsProvider(), provider]).apply_assessments(
-                (installation.global_assets, assessment), consent,
+                (installation.global_assets, assessment),
+                consent,
             )
         )
     changes = net_delta(before, snapshot({"sandbox": tmp_path}))
@@ -232,7 +251,8 @@ def test_paired_consumer_config_change_refuses_before_any_write(
 
 
 def test_paired_provider_global_change_refuses_project_and_context_does_not_leak(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from specify_cli.tool_surface.operations import ApplyConsent, AssessmentInputs, OperationRoot
     from specify_cli.tool_surface.providers.managed_skills import GlobalSkillAssetsProvider
@@ -268,7 +288,9 @@ def test_paired_provider_global_change_refuses_project_and_context_does_not_leak
 
 @pytest.mark.parametrize("refusal", ["consent", "incomplete", "dispatch-error"])
 def test_paired_provider_refusal_and_exception_release_context(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    refusal: str,
 ) -> None:
     from collections.abc import Sequence
     from dataclasses import replace
@@ -286,13 +308,18 @@ def test_paired_provider_refusal_and_exception_release_context(
     registry = SkillRegistry(tmp_path / "source")
     consent = ApplyConsent(automatic=True)
     installation = assess_skill_installation(
-        AssessmentInputs(OperationRoot("project", "project", project), consent=consent), registry, ("codex",),
+        AssessmentInputs(OperationRoot("project", "project", project), consent=consent),
+        registry,
+        ("codex",),
     )
     provider = ManagedSkillsProvider(registry_factory=lambda: registry)
     before = snapshot({"sandbox": tmp_path})
     if refusal == "dispatch-error":
+
         def fail_dispatch(
-            service: SurfaceRepairService, assessments: Sequence[OwnerAssessment], explicit_consent: ApplyConsent,
+            service: SurfaceRepairService,
+            assessments: Sequence[OwnerAssessment],
+            explicit_consent: ApplyConsent,
         ) -> tuple[OwnerApplyResult, ...]:
             _ = service, assessments, explicit_consent
             raise RuntimeError("injected dispatch exception")
@@ -301,8 +328,7 @@ def test_paired_provider_refusal_and_exception_release_context(
         with pytest.raises(RuntimeError, match="injected dispatch exception"):
             provider.apply_installation(installation, consent)
     else:
-        changed = (replace(installation, project_skills=replace(installation.project_skills, complete=False))
-                   if refusal == "incomplete" else installation)
+        changed = replace(installation, project_skills=replace(installation.project_skills, complete=False)) if refusal == "incomplete" else installation
         explicit = ApplyConsent(automatic=True, overwrite_paths=(".agents/skills/a/SKILL.md",)) if refusal == "consent" else consent
         results = provider.apply_installation(changed, explicit)
         assert all(result.outcome == "precondition_changed" for result in results)
@@ -315,7 +341,9 @@ def test_paired_provider_refusal_and_exception_release_context(
 
 @pytest.mark.parametrize("dry_run", [True, False])
 def test_real_provider_never_reports_preserved_unknown_content_repaired(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dry_run: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    dry_run: bool,
 ) -> None:
     from specify_cli.tool_surface.status import SurfaceStatus
     from tests.upgrade.preview_support.snapshot import assert_unchanged, snapshot
@@ -339,7 +367,8 @@ def test_real_provider_never_reports_preserved_unknown_content_repaired(
 
 
 def test_real_provider_partial_failure_reports_paths_not_count_prefix(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from specify_cli.skills import installer
 
@@ -538,9 +567,7 @@ def test_managed_skills_repair_without_manifest_installs_expected(
     assert (home / ".agents/skills/a/SKILL.md").is_file()
     manifest = load_manifest(project)
     assert manifest is not None
-    assert [entry.installed_path for entry in manifest.entries] == [
-        ".agents/skills/a/SKILL.md"
-    ]
+    assert [entry.installed_path for entry in manifest.entries] == [".agents/skills/a/SKILL.md"]
 
 
 class _StubVerifyResult:
@@ -564,9 +591,7 @@ class _StubInstaller:
         self._failed = failed
         self.calls: list[Path] = []
 
-    def repair_skills(
-        self, project_path: Path, verify_result: object, registry: object
-    ) -> tuple[int, int]:
+    def repair_skills(self, project_path: Path, verify_result: object, registry: object) -> tuple[int, int]:
         self.calls.append(project_path)
         return self._repaired, self._failed
 
@@ -740,9 +765,7 @@ def _make_real_registry(tool_keys: list[str]) -> object:
     return registry
 
 
-def test_doctrine_vs_command_skill_in_doctor_output(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_doctrine_vs_command_skill_in_doctor_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """doctor tool-surfaces output separates doctrine and command kinds."""
     import specify_cli.tool_surface.service as svc
 
@@ -760,9 +783,7 @@ def test_doctrine_vs_command_skill_in_doctor_output(
         [_entry("codex", ".agents/skills/a/SKILL.md", h1, skill_name="a")],
     )
     # An empty command-skills manifest so the command-skill provider runs too.
-    (tmp_path / ".kittify" / "command-skills-manifest.json").write_text(
-        json.dumps({"schema_version": 1, "entries": []}), encoding="utf-8"
-    )
+    (tmp_path / ".kittify" / "command-skills-manifest.json").write_text(json.dumps({"schema_version": 1, "entries": []}), encoding="utf-8")
     outcome = run_tool_surfaces(tmp_path, ["codex"])
     kinds = {s.instance.definition.kind for s in outcome.report.surfaces}
     assert ToolSurfaceKind.CHARTER_SKILL in kinds
@@ -773,9 +794,7 @@ def test_doctrine_vs_command_skill_in_doctor_output(
     assert "command_skill" in surface_kinds
 
 
-def test_run_tool_surfaces_kind_filter_doctrine_only(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_run_tool_surfaces_kind_filter_doctrine_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import specify_cli.tool_surface.service as svc
     from specify_cli.tool_surface.service import run_tool_surfaces
 
@@ -796,9 +815,7 @@ def test_run_tool_surfaces_kind_filter_doctrine_only(
         tmp_path,
         [_entry("codex", ".agents/skills/a/SKILL.md", h1, skill_name="a")],
     )
-    (tmp_path / ".kittify" / "command-skills-manifest.json").write_text(
-        json.dumps({"schema_version": 1, "entries": []}), encoding="utf-8"
-    )
+    (tmp_path / ".kittify" / "command-skills-manifest.json").write_text(json.dumps({"schema_version": 1, "entries": []}), encoding="utf-8")
     kind = svc.surface_kind_from_token("charter-skill")
     assert kind == ToolSurfaceKind.CHARTER_SKILL
     outcome = run_tool_surfaces(tmp_path, ["codex"], kinds=[kind])
@@ -957,7 +974,6 @@ def test_shared_parent_composition_cold_real_owners(
                 "effects": [asdict(e) for e in composition.effects],
                 "results": [asdict(r) for r in results],
                 "delta": [asdict(d) for d in net_delta(before_apply, snapshot(roots))],
-
                 "mkdirs": sorted(map(str, physical_creations)),
             },
             default=str,

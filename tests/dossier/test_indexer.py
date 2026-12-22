@@ -273,9 +273,7 @@ class TestMissingArtifactDetection:
 
         # Mock manifest registry
         indexer = Indexer(ManifestRegistry())
-        with patch.object(
-            indexer.manifest_registry, "load_manifest", return_value=manifest
-        ):
+        with patch.object(indexer.manifest_registry, "load_manifest", return_value=manifest):
             missing = indexer._detect_missing_artifacts(dossier)
 
         assert [m.artifact_key for m in missing] == ["input.spec.main"]
@@ -312,9 +310,7 @@ class TestMissingArtifactDetection:
         )
 
         indexer = Indexer(ManifestRegistry())
-        with patch.object(
-            indexer.manifest_registry, "load_manifest", return_value=manifest
-        ):
+        with patch.object(indexer.manifest_registry, "load_manifest", return_value=manifest):
             missing = indexer._detect_missing_artifacts(dossier)
 
         assert {m.artifact_key for m in missing} == {"input.spec.main", "workflow.plan"}
@@ -352,9 +348,7 @@ class TestMissingArtifactDetection:
         )
 
         indexer = Indexer(ManifestRegistry())
-        with patch.object(
-            indexer.manifest_registry, "load_manifest", return_value=manifest
-        ):
+        with patch.object(indexer.manifest_registry, "load_manifest", return_value=manifest):
             missing = indexer._detect_missing_artifacts(dossier)
 
         assert len(missing) == 0
@@ -381,9 +375,7 @@ class TestMissingArtifactDetection:
         )
 
         indexer = Indexer(ManifestRegistry())
-        with patch.object(
-            indexer.manifest_registry, "load_manifest", return_value=manifest
-        ):
+        with patch.object(indexer.manifest_registry, "load_manifest", return_value=manifest):
             missing = indexer._detect_missing_artifacts(dossier)
 
         assert len(missing) == 0
@@ -410,9 +402,7 @@ class TestMissingArtifactDetection:
         )
 
         indexer = Indexer(ManifestRegistry())
-        with patch.object(
-            indexer.manifest_registry, "load_manifest", return_value=manifest
-        ):
+        with patch.object(indexer.manifest_registry, "load_manifest", return_value=manifest):
             # Check for planning step
             missing = indexer._detect_missing_artifacts(dossier, step_id="planning")
 
@@ -524,9 +514,7 @@ class TestMissionDossierBuilder:
         )
 
         indexer = Indexer(ManifestRegistry())
-        with patch.object(
-            indexer.manifest_registry, "load_manifest", return_value=manifest
-        ):
+        with patch.object(indexer.manifest_registry, "load_manifest", return_value=manifest):
             # Create empty temp directory
             with tempfile.TemporaryDirectory() as tmp_dir:
                 tmp_path = Path(tmp_dir)
@@ -733,5 +721,3 @@ class TestUnparseableWPHandling:
         artifact = next(a for a in dossier.artifacts if a.relative_path.endswith("WP01-notes.md"))
         assert artifact.is_present is True
         assert artifact.content_hash_sha256 == raw_hash
-
-

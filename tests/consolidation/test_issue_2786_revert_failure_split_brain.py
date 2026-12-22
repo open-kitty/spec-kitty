@@ -74,9 +74,7 @@ def _reduce_coord_lanes(repo: Path, feature_dir: Path) -> tuple[Lane, Lane]:
     reduction of the coordination worktree's rolled-back WORKING-tree event log.
     Both legs are git-reducible — no marker/doctor surface is consulted.
     """
-    committed_lane = wp_lane_actor_from_events(
-        _committed_coord_events(repo, feature_dir), WP_ID
-    ).lane
+    committed_lane = wp_lane_actor_from_events(_committed_coord_events(repo, feature_dir), WP_ID).lane
     working_lane = wp_lane_actor_from_events(_working_coord_events(repo), WP_ID).lane
     return committed_lane, working_lane
 
@@ -110,10 +108,7 @@ def _run_merge_with_target_failing(repo: Path, *, coord_moved_by_another_actor: 
             )
         except BaseException as exc:  # noqa: BLE001 — the act under test raises by design
             return exc
-    raise AssertionError(
-        "precondition: injected target-advance failure did not propagate — the "
-        "merge unexpectedly succeeded, so the rollback path never ran."
-    )
+    raise AssertionError("precondition: injected target-advance failure did not propagate — the merge unexpectedly succeeded, so the rollback path never ran.")
 
 
 def _nothing() -> None:
@@ -126,9 +121,7 @@ def _marker_wps(repo: Path) -> list[str] | None:
     return [str(wp) for wp in marker["stranded_wp_ids"]] if marker else None
 
 
-def test_unrestorable_coordination_branch_keeps_the_marker_and_the_resume_heals(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_unrestorable_coordination_branch_keeps_the_marker_and_the_resume_heals(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """#2786 successor (#5385): the door cannot restore a moved coordination branch; the marker survives; the resume heals.
 
     1. Pass 1: the pre-target ``done`` commits, the target advance fails, and
@@ -150,9 +143,7 @@ def test_unrestorable_coordination_branch_keeps_the_marker_and_the_resume_heals(
     exc = _run_merge_with_target_failing(repo, coord_moved_by_another_actor=True)
     output = " ".join(capsys.readouterr().out.split())
 
-    assert isinstance(exc, RuntimeError) and _INJECTED_TARGET_FAILURE in str(exc), (
-        f"the ORIGINAL target-advance fault must propagate; got {exc!r}"
-    )
+    assert isinstance(exc, RuntimeError) and _INJECTED_TARGET_FAILURE in str(exc), f"the ORIGINAL target-advance fault must propagate; got {exc!r}"
     assert f"NOT restored {COORD_BRANCH}" in output and "moved by another actor" in output, (
         f"the door must report the moved coordination branch NOT restored. output={output}"
     )
@@ -171,11 +162,6 @@ def test_unrestorable_coordination_branch_keeps_the_marker_and_the_resume_heals(
     )
 
     committed_lane, working_lane = _reduce_coord_lanes(repo, feature_dir)
-    assert committed_lane == working_lane == Lane.APPROVED, (
-        "the resume-start heal must reconcile the strand: "
-        f"committed={committed_lane} working={working_lane}"
-    )
+    assert committed_lane == working_lane == Lane.APPROVED, f"the resume-start heal must reconcile the strand: committed={committed_lane} working={working_lane}"
     assert _marker_wps(repo) is None, "the marker is cleared once the heal reconciled the strand"
-    assert _git(repo, "merge-base", "--is-ancestor", foreign_tip, COORD_BRANCH).returncode == 0, (
-        "the other actor's commit must survive the heal and the rollback"
-    )
+    assert _git(repo, "merge-base", "--is-ancestor", foreign_tip, COORD_BRANCH).returncode == 0, "the other actor's commit must survive the heal and the rollback"

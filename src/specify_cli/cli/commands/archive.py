@@ -85,9 +85,7 @@ def _exit_not_found(mission: str, json_output: bool) -> NoReturn:
 
 @app.command("create")
 def create(
-    mission: Annotated[
-        str, typer.Argument(help="Mission selector (slug or mission_id).")
-    ],
+    mission: Annotated[str, typer.Argument(help="Mission selector (slug or mission_id).")],
     by: Annotated[
         str,
         typer.Option("--by", help="Operator identity performing the archive (required)."),
@@ -96,9 +94,7 @@ def create(
         str,
         typer.Option("--reason", help="Why the mission is being archived (required)."),
     ],
-    json_output: Annotated[
-        bool, typer.Option("--json", help="Emit the archive record as JSON.")
-    ] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Emit the archive record as JSON.")] = False,
 ) -> None:
     """Archive a terminal mission (AM-1..AM-5)."""
     root = _project_root_or_exit(json_output)
@@ -128,52 +124,37 @@ def create(
     if json_output:
         payload = {
             "record": record.to_dict(),
-            "cleared_deferrals": [
-                {"invariant_id": d.invariant_id, "disposition": d.disposition}
-                for d in outcome.cleared_deferrals
-            ],
+            "cleared_deferrals": [{"invariant_id": d.invariant_id, "disposition": d.disposition} for d in outcome.cleared_deferrals],
             "reclaim_command": reclaim_hint,
         }
         console.print(json.dumps(payload, indent=2, sort_keys=True))
         return
 
-    console.print(
-        f"[green]Archived[/green] {record.mission_id} "
-        f"({record.terminal_state_at_archive}) by {record.archived_by}."
-    )
+    console.print(f"[green]Archived[/green] {record.mission_id} ({record.terminal_state_at_archive}) by {record.archived_by}.")
     if outcome.cleared_deferrals:
         ids = ", ".join(d.invariant_id for d in outcome.cleared_deferrals)
-        console.print(
-            f"  Cancellation cleared deferrals to a canceled disposition: {ids}"
-        )
+        console.print(f"  Cancellation cleared deferrals to a canceled disposition: {ids}")
     if reclaim_hint is not None:
         console.print(f"Reclaim its coordination worktree and branch with: {reclaim_hint}", soft_wrap=True)
 
 
 @app.command("list")
 def list_archives(
-    json_output: Annotated[
-        bool, typer.Option("--json", help="Emit the archive registry as JSON.")
-    ] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Emit the archive registry as JSON.")] = False,
 ) -> None:
     """Enumerate archived missions (AM-3)."""
     root = _project_root_or_exit(json_output)
 
     records = list_archived_missions(root)
     if json_output:
-        console.print(
-            json.dumps([r.to_dict() for r in records], indent=2, sort_keys=True)
-        )
+        console.print(json.dumps([r.to_dict() for r in records], indent=2, sort_keys=True))
         return
 
     if not records:
         console.print("No archived missions.")
         return
     for record in records:
-        console.print(
-            f"{record.mission_id}  {record.terminal_state_at_archive}  "
-            f"{record.archived_at}  by {record.archived_by}  — {record.reason}"
-        )
+        console.print(f"{record.mission_id}  {record.terminal_state_at_archive}  {record.archived_at}  by {record.archived_by}  — {record.reason}")
 
 
 @app.command("reclaim")

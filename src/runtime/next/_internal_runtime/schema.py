@@ -50,27 +50,17 @@ class MissionTemplateHasNoStepsError(MissionRuntimeError):
 # Context contract types (V1)
 # ---------------------------------------------------------------------------
 
+
 class ContextType(BaseModel):
     """Describes a single context type required, optional, or emitted by a step."""
+
     model_config = ConfigDict(frozen=True)
 
     type: str = Field(..., min_length=1, description="Context type name (e.g., 'feature_binding')")
-    deterministic: bool = Field(
-        default=True,
-        description="True if this context resolves deterministically (offline, local-first)"
-    )
-    cardinality: Literal["one", "many"] = Field(
-        default="one",
-        description="Expected binding count: 'one' for single binding, 'many' for multiple"
-    )
-    validation: dict[str, Any] | None = Field(
-        default=None,
-        description="Validation rules like artifact_exists, path_exists, slug_format"
-    )
-    resolver_ref: str | None = Field(
-        default=None,
-        description="Reference to custom resolver for unknown types"
-    )
+    deterministic: bool = Field(default=True, description="True if this context resolves deterministically (offline, local-first)")
+    cardinality: Literal["one", "many"] = Field(default="one", description="Expected binding count: 'one' for single binding, 'many' for multiple")
+    validation: dict[str, Any] | None = Field(default=None, description="Validation rules like artifact_exists, path_exists, slug_format")
+    resolver_ref: str | None = Field(default=None, description="Reference to custom resolver for unknown types")
 
     def validate_binding(self, value: Any) -> tuple[bool, str | None]:
         """Validate a bound value against this context type's rules.
@@ -88,25 +78,18 @@ class ContextType(BaseModel):
         """
         # Avoid circular import at module level — engine imports schema.
         from runtime.next._internal_runtime.engine import validate_binding as _engine_validate
+
         return _engine_validate(value, self)
 
 
 class StepContextContract(BaseModel):
     """Contract describing context bindings for a mission step."""
+
     model_config = ConfigDict(frozen=True)
 
-    requires: list[ContextType] = Field(
-        default_factory=list,
-        description="Contexts that MUST resolve before step execution"
-    )
-    optional: list[ContextType] = Field(
-        default_factory=list,
-        description="Contexts that may enrich step but are not blocking"
-    )
-    emits: list[ContextType] = Field(
-        default_factory=list,
-        description="Contexts produced/updated on step completion"
-    )
+    requires: list[ContextType] = Field(default_factory=list, description="Contexts that MUST resolve before step execution")
+    optional: list[ContextType] = Field(default_factory=list, description="Contexts that may enrich step but are not blocking")
+    emits: list[ContextType] = Field(default_factory=list, description="Contexts produced/updated on step completion")
 
     @field_validator("requires", "optional", "emits")
     @classmethod
@@ -119,10 +102,7 @@ class StepContextContract(BaseModel):
         for ctx_type in v:
             # Check if the type is known (registered or has explicit resolver)
             if not registry.is_registered(ctx_type.type) and not ctx_type.resolver_ref:
-                raise ValueError(
-                    f"Unknown context type '{ctx_type.type}' - must be registered in ContextTypeRegistry "
-                    f"or have resolver_ref provided"
-                )
+                raise ValueError(f"Unknown context type '{ctx_type.type}' - must be registered in ContextTypeRegistry or have resolver_ref provided")
         return v
 
 
@@ -130,57 +110,20 @@ class StepContextContract(BaseModel):
 # Context Type Registry (V1 baseline)
 # ---------------------------------------------------------------------------
 
+
 class ContextTypeRegistry:
     """Registry of built-in and custom context types."""
 
     # V1 baseline context types
     _BUILTIN_TYPES = {
-        "feature_binding": ContextType(
-            type="feature_binding",
-            deterministic=True,
-            cardinality="one"
-        ),
-        "spec_artifact": ContextType(
-            type="spec_artifact",
-            deterministic=True,
-            cardinality="one",
-            validation={"artifact_exists": True}
-        ),
-        "plan_artifact": ContextType(
-            type="plan_artifact",
-            deterministic=True,
-            cardinality="one",
-            validation={"artifact_exists": True}
-        ),
-        "tasks_artifact": ContextType(
-            type="tasks_artifact",
-            deterministic=True,
-            cardinality="one",
-            validation={"artifact_exists": True}
-        ),
-        "wp_binding": ContextType(
-            type="wp_binding",
-            deterministic=True,
-            cardinality="many"
-        ),
-        "target_branch": ContextType(
-            type="target_branch",
-            deterministic=True,
-            cardinality="one",
-            validation={"slug_format": "[a-z0-9-]+"}
-        ),
-        "contracts_dir": ContextType(
-            type="contracts_dir",
-            deterministic=True,
-            cardinality="one",
-            validation={"path_exists": True}
-        ),
-        "research_artifact": ContextType(
-            type="research_artifact",
-            deterministic=True,
-            cardinality="one",
-            validation={"artifact_exists": True}
-        ),
+        "feature_binding": ContextType(type="feature_binding", deterministic=True, cardinality="one"),
+        "spec_artifact": ContextType(type="spec_artifact", deterministic=True, cardinality="one", validation={"artifact_exists": True}),
+        "plan_artifact": ContextType(type="plan_artifact", deterministic=True, cardinality="one", validation={"artifact_exists": True}),
+        "tasks_artifact": ContextType(type="tasks_artifact", deterministic=True, cardinality="one", validation={"artifact_exists": True}),
+        "wp_binding": ContextType(type="wp_binding", deterministic=True, cardinality="many"),
+        "target_branch": ContextType(type="target_branch", deterministic=True, cardinality="one", validation={"slug_format": "[a-z0-9-]+"}),
+        "contracts_dir": ContextType(type="contracts_dir", deterministic=True, cardinality="one", validation={"path_exists": True}),
+        "research_artifact": ContextType(type="research_artifact", deterministic=True, cardinality="one", validation={"artifact_exists": True}),
     }
 
     def __init__(self, custom_types: dict[str, ContextType] | None = None):
@@ -197,6 +140,7 @@ class ContextTypeRegistry:
 # ---------------------------------------------------------------------------
 # Mission template types
 # ---------------------------------------------------------------------------
+
 
 class MissionMeta(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -228,6 +172,7 @@ class PromptStep(BaseModel):
         description="Optional ID of a step contract this step refers to (carried as authored).",
     )
 
+
 class MissionPolicySnapshot(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -247,6 +192,7 @@ class MissionTemplate(BaseModel):
 # Discovery types
 # ---------------------------------------------------------------------------
 
+
 class DiscoveredMission(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -261,8 +207,10 @@ class DiscoveredMission(BaseModel):
 # Mission pack manifest types
 # ---------------------------------------------------------------------------
 
+
 class MissionPackMeta(BaseModel):
     """Pack-level metadata."""
+
     model_config = ConfigDict(frozen=True)
 
     name: str = Field(..., min_length=1)
@@ -287,6 +235,7 @@ class MissionPackManifest(BaseModel):
 # ---------------------------------------------------------------------------
 # Runtime context types
 # ---------------------------------------------------------------------------
+
 
 class StepContextBundle(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -319,8 +268,8 @@ class MissionRunSnapshot(BaseModel):
 
     run_id: str
     mission_key: str
-    template_path: str                                          # resolved file path for drift detection
-    template_hash: str                                          # SHA-256 of frozen YAML
+    template_path: str  # resolved file path for drift detection
+    template_hash: str  # SHA-256 of frozen YAML
     policy_snapshot: MissionPolicySnapshot = Field(default_factory=MissionPolicySnapshot)
     completed_steps: list[str] = Field(default_factory=list)
     issued_step_id: str | None = None
@@ -329,7 +278,7 @@ class MissionRunSnapshot(BaseModel):
 
     # NEW — back-references to the concrete Mission (FR-024/FR-025)
     # Optional for backward-compat: existing on-disk state.json files load with None defaults.
-    mission_id: str | None = None    # canonical ULID from meta.json
+    mission_id: str | None = None  # canonical ULID from meta.json
     mission_slug: str | None = None  # human-readable slug
 
     @property
@@ -341,6 +290,7 @@ class MissionRunSnapshot(BaseModel):
 # ---------------------------------------------------------------------------
 # Template loading
 # ---------------------------------------------------------------------------
+
 
 def load_mission_template_file(path: Path) -> MissionTemplate:
     """Load a mission template from a mission.yaml file."""

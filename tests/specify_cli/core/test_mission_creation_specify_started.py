@@ -30,7 +30,6 @@ from specify_cli.core.mission_creation import MissionCreationResult, create_miss
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 
-
 @pytest.fixture(autouse=True)
 def _cwd_outside_any_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The worktree-context guard reads the real process cwd, and pytest may run
@@ -74,10 +73,7 @@ def _mission_summary(slug: str) -> dict[str, str]:
     return {
         "friendly_name": title,
         "purpose_tldr": f"Deliver {title} cleanly for the team.",
-        "purpose_context": (
-            f"This mission delivers {title} so product and engineering can move "
-            "forward with a clear outcome and shared understanding."
-        ),
+        "purpose_context": (f"This mission delivers {title} so product and engineering can move forward with a clear outcome and shared understanding."),
     }
 
 
@@ -111,8 +107,7 @@ def test_mission_create_appends_mission_created_and_specify_started(tmp_path: Pa
 
     assert "MissionCreated" in event_types, f"MissionCreated missing from {log}: {event_types}"
     assert "SpecifyStarted" in event_types, (
-        "SpecifyStarted must be emitted at mission-create time so the canonical "
-        f"lifecycle is complete (#1067). Log contents: {event_types}"
+        f"SpecifyStarted must be emitted at mission-create time so the canonical lifecycle is complete (#1067). Log contents: {event_types}"
     )
     # MissionCreated must precede SpecifyStarted on the canonical timeline.
     assert event_types.index("MissionCreated") < event_types.index("SpecifyStarted")
@@ -159,10 +154,7 @@ def test_mission_create_specify_started_is_idempotent(tmp_path: Path) -> None:
 
     rows = _read_jsonl(log)
     specify_events = [r for r in rows if r.get("event_type") == "SpecifyStarted"]
-    assert len(specify_events) == 1, (
-        f"SpecifyStarted must be idempotent on (mission_slug, artifact_path); "
-        f"got {len(specify_events)} rows: {specify_events}"
-    )
+    assert len(specify_events) == 1, f"SpecifyStarted must be idempotent on (mission_slug, artifact_path); got {len(specify_events)} rows: {specify_events}"
     assert second is None
 
 

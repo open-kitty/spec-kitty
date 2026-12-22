@@ -140,9 +140,7 @@ def _emit_rich_stderr_notice(
     # to the shared ``err_console`` singleton, never an ad-hoc raw Console.
     from specify_cli.cli.console import err_console
 
-    err_console.print(
-        f"[yellow]DEPRECATED:[/yellow] {var_name} has no effect. {_decided_by(decision)} See {docs_url}"
-    )
+    err_console.print(f"[yellow]DEPRECATED:[/yellow] {var_name} has no effect. {_decided_by(decision)} See {docs_url}")
 
 
 # ---------------------------------------------------------------------------

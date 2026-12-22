@@ -34,10 +34,7 @@ class ContextPreconditionError(RuntimeError):
     hint: str | None = None
 
     def __str__(self) -> str:
-        base = (
-            f"Context precondition failed: '{self.field}' is required "
-            f"but absent in {self.context_type}"
-        )
+        base = f"Context precondition failed: '{self.field}' is required but absent in {self.context_type}"
         if self.hint:
             return f"{base}. {self.hint}"
         return base
@@ -87,10 +84,7 @@ class OperationalContext:
             raise ContextPreconditionError(
                 field="active_role",
                 context_type="OperationalContext",
-                hint=(
-                    "Resolve the active agent role and pass it as "
-                    "build_operational_context(active_role=<role>)."
-                ),
+                hint=("Resolve the active agent role and pass it as build_operational_context(active_role=<role>)."),
             )
         return self.active_role
 

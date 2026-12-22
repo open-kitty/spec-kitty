@@ -97,13 +97,21 @@ class TestPolicyDefaults:
         """_default_source_map() covers every leaf key of RetrospectivePolicy."""
         sm = _default_source_map()
         expected = {
-            "enabled", "timing", "failure_policy", "write_record",
-            "generate_proposals", "apply_proposals",
-            "permissions.write_record", "permissions.inspect_mission_artifacts",
-            "permissions.propose_glossary_changes", "permissions.propose_drg_changes",
-            "permissions.propose_doctrine_changes", "permissions.apply_low_risk_changes",
+            "enabled",
+            "timing",
+            "failure_policy",
+            "write_record",
+            "generate_proposals",
+            "apply_proposals",
+            "permissions.write_record",
+            "permissions.inspect_mission_artifacts",
+            "permissions.propose_glossary_changes",
+            "permissions.propose_drg_changes",
+            "permissions.propose_doctrine_changes",
+            "permissions.apply_low_risk_changes",
             "permissions.apply_structural_changes",
-            "precedence", "generator",
+            "precedence",
+            "generator",
         }
         assert set(sm.keys()) == expected
 
@@ -144,7 +152,6 @@ class TestResolver:
         for key, val in source_map.items():
             assert val == "<default>", f"{key!r} should be '<default>', got {val!r}"
 
-
     def test_resolve_policy_is_deterministic(self, tmp_path: Path) -> None:
         """resolve_policy() is byte-deterministic given the same input (golden snapshot)."""
         write_charter_with_retrospective(tmp_path, {"timing": "before_completion"})
@@ -167,13 +174,21 @@ class TestResolver:
         write_charter_with_retrospective(tmp_path, {"enabled": False})
         _, source_map = resolve_policy(tmp_path)
         required_keys = {
-            "enabled", "timing", "failure_policy", "write_record",
-            "generate_proposals", "apply_proposals",
-            "permissions.write_record", "permissions.inspect_mission_artifacts",
-            "permissions.propose_glossary_changes", "permissions.propose_drg_changes",
-            "permissions.propose_doctrine_changes", "permissions.apply_low_risk_changes",
+            "enabled",
+            "timing",
+            "failure_policy",
+            "write_record",
+            "generate_proposals",
+            "apply_proposals",
+            "permissions.write_record",
+            "permissions.inspect_mission_artifacts",
+            "permissions.propose_glossary_changes",
+            "permissions.propose_drg_changes",
+            "permissions.propose_doctrine_changes",
+            "permissions.apply_low_risk_changes",
             "permissions.apply_structural_changes",
-            "precedence", "generator",
+            "precedence",
+            "generator",
         }
         missing = required_keys - set(source_map.keys())
         assert not missing, f"source_map missing keys: {missing}"
@@ -189,15 +204,11 @@ class TestMalformedInput:
 
     # --- Invalid YAML ---
 
-
     # --- Wrong type for retrospective block ---
-
 
     # --- Invalid enum value ---
 
-
     # --- Unknown keys ---
-
 
     def test_unknown_key_lenient_mode_no_error(self, tmp_path: Path) -> None:
         """Unknown key with default strict_keys (false) → warning, no error."""
@@ -208,18 +219,14 @@ class TestMalformedInput:
         policy, source_map = resolve_policy(tmp_path)  # must NOT raise
         assert policy.timing == "post_completion"
 
-
     # --- PolicyResolutionError structure ---
-
 
     def test_policy_resolution_error_is_exception(self) -> None:
         """PolicyResolutionError is a subclass of Exception."""
         err = PolicyResolutionError(source="x", reason="invalid_yaml", detail="msg")
         assert isinstance(err, Exception)
 
-    def test_resolver_does_not_raise_non_policy_resolution_errors(
-        self, tmp_path: Path
-    ) -> None:
+    def test_resolver_does_not_raise_non_policy_resolution_errors(self, tmp_path: Path) -> None:
         """Resolver never raises non-PolicyResolutionError exceptions."""
         # Valid config — should work without any error
         write_config_with_retrospective(tmp_path, {"enabled": True})
@@ -229,7 +236,6 @@ class TestMalformedInput:
             pass  # OK if it raises PolicyResolutionError
         except Exception as exc:
             pytest.fail(f"Raised non-PolicyResolutionError: {type(exc).__name__}: {exc}")
-
 
     # --- Non-UTF-8 bytes (landing-fold follow-up to #3163, second-round
     # adversarial review: fold 214a06de9 fixed the charter.yaml reader but
@@ -252,41 +258,29 @@ class TestEnvObservation:
     No ``monkeypatch.setenv`` or direct os.environ mutation is used here.
     """
 
-    def test_retro_env_set_and_no_charter_config_records_in_source_map(
-        self, tmp_path: Path
-    ) -> None:
+    def test_retro_env_set_and_no_charter_config_records_in_source_map(self, tmp_path: Path) -> None:
         """SPEC_KITTY_RETROSPECTIVE=1 with no charter/config → source_map records env."""
-        policy, source_map = resolve_policy(
-            tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "1"}
-        )
+        policy, source_map = resolve_policy(tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "1"})
         assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
         # Policy is NOT changed — built-in default is already True
         assert policy.enabled is True
 
-    def test_retro_env_zero_records_in_source_map_policy_unchanged(
-        self, tmp_path: Path
-    ) -> None:
+    def test_retro_env_zero_records_in_source_map_policy_unchanged(self, tmp_path: Path) -> None:
         """SPEC_KITTY_RETROSPECTIVE=0 with no charter/config → source_map records env.
         Resolved enabled stays True (env never wins; default is True).
         """
-        policy, source_map = resolve_policy(
-            tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "0"}
-        )
+        policy, source_map = resolve_policy(tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "0"})
         assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
         assert policy.enabled is True  # env never wins
 
-
     def test_mode_env_set_records_in_source_map(self, tmp_path: Path) -> None:
         """SPEC_KITTY_MODE set with no charter/config → timing + failure_policy observe env."""
-        policy, source_map = resolve_policy(
-            tmp_path, env={"SPEC_KITTY_MODE": "autonomous"}
-        )
+        policy, source_map = resolve_policy(tmp_path, env={"SPEC_KITTY_MODE": "autonomous"})
         assert source_map["timing"] == "<env:SPEC_KITTY_MODE>"
         assert source_map["failure_policy"] == "<env:SPEC_KITTY_MODE>"
         # Policy fields still at defaults
         assert policy.timing == "post_completion"
         assert policy.failure_policy == "warn"
-
 
     def test_no_env_vars_all_source_map_defaults(self, tmp_path: Path) -> None:
         """No charter, no config, no env vars → all source_map entries are '<default>'."""
@@ -294,15 +288,10 @@ class TestEnvObservation:
         for key, val in source_map.items():
             assert val == "<default>", f"{key!r}: expected '<default>', got {val!r}"
 
-    def test_env_observation_does_not_mutate_policy_values(
-        self, tmp_path: Path
-    ) -> None:
+    def test_env_observation_does_not_mutate_policy_values(self, tmp_path: Path) -> None:
         """Env vars never change the resolved policy field values."""
         policy_no_env, _ = resolve_policy(tmp_path, env={})
-        policy_with_env, _ = resolve_policy(
-            tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "0", "SPEC_KITTY_MODE": "autonomous"}
-        )
+        policy_with_env, _ = resolve_policy(tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "0", "SPEC_KITTY_MODE": "autonomous"})
         assert policy_no_env.enabled == policy_with_env.enabled
         assert policy_no_env.timing == policy_with_env.timing
         assert policy_no_env.failure_policy == policy_with_env.failure_policy
-

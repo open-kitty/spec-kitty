@@ -640,9 +640,7 @@ class TestReadWpFrontmatter:
         with pytest.raises(ValidationError, match="work_package_id"):
             read_wp_frontmatter(wp_file)
 
-    def test_shell_pid_is_snapshot_sourced_not_frontmatter(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_shell_pid_is_snapshot_sourced_not_frontmatter(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Post-cutover (#2816/IC-04, WP04): ``read_wp_frontmatter`` resolves the
         runtime ``shell_pid`` from the reduced event-sourced snapshot, NOT from the
         WP file frontmatter (the retired dual-write, NFR-003 byte-stability).
@@ -1000,8 +998,6 @@ class TestPinnedPreReviewScope:
             encoding="utf-8",
         )
         return wp_file
-
-
 
     def test_roster_reads_a_wp_that_carries_the_pinned_scope(self, tmp_path: Path) -> None:
         """The production roster guard is the surface the field broke."""

@@ -108,10 +108,14 @@ def test_lane_origin_append_lands_on_coord_with_zero_lane_commit(tmp_path: Path)
 
     result = _invoke_from_lane(
         lane_path,
-        "--mission", ctx.slug,
-        "--category", "tooling-friction",
-        "--entry", "The daemon hung mid-decode on a 3MB payload.",
-        "--actor", "claude",
+        "--mission",
+        ctx.slug,
+        "--category",
+        "tooling-friction",
+        "--entry",
+        "The daemon hung mid-decode on a 3MB payload.",
+        "--actor",
+        "claude",
         "--json",
     )
 
@@ -126,18 +130,13 @@ def test_lane_origin_append_lands_on_coord_with_zero_lane_commit(tmp_path: Path)
     # (1) Committed-tree proof: the entry lands on the COORD ref.
     rel = f"kitty-specs/{ctx.slug}/traces/tooling-friction.md"
     coord_show = _git_probe(ctx.repo, "show", f"{ctx.coord_branch}:{rel}")
-    assert coord_show.returncode == 0, (
-        f"tracer entry not found on coord ref {ctx.coord_branch!r}: {coord_show.stderr}"
-    )
+    assert coord_show.returncode == 0, f"tracer entry not found on coord ref {ctx.coord_branch!r}: {coord_show.stderr}"
     assert "claude" in coord_show.stdout
     assert "The daemon hung mid-decode on a 3MB payload." in coord_show.stdout
 
     # (2) Zero new commits on the LANE branch -- the #2980/#2549 barrier.
     lane_sha_after = _git(ctx.repo, "rev-parse", lane_branch)
-    assert lane_sha_after == lane_sha_before, (
-        "tracer-append must not add any commit to the lane branch; "
-        f"before={lane_sha_before} after={lane_sha_after}"
-    )
+    assert lane_sha_after == lane_sha_before, f"tracer-append must not add any commit to the lane branch; before={lane_sha_before} after={lane_sha_after}"
 
     # (3) The lane worktree's own working tree stays clean (the direct
     # mechanism that previously blocked a subsequent move-task).
@@ -149,9 +148,7 @@ def test_lane_origin_append_lands_on_coord_with_zero_lane_commit(tmp_path: Path)
     staged_local = ctx.repo / "kitty-specs" / ctx.slug / "traces" / "tooling-friction.md"
     assert not staged_local.exists(), "residue cleanup must remove the staged local copy"
     primary_status = _git(ctx.repo, "status", "--porcelain", "--", "kitty-specs")
-    assert primary_status == "", (
-        f"primary checkout's kitty-specs/ must stay clean; git status:\n{primary_status}"
-    )
+    assert primary_status == "", f"primary checkout's kitty-specs/ must stay clean; git status:\n{primary_status}"
 
 
 # ---------------------------------------------------------------------------
@@ -164,10 +161,14 @@ def test_identical_reappend_is_a_no_op_no_duplicate(tmp_path: Path) -> None:
     lane_path, _lane_branch = _create_lane_worktree(ctx.repo, ctx.slug)
 
     args = (
-        "--mission", ctx.slug,
-        "--category", "approach",
-        "--entry", "Adopted the seam over a bespoke commit path.",
-        "--actor", "architect-alphonso",
+        "--mission",
+        ctx.slug,
+        "--category",
+        "approach",
+        "--entry",
+        "Adopted the seam over a bespoke commit path.",
+        "--actor",
+        "architect-alphonso",
         "--json",
     )
 
@@ -185,15 +186,11 @@ def test_identical_reappend_is_a_no_op_no_duplicate(tmp_path: Path) -> None:
     assert second_payload["row_or_entry_ref"] == first_payload["row_or_entry_ref"]
 
     coord_sha_after_second = _git(ctx.repo, "rev-parse", ctx.coord_branch)
-    assert coord_sha_after_second == coord_sha_after_first, (
-        "an identical re-append must not create a second commit on the coord branch"
-    )
+    assert coord_sha_after_second == coord_sha_after_first, "an identical re-append must not create a second commit on the coord branch"
 
     rel = f"kitty-specs/{ctx.slug}/traces/approach.md"
     content = _git(ctx.repo, "show", f"{ctx.coord_branch}:{rel}")
-    assert content.count("Adopted the seam over a bespoke commit path.") == 1, (
-        "the entry must appear exactly once -- a re-append must not duplicate it"
-    )
+    assert content.count("Adopted the seam over a bespoke commit path.") == 1, "the entry must appear exactly once -- a re-append must not duplicate it"
 
 
 # ---------------------------------------------------------------------------
@@ -208,10 +205,14 @@ def test_blank_actor_guarded_no_commit_lands_anywhere(tmp_path: Path) -> None:
 
     result = _invoke_from_lane(
         lane_path,
-        "--mission", ctx.slug,
-        "--category", "tooling-friction",
-        "--entry", "should never be persisted",
-        "--actor", "   ",
+        "--mission",
+        ctx.slug,
+        "--category",
+        "tooling-friction",
+        "--entry",
+        "should never be persisted",
+        "--actor",
+        "   ",
         "--json",
     )
 
@@ -223,9 +224,7 @@ def test_blank_actor_guarded_no_commit_lands_anywhere(tmp_path: Path) -> None:
     # No commit landed anywhere: the coord branch never even got a tracer file.
     rel = f"kitty-specs/{ctx.slug}/traces/tooling-friction.md"
     coord_show = _git_probe(ctx.repo, "show", f"{ctx.coord_branch}:{rel}")
-    assert coord_show.returncode != 0, (
-        "a blank actor must never produce a committed (blank-attributed) entry"
-    )
+    assert coord_show.returncode != 0, "a blank actor must never produce a committed (blank-attributed) entry"
     lane_sha_after = _git(ctx.repo, "rev-parse", lane_branch)
     assert lane_sha_after == lane_sha_before
 
@@ -243,9 +242,7 @@ class _FixedPolicy:
         return False
 
 
-def _build_unmaterialized_coord_mission_with_populated_traces(
-    tmp_path: Path, *, category_filename: str, original_content: str
-) -> tuple[Path, str, str]:
+def _build_unmaterialized_coord_mission_with_populated_traces(tmp_path: Path, *, category_filename: str, original_content: str) -> tuple[Path, str, str]:
     """A real COORD-topology mission whose coordination branch already carries
     a committed, populated ``traces/<cat>.md`` -- but whose coord worktree is
     torn back down (``CoordState.UNMATERIALIZED``: branch declared + present
@@ -271,16 +268,11 @@ def _build_unmaterialized_coord_mission_with_populated_traces(
     coord_root = CoordinationWorkspace.resolve(repo, result.mission_slug, mid8)
     coord_traces_dir = coord_root / "kitty-specs" / result.mission_slug / "traces"
     coord_traces_dir.mkdir(parents=True)
-    (coord_traces_dir / category_filename).write_text(
-        original_content, encoding="utf-8"
-    )
+    (coord_traces_dir / category_filename).write_text(original_content, encoding="utf-8")
     _git(coord_root, "add", ".")
     _git(coord_root, "commit", "-m", "seed: pre-existing tracer finding")
     CoordinationWorkspace.teardown(repo, result.mission_slug, mid8)
-    assert not coord_root.exists(), (
-        "fixture invariant violated: coord worktree must be torn down "
-        "(unmaterialized) for this scenario"
-    )
+    assert not coord_root.exists(), "fixture invariant violated: coord worktree must be torn down (unmaterialized) for this scenario"
 
     return repo, result.mission_slug, coordination_branch
 
@@ -343,22 +335,15 @@ def test_unmaterialized_local_head_tracer_append_materializes_and_merges_finding
     # Both the original finding and the new one are present on the
     # coordination branch -- 0 findings lost, nothing silently clobbered.
     coord_show = _git_probe(repo, "show", f"{coord_branch}:{rel}")
-    assert coord_show.returncode == 0, (
-        f"the pre-existing coord-committed file must still exist: {coord_show.stderr}"
-    )
+    assert coord_show.returncode == 0, f"the pre-existing coord-committed file must still exist: {coord_show.stderr}"
     assert "The daemon hung mid-decode on a 3MB payload." in coord_show.stdout, (
-        "the original finding must be preserved, not clobbered by a "
-        "from-scratch header\n"
-        f"  Got: {coord_show.stdout!r}"
+        f"the original finding must be preserved, not clobbered by a from-scratch header\n  Got: {coord_show.stdout!r}"
     )
     assert "A NEW finding that must never silently clobber the old one." in coord_show.stdout
 
     # No local staging residue on the primary checkout.
     staged_local = repo / "kitty-specs" / slug / "traces" / "tooling-friction.md"
-    assert not staged_local.exists(), (
-        "the write lands IN PLACE on the coordination worktree -- never "
-        "staged on the primary checkout"
-    )
+    assert not staged_local.exists(), "the write lands IN PLACE on the coordination worktree -- never staged on the primary checkout"
 
 
 # ---------------------------------------------------------------------------

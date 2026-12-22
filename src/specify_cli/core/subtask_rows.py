@@ -228,23 +228,15 @@ def _locate_wp_file(feature_dir: Path, wp_id: str) -> Path:
     when one of them is a directory.
     """
     if not (feature_dir / "tasks").exists():
-        raise SubtaskRosterResolutionError(
-            f"Cannot resolve subtask roster for {wp_id}: tasks directory is missing"
-        )
+        raise SubtaskRosterResolutionError(f"Cannot resolve subtask roster for {wp_id}: tasks directory is missing")
     matches = match_wp_task_files(feature_dir, wp_id)
     if not matches:
-        raise SubtaskRosterResolutionError(
-            f"Cannot resolve subtask roster for {wp_id}: work-package file is missing"
-        )
+        raise SubtaskRosterResolutionError(f"Cannot resolve subtask roster for {wp_id}: work-package file is missing")
     if len(matches) > 1:
         paths = ", ".join(path.name for path in matches)
-        raise SubtaskRosterResolutionError(
-            f"Cannot resolve subtask roster for {wp_id}: ambiguous files ({paths})"
-        )
+        raise SubtaskRosterResolutionError(f"Cannot resolve subtask roster for {wp_id}: ambiguous files ({paths})")
     if non_regular(matches):
-        raise SubtaskRosterResolutionError(
-            f"Cannot resolve subtask roster for {wp_id}: {matches[0].name} is not a regular file"
-        )
+        raise SubtaskRosterResolutionError(f"Cannot resolve subtask roster for {wp_id}: {matches[0].name} is not a regular file")
     return matches[0]
 
 
@@ -279,21 +271,15 @@ def authored_subtask_roster(feature_dir: Path, wp_id: str) -> list[str]:
     try:
         frontmatter, _body = FrontmatterManager().read(wp_file)
         if "subtasks" not in frontmatter:
-            raise SubtaskRosterMissingError(
-                f"Cannot resolve subtask roster for {wp_id}: subtasks key is missing"
-            )
+            raise SubtaskRosterMissingError(f"Cannot resolve subtask roster for {wp_id}: subtasks key is missing")
         metadata = WPMetadata.model_validate(frontmatter, strict=False)
         return normalize_authored_subtask_roster(metadata.subtasks)
     except SubtaskRosterEntryError as exc:
-        raise SubtaskRosterEntryError(
-            f"Cannot resolve subtask roster for {wp_id}: {wp_file.name}: {exc}"
-        ) from exc
+        raise SubtaskRosterEntryError(f"Cannot resolve subtask roster for {wp_id}: {wp_file.name}: {exc}") from exc
     except SubtaskRosterResolutionError:
         raise
     except Exception as exc:
-        raise SubtaskRosterResolutionError(
-            f"Cannot resolve subtask roster for {wp_id}: {wp_file.name} is unreadable"
-        ) from exc
+        raise SubtaskRosterResolutionError(f"Cannot resolve subtask roster for {wp_id}: {wp_file.name} is unreadable") from exc
 
 
 def authored_roster_owner_map(feature_dir: Path) -> dict[str, frozenset[str]]:
@@ -371,13 +357,9 @@ def _entry_task_id(raw: object, position: int) -> str:
         try:
             return str(int(raw))
         except ValueError as exc:
-            raise SubtaskRosterEntryError(
-                f"subtasks: entry {position} is an int too long to be a task id; {_ROSTER_FORM}"
-            ) from exc
+            raise SubtaskRosterEntryError(f"subtasks: entry {position} is an int too long to be a task id; {_ROSTER_FORM}") from exc
     preview = repr(raw)[:60]
-    raise SubtaskRosterEntryError(
-        f"subtasks: entry {position} is a {_entry_type_label(raw)} ({preview}); {_ROSTER_FORM}"
-    )
+    raise SubtaskRosterEntryError(f"subtasks: entry {position} is a {_entry_type_label(raw)} ({preview}); {_ROSTER_FORM}")
 
 
 def normalize_authored_subtask_roster(raw_values: Iterable[object]) -> list[str]:
@@ -396,9 +378,7 @@ def normalize_authored_subtask_roster(raw_values: Iterable[object]) -> list[str]
     return roster
 
 
-def unchecked_subtask_ids_from_snapshot(
-    feature_dir: Path, wp_id: str, roster: Iterable[str]
-) -> list[str]:
+def unchecked_subtask_ids_from_snapshot(feature_dir: Path, wp_id: str, roster: Iterable[str]) -> list[str]:
     """Return the *roster* ids whose reduced-snapshot ``subtasks`` status is not DONE.
 
     The single, fail-closed completion resolver the lane-transition guard blocks

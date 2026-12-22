@@ -144,9 +144,7 @@ class FsReader(Protocol):
     Wraps the kind-aware read seam; never conflates with the write authority.
     """
 
-    def planning_read_dir(
-        self, mission: MissionHandle, *, kind: MissionArtifactKind
-    ) -> Path:
+    def planning_read_dir(self, mission: MissionHandle, *, kind: MissionArtifactKind) -> Path:
         """Resolve the read dir for one artifact ``kind`` (per-kind partition)."""
         ...
 
@@ -282,9 +280,7 @@ def _placement_for(mission: MissionHandle) -> PlacementSeam:
 class RealFsReader:
     """Real :class:`FsReader` over the canonical read-path resolvers."""
 
-    def planning_read_dir(
-        self, mission: MissionHandle, *, kind: MissionArtifactKind
-    ) -> Path:
+    def planning_read_dir(self, mission: MissionHandle, *, kind: MissionArtifactKind) -> Path:
         # read-side-placement-seam-migration WP07: a direct 1:1 swap onto the
         # kind-aware seam (fail-loud on a deleted-coord mismatch, NFR-002) —
         # ``resolve_planning_read_dir(root, slug, kind=kind)`` →
@@ -474,9 +470,7 @@ class RealRender:
     the ``status --json`` indented envelope without a second adapter class.
     """
 
-    def __init__(
-        self, console: Console | None = None, indent: int | None = None
-    ) -> None:
+    def __init__(self, console: Console | None = None, indent: int | None = None) -> None:
         self._console = console or Console()
         self._indent = indent
 

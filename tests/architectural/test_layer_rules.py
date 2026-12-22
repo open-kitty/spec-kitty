@@ -43,6 +43,7 @@ UNCHANGED:
 This closes the #2548 audit obligation. Do NOT re-open or re-classify these
 ten without a fresh audit — see spec.md WS3 (FR-010/FR-011/FR-012).
 """
+
 from __future__ import annotations
 
 import ast
@@ -81,9 +82,7 @@ _SRC = Path(__file__).resolve().parents[2] / "src"
 # The chain is kernel <- runtime/mission_runtime <- specify_cli: the glossary
 # layer left with src/glossary (Operator round-7 ruling) and the charter layer
 # with src/charter (core-consumes-only-01MA3P9W, FR-001).
-_DEFINED_LAYERS: frozenset[str] = frozenset(
-    ["kernel", "runtime", "mission_runtime", "specify_cli"]
-)
+_DEFINED_LAYERS: frozenset[str] = frozenset(["kernel", "runtime", "mission_runtime", "specify_cli"])
 
 # ---------------------------------------------------------------------------
 # WP08 / FR-009 (#2327, WS1): mission_runtime -> specify_cli subpackage allowlist
@@ -383,10 +382,7 @@ def _expand_from_targets(base: str, node: ast.ImportFrom) -> list[str]:
     if not base:
         return []
     if base == "specify_cli":
-        return [
-            f"{base}.{alias.name}" if _is_real_submodule(base, alias.name) else base
-            for alias in node.names
-        ]
+        return [f"{base}.{alias.name}" if _is_real_submodule(base, alias.name) else base for alias in node.names]
     targets = [base]
     for alias in node.names:
         if _is_real_submodule(base, alias.name):
@@ -489,11 +485,7 @@ def _out_of_ledger_specify_cli_imports(
     Pure function of its inputs so the negative test can drive it with a
     synthetic out-of-set edge and prove non-vacuity without touching disk.
     """
-    return [
-        f"{rel} imports {module}"
-        for rel, module in imports
-        if _specify_cli_subpackage(module) not in allowed
-    ]
+    return [f"{rel} imports {module}" for rel, module in imports if _specify_cli_subpackage(module) not in allowed]
 
 
 class TestLayerCoverage:
@@ -508,13 +500,7 @@ class TestLayerCoverage:
         fixture *and* to this file's `_DEFINED_LAYERS` constant, or add it
         to `_EXCLUDED_FROM_LAYER_ENFORCEMENT` with a documented reason.
         """
-        src_packages = {
-            p.name
-            for p in _SRC.iterdir()
-            if p.is_dir()
-            and not p.name.startswith("_")
-            and (p / "__init__.py").exists()
-        }
+        src_packages = {p.name for p in _SRC.iterdir() if p.is_dir() and not p.name.startswith("_") and (p / "__init__.py").exists()}
         unregistered = src_packages - _DEFINED_LAYERS - _EXCLUDED_FROM_LAYER_ENFORCEMENT
         assert not unregistered, (
             f"src/ packages with no architectural layer assignment: "
@@ -564,15 +550,7 @@ class TestKernelIsolation:
     """kernel must not import from any other landscape container."""
 
     def test_kernel_does_not_import_specify_cli(self, evaluable, landscape):
-        (
-            LayerRule()
-            .based_on(landscape)
-            .layers_that()
-            .are_named("kernel")
-            .should_not()
-            .access_layers_that()
-            .are_named("specify_cli")
-        ).assert_applies(evaluable)
+        (LayerRule().based_on(landscape).layers_that().are_named("kernel").should_not().access_layers_that().are_named("specify_cli")).assert_applies(evaluable)
 
     @pytest.mark.parametrize("layer", ["runtime", "mission_runtime"])
     def test_kernel_does_not_import_higher_layers(self, evaluable, landscape, layer):
@@ -581,15 +559,7 @@ class TestKernelIsolation:
         The rule above covers only specify_cli. String-loaded
         imports are outside this graph; these checks do not prove their absence.
         """
-        (
-            LayerRule()
-            .based_on(landscape)
-            .layers_that()
-            .are_named("kernel")
-            .should_not()
-            .access_layers_that()
-            .are_named(layer)
-        ).assert_applies(evaluable)
+        (LayerRule().based_on(landscape).layers_that().are_named("kernel").should_not().access_layers_that().are_named(layer)).assert_applies(evaluable)
 
 
 # --- Invariants 2 and 3 (retired): doctrine and charter boundaries ---
@@ -713,10 +683,7 @@ class TestMergeCliBoundary:
         sites = _collect_specify_cli_import_sites(_MERGE_ROOT)
         importers = {site.rel for site in sites if site.module == "specify_cli.cli.console"}
         stale = _MERGE_CLI_CONSOLE_IMPORTERS - importers
-        assert not stale, (
-            f"_MERGE_CLI_CONSOLE_IMPORTERS has stale entries with no live "
-            f"specify_cli.cli.console import: {sorted(stale)!r}. Remove them."
-        )
+        assert not stale, f"_MERGE_CLI_CONSOLE_IMPORTERS has stale entries with no live specify_cli.cli.console import: {sorted(stale)!r}. Remove them."
 
     @staticmethod
     def _write_probe_tree(tmp_path: Path) -> tuple[Path, Path]:
@@ -822,14 +789,8 @@ class TestRefAdvancePlumbingBoundary:
         offenders: list[str] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                offenders.extend(
-                    alias.name for alias in node.names if _is_specify_cli_module(alias.name)
-                )
-            elif (
-                isinstance(node, ast.ImportFrom)
-                and node.module
-                and _is_specify_cli_module(node.module)
-            ):
+                offenders.extend(alias.name for alias in node.names if _is_specify_cli_module(alias.name))
+            elif isinstance(node, ast.ImportFrom) and node.module and _is_specify_cli_module(node.module):
                 offenders.append(node.module)
         assert not offenders, (
             "git/ref_advance.py must import zero specify_cli modules (C-003 / "
@@ -879,9 +840,7 @@ class TestMissionRuntimeBoundary:
         assert not offenders, (
             "mission_runtime imports specify_cli subpackages outside the "
             "documented allowed-exception ledger "
-            "(_MISSION_RUNTIME_ALLOWED_SPECIFY_CLI):\n  "
-            + "\n  ".join(offenders)
-            + "\nInvert the dependency (preferred). A sanctioned ledger expansion is an "
+            "(_MISSION_RUNTIME_ALLOWED_SPECIFY_CLI):\n  " + "\n  ".join(offenders) + "\nInvert the dependency (preferred). A sanctioned ledger expansion is an "
             "entry in the ledger itself, with its reason next to it."
         )
 
@@ -897,12 +856,10 @@ class TestMissionRuntimeBoundary:
         synthetic = [
             ("mission_runtime/resolution.py", "specify_cli.cli.commands.tasks"),
         ]
-        offenders = _out_of_ledger_specify_cli_imports(
-            synthetic, _MISSION_RUNTIME_ALLOWED_SPECIFY_CLI
+        offenders = _out_of_ledger_specify_cli_imports(synthetic, _MISSION_RUNTIME_ALLOWED_SPECIFY_CLI)
+        assert offenders == ["mission_runtime/resolution.py imports specify_cli.cli.commands.tasks"], (
+            "the outbound rule must reject a specify_cli subpackage outside the ledger"
         )
-        assert offenders == [
-            "mission_runtime/resolution.py imports specify_cli.cli.commands.tasks"
-        ], "the outbound rule must reject a specify_cli subpackage outside the ledger"
 
     def test_ledger_has_no_stale_entries(self) -> None:
         """Stale-entry guard: every ledger entry must match a live source edge.
@@ -912,15 +869,9 @@ class TestMissionRuntimeBoundary:
         ``src/mission_runtime/``) reds here, keeping the exception set honestly
         minimal.
         """
-        live_subpackages = {
-            _specify_cli_subpackage(module)
-            for _, module in _collect_specify_cli_imports(_MISSION_RUNTIME_ROOT)
-        }
+        live_subpackages = {_specify_cli_subpackage(module) for _, module in _collect_specify_cli_imports(_MISSION_RUNTIME_ROOT)}
         stale = _MISSION_RUNTIME_ALLOWED_SPECIFY_CLI - live_subpackages
-        assert not stale, (
-            f"allowed-exception ledger has entries with no live edge: {sorted(stale)!r}. "
-            "Remove them."
-        )
+        assert not stale, f"allowed-exception ledger has entries with no live edge: {sorted(stale)!r}. Remove them."
 
 
 # --- Invariant 6: WP03 — runtime -> specify_cli outbound boundary (#3522) ---
@@ -1050,12 +1001,10 @@ class TestRuntimeSpecifyCliLedger:
         synthetic = [
             ("runtime/next/runtime_bridge.py", "specify_cli.cli.commands.tasks"),
         ]
-        offenders = _out_of_ledger_specify_cli_imports(
-            synthetic, _RUNTIME_ALLOWED_SPECIFY_CLI
+        offenders = _out_of_ledger_specify_cli_imports(synthetic, _RUNTIME_ALLOWED_SPECIFY_CLI)
+        assert offenders == ["runtime/next/runtime_bridge.py imports specify_cli.cli.commands.tasks"], (
+            "the outbound rule must reject a specify_cli subpackage outside the ledger"
         )
-        assert offenders == [
-            "runtime/next/runtime_bridge.py imports specify_cli.cli.commands.tasks"
-        ], "the outbound rule must reject a specify_cli subpackage outside the ledger"
 
     def test_runtime_ledger_has_no_stale_entries(self) -> None:
         """Stale-entry guard: every ledger entry must match a live source edge.
@@ -1064,12 +1013,6 @@ class TestRuntimeSpecifyCliLedger:
         A stale entry (no matching import under ``src/runtime/``) reds here, keeping the
         exception set minimal.
         """
-        live_subpackages = {
-            _specify_cli_subpackage(module)
-            for _, module in _collect_specify_cli_imports(_RUNTIME_ROOT)
-        }
+        live_subpackages = {_specify_cli_subpackage(module) for _, module in _collect_specify_cli_imports(_RUNTIME_ROOT)}
         stale = _RUNTIME_ALLOWED_SPECIFY_CLI - live_subpackages
-        assert not stale, (
-            f"allowed-exception ledger has entries with no live edge: {sorted(stale)!r}. "
-            "Remove them."
-        )
+        assert not stale, f"allowed-exception ledger has entries with no live edge: {sorted(stale)!r}. Remove them."

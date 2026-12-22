@@ -26,6 +26,7 @@ def _mission_dir(tmp_path: Path, name: str = "001-test") -> Path:
     record_mission_type(feature_dir)
     return feature_dir
 
+
 class TestAssignNextMissionNumber:
     """Tests for merge-time display-number allocation."""
 

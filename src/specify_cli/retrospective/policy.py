@@ -95,9 +95,7 @@ class RetrospectivePolicy:
     write_record: bool = True
     generate_proposals: bool = True
     apply_proposals: Literal["require_human", "low_risk_auto"] = "require_human"
-    permissions: RetrospectivePermissions = field(
-        default_factory=RetrospectivePermissions
-    )
+    permissions: RetrospectivePermissions = field(default_factory=RetrospectivePermissions)
     precedence: Literal["charter", "config"] | None = None
     generator: Literal["python"] = "python"
 

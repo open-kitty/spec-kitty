@@ -131,10 +131,7 @@ def ensure_occurrence_classification_ready(feature_dir: Path) -> GateResult:
         return GateResult(
             passed=False,
             change_mode="bulk_edit",
-            errors=[
-                "Occurrence map required for bulk_edit missions. "
-                f"Create {feature_dir}/occurrence_map.yaml with target, categories, and actions."
-            ],
+            errors=[f"Occurrence map required for bulk_edit missions. Create {feature_dir}/occurrence_map.yaml with target, categories, and actions."],
         )
 
     validation = validate_occurrence_map(omap)
@@ -264,9 +261,7 @@ def _git_diff_files(
         # review range excludes, so the gate and the range agree on what the work package changed.
         # ``glob=True`` keeps git's default (non-literal) matching, which the excludes need.
         pathspecs = (".", *exclude_pathspecs) if exclude_pathspecs else ()
-        entries = changed_entries(
-            repo_root, f"{base_ref}..{head_ref}", renames=True, pathspecs=pathspecs, glob=True, timeout=30
-        )
+        entries = changed_entries(repo_root, f"{base_ref}..{head_ref}", renames=True, pathspecs=pathspecs, glob=True, timeout=30)
     except GitCommandError as exc:
         return GitDiffFilesResult(
             ok=False,
@@ -287,13 +282,8 @@ def _git_diff_files(
     files = [str(entry.path) for entry in entries]
     # Normalise ``R100``/``C075`` to their leading letter: the occurrence
     # check cares about the KIND of change, not the similarity score.
-    statuses = {
-        str(entry.path): (entry.status[:1].upper() if entry.status else "")
-        for entry in entries
-    }
-    return GitDiffFilesResult(
-        ok=True, files=files, stderr="", returncode=0, statuses=statuses
-    )
+    statuses = {str(entry.path): (entry.status[:1].upper() if entry.status else "") for entry in entries}
+    return GitDiffFilesResult(ok=True, files=files, stderr="", returncode=0, statuses=statuses)
 
 
 #: #7726: the review gate's range refusals. The range comes from the one review-range owner
@@ -405,10 +395,7 @@ def check_review_diff_compliance(
         # surface the error.
         return DiffCheckResult(
             passed=False,
-            errors=[
-                "Review diff check cannot run: occurrence_map.yaml is missing "
-                "despite change_mode: bulk_edit."
-            ],
+            errors=["Review diff check cannot run: occurrence_map.yaml is missing despite change_mode: bulk_edit."],
         )
 
     diff_files = _git_diff_files(repo_root, base_ref, head_ref, exclude_pathspecs, first_parent_only=first_parent_only)
@@ -434,9 +421,7 @@ def check_review_diff_compliance(
         )
 
     feature_dir_rel = _feature_dir_rel(feature_dir, repo_root)
-    return check_diff_compliance(
-        diff_files.files, omap, feature_dir_rel, diff_files.statuses
-    )
+    return check_diff_compliance(diff_files.files, omap, feature_dir_rel, diff_files.statuses)
 
 
 # How each FileAssessment.source reads in the operator-facing table, where
@@ -474,10 +459,7 @@ def render_diff_check_failure(
     complaint rather than a pass.
     """
     blocking = [a for a in result.assessments if a.violation]
-    reviewable = [
-        a for a in result.assessments
-        if not a.violation and a.action == "manual_review"
-    ]
+    reviewable = [a for a in result.assessments if not a.violation and a.action == "manual_review"]
 
     table = Table(title="Bulk Edit Review: Diff Compliance", show_lines=False)
     table.add_column("File", overflow="fold")
@@ -496,18 +478,12 @@ def render_diff_check_failure(
         )
     console.print(table)
 
-    others = [
-        a for a in result.assessments
-        if not a.violation and a.action != "manual_review"
-    ]
+    others = [a for a in result.assessments if not a.violation and a.action != "manual_review"]
     if others:
         counts: dict[str, int] = {}
         for a in others:
             counts[a.source] = counts.get(a.source, 0) + 1
-        summary = ", ".join(
-            f"{count} {_source_label(source)}"
-            for source, count in sorted(counts.items(), key=lambda kv: -kv[1])
-        )
+        summary = ", ".join(f"{count} {_source_label(source)}" for source, count in sorted(counts.items(), key=lambda kv: -kv[1]))
         console.print(f"[green]{len(others)} further files passed[/]: {summary}")
 
     if result.errors:

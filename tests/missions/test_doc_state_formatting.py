@@ -43,9 +43,7 @@ def _write_meta(directory: Path, extra: dict | None = None) -> Path:
     if extra:
         data.update(extra)
     meta_file = directory / "meta.json"
-    meta_file.write_text(
-        json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    meta_file.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return meta_file
 
 
@@ -84,14 +82,10 @@ class TestSetGeneratorsFormat:
 
     def test_sorted_keys_and_trailing_newline(self, tmp_path: Path) -> None:
         meta_file = _write_meta(tmp_path)
-        generators = [
-            {"name": "sphinx", "language": "python", "config_path": "docs/conf.py"}
-        ]
+        generators = [{"name": "sphinx", "language": "python", "config_path": "docs/conf.py"}]
         set_generators_configured(meta_file, generators)
         parsed = _assert_standard_format(meta_file)
-        assert frozenset(
-            g["name"] for g in parsed["documentation_state"]["generators_configured"]
-        ) == frozenset({"sphinx"})
+        assert frozenset(g["name"] for g in parsed["documentation_state"]["generators_configured"]) == frozenset({"sphinx"})
 
 
 class TestSetAuditMetadataFormat:
@@ -131,7 +125,4 @@ class TestNoDirectJsonDumpRemains:
         import specify_cli.doc_analysis.doc_state as mod
 
         source = inspect.getsource(mod)
-        assert "_atomic_write" not in source, (
-            "Found _atomic_write reference in doc_state.py; "
-            "use write_meta(validate=False) instead"
-        )
+        assert "_atomic_write" not in source, "Found _atomic_write reference in doc_state.py; use write_meta(validate=False) instead"

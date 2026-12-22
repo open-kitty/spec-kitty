@@ -38,9 +38,7 @@ _PLANNING_BRANCH = "mission/coord-idempotency-demo"
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
-    ).stdout.strip()
+    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
 
 
 def _seed_coord_mission_real(tmp_path: Path) -> tuple[Path, Path, str, str, CommitTarget]:
@@ -116,9 +114,7 @@ def _claim(
 
 
 class TestCoordHealthyPathIdempotency:
-    def test_repeated_claim_of_a_coord_identical_primary_artifact_does_not_hard_fail(
-        self, tmp_path: Path
-    ) -> None:
+    def test_repeated_claim_of_a_coord_identical_primary_artifact_does_not_hard_fail(self, tmp_path: Path) -> None:
         """The read surface follows the verbatim write target: a PRIMARY artifact
         already committed to the coord ref is dropped on the next claim instead of
         producing an empty commit that ``Exit(1)``s. Pre-fix this raised on claim 2.
@@ -228,9 +224,7 @@ class TestGitCleanCrlfCheckout:
         assert plan.files_to_commit == [f"kitty-specs/{slug}/plan.md"]
 
     @pytest.mark.parametrize("auto_commit", [False, True])
-    def test_implement_entry_point_opens_no_commit_on_a_crlf_clean_checkout(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auto_commit: bool
-    ) -> None:
+    def test_implement_entry_point_opens_no_commit_on_a_crlf_clean_checkout(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, auto_commit: bool) -> None:
         """NFR-001: through ``_ensure_planning_artifacts_committed_git`` (what
         ``implement WP##`` calls, with and without ``--no-auto-commit``) a
         Git-clean CRLF checkout is not refused and opens no planning-artifact

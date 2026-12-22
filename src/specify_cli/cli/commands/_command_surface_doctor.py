@@ -102,10 +102,7 @@ def _slash_gap_for_path(
     if not path.exists():
         return SlashCommandGap(agent_key, command, path, "missing")
     try:
-        head = "\n".join(
-            path.read_text(encoding="utf-8", errors="replace")
-            .splitlines()[:_VERSION_MARKER_HEAD_LINES]
-        )
+        head = "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[:_VERSION_MARKER_HEAD_LINES])
     except OSError:
         return SlashCommandGap(agent_key, command, path, "missing")
     if f"{_VERSION_MARKER_PREFIX} {current_version}" not in head:
@@ -135,9 +132,7 @@ def _load_slash_command_state(
         cmd_dir = get_global_command_dir(agent_key)
         for command in sorted(RENDERED_SLASH_COMMANDS):
             filename = _compute_output_filename(command, agent_key)
-            gap = _slash_gap_for_path(
-                agent_key, command, cmd_dir / filename, current_version
-            )
+            gap = _slash_gap_for_path(agent_key, command, cmd_dir / filename, current_version)
             if gap is not None:
                 gaps.append(gap)
     return configured, gaps
@@ -155,10 +150,7 @@ def _print_slash_command_report(
     if configured_slash:
         console.print()
         if not slash_gaps:
-            console.print(
-                f"[green]✓ Slash Commands[/green]: all configured agents healthy"
-                f" ({len(configured_slash)} agent(s))"
-            )
+            console.print(f"[green]✓ Slash Commands[/green]: all configured agents healthy ({len(configured_slash)} agent(s))")
         else:
             console.print("[bold]Slash Commands[/bold] — gap(s) found\n")
             for agent_key in configured_slash:
@@ -172,9 +164,7 @@ def _print_slash_command_report(
                 else:
                     console.print(f"  [green]✓[/green] {agent_key}: all commands present")
             if not fix:
-                console.print(
-                    "\nRun [cyan]spec-kitty doctor skills --fix[/cyan] to reinstall."
-                )
+                console.print("\nRun [cyan]spec-kitty doctor skills --fix[/cyan] to reinstall.")
     return slash_healthy
 
 
@@ -270,9 +260,7 @@ def _print_slash_command_payload(
     ]
     _print_slash_command_report(configured_slash, slash_gaps, fix)
     if fix and slash_payload["repaired"]:
-        console.print(
-            f"\n[green]Repaired:[/green] {len(cast(list[object], slash_payload['repaired']))} slash command file(s)"
-        )
+        console.print(f"\n[green]Repaired:[/green] {len(cast(list[object], slash_payload['repaired']))} slash command file(s)")
 
 
 def _load_command_skill_state(
@@ -297,9 +285,7 @@ def _load_command_skill_state(
     manifest = manifest_store.load(project_path)
     report = command_installer.verify(project_path)
     manifest_agents = sorted({agent for entry in manifest.entries for agent in entry.agents})
-    uninstalled_agents = [
-        agent for agent in configured_agents if agent not in set(manifest_agents)
-    ]
+    uninstalled_agents = [agent for agent in configured_agents if agent not in set(manifest_agents)]
     vibe_config_missing = "vibe" in configured_agents and not skill_path_configured(project_path)
     return (
         manifest,
@@ -406,9 +392,7 @@ def _repair_command_skill_state(
         except Exception as exc:  # pragma: no cover - exercised by CLI smoke paths
             errors.append(f"vibe-config: {exc}")
 
-    repaired, install_vibe_repaired, install_errors = _install_command_skill_agents(
-        project_path, sorted(agents)
-    )
+    repaired, install_vibe_repaired, install_errors = _install_command_skill_agents(project_path, sorted(agents))
     repaired_vibe_config = repaired_vibe_config or install_vibe_repaired
     errors.extend(install_errors)
     return repaired, pruned, errors, repaired_vibe_config
@@ -490,17 +474,12 @@ _NO_STATED_AGENT_LIST_KEY = "_no_stated_agent_list"
 _EMPTY_AGENT_LIST_KEY = "_empty_agent_list"
 #: The proven skill leftovers under a moved agent root, for the human report (#7723).
 _LEFTOVER_FILES_KEY = "_old_root_leftover_files"
-_HUMAN_ONLY_KEYS = frozenset(
-    {_LEGACY_OWNED_KEY, _LEGACY_RECORDED_KEY, _NO_STATED_AGENT_LIST_KEY, _EMPTY_AGENT_LIST_KEY, _LEFTOVER_FILES_KEY}
-)
+_HUMAN_ONLY_KEYS = frozenset({_LEGACY_OWNED_KEY, _LEGACY_RECORDED_KEY, _NO_STATED_AGENT_LIST_KEY, _EMPTY_AGENT_LIST_KEY, _LEFTOVER_FILES_KEY})
 
 #: The truthful summary clause for an audit that examined nothing in a legacy project
 #: (``.kittify/config.yaml`` with no ``agents.available`` list, the #6501 legacy shape).
 _NO_STATED_AGENT_LIST = "no stated agent list — nothing to check"
-_NO_STATED_AGENT_LIST_DETAIL = (
-    ".kittify/config.yaml does not state an agents.available list, so no agent surfaces "
-    "were collected to verify"
-)
+_NO_STATED_AGENT_LIST_DETAIL = ".kittify/config.yaml does not state an agents.available list, so no agent surfaces were collected to verify"
 
 
 def _examined_nothing_in_legacy_project(stated_agent_list: bool, examined: int) -> bool:
@@ -618,10 +597,7 @@ def _print_command_skill_repairs(payload: dict[str, object]) -> None:
     if repaired:
         console.print(f"\n[green]Repaired:[/green] {', '.join(repaired)}")
     if payload["pruned"]:
-        console.print(
-            f"\n[green]Pruned stale entries:[/green] "
-            f"{len(cast(list[object], payload['pruned']))}"
-        )
+        console.print(f"\n[green]Pruned stale entries:[/green] {len(cast(list[object], payload['pruned']))}")
     if payload["repaired_vibe_config"]:
         console.print("\n[green]Repaired:[/green] Vibe skill path config")
     if repair_errors:
@@ -644,10 +620,7 @@ def _print_command_skill_report(payload: dict[str, object], fix: bool) -> None:
         if isinstance(empty_line, str):
             console.print(f"[green]Command Skills[/green]: {empty_line}")
         else:
-            console.print(
-                "[green]Command Skills[/green]: all manifest entries healthy "
-                f"({payload['entries']} file(s))"
-            )
+            console.print(f"[green]Command Skills[/green]: all manifest entries healthy ({payload['entries']} file(s))")
         # A kept, edited legacy skill is a warning (the user's choice), never a failure.
         _print_command_skill_guidance(payload)
         return
@@ -660,9 +633,7 @@ def _print_command_skill_report(payload: dict[str, object], fix: bool) -> None:
     )
     _print_command_skill_paths("Missing managed files", cast(list[str], payload["gaps"]))
     _print_command_skill_paths("Outdated managed files (not today's render)", cast(list[str], payload["outdated"]))
-    _print_command_skill_paths(
-        "Unmanaged spec-kitty skill files", cast(list[str], payload["orphans"])
-    )
+    _print_command_skill_paths("Unmanaged spec-kitty skill files", cast(list[str], payload["orphans"]))
     _print_command_skill_paths("Stale managed files", cast(list[str], payload["stale"]))
     _print_command_skill_paths("Unsafe managed paths", cast(list[str], payload["unsafe"]))
     _print_command_skill_guidance(payload)
@@ -678,10 +649,7 @@ def _print_command_skill_report(payload: dict[str, object], fix: bool) -> None:
     gaps = cast(list[str], payload["gaps"])
     stale = cast(list[str], payload["stale"])
     if not fix and (gaps or uninstalled_agents or stale or payload["vibe_config_missing"]):
-        console.print(
-            "\nRun [cyan]spec-kitty doctor skills --fix[/cyan] "
-            "to reinstall missing command skills."
-        )
+        console.print("\nRun [cyan]spec-kitty doctor skills --fix[/cyan] to reinstall missing command skills.")
 
 
 # --- command-files -----------------------------------------------------------
@@ -698,11 +666,7 @@ def _print_command_files_table(issues: list[dict[str, str]]) -> None:
     table.add_column("Issue")
     for issue in issues:
         severity = issue["severity"]
-        severity_display = (
-            f"[red]{severity}[/red]"
-            if severity == "error"
-            else f"[yellow]{severity}[/yellow]"
-        )
+        severity_display = f"[red]{severity}[/red]" if severity == "error" else f"[yellow]{severity}[/yellow]"
         table.add_row(
             issue["agent"],
             issue["command"],
@@ -792,9 +756,7 @@ def _skills_not_in_project(json_output: bool, exc: BaseException | None) -> NoRe
     raise typer.Exit(2)
 
 
-_SkillState = tuple[
-    "SkillsManifest", "VerifyReport", list[str], list[str], list[str], bool, "AgentConfig"
-]
+_SkillState = tuple["SkillsManifest", "VerifyReport", list[str], list[str], list[str], bool, "AgentConfig"]
 
 
 def _load_skills_state_or_exit(project_path: Path, json_output: bool) -> _SkillState:
@@ -817,9 +779,7 @@ def _load_skills_state_or_exit(project_path: Path, json_output: bool) -> _SkillS
         raise typer.Exit(2) from exc
 
 
-def run_skills_audit(
-    fix: bool, json_output: bool, project_path: Path | None
-) -> None:
+def run_skills_audit(fix: bool, json_output: bool, project_path: Path | None) -> None:
     """Entry point for ``doctor skills`` (0 ok / 1 gaps / 2 not-in-project|config).
 
     *project_path* is resolved by the ``doctor.py`` command shell (which owns the
@@ -842,9 +802,7 @@ def run_skills_audit(
 
     slash_payload_raw = payload["slash_commands"]
     slash_payload_for_print: dict[str, object] = (
-        {"ok": False, "errors": ["invalid slash-command payload"]}
-        if not isinstance(slash_payload_raw, dict)
-        else slash_payload_raw
+        {"ok": False, "errors": ["invalid slash-command payload"]} if not isinstance(slash_payload_raw, dict) else slash_payload_raw
     )
     _print_slash_command_payload(slash_payload_for_print, fix)
     for folder in cast(list[dict[str, object]], payload["tool_folders"]):
@@ -854,9 +812,7 @@ def run_skills_audit(
     raise typer.Exit(0 if payload["ok"] else 1)
 
 
-def _assemble_skills_payload(
-    project_path: Path, fix: bool, state: _SkillState
-) -> dict[str, object]:
+def _assemble_skills_payload(project_path: Path, fix: bool, state: _SkillState) -> dict[str, object]:
     """Build the fused command-skill + slash-command payload from loaded *state*."""
     from specify_cli.runtime.doctor import find_old_root_leftovers
 
@@ -1000,10 +956,7 @@ def _print_tool_surface_human(outcome: object, *, stated_agent_list: bool) -> No
         if _examined_nothing_in_legacy_project(stated_agent_list, report.summary.surfaces):
             _print_nothing_to_check("Tool Surfaces", "0 surfaces were examined")
             return
-        console.print(
-            "[green]Tool Surfaces[/green]: all surfaces healthy "
-            f"({report.summary.surfaces} checked)"
-        )
+        console.print(f"[green]Tool Surfaces[/green]: all surfaces healthy ({report.summary.surfaces} checked)")
         return
     console.print("\n[bold]Tool Surfaces[/bold] - issue(s) found\n")
     # A shared path (e.g. a kept dotted skill of every command-skill agent) is one line, not one per agent.
@@ -1013,15 +966,11 @@ def _print_tool_surface_human(outcome: object, *, stated_agent_list: bool) -> No
     if outcome.repair is None:
         return
     if outcome.repair.repaired:
-        console.print(
-            f"\n[green]Repaired:[/green] {len(outcome.repair.repaired)} surface(s)"
-        )
+        console.print(f"\n[green]Repaired:[/green] {len(outcome.repair.repaired)} surface(s)")
     if outcome.repair.failed:
         # A repair that could not complete is an operator-visible failure, not
         # routine residue: name the surfaces and the cause (#6273).
-        console.print(
-            f"\n[red]Failed to repair:[/red] {len(outcome.repair.failed)} surface(s)"
-        )
+        console.print(f"\n[red]Failed to repair:[/red] {len(outcome.repair.failed)} surface(s)")
         for surface_id in outcome.repair.failed:
             console.print(f"  [red]x[/red] {surface_id}")
         seen: set[str] = set()
@@ -1072,9 +1021,7 @@ def _guard_tool_surfaces_fix(json_output: bool) -> None:
     if refusal is None:
         return
     if json_output:
-        console.print_json(
-            json.dumps(_json_error(_FIX_REFUSED_CODE, refusal.message()), indent=2)
-        )
+        console.print_json(json.dumps(_json_error(_FIX_REFUSED_CODE, refusal.message()), indent=2))
     else:
         console.print(f"[red]Error:[/red] {refusal.message()}")
     raise ToolSurfaceFixRefused(refusal)

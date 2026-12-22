@@ -110,8 +110,7 @@ _COORD_BRANCH_ABSENT_HINT = (
 #: "do not destroy": HIT and ERROR both skip the flatten.
 _COORD_BRANCH_REMOTE_HIT_SKIP_LEAD = "still exists on a remote -- not flattened."
 _COORD_BRANCH_REMOTE_ERROR_SKIP_HINT = (
-    "could not be verified against the remote (network error or timeout); "
-    "leaving meta.json unchanged until connectivity is restored -- not flattened"
+    "could not be verified against the remote (network error or timeout); leaving meta.json unchanged until connectivity is restored -- not flattened"
 )
 
 #: Stable error code for a coord strand that survives a rollback (#2786 / #2367-B,
@@ -131,16 +130,13 @@ _FIX_SCOPE_REQUIRED_MESSAGE = (
 )
 #: #7552 (FR-004): ``--mission`` and ``--all-missions`` name conflicting scopes.
 _FIX_SCOPE_CONFLICT_CODE = "COORDINATION_FIX_SCOPE_CONFLICT"
-_FIX_SCOPE_CONFLICT_MESSAGE = (
-    "`--mission` and `--all-missions` cannot be combined: name one Mission, or all of them. Nothing was changed."
-)
+_FIX_SCOPE_CONFLICT_MESSAGE = "`--mission` and `--all-missions` cannot be combined: name one Mission, or all of them. Nothing was changed."
 #: #7552 (FR-006): a Mission branch whose ``meta.json`` could not be read.
 _BRANCH_META_UNREADABLE_CODE = "COORDINATION_BRANCH_META_UNREADABLE"
 
 #: Recovery hint for a live strand — points at the ``--fix`` repair path.
 _STRANDED_COORD_REVERT_HINT = (
-    "Run `spec-kitty doctor coordination --fix --mission <mission>` to revert the stranded "
-    "coordination `done` commit(s) and clear the reconcile marker."
+    "Run `spec-kitty doctor coordination --fix --mission <mission>` to revert the stranded coordination `done` commit(s) and clear the reconcile marker."
 )
 
 #: STUCK variant (FR-007): a live strand whose recorded coordination worktree no
@@ -221,7 +217,9 @@ def _detect_git_version() -> tuple[int, int] | None:
     """Return ``(major, minor)`` of the local git binary, or ``None`` on failure."""
     try:
         out = subprocess.check_output(
-            ["git", "--version"], text=True, stderr=subprocess.DEVNULL,
+            ["git", "--version"],
+            text=True,
+            stderr=subprocess.DEVNULL,
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -246,31 +244,35 @@ def _check_git_version(
     """
     version = detected if detected is not None else _detect_git_version()
     if version is None:
-        return [DoctorFinding(
-            severity="error",
-            message="Could not detect git version. spec-kitty requires git >= 2.25.",
-            next_step="Install or upgrade git to >= 2.25.",
-            error_code="GIT_VERSION_UNDETECTABLE",
-        )]
+        return [
+            DoctorFinding(
+                severity="error",
+                message="Could not detect git version. spec-kitty requires git >= 2.25.",
+                next_step="Install or upgrade git to >= 2.25.",
+                error_code="GIT_VERSION_UNDETECTABLE",
+            )
+        ]
     if version < _MIN_GIT_VERSION:
-        return [DoctorFinding(
-            severity="error",
-            message=(
-                f"git {version[0]}.{version[1]} is older than the required "
-                f"{_MIN_GIT_VERSION[0]}.{_MIN_GIT_VERSION[1]}. "
-                "Sparse-checkout exclusion of status files requires the "
-                "modern non-cone surface."
-            ),
-            next_step=(
-                "Upgrade git to >= 2.25 — see https://git-scm.com/downloads."
-            ),
-            error_code="GIT_VERSION_TOO_OLD",
-            extra={"detected": f"{version[0]}.{version[1]}"},
-        )]
-    return [DoctorFinding(
-        severity="ok",
-        message=f"git {version[0]}.{version[1]} satisfies the >= 2.25 requirement.",
-    )]
+        return [
+            DoctorFinding(
+                severity="error",
+                message=(
+                    f"git {version[0]}.{version[1]} is older than the required "
+                    f"{_MIN_GIT_VERSION[0]}.{_MIN_GIT_VERSION[1]}. "
+                    "Sparse-checkout exclusion of status files requires the "
+                    "modern non-cone surface."
+                ),
+                next_step=("Upgrade git to >= 2.25 — see https://git-scm.com/downloads."),
+                error_code="GIT_VERSION_TOO_OLD",
+                extra={"detected": f"{version[0]}.{version[1]}"},
+            )
+        ]
+    return [
+        DoctorFinding(
+            severity="ok",
+            message=f"git {version[0]}.{version[1]} satisfies the >= 2.25 requirement.",
+        )
+    ]
 
 
 def _check_tracked_worktrees_content(repo_root: Path) -> list[DoctorFinding]:
@@ -298,28 +300,28 @@ def _check_tracked_worktrees_content(repo_root: Path) -> list[DoctorFinding]:
 
     tracked = [str(path) for path in listed if path_is_under_worktrees(Path(str(path)))]
     if not tracked:
-        return [DoctorFinding(
-            severity="ok",
-            message=f"No tracked content under {WORKTREES_DIR}/.",
-        )]
+        return [
+            DoctorFinding(
+                severity="ok",
+                message=f"No tracked content under {WORKTREES_DIR}/.",
+            )
+        ]
 
     preview = tracked[:10]
     more = "" if len(tracked) <= 10 else f" (+{len(tracked) - 10} more)"
-    return [DoctorFinding(
-        severity="error",
-        message=(
-            f"{len(tracked)} tracked file(s) under {WORKTREES_DIR}/ — this is "
-            "execution scratch space and must never be committed. Tracked "
-            "content here drives the #1772 merge-staging failures."
-        ),
-        next_step=(
-            f"Remove it from version control: "
-            f"`git rm -r --cached {WORKTREES_DIR}/` then commit, and ensure "
-            f"`{WORKTREES_DIR}/` is gitignored."
-        ),
-        error_code="TRACKED_WORKTREES_CONTENT",
-        extra={"tracked": preview, "tracked_count": len(tracked), "truncated": more != ""},
-    )]
+    return [
+        DoctorFinding(
+            severity="error",
+            message=(
+                f"{len(tracked)} tracked file(s) under {WORKTREES_DIR}/ — this is "
+                "execution scratch space and must never be committed. Tracked "
+                "content here drives the #1772 merge-staging failures."
+            ),
+            next_step=(f"Remove it from version control: `git rm -r --cached {WORKTREES_DIR}/` then commit, and ensure `{WORKTREES_DIR}/` is gitignored."),
+            error_code="TRACKED_WORKTREES_CONTENT",
+            extra={"tracked": preview, "tracked_count": len(tracked), "truncated": more != ""},
+        )
+    ]
 
 
 def _coordination_identity(
@@ -359,9 +361,7 @@ def _coord_worktree_actual_head(worktree: Path) -> str:
         return "<detached>"
 
 
-def _coord_worktree_head_finding(
-    worktree: Path, coord_branch: str
-) -> DoctorFinding | None:
+def _coord_worktree_head_finding(worktree: Path, coord_branch: str) -> DoctorFinding | None:
     """Return a finding if the coord worktree HEAD is off the coord branch."""
 
     actual_head = _coord_worktree_actual_head(worktree)
@@ -370,14 +370,8 @@ def _coord_worktree_head_finding(
         return None
     return DoctorFinding(
         severity="warning",
-        message=(
-            f"Coordination worktree {worktree} is on {actual_head!r}, "
-            f"expected {coord_branch!r}."
-        ),
-        next_step=(
-            "Inspect the worktree, then check out the coordination branch there: "
-            f"`git -C {worktree} checkout {coord_branch}`."
-        ),
+        message=(f"Coordination worktree {worktree} is on {actual_head!r}, expected {coord_branch!r}."),
+        next_step=(f"Inspect the worktree, then check out the coordination branch there: `git -C {worktree} checkout {coord_branch}`."),
         error_code="COORDINATION_WORKTREE_BRANCH_MISMATCH",
     )
 
@@ -395,10 +389,7 @@ def _coord_worktree_dirty_finding(worktree: Path) -> DoctorFinding | None:
     return DoctorFinding(
         severity="warning",
         message=f"Coordination worktree {worktree} has uncommitted changes.",
-        next_step=(
-            "Commit or discard the changes inside the coord worktree "
-            "before next implement/review."
-        ),
+        next_step=("Commit or discard the changes inside the coord worktree before next implement/review."),
         error_code="COORDINATION_WORKTREE_DIRTY",
     )
 
@@ -413,7 +404,8 @@ def _rev_parse(cwd: Path, ref: str) -> str:
     try:
         return subprocess.check_output(
             ["git", "-C", str(cwd), "rev-parse", ref],
-            text=True, stderr=subprocess.DEVNULL,
+            text=True,
+            stderr=subprocess.DEVNULL,
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return ""
@@ -431,8 +423,7 @@ def _is_ff_candidate(repo_root: Path, ancestor_sha: str, descendant_sha: str) ->
         return False
     try:
         result = subprocess.run(
-            ["git", "-C", str(repo_root), "merge-base", "--is-ancestor",
-             ancestor_sha, descendant_sha],
+            ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", ancestor_sha, descendant_sha],
             capture_output=True,
         )
     except OSError:
@@ -462,12 +453,17 @@ def _fast_forward_finding(
     if not _is_ff_candidate(repo_root, subject_sha, tip_sha):
         return None
     return DoctorFinding(
-        severity="warning", message=message, next_step=next_step, error_code=error_code,
+        severity="warning",
+        message=message,
+        next_step=next_step,
+        error_code=error_code,
     )
 
 
 def _coord_worktree_stale_finding(
-    worktree: Path, repo_root: Path, coord_branch: str,
+    worktree: Path,
+    repo_root: Path,
+    coord_branch: str,
 ) -> DoctorFinding | None:
     """Return a finding if the coord worktree HEAD is behind the coord branch tip.
 
@@ -479,15 +475,11 @@ def _coord_worktree_stale_finding(
     worktree_head = _rev_parse(worktree, "HEAD")
     branch_tip = _rev_parse(repo_root, f"refs/heads/{coord_branch}")
     return _fast_forward_finding(
-        subject_sha=worktree_head, tip_sha=branch_tip, repo_root=repo_root,
-        message=(
-            f"Coordination worktree {worktree} is behind the coord branch "
-            f"{coord_branch!r} tip (fast-forward available)."
-        ),
-        next_step=(
-            f"Run `{_WORKSPACE_RECOVERY_CMD}` to refresh it "
-            "(fast-forwards stale coord worktrees)."
-        ),
+        subject_sha=worktree_head,
+        tip_sha=branch_tip,
+        repo_root=repo_root,
+        message=(f"Coordination worktree {worktree} is behind the coord branch {coord_branch!r} tip (fast-forward available)."),
+        next_step=(f"Run `{_WORKSPACE_RECOVERY_CMD}` to refresh it (fast-forwards stale coord worktrees)."),
         error_code="COORDINATION_WORKTREE_STALE",
     )
 
@@ -509,7 +501,9 @@ def _resolve_coord_short(mission_slug: str, mission_id: str) -> str:
 
 
 def _coord_worktree_missing_remote_only_steps(
-    repo_root: Path, mission_slug: str, coord_branch: str,
+    repo_root: Path,
+    mission_slug: str,
+    coord_branch: str,
 ) -> str:
     """#5113 / FR-014: the truthful ordered remedy
     for a coordination branch with neither a local head nor the owning
@@ -540,7 +534,8 @@ def _coord_worktree_missing_remote_only_steps(
 
 
 def _check_coordination_worktree_health(
-    repo_root: Path, mission_meta: dict[str, object],
+    repo_root: Path,
+    mission_meta: dict[str, object],
 ) -> list[DoctorFinding]:
     """Verify the coordination worktree exists and is healthy.
 
@@ -556,15 +551,14 @@ def _check_coordination_worktree_health(
         return []
     coord_branch, mission_slug, mission_id = identity
     if not mission_slug or not mission_id:
-        return [DoctorFinding(
-            severity="warning",
-            message=(
-                "meta.json carries coordination_branch but is missing "
-                "mission_slug/mission_id; coord worktree health cannot be verified."
-            ),
-            next_step="Run `spec-kitty doctor identity --json` for details.",
-            error_code="COORDINATION_META_INCOMPLETE",
-        )]
+        return [
+            DoctorFinding(
+                severity="warning",
+                message=("meta.json carries coordination_branch but is missing mission_slug/mission_id; coord worktree health cannot be verified."),
+                next_step="Run `spec-kitty doctor identity --json` for details.",
+                error_code="COORDINATION_META_INCOMPLETE",
+            )
+        ]
 
     short = _resolve_coord_short(mission_slug, mission_id)
     worktree = CoordinationWorkspace.worktree_path(repo_root, mission_slug, short)
@@ -582,17 +576,19 @@ def _check_coordination_worktree_health(
         if not _coord_branch_exists(repo_root, coord_branch):
             # Branch was never created or has been deleted.  Flatten is the
             # correct recovery, consistent with WP02 / CoordinationBranchDeleted.
-            return [DoctorFinding(
-                severity="warning",
-                message=(
-                    f"Coordination worktree {worktree} is missing for mission "
-                    f"{mission_slug!r} and the declared coordination branch "
-                    f"{coord_branch!r} does not exist in git "
-                    "(never created or deleted)."
-                ),
-                next_step=_COORD_BRANCH_ABSENT_HINT,
-                error_code="COORDINATION_WORKTREE_NEVER_CREATED",
-            )]
+            return [
+                DoctorFinding(
+                    severity="warning",
+                    message=(
+                        f"Coordination worktree {worktree} is missing for mission "
+                        f"{mission_slug!r} and the declared coordination branch "
+                        f"{coord_branch!r} does not exist in git "
+                        "(never created or deleted)."
+                    ),
+                    next_step=_COORD_BRANCH_ABSENT_HINT,
+                    error_code="COORDINATION_WORKTREE_NEVER_CREATED",
+                )
+            ]
 
         # Branch exists but the worktree has not been materialised yet.
         # #5113/FR-014: lead with the doctor `--fix` command, which actually
@@ -604,8 +600,13 @@ def _check_coordination_worktree_health(
         # to it directly -- it also works for the remote-only sub-case below
         # via git's own remote-tracking DWIM.
         _recovery_args = [
-            "git", "-C", str(repo_root), "worktree", "add",
-            str(worktree), coord_branch,
+            "git",
+            "-C",
+            str(repo_root),
+            "worktree",
+            "add",
+            str(worktree),
+            coord_branch,
         ]
         # #5113: a branch this clone has no ref for at all (a single-branch /
         # shallow / CI clone that never fetched it) is never auto-materialized
@@ -624,23 +625,24 @@ def _check_coordination_worktree_health(
             )
         else:
             next_step = _coord_worktree_missing_remote_only_steps(
-                repo_root, mission_slug, coord_branch,
+                repo_root,
+                mission_slug,
+                coord_branch,
             )
-        return [DoctorFinding(
-            severity="warning",
-            message=(
-                f"Coordination worktree {worktree} is missing for mission "
-                f"{mission_slug!r} (the branch {coord_branch!r} exists)."
-            ),
-            next_step=next_step,
-            error_code="COORDINATION_WORKTREE_MISSING",
-            extra={
-                "recovery_args": _recovery_args,
-                "mission_slug": mission_slug,
-                "mid8": short,
-                "coord_branch": coord_branch,
-            },
-        )]
+        return [
+            DoctorFinding(
+                severity="warning",
+                message=(f"Coordination worktree {worktree} is missing for mission {mission_slug!r} (the branch {coord_branch!r} exists)."),
+                next_step=next_step,
+                error_code="COORDINATION_WORKTREE_MISSING",
+                extra={
+                    "recovery_args": _recovery_args,
+                    "mission_slug": mission_slug,
+                    "mid8": short,
+                    "coord_branch": coord_branch,
+                },
+            )
+        ]
 
     husk_finding = _coord_worktree_husk_finding(repo_root, worktree, coord_branch, mission_slug, short)
     if husk_finding is not None:
@@ -658,10 +660,12 @@ def _check_coordination_worktree_health(
         findings.append(stale_finding)
 
     if not findings:
-        findings.append(DoctorFinding(
-            severity="ok",
-            message=f"Coordination worktree {worktree} is healthy.",
-        ))
+        findings.append(
+            DoctorFinding(
+                severity="ok",
+                message=f"Coordination worktree {worktree} is healthy.",
+            )
+        )
     return findings
 
 
@@ -739,9 +743,7 @@ def _is_registered_checkout(repo_root: Path, worktree: Path) -> bool:
     return registered.error is None and worktree.resolve() in registered.paths
 
 
-def _coord_worktree_husk_finding(
-    repo_root: Path, worktree: Path, coord_branch: str, mission_slug: str, mid8: str
-) -> DoctorFinding | None:
+def _coord_worktree_husk_finding(repo_root: Path, worktree: Path, coord_branch: str, mission_slug: str, mid8: str) -> DoctorFinding | None:
     """#5764: report an unregistered directory without ``.git`` at the coordination worktree path.
 
     ``git -C <husk>`` walks up to the primary checkout, so the head check would misread its
@@ -817,13 +819,16 @@ _COORD_STALE_VS_TARGET_CODE = "COORDINATION_BRANCH_STALE_VS_TARGET"
 #: NOT `--fix`-eligible: coord and target have diverged.
 _COORD_DIVERGED_VS_TARGET_CODE = "COORDINATION_BRANCH_DIVERGED_VS_TARGET"
 _COORD_DIVERGED_VS_TARGET_HINT = (
-    "Inspect and reconcile manually; `spec-kitty doctor coordination --fix --mission <mission>` "
-    "will refuse to mutate a diverged coordination branch."
+    "Inspect and reconcile manually; `spec-kitty doctor coordination --fix --mission <mission>` will refuse to mutate a diverged coordination branch."
 )
 
 
 def _coord_branch_stale_vs_target_finding(
-    repo_root: Path, coord_branch: str, target_branch: str, *, mission_dir_name: str | None = None,
+    repo_root: Path,
+    coord_branch: str,
+    target_branch: str,
+    *,
+    mission_dir_name: str | None = None,
 ) -> DoctorFinding | None:
     """FR-008 (Gap-1): compare the coord branch TIP against ``target_branch``.
 
@@ -855,11 +860,10 @@ def _coord_branch_stale_vs_target_finding(
         # coordination commits (e.g. the status log a create seeds, #5440).
         return None
     stale = _fast_forward_finding(
-        subject_sha=coord_sha, tip_sha=target_sha, repo_root=repo_root,
-        message=(
-            f"Coordination branch {coord_branch!r} is behind target branch "
-            f"{target_branch!r} (fast-forward available)."
-        ),
+        subject_sha=coord_sha,
+        tip_sha=target_sha,
+        repo_root=repo_root,
+        message=(f"Coordination branch {coord_branch!r} is behind target branch {target_branch!r} (fast-forward available)."),
         next_step=f"Run `spec-kitty doctor coordination --fix --mission {mission_dir_name or '<mission>'}` to fast-forward it.",
         error_code=_COORD_STALE_VS_TARGET_CODE,
     )
@@ -877,17 +881,15 @@ def _coord_branch_stale_vs_target_finding(
             return None
     return DoctorFinding(
         severity="warning",
-        message=(
-            f"Coordination branch {coord_branch!r} has diverged from target "
-            f"branch {target_branch!r} and cannot be fast-forwarded automatically."
-        ),
+        message=(f"Coordination branch {coord_branch!r} has diverged from target branch {target_branch!r} and cannot be fast-forwarded automatically."),
         next_step=_COORD_DIVERGED_VS_TARGET_HINT,
         error_code=_COORD_DIVERGED_VS_TARGET_CODE,
     )
 
 
 def _coord_vs_target_shas(
-    repo_root: Path, mission_meta: dict[str, object],
+    repo_root: Path,
+    mission_meta: dict[str, object],
 ) -> tuple[str, str, str, str] | None:
     """Resolve ``(coord_branch, target_branch, coord_sha, target_sha)`` for one mission.
 
@@ -917,7 +919,8 @@ def _coord_vs_target_shas(
 
 
 def _check_coord_branch_staleness(
-    repo_root: Path, mission_meta: dict[str, object],
+    repo_root: Path,
+    mission_meta: dict[str, object],
 ) -> list[DoctorFinding]:
     """FR-008 entry: coord-branch-vs-target staleness for one mission (Gap-1).
 
@@ -964,8 +967,7 @@ def _lane_sparse_file(lane_dir: Path) -> Path | None:
 
     try:
         raw = subprocess.check_output(
-            ["git", "-C", str(lane_dir), "rev-parse",
-             "--git-path", "info/sparse-checkout"],
+            ["git", "-C", str(lane_dir), "rev-parse", "--git-path", "info/sparse-checkout"],
             text=True,
         ).strip()
     except subprocess.CalledProcessError:
@@ -976,9 +978,7 @@ def _lane_sparse_file(lane_dir: Path) -> Path | None:
     return sparse_file
 
 
-def _scan_lane_sparse_drift(
-    lane_dir: Path, expected: set[str]
-) -> DoctorFinding | None:
+def _scan_lane_sparse_drift(lane_dir: Path, expected: set[str]) -> DoctorFinding | None:
     """Return a drift finding for one lane worktree, or None when it is healthy."""
     repair_hint = f"Run `{_WORKSPACE_RECOVERY_CMD}` to restore."
     sparse_file = _lane_sparse_file(lane_dir)
@@ -992,27 +992,17 @@ def _scan_lane_sparse_drift(
     if not sparse_file.exists():
         return DoctorFinding(
             severity="warning",
-            message=(
-                f"Lane worktree {lane_dir} is missing the sparse-checkout "
-                "policy that excludes status files."
-            ),
+            message=(f"Lane worktree {lane_dir} is missing the sparse-checkout policy that excludes status files."),
             next_step=repair_hint,
             error_code=_LANE_DRIFT_CODE,
         )
-    present = {
-        line.strip()
-        for line in sparse_file.read_text().splitlines()
-        if line.strip()
-    }
+    present = {line.strip() for line in sparse_file.read_text().splitlines() if line.strip()}
     missing = expected - present
     if not missing:
         return None
     return DoctorFinding(
         severity="warning",
-        message=(
-            f"Lane worktree {lane_dir} sparse-checkout is missing "
-            f"{len(missing)} expected pattern(s): {sorted(missing)}."
-        ),
+        message=(f"Lane worktree {lane_dir} sparse-checkout is missing {len(missing)} expected pattern(s): {sorted(missing)}."),
         next_step=repair_hint,
         error_code=_LANE_DRIFT_CODE,
         extra={"missing_patterns": sorted(missing)},
@@ -1020,7 +1010,8 @@ def _scan_lane_sparse_drift(
 
 
 def _check_lane_sparse_checkout_drift(
-    repo_root: Path, mission_meta: dict[str, object],
+    repo_root: Path,
+    mission_meta: dict[str, object],
 ) -> list[DoctorFinding]:
     """Verify every lane worktree carries the expected sparse-checkout patterns.
 
@@ -1069,10 +1060,12 @@ def _check_lane_sparse_checkout_drift(
             findings.append(finding)
 
     if not findings:
-        findings.append(DoctorFinding(
-            severity="ok",
-            message="All lane worktrees carry the expected sparse-checkout policy.",
-        ))
+        findings.append(
+            DoctorFinding(
+                severity="ok",
+                message="All lane worktrees carry the expected sparse-checkout policy.",
+            )
+        )
     return findings
 
 
@@ -1111,8 +1104,7 @@ def _resolve_mission_dirs(repo_root: Path, mission_filter: str | None) -> list[P
     return [
         mission_dir
         for mission_dir in sorted(specs_dir.iterdir())
-        if safe_is_dir(mission_dir)
-        and is_selectable_mission_dir(mission_dir, repo_root=repo_root, tracked=tracked)
+        if safe_is_dir(mission_dir) and is_selectable_mission_dir(mission_dir, repo_root=repo_root, tracked=tracked)
     ]
 
 
@@ -1415,9 +1407,7 @@ def _coord_branch_remote_skip_reason(repo_root: Path, coord_branch: str, mission
     return None
 
 
-def _fix_never_created_branches(
-    findings: list[DoctorFinding], repo_root: Path | None = None
-) -> list[str]:
+def _fix_never_created_branches(findings: list[DoctorFinding], repo_root: Path | None = None) -> list[str]:
     """Remove stale ``coordination_branch`` keys from meta.json.
 
     Targets only ``COORDINATION_WORKTREE_NEVER_CREATED`` findings that carry
@@ -1456,10 +1446,7 @@ def _fix_never_created_branches(
         if repo_root is not None:
             skip_reason = _coord_branch_remote_skip_reason(repo_root, str(coord_branch), mission_dir.name)
             if skip_reason is not None:
-                console.print(
-                    f"[yellow]Skipped:[/yellow] {mission_dir.name}/meta.json -- "
-                    f"coordination branch {coord_branch!r} {skip_reason}"
-                )
+                console.print(f"[yellow]Skipped:[/yellow] {mission_dir.name}/meta.json -- coordination branch {coord_branch!r} {skip_reason}")
                 continue
         # Canonical three-mutation flatten (#3219 / FR-015 / D-PLAN-17), converged
         # onto the ONE shared primitive: clears `coordination_branch`, pops the
@@ -1502,9 +1489,7 @@ def _parse_reconcile_marker(
     return coord_ref, captured_sha, coord_worktree, [str(w) for w in stranded]
 
 
-def _marker_extra(state: object, coord_ref: str, captured_sha: str,
-                  coord_worktree: str, candidate_wps: list[str],
-                  remaining: list[str]) -> dict[str, object]:
+def _marker_extra(state: object, coord_ref: str, captured_sha: str, coord_worktree: str, candidate_wps: list[str], remaining: list[str]) -> dict[str, object]:
     """Assemble the stable ``extra`` payload shared by the strand findings."""
     from specify_cli.consolidation.state import STRAND_SHAS_KEY, marker_strand_shas
 
@@ -1520,9 +1505,7 @@ def _marker_extra(state: object, coord_ref: str, captured_sha: str,
     }
 
 
-def _finding_for_reconcile_marker(
-    state: object, repo_root: Path
-) -> DoctorFinding | None:
+def _finding_for_reconcile_marker(state: object, repo_root: Path) -> DoctorFinding | None:
     """Re-verify one ``pending_coord_reconcile`` marker → a single finding (or None).
 
     Returns ``None`` only for a genuinely-stale marker (the committed ref
@@ -1553,10 +1536,7 @@ def _finding_for_reconcile_marker(
     if parsed is None:
         return DoctorFinding(
             severity="warning",
-            message=(
-                f"Mission {mission_slug!r} carries a `pending_coord_reconcile` marker "
-                "that could not be parsed into repair inputs."
-            ),
+            message=(f"Mission {mission_slug!r} carries a `pending_coord_reconcile` marker that could not be parsed into repair inputs."),
             next_step=_MARKER_UNPARSEABLE_HINT,
             error_code=_MARKER_UNPARSEABLE_CODE,
             extra=base_extra,
@@ -1567,10 +1547,7 @@ def _finding_for_reconcile_marker(
         # than passing None into the read seam and crashing the doctor sweep.
         return DoctorFinding(
             severity="warning",
-            message=(
-                "A `pending_coord_reconcile` marker is present but its mission "
-                "carries no `mission_slug` to resolve a planning directory."
-            ),
+            message=("A `pending_coord_reconcile` marker is present but its mission carries no `mission_slug` to resolve a planning directory."),
             next_step=_MARKER_UNRESOLVABLE_MISSION_HINT,
             error_code=_MARKER_UNRESOLVABLE_MISSION_CODE,
             extra=base_extra,
@@ -1581,22 +1558,24 @@ def _finding_for_reconcile_marker(
         # resolve the identical feature_dir — a raw resolver here would read a
         # divergent path on a non-canonical slug and silently miss the strand.
         feature_dir = resolve_planning_read_dir(
-            repo_root, mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK,
+            repo_root,
+            mission_slug,
+            kind=MissionArtifactKind.WORK_PACKAGE_TASK,
         )
     except (ValueError, MissionSelectorAmbiguous):
         # Unsafe/ambiguous mission_slug — surface a warning rather than silently drop.
         return DoctorFinding(
             severity="warning",
-            message=(
-                f"Mission {mission_slug!r} on a `pending_coord_reconcile` marker "
-                "could not be resolved to a planning directory."
-            ),
+            message=(f"Mission {mission_slug!r} on a `pending_coord_reconcile` marker could not be resolved to a planning directory."),
             next_step=_MARKER_UNRESOLVABLE_MISSION_HINT,
             error_code=_MARKER_UNRESOLVABLE_MISSION_CODE,
             extra=base_extra,
         )
     remaining = coord_incoherent_done_wps(
-        coord_ref, candidate_wps, repo_root=repo_root, feature_dir=feature_dir,
+        coord_ref,
+        candidate_wps,
+        repo_root=repo_root,
+        feature_dir=feature_dir,
     )
     if not remaining:
         # Stale marker: the committed ref re-derives coherent (US2-S5). No finding.
@@ -1623,9 +1602,7 @@ def _finding_for_reconcile_marker(
     return DoctorFinding(
         severity="error",
         message=(
-            f"Coordination ref {coord_ref!r} for mission "
-            f"{mission_slug!r} still reduces WP(s) {remaining} to "
-            "`done` after a merge rollback (expected `approved`)."
+            f"Coordination ref {coord_ref!r} for mission {mission_slug!r} still reduces WP(s) {remaining} to `done` after a merge rollback (expected `approved`)."
         ),
         next_step=_STRANDED_COORD_REVERT_HINT.replace("<mission>", mission_slug or mission_id or "<mission>"),
         error_code=_STRANDED_COORD_REVERT_CODE,
@@ -1668,9 +1645,7 @@ def _clear_pending_marker(repo_root: Path, mission_id: str) -> None:
     save_state(state, repo_root)
 
 
-def _unrecorded_strand_finding(
-    outcome: CoordRepairOutcome, mission_id: str, mission_slug: str, coord_ref: str
-) -> DoctorFinding:
+def _unrecorded_strand_finding(outcome: CoordRepairOutcome, mission_id: str, mission_slug: str, coord_ref: str) -> DoctorFinding:
     """#5572: the honest ``error`` for a heal refused over unrecorded status commits.
 
     Never a success claim: nothing was reverted and the marker is kept. A marker that
@@ -1686,19 +1661,14 @@ def _unrecorded_strand_finding(
         detail = "the status log no longer matches the commits the marker recorded"
     return DoctorFinding(
         severity="error",
-        message=(
-            f"Refusing to revert the stranded `done` on {coord_ref!r} for mission "
-            f"{mission_slug!r}: {detail}. Nothing was reverted; the marker is kept."
-        ),
+        message=(f"Refusing to revert the stranded `done` on {coord_ref!r} for mission {mission_slug!r}: {detail}. Nothing was reverted; the marker is kept."),
         next_step=_STRANDED_COORD_REVERT_UNRECORDED_HINT_TEMPLATE.format(mission_id=mission_id),
         error_code=_STRANDED_COORD_REVERT_UNRECORDED_CODE,
         extra={"mission_id": mission_id, "mission_slug": mission_slug},
     )
 
 
-def _heal_one_strand(
-    f: DoctorFinding, repo_root: Path
-) -> tuple[str | None, DoctorFinding | None]:
+def _heal_one_strand(f: DoctorFinding, repo_root: Path) -> tuple[str | None, DoctorFinding | None]:
     """Attempt to heal one live-strand finding.
 
     Returns ``(healed_slug, warning)``: at most one is non-``None``. A genuine heal
@@ -1737,15 +1707,14 @@ def _heal_one_strand(
         # Mirror the check + the executor: the canonicalizing WORK_PACKAGE_TASK
         # read seam (one feature_dir authority across all three strand sites).
         feature_dir = resolve_planning_read_dir(
-            repo_root, mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK,
+            repo_root,
+            mission_slug,
+            kind=MissionArtifactKind.WORK_PACKAGE_TASK,
         )
     except (ValueError, MissionSelectorAmbiguous):
         return None, DoctorFinding(
             severity="warning",
-            message=(
-                f"Mission {mission_slug!r} on a live-strand finding could not be "
-                "resolved to a planning directory; skipping its heal."
-            ),
+            message=(f"Mission {mission_slug!r} on a live-strand finding could not be resolved to a planning directory; skipping its heal."),
             next_step=_MARKER_UNRESOLVABLE_MISSION_HINT,
             error_code=_MARKER_UNRESOLVABLE_MISSION_CODE,
             extra={"mission_id": mission_id, "mission_slug": mission_slug},
@@ -1769,10 +1738,7 @@ def _heal_one_strand(
         # (exit 1) with a manual-recovery hint; a `warning` would exit 0 and hide it.
         return None, DoctorFinding(
             severity="error",
-            message=(
-                f"Coordination worktree {coord_worktree!r} for mission "
-                f"{mission_slug!r} no longer exists — `--fix` cannot revert its strand."
-            ),
+            message=(f"Coordination worktree {coord_worktree!r} for mission {mission_slug!r} no longer exists — `--fix` cannot revert its strand."),
             next_step=_STRANDED_COORD_REVERT_STUCK_HINT,
             error_code=_STRANDED_COORD_REVERT_STUCK_CODE,
             extra={"mission_id": mission_id, "mission_slug": mission_slug},
@@ -1801,9 +1767,7 @@ def _heal_one_strand(
     return None, None
 
 
-def _fix_stranded_reverts(
-    findings: list[DoctorFinding], repo_root: Path
-) -> tuple[list[str], list[DoctorFinding]]:
+def _fix_stranded_reverts(findings: list[DoctorFinding], repo_root: Path) -> tuple[list[str], list[DoctorFinding]]:
     """Heal every live-strand finding via WP02's shared repair primitive.
 
     Delegates to
@@ -1843,9 +1807,7 @@ def _apply_never_created_fix(findings: list[DoctorFinding], repo_root: Path) -> 
         return
     fixed_slugs = _fix_never_created_branches(fixable, repo_root)
     for slug in fixed_slugs:
-        console.print(
-            f"[green]Flattened:[/green] removed coordination_branch from {slug}/meta.json"
-        )
+        console.print(f"[green]Flattened:[/green] removed coordination_branch from {slug}/meta.json")
     if fixed_slugs:
         from specify_cli.migration.backfill_topology import backfill_topology_repo
 
@@ -1854,15 +1816,10 @@ def _apply_never_created_fix(findings: list[DoctorFinding], repo_root: Path) -> 
         # stamped as lanes, which is how the unstamped mission already ran.
         for slug in fixed_slugs:
             backfill_topology_repo(repo_root, mission_slug=slug, runtime_reading=True)
-        console.print(
-            "[green]Topology backfilled.[/green] "
-            "Run `spec-kitty doctor coordination` to verify."
-        )
+        console.print("[green]Topology backfilled.[/green] Run `spec-kitty doctor coordination` to verify.")
 
 
-def _apply_stranded_revert_fix(
-    findings: list[DoctorFinding], repo_root: Path
-) -> list[DoctorFinding]:
+def _apply_stranded_revert_fix(findings: list[DoctorFinding], repo_root: Path) -> list[DoctorFinding]:
     """Heal live coord strands (FR-007) via the shared repair primitive.
 
     Returns the ``warning`` findings for strands that could not be healed (pruned
@@ -1871,10 +1828,7 @@ def _apply_stranded_revert_fix(
     """
     healed, warnings = _fix_stranded_reverts(findings, repo_root)
     for slug in healed:
-        console.print(
-            f"[green]Healed:[/green] reverted the stranded coordination `done` and "
-            f"cleared the reconcile marker for {slug}."
-        )
+        console.print(f"[green]Healed:[/green] reverted the stranded coordination `done` and cleared the reconcile marker for {slug}.")
     return warnings
 
 
@@ -1906,9 +1860,7 @@ def _branch_only_identity(f: DoctorFinding) -> dict[str, str]:
     return {}
 
 
-def _apply_missing_worktree_fix(
-    findings: list[DoctorFinding], repo_root: Path, *, scoped: bool = False
-) -> list[DoctorFinding]:
+def _apply_missing_worktree_fix(findings: list[DoctorFinding], repo_root: Path, *, scoped: bool = False) -> list[DoctorFinding]:
     """#5113 / FR-014: materialize a missing coordination worktree (branch present).
 
     Error-code-scoped and idempotent. Materializes through the canonical
@@ -1951,14 +1903,12 @@ def _apply_missing_worktree_fix(
             # finding carries no ``coord_branch`` extra -- relaying the
             # exception's remote-only text would name ``--fix`` again (the loop
             # #5113 exists to prevent) and omit the ``git branch`` step.
-            coord_branch = (
-                extra_branch
-                if isinstance(extra_branch, str) and extra_branch
-                else exc.coordination_branch
-            )
+            coord_branch = extra_branch if isinstance(extra_branch, str) and extra_branch else exc.coordination_branch
             if coord_branch and not _coord_branch_is_local_head(repo_root, coord_branch):
                 next_step = _coord_worktree_missing_remote_only_steps(
-                    repo_root, mission_slug, coord_branch,
+                    repo_root,
+                    mission_slug,
+                    coord_branch,
                 )
                 message = (
                     f"Could not materialize the coordination worktree for "
@@ -1969,28 +1919,22 @@ def _apply_missing_worktree_fix(
                 )
             else:
                 next_step = exc.next_step
-                message = (
-                    f"Could not materialize the coordination worktree for "
-                    f"mission {mission_slug!r}: {exc.next_step}"
+                message = f"Could not materialize the coordination worktree for mission {mission_slug!r}: {exc.next_step}"
+            warnings.append(
+                DoctorFinding(
+                    severity="warning",
+                    message=message,
+                    next_step=next_step,
+                    error_code=f.error_code,
+                    extra={"mission_slug": mission_slug},
                 )
-            warnings.append(DoctorFinding(
-                severity="warning",
-                message=message,
-                next_step=next_step,
-                error_code=f.error_code,
-                extra={"mission_slug": mission_slug},
-            ))
+            )
             continue
-        console.print(
-            f"[green]Materialized:[/green] coordination worktree for mission "
-            f"{mission_slug!r}."
-        )
+        console.print(f"[green]Materialized:[/green] coordination worktree for mission {mission_slug!r}.")
     return warnings
 
 
-def _apply_coordination_fixes(
-    findings: list[DoctorFinding], repo_root: Path, *, scoped: bool = False
-) -> list[DoctorFinding]:
+def _apply_coordination_fixes(findings: list[DoctorFinding], repo_root: Path, *, scoped: bool = False) -> list[DoctorFinding]:
     """Run every registered ``--fix`` handler over the collected findings.
 
     Extracted so adding a fixer keeps the caller (:func:`run_coordination_health`)
@@ -2144,7 +2088,9 @@ def _unified_diff(repo_root: Path, ref_a: str, ref_b: str) -> str:
     try:
         result = subprocess.run(
             ["git", "-C", str(repo_root), "diff", "--end-of-options", ref_a, ref_b, "--"],
-            capture_output=True, text=True, check=False,
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError:
         return ""
@@ -2164,7 +2110,11 @@ _COORD_STALE_FIX_BLOCKED_CODE = "COORDINATION_BRANCH_STALE_FIX_BLOCKED"
 
 
 def _coord_staleness_fix_blocked_finding(
-    repo_root: Path, coord_branch: str, target_branch: str, *, reason: str,
+    repo_root: Path,
+    coord_branch: str,
+    target_branch: str,
+    *,
+    reason: str,
 ) -> DoctorFinding:
     """FR-009: an unsafe Gap-1 fast-forward precondition, as a surfaced ``error``.
 
@@ -2184,19 +2134,13 @@ def _coord_staleness_fix_blocked_finding(
     :func:`_coord_worktree_mismatch_fix_blocked_finding`.
     """
     diff_text = _unified_diff(repo_root, coord_branch, target_branch)
-    message = (
-        f"Refusing to fast-forward: coordination branch {coord_branch!r} "
-        f"is {reason} target branch {target_branch!r} — `--fix` mutates nothing."
-    )
+    message = f"Refusing to fast-forward: coordination branch {coord_branch!r} is {reason} target branch {target_branch!r} — `--fix` mutates nothing."
     if diff_text:
         message = f"{message}\n{diff_text}"
     return DoctorFinding(
         severity="error",
         message=message,
-        next_step=(
-            "Inspect the diff above and reconcile manually; `--fix` will not "
-            "mutate a diverged, dirty, or mismatched coordination worktree."
-        ),
+        next_step=("Inspect the diff above and reconcile manually; `--fix` will not mutate a diverged, dirty, or mismatched coordination worktree."),
         error_code=_COORD_STALE_FIX_BLOCKED_CODE,
     )
 
@@ -2211,7 +2155,8 @@ def _git_rev_parse_query(cwd: Path, *args: str) -> str:
     try:
         return subprocess.check_output(
             ["git", "-C", str(cwd), "rev-parse", *args],
-            text=True, stderr=subprocess.DEVNULL,
+            text=True,
+            stderr=subprocess.DEVNULL,
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return ""
@@ -2239,7 +2184,9 @@ def _resolved_git_rev_parse_path(cwd: Path, *args: str) -> Path | None:
 
 
 def _coord_worktree_foreign_repo_finding(
-    repo_root: Path, worktree: Path, coord_branch: str,
+    repo_root: Path,
+    worktree: Path,
+    coord_branch: str,
 ) -> DoctorFinding | None:
     """FR-009 (#4950 second-opinion follow-up): refuse a coord worktree that
     does not belong to THIS repository.
@@ -2274,16 +2221,15 @@ def _coord_worktree_foreign_repo_finding(
             "repository (git-common-dir/toplevel mismatch). `--fix` mutates "
             "nothing."
         ),
-        next_step=(
-            f"Inspect the worktree manually; then run `{_WORKSPACE_RECOVERY_CMD}` "
-            "to restore."
-        ),
+        next_step=(f"Inspect the worktree manually; then run `{_WORKSPACE_RECOVERY_CMD}` to restore."),
         error_code=_COORD_STALE_FIX_BLOCKED_CODE,
     )
 
 
 def _coord_worktree_mismatch_fix_blocked_finding(
-    worktree: Path, coord_branch: str, head_finding: DoctorFinding,
+    worktree: Path,
+    coord_branch: str,
+    head_finding: DoctorFinding,
 ) -> DoctorFinding:
     """FR-009: a dedicated refusal for a coord worktree off the coord branch.
 
@@ -2311,7 +2257,9 @@ def _coord_worktree_mismatch_fix_blocked_finding(
 
 
 def _coord_staleness_fix_merge_failed_finding(
-    coord_branch: str, target_branch: str, stderr: str,
+    coord_branch: str,
+    target_branch: str,
+    stderr: str,
 ) -> DoctorFinding:
     """FR-009: a failed ``--ff-only`` merge, as a surfaced ``error`` finding.
 
@@ -2325,20 +2273,13 @@ def _coord_staleness_fix_merge_failed_finding(
     ``_COORD_STALE_FIX_BLOCKED_CODE`` -- same "nothing was mutated"
     invariant as the other blocked-fix findings.
     """
-    message = (
-        f"Refusing to fast-forward: coordination branch {coord_branch!r} "
-        f"failed to fast-forward to target branch {target_branch!r} — "
-        "`--fix` mutates nothing."
-    )
+    message = f"Refusing to fast-forward: coordination branch {coord_branch!r} failed to fast-forward to target branch {target_branch!r} — `--fix` mutates nothing."
     if stderr:
         message = f"{message}\n{stderr.strip()}"
     return DoctorFinding(
         severity="error",
         message=message,
-        next_step=(
-            "Inspect the coordination worktree and git's error above; "
-            "`--fix` did not attempt anything further."
-        ),
+        next_step=("Inspect the coordination worktree and git's error above; `--fix` did not attempt anything further."),
         error_code=_COORD_STALE_FIX_BLOCKED_CODE,
     )
 
@@ -2377,16 +2318,14 @@ def _coord_staleness_fix_postcondition_finding(
             f"{actual}, expected {expected_sha[:8]} to match target "
             f"{target_branch!r}."
         ),
-        next_step=(
-            "Inspect the recorded coordination worktree and declared branch; "
-            "`--fix` did not report success."
-        ),
+        next_step=("Inspect the recorded coordination worktree and declared branch; `--fix` did not report success."),
         error_code=_COORD_STALE_FIX_POSTCONDITION_CODE,
     )
 
 
 def _fix_one_mission_coord_staleness(
-    repo_root: Path, mission_meta: dict[str, object],
+    repo_root: Path,
+    mission_meta: dict[str, object],
 ) -> DoctorFinding | None:
     """Attempt the Gap-1 fast-forward for a single mission.
 
@@ -2420,7 +2359,10 @@ def _fix_one_mission_coord_staleness(
 
     if not _is_ff_candidate(repo_root, coord_sha, target_sha):
         return _coord_staleness_fix_blocked_finding(
-            repo_root, coord_branch, target_branch, reason="diverged from",
+            repo_root,
+            coord_branch,
+            target_branch,
+            reason="diverged from",
         )
 
     # `shas` only proves coordination_branch/target_branch/slug/id are all
@@ -2449,7 +2391,10 @@ def _fix_one_mission_coord_staleness(
 
     if _coord_worktree_dirty_finding(worktree) is not None:
         return _coord_staleness_fix_blocked_finding(
-            repo_root, coord_branch, target_branch, reason="not cleanly fast-forwardable vs",
+            repo_root,
+            coord_branch,
+            target_branch,
+            reason="not cleanly fast-forwardable vs",
         )
 
     # Merge the SHA the postcondition below checks against (not the branch
@@ -2463,27 +2408,30 @@ def _fix_one_mission_coord_staleness(
     # JSON emission entirely) -- see `_coord_staleness_fix_merge_failed_finding`.
     merge_result = subprocess.run(
         ["git", "-C", str(worktree), "merge", "--ff-only", target_sha],
-        check=False, capture_output=True, text=True,
+        check=False,
+        capture_output=True,
+        text=True,
     )
     if merge_result.returncode != 0:
         return _coord_staleness_fix_merge_failed_finding(
-            coord_branch, target_branch, merge_result.stderr,
+            coord_branch,
+            target_branch,
+            merge_result.stderr,
         )
     repaired_coord_sha = _rev_parse(repo_root, f"refs/heads/{coord_branch}")
     if repaired_coord_sha != target_sha:
         return _coord_staleness_fix_postcondition_finding(
-            worktree, coord_branch, target_branch, target_sha, repaired_coord_sha,
+            worktree,
+            coord_branch,
+            target_branch,
+            target_sha,
+            repaired_coord_sha,
         )
-    console.print(
-        f"[green]Fast-forwarded:[/green] coordination branch {coord_branch!r} "
-        f"({coord_sha[:8]} -> {target_sha[:8]}) to match target {target_branch!r}."
-    )
+    console.print(f"[green]Fast-forwarded:[/green] coordination branch {coord_branch!r} ({coord_sha[:8]} -> {target_sha[:8]}) to match target {target_branch!r}.")
     return None
 
 
-def _apply_coord_staleness_fixes(
-    repo_root: Path, mission_filter: str | None = None
-) -> list[DoctorFinding]:
+def _apply_coord_staleness_fixes(repo_root: Path, mission_filter: str | None = None) -> list[DoctorFinding]:
     """FR-009 (Gap-1, C-003 minimized): fast-forward every coordinated mission's
     coord branch to ``target_branch`` -- and ONLY when that is unambiguously safe.
 
@@ -2520,16 +2468,16 @@ def _emit_coordination_findings(findings: list[DoctorFinding], json_output: bool
         return
     for f in findings:
         colour = {
-            "ok": "green", "warning": "yellow", "error": "red",
+            "ok": "green",
+            "warning": "yellow",
+            "error": "red",
         }.get(f.severity, "white")
         console.print(f"[{colour}]{f.severity}[/{colour}]: {f.message}")
         if f.next_step:
             console.print(f"  → {f.next_step}")
 
 
-def _emit_mission_resolver_error(
-    error_code: str, handle: str | None, json_output: bool
-) -> None:
+def _emit_mission_resolver_error(error_code: str, handle: str | None, json_output: bool) -> None:
     """Emit the canonical error with its stable code and mission handle context."""
     label = "Mission not found" if error_code == "MISSION_NOT_FOUND" else "Ambiguous handle"
     message = f"{label}: {handle!r}"
@@ -2620,9 +2568,7 @@ def run_coordination_health(
     )
 
     try:
-        findings = _collect_coordination_findings(
-            repo_root, check_staleness=check_staleness, mission_filter=mission
-        )
+        findings = _collect_coordination_findings(repo_root, check_staleness=check_staleness, mission_filter=mission)
 
         if fix:
             fix_warnings = _apply_coordination_fixes(findings, repo_root, scoped=mission is not None)
@@ -2636,9 +2582,7 @@ def run_coordination_health(
             # issues they could not heal (pruned worktree / unparseable /
             # unresolvable / unsafe Gap-1 precondition) — these must not be
             # silently dropped by the re-collect.
-            findings = _collect_coordination_findings(
-                repo_root, check_staleness=check_staleness, mission_filter=mission
-            )
+            findings = _collect_coordination_findings(repo_root, check_staleness=check_staleness, mission_filter=mission)
             findings.extend(fix_warnings)
             findings.extend(staleness_blocked)
     except MissionNotFoundError as exc:

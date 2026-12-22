@@ -82,7 +82,7 @@ def _make_manifest(repo: Path, slug: str, lane_count: int = 10) -> MagicMock:
     for i in range(lane_count):
         lane = MagicMock()
         lane.lane_id = f"lane-{chr(ord('a') + i)}"
-        lane.wp_ids = [f"WP{i+1:02d}"]
+        lane.wp_ids = [f"WP{i + 1:02d}"]
         lane.depends_on_lanes = ()
         lanes.append(lane)
     manifest.lanes = lanes
@@ -200,6 +200,7 @@ def _patches(
     # FR-012: a resumed transaction is post-fix only if it carries the marker a
     # real attempt-1 writes together with its fresh state.json (#5111).
     from specify_cli.consolidation.reconciliation import write_post_fix_marker
+
     _meta = json.loads((tmp_path / "kitty-specs" / manifest.mission_slug / "meta.json").read_text(encoding="utf-8"))
     write_post_fix_marker(tmp_path, _meta["mission_id"])
     if initial_state is not None:
@@ -351,9 +352,7 @@ class TestMergeResumeAfterInterruption:
         manifest = _make_manifest(tmp_path, slug, lane_count=3)
         # WP01 already done; WP02/WP03 approved (real pre-merge shape) so the
         # merge-ready precondition (#4764/T007) lets the resume proceed.
-        _write_status_events(
-            feature_dir, manifest, {"WP01": "done", "WP02": "approved", "WP03": "approved"}
-        )
+        _write_status_events(feature_dir, manifest, {"WP01": "done", "WP02": "approved", "WP03": "approved"})
         # WP01 completed; WP02 and WP03 remaining.
         existing = ConsolidationState(
             mission_id=slug,
@@ -402,18 +401,12 @@ class TestMergeResumeAfterInterruption:
             )
 
         # WP01 already done — must not be re-marked.
-        assert "WP01" not in mark_done_calls, (
-            f"Resume re-marked already-completed WP01: {mark_done_calls!r}"
-        )
+        assert "WP01" not in mark_done_calls, f"Resume re-marked already-completed WP01: {mark_done_calls!r}"
         # WP02 + WP03 must be marked.
-        assert "WP02" in mark_done_calls and "WP03" in mark_done_calls, (
-            f"Resume failed to finish remaining WPs: {mark_done_calls!r}"
-        )
+        assert "WP02" in mark_done_calls and "WP03" in mark_done_calls, f"Resume failed to finish remaining WPs: {mark_done_calls!r}"
 
         # Lane-a already integrated (rev-list "0") — must not be re-merged.
-        assert "lane-a" not in lane_merge_calls, (
-            f"Resume re-merged already-integrated lane-a: {lane_merge_calls!r}"
-        )
+        assert "lane-a" not in lane_merge_calls, f"Resume re-merged already-integrated lane-a: {lane_merge_calls!r}"
         # Lane-b and lane-c have unintegrated code — must be merged.
         assert "lane-b" in lane_merge_calls and "lane-c" in lane_merge_calls
 
@@ -435,7 +428,7 @@ def _run_bounded_merge_fixture(tmp_path: Path) -> tuple[float, list[str], list[s
     write_mission_meta(feature_dir)
 
     manifest = _make_manifest(tmp_path, slug, lane_count=10)
-    wp_ids = [f"WP{i+1:02d}" for i in range(10)]
+    wp_ids = [f"WP{i + 1:02d}" for i in range(10)]
     # #4764/T007: seed every WP approved so the merge-ready precondition
     # lets this full-resume fixture proceed to the code under test.
     _write_status_events(feature_dir, manifest, dict.fromkeys(wp_ids, "approved"))
@@ -513,9 +506,7 @@ def _sibling_commit(repo: Path, parent: str, path: str) -> str:
     import tempfile
 
     def git(*args: str, stdin: str | None = None, env: dict[str, str] | None = None) -> str:
-        proc = subprocess.run(
-            ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, input=stdin, env=env
-        )
+        proc = subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, input=stdin, env=env)
         return proc.stdout.strip()
 
     with tempfile.TemporaryDirectory() as scratch:
@@ -552,10 +543,9 @@ class TestResumeLaneTipAnchorIntegrity:
         feature_dir.mkdir(parents=True)
         write_mission_meta(feature_dir)
         manifest = _make_manifest(tmp_path, self.SLUG, lane_count=lane_count)
-        wp_ids = [f"WP{i+1:02d}" for i in range(lane_count)]
+        wp_ids = [f"WP{i + 1:02d}" for i in range(lane_count)]
         impl_tips = {
-            lane.lane_id: _run(["git", "-C", str(tmp_path), "rev-parse", lane_created_branch(manifest, lane.lane_id)]).stdout.strip()
-            for lane in manifest.lanes
+            lane.lane_id: _run(["git", "-C", str(tmp_path), "rev-parse", lane_created_branch(manifest, lane.lane_id)]).stdout.strip() for lane in manifest.lanes
         }
         existing = ConsolidationState(
             mission_id=self.SLUG,
@@ -568,9 +558,7 @@ class TestResumeLaneTipAnchorIntegrity:
 
     def _seed(self, feature_dir: Path, manifest: MagicMock) -> None:
         # Attempt-1 consolidated WP01 (done); the rest are approved.
-        _write_status_events(
-            feature_dir, manifest, {"WP01": "done", "WP02": "approved", "WP03": "approved"}
-        )
+        _write_status_events(feature_dir, manifest, {"WP01": "done", "WP02": "approved", "WP03": "approved"})
 
     def _wire_and_run(self, stack: contextlib.ExitStack, mocks: list[MagicMock], tmp_path: Path) -> None:
         stale_report = MagicMock()
@@ -683,9 +671,7 @@ class TestResumeLaneTipAnchorIntegrity:
 
         with contextlib.ExitStack() as stack:
             mocks = [stack.enter_context(p) for p in patches]
-            stack.enter_context(
-                patch("specify_cli.consolidation.phase_claim.lane_tip_cas_ok", return_value=True)
-            )
+            stack.enter_context(patch("specify_cli.consolidation.phase_claim.lane_tip_cas_ok", return_value=True))
             # No pytest.raises: the run must complete, not refuse.
             self._wire_and_run(stack, mocks, tmp_path)
 

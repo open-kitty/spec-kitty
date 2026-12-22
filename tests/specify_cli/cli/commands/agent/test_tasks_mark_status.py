@@ -98,9 +98,7 @@ def test_repeated_subtask_requires_wp_and_scoped_mark_is_idempotent(tmp_path: Pa
     rosters = {"WP01": ("T001", "T002"), "WP02": ("T001",)}
     for wp_id, ids in rosters.items():
         listed = "".join(f"  - {task_id}\n" for task_id in ids)
-        (mission_dir / "tasks" / f"{wp_id}-test.md").write_text(
-            f"---\nwork_package_id: {wp_id}\nsubtasks:\n{listed}---\n", encoding="utf-8"
-        )
+        (mission_dir / "tasks" / f"{wp_id}-test.md").write_text(f"---\nwork_package_id: {wp_id}\nsubtasks:\n{listed}---\n", encoding="utf-8")
 
     def invoke(*extra: str, task_id: str = "T001") -> Any:
         with (
@@ -369,11 +367,7 @@ def test_existing_checkbox_unchanged(tmp_path: Path) -> None:
 
 def test_existing_pipe_table_unchanged(tmp_path: Path) -> None:
     slug = "008-pipe-table"
-    original = (
-        "# Tasks\n\n| ID | Description | WP | Status |\n"
-        "|----|-------------|----|--------|\n"
-        "| T001 | First task | WP01 | [ ] |\n"
-    )
+    original = "# Tasks\n\n| ID | Description | WP | Status |\n|----|-------------|----|--------|\n| T001 | First task | WP01 | [ ] |\n"
     mission_dir = _write_mission(
         tmp_path,
         slug,
@@ -390,12 +384,7 @@ def test_existing_pipe_table_unchanged(tmp_path: Path) -> None:
 
 def test_event_append_failure_returns_error_without_mutating_tasks_md(tmp_path: Path) -> None:
     slug = "009-event-failure"
-    original = (
-        "# Tasks\n\n## WP01\n\n"
-        "| ID | Description | WP | Status |\n"
-        "|----|-------------|----|--------|\n"
-        "| T001 | First task | WP01 | [ ] |\n"
-    )
+    original = "# Tasks\n\n## WP01\n\n| ID | Description | WP | Status |\n|----|-------------|----|--------|\n| T001 | First task | WP01 | [ ] |\n"
     mission_dir = _write_mission(tmp_path, slug, original)
 
     with (

@@ -157,12 +157,15 @@ def test_resolve_dispatch_binding_is_resolver_sourced_and_never_reads_frontmatte
     )
 
     # No dispatch context at all → explicit absence (no frontmatter fallback).
-    assert _resolve_dispatch_binding(
-        model=None,
-        profile=None,
-        invocation_id=None,
-        repo_root=tmp_path,
-    ) == ResolvedBinding()
+    assert (
+        _resolve_dispatch_binding(
+            model=None,
+            profile=None,
+            invocation_id=None,
+            repo_root=tmp_path,
+        )
+        == ResolvedBinding()
+    )
 
 
 def test_resolve_dispatch_binding_rejects_an_unprovable_model(

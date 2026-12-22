@@ -119,10 +119,7 @@ class TmpRepoFactory:
         """
         src = _FIXTURES_DIR / fixture_name
         if not src.is_dir():
-            raise FileNotFoundError(
-                f"Fixture directory not found: {src}. "
-                f"Available fixtures: {[d.name for d in _FIXTURES_DIR.iterdir() if d.is_dir()]}"
-            )
+            raise FileNotFoundError(f"Fixture directory not found: {src}. Available fixtures: {[d.name for d in _FIXTURES_DIR.iterdir() if d.is_dir()]}")
 
         self._counter += 1
         dest_name = f"repo-{self._counter}-{fixture_name}"
@@ -145,7 +142,4 @@ class TmpRepoFactory:
                 feature_dir = mission_dir
                 return repo_root, feature_dir, mission_id
 
-        raise RuntimeError(
-            f"Fixture '{fixture_name}' has no kitty-specs/<slug>/meta.json. "
-            "Please add a meta.json to the fixture."
-        )
+        raise RuntimeError(f"Fixture '{fixture_name}' has no kitty-specs/<slug>/meta.json. Please add a meta.json to the fixture.")

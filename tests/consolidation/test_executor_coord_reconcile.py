@@ -95,9 +95,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_san
 
 def _committed_status_events_blob(repo: Path) -> str:
     """Raw committed ``status.events.jsonl`` on the coordination branch."""
-    return _git(
-        repo, "show", f"{COORD_BRANCH}:kitty-specs/{MISSION_SLUG}/status.events.jsonl"
-    ).stdout
+    return _git(repo, "show", f"{COORD_BRANCH}:kitty-specs/{MISSION_SLUG}/status.events.jsonl").stdout
 
 
 def _marker(repo: Path, mission_id: str) -> dict[str, object] | None:
@@ -210,15 +208,12 @@ def test_write_set_excludes_pre_existing_done_wp(tmp_path: Path) -> None:
     coord_strand._capture_pre_target_done_write_set(run)
 
     assert STRANDED_WP not in run.pre_target_done_write_set, (
-        "a genuinely-pre-existing-done WP must be excluded from the write-set — "
-        f"got {run.pre_target_done_write_set}"
+        f"a genuinely-pre-existing-done WP must be excluded from the write-set — got {run.pre_target_done_write_set}"
     )
     assert run.pre_target_done_write_set == ["WPZZ"], run.pre_target_done_write_set
 
 
-def _make_min_run(
-    repo: Path, *, all_wp_ids: list[str], state: ConsolidationState
-) -> ex._MergeRunState:
+def _make_min_run(repo: Path, *, all_wp_ids: list[str], state: ConsolidationState) -> ex._MergeRunState:
     from types import SimpleNamespace
 
     lanes_manifest = SimpleNamespace(
@@ -269,9 +264,7 @@ def test_bake_strand_resume_heals_and_clears(tmp_path: Path) -> None:
     feature_dir = repo / "kitty-specs" / MISSION_SLUG
     committed = _lane_on(_committed_coord_events(repo, feature_dir), STRANDED_WP)
     working = _lane_on(_working_coord_events(repo), STRANDED_WP)
-    assert committed == working == Lane.APPROVED, (
-        f"heal must reconcile committed=={working}; got committed={committed}"
-    )
+    assert committed == working == Lane.APPROVED, f"heal must reconcile committed=={working}; got committed={committed}"
     assert _marker(repo, MISSION_ID) is None, "the marker must be cleared after the heal"
 
 
@@ -297,8 +290,7 @@ def test_resume_twice_is_byte_stable(tmp_path: Path) -> None:
     blob_after_second_resume = _committed_status_events_blob(repo)
 
     assert blob_after_second_resume == blob_after_first_resume, (
-        "a second resume must leave the committed coord status.events.jsonl "
-        "byte-identical (idempotent heal, NFR-002)"
+        "a second resume must leave the committed coord status.events.jsonl byte-identical (idempotent heal, NFR-002)"
     )
 
 
@@ -329,8 +321,7 @@ def test_unrestorable_coordination_strand_marks_and_resume_reconciles(tmp_path: 
     _run_merge_with_target_failing(repo, coord_moved_by_another_actor=False)  # pass 2: resume heal
     committed_lane, working_lane = _reduce_coord_lanes(repo, feature_dir)
     assert committed_lane == working_lane == Lane.APPROVED, (
-        "resume must reconcile the strand to a coherent committed==working; "
-        f"got committed={committed_lane} working={working_lane}"
+        f"resume must reconcile the strand to a coherent committed==working; got committed={committed_lane} working={working_lane}"
     )
     assert _marker(repo, REVERT_MISSION_ID) is None, "the heal clears the marker once the strand is reconciled"
 
@@ -369,8 +360,7 @@ def test_resume_preserves_marker_when_coord_worktree_pruned(tmp_path: Path) -> N
     ex._heal_pending_coord_reconcile(run)
 
     assert run.state.pending_coord_reconcile is not None, (
-        "a pruned coord worktree must PRESERVE the marker (worktree_missing is NOT "
-        "coherence) — clearing it erases an unresolved committed split-brain"
+        "a pruned coord worktree must PRESERVE the marker (worktree_missing is NOT coherence) — clearing it erases an unresolved committed split-brain"
     )
 
 
@@ -488,9 +478,7 @@ def _status_dir_refusals(tmp_path: Path) -> list[tuple[Exception, str]]:
 
 
 @pytest.mark.parametrize("index", range(4))
-def test_resolve_run_status_dir_aborts_cleanly_on_every_write_location_refusal(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], index: int
-) -> None:
+def test_resolve_run_status_dir_aborts_cleanly_on_every_write_location_refusal(tmp_path: Path, capsys: pytest.CaptureFixture[str], index: int) -> None:
     """Each refusal renders its own message plus the clean-no-op notice and exits 1 -- no traceback."""
     import typer
 
@@ -530,9 +518,7 @@ def test_landed_signal_reads_the_merge_marker_and_never_raises(tmp_path: Path) -
     assert mission_has_landed(tmp_path) is False  # corrupt meta reads as not merged
     (tmp_path / "meta.json").write_text(json.dumps({"mission_slug": "m"}), encoding="utf-8")
     assert mission_has_landed(tmp_path) is False
-    (tmp_path / "meta.json").write_text(
-        json.dumps({"mission_slug": "m", "merged_at": "2026-10-02T12:00:00+00:00"}), encoding="utf-8"
-    )
+    (tmp_path / "meta.json").write_text(json.dumps({"mission_slug": "m", "merged_at": "2026-10-02T12:00:00+00:00"}), encoding="utf-8")
     assert mission_has_landed(tmp_path) is True
 
 

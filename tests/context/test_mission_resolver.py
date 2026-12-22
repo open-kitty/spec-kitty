@@ -95,9 +95,7 @@ class TestResolveByFullMissionId:
             (MISSION_ID_D, "099-unique"),
         ],
     )
-    def test_parametrized_full_id(
-        self, repo_root: Path, mission_id: str, expected_slug: str
-    ) -> None:
+    def test_parametrized_full_id(self, repo_root: Path, mission_id: str, expected_slug: str) -> None:
         result = resolve_mission(mission_id, repo_root)
         assert result.mission_id == mission_id
         assert result.mission_slug == expected_slug
@@ -174,10 +172,7 @@ class TestResolveByHumanSlugOfMid8ComposedMission:
         assert result.feature_dir == mid8_repo / "kitty-specs" / self.SLUG
 
     def test_all_three_handle_forms_agree(self, mid8_repo: Path) -> None:
-        dirs = {
-            resolve_mission(handle, mid8_repo).feature_dir
-            for handle in ("smoke-test", self.SLUG, self.MISSION_ID[:8])
-        }
+        dirs = {resolve_mission(handle, mid8_repo).feature_dir for handle in ("smoke-test", self.SLUG, self.MISSION_ID[:8])}
         assert dirs == {mid8_repo / "kitty-specs" / self.SLUG}
 
     def test_coincidental_tail_is_not_stripped(self, tmp_path: Path) -> None:
@@ -212,9 +207,7 @@ class TestResolveByHumanSlugOfMid8ComposedMission:
             "smoke-test-01BBBBBB",
         }
 
-    def test_legacy_numeric_prefix_mission_still_resolves_by_human_slug(
-        self, mid8_repo: Path
-    ) -> None:
+    def test_legacy_numeric_prefix_mission_still_resolves_by_human_slug(self, mid8_repo: Path) -> None:
         """The fold must not regress the prefix-only shape it already handled."""
         specs = mid8_repo / "kitty-specs"
         _make_mission(specs, "083-foo-bar", MISSION_ID_A)

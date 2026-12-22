@@ -159,9 +159,7 @@ def test_resolved_agent_returns_agent_assignment_type() -> None:
     for agent_val in [None, "claude", {"tool": "gemini"}]:
         meta = WPMetadata(work_package_id="WP01", agent=agent_val)
         assignment = meta.resolved_agent()
-        assert isinstance(assignment, AgentAssignment), (
-            f"Expected AgentAssignment for agent={agent_val!r}, got {type(assignment)}"
-        )
+        assert isinstance(assignment, AgentAssignment), f"Expected AgentAssignment for agent={agent_val!r}, got {type(assignment)}"
 
 
 # ---------------------------------------------------------------------------
@@ -196,20 +194,23 @@ def test_implement_command_calls_resolved_agent(tmp_path: Path) -> None:
     # Write status events so the lane reader works
     events_path = feature_dir / "status.events.jsonl"
     events_path.write_text(
-        json.dumps({
-            "actor": "test",
-            "at": "2026-04-09T00:00:00+00:00",
-            "event_id": "01TESTWP01PLANNED",
-            "evidence": None,
-            "execution_mode": "worktree",
-            "feature_slug": mission_slug,
-            "force": False,
-            "from_lane": "planned",
-            "reason": None,
-            "review_ref": None,
-            "to_lane": "in_progress",
-            "wp_id": "WP01",
-        }) + "\n",
+        json.dumps(
+            {
+                "actor": "test",
+                "at": "2026-04-09T00:00:00+00:00",
+                "event_id": "01TESTWP01PLANNED",
+                "evidence": None,
+                "execution_mode": "worktree",
+                "feature_slug": mission_slug,
+                "force": False,
+                "from_lane": "planned",
+                "reason": None,
+                "review_ref": None,
+                "to_lane": "in_progress",
+                "wp_id": "WP01",
+            }
+        )
+        + "\n",
         encoding="utf-8",
     )
 
@@ -224,11 +225,13 @@ def test_implement_command_calls_resolved_agent(tmp_path: Path) -> None:
         return original_resolved_agent(self)
 
     from specify_cli.status.wp_metadata import WPMetadata
+
     original_resolved_agent = WPMetadata.resolved_agent
 
     with patch.object(WPMetadata, "resolved_agent", _patched_resolved_agent):
         # Try to load a WP and call resolved_agent as the implement command does
         from specify_cli.status.wp_metadata import read_wp_frontmatter
+
         try:
             wp_meta, _ = read_wp_frontmatter(wp_file)
             # The implement command calls wp_meta.resolved_agent() after loading
@@ -255,6 +258,7 @@ def test_workflow_source_has_no_doing_string() -> None:
 
     # Look for the "doing" string literal (in quotes)
     import re
+
     doing_pattern = re.compile(r'(?<![#])["\']doing["\']')  # Exclude comments
     matches = doing_pattern.findall(source_text)
 
@@ -267,10 +271,8 @@ def test_workflow_source_has_no_doing_string() -> None:
         if doing_pattern.search(line):
             problematic_lines.append(f"  Line {i}: {line.rstrip()}")
 
-    assert not problematic_lines, (
-        "workflow.py must not contain the 'doing' alias string.\n"
-        "Consumer code must use Lane.IN_PROGRESS directly.\n"
-        "Found:\n" + "\n".join(problematic_lines)
+    assert not problematic_lines, "workflow.py must not contain the 'doing' alias string.\nConsumer code must use Lane.IN_PROGRESS directly.\nFound:\n" + "\n".join(
+        problematic_lines
     )
 
 
@@ -282,9 +284,7 @@ def test_workflow_uses_lane_in_progress_not_doing_string() -> None:
     source_text = source_path.read_text(encoding="utf-8")
 
     # Verify Lane.IN_PROGRESS is used (not the "doing" alias)
-    assert "Lane.IN_PROGRESS" in source_text, (
-        "workflow.py should reference Lane.IN_PROGRESS for in_progress lane comparisons"
-    )
+    assert "Lane.IN_PROGRESS" in source_text, "workflow.py should reference Lane.IN_PROGRESS for in_progress lane comparisons"
 
 
 def test_auto_claim_failure_message_preserves_dependency_reason() -> None:
@@ -299,9 +299,7 @@ def test_auto_claim_failure_message_preserves_dependency_reason() -> None:
     assert "all dependencies must be approved or done" in message
 
 
-def test_preview_claimable_wp_for_mission_reads_repo_root_not_worktree(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_preview_claimable_wp_for_mission_reads_repo_root_not_worktree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The auto-claim readiness preview resolves to the repository-root checkout's
     canonical event log (via get_main_repo_root), never a stale worktree-local copy.
 
@@ -428,9 +426,7 @@ class TestWorkflowCommitReceipts:
         assert receipt["sha"] == "abc123def456"
         assert receipt["wp_id"] == "WP01"
 
-    def test_record_receipt_refused_without_sha_is_not_warned(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_record_receipt_refused_without_sha_is_not_warned(self, caplog: pytest.LogCaptureFixture) -> None:
         """A ``refused`` receipt legitimately has no commit -- no warning (FR-013)."""
         from specify_cli.cli.commands.agent import workflow
 
@@ -445,9 +441,7 @@ class TestWorkflowCommitReceipts:
         assert caplog.records == []
         workflow._reset_workflow_receipts()
 
-    def test_record_receipt_committed_without_sha_warns(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_record_receipt_committed_without_sha_warns(self, caplog: pytest.LogCaptureFixture) -> None:
         """T105: a ``committed`` receipt with no sha is the FR-013 defect class
         #5440 read as "implement leaks status" -- ``_record_receipt`` must
         observe and log it (never silently accept a committed-but-unnamed
@@ -485,11 +479,13 @@ class TestLoadCoordBranchMeta:
         from specify_cli.cli.commands.agent.workflow import _load_coord_branch_meta
 
         (tmp_path / "meta.json").write_text(
-            json.dumps({
-                "mission_id": "01ABCDEFGHJKMNPQRSTVWXYZ12",
-                "mid8": "01ABCDEF",
-                "coordination_branch": "kitty/mission-foo-01ABCDEF",
-            }),
+            json.dumps(
+                {
+                    "mission_id": "01ABCDEFGHJKMNPQRSTVWXYZ12",
+                    "mid8": "01ABCDEF",
+                    "coordination_branch": "kitty/mission-foo-01ABCDEF",
+                }
+            ),
             encoding="utf-8",
         )
         coord, mid, mid8 = _load_coord_branch_meta(tmp_path)
@@ -551,9 +547,11 @@ class TestTransactionPathFor:
 
         # Legacy mission: mission_id present but no coordination_branch.
         (tmp_path / "meta.json").write_text(
-            json.dumps({
-                "mission_id": "01ABCDEFGHJKMNPQRSTVWXYZ12",
-            }),
+            json.dumps(
+                {
+                    "mission_id": "01ABCDEFGHJKMNPQRSTVWXYZ12",
+                }
+            ),
             encoding="utf-8",
         )
         coord, mid, mid8 = _load_coord_branch_meta(tmp_path)
@@ -568,9 +566,7 @@ def _git(cwd: Path, *args: str) -> None:
 
 
 def _head_sha(repo: Path) -> str:
-    result = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True
-    )
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True)
     return result.stdout.strip()
 
 
@@ -671,22 +667,16 @@ class TestLegacyAlreadyPresentReceipt:
         receipt = receipts[0]
         assert receipt["outcome"] == "committed"
         assert receipt["destination_ref"] == "target-branch"
-        assert receipt["sha"] is not None, (
-            "the already-present receipt must name a real commit, not "
-            "sha=None (#5440's misleading-receipt evidence; FR-013)"
-        )
+        assert receipt["sha"] is not None, "the already-present receipt must name a real commit, not sha=None (#5440's misleading-receipt evidence; FR-013)"
         assert "target-branch" in _branch_contains(repo, str(receipt["sha"])), (
-            f"receipt sha {receipt['sha']!r} must be contained in the branch "
-            f"it names ({receipt['destination_ref']!r})"
+            f"receipt sha {receipt['sha']!r} must be contained in the branch it names ({receipt['destination_ref']!r})"
         )
         # The exact commit already carrying the state, not merely some
         # ancestor -- proves the fix resolves THE commit, not just the tip.
         assert receipt["sha"] == expected_sha
         workflow._reset_workflow_receipts()
 
-    def test_already_present_receipt_ignored_or_never_committed_path_is_none_with_warning(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_already_present_receipt_ignored_or_never_committed_path_is_none_with_warning(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         """B1 (cycle-2, reviewer-renata): a gitignored / never-committed path
         reads clean under ``git status --porcelain`` (the "already present"
         arm fires) but no commit on ``target_branch`` -- or anywhere in
@@ -736,17 +726,12 @@ class TestLegacyAlreadyPresentReceipt:
         receipts = workflow._WORKFLOW_COMMIT_RECEIPTS
         assert len(receipts) == 1
         assert receipts[0]["outcome"] == "committed"
-        assert receipts[0]["sha"] is None, (
-            "an ignored/never-committed path must yield an HONEST None, never "
-            "a plausible-but-wrong commit id"
-        )
+        assert receipts[0]["sha"] is None, "an ignored/never-committed path must yield an HONEST None, never a plausible-but-wrong commit id"
         assert len(caplog.records) == 1, "a committed receipt with no sha must warn exactly once"
         assert "no commit sha" in caplog.records[0].message
         workflow._reset_workflow_receipts()
 
-    def test_already_present_receipt_head_not_on_target_branch_is_none_not_stale_commit(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_already_present_receipt_head_not_on_target_branch_is_none_not_stale_commit(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         """B1 (cycle-2, reviewer-renata): ``porcelain_root``'s checked-out
         HEAD can differ from ``target_branch`` (``_commit_workflow_change``'s
         own debug branch documents this as a real divergence, not merely
@@ -804,8 +789,7 @@ class TestLegacyAlreadyPresentReceipt:
         assert len(receipts) == 1
         receipt = receipts[0]
         assert receipt["sha"] != stale_target_sha, (
-            "must never name the stale target-branch commit whose content "
-            "does not match what the porcelain check proved clean at HEAD"
+            "must never name the stale target-branch commit whose content does not match what the porcelain check proved clean at HEAD"
         )
         if receipt["sha"] is not None:
             assert "target-branch" in _branch_contains(repo, str(receipt["sha"]))
@@ -813,9 +797,7 @@ class TestLegacyAlreadyPresentReceipt:
             assert len(caplog.records) == 1, "an honest None must still warn exactly once"
         workflow._reset_workflow_receipts()
 
-    def test_already_present_receipt_legacy_no_identity_still_names_a_commit(
-        self, tmp_path: Path
-    ) -> None:
+    def test_already_present_receipt_legacy_no_identity_still_names_a_commit(self, tmp_path: Path) -> None:
         """``mission_slug=None`` (truly legacy, no Mission identity): the
         porcelain root is ``repo_root`` itself, and the receipt must still
         name a real, contained commit -- the identity-less path is not an
@@ -855,9 +837,7 @@ class TestLegacyAlreadyPresentReceipt:
         assert "target-branch" in _branch_contains(repo, str(receipt["sha"]))
         workflow._reset_workflow_receipts()
 
-    def test_already_present_receipt_partially_untracked_path_set_is_none_with_warning(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_already_present_receipt_partially_untracked_path_set_is_none_with_warning(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         """B2 (cycle-3, reviewer-renata): ``git log -1 HEAD -- <paths>`` can
         find a real commit even when only SOME of ``paths`` are tracked
         there (log's multi-pathspec matching is OR, not AND) --
@@ -1032,9 +1012,7 @@ class TestPathsTrackedAtCommit:
 
         assert workflow._paths_tracked_at_commit(repo, sha, [tracked]) is True
 
-    def test_relative_path_resolves_against_porcelain_root_not_cwd(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_relative_path_resolves_against_porcelain_root_not_cwd(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """N6 (cycle-3, reviewer-renata): a relative path must anchor on
         ``porcelain_root``, not the process cwd -- every current caller
         passes absolute paths, so this pins intent for a future one."""
@@ -1084,11 +1062,13 @@ class TestCommitWorkflowChange:
         events_path.write_text("before\nnew-event\n", encoding="utf-8")
         status_path.write_text('{"lane":"new"}', encoding="utf-8")
         (feature_dir / "meta.json").write_text(
-            json.dumps({
-                "mission_id": "01ABCDEFGHJKMNPQRSTVWXYZ12",
-                "mid8": "01ABCDEF",
-                "coordination_branch": "kitty/mission-test-01ABCDEF",
-            }),
+            json.dumps(
+                {
+                    "mission_id": "01ABCDEFGHJKMNPQRSTVWXYZ12",
+                    "mid8": "01ABCDEF",
+                    "coordination_branch": "kitty/mission-test-01ABCDEF",
+                }
+            ),
             encoding="utf-8",
         )
         from specify_cli.status import RollbackOutcome, RollbackPoint
@@ -1144,9 +1124,7 @@ class TestPrintCommitSummary:
         captured = capsys.readouterr()
         assert captured.out == ""
 
-    def test_human_format_shows_committed_and_refused(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_human_format_shows_committed_and_refused(self, capsys: pytest.CaptureFixture[str]) -> None:
         from specify_cli.cli.commands.agent import workflow
 
         workflow._reset_workflow_receipts()
@@ -1177,9 +1155,7 @@ class TestPrintCommitSummary:
         assert workflow._NO_SHA_PLACEHOLDER in captured.out
         workflow._reset_workflow_receipts()
 
-    def test_json_format_emits_structured_payload(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_json_format_emits_structured_payload(self, capsys: pytest.CaptureFixture[str]) -> None:
         import json as _json
 
         from specify_cli.cli.commands.agent import workflow
@@ -1262,9 +1238,7 @@ class TestImplementReceiptsNameRealBranch:
     implement-ready builder under schedule pressure.
     """
 
-    def test_coordination_mission_receipts_all_carry_a_contained_sha(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_coordination_mission_receipts_all_carry_a_contained_sha(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """US6.1: on a coordination-routed, MATERIALIZED Mission, every
         receipt ``implement`` records has a non-null sha contained in the
         branch it names. GREEN at base -- see class docstring."""
@@ -1296,14 +1270,10 @@ class TestImplementReceiptsNameRealBranch:
             sha = receipt.get("sha")
             assert sha is not None, f"receipt {receipt!r} must carry a non-null sha (FR-013)"
             ref = str(receipt["destination_ref"])
-            assert ref in _branch_contains(repo_root, str(sha)), (
-                f"receipt sha {sha!r} is not contained in the branch it names ({ref!r})"
-            )
+            assert ref in _branch_contains(repo_root, str(sha)), f"receipt sha {sha!r} is not contained in the branch it names ({ref!r})"
         workflow._reset_workflow_receipts()
 
-    def test_target_branch_receipt_names_the_target_branch_not_coordination(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_target_branch_receipt_names_the_target_branch_not_coordination(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """US6.2: receipts name the branch they really committed to. The claim
         commits only the status pair, which a coordination Mission routes to
         the coordination branch, so the receipt names that branch and none
@@ -1343,14 +1313,10 @@ class TestImplementReceiptsNameRealBranch:
             sha = str(receipt["sha"])
             assert ref != target_branch
             assert ref in _branch_contains(repo_root, sha), "the receipt sha must be contained in the branch it names"
-            assert target_branch not in _branch_contains(repo_root, sha), (
-                "a coordination-surface sha must not be reachable from the target branch"
-            )
+            assert target_branch not in _branch_contains(repo_root, sha), "a coordination-surface sha must not be reachable from the target branch"
         workflow._reset_workflow_receipts()
 
-    def test_lanes_mission_receipts_unchanged_fields_plus_sha(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_lanes_mission_receipts_unchanged_fields_plus_sha(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """C-008: a ``lanes`` (coord-less) Mission's receipts keep their
         destination refs / messages / outcomes exactly as before -- the fix
         is output-only and additive (a commit id on every receipt), never a
@@ -1393,9 +1359,7 @@ class TestImplementReceiptsNameRealBranch:
         workflow._reset_workflow_receipts()
 
 
-def test_find_mission_slug_ambiguous_handle_exits_cleanly(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_find_mission_slug_ambiguous_handle_exits_cleanly(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """#450: workflow.py's ``_find_mission_slug`` short-circuit call
 
     (``_resolve_workflow_read_dir`` -> ``_workflow_placement_seam(...).read_dir``)
@@ -1408,9 +1372,7 @@ def test_find_mission_slug_ambiguous_handle_exits_cleanly(
     from specify_cli.cli.commands.agent import workflow
     from specify_cli.missions._read_path_resolver import MissionSelectorAmbiguous
 
-    exc = MissionSelectorAmbiguous(
-        handle="charter", candidates=["020-charter", "030-charter"]
-    )
+    exc = MissionSelectorAmbiguous(handle="charter", candidates=["020-charter", "030-charter"])
     seam_mock = MagicMock()
     seam_mock.read_dir.side_effect = exc
     with (

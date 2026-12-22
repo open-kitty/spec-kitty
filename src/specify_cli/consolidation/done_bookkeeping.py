@@ -91,9 +91,7 @@ def acceptably_canceled_wp_ids(repo_root: Path, mission_slug: str, *, owned: Own
         lane = str(wp_snapshot.get("lane", "")) if isinstance(wp_snapshot, dict) else ""
         if lane != _CANCELED_LANE_VALUE:
             continue
-        provenance = has_operator_provenance(
-            wp_snapshot if isinstance(wp_snapshot, dict) else None
-        )
+        provenance = has_operator_provenance(wp_snapshot if isinstance(wp_snapshot, dict) else None)
         if is_acceptable_ending(lane, has_provenance=provenance):
             excluded.add(wp_id)
     return excluded
@@ -125,12 +123,7 @@ def _resolve_merge_actor(repo_root: Path) -> str:
         pass
     # Final-tier fallback: environment username. Comment preserved deliberately
     # because reviewers ask why this exists — see Fix 2 / FR-008 post-merge follow-up.
-    return (
-        os.environ.get("GIT_AUTHOR_NAME")
-        or os.environ.get("USER")
-        or os.environ.get("USERNAME")
-        or "<unknown>"
-    )
+    return os.environ.get("GIT_AUTHOR_NAME") or os.environ.get("USER") or os.environ.get("USERNAME") or "<unknown>"
 
 
 def _has_transition_to(
@@ -292,9 +285,7 @@ def _emit_approved_replay_if_needed(
     from specify_cli.coordination.status_transition import emit_status_transition_transactional
     from specify_cli.status import TransitionError, TransitionRequest
 
-    needs_approved_replay = (
-        coord_lane == _Lane.PLANNED and lane == _Lane.APPROVED and force_done
-    )
+    needs_approved_replay = coord_lane == _Lane.PLANNED and lane == _Lane.APPROVED and force_done
     in_pre_approved = lane.value in _PRE_APPROVED_LANE_VALUES
     if not ((in_pre_approved or needs_approved_replay) and evidence is not None):
         return lane, force_done
@@ -349,9 +340,7 @@ def _mark_wp_merged_done(
     # predated the kind-aware split and was self-contradicting. The status-transactional
     # legs below keep this same meta-bearing PRIMARY dir (they resolve/commit to the
     # coordination branch internally — they must NOT be handed the coord worktree dir).
-    primary_feature_dir = placement_seam(repo_root, mission_slug).read_dir(
-        MissionArtifactKind.WORK_PACKAGE_TASK
-    )
+    primary_feature_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     wp_path = _resolve_wp_path(primary_feature_dir, wp_id)
     if wp_path is None:
         console.print(f"[yellow]Warning:[/yellow] Could not locate WP file for {wp_id}; skipping merge-complete status update.")
@@ -528,17 +517,11 @@ def _assert_merged_wps_reached_done(
             raise typer.Exit(1)
         incomplete = _not_done_wps(surface, wp_ids)
     except (StoreError, StatusSurfaceRefUnreadable) as exc:
-        console.print(
-            "[red]Error:[/red] Post-merge status validation failed: "
-            f"could not read {surface_label} ({exc})"
-        )
+        console.print(f"[red]Error:[/red] Post-merge status validation failed: could not read {surface_label} ({exc})")
         raise typer.Exit(1) from exc
 
     if incomplete:
-        console.print(
-            "[red]Error:[/red] Post-merge status validation failed: "
-            "merged WPs did not reach done in the canonical event log."
-        )
+        console.print("[red]Error:[/red] Post-merge status validation failed: merged WPs did not reach done in the canonical event log.")
         console.print(f"  Offending WPs: {', '.join(incomplete)}")
         raise typer.Exit(1)
 
@@ -636,9 +619,7 @@ def _assert_merged_wps_done_on_target(
     )
     if ret_show != 0:
         console.print(
-            _POST_MERGE_TARGET_VALIDATION_FAILED
-            + f"could not read {target_branch}:{rel_events_path.as_posix()} "
-            + f"({(err_show or out_show or '').strip()})"
+            _POST_MERGE_TARGET_VALIDATION_FAILED + f"could not read {target_branch}:{rel_events_path.as_posix()} " + f"({(err_show or out_show or '').strip()})"
         )
         raise typer.Exit(1)
 
@@ -650,11 +631,7 @@ def _assert_merged_wps_done_on_target(
         console.print(_POST_MERGE_TARGET_VALIDATION_FAILED + f"could not parse {target_branch}:{rel_events_path.as_posix()} ({exc})")
         raise typer.Exit(1) from exc
 
-    incomplete = [
-        f"{wp_id}={lanes_by_wp.get(wp_id, 'missing')}"
-        for wp_id in wp_ids
-        if lanes_by_wp.get(wp_id) != "done"
-    ]
+    incomplete = [f"{wp_id}={lanes_by_wp.get(wp_id, 'missing')}" for wp_id in wp_ids if lanes_by_wp.get(wp_id) != "done"]
     if incomplete:
         console.print(_POST_MERGE_TARGET_VALIDATION_FAILED + "merged WPs did not reach done in target branch history.")
         console.print(f"  Offending WPs: {', '.join(incomplete)}")
@@ -761,11 +738,7 @@ def _reconcile_completed_wps_for_resume(
     if durable_lanes is not None:
         confirmed = [wp_id for wp_id in merge_state.completed_wps if durable_lanes.get(wp_id) == Lane.DONE]
     else:
-        confirmed = [
-            wp_id
-            for wp_id in merge_state.completed_wps
-            if _has_transition_to(feature_dir, mission_slug, wp_id, "done", repo_root)
-        ]
+        confirmed = [wp_id for wp_id in merge_state.completed_wps if _has_transition_to(feature_dir, mission_slug, wp_id, "done", repo_root)]
     if len(confirmed) != len(merge_state.completed_wps):
         dropped = sorted(set(merge_state.completed_wps) - set(confirmed))
         logger.info(
@@ -806,10 +779,7 @@ def _record_merged_wps_done_for_merge(
     for lane in lanes_manifest.lanes:  # type: ignore[attr-defined]
         for wp_id in lane.wp_ids:
             if wp_id in excluded_canceled:
-                console.print(
-                    f"  [dim]Skipping {wp_id} (canceled with provenance — "
-                    "acceptable ending, excluded from done)[/dim]"
-                )
+                console.print(f"  [dim]Skipping {wp_id} (canceled with provenance — acceptable ending, excluded from done)[/dim]")
                 continue
             if wp_id in completed_set:
                 console.print(f"  [dim]Skipping {wp_id} (already recorded as done)[/dim]")

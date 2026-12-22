@@ -47,10 +47,7 @@ def test_pre_review_gate_skip_reason_none_when_unset_or_falsy() -> None:
 
 
 def test_pre_review_gate_skip_reason_names_its_own_var_when_set() -> None:
-    assert (
-        pre_review_gate_skip_reason({PRE_REVIEW_GATE_SKIP_ENV_VAR: "1"})
-        == "SPEC_KITTY_SKIP_PRE_REVIEW_GATE is set"
-    )
+    assert pre_review_gate_skip_reason({PRE_REVIEW_GATE_SKIP_ENV_VAR: "1"}) == "SPEC_KITTY_SKIP_PRE_REVIEW_GATE is set"
 
 
 def test_pre_review_gate_does_not_read_any_sync_vocabulary() -> None:

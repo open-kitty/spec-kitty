@@ -47,6 +47,7 @@ import pytest
 
 pytestmark = [pytest.mark.architectural, pytest.mark.git_repo]
 
+
 def _git(repo: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *args],
@@ -152,7 +153,4 @@ def test_status_json_materialize_is_no_op_stable(tmp_path: Path) -> None:
     _materialize_status(feature_dir)
 
     dirty = _porcelain(repo)
-    assert dirty == "", (
-        "status.json re-materialize dirtied the tree (#524/#1914): "
-        f"{dirty.splitlines()!r}. A byte-identical snapshot must skip the write."
-    )
+    assert dirty == "", f"status.json re-materialize dirtied the tree (#524/#1914): {dirty.splitlines()!r}. A byte-identical snapshot must skip the write."

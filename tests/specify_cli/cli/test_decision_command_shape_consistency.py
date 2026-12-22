@@ -94,6 +94,7 @@ def test_report_snapshot_prefix_stays_an_archive_classified_prefix() -> None:
 
     assert REPORT_SNAPSHOT_PREFIX in ARCHIVE_PATH_PREFIXES
 
+
 # The docsite contract (scripts/docs/_dockitty_contract.py) decides what gets
 # published as live docs. The exemption above is only safe as long as it never
 # publishes ``reports`` -- otherwise a "point-in-time snapshot" would be
@@ -103,11 +104,7 @@ DOCS_ROOT = REPO_ROOT / "docs"
 
 def _visible_subcommand_names(group: typer_click.Group) -> set[str]:
     """Return the names of subcommands that are NOT hidden."""
-    return {
-        name
-        for name, cmd in group.commands.items()
-        if not getattr(cmd, "hidden", False)
-    }
+    return {name for name, cmd in group.commands.items() if not getattr(cmd, "hidden", False)}
 
 
 def test_agent_decision_subgroup_has_canonical_visible_subcommands() -> None:
@@ -117,34 +114,23 @@ def test_agent_decision_subgroup_has_canonical_visible_subcommands() -> None:
     # isinstance guard is a version-skew false negative. A command group is what
     # exposes ``.commands`` — that is the load-bearing property this test needs.
     agent_grp = cli.commands.get("agent")
-    assert agent_grp is not None and hasattr(agent_grp, "commands"), (
-        "spec-kitty agent group missing from CLI"
-    )
+    assert agent_grp is not None and hasattr(agent_grp, "commands"), "spec-kitty agent group missing from CLI"
     agent_grp = cast(typer_click.Group, agent_grp)
     decision_grp = agent_grp.commands.get("decision")
-    assert decision_grp is not None and hasattr(decision_grp, "commands"), (
-        "spec-kitty agent decision subgroup missing from CLI"
-    )
+    assert decision_grp is not None and hasattr(decision_grp, "commands"), "spec-kitty agent decision subgroup missing from CLI"
     decision_grp = cast(typer_click.Group, decision_grp)
     visible = _visible_subcommand_names(decision_grp)
     assert visible == EXPECTED_SUBCOMMANDS, (
-        f"FR-007 regression: visible decision subcommands drifted.\n"
-        f"  expected: {sorted(EXPECTED_SUBCOMMANDS)}\n"
-        f"  actual:   {sorted(visible)}"
+        f"FR-007 regression: visible decision subcommands drifted.\n  expected: {sorted(EXPECTED_SUBCOMMANDS)}\n  actual:   {sorted(visible)}"
     )
 
 
 def test_help_output_lists_canonical_subcommands() -> None:
     runner = CliRunner()
-    result = runner.invoke(
-        cli, ["agent", "decision", "--help"], catch_exceptions=False
-    )
+    result = runner.invoke(cli, ["agent", "decision", "--help"], catch_exceptions=False)
     assert result.exit_code == 0, result.output
     for sub in EXPECTED_SUBCOMMANDS:
-        assert sub in result.output, (
-            f"FR-007 regression: subcommand {sub!r} missing from "
-            f"`agent decision --help`:\n{result.output}"
-        )
+        assert sub in result.output, f"FR-007 regression: subcommand {sub!r} missing from `agent decision --help`:\n{result.output}"
 
 
 def test_repair_runtime_lock_requires_explicit_owned_checkout_claim() -> None:
@@ -171,10 +157,7 @@ def test_no_non_canonical_decision_command_shape_in_repo_text() -> None:
                 continue
             for match in NON_CANONICAL_RE.finditer(text):
                 offenders.append((relpath, match.group(0)))
-    assert not offenders, (
-        "FR-007 regression: non-canonical decision command shape found:\n  "
-        + "\n  ".join(f"{p}: {m!r}" for p, m in offenders)
-    )
+    assert not offenders, "FR-007 regression: non-canonical decision command shape found:\n  " + "\n  ".join(f"{p}: {m!r}" for p, m in offenders)
 
 
 def test_docs_reports_exemption_is_not_published_as_live_docs() -> None:

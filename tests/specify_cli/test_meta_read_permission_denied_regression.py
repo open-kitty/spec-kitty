@@ -34,9 +34,7 @@ from tests._support.eacces import deny_path_method
 pytestmark = [pytest.mark.unit]
 
 
-def _make_unreadable_mission_dir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str = "mission"
-) -> Path:
+def _make_unreadable_mission_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str = "mission") -> Path:
     """A mission directory containing a valid meta.json that cannot be probed.
 
     The denial is injected at the filesystem-probe seam (``Path.exists`` and
@@ -66,9 +64,7 @@ def unreadable_mission_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> P
 class TestMetaReadPermissionDeniedRegression:
     """One case per remediated call site (PR #3155 landing fold)."""
 
-    def test_load_meta_fail_closed_itself_raises_raw_permission_error(
-        self, unreadable_mission_dir: Path
-    ) -> None:
+    def test_load_meta_fail_closed_itself_raises_raw_permission_error(self, unreadable_mission_dir: Path) -> None:
         """Sanity check that the underlying defect is real: the public
         fail-closed reader raises a RAW ``PermissionError``, not the typed
         ``MissionMetaReadError`` its docstring promises for "unreadable".
@@ -81,25 +77,19 @@ class TestMetaReadPermissionDeniedRegression:
         with pytest.raises(PermissionError):
             load_meta_fail_closed(unreadable_mission_dir)
 
-    def test_workflow_load_coord_branch_meta_never_raises(
-        self, unreadable_mission_dir: Path
-    ) -> None:
+    def test_workflow_load_coord_branch_meta_never_raises(self, unreadable_mission_dir: Path) -> None:
         """``agent/workflow.py::_load_coord_branch_meta`` docstring: "Never raises."."""
         from specify_cli.cli.commands.agent.workflow import _load_coord_branch_meta
 
         assert _load_coord_branch_meta(unreadable_mission_dir) == (None, None, None)
 
-    def test_mission_type_safe_load_meta_tolerates_unreadable_dir(
-        self, unreadable_mission_dir: Path
-    ) -> None:
+    def test_mission_type_safe_load_meta_tolerates_unreadable_dir(self, unreadable_mission_dir: Path) -> None:
         """``mission_type.py::_safe_load_meta`` docstring: tolerates absence/corruption."""
         from specify_cli.cli.commands.mission_type import _safe_load_meta
 
         assert _safe_load_meta(unreadable_mission_dir) is None
 
-    def test_implement_load_fallback_mission_meta_tolerates_unreadable_dir(
-        self, unreadable_mission_dir: Path
-    ) -> None:
+    def test_implement_load_fallback_mission_meta_tolerates_unreadable_dir(self, unreadable_mission_dir: Path) -> None:
         """``coordination/planning_commit.py::load_fallback_mission_meta`` -- FR-003 cascade layer 2.
 
         Previously carried ``except Exception  # meta missing/corrupt is
@@ -109,9 +99,7 @@ class TestMetaReadPermissionDeniedRegression:
 
         assert load_fallback_mission_meta(unreadable_mission_dir) is None
 
-    def test_normalize_mission_lifecycle_records_error_without_raising(
-        self, unreadable_mission_dir: Path
-    ) -> None:
+    def test_normalize_mission_lifecycle_records_error_without_raising(self, unreadable_mission_dir: Path) -> None:
         """``normalize_mission_lifecycle.py::_load_meta_for_normalization``.
 
         Previous comment: "keep one broken mission from aborting the run" --
@@ -127,9 +115,7 @@ class TestMetaReadPermissionDeniedRegression:
 
         result = NormalizeMissionLifecycleResult(slug=unreadable_mission_dir.name, status="ok")
 
-        meta = _load_meta_for_normalization(
-            unreadable_mission_dir, result, unreadable_mission_dir.parent, dry_run=False
-        )
+        meta = _load_meta_for_normalization(unreadable_mission_dir, result, unreadable_mission_dir.parent, dry_run=False)
 
         assert meta is None
         assert result.status == "error"

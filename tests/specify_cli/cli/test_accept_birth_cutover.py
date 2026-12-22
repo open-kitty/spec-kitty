@@ -35,6 +35,7 @@ from specify_cli.acceptance.matrix import (
 from specify_cli.cli.commands.accept import accept
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
+
 # The shared tests and helper live once, in the home this suite's always-on lift
 # also imports (#5015); importing a test here is what makes pytest collect it.
 from tests.architectural._lifted_cli_accept_birth_cutover import (
@@ -194,9 +195,7 @@ def _build_accept_ready_mission(repo: Path) -> Path:
     _drive_claimed_through_approved(repo, _SLUG, "WP01")
 
     _git(repo, "add", "-A")
-    diff_check = subprocess.run(
-        ["git", "-C", str(repo), "diff", "--cached", "--quiet"], capture_output=True
-    )
+    diff_check = subprocess.run(["git", "-C", str(repo), "diff", "--cached", "--quiet"], capture_output=True)
     if diff_check.returncode != 0:
         _git(repo, "commit", "-q", "-m", f"chore({_SLUG}): WP01 runtime bookkeeping residue")
 
@@ -228,16 +227,12 @@ def _run_accept(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def _assert_cut_over(feature_dir: Path) -> None:
     """The data-model.md ``status_phase``/event-log slice of "cut over"."""
     meta = _read_meta(feature_dir)
-    assert meta.get("status_phase") == "1", (
-        f"expected status_phase == '1' post-stamp, got {meta.get('status_phase')!r}"
-    )
+    assert meta.get("status_phase") == "1", f"expected status_phase == '1' post-stamp, got {meta.get('status_phase')!r}"
     events_text = _read_events(feature_dir)
     assert events_text.strip(), "expected a non-empty status.events.jsonl post-stamp"
 
 
-def test_squash_merge_after_accept_lands_cut_over_corpus(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_squash_merge_after_accept_lands_cut_over_corpus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """US1: accept stamps + commits the cutover on the mission branch; a plain
     ``git merge --squash`` (NO ``spec-kitty merge`` anywhere) into a fresh
     target branch lands an already-cut-over corpus, with no post-merge step.
@@ -269,8 +264,5 @@ def test_squash_merge_after_accept_lands_cut_over_corpus(
     # exactly what the squash commit landed.
     _assert_cut_over(feature_dir)
     assert _read_events(feature_dir) == mission_branch_events, (
-        "the squash-merged target branch's event log must be byte-identical "
-        "to what accept already stamped on the mission branch"
+        "the squash-merged target branch's event log must be byte-identical to what accept already stamped on the mission branch"
     )
-
-

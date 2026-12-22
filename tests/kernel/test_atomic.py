@@ -136,12 +136,13 @@ class TestAtomicWriteImport:
 
     def test_importable_from_kernel(self) -> None:
         from kernel.atomic import atomic_write as aw
+
         assert callable(aw)
 
     def test_importable_via_specify_cli_shim(self) -> None:
         from specify_cli.core.atomic import atomic_write as aw
-        assert callable(aw)
 
+        assert callable(aw)
 
 
 # ---------------------------------------------------------------------------
@@ -177,9 +178,7 @@ class TestAtomicWriteMkdirDefault:
     missing.
     """
 
-    def test_default_mkdir_is_false_missing_parent_raises(
-        self, tmp_path: Path
-    ) -> None:
+    def test_default_mkdir_is_false_missing_parent_raises(self, tmp_path: Path) -> None:
         """Calling atomic_write with no mkdir kwarg and a missing parent raises.
 
         If the default were True (mutant), the parent directory would be
@@ -203,9 +202,7 @@ class TestAtomicWriteMkstempContract:
     suffix keyword argument values or keys.
     """
 
-    def test_mkstemp_dir_is_target_parent(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    def test_mkstemp_dir_is_target_parent(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """The dir kwarg must equal the target file's parent directory.
 
         Kills __mutmut_13 (dir=None), __mutmut_16 (dir kwarg removed). When
@@ -223,9 +220,7 @@ class TestAtomicWriteMkstempContract:
         assert kwargs["dir"] == tmp_path
         assert kwargs["dir"] is not None
 
-    def test_mkstemp_prefix_is_dot_atomic_dash(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    def test_mkstemp_prefix_is_dot_atomic_dash(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """The prefix kwarg must equal the exact lowercase '.atomic-' string.
 
         Kills __mutmut_14 (prefix=None), __mutmut_17 (prefix kwarg removed),
@@ -243,9 +238,7 @@ class TestAtomicWriteMkstempContract:
         assert kwargs["prefix"] != ".ATOMIC-"
         assert "XX" not in kwargs["prefix"]
 
-    def test_mkstemp_suffix_is_dot_tmp(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    def test_mkstemp_suffix_is_dot_tmp(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """The suffix kwarg must equal the exact lowercase '.tmp' string.
 
         Kills __mutmut_15 (suffix=None), __mutmut_18 (suffix kwarg removed),
@@ -272,9 +265,7 @@ class TestAtomicWriteCleanupSuppressesOSError:
     that callers expect to bubble up.
     """
 
-    def test_cleanup_suppresses_unlink_oserror(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    def test_cleanup_suppresses_unlink_oserror(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """When rename fails and tmp-file unlink also raises OSError, the
         original rename OSError must propagate — NOT a TypeError.
         """
@@ -408,4 +399,3 @@ def test_a_writable_destination_is_replaced_and_stays_writable(tmp_path: Path) -
     assert target.read_text(encoding="utf-8") == "new"
     assert stat.S_IMODE(target.stat().st_mode) & stat.S_IWRITE
     assert os.access(target, os.W_OK)
-

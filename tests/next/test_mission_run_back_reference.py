@@ -245,7 +245,3 @@ class _NullSyncEmitter:
 
     def emit_mission_run_completed(self, payload: object) -> None:
         return None
-
-
-
-

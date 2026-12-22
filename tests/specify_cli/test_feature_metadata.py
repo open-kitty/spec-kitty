@@ -34,6 +34,7 @@ from specify_cli.mission_metadata import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
+
 def _minimal_meta() -> dict[str, Any]:
     """Return a minimal valid meta dict with all required fields."""
     return {
@@ -636,8 +637,6 @@ class TestFeatureCreationTrailingNewline:
 # ===================================================================
 # WP05 T024: Compatibility wrapper tests
 # ===================================================================
-
-
 
 
 # ===================================================================

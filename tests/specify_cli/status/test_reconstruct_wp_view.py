@@ -140,11 +140,7 @@ def _seed_claim(
             policy_metadata={
                 "agent": agent,
                 "shell_pid": shell_pid,
-                **(
-                    {"shell_pid_created_at": shell_pid_created_at}
-                    if shell_pid_created_at is not None
-                    else {}
-                ),
+                **({"shell_pid_created_at": shell_pid_created_at} if shell_pid_created_at is not None else {}),
             },
         ),
     )
@@ -543,12 +539,7 @@ def test_two_consumers_return_same_resolved_state(tmp_path: Path) -> None:
     assert board_row["agent"] == wp.agent == view.resolved.agent == "snapshot-agent"
     assert board_row["assignee"] == wp.assignee == view.resolved.assignee == "snapshot-assignee"
     assert board_row["shell_pid"] == wp.shell_pid == view.resolved.shell_pid == "99999"
-    assert (
-        board_row["shell_pid_created_at"]
-        == wp.shell_pid_created_at
-        == view.resolved.shell_pid_created_at
-        == "2026-01-01T00:00:00+00:00"
-    )
+    assert board_row["shell_pid_created_at"] == wp.shell_pid_created_at == view.resolved.shell_pid_created_at == "2026-01-01T00:00:00+00:00"
     assert board_row["subtasks"] == wp.subtasks == view.resolved.subtasks
     assert board_row["review"] == wp.review == view.resolved.review
     assert board_row["resolved_agent_profile"] == wp.agent_profile == "resolver-profile"
@@ -612,5 +603,3 @@ def test_workpackage_reads_runtime_from_separate_status_partition(tmp_path: Path
 # ---------------------------------------------------------------------------
 # Presentation-fields-not-swallowed + scanner tolerate-absent (no masquerade)
 # ---------------------------------------------------------------------------
-
-

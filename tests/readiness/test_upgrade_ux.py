@@ -105,15 +105,11 @@ class TestIsCurrentlySnoozed:
 
 class TestResolveEffectivePreference:
     def test_no_env_no_persisted(self) -> None:
-        pref = resolve_effective_preference(
-            persisted_never_ask=False, persisted_always_upgrade=False, env={}
-        )
+        pref = resolve_effective_preference(persisted_never_ask=False, persisted_always_upgrade=False, env={})
         assert pref == EffectivePreference(False, False, False)
 
     def test_persisted_never_ask(self) -> None:
-        pref = resolve_effective_preference(
-            persisted_never_ask=True, persisted_always_upgrade=False, env={}
-        )
+        pref = resolve_effective_preference(persisted_never_ask=True, persisted_always_upgrade=False, env={})
         assert pref.never_ask is True
 
     def test_env_overrides_to_never_ask(self) -> None:
@@ -207,9 +203,7 @@ class TestApplyChoice:
         kwargs = _base_kwargs(now)
         kwargs["snooze_step"] = "48h"
         kwargs["snoozed_until"] = now + timedelta(hours=48)
-        updated = apply_choice(
-            kwargs, choice=UpgradeChoice.UPGRADE_NOW, current_latest="2.0", now=now
-        )
+        updated = apply_choice(kwargs, choice=UpgradeChoice.UPGRADE_NOW, current_latest="2.0", now=now)
         assert updated["remote_version_seen"] == "2.0"
         assert updated["snooze_step"] is None
         assert updated["snoozed_until"] is None
@@ -217,9 +211,7 @@ class TestApplyChoice:
     def test_always_sets_flag_and_clears(self) -> None:
         now = datetime(2026, 1, 1, tzinfo=UTC)
         kwargs = _base_kwargs(now)
-        updated = apply_choice(
-            kwargs, choice=UpgradeChoice.ALWAYS, current_latest="2.0", now=now
-        )
+        updated = apply_choice(kwargs, choice=UpgradeChoice.ALWAYS, current_latest="2.0", now=now)
         assert updated["always_upgrade"] is True
         assert updated["snooze_step"] is None
         assert updated["snoozed_until"] is None
@@ -227,9 +219,7 @@ class TestApplyChoice:
     def test_not_now_advances_cadence_first_time(self) -> None:
         now = datetime(2026, 1, 1, tzinfo=UTC)
         kwargs = _base_kwargs(now)
-        updated = apply_choice(
-            kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now
-        )
+        updated = apply_choice(kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now)
         assert updated["snooze_step"] == "24h"
         assert updated["snoozed_until"] == now + timedelta(hours=24)
 
@@ -238,32 +228,22 @@ class TestApplyChoice:
         now = datetime(2026, 1, 1, tzinfo=UTC)
         kwargs = _base_kwargs(now)
         # Step 1: None → 24h
-        kwargs = apply_choice(
-            kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now
-        )
+        kwargs = apply_choice(kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now)
         assert kwargs["snooze_step"] == "24h"
         # Step 2: 24h → 48h
-        kwargs = apply_choice(
-            kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now
-        )
+        kwargs = apply_choice(kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now)
         assert kwargs["snooze_step"] == "48h"
         # Step 3: 48h → 7d
-        kwargs = apply_choice(
-            kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now
-        )
+        kwargs = apply_choice(kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now)
         assert kwargs["snooze_step"] == "7d"
         # Step 4: 7d stays at 7d (ceiling)
-        kwargs = apply_choice(
-            kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now
-        )
+        kwargs = apply_choice(kwargs, choice=UpgradeChoice.NOT_NOW, current_latest="2.0", now=now)
         assert kwargs["snooze_step"] == "7d"
 
     def test_never_ask_sets_flag(self) -> None:
         now = datetime(2026, 1, 1, tzinfo=UTC)
         kwargs = _base_kwargs(now)
-        updated = apply_choice(
-            kwargs, choice=UpgradeChoice.NEVER_ASK, current_latest="2.0", now=now
-        )
+        updated = apply_choice(kwargs, choice=UpgradeChoice.NEVER_ASK, current_latest="2.0", now=now)
         assert updated["never_ask"] is True
 
 

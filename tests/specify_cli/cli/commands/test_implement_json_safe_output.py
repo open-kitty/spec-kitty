@@ -215,9 +215,7 @@ def _state(*, recovery_action: str, wp_id: str = "WP04") -> RecoveryState:
 class TestRecoverErrorPath:
     """Branch 1: context resolution fails (TaskCliError/typer.Exit)."""
 
-    def test_json_output_emits_error_payload_and_exits_1(
-        self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_json_output_emits_error_payload_and_exits_1(self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
         def _raise(_mission: str | None, repo_root: Path | None = None) -> tuple[str | None, str]:
             raise TaskCliError("mission not found")
 
@@ -230,9 +228,7 @@ class TestRecoverErrorPath:
         payload = json.loads(capsys.readouterr().out.strip())
         assert payload == {"status": "error", "error": "mission not found"}
 
-    def test_console_output_raises_without_json_payload(
-        self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_console_output_raises_without_json_payload(self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
         def _raise(_mission: str | None, repo_root: Path | None = None) -> tuple[str | None, str]:
             raise TaskCliError("mission not found")
 
@@ -248,9 +244,7 @@ class TestRecoverErrorPath:
 class TestRecoverNoActionNeeded:
     """Branch 2: scan finds no crashed sessions (needs_recovery empty)."""
 
-    def test_json_output_ok_payload(
-        self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_json_output_ok_payload(self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
         monkeypatch.setattr(
             recovery_module,
             "scan_recovery_state",
@@ -274,9 +268,7 @@ class TestRecoverNoActionNeeded:
             "errors": [],
         }
 
-    def test_console_output_message(
-        self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_console_output_message(self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
         monkeypatch.setattr(recovery_module, "scan_recovery_state", lambda repo_root, mission_slug: [])
 
         def _fail_run_recovery(*_args: Any, **_kwargs: Any) -> RecoveryReport:
@@ -370,9 +362,7 @@ class TestRecoverNeedsRecovery:
         assert "Errors:" in out
         assert "worktree lock held" in out
 
-    def test_json_output_includes_errors_list(
-        self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_json_output_includes_errors_list(self, monkeypatch: pytest.MonkeyPatch, recover_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
         monkeypatch.setattr(
             recovery_module,
             "scan_recovery_state",

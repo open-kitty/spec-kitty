@@ -254,6 +254,4 @@ def _resolve_bookkeeping_commit_target(
     ``ActionContextError`` (fail-closed — never silently degrades to a null
     ref).
     """
-    return resolve_write_target_or_degrade(
-        repo_root, mission_slug, kind=kind, degrade_ref=branch, degrade_ref_is_callers_checkout=branch_is_worktree_branch
-    )
+    return resolve_write_target_or_degrade(repo_root, mission_slug, kind=kind, degrade_ref=branch, degrade_ref_is_callers_checkout=branch_is_worktree_branch)

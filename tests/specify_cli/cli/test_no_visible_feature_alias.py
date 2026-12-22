@@ -78,13 +78,7 @@ def test_help_output_never_mentions_feature_alias() -> None:
         result = runner.invoke(cmd, ["--help"], catch_exceptions=False)
         # A leaf whose --help fails to render cannot be checked — fail
         # loudly instead of silently skipping its surface invariant.
-        assert result.exit_code == 0, (
-            f"--help did not render cleanly for leaf {' '.join(path)} "
-            f"(exit {result.exit_code}): {result.output}"
-        )
+        assert result.exit_code == 0, f"--help did not render cleanly for leaf {' '.join(path)} (exit {result.exit_code}): {result.output}"
         if FEATURE_TOKEN_RE.search(result.output):
             offenders.append((" ".join(path), result.output))
-    assert not offenders, (
-        "FR-006 regression: '--feature' token appears in --help output of:\n  "
-        + "\n  ".join(name for name, _ in offenders)
-    )
+    assert not offenders, "FR-006 regression: '--feature' token appears in --help output of:\n  " + "\n  ".join(name for name, _ in offenders)

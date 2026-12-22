@@ -20,6 +20,7 @@ from specify_cli.status.wp_state import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
+
 class TestInReviewDisplayCategory:
     """Layer 1: State-pattern display_category returns 'In Progress'."""
 

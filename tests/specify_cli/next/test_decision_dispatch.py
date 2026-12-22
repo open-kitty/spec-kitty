@@ -63,9 +63,7 @@ class TestFrozensetDeletion:
         """_COMPOSED_ACTIONS_FOR_PROMPT MUST NOT be importable from decision."""
         import runtime.next.decision as decision_module
 
-        assert not hasattr(decision_module, "_COMPOSED_ACTIONS_FOR_PROMPT"), (
-            "_COMPOSED_ACTIONS_FOR_PROMPT still exists in decision.py — FR-007 violated"
-        )
+        assert not hasattr(decision_module, "_COMPOSED_ACTIONS_FOR_PROMPT"), "_COMPOSED_ACTIONS_FOR_PROMPT still exists in decision.py — FR-007 violated"
 
 
 # ---------------------------------------------------------------------------
@@ -77,11 +75,9 @@ class TestComposedActionPromptFile:
     """Composed actions resolve an actionable prompt file."""
 
     @pytest.mark.parametrize("action", _SW_DEV_ACTIONS)
-    def test_software_dev_action_returns_prompt_path(
-        self, action: str, tmp_path: Path
-    ) -> None:
+    def test_software_dev_action_returns_prompt_path(self, action: str, tmp_path: Path) -> None:
         """Software-dev actions resolve a prompt when no WP is selected."""
-        _record(_mission_dir(tmp_path), 'software-dev')
+        _record(_mission_dir(tmp_path), "software-dev")
         path, error, _error_code = _build_prompt_or_error(
             action=action,
             feature_dir=_mission_dir(tmp_path),
@@ -98,11 +94,9 @@ class TestComposedActionPromptFile:
         assert "This step is dispatched via composition." not in Path(path).read_text(encoding="utf-8")
 
     @pytest.mark.parametrize("action", _DOCUMENTATION_ACTIONS)
-    def test_documentation_action_returns_prompt_path(
-        self, action: str, tmp_path: Path
-    ) -> None:
+    def test_documentation_action_returns_prompt_path(self, action: str, tmp_path: Path) -> None:
         """Documentation actions resolve a prompt when no WP is selected."""
-        _record(_mission_dir(tmp_path), 'documentation')
+        _record(_mission_dir(tmp_path), "documentation")
         path, error, _error_code = _build_prompt_or_error(
             action=action,
             feature_dir=_mission_dir(tmp_path),
@@ -118,11 +112,9 @@ class TestComposedActionPromptFile:
         assert "This step is dispatched via composition." not in Path(path).read_text(encoding="utf-8")
 
     @pytest.mark.parametrize("action", _RESEARCH_ACTIONS)
-    def test_research_action_returns_prompt_path(
-        self, action: str, tmp_path: Path
-    ) -> None:
+    def test_research_action_returns_prompt_path(self, action: str, tmp_path: Path) -> None:
         """Research actions resolve a prompt when no WP is selected."""
-        _record(_mission_dir(tmp_path), 'research')
+        _record(_mission_dir(tmp_path), "research")
         path, error, _error_code = _build_prompt_or_error(
             action=action,
             feature_dir=_mission_dir(tmp_path),
@@ -173,7 +165,7 @@ class TestWpIdGuard:
         # Create a minimal spec.md so build_prompt doesn't crash on missing artifact.
         (_mission_dir(tmp_path) / "spec.md").write_text("# spec", encoding="utf-8")
 
-        _record(_mission_dir(tmp_path), 'software-dev')
+        _record(_mission_dir(tmp_path), "software-dev")
         path, _error, _error_code = _build_prompt_or_error(
             action="implement",
             feature_dir=_mission_dir(tmp_path),
@@ -201,7 +193,7 @@ class TestPromptFileContents:
     """Resolved prompt content identifies the action."""
 
     def test_prompt_file_contains_mission_type_and_action(self, tmp_path: Path) -> None:
-        _record(_mission_dir(tmp_path), 'software-dev')
+        _record(_mission_dir(tmp_path), "software-dev")
         path, error, _error_code = _build_prompt_or_error(
             action="specify",
             feature_dir=_mission_dir(tmp_path),
@@ -252,9 +244,7 @@ def test_software_dev_specify_prompt_contains_action_instructions(tmp_path: Path
         ("plan", "specify", "## What This Step Is — and Is Not"),
     ],
 )
-def test_other_mission_types_receive_authored_action_instructions(
-    tmp_path: Path, mission_type: str, action: str, instruction: str
-) -> None:
+def test_other_mission_types_receive_authored_action_instructions(tmp_path: Path, mission_type: str, action: str, instruction: str) -> None:
     _record(_mission_dir(tmp_path), mission_type)
     path, error, _error_code = _build_prompt_or_error(
         action=action,

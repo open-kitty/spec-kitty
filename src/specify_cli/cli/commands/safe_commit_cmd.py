@@ -58,6 +58,7 @@ the WRONG branch (the current HEAD) rather than refusing (violating C-004,
 (mission genuinely unresolvable, not a real mission path, etc.) keeps
 falling back to the generic path unchanged (#1784).
 """
+
 from __future__ import annotations
 
 import json
@@ -114,7 +115,6 @@ class MissionAwareCommitRefused(ValueError):
     ValueError`` handler reports it with exit code 1 and no commit
     performed -- no new except arm needed.
     """
-
 
 
 def _current_worktree_root() -> Path:
@@ -222,9 +222,7 @@ def _expand_arguments(
             contained = _changed_paths_under(repo_root, rel_dir, entries)
             contained_abs = [repo_root / rel for rel in contained]
             display = ", ".join(contained) if contained else "(no changed files)"
-            report_lines.append(
-                f"Expanding {rel_dir}/ → {len(contained_abs)} files: {display}"
-            )
+            report_lines.append(f"Expanding {rel_dir}/ → {len(contained_abs)} files: {display}")
             for abs_path in contained_abs:
                 _add(abs_path)
         else:
@@ -326,9 +324,7 @@ def _mission_file_kind(repo_root: Path, files: list[Path], mission_slug: str) ->
     return None
 
 
-def _resolve_mission_aware_target(
-    repo_root: Path, mission_slug: str, kind: MissionArtifactKind
-) -> CommitTarget | None:
+def _resolve_mission_aware_target(repo_root: Path, mission_slug: str, kind: MissionArtifactKind) -> CommitTarget | None:
     """Resolve the mission-aware planning :class:`CommitTarget` via the WP03 seam.
 
     FR-007 / #2063: the mission-aware planning commit resolves its destination
@@ -412,7 +408,7 @@ def _resolve_commit_target(
         # SafeCommitDestinationRefShape; the CLI normalizes for ergonomics.
         ref = explicit_to_branch
         if ref.startswith("refs/heads/"):
-            ref = ref[len("refs/heads/"):]
+            ref = ref[len("refs/heads/") :]
         return CommitTarget(ref=ref)
 
     mission_slug = _mission_slug_from_paths(repo_root, files)
@@ -429,10 +425,7 @@ def _resolve_commit_target(
 
     inferred = get_current_branch(repo_root)
     if inferred is None or inferred == "":
-        raise ValueError(
-            "Cannot resolve destination ref: HEAD is detached or not on a branch. "
-            "Pass --to-branch <ref> explicitly."
-        )
+        raise ValueError("Cannot resolve destination ref: HEAD is detached or not on a branch. Pass --to-branch <ref> explicitly.")
     # Print deprecation to stderr (not stdout) so scripted callers parsing
     # --json on stdout are not affected.
     print(
@@ -442,9 +435,7 @@ def _resolve_commit_target(
     return CommitTarget(ref=inferred)
 
 
-def _resolve_capability_for_target(
-    repo_root: Path, files: list[Path], target: CommitTarget
-) -> GuardCapability:
+def _resolve_capability_for_target(repo_root: Path, files: list[Path], target: CommitTarget) -> GuardCapability:
     """WP04 / T017 (#3033 SC-001): select the ONE ``safe_commit`` capability.
 
     ``GuardCapability.STANDARD`` (default) for every ordinary commit --
@@ -527,10 +518,7 @@ def safe_commit_command(
     try:
         commit_message = join_message_paragraphs(message)
         repo_root = _current_worktree_root()
-        normalized_files = [
-            _resolve_file_argument(repo_root, file_path)
-            for file_path in files
-        ]
+        normalized_files = [_resolve_file_argument(repo_root, file_path) for file_path in files]
 
         _refuse_unknown_paths(repo_root, [path for path in normalized_files if not path.is_dir() or path.is_symlink()])
         expanded_files, expansion_report = _expand_arguments(repo_root, normalized_files)

@@ -81,9 +81,7 @@ def test_doctor_skills_json_has_frozen_top_level_keys(tmp_path: Path) -> None:
         "unsafe",
         "slash_commands",
     }
-    assert frozen_keys.issubset(output.keys()), (
-        f"Missing frozen keys: {frozen_keys - set(output.keys())}"
-    )
+    assert frozen_keys.issubset(output.keys()), f"Missing frozen keys: {frozen_keys - set(output.keys())}"
     assert isinstance(output["ok"], bool)
     for list_key in ("configured_agents", "drift", "gaps", "orphans", "stale", "unsafe"):
         assert isinstance(output[list_key], list), f"{list_key} must be a list"
@@ -160,9 +158,7 @@ def test_doctor_surface_kinds_are_known_enum_members() -> None:
 
     valid = {kind.value for kind in ToolSurfaceKind}
     missing = EXPECTED_SURFACE_KINDS - valid
-    assert not missing, (
-        f"frozen surface kinds no longer exist in ToolSurfaceKind enum: {missing}"
-    )
+    assert not missing, f"frozen surface kinds no longer exist in ToolSurfaceKind enum: {missing}"
 
 
 def test_baseline_fixture_is_machine_independent() -> None:

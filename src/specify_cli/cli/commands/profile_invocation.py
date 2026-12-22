@@ -36,7 +36,6 @@ from specify_cli.task_utils import find_repo_root
 # ---------------------------------------------------------------------------
 
 
-
 def _get_repo_root() -> Path:
     """Resolve the repository root using the project's canonical utility."""
     result: Path = find_repo_root()
@@ -49,10 +48,7 @@ def _get_repo_root() -> Path:
 # *epilog*, never in ``help=``: the shell-completion manifest schema is
 # ``{help, hidden, deprecated, commands}``, so an epilog carries the guidance
 # without regenerating ``_completion_manifest.json``.
-_OPENER_EPILOG = (
-    'Open:  spec-kitty dispatch "<request>"\n\n'
-    "Close: spec-kitty profile-invocation complete --invocation-id <id> --outcome <outcome>"
-)
+_OPENER_EPILOG = 'Open:  spec-kitty dispatch "<request>"\n\nClose: spec-kitty profile-invocation complete --invocation-id <id> --outcome <outcome>'
 
 profile_invocation_app = typer.Typer(
     name="profile-invocation",
@@ -143,10 +139,7 @@ def complete_invocation(
     co_author: str | None = typer.Option(
         None,
         "--co-author",
-        help=(
-            "Operator attribution trailer for this Op's auto-commit, as 'Name <email>'. "
-            f"Overrides the repository's {CONFIG_KEY} for this close only."
-        ),
+        help=(f"Operator attribution trailer for this Op's auto-commit, as 'Name <email>'. Overrides the repository's {CONFIG_KEY} for this close only."),
     ),
     json_output: bool = typer.Option(False, "--json", help="Output JSON payload"),
     owned_checkout: Annotated[Path | None, owned_checkout_option(help=OP_RECORD_OWNED_CHECKOUT_HELP)] = None,

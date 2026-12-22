@@ -51,6 +51,7 @@ from runtime.next._internal_runtime.schema import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
+
 def _write_simple_mission(root: Path, key: str = "cov-mission") -> Path:
     """Write a minimal mission template at ``<root>/<key>/mission.yaml``."""
     mission_dir = root / key
@@ -92,9 +93,7 @@ def _make_simple_template() -> MissionTemplate:
         mission=MissionMeta(key="t", name="T", version="1.0.0"),
         steps=[
             PromptStep(id="s1", title="Step 1", prompt="Do 1."),
-            PromptStep(
-                id="s2", title="Step 2", depends_on=["s1"], prompt="Do 2."
-            ),
+            PromptStep(id="s2", title="Step 2", depends_on=["s1"], prompt="Do 2."),
         ],
     )
 
@@ -141,9 +140,7 @@ def test_factory_honors_registered_factory(tmp_path: Path) -> None:
     result = events_mod.runtime_emitter_for_mission(feature_dir=tmp_path, **_SEAM_KWARGS)
 
     assert result is sentinel
-    assert received == [
-        {"feature_dir": tmp_path, "mission_slug": "m", "mission_type": "software-dev"}
-    ]
+    assert received == [{"feature_dir": tmp_path, "mission_slug": "m", "mission_type": "software-dev"}]
 
 
 @pytest.mark.usefixtures("clean_emitter_factory")
@@ -151,10 +148,7 @@ def test_factory_reset_restores_default(tmp_path: Path) -> None:
     # S4
     sentinel = object()
     events_mod.register_runtime_emitter_factory(lambda **_: sentinel)
-    assert (
-        events_mod.runtime_emitter_for_mission(feature_dir=tmp_path, **_SEAM_KWARGS)
-        is sentinel
-    )
+    assert events_mod.runtime_emitter_for_mission(feature_dir=tmp_path, **_SEAM_KWARGS) is sentinel
 
     events_mod.reset_runtime_emitter_factory()
     result = events_mod.runtime_emitter_for_mission(feature_dir=tmp_path, **_SEAM_KWARGS)
@@ -172,9 +166,7 @@ def test_factory_reset_restores_default(tmp_path: Path) -> None:
     ],
 )
 @pytest.mark.parametrize("gate_value", ["1", "true", "yes"])
-def test_factory_moment_handler_gate_wins(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gate_var: str, gate_value: str
-) -> None:
+def test_factory_moment_handler_gate_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gate_var: str, gate_value: str) -> None:
     # S2: env gate read at call time; registered factory must not be called.
     # #3980: the seam consumes the canonical moment-handler gate, so its own
     # name, the kill switch, and the deprecated alias all disarm it.
@@ -191,9 +183,7 @@ def test_factory_moment_handler_gate_wins(
 
 
 @pytest.mark.usefixtures("clean_emitter_factory")
-def test_factory_gate_off_value_does_not_shadow_registered_factory(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_factory_gate_off_value_does_not_shadow_registered_factory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # S2 complement: a falsy gate value leaves the registry in charge (S3)
     sentinel = object()
     events_mod.register_runtime_emitter_factory(lambda **_: sentinel)
@@ -239,18 +229,13 @@ def test_register_runtime_emitter_factory_classmethod_reregistration_is_idempote
             self.mission_type = mission_type
 
         @classmethod
-        def for_mission(
-            cls, *, feature_dir: Path, mission_slug: str, mission_type: str
-        ) -> ZeitgeistRuntimeEmitterProducer:
+        def for_mission(cls, *, feature_dir: Path, mission_slug: str, mission_type: str) -> ZeitgeistRuntimeEmitterProducer:
             del feature_dir
             return cls(mission_slug=mission_slug, mission_type=mission_type)
 
     # Sanity check on the premise: repeated attribute access on a classmethod
     # is never the same object.
-    assert (
-        ZeitgeistRuntimeEmitterProducer.for_mission
-        is not ZeitgeistRuntimeEmitterProducer.for_mission
-    )
+    assert ZeitgeistRuntimeEmitterProducer.for_mission is not ZeitgeistRuntimeEmitterProducer.for_mission
 
     events_mod.register_runtime_emitter_factory(ZeitgeistRuntimeEmitterProducer.for_mission)
     # A second import tail re-running the same registration line must not raise.
@@ -283,17 +268,13 @@ def test_register_runtime_emitter_factory_rejects_a_conflicting_classmethod_regi
 
     class FirstProducer:
         @classmethod
-        def for_mission(
-            cls, *, feature_dir: Path, mission_slug: str, mission_type: str
-        ) -> FirstProducer:
+        def for_mission(cls, *, feature_dir: Path, mission_slug: str, mission_type: str) -> FirstProducer:
             del feature_dir, mission_slug, mission_type
             return cls()
 
     class SecondProducer:
         @classmethod
-        def for_mission(
-            cls, *, feature_dir: Path, mission_slug: str, mission_type: str
-        ) -> SecondProducer:
+        def for_mission(cls, *, feature_dir: Path, mission_slug: str, mission_type: str) -> SecondProducer:
             del feature_dir, mission_slug, mission_type
             return cls()
 
@@ -310,9 +291,7 @@ def test_register_runtime_emitter_factory_rejects_a_non_callable() -> None:
 
 
 @pytest.mark.usefixtures("clean_emitter_factory")
-def test_runtime_emitter_for_mission_degrades_to_null_when_factory_raises(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_runtime_emitter_for_mission_degrades_to_null_when_factory_raises(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """A registered factory whose constructor raises must degrade to the
     null seam instead of propagating and killing the caller (e.g.
     ``spec-kitty next``); the failure is logged at WARNING, not silent."""
@@ -332,9 +311,7 @@ def test_runtime_emitter_for_mission_degrades_to_null_when_factory_raises(
 
 def test_for_mission_resolves_mission_id_from_meta(tmp_path: Path) -> None:
     # S5 success path
-    (tmp_path / "meta.json").write_text(
-        '{"mission_id":"' + _MISSION_ULID + '"}', encoding="utf-8"
-    )
+    (tmp_path / "meta.json").write_text('{"mission_id":"' + _MISSION_ULID + '"}', encoding="utf-8")
 
     emitter = NullEmitter.for_mission(feature_dir=tmp_path, **_SEAM_KWARGS)
 
@@ -357,9 +334,7 @@ def test_for_mission_degrades_on_corrupt_meta(tmp_path: Path) -> None:
 def test_null_emitter_seed_and_emits_never_raise() -> None:
     # S6: every method is a no-op that tolerates arbitrary input
     emitter = NullEmitter()
-    emit_methods = [
-        name for name in dir(events_mod.RuntimeEventEmitter) if name.startswith("emit_")
-    ]
+    emit_methods = [name for name in dir(events_mod.RuntimeEventEmitter) if name.startswith("emit_")]
     # R-2: the Protocol is exactly four emit_* methods (eight until ruling (c) retired the
     # decision-input, significance and decision-timeout emitters).
     assert len(emit_methods) == 4
@@ -391,9 +366,7 @@ def test_null_emitter_for_mission_not_on_protocol() -> None:
     assert "for_mission" not in protocol_names
     assert "seed_from_snapshot" not in protocol_names
     # R-7: ``for_mission`` is the only named constructor; no legacy alias exists.
-    classmethods = {
-        name for name, value in vars(NullEmitter).items() if isinstance(value, classmethod)
-    }
+    classmethods = {name for name, value in vars(NullEmitter).items() if isinstance(value, classmethod)}
     assert classmethods == {"for_mission"}
 
 
@@ -441,13 +414,9 @@ def test_plan_next_template_drift_blocks(tmp_path: Path) -> None:
         template_path=str(live),
         template_hash="0" * 64,  # bogus hash -> drift
     )
-    decision = plan_next(
-        snap, template, MissionPolicySnapshot(), live_template_path=live
-    )
+    decision = plan_next(snap, template, MissionPolicySnapshot(), live_template_path=live)
     assert decision.kind == "blocked"
-    assert "drift" in (decision.reason or "").lower() or "Template changed" in (
-        decision.reason or ""
-    )
+    assert "drift" in (decision.reason or "").lower() or "Template changed" in (decision.reason or "")
 
 
 def test_plan_next_template_drift_skipped_when_live_missing(tmp_path: Path) -> None:
@@ -459,9 +428,7 @@ def test_plan_next_template_drift_skipped_when_live_missing(tmp_path: Path) -> N
         template_path=str(live),
         template_hash="0" * 64,
     )
-    decision = plan_next(
-        snap, template, MissionPolicySnapshot(), live_template_path=live
-    )
+    decision = plan_next(snap, template, MissionPolicySnapshot(), live_template_path=live)
     # No drift error because live file doesn't exist
     assert decision.kind == "step"
 
@@ -526,9 +493,7 @@ def test_context_type_registry_lists_builtins() -> None:
 
 def test_step_context_contract_rejects_unknown_type_without_resolver() -> None:
     with pytest.raises(ValidationError):
-        StepContextContract(
-            requires=[ContextType(type="zzz_unknown_xyz")]
-        )
+        StepContextContract(requires=[ContextType(type="zzz_unknown_xyz")])
 
 
 def test_load_mission_template_file_missing(tmp_path: Path) -> None:
@@ -546,9 +511,7 @@ def test_load_mission_template_file_rejects_non_mapping(tmp_path: Path) -> None:
 def test_load_mission_template_file_rejects_no_steps(tmp_path: Path) -> None:
     bad = tmp_path / "mission.yaml"
     bad.write_text(
-        yaml.safe_dump(
-            {"mission": {"key": "x", "name": "X", "version": "1.0.0"}}
-        ),
+        yaml.safe_dump({"mission": {"key": "x", "name": "X", "version": "1.0.0"}}),
         encoding="utf-8",
     )
     with pytest.raises(MissionRuntimeError, match="no steps"):
@@ -612,25 +575,19 @@ def test_validate_binding_path_exists_fail(tmp_path: Path) -> None:
 
 
 def test_validate_binding_slug_format_pass() -> None:
-    ctx = ContextType(
-        type="feature_binding", validation={"slug_format": r"[a-z0-9-]+"}
-    )
+    ctx = ContextType(type="feature_binding", validation={"slug_format": r"[a-z0-9-]+"})
     ok, err = validate_binding("my-feature-01", ctx)
     assert ok
 
 
 def test_validate_binding_slug_format_fail() -> None:
-    ctx = ContextType(
-        type="feature_binding", validation={"slug_format": r"[a-z0-9-]+"}
-    )
+    ctx = ContextType(type="feature_binding", validation={"slug_format": r"[a-z0-9-]+"})
     ok, err = validate_binding("INVALID Slug!", ctx)
     assert not ok
 
 
 def test_validate_binding_unknown_rule_returns_error() -> None:
-    ctx = ContextType(
-        type="feature_binding", validation={"made_up_rule": True}
-    )
+    ctx = ContextType(type="feature_binding", validation={"made_up_rule": True})
     ok, err = validate_binding("x", ctx)
     assert not ok
     assert err is not None
@@ -638,9 +595,7 @@ def test_validate_binding_unknown_rule_returns_error() -> None:
 
 
 def test_validate_binding_artifact_exists_disabled() -> None:
-    ctx = ContextType(
-        type="spec_artifact", validation={"artifact_exists": False}
-    )
+    ctx = ContextType(type="spec_artifact", validation={"artifact_exists": False})
     # Disabled rule -> always passes.
     ok, err = validate_binding("/no/such/path", ctx)
     assert ok
@@ -679,9 +634,7 @@ def test_next_step_failed_result_blocks_run(tmp_path: Path) -> None:
     # Issue first step (success path).
     next_step(run_ref, agent_id="a", emitter=NullEmitter())
     # Mark current step as failed -> blocked.
-    decision = next_step(
-        run_ref, agent_id="a", result="failed", emitter=NullEmitter()
-    )
+    decision = next_step(run_ref, agent_id="a", result="failed", emitter=NullEmitter())
     assert decision.kind == "blocked"
     assert "failed" in (decision.reason or "").lower()
 
@@ -698,8 +651,6 @@ def test_next_step_blocked_result_blocks_run(tmp_path: Path) -> None:
         emitter=NullEmitter(),
     )
     next_step(run_ref, agent_id="a", emitter=NullEmitter())
-    decision = next_step(
-        run_ref, agent_id="a", result="blocked", emitter=NullEmitter()
-    )
+    decision = next_step(run_ref, agent_id="a", result="blocked", emitter=NullEmitter())
     assert decision.kind == "blocked"
     assert "blocked" in (decision.reason or "").lower()

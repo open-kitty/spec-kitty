@@ -294,10 +294,7 @@ def _generate_warning(
     if gitignore_covered:
         return _tracked_under_ignored_root_warning(surface, tracked) if tracked else None
 
-    return (
-        f"{surface.name} ({surface.path_pattern}) is present but not gitignored. "
-        f"Authority: {surface.authority.value}. Risk: accidental commit."
-    )
+    return f"{surface.name} ({surface.path_pattern}) is present but not gitignored. Authority: {surface.authority.value}. Risk: accidental commit."
 
 
 # ---------------------------------------------------------------------------
@@ -330,29 +327,21 @@ def check_state_roots(repo_root: Path) -> StateRootsReport:
     global_sync = get_runtime_root().base
 
     report.roots = [
-        StateRootInfo(
-            "project", "Project-local state", project_root, project_root.is_dir()
-        ),
+        StateRootInfo("project", "Project-local state", project_root, project_root.is_dir()),
         StateRootInfo(
             "global_runtime",
             "Global runtime home",
             global_runtime,
             global_runtime.is_dir(),
         ),
-        StateRootInfo(
-            "global_sync", "Global sync/auth home", global_sync, global_sync.is_dir()
-        ),
+        StateRootInfo("global_sync", "Global sync/auth home", global_sync, global_sync.is_dir()),
     ]
 
     # Check each surface
     for surface in STATE_SURFACES:
         present = _check_surface_present(repo_root, surface)
         gitignore_covered = _check_gitignore(repo_root, surface)
-        tracked = (
-            _tracked_paths_under(repo_root, surface)
-            if present and gitignore_covered and _needs_ignore(surface)
-            else ()
-        )
+        tracked = _tracked_paths_under(repo_root, surface) if present and gitignore_covered and _needs_ignore(surface) else ()
         warning = _generate_warning(surface, present, gitignore_covered, tracked=tracked)
 
         result = SurfaceCheckResult(
