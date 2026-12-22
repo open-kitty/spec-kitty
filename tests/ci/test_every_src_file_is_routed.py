@@ -50,12 +50,16 @@ def test_every_tracked_src_file_is_routed_or_allowlisted() -> None:
     )
 
 
-def test_allowlist_entries_are_live_unrouted_and_reasoned() -> None:
+def test_allowlist_entries_are_unrouted_and_reasoned() -> None:
+    """An entry may not cover a routed file, and must say why run-all is intended.
+
+    An entry that matches no tracked file is not checked: it exempts nothing, so
+    deleting a module must not require an edit here (#8399).
+    """
     files = _tracked_src_files()
     unrouted = set(unrouted_src_paths(files, load_router()))
     for glob, reason in UNROUTED_SRC_ALLOWLIST.items():
         matched = [path for path in files if fnmatch.fnmatch(path, glob)]
-        assert matched, f"allowlist entry {glob!r} matches no tracked src file (stale)"
         assert set(matched) <= unrouted, f"allowlist entry {glob!r} covers routed files: {sorted(set(matched) - unrouted)}"
         assert len(reason.strip()) > 20, f"allowlist entry {glob!r} has no real reason"
 
