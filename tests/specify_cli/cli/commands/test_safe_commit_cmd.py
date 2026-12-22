@@ -110,7 +110,7 @@ def _seed_merged_and_pruned_mission(tmp_path: Path, mission_slug: str) -> tuple[
     # merge-bookkeeping entry point) + assigns ``mission_number`` -- the
     # terminal-completion evidence a real consolidation produces (C-003 / D2).
     record_baseline_merge_commit(feature_dir, baseline_commit, mission_id=mission_id)
-    consolidated_meta = load_meta(feature_dir)
+    consolidated_meta = load_meta(feature_dir, on_malformed="raise")
     assert consolidated_meta is not None
     consolidated_meta["mission_number"] = 214
     write_meta(feature_dir, consolidated_meta, validate=False)

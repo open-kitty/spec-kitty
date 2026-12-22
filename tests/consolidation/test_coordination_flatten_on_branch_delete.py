@@ -163,7 +163,7 @@ def test_issue_3086_merge_delete_branch_flattens_coordination_metadata(
     # ``coordination_branch`` from meta.json so the Mission is flattened and later
     # status-surface resolves route to primary instead of raising
     # CoordinationBranchDeleted. Read fresh from disk.
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     assert "coordination_branch" not in meta, (
         "issue #3086: merge deleted the coordination branch from git but left "
@@ -254,7 +254,7 @@ def test_partial_retention_retains_coord_triple_together(
     )
 
     # The marker survives untouched: no flatten attempted.
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     assert meta.get("coordination_branch") == _MISSION_BRANCH, (
         "INV-2 regression: coordination_branch was flattened out of meta.json "
@@ -331,7 +331,7 @@ def test_issue_3086_flatten_is_noop_for_non_coord_mission(tmp_path: Path) -> Non
 
     phase_teardown._flatten_coordination_metadata_after_branch_delete(run)
 
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     # Untouched: no coordination_branch to clear, so the guard adds no
     # ``flattened`` provenance and leaves the authored ``topology`` in place.

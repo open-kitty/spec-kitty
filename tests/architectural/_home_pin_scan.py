@@ -5,9 +5,8 @@
 ``canonical_home`` fixture). ``tests/architectural/test_spec_kitty_home_pin_guard.py`` holds
 that set to the one canonical fixture.
 
-Two parts are shared with ``tests/architectural/_global_state_scan.py``:
-:func:`parse_module`, which propagates ``SyntaxError`` so an unparsable file is never
-silently dropped from a scan, and :func:`find_write_sites`, the receiver-agnostic finder of
+:func:`parse_module` propagates ``SyntaxError`` so an unparsable file is never silently
+dropped from a scan, and :func:`find_write_sites` is the receiver-agnostic finder of
 environment writes for one key.
 
 No ``subprocess`` and no git surface live here.

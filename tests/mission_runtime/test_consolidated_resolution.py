@@ -162,7 +162,7 @@ def _consolidate_e1(
     mission_number: int,
 ) -> None:
     record_baseline_merge_commit(feature_dir, baseline_commit, mission_id=mission_id)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     meta["mission_number"] = mission_number
     write_meta(feature_dir, meta, validate=False)
@@ -431,7 +431,7 @@ def test_squash_publish_resolves_via_content_presence_not_ancestry(repo: Path) -
     rejection (priti m3) while proving the actual (content-presence)
     predicate succeeds."""
     mission_slug, feature_dir, wp_path, target_branch = _build_e2_mission_flat(repo, mid8="01KYT1FF", mission_number=306, squash=True)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     baseline_commit = str(meta["baseline_merge_commit"])
 

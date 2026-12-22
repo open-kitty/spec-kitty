@@ -523,8 +523,8 @@ class TestOrchestratorParity:
             mode="orchestrator",
         )
 
-        meta_std = load_meta(feature_std)
-        meta_orch = load_meta(feature_orch)
+        meta_std = load_meta(feature_std, on_malformed="raise")
+        meta_orch = load_meta(feature_orch, on_malformed="raise")
 
         assert meta_std is not None
         assert meta_orch is not None
@@ -564,7 +564,7 @@ class TestOrchestratorParity:
             mode="orchestrator",
         )
 
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert meta is not None
         assert meta["acceptance_mode"] == "orchestrator"
 
@@ -599,7 +599,7 @@ class TestAcceptanceMetadataWrite:
             accept_commit="def456",
         )
 
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert meta is not None
         assert meta["accepted_by"] == "reviewer"
         assert meta["acceptance_mode"] == "pr"
@@ -618,7 +618,7 @@ class TestAcceptanceMetadataWrite:
             mode="orchestrator",
         )
 
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert meta is not None
         assert "accepted_from_commit" not in meta
         assert "accept_commit" not in meta
@@ -643,7 +643,7 @@ class TestAcceptanceMetadataWrite:
             mode="orchestrator",
         )
 
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert meta is not None
         assert meta["accepted_by"] == "user2"
         assert meta["acceptance_mode"] == "orchestrator"
@@ -755,7 +755,7 @@ class TestEndToEndCanonicalAcceptance:
             mode="orchestrator",
         )
 
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert meta is not None
         assert meta["accepted_by"] == "bot"
 

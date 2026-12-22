@@ -1,27 +1,15 @@
-"""FR-007 / NFR-003 — the fail-closed ``meta.json`` contract gate.
+"""FR-007 / NFR-003 — the fail-closed ``meta.json`` contract, driven through real readers.
 
-This module carries TWO independent guarantees. They are deliberately
-separate mechanisms, because either one alone is forgeable:
+A corrupt or non-object ``meta.json`` must never leak a raw ``ValueError`` out of
+a product reader: each routed reader answers with its declared typed error or
+sentinel (:func:`test_routed_reader_fails_closed`). For a representative routed
+site in every subsystem, the ACTUAL product function is invoked against a corrupt
+and a non-dict ``meta.json``. A raw ``ValueError`` is an explicit, unconditional
+failure.
 
-1. **The live call-site census.** An AST scan of the actual source tree
-   discovers every ``load_meta`` call site that exists *right now* and
-   cross-references it against the frozen ``ACCOUNTED_SITES`` ledger. The
-   scanner and the ledger live in :mod:`tests.architectural._load_meta_census`
-   (one home since #5138) and the always-on gate over them is
-   ``tests/architectural/test_lifted_root_meta_fail_closed_census.py``; this
-   module keeps only the WP09-specific projection
-   (:func:`test_wp09_owned_files_retain_only_silent_sites`).
-
-2. **The real-reader contract** (:func:`test_routed_reader_fails_closed`).
-   For a representative routed site in every subsystem WP09 owns, the ACTUAL
-   product function is invoked against a corrupt and a non-dict ``meta.json``
-   and must answer with its declared typed/sentinel outcome. A raw
-   ``ValueError`` is an explicit, unconditional failure — that leak is
-   precisely what NFR-003 forbids.
-
-The census's load-bearing design constraints (never sourced from a census
-snapshot; resolves aliased imports) are documented with the scanner in
-:mod:`tests.architectural._load_meta_census`.
+The call-site census that used to sit beside this contract was withdrawn in
+Operation Shattered Glass (#8399): ``load_meta``'s malformed policy is now a
+required argument, so every call states its choice where the read happens.
 """
 
 from __future__ import annotations
@@ -35,7 +23,6 @@ from typing import Any
 import pytest
 
 from specify_cli.core.paths import MissionMetaReadError
-from tests.architectural._load_meta_census import ACCOUNTED_SITES, SRC_ROOT, scan_load_meta_call_sites
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -47,64 +34,6 @@ _NON_DICT_META = "[1, 2, 3]"
 
 _MISSION_SLUG = "probe-mission"
 _MISSION_ID = "01JABCDEFGHJKMNPQRSTVWXYZ"
-
-
-# --------------------------------------------------------------------------- #
-# 1. The live call-site census (scanner + ledger: tests.architectural._load_meta_census).
-# --------------------------------------------------------------------------- #
-
-#: WP09's owned batch-B subsystems. After routing, the ONLY sites these files
-#: may still contain are ``silent-by-contract`` ones.
-_WP09_OWNED_FILES: frozenset[str] = frozenset(
-    {
-        "src/specify_cli/consolidation/baseline.py",
-        "src/specify_cli/consolidation/executor.py",
-        "src/specify_cli/consolidation/run_state.py",
-        "src/specify_cli/consolidation/entry_preflight.py",
-        "src/specify_cli/consolidation/resume_recovery.py",
-        "src/specify_cli/consolidation/phase_claim.py",
-        "src/specify_cli/consolidation/phase_advance.py",
-        "src/specify_cli/consolidation/coord_strand.py",
-        "src/specify_cli/consolidation/phase_bookkeeping.py",
-        "src/specify_cli/consolidation/phase_gate.py",
-        "src/specify_cli/consolidation/phase_teardown.py",
-        "src/specify_cli/consolidation/phase_finalize.py",
-        "src/specify_cli/consolidation/mission_number/bake.py",
-        "src/specify_cli/diagnostics/project.py",
-        "src/specify_cli/cli/commands/agent/mission_check_prerequisites.py",
-        "src/specify_cli/cli/commands/agent/mission_feature_resolution.py",
-        "src/specify_cli/cli/commands/agent/mission_repair.py",
-        "src/specify_cli/cli/commands/agent/mission_setup_plan.py",
-        "src/specify_cli/cli/commands/agent/workflow.py",
-        "src/specify_cli/cli/commands/_coordination_doctor.py",
-        "src/specify_cli/cli/commands/_identity_audit.py",
-        "src/specify_cli/cli/commands/implement.py",
-        "src/specify_cli/cli/commands/implement_planning_commit.py",
-        # implement-degod WP09: implement.py's phase blocks and --recover family moved here.
-        "src/specify_cli/cli/commands/implement_phases.py",
-        "src/specify_cli/cli/commands/implement_recover.py",
-        "src/specify_cli/coordination/planning_commit.py",
-        "src/specify_cli/cli/commands/merge.py",
-        "src/specify_cli/cli/commands/mission_type.py",
-        "src/specify_cli/cli/commands/tracker.py",
-        "src/specify_cli/doc_analysis/doc_state.py",
-        "src/specify_cli/acceptance/__init__.py",
-    }
-)
-
-# The always-on gate over the whole ledger (and the scanner's non-vacuity
-# proofs) is tests/architectural/test_lifted_root_meta_fail_closed_census.py.
-
-
-def test_wp09_owned_files_retain_only_silent_sites() -> None:
-    """WP09's batch-B routing is complete: no raise-contract readers remain."""
-    live = scan_load_meta_call_sites(SRC_ROOT)
-    offenders = sorted(
-        f"  {rel}::{qual} ({ACCOUNTED_SITES.get((rel, qual), (0, 'UNACCOUNTED'))[1]})"
-        for (rel, qual) in live
-        if rel in _WP09_OWNED_FILES and ACCOUNTED_SITES.get((rel, qual), (0, "UNACCOUNTED"))[1] != "silent-by-contract"
-    )
-    assert not offenders, "WP09-owned files still hold non-silent `load_meta` sites:\n" + "\n".join(offenders)
 
 
 # --------------------------------------------------------------------------- #

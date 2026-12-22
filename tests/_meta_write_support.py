@@ -35,7 +35,7 @@ def record_fixture_acceptance(repo: Path, mission_slug: str) -> None:
     from specify_cli.mission_metadata import load_meta, record_acceptance
 
     record_dir = accept_record_dir(repo, mission_slug)
-    if (load_meta(record_dir) or {}).get("accepted_at"):
+    if (load_meta(record_dir, on_malformed="raise") or {}).get("accepted_at"):
         return
     record_acceptance(record_dir, accepted_by=ACCEPTED_META_FIELDS["accepted_by"], mode="local")
     subprocess.run(["git", "-C", str(record_dir), "add", "meta.json"], check=True)

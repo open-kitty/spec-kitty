@@ -335,7 +335,7 @@ class TestPlanningArtifactPath:
 
         feature_dir = tmp_path / "kitty-specs" / "wp06-impl-mission"
         _make_meta(feature_dir, with_coord=True)
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert isinstance(meta, dict)
         assert meta["coordination_branch"].startswith("kitty/mission-")
         assert meta["mission_id"] == "01JZZZZZZZZZZZZZZZZZZZZZZZ"
@@ -345,7 +345,7 @@ class TestPlanningArtifactPath:
 
         feature_dir = tmp_path / "kitty-specs" / "wp06-legacy-mission"
         _make_meta(feature_dir, with_coord=False)
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert isinstance(meta, dict)
         assert "coordination_branch" not in meta
 

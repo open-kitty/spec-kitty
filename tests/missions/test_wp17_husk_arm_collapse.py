@@ -299,13 +299,13 @@ def test_load_meta_canonical_default_contract(tmp_path: Path) -> None:
     from specify_cli.mission_metadata import load_meta
 
     # Missing file → None (the absent arm the resolution.py sites treat as "").
-    assert load_meta(tmp_path) is None
+    assert load_meta(tmp_path, on_malformed="raise") is None
 
     # Malformed file → ValueError (the raise arm status_transition / surface_resolver
     # / resolution propagate as the corrupt-meta signal).
     _write_malformed_meta(tmp_path)
     with pytest.raises(ValueError, match="Malformed JSON"):
-        load_meta(tmp_path)
+        load_meta(tmp_path, on_malformed="raise")
 
 
 def test_resolution_topology_read_degrades_on_corrupt_meta(tmp_path: Path) -> None:
@@ -338,7 +338,7 @@ def test_status_transition_meta_exists_false_on_missing(tmp_path: Path) -> None:
 
     feature_dir = tmp_path / "kitty-specs" / SLUG_WITH_MID8
     feature_dir.mkdir(parents=True)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is None
     assert not isinstance(meta, dict)
 

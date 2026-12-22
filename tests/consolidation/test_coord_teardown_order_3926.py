@@ -163,7 +163,7 @@ def test_coord_branch_checked_out_in_its_worktree_is_still_fully_torn_down(
         "#3926: the coordination branch survived teardown — `git branch -D` was refused because the branch was still checked out in the coord worktree"
     )
     assert not coord_path.exists(), "#3926: the coordination worktree was stranded on disk"
-    meta = load_meta(repo / "kitty-specs" / _SLUG)
+    meta = load_meta(repo / "kitty-specs" / _SLUG, on_malformed="raise")
     assert meta is not None
     assert "coordination_branch" not in meta, "the marker must be flattened once the branch is gone"
 
@@ -182,7 +182,7 @@ def test_a_leg_that_does_not_come_down_raises_instead_of_flattening(coord_repo_w
         phase_teardown._teardown_coordination_triple(_run_state(repo))
 
     assert _MISSION_BRANCH in str(caught.value)
-    meta = load_meta(repo / "kitty-specs" / _SLUG)
+    meta = load_meta(repo / "kitty-specs" / _SLUG, on_malformed="raise")
     assert meta is not None
     assert meta.get("coordination_branch") == _MISSION_BRANCH, (
         "#3926: the marker was flattened while the branch and worktree both survived — the inverted #3086 shape INV-2 forbids"
@@ -277,7 +277,7 @@ def test_a_failed_coord_status_fold_keeps_the_coord_branch_and_marker(
     assert _git(repo, "rev-parse", "main").stdout.strip() == tip_before, "a failed fold must not move the target"
     assert _branch_exists(repo, _MISSION_BRANCH)
     assert coord_path.is_dir()
-    assert load_meta(repo / "kitty-specs" / _SLUG).get("coordination_branch")
+    assert load_meta(repo / "kitty-specs" / _SLUG, on_malformed="raise").get("coordination_branch")
 
 
 def test_teardown_reads_identity_from_the_primary_metadata_not_the_status_dir(

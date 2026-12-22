@@ -76,7 +76,7 @@ def qualname_by_line(tree: ast.Module) -> dict[int, str]:
     Scanner ledgers key on the enclosing function rather than a line number so
     unrelated edits above a site do not churn the gate. This is deliberately
     not :func:`specify_cli.contracts.anchoring.enclosing_qualname` (the
-    ratchet key-builder): census ledgers such as ``_load_meta_census`` carry
+    ratchet key-builder): census ledgers carry
     historical ``(path, qualname)`` rows keyed by exactly this line-span walk
     (``<module>`` for top-level lines), and changing the algorithm would
     silently re-key them.

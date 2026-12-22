@@ -46,7 +46,7 @@ def _published_coord_mission(tmp_path: Path) -> tuple[Path, str]:
     # Sanity: a genuine E2/PUBLISHED state -- BOTH the Target Ref and the
     # coordination branch are gone from git (the realistic fully-retired
     # end state), and we are on the Primary Branch.
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     assert meta["baseline_merge_commit"], meta
     assert not _branch_exists(repo, target_branch)

@@ -752,7 +752,7 @@ def _build_e2_review_cycle_mission(tmp_path: Path) -> tuple[Path, str]:
 
     # E1 consolidation bookkeeping (baseline_merge_commit + mission_number).
     record_baseline_merge_commit(feature_dir, init_sha, mission_id=mission_id)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     meta["mission_number"] = 999
     write_meta(feature_dir, meta, validate=False)

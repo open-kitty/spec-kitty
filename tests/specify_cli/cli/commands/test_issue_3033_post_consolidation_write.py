@@ -226,7 +226,7 @@ def _record_e1_consolidation(
     real merge-time bookkeeping) and commit -- the terminal-completion
     evidence a consolidation produces (C-003 / D2)."""
     record_baseline_merge_commit(feature_dir, baseline_commit, mission_id=mission_id)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     meta["mission_number"] = mission_number
     write_meta(feature_dir, meta, validate=False)
@@ -376,7 +376,7 @@ def test_safe_commit_succeeds_for_primary_kind_write_on_e2_mission(tmp_path: Pat
     feature_dir = repo / "kitty-specs" / mission_slug
 
     # Sanity: this really is a genuine E2 state.
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     assert meta["baseline_merge_commit"], meta
     assert meta["mission_number"] == 214, meta
@@ -470,7 +470,7 @@ def test_coord_kind_write_on_e2_mission_follows_the_invoking_branch(tmp_path: Pa
 
     # Sanity: this really is a genuine E2 state -- BOTH the Target Ref and
     # the coordination branch have been deleted from git.
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     assert meta["baseline_merge_commit"], meta
     assert meta["mission_number"] == 217, meta
@@ -566,7 +566,7 @@ def _e1_kept_coord_mission(repo: Path) -> tuple[str, str]:
     _git(repo, "commit", "-qm", "scaffold")
     _git(repo, "branch", coordination, target)
     _record_e1_consolidation(repo, feature_dir, mission_slug=slug, mission_id=mission_id, baseline_commit=init, mission_number=3)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     meta["merged_at"] = "2026-12-01T00:00:00+00:00"
     write_meta(feature_dir, meta, validate=False)

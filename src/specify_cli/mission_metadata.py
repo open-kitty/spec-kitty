@@ -350,18 +350,21 @@ def _absorbed_missing(on_malformed: OnMalformed) -> dict[str, Any] | None:
 def load_meta(
     feature_dir: Path,
     *,
+    on_malformed: OnMalformed,
     allow_missing: bool = True,
-    on_malformed: OnMalformed = "raise",
     encoding: str = _UTF8_SIG,
 ) -> dict[str, Any] | None:
     """Load ``meta.json`` from *feature_dir* -- the ONE canonical reader (FR-006a).
 
     This polymorphic reader absorbs the three error contracts the codebase used
-    to spell ad-hoc.  Pick the contract via the keyword-only parameters:
+    to spell ad-hoc.  Pick the contract via the keyword-only parameters.
+    ``on_malformed`` has no default: every caller states what a corrupt or
+    unreadable ``meta.json`` means for it, so that choice is visible where the
+    read happens (#8399; it replaced a counted census of call sites).
 
-    - **Canonical (a)** ``allow_missing=True, on_malformed="raise"`` (defaults):
+    - **Canonical (a)** ``allow_missing=True, on_malformed="raise"``:
       ``None`` on a missing file; raises :class:`ValueError` on malformed JSON
-      or a non-object top level.  This preserves the historical default.
+      or a non-object top level.
     - **Strict (b)** ``allow_missing=False`` (see :func:`load_meta_strict`):
       raises :class:`FileNotFoundError` on a missing file.
     - **Silent (c)** ``on_malformed="empty"`` (see :func:`load_meta_or_empty`):
@@ -374,8 +377,8 @@ def load_meta(
             (or ``{}`` under ``on_malformed="empty"``).  When ``False``, a
             missing file raises :class:`FileNotFoundError`.
         on_malformed: Policy for malformed JSON / non-object top level --
-            ``"raise"`` (default), ``"empty"`` (``{}``), or ``"none"``
-            (``None``).
+            ``"raise"``, ``"empty"`` (``{}``), or ``"none"`` (``None``).
+            Required.
         encoding: Decode encoding (default ``utf-8-sig``: a UTF-8 BOM is
             tolerated).  Pass ``"utf-8"`` to reject a BOM.
 

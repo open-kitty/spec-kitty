@@ -193,7 +193,7 @@ def test_vcs_lock_only_meta_change_does_not_block_consolidation(tmp_path: Path) 
     ).stdout.strip()
     assert advanced == new_sha
     # The resync discarded the lock; the next claim regenerates it (C-010).
-    resynced = load_meta(worktree / "kitty-specs" / MISSION_SLUG)
+    resynced = load_meta(worktree / "kitty-specs" / MISSION_SLUG, on_malformed="raise")
     assert resynced is not None
     assert "vcs_locked_at" not in resynced
 
@@ -201,7 +201,7 @@ def test_vcs_lock_only_meta_change_does_not_block_consolidation(tmp_path: Path) 
 def _write_genuine_meta_edit(worktree: Path) -> None:
     """Write an operator-meaningful ``meta.json`` change beyond the VCS-lock field set."""
     feature_dir = worktree / "kitty-specs" / MISSION_SLUG
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     meta["friendly_name"] = "Operator renamed this mission"
     meta["vcs"] = "git"

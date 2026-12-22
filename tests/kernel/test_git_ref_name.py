@@ -104,7 +104,7 @@ def test_load_meta_refuses_the_file_and_the_absorbing_readers_hand_out_no_ref(tm
     (tmp_path / "meta.json").write_text(json.dumps({"mission_slug": "demo", "target_branch": "a..b"}), encoding="utf-8")
 
     with pytest.raises(ValueError, match="REF_NAME_INVALID: field 'target_branch'") as refusal:
-        load_meta(tmp_path)
+        load_meta(tmp_path, on_malformed="raise")
 
     assert str(tmp_path / "meta.json") in str(refusal.value)
     assert load_meta(tmp_path, on_malformed="none") is None

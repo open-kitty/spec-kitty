@@ -1136,7 +1136,7 @@ out_of_matrix_test_dirs:
     regression/guard/contract/migration checks; a representative subset was extracted to
     always-on architectural gates (test_lifted_root_command_template_cleanliness.py was
     retired with the packs/built-in prompts it read, core-consumes-only-01MA3P9W FR-002):
-    test_lifted_root_gitignore_contract.py, test_lifted_root_meta_fail_closed_census.py,
+    test_lifted_root_gitignore_contract.py,
     test_lifted_root_no_checklist_surface.py,
     test_lifted_root_validate_mission_paths_single_caller.py. The set is TOO LARGE
     (~70 files) to lift exhaustively in this WP -- WP02 triaged/batched a representative
@@ -1222,7 +1222,6 @@ special_tiers:
       - {path: tests/architectural/test_inline_meta_read_gate.py, budget_seconds: 50, reason: "red 8x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_untrusted_path_containment.py, budget_seconds: 48, reason: "red 4x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_finalize_refresh_pin_authority.py, budget_seconds: 10, reason: "red 4x in the 2026-09-30 census window"}
-      - {path: tests/architectural/test_no_manual_global_state_mutation.py, budget_seconds: 27, reason: "red 3x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_no_write_side_rederivation.py, budget_seconds: 16, reason: "red 2x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_mission_resolver_walker_gate.py, budget_seconds: 12, reason: "red 2x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_docs_cli_reference_parity.py, budget_seconds: 10, reason: "red 2x in the 2026-09-30 census window"}
@@ -1310,7 +1309,6 @@ special_tiers:
       - {gate: tests/architectural/test_lifted_cli_accept_birth_cutover.py, globs: ['tests/_support/**']}
       - {gate: tests/architectural/test_lifted_lint.py, globs: ['scripts/lint_canonical_producers.py']}
       - {gate: tests/architectural/test_lifted_root_gitignore_contract.py, globs: ['.gitignore']}
-      - {gate: tests/architectural/test_lifted_root_meta_fail_closed_census.py, globs: ['tests/**']}
       - {gate: tests/architectural/test_lifted_specify_cli_docs_host_surface_inventory.py, globs: ['docs/architecture/**']}
       - {gate: tests/architectural/test_lifted_specify_cli_docs_readme_governance.py, globs: ['README.md', 'docs/architecture/**']}
       - {gate: tests/architectural/test_lifted_specify_cli_docs_trail_model.py, globs: ['docs/architecture/**']}

@@ -4,12 +4,10 @@ A scanner that swallows a ``SyntaxError`` (``except SyntaxError: continue`` /
 ``return []`` / ``pass``) silently drops the file from its scan, so the gate it
 feeds passes over code it never read. #4362 closed that in the meta-read census
 scanners; this gate closes the class: no ``except`` clause under
-``tests/`` may catch a parse failure without re-raising, outside
-the rationale-bearing :data:`_ALLOWED_SWALLOWS` ledger. Scanners route through
-:mod:`tests.architectural._ast_scan` instead.
-
-The ledger is checked for exact equality against the live scan: a new swallow
-fails, and so does a stale row (its handler was removed but the row was not).
+``tests/`` may catch a parse failure without re-raising. Scanners route through
+:mod:`tests.architectural._ast_scan` instead. There is no exemption list: the
+empty one this gate used to carry was withdrawn (#8399), so allowing a swallow
+would be a deliberate change to this gate, not a new row.
 """
 
 from __future__ import annotations
@@ -22,21 +20,12 @@ from pathlib import Path
 import pytest
 
 from tests.architectural._ast_scan import UnparseableSourceError, parse_file, qualname_by_line, read_and_parse
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = pytest.mark.architectural
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _TESTS_ROOT = _REPO_ROOT / "tests"
-
-#: The live tree has well over this many scanner/test modules; a scan that
-#: visits fewer is broken (non-vacuity floor).
-_MIN_SCANNED_FILES = 2500
-
-#: ``(repo-relative path, enclosing qualname) -> (handler count, rationale)``.
-#: Only handlers that deliberately tolerate an unparseable input belong here --
-#: never a scanner walking ``src/`` or ``tests/`` for a census.
-_ALLOWED_SWALLOWS: dict[tuple[str, str], tuple[int, str]] = {}
-
 
 #: SyntaxError and its subclasses.
 _SYNTAX_FAMILY = frozenset({"SyntaxError", "IndentationError", "TabError"})
@@ -151,16 +140,16 @@ def _suppress_call(call: ast.Call) -> bool:
     return (isinstance(func, ast.Name) and func.id == "suppress") or (isinstance(func, ast.Attribute) and func.attr == "suppress")
 
 
-def scan_syntax_error_swallows(root: Path, repo_root: Path) -> tuple[Counter[tuple[str, str]], int]:
+def scan_syntax_error_swallows(root: Path, repo_root: Path) -> tuple[Counter[tuple[str, str]], list[Path]]:
     """Return ``(swallowing handlers keyed by (path, qualname), files scanned)``."""
     found: Counter[tuple[str, str]] = Counter()
-    scanned = 0
+    scanned: list[Path] = []
     for path in sorted(root.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue
         rel = path.relative_to(repo_root).as_posix()
         tree = parse_file(path, display=rel)
-        scanned += 1
+        scanned.append(path)
         quals = qualname_by_line(tree)
         for lineno in _swallowing_handler_lines(tree):
             found[(rel, quals.get(lineno, "<module>"))] += 1
@@ -170,22 +159,13 @@ def scan_syntax_error_swallows(root: Path, repo_root: Path) -> tuple[Counter[tup
 def test_no_scanner_swallows_syntax_errors() -> None:
     live, scanned = scan_syntax_error_swallows(_TESTS_ROOT, _REPO_ROOT)
 
-    assert scanned >= _MIN_SCANNED_FILES, f"scanned only {scanned} files under tests/"
-    unaccounted = {key: n for key, n in live.items() if n > _ALLOWED_SWALLOWS.get(key, (0, ""))[0]}
-    assert not unaccounted, (
+    assert_scan_covers_tracked(scanned, _TESTS_ROOT)
+    assert not live, (
         "handler(s) catch SyntaxError without re-raising, so the scanner drops unparseable files "
         "from its census:\n"
-        + "\n".join(f"    {path}::{qual}  x{n}" for (path, qual), n in sorted(unaccounted.items()))
-        + "\n\nParse through tests.architectural._ast_scan (read_and_parse / parse_file), or -- if "
-        "the input is deliberately allowed to be unparseable -- add a rationale row to _ALLOWED_SWALLOWS."
+        + "\n".join(f"    {path}::{qual}  x{n}" for (path, qual), n in sorted(live.items()))
+        + "\n\nParse through tests.architectural._ast_scan (read_and_parse / parse_file)."
     )
-    stale = {key: count for key, (count, _why) in _ALLOWED_SWALLOWS.items() if live.get(key, 0) != count}
-    assert not stale, f"stale _ALLOWED_SWALLOWS row(s) (count no longer matches the live scan): {sorted(stale)}"
-
-
-def test_every_allowed_swallow_carries_a_rationale() -> None:
-    blank = [key for key, (_count, why) in _ALLOWED_SWALLOWS.items() if not why.strip()]
-    assert not blank, f"_ALLOWED_SWALLOWS rows without a rationale: {blank}"
 
 
 _SWALLOWING = {
@@ -222,7 +202,7 @@ def test_detector_flags_a_planted_swallow(tmp_path: Path, source: str) -> None:
 
     found, scanned = scan_syntax_error_swallows(tmp_path, tmp_path)
 
-    assert scanned == 1
+    assert scanned == [tmp_path / "planted.py"]
     assert sum(found.values()) == 1
 
 

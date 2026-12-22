@@ -89,13 +89,13 @@ def test_change_mode_preserved_through_write_meta(tmp_path):
     tmp_path.mkdir(parents=True, exist_ok=True)
     write_meta(tmp_path, meta)
 
-    reloaded = load_meta(tmp_path)
+    reloaded = load_meta(tmp_path, on_malformed="raise")
     assert reloaded["change_mode"] == "bulk_edit"
 
     # Write again (simulating another mutation) and verify persistence
     reloaded["target_branch"] = "develop"
     write_meta(tmp_path, reloaded)
-    final = load_meta(tmp_path)
+    final = load_meta(tmp_path, on_malformed="raise")
     assert final["change_mode"] == "bulk_edit"
     assert final["target_branch"] == "develop"
 
