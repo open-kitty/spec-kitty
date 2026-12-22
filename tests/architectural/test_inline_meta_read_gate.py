@@ -10,15 +10,12 @@ Thread B (WP05/06/07 + WP12-15) routed every non-migration, non-charter caller o
 inline meta.json JSON parsing onto ``mission_metadata.load_meta`` /
 ``load_meta_strict`` / ``load_meta_or_empty``. This module stands up the
 structural (CI-red on regression) gate that keeps the drained class from
-regrowing. **Non-vacuous** — this gate implements three mechanics:
+regrowing. It checks every inline read against a composite-key allow-list (the
+former integer floor, margin and count baseline were retired, #8399: an added
+entry is a reviewed edit of the allow-list, and the planted-site self-tests keep
+the scan non-vacuous):
 
-1. **Integer floor** — ``INLINE_META_READ_FLOOR`` is the live post-drain census;
-   the live inline-read count MUST be ``<= floor`` (a shrink-only CEILING, unlike
-   the canonicalizer's growth-oriented floor: fewer inline reads is progress).
-2. **Margin** — ``FLOOR_MARGIN`` bounds how far ABOVE the live count the floor may
-   be pinned (``floor - live <= margin``); a floor pinned far above live would
-   mask a future regression that grows the inline-read count back up toward it.
-3. **Composite-key allow-list with stale-entry detection** — each deferred site
+- **Composite-key allow-list with stale-entry detection** — each deferred site
    is a ``{key, rationale, issue}`` entry; ``allowlist_keys - live_keys``
    non-empty fails the build (a routed-away entry must be evicted, never left
    masking a drained site).
@@ -62,31 +59,7 @@ META_PATH_VAR_NAMES: frozenset[str] = frozenset({"meta_path", "meta_file", "meta
 
 
 # --------------------------------------------------------------------------- #
-# Concrete integer floors (NFR-002). Live census measured on this tree via
-# scan_inline_meta_reads(SRC_ROOT) — NOT
-# ``<= huge`` / ``>= 0`` placeholders (NFR-002 rejects vacuous bounds).
-#
-# WP16 (mission read-surface-ssot-closeout-01KWZV91): post Thread-B drain
-# (WP05/06/07 + WP12-15), the live inline-read census was the 5 known deferred
-# files (7 call sites). #2477/#2478/#2479 then routed the 3 historical
-# migrations' 5 reads onto the canonical reader, leaving 2 ``src/charter/``
-# sites. Core 4.0.0 (Mission core-consumes-only-01MA3P9W) deleted the
-# ``src/charter`` package, so the live census is now 0 and nothing is deferred.
-INLINE_META_READ_FLOOR = 0
-
-# This is a CEILING-type ratchet (fewer inline reads is progress, unlike the
-# canonicalizer's growth-oriented floor) so the margin bounds the gap the OTHER
-# direction: the floor may not be pinned more than MARGIN calls ABOVE the live
-# count (which would mask a future regression that grows the count back toward
-# it). With the floor at 0 no gap is possible, so the margin is 0. An empty
-# scan is now the honest state, so the scanner's anti-vacuity rests on the
-# planted-site self-tests (``test_new_inline_meta_read_is_flagged`` and the
-# FR-010 canary), not on the margin.
-FLOOR_MARGIN = 0
-
-
-# --------------------------------------------------------------------------- #
-# Composite-key allow-list machinery (mechanic 3).
+# Composite-key allow-list machinery.
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
 class InlineMetaReadKey:
@@ -143,15 +116,6 @@ def load_allowlist(path: Path) -> list[InlineMetaReadKey]:
             raise AllowlistEntryError(f"{context} ({qualname!r}) has a non-integer line locator {line!r}")
         keys.append(InlineMetaReadKey(rel_path, qualname, token))
     return keys
-
-
-def load_baseline(path: Path) -> int:
-    """Return the recorded pre-sweep baseline scalar (shrink-only governance)."""
-    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    value = raw.get("inline_meta_read_baseline")
-    if not isinstance(value, int):
-        raise AllowlistEntryError(f"inline_meta_read_baseline scalar missing or non-integer in {path.name}")
-    return value
 
 
 def staleness_twin_guard(allowlist_keys: set[InlineMetaReadKey], live_keys: set[InlineMetaReadKey]) -> list[InlineMetaReadKey]:
@@ -997,32 +961,7 @@ def test_scan_reports_sites_inside_the_formerly_excluded_paths(tmp_path: Path) -
     assert any(s.key.enclosing_qualname == "PlantedInFormerlyExcludedFile.load" for s in sites)
 
 
-# --- T046: gate mechanic 1+2 — concrete floor + margin ----------------------
-def test_inline_meta_read_floor(
-    src_meta_read_sites: tuple[InlineMetaReadSite, ...],
-) -> None:
-    """Concrete CEILING: the live inline-read census stays <= INLINE_META_READ_FLOOR.
-
-    ``INLINE_META_READ_FLOOR`` is a shrink-only ceiling (fewer inline reads is
-    progress) — the opposite direction from the canonicalizer's growth-oriented
-    floor. A broken scanner returning zero rows trivially satisfies ``<=``, which
-    is why mechanic 2 (margin) exists: it independently pins the floor close to
-    the live count so it cannot be set to an arbitrarily high, masking value.
-    """
-    count = len(src_meta_read_sites)
-    assert count <= INLINE_META_READ_FLOOR, (
-        f"inline meta-read census grew to {count}; expected <= {INLINE_META_READ_FLOOR}. "
-        "A new inline json.loads/json.load read of meta.json regressed the drain — "
-        "route it through mission_metadata.load_meta or allow-list it with a rationale."
-    )
-    assert INLINE_META_READ_FLOOR - count <= FLOOR_MARGIN, (
-        f"INLINE_META_READ_FLOOR ({INLINE_META_READ_FLOOR}) sits more than "
-        f"FLOOR_MARGIN ({FLOOR_MARGIN}) above the live count ({count}); tighten the "
-        "floor to the honest live census so it cannot mask a future regrowth."
-    )
-
-
-# --- T046: gate mechanic 3 — real-tree allow-list + staleness --------------
+# --- T046: real-tree allow-list + staleness --------------
 def test_inline_meta_read_gate_green_against_seeded_allowlist(
     src_meta_read_sites: tuple[InlineMetaReadSite, ...],
 ) -> None:
@@ -1030,24 +969,6 @@ def test_inline_meta_read_gate_green_against_seeded_allowlist(
     allowlist = set(load_allowlist(ALLOWLIST_PATH))
     violations = check_inline_meta_read_gate(SRC_ROOT, allowlist, sites=src_meta_read_sites)
     assert violations == [], "\n".join(violations)
-
-
-def test_allowlist_matches_floor() -> None:
-    """The seeded allow-list has exactly ``INLINE_META_READ_FLOOR`` entries.
-
-    Every currently-live inline read is deferred with a rationale — the gate is
-    fully accounted for, not merely under the ceiling.
-    """
-    assert len(load_allowlist(ALLOWLIST_PATH)) == INLINE_META_READ_FLOOR
-
-
-def test_allowlist_shrink_only() -> None:
-    """NFR-003: the seeded allow-list never inflates beyond the pre-sweep baseline."""
-    keys = load_allowlist(ALLOWLIST_PATH)
-    baseline = load_baseline(ALLOWLIST_PATH)
-    assert len(keys) <= baseline, (
-        f"inline_meta_read allow-list ({len(keys)}) exceeds baseline ({baseline}) — entries may only be removed (routed away), never added"
-    )
 
 
 # --- T047 self-test 1/3: a new inline meta read is flagged (plant -> RED) --

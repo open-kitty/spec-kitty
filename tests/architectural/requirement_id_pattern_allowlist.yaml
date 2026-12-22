@@ -3,8 +3,7 @@
 # Every entry here is a documented, individually-justified exception to the
 # single-grammar-authority gate
 # (tests/architectural/test_requirement_id_grammar_single_source.py). To
-# drain an entry: remove it AND lower `baseline` by the same amount, in the
-# same edit. Entries are frozen (permanent, C-008 divergence, names a
+# drain an entry: remove it; the staleness twin-guard fails on one left behind. Entries are frozen (permanent, C-008 divergence, names a
 # follow-up ticket) or transitional (a named WP removes it).
 #
 # History: WP01 (requirement-id-grammar-01M3NRCA) landed this allowlist with
@@ -15,7 +14,7 @@
 # (Decision Moment 01M3P07HV88QNVVKP3E2W28VB6), not a HiC ruling; the one HiC
 # ruling (01M3P2HXKASQY2ZKSEY3MAWA9H) only migrated consolidation/retention.py.
 # #5387 and #5388 routed both call sites through the grammar and drained the
-# list to 0 in the same edit. Any new entry must raise `baseline` with it.
-baseline: 0
+# list to 0 in the same edit. The count baseline was retired (#8399): a new
+# entry is a reviewed edit of this file.
 
 requirement_id_pattern_literals: []

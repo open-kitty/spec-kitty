@@ -13878,6 +13878,22 @@
       "subject": "specify_cli.validators.research (three validator tests and the CSV step of the CLI workflow test)",
       "reason": "Operation Shattered Glass batch 4 (#8399), Operator ruling 22 December 2026: the module had no caller in src/ or in Open Packs and cannot serve as a Mission Type guard (guards are pack assets), so it was deleted with its tests. See open-kitty/open-packs#472.",
       "work_package": "Shattered Glass batch 4"
+    },
+    {
+      "file": "tests/architectural/test_inline_meta_read_gate.py",
+      "test": "test_inline_meta_read_floor, test_allowlist_matches_floor, test_allowlist_shrink_only",
+      "kind": "retired",
+      "subject": "count baseline / floor stored beside a named allow-list",
+      "reason": "Operation Shattered Glass batch 6 (#8399 category C). A count stored beside a named allow-list restated its length, so adding a justified entry or draining one needed a second, number edit. The allow-list is keyed on named entries: an added entry is a reviewed edit of it, a drained one is caught by the staleness twin-guard, and the planted-site self-tests keep the scan non-vacuous.",
+      "work_package": "Shattered Glass batch 6"
+    },
+    {
+      "file": "tests/architectural/test_requirement_id_grammar_single_source.py",
+      "test": "test_allowlist_entry_count_equals_baseline, test_allowlist_growth_beyond_a_smaller_baseline_is_detectable, test_allowlist_drop_without_lowering_baseline_is_detectable",
+      "kind": "retired",
+      "subject": "count baseline / floor stored beside a named allow-list",
+      "reason": "Operation Shattered Glass batch 6 (#8399 category C). A count stored beside a named allow-list restated its length, so adding a justified entry or draining one needed a second, number edit. The allow-list is keyed on named entries: an added entry is a reviewed edit of it, a drained one is caught by the staleness twin-guard, and the planted-site self-tests keep the scan non-vacuous.",
+      "work_package": "Shattered Glass batch 6"
     }
   ]
 }
