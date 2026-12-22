@@ -1,6 +1,6 @@
 """Keep code-emitted mark-status recipes at their shared renderer.
 
-Like test_commit_recipe_strings, this belongs in the architectural battery,
+This belongs in the architectural battery,
 not a fast CLI shard. It sees complete literals/f-strings, not commands built
 from several separate pieces. Docstrings and command-only telemetry labels
 are not recipes. Source ownership is one specific renderer, not a growing

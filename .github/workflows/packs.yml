@@ -209,9 +209,9 @@ jobs:
     # continue-on-error, so the advisory job never turns the workflow-run conclusion red.
     continue-on-error: true
     steps:
-      # fetch-depth: 0 — the corpus suite includes the shrink-only ratchet
-      # (test_transition_guard_shrink_only), which walks history to the EXP port
-      # base commit; a shallow clone can't reach it and the test fails closed.
+      # fetch-depth: 0 — originally for the retired shrink-only ratchet
+      # (test_transition_guard_shrink_only, #8399), which walked history; kept
+      # until the remaining corpus suite is shown not to need full history.
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           fetch-depth: 0

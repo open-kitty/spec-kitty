@@ -145,4 +145,4 @@ ratchet so the recurring N+1 cannot return silently.
 - Mission spec: `kitty-specs/gate-read-surface-completion-01KVW9B0/spec.md`
 - Seam + ratchet contract: `kitty-specs/gate-read-surface-completion-01KVW9B0/contracts/gate-read-seam.md`
 - Canonical seams: [`src/specify_cli/missions/_read_path_resolver.py`](../../../src/specify_cli/missions/_read_path_resolver.py) (`primary_feature_dir_for_mission`, `resolve_planning_read_dir`), [`src/specify_cli/core/paths.py`](../../../src/specify_cli/core/paths.py) (`get_feature_target_branch`, `resolve_merge_target_branch`), [`src/specify_cli/core/git_ops.py`](../../../src/specify_cli/core/git_ops.py) (`resolve_target_branch`)
-- Ratchet support (default-deny enforcement): [`tests/architectural/_gate_read_callshape.py`](../../../tests/architectural/_gate_read_callshape.py)
+- Ratchet support (default-deny enforcement): `tests/architectural/_gate_read_callshape.py` (retired with its only gate, #8399)
