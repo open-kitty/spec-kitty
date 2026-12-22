@@ -47,6 +47,30 @@ def scan_coverage_gaps(
     return missed, wrongly_scanned
 
 
+def scan_coverage_shortfall(
+    scanned: Iterable[Path],
+    root: Path,
+    *,
+    excluded: Callable[[Path], bool] = lambda _path: False,
+    repo_root: Path = REPO_ROOT,
+) -> list[str]:
+    """What *scanned* fails to cover under *root* (empty when it holds every tracked ``*.py`` but the exclusions)."""
+    tracked = tracked_python_files(root, repo_root=repo_root)
+    if not tracked:
+        return [f"git tracks no *.py file under {root}; the gate's root is wrong"]
+    missed, wrongly_scanned = scan_coverage_gaps(scanned, tracked, excluded=excluded)
+
+    def rel(path: Path) -> str:
+        return path.relative_to(repo_root.resolve()).as_posix()
+
+    shortfall: list[str] = []
+    if missed:
+        shortfall.append(f"the walk under {rel(root.resolve())} skipped {len(missed)} tracked file(s), e.g.: " + ", ".join(rel(p) for p in missed[:10]))
+    if wrongly_scanned:
+        shortfall.append("the walk read file(s) the gate declares excluded: " + ", ".join(rel(p) for p in wrongly_scanned[:10]))
+    return shortfall
+
+
 def assert_scan_covers_tracked(
     scanned: Iterable[Path],
     root: Path,
@@ -55,12 +79,5 @@ def assert_scan_covers_tracked(
     repo_root: Path = REPO_ROOT,
 ) -> None:
     """Fail unless *scanned* holds every tracked ``*.py`` under *root* except the declared exclusions."""
-    tracked = tracked_python_files(root, repo_root=repo_root)
-    assert tracked, f"git tracks no *.py file under {root}; the gate's root is wrong"
-    missed, wrongly_scanned = scan_coverage_gaps(scanned, tracked, excluded=excluded)
-
-    def rel(path: Path) -> str:
-        return path.relative_to(repo_root.resolve()).as_posix()
-
-    assert not missed, f"the walk under {rel(root.resolve())} skipped {len(missed)} tracked file(s), e.g.: " + ", ".join(rel(p) for p in missed[:10])
-    assert not wrongly_scanned, "the walk read file(s) the gate declares excluded: " + ", ".join(rel(p) for p in wrongly_scanned[:10])
+    shortfall = scan_coverage_shortfall(scanned, root, excluded=excluded, repo_root=repo_root)
+    assert not shortfall, "; ".join(shortfall)

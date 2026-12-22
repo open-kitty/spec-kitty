@@ -8,6 +8,8 @@ date: '2026-01-25'
 updated: '2026-01-25T00:00:00Z'
 ---
 
+> **Note (2026-12-22):** `src/specify_cli/validators/research.py` was removed in 2026-12 (#8399, #8439); its checks were proposed to Open Packs (open-kitty/open-packs#472).
+
 ## Context and Problem Statement
 
 Research missions use two CSV files for planning artifacts:
