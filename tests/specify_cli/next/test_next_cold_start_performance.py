@@ -27,12 +27,15 @@ workflow_dispatch ``update_baseline`` path — the pipeline never auto-commits i
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 from pytest_benchmark.fixture import BenchmarkFixture
+
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.performance, pytest.mark.integration]
 
@@ -43,7 +46,28 @@ _ROUNDS = 5
 _WARMUP_ROUNDS = 1
 
 
-def _run_next_cold() -> None:
+def _fixture_project(tmp_path: Path) -> Path:
+    """A git repository holding a copy of the no-charter fixture Mission.
+
+    A Mission runs only from the definition ``agent mission create`` recorded, and the
+    committed fixture records none, so the copy records the pinned software-dev definition
+    first, as ``test_next_output_preservation`` does for the same fixture.
+    """
+    project = tmp_path / "mission"
+    shutil.copytree(_FIXTURE, project)
+    record_mission_type(project / "kitty-specs" / _MISSION)
+    subprocess.run(["git", "init", "-q"], cwd=project, check=True, capture_output=True)
+    subprocess.run(["git", "add", "-A"], cwd=project, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "fixture"],
+        cwd=project,
+        check=True,
+        capture_output=True,
+    )
+    return project
+
+
+def _run_next_cold(project: Path) -> None:
     """One cold-start invocation: a fresh interpreter runs the read-only query."""
     proc = subprocess.run(
         [
@@ -57,7 +81,7 @@ def _run_next_cold() -> None:
             _MISSION,
             "--json",
         ],
-        cwd=str(_FIXTURE),
+        cwd=str(project),
         capture_output=True,
         check=False,
     )
@@ -68,11 +92,13 @@ def _run_next_cold() -> None:
 
 @pytest.mark.performance
 @pytest.mark.benchmark(group="next")
-def test_next_cold_start_subprocess_benchmark(benchmark: BenchmarkFixture) -> None:
+def test_next_cold_start_subprocess_benchmark(benchmark: BenchmarkFixture, tmp_path: Path) -> None:
     """FR-003 (#3787): statistical, subprocess-based ``next`` cold-start guard."""
+    project = _fixture_project(tmp_path)
     # pytest-benchmark 5.2.3 ships ``pedantic`` without a typed signature.
     benchmark.pedantic(  # type: ignore[no-untyped-call]
         _run_next_cold,
+        args=(project,),
         rounds=_ROUNDS,
         warmup_rounds=_WARMUP_ROUNDS,
         iterations=1,
