@@ -448,7 +448,10 @@ The active cycle is **4.0.0**, currently at the release-candidate stage on `main
 (`4.0.0rc5` open; rc1–rc4 shipped). Scope and the path to stable are tracked in
 the [4.0.0 milestone roadmap](../plans/4-0-0-milestone-roadmap.md). Release timing
 is planned in GitHub Projects or on the docsite's planning pages; GitHub milestones
-are functional (see [Milestones are functional](how-to/manage-issue-tracker.md#milestones-are-functional)).
+are functional, following Core's functional model (M1–M13; see
+[Milestones are functional](how-to/manage-issue-tracker.md#milestones-are-functional)).
+Deferred work carries the `status:deferred` label with a "Reopen when:" line, and the
+closed release milestones, such as "CLI 4.x stable", are not reused.
 The 3.x line is closed: its last release was 3.2.7.
 
 ### Release candidates (X.Y.ZrcN)

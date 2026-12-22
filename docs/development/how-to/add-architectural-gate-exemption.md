@@ -34,9 +34,9 @@ Operation Shattered Glass under #8399.
 
 | Kind | Examples | Entry form | Stale entry |
 |---|---|---|---|
-| Hand-curated | join allowlist, kernel import exemptions, os-detect `_exemptions/os-detect-ban-*.txt`, `_exemptions/root_vacuous_denial.txt` | content descriptor | reported; remove it |
+| Hand-curated | join allowlist, kernel import exemptions, os-detect `_exemptions/os-detect-ban-*.txt`, `_exemptions/root_vacuous_denial.txt` | content descriptor | reported; remove it (some of these gates still fail on one, #8399) |
 | Census | destructive-op, mutation-ownership, overwrite-ownership gates | `CensusKey(...)` | reported (a warning); remove it |
-| Dead-symbol YAML | `test_no_dead_symbols.py` via `tests/architectural/dead_symbol_allowlist.yaml` | `(module, name)` entry with a category and rationale | reported; remove it |
+| Dead-symbol YAML | `test_no_dead_symbols.py` via `tests/architectural/dead_symbol_allowlist.yaml` | `(module, name)` entry with a category and rationale | reported; remove it (the `GONE` check still fails on one, #8399) |
 
 ## 2a. Hand-curated gate: add a content descriptor
 

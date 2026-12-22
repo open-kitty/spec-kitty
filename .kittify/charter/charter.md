@@ -467,9 +467,10 @@ For external package contract changes:
 release-candidate stage; the release line from rc9 to 4.0.0 is the **Legacy** closure (see Release Versioning below). The cycle's intent is declared in
 [`docs/changelog/4.0.0.md`](../../docs/changelog/4.0.0.md). Milestones follow Core's
 functional model (M1–M13), and deferred work carries the `status:deferred` label with a
-"Reopen when:" line, as Core's tracker guide
+"Reopen when:" line; the closed release milestones, such as CLI 4.x stable, are not reused.
+Core's tracker guide
 ([`docs/development/how-to/manage-issue-tracker.md`](../../docs/development/how-to/manage-issue-tracker.md))
-describes; the closed release milestones, such as CLI 4.x stable, are not reused.
+holds the working detail (its update for this model is #8404).
 
 **Branch layout:**
 - **`main`** — Active development. All new features, bug fixes, and releases target `main`.
@@ -536,7 +537,7 @@ Agents are **not allowed** to push directly to `origin/main` under any circumsta
 
 - **Linear** — rebased onto the current upstream base and compacted into a small set of logically-sliced commits (rebase over merge; a non-reordering, behaviour-preserving snapshot chain per the `clean-linear-commit-history` tactic, never an interactive reorder).
 - **Consistent / complete** — the intended scope is finished; only genuinely high-effort / mission-sized work is deferred, and only as a tracked follow-up with a rationale.
-- **Independently reviewed** — the aggregate diff has had an independent review before, or in parallel to, opening the draft PR, with real findings folded in while it is still a draft; an adversarial review squad is the recommended mechanism (not a mandated gate). The review is proportionate to the risk of the change. The PR describes the review actually performed (what it derived from the evidence, reproduced or challenged, and who produced, assessed and accepts the work) and any limitation that materially affects confidence in its conclusions. A same-model or delegated review (for example a subagent of the implementing session) is not inherently non-independent, and a different model, profile or session does not by itself make a review independent; "independent" is never stated unqualified (`DIRECTIVE_046`, as amended by open-kitty/open-packs#424; Purpose before proxy).
+- **Independently reviewed** — the aggregate diff has had an independent review before, or in parallel to, opening the draft PR, with real findings folded in while it is still a draft; an adversarial review squad is the recommended mechanism (not a mandated gate). The review is proportionate to the risk of the change. The PR describes the review actually performed (what it derived from the evidence, reproduced or challenged, and who produced, assessed and accepts the work) and any limitation that materially affects confidence in its conclusions. A same-model or delegated review (for example a subagent of the implementing session) is not inherently non-independent, and a different model, profile or session does not by itself make a review independent; "independent" is never stated unqualified (`DIRECTIVE_046`, see also open-kitty/open-packs#424; Purpose before proxy).
 
 The standing close-out sequence that produces such a PR — accept → resolve issue verdicts → aggregate review squad → local merge → compact history → rebase onto upstream → draft PR + pre-merge squad → hand off — is captured as the `mission-wrap-up-sequence` procedure. The operator, not the agent, performs the mainline merge (`045-prs-only-and-read-intent`).
 
