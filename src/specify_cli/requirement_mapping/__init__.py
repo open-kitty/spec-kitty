@@ -26,6 +26,9 @@ from specify_cli.requirement_mapping.grammar import (
     RULE_TEXT as RULE_TEXT,
 )
 from specify_cli.requirement_mapping.grammar import (
+    UNDECLARED_KIND as UNDECLARED_KIND,
+)
+from specify_cli.requirement_mapping.grammar import (
     UNKNOWN_SPEC_ID as UNKNOWN_SPEC_ID,
 )
 from specify_cli.requirement_mapping.grammar import (
@@ -42,6 +45,9 @@ from specify_cli.requirement_mapping.grammar import (
 )
 from specify_cli.requirement_mapping.grammar import (
     classify as classify,
+)
+from specify_cli.requirement_mapping.kinds import (
+    NO_RECORDED_DEFINITION_NOTICE as NO_RECORDED_DEFINITION_NOTICE,
 )
 from specify_cli.requirement_mapping.kinds import (
     NO_REQUIREMENT_KINDS_NOTICE as NO_REQUIREMENT_KINDS_NOTICE,
@@ -210,22 +216,24 @@ def _declared_ids(spec_content: str, *, kinds: RequirementKinds) -> set[str]:
 
 
 def _unqualified_unsuffixed_ids(text: str, kinds: RequirementKinds) -> list[grammar.RequirementId]:
-    """Bare-prose candidate ids: unqualified, unsuffixed ids of a declared kind (C-009).
+    """Bare-prose candidate ids: unqualified, unsuffixed ids of a gated or untracked kind (C-009).
 
     A qualified citation (``slug#FR-001``) is never a candidate, and neither
-    is a letter-suffixed id or a token whose prefix the Mission does not
-    declare (#8389); the compound-token exclusion (``FR-008-mandated``) can
-    shrink the set further (C-009).
+    is a letter-suffixed id, a token whose prefix the Mission does not
+    declare, or an id of a ``reported`` kind (a success criterion is mentioned
+    in prose routinely; :attr:`RequirementKinds.bare_prose_kinds`, #8389). For
+    software-dev this is FR, NFR and C, as before #8389. The compound-token
+    exclusion (``FR-008-mandated``) can shrink the set further (C-009).
     """
     return [
         requirement_id
         for requirement_id in grammar.find_all(text, spec_scan=True, prefixes=kinds.prefixes)
-        if requirement_id.mission is None and requirement_id.suffix is None
+        if requirement_id.mission is None and requirement_id.suffix is None and requirement_id.kind in kinds.bare_prose_kinds
     ]
 
 
 def _raw_ref_tokens(text: str, kinds: RequirementKinds) -> set[str]:
-    """Every unqualified, unsuffixed id of a declared kind anywhere in ``text`` (pre-#3394 scan)."""
+    """Every bare-prose candidate id anywhere in ``text`` (pre-#3394 scan)."""
     return {requirement_id.canonical for requirement_id in _unqualified_unsuffixed_ids(text, kinds)}
 
 

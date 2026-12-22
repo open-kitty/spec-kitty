@@ -16,7 +16,7 @@ from pathlib import Path
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from runtime.next.mission_definition import MissionDefinitionError
 from specify_cli.requirement_mapping import RequirementKinds
-from specify_cli.requirement_mapping.text import CitedRequirement, resolve_requirement_texts
+from specify_cli.requirement_mapping.text import CitedRequirement, Resolution, resolve_requirement_texts
 from specify_cli.review.wp_range import WpReviewRange, resolve_wp_review_range
 
 __all__ = ["cited_requirements", "review_context_inputs"]
@@ -24,17 +24,13 @@ __all__ = ["cited_requirements", "review_context_inputs"]
 _SPEC_FILENAME = "spec.md"
 
 
-def _spec_text_and_kinds(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> tuple[str, RequirementKinds]:
-    """The Mission's ``spec.md`` through the placement seam and the requirement kinds its definition declares.
-
-    A spec or recorded definition that cannot be read gives ``""`` and no kinds, so
-    every citation reads as not declared (NFR-004).
-    """
+def _spec_text(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> tuple[str, Path | None]:
+    """The Mission's ``spec.md`` through the placement seam and its directory, or ``("", None)`` when it cannot be read."""
     try:
         spec_dir = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.SPEC)
-        return (spec_dir / _SPEC_FILENAME).read_text(encoding="utf-8"), RequirementKinds.for_mission(spec_dir)
-    except (OSError, UnicodeError, ValueError, MissionDefinitionError):
-        return "", RequirementKinds()
+        return (spec_dir / _SPEC_FILENAME).read_text(encoding="utf-8"), spec_dir
+    except (OSError, UnicodeError, ValueError):
+        return "", None
 
 
 def cited_requirements(
@@ -44,8 +40,17 @@ def cited_requirements(
     *,
     owned: OwnedCheckout | None = None,
 ) -> tuple[CitedRequirement, ...]:
-    """*requirement_refs* resolved against the Mission's spec and declared kinds (an unreadable spec: none declared)."""
-    spec_text, kinds = _spec_text_and_kinds(repo_root, mission_slug, owned)
+    """*requirement_refs* resolved against the Mission's spec and declared kinds.
+
+    An unreadable spec cites nothing as declared (NFR-004). An unreadable
+    recorded definition is shown as such on every citation (#8389): its
+    kinds are unknown, so no citation is presented as undeclared.
+    """
+    spec_text, spec_dir = _spec_text(repo_root, mission_slug, owned)
+    try:
+        kinds = RequirementKinds.for_mission(spec_dir) if spec_dir is not None else RequirementKinds()
+    except MissionDefinitionError as exc:
+        return tuple(dict.fromkeys(CitedRequirement(ref=ref, resolution=Resolution.DEFINITION_UNREADABLE, text=str(exc)) for ref in requirement_refs))
     cited: tuple[CitedRequirement, ...] = resolve_requirement_texts(spec_text, list(requirement_refs), kinds=kinds)
     return cited
 

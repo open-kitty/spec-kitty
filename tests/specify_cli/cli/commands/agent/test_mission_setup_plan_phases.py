@@ -199,7 +199,7 @@ def test_research_spec_gate_uses_research_schema(monkeypatch: pytest.MonkeyPatch
     outcome, _ = seam._evaluate_spec_gate(spec_file, feature_dir, "001-research", tmp_path, target_branch="main", current_branch="main")
     assert outcome is not None
     assert outcome.payload["spec_substantive"] is False
-    assert "DR, AR or QR" in str(outcome.payload["blocked_reason"])
+    assert "DR, AR and QR" in str(outcome.payload["blocked_reason"])
 
 
 def test_research_setup_plan_refuses_question_scope_only_template(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

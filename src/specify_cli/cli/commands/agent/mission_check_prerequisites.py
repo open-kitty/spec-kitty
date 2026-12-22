@@ -39,7 +39,7 @@ from specify_cli.core.checkout_identity import Intent, resolve_checkout_identity
 from specify_cli.core.owned_mission import LIFECYCLE_OWNED_TOPOLOGIES
 from rich.markup import escape
 
-from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
+from runtime.next.mission_definition import MissionDefinitionError
 
 from specify_cli.cli.commands.agent.mission_branch_context import (
     _inject_branch_contract,
@@ -443,13 +443,10 @@ def _build_resume_probe_payload(repo_root: Path, handle: str) -> dict[str, objec
 
 
 def _requires_substantive_spec(mission_dir: Path) -> bool:
-    """The ``requires_substantive_spec`` capability, as the Mission's recorded definition declares it.
+    """The ``requires_substantive_spec`` capability (the one predicate ``setup-plan`` shares)."""
+    from specify_cli.missions._substantive import requires_substantive_spec
 
-    Read as declared; a Mission that recorded no definition requires none.
-    """
-
-    definition = frozen_definition(mission_dir)
-    return definition is not None and definition.requires_substantive_spec
+    return requires_substantive_spec(mission_dir)
 
 
 def _emit_resume_probe_payload(payload: dict[str, object], *, json_output: bool) -> None:

@@ -317,6 +317,9 @@ def _check_requirement_mapping_ready(feature_dir: Path) -> list[str]:
         spec_ids = parse_requirement_ids_from_spec_md(spec_content, kinds=kinds)
         all_spec_requirement_ids = set(spec_ids["all"])
         gated_requirement_ids = set(spec_ids["gated"])
+        if kinds.notice is not None:
+            # Never silent: the readiness check passes a Mission with no kinds, and says why.
+            logger.info("[%s] %s", feature_dir.name, kinds.notice)
 
         _log_requirement_extraction_warnings_safely(feature_dir, spec_content, kinds)
 
@@ -349,7 +352,7 @@ def _check_requirement_mapping_ready(feature_dir: Path) -> list[str]:
         feature_dir_name=feature_dir.name,
         grammar=grammar,
         prefixes=kinds.prefixes,
-        gated_prefixes=kinds.gated,
+        requires_wp_citation=kinds.requires_wp_citation,
     )
     return _cores._evaluate_requirement_mapping(facts)
 

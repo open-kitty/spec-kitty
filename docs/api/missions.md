@@ -82,18 +82,21 @@ the glossary `term` that defines it, and a `coverage`:
 
 | Coverage | What Spec Kitty does with the kind's IDs |
 |---|---|
-| `gated` | `finalize-tasks` refuses until every declared ID is mapped to a work package, and a work package must cite at least one requirement. |
-| `reported` | Counted and shown with the work packages that cite them (`success_criteria_coverage`); never blocks. |
-| `untracked` | Recognised and citable by a work package, with no coverage expectation. |
+| `gated` | `finalize-tasks` refuses until every declared ID is mapped to a work package, and a work package must cite at least one requirement. A substantive spec needs one populated row of each gated kind. A bare-prose mention of an undeclared ID blocks. |
+| `reported` | Counted and shown with the work packages that cite them (`success_criteria_coverage`); never blocks, and a bare-prose mention is not a lost requirement. |
+| `untracked` | Recognised and citable by a work package, with no coverage expectation. A bare-prose mention of an undeclared ID blocks, as for `gated`. |
 
 A prefix the type does not declare is not a requirement ID: `FR-001` in a spec of a type that
-declares only `DR`, `AR` and `QR` is plain text. A type that declares no kinds (an absent list) has
-no requirement IDs; `finalize-tasks` and `map-requirements` say "This Mission Type declares no
-requirement kinds". Only a `gated` kind asks a work package to cite a requirement: a type with no
-`gated` kind (Open Packs v0.3.0's `plan` and `documentation`) finalizes with work packages that cite
-none. `setup-plan` and the spec substance check accept a row of any declared kind, and
-their messages name the declared prefixes. For example, Open Packs v0.3.0 declares `FR` gated,
-`NFR` and `C` untracked and `SC` reported for `software-dev`.
+declares only `DR`, `AR` and `QR` is plain text, and a work package that cites it is refused with the
+reason `undeclared_kind` (a malformed token keeps the reason `malformed`). A type that declares no
+kinds (an absent list) has no requirement IDs; `finalize-tasks` and `map-requirements` say "This
+Mission Type declares no requirement kinds" (or, for a Mission that recorded no definition, "This
+Mission recorded no Mission Type definition"). Only a `gated` kind asks a work package to cite a
+requirement or a spec to carry a requirement row: a type with no `gated` kind (Open Packs v0.3.0's
+`plan` and `documentation`) finalizes with work packages that cite none and needs no requirement row.
+`setup-plan` and `check-prerequisites` judge the spec's substance only for a type that declares
+`requires_substantive_spec`. Messages name the declared prefixes. For example, Open Packs v0.3.0
+declares `FR` gated, `NFR` and `C` untracked and `SC` reported for `software-dev`.
 
 ## Refusal codes
 

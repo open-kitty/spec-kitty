@@ -27,7 +27,7 @@ Design (functional core / imperative shell):
     the format check, ``unknown_spec_id`` from the spec-membership check). The
     shell gates on these BEFORE the write loop, so a bad new ref refuses with NO
     write, exactly as the un-refactored command did.
-  - ``unmapped_fr`` — the gated requirement ids (#8389) left uncovered after the projected
+  - ``unmapped_gated`` — the gated requirement ids (#8389) left uncovered after the projected
     write, i.e. ``compute_coverage``'s ``unmapped_functional`` over
     ``{**existing_all_refs, **to_write}``.
 
@@ -98,11 +98,13 @@ class MappingOffenders:
     ref (``<mission-slug>#<ID>``) lands in NEITHER bucket — it never blocks
     (FR-019) and is appended like any other accepted ref. Every offending ref
     lands in exactly one bucket (FR-010): the old double-listing of a
-    malformed ref in the unknown bucket is retired.
+    malformed ref in the unknown bucket is retired. ``undeclared_kind`` is
+    well-formed for a kind the Mission Type does not declare (#8389).
     """
 
     malformed: tuple[str, ...]
     unknown_spec_id: tuple[str, ...]
+    undeclared_kind: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -111,10 +113,10 @@ class MappingPlan:
 
     to_write: dict[str, list[str]]
     offenders: MappingOffenders
-    unmapped_fr: list[str]
+    unmapped_gated: list[str]
     # WP06 (#3396) T032: surfaced verbatim from the request under the SAME
     # field name ``finalize-tasks`` uses -- a distinct, separately-labeled
-    # signal, never merged into ``unmapped_fr`` (Story 1 / FR-001 / FR-004).
+    # signal, never merged into ``unmapped_gated`` (Story 1 / FR-001 / FR-004).
     bare_prose_requirement_ids: list[str] = field(default_factory=list)
     # WP03 (requirement-id-grammar-01M3NRCA) FR-005: per-WP raw items dropped
     # by an explicit ``--replace`` overwrite (original on-disk order, raw
@@ -226,16 +228,16 @@ def _classify_new_ref_offenders(all_new_refs: list[str], declared: frozenset[str
     reported canonical. A ``foreign_qualified`` verdict lands in neither
     bucket -- it never blocks.
     """
-    malformed: list[str] = []
-    unknown: list[str] = []
+    buckets: dict[str, list[str]] = {grammar.MALFORMED: [], grammar.UNKNOWN_SPEC_ID: [], grammar.UNDECLARED_KIND: []}
     for ref in all_new_refs:
         verdict = grammar.classify(ref, declared, prefixes=kinds.prefixes)
-        if isinstance(verdict, grammar.Rejected):
-            if verdict.reason == grammar.MALFORMED:
-                malformed.append(verdict.raw)
-            elif verdict.reason == grammar.UNKNOWN_SPEC_ID:
-                unknown.append(verdict.raw)
-    return MappingOffenders(malformed=tuple(malformed), unknown_spec_id=tuple(unknown))
+        if isinstance(verdict, grammar.Rejected) and verdict.reason in buckets:
+            buckets[verdict.reason].append(verdict.raw)
+    return MappingOffenders(
+        malformed=tuple(buckets[grammar.MALFORMED]),
+        unknown_spec_id=tuple(buckets[grammar.UNKNOWN_SPEC_ID]),
+        undeclared_kind=tuple(buckets[grammar.UNDECLARED_KIND]),
+    )
 
 
 def plan_mapping(req: MappingRequest) -> MappingPlan:
@@ -244,7 +246,7 @@ def plan_mapping(req: MappingRequest) -> MappingPlan:
     Computes the PRE-write offender buckets over the supplied new refs, the
     per-WP append-only merged ``to_write`` (skipped entirely in
     ``tracker_only`` mode), the ``--replace``-only ``replaced_refs_removed``,
-    and the projected ``unmapped_fr`` coverage — with NO side effects (INV-4).
+    and the projected ``unmapped_gated`` coverage — with NO side effects (INV-4).
     The shell applies the write and runs the post-write stale gate at their
     original positions.
     """
@@ -272,7 +274,7 @@ def plan_mapping(req: MappingRequest) -> MappingPlan:
     return MappingPlan(
         to_write=to_write,
         offenders=offenders,
-        unmapped_fr=list(coverage["unmapped_functional"]),
+        unmapped_gated=list(coverage["unmapped_functional"]),
         bare_prose_requirement_ids=sorted(req.bare_prose_requirement_ids),
         replaced_refs_removed=replaced_refs_removed,
     )

@@ -80,6 +80,8 @@ from typing import IO, Any
 import yaml
 
 from kernel.mission_runtime_shape import step_ids_declare_wp_iteration
+from kernel.requirement_kind_vocabulary import REQUIREMENT_KIND_COVERAGES as _KIND_COVERAGES
+from kernel.requirement_kind_vocabulary import REQUIREMENT_PREFIX_PATTERN
 from kernel.tree_removal import remove_tool_owned_tree
 
 from runtime.next._internal_runtime.schema import (
@@ -120,8 +122,8 @@ CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps"})
 CARRIED_DEFINITION_FIELDS: frozenset[str] = frozenset({"requirement_kinds"})
 #: The keys of a ``requirement_kinds`` entry, and the coverage values a kind may declare (Charter ADR-0092).
 REQUIREMENT_KIND_FIELDS: frozenset[str] = frozenset({"prefix", "term", "coverage"})
-REQUIREMENT_KIND_COVERAGES: frozenset[str] = frozenset({"gated", "reported", "untracked"})
-_REQUIREMENT_PREFIX = re.compile(r"[A-Z]{1,8}")
+REQUIREMENT_KIND_COVERAGES: frozenset[str] = _KIND_COVERAGES
+_REQUIREMENT_PREFIX = re.compile(REQUIREMENT_PREFIX_PATTERN)
 #: The keys of an ``expected_input_artifacts`` / ``expected_output_artifacts`` entry (FR-013).
 ARTIFACT_FIELDS: frozenset[str] = frozenset({"artifact_key", "path_pattern", "blocking", "artifact_class", "template_path"})
 #: Beside a recorded definition: where it came from (identity, revision, provenance).

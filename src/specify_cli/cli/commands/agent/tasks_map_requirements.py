@@ -42,9 +42,10 @@ from __future__ import annotations
 
 import functools
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 import typer
 from rich.text import Text
@@ -65,7 +66,7 @@ from specify_cli.coordination.commit_outcome import (
     commit_outcome_payload,
     render_commit_outcome,
 )
-from specify_cli.requirement_mapping import NO_REQUIREMENT_KINDS_NOTICE, CoverageSummary, RequirementKinds, grammar
+from specify_cli.requirement_mapping import CoverageSummary, RequirementKinds, grammar
 from specify_cli.status import mission_write_lock
 from specify_cli.upgrade.pre30_guard import Pre30LayoutError, check_pre30_layout
 
@@ -83,13 +84,20 @@ def _requirement_id_grammar_hint(kinds: RequirementKinds) -> str:
     refusal site below (the pre-write malformed gate and the post-write stale
     gate, JSON and console legs alike) derives from this one function.
     """
-    if kinds.is_empty:
-        return f"{NO_REQUIREMENT_KINDS_NOTICE} Cite another mission's ID as <mission-slug>#<ID>."
+    if kinds.notice is not None:
+        return f"{kinds.notice} Cite another mission's ID as <mission-slug>#<ID>."
     example = kinds.declared[0].prefix
     return (
         f"Requirement IDs must match {grammar.RULE_TEXT} with a kind this Mission Type declares: "
         f"{kinds.listing()} (e.g. {example}-003, {example}-003a); cite another mission's ID as <mission-slug>#<ID>."
     )
+
+
+def _undeclared_kind_hint(kinds: RequirementKinds) -> str:
+    """Why a well-formed ref of an undeclared kind is refused (#8389): the kinds the Mission Type declares, or why it has none."""
+    if kinds.notice is not None:
+        return kinds.notice
+    return f"Only a kind this Mission Type declares is a requirement kind here: {kinds.listing()}. Cite another mission's ID as <mission-slug>#<ID>."
 
 
 def _stale_refs_hint(kinds: RequirementKinds) -> str:
@@ -390,9 +398,7 @@ def _mr_resolve_read_dirs(st: _MapReqState, ports: TasksPorts) -> None:
     st.gated_ids = set(spec_ids["gated"])
     # #3394 review F1: non-blocking signal, never a gate -- see _mr_emit_output.
     # A Mission that declares no requirement kinds says so (#8389), never "full coverage".
-    st.requirement_extraction_warnings = ([NO_REQUIREMENT_KINDS_NOTICE] if st.kinds.is_empty else []) + find_undeclared_requirement_citations(
-        spec_content, kinds=st.kinds
-    )
+    st.requirement_extraction_warnings = st.kinds.with_notice(find_undeclared_requirement_citations(spec_content, kinds=st.kinds))
     # WP06 (#3396) T032a: stash the raw text for Phase D's bare-prose detector.
     st.spec_content = spec_content
 
@@ -475,52 +481,52 @@ def _mr_plan(st: _MapReqState) -> None:
     )
 
 
+def _mr_refuse(st: _MapReqState, payload: Mapping[str, object], console_lines: list[str]) -> NoReturn:
+    """Emit one pre-write refusal (JSON envelope or console lines) and exit 1."""
+    from specify_cli.cli.commands.agent import tasks as _tasks
+
+    if st.json_output:
+        print(_tasks.RealRender().json_envelope(payload))
+    else:
+        for line in console_lines:
+            _tasks.console.print(line)
+    raise typer.Exit(1)
+
+
 def _mr_gate_offenders(st: _MapReqState) -> None:
     """Phase D(ii): the PRE-write refusal gates driven by the core's offenders.
 
-    Malformed FIRST, then unknown — the old inline validate_ref_format/validate_refs
-    gate is deleted, not shadowed. Runs BEFORE the write loop, so a bad new ref
-    refuses with NO write. ``foreign_qualified`` never reaches either arm — it
-    is not an offender (FR-019).
+    Malformed FIRST, then an undeclared kind (#8389), then unknown — the old
+    inline validate_ref_format/validate_refs gate is deleted, not shadowed.
+    Runs BEFORE the write loop, so a bad new ref refuses with NO write.
+    ``foreign_qualified`` never reaches any arm — it is not an offender (FR-019).
     """
-    from specify_cli.cli.commands.agent import tasks as _tasks
-
     assert st.mapping_plan is not None
-    if st.mapping_plan.offenders.malformed:
-        malformed = list(st.mapping_plan.offenders.malformed)
-        parsed_spec_ids = _mr_sorted_spec_ids(st.all_spec_ids)
-        payload = {
-            "error": "Invalid requirement ref format",
-            "malformed_refs": malformed,
-            "parsed_spec_ids": parsed_spec_ids,
-            "hint": _requirement_id_grammar_hint(st.kinds),
-        }
-        if st.json_output:
-            render = _tasks.RealRender()
-            print(render.json_envelope(payload))
-        else:
-            _tasks.console.print(f"[red]Error:[/red] Invalid ref format: {', '.join(malformed)}")
-            _tasks.console.print(f"  {_requirement_id_grammar_hint(st.kinds)}")
-            _tasks.console.print(f"  Parsed spec IDs: {', '.join(parsed_spec_ids) or '(none)'}")
-        raise typer.Exit(1)
+    offenders = st.mapping_plan.offenders
+    parsed_spec_ids = _mr_sorted_spec_ids(st.all_spec_ids)
+    parsed_line = f"  Parsed spec IDs: {', '.join(parsed_spec_ids) or '(none)'}"
+    if offenders.malformed:
+        malformed = list(offenders.malformed)
+        hint = _requirement_id_grammar_hint(st.kinds)
+        payload = {"error": "Invalid requirement ref format", "malformed_refs": malformed, "parsed_spec_ids": parsed_spec_ids, "hint": hint}
+        _mr_refuse(st, payload, [f"[red]Error:[/red] Invalid ref format: {', '.join(malformed)}", f"  {hint}", parsed_line])
 
-    if st.mapping_plan.offenders.unknown_spec_id:
-        unknown_refs = list(st.mapping_plan.offenders.unknown_spec_id)
-        parsed_spec_ids = _mr_sorted_spec_ids(st.all_spec_ids)
+    if offenders.undeclared_kind:
+        undeclared = list(offenders.undeclared_kind)
+        hint = _undeclared_kind_hint(st.kinds)
+        payload = {"error": "Undeclared requirement kind", "undeclared_kind_refs": undeclared, "parsed_spec_ids": parsed_spec_ids, "hint": hint}
+        _mr_refuse(st, payload, [f"[red]Error:[/red] Undeclared requirement kind: {', '.join(undeclared)}", f"  {hint}", parsed_line])
+
+    if offenders.unknown_spec_id:
+        unknown_refs = sorted(set(offenders.unknown_spec_id))
         available_range = f"Available: {', '.join(parsed_spec_ids)}" if parsed_spec_ids else "No requirement IDs found in spec.md"
         payload = {
             "error": "Invalid requirement refs",
-            "unknown_refs": sorted(set(unknown_refs)),
+            "unknown_refs": unknown_refs,
             "parsed_spec_ids": parsed_spec_ids,
             "hint": f"Refs not found in spec.md. {available_range}",
         }
-        if st.json_output:
-            render = _tasks.RealRender()
-            print(render.json_envelope(payload))
-        else:
-            _tasks.console.print(f"[red]Error:[/red] Unknown refs: {', '.join(sorted(set(unknown_refs)))}")
-            _tasks.console.print(f"  {available_range}")
-        raise typer.Exit(1)
+        _mr_refuse(st, payload, [f"[red]Error:[/red] Unknown refs: {', '.join(unknown_refs)}", f"  {available_range}"])
 
 
 def _mr_set_requirement_refs(frontmatter: dict[str, Any], *, refs: list[str]) -> None:
@@ -598,12 +604,12 @@ def _mr_write_frontmatter(st: _MapReqState) -> None:
 
 
 def _mr_classify_wp_refs(all_wp_raw: dict[str, list[str]], declared: set[str], kinds: RequirementKinds) -> dict[str, dict[str, list[str]]]:
-    """Classify every raw token per WP into the three rejection-reason buckets.
+    """Classify every raw token per WP into the four rejection-reason buckets.
 
     Pure (no I/O): one :func:`grammar.classify` verdict per raw token.
     Returns ``{wp_id: {"malformed": [...], "unknown_spec_id": [...],
-    "foreign_qualified": [...]}}`` — sorted, every WP present in *all_wp_raw*
-    gets all three keys (empty lists where nothing offends), so the shell can
+    "foreign_qualified": [...], "undeclared_kind": [...]}}`` — sorted, every WP
+    present in *all_wp_raw* gets all four keys (empty lists where nothing offends), so the shell can
     both decide whether to refuse (``malformed``/``unknown_spec_id`` present
     ANYWHERE) and report the full partition (``foreign_qualified`` included)
     without a second pass. Kept a standalone helper (not folded into
@@ -615,6 +621,7 @@ def _mr_classify_wp_refs(all_wp_raw: dict[str, list[str]], declared: set[str], k
             grammar.MALFORMED: [],
             grammar.UNKNOWN_SPEC_ID: [],
             grammar.FOREIGN_QUALIFIED: [],
+            grammar.UNDECLARED_KIND: [],
         }
         for token in tokens:
             verdict = grammar.classify(token, declared, prefixes=kinds.prefixes)
@@ -657,7 +664,8 @@ def _mr_stale_gate(st: _MapReqState) -> None:
     disk — the exact partial-write-on-refusal behaviour WP04 preserved.
 
     Verdict table (FR-019): the gate refuses (exit 1) iff any rejected ref's
-    reason is in ``grammar.FAILING_REASONS`` (malformed / unknown_spec_id). A
+    reason is in ``grammar.FAILING_REASONS`` (malformed / undeclared_kind /
+    unknown_spec_id). A
     WP set whose only rejected refs are ``foreign_qualified`` passes the
     stale gate silently — no payload is emitted at all.
     """
@@ -671,15 +679,14 @@ def _mr_stale_gate(st: _MapReqState) -> None:
     stale_ref_reasons: dict[str, dict[str, list[str]]] = {}
     blocking = False
     for wp_id, reasons in classified.items():
-        combined = sorted(reasons[grammar.MALFORMED] + reasons[grammar.UNKNOWN_SPEC_ID] + reasons[grammar.FOREIGN_QUALIFIED])
-        if not combined:
+        if not any(reasons.values()):
             continue
         # A foreign_qualified citation is never stale (FR-019): it is a
         # valid cross-mission reference, not something --replace should
         # correct. Keep it visible in stale_ref_reasons (informational) but
         # never in stale_refs, whose "--replace to correct" hint invites
         # deleting it -- and never let a foreign-only WP set the gate.
-        blocking_refs = sorted(reasons[grammar.MALFORMED] + reasons[grammar.UNKNOWN_SPEC_ID])
+        blocking_refs = sorted(ref for reason, refs in reasons.items() if reason in grammar.FAILING_REASONS for ref in refs)
         if blocking_refs:
             stale_refs[wp_id] = blocking_refs
             blocking = True
@@ -812,11 +819,12 @@ def _mr_surfaces_payload(st: _MapReqState) -> list[dict[str, object]]:
 
 def _coverage_line(coverage: CoverageSummary, kinds: RequirementKinds) -> str:
     """The console coverage line: the gated ids mapped, or why there is nothing to cover (#8389)."""
-    if kinds.is_empty:
-        return "Coverage: none (this Mission Type declares no requirement kinds)"
-    if not kinds.gated:
-        return f"Coverage: none required. This Mission Type declares no gated requirement kind ({kinds.listing()} are not gated)."
-    gated = ", ".join(kind.prefix for kind in kinds.declared if kind.prefix in kinds.gated)
+    if kinds.notice is not None:
+        return f"Coverage: none. {kinds.notice}"
+    if not kinds.requires_wp_citation:
+        verb = "is" if len(kinds.declared) == 1 else "are"
+        return f"Coverage: none required. This Mission Type declares no gated requirement kind ({kinds.listing(conjunction='and')} {verb} not gated)."
+    gated = kinds.listing(kinds.gated, conjunction="and")
     return f"Coverage: {coverage['mapped_functional']}/{coverage['total_functional']} gated requirements ({gated}) mapped"
 
 
@@ -833,15 +841,15 @@ def _mr_emit_output(st: _MapReqState) -> None:
     # by the time this phase runs the stale gate has already refused on any
     # failing (malformed/unknown) ref, and a ``foreign_qualified`` ref is
     # correctly excluded (it is not this mission's own mapping). The coverage
-    # summary is reconstructed from the core's ``unmapped_fr``: every
+    # summary is reconstructed from the core's ``unmapped_gated``: every
     # gated id is either mapped or unmapped, so ``mapped = total - len(unmapped)``
     # is byte-identical to ``compute_coverage`` over the post-write state (WP04).
     all_wp_raw = read_all_wp_raw_requirement_refs(st.tasks_dir)
     all_wp_refs = _mr_accepted_refs_by_wp(all_wp_raw, st.all_spec_ids, st.kinds)
     coverage: CoverageSummary = {
         "total_functional": len(st.gated_ids),
-        "mapped_functional": len(st.gated_ids) - len(st.mapping_plan.unmapped_fr),
-        "unmapped_functional": st.mapping_plan.unmapped_fr,
+        "mapped_functional": len(st.gated_ids) - len(st.mapping_plan.unmapped_gated),
+        "unmapped_functional": st.mapping_plan.unmapped_gated,
     }
     st.coverage = coverage
 

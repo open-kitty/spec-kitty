@@ -96,43 +96,49 @@ def _is_local_requirement(token: str, kinds: RequirementKinds) -> bool:
     return requirement_id is not None and not requirement_id.is_foreign
 
 
-def _requirement_table_row_cells(line: str, kinds: RequirementKinds) -> str | None:
-    """The cells after the id cell when ``line`` is a declared requirement table row."""
-    match = grammar.declared_table_row(kinds.prefixes).match(line)
-    if match is None or not _is_local_requirement(match.group(1), kinds):
-        return None
-    return line[match.end() :]
+def _substantive_row_kind(line: str, kinds: RequirementKinds) -> str | None:
+    """The kind of ``line`` when it is a populated requirement row of a declared kind, else ``None``.
 
-
-def _has_substantive_requirement_row(body: str, kinds: RequirementKinds, template_rows: frozenset[str]) -> bool:
-    """Return True iff the body contains at least one populated requirement row of a declared kind.
-
-    Substantive means: one of the descriptive columns (Title or Description in
-    a Markdown table; the single description segment in a bullet) has
-    non-placeholder content. Priority / Status columns (`High`, `Open`, etc.)
-    do **not** qualify a row on their own — those values are present in the
-    raw scaffold rows. HTML comments are blanked first, as the grammar's own
-    declared-id scan does, so a commented-out example row never counts. A row
-    left exactly as the recorded spec template wrote it (``template_rows``) is
-    scaffold, whatever its kind.
-
-    Decision 5 (#3832): this remains the SOLE ``kind="spec"`` detector —
-    ``mission_check_prerequisites.py``'s guard keeps calling this function
-    exactly as before.
+    A table row qualifies when one of its descriptive columns (Title or
+    Description) has non-placeholder content; Priority / Status columns
+    (``High``, ``Open``) never qualify a row on their own, since the raw
+    scaffold rows carry them. A bullet qualifies when its description does.
     """
-    lines = grammar.blank_html_comments(body).splitlines()
-    for line in lines:
+    table_match = grammar.declared_table_row(kinds.prefixes).match(line)
+    if table_match is not None:
+        requirement_id = grammar.parse(table_match.group(1), prefixes=kinds.prefixes)
+        cells = line[table_match.end() :]
+        if requirement_id is not None and not requirement_id.is_foreign and _row_cells_have_substantive_content(cells, take_columns=2):
+            return requirement_id.kind
+        return None
+    description = _extract_requirement_bullet_description(line, kinds)
+    if description is None or not _is_substantive_text(description):
+        return None
+    lead = grammar.declared_list_item(kinds.prefixes).match(line)
+    requirement_id = grammar.parse(lead.group(1), prefixes=kinds.prefixes) if lead is not None else None
+    return requirement_id.kind if requirement_id is not None else None
+
+
+def _has_substantive_row_of_each(body: str, kinds: RequirementKinds, required: frozenset[str], template_rows: frozenset[str]) -> bool:
+    """True iff ``body`` carries one populated requirement row of every kind in ``required``.
+
+    Charter ADR-0092 decision 7: a substantive spec has one substantive row
+    per ``gated`` kind (:attr:`RequirementKinds.substantive_kinds`); a type
+    with no gated kind needs no requirement row. HTML comments are blanked
+    first, as the grammar's own declared-id scan does, so a commented-out
+    example row never counts, and a row left exactly as the recorded spec
+    template wrote it (``template_rows``) is scaffold.
+
+    Decision 5 (#3832): this remains the SOLE ``kind="spec"`` row detector.
+    """
+    found: set[str] = set()
+    for line in grammar.blank_html_comments(body).splitlines():
         if line.strip() in template_rows:
             continue
-        # Table-form rows: FR-### | <title> | <description> | <priority> | <status> |
-        cells = _requirement_table_row_cells(line, kinds)
-        if cells is not None and _row_cells_have_substantive_content(cells, take_columns=2):
-            return True
-        # Bullet-form rows: - **FR-###**: <description>
-        desc = _extract_requirement_bullet_description(line, kinds)
-        if desc is not None and _is_substantive_text(desc):
-            return True
-    return False
+        kind = _substantive_row_kind(line, kinds)
+        if kind is not None:
+            found.add(kind)
+    return required <= found
 
 
 def _recorded_spec_template_rows(mission_dir: Path, kinds: RequirementKinds) -> frozenset[str]:
@@ -155,16 +161,13 @@ def _recorded_spec_template_rows(mission_dir: Path, kinds: RequirementKinds) -> 
     return frozenset(line.strip() for line in lines if any(shape.match(line) is not None for shape in shapes))
 
 
-def _has_substantive_research_spec(body: str, mission_dir: Path, kinds: RequirementKinds) -> bool:
-    """Require a populated research question and scope with a requirement of every declared kind.
+def _has_research_question_and_scope(body: str) -> bool:
+    """The research spec's own section rule: a populated question and an in-scope boundary.
 
-    A requirement row identical to the recorded spec template's own row is
-    scaffold, not content. The kinds are the ones the Mission Type declares
-    (#8389); a Mission that declares none has no requirement to author.
+    Transitional (4.0): chosen by the Mission Type id, because a definition
+    cannot yet declare what makes its spec filled in. Its requirement rule is
+    the declared one every type shares (:func:`_has_substantive_row_of_each`).
     """
-    if kinds.is_empty:
-        return False
-    template_rows = _recorded_spec_template_rows(mission_dir, kinds)
     section = _extract_section_body(body, "Research Question & Scope")
     if section is None:
         return False
@@ -174,23 +177,7 @@ def _has_substantive_research_spec(body: str, mission_dir: Path, kinds: Requirem
         match = re.search(rf"(?m)^\s*(?:-\s*)?\*\*{re.escape(label)}\*\*:\s*(.+)$", section)
         if match is None or "[" in match.group(1) or not _is_substantive_text(match.group(1)):
             return False
-
-    requirements = _extract_section_body(body, "Research Requirements")
-    if requirements is None:
-        return False
-    found: set[str] = set()
-    list_item = grammar.declared_list_item(kinds.prefixes)
-    for line in grammar.blank_html_comments(requirements).splitlines():
-        match = list_item.match(line)
-        if match is None or grammar.is_compound_tail(line, match.end(1)):
-            continue
-        requirement_id = grammar.parse(match.group(1), prefixes=kinds.prefixes)
-        if requirement_id is None:
-            continue
-        description = line[match.end(1) :].lstrip("* :\t-")
-        if description and "[" not in description and _is_substantive_text(description) and line.strip() not in template_rows:
-            found.add(requirement_id.kind)
-    return found == kinds.prefixes
+    return True
 
 
 def _extract_requirement_bullet_description(line: str, kinds: RequirementKinds) -> str | None:
@@ -368,9 +355,10 @@ def is_substantive(
             carry (#8389).
 
     Returns:
-        For a spec, True iff it carries at least one structurally-required,
-        non-placeholder requirement row of a declared kind (the research
-        gate: one of every declared kind). For a plan, True iff it meets what
+        For a spec, True iff it carries one non-placeholder requirement row of
+        every kind the Mission Type declares ``gated`` (none needed when it
+        gates no kind; the research gate also asks for its question and
+        scope). For a plan, True iff it meets what
         the recorded definition declares about ``plan.md``
         (:func:`describe_plan_gap`).
 
@@ -385,13 +373,26 @@ def is_substantive(
         raise ValueError(f"Unknown kind: {kind!r}")
     body = file_path.read_text(encoding="utf-8")
     kinds = RequirementKinds.for_mission(mission_dir)
-    # Transitional: the research spec gate (its "Research Question & Scope"
-    # section) is chosen by the Mission Type id, because a definition cannot
-    # yet declare what makes its spec filled in. Which requirement kinds it
-    # asks for comes from the declaration, never from the id (#8389).
-    if mission_type == "research":
-        return _has_substantive_research_spec(body, mission_dir, kinds)
-    return _has_substantive_requirement_row(body, kinds, _recorded_spec_template_rows(mission_dir, kinds))
+    # Transitional: the research spec's "Research Question & Scope" section rule
+    # is chosen by the Mission Type id. Which requirement rows a spec needs comes
+    # from the declaration, never from the id (#8389, ADR-0092 decision 7).
+    if mission_type == "research" and not _has_research_question_and_scope(body):
+        return False
+    required = kinds.substantive_kinds
+    if not required:
+        return True
+    return _has_substantive_row_of_each(body, kinds, required, _recorded_spec_template_rows(mission_dir, kinds))
+
+
+def requires_substantive_spec(mission_dir: Path) -> bool:
+    """The ``requires_substantive_spec`` capability, as the Mission's recorded definition declares it.
+
+    Read as declared; a Mission that recorded no definition requires none. The
+    one predicate ``setup-plan`` and ``check-prerequisites`` share, so the two
+    never disagree about whether a spec must be filled in.
+    """
+    definition = frozen_definition(mission_dir)
+    return definition is not None and definition.requires_substantive_spec
 
 
 def _git_commit_check_context(file_path: Path, repo_root: Path) -> tuple[Path, str] | None:
@@ -488,4 +489,5 @@ __all__ = [
     "is_committed",
     "is_pristine_scaffold",
     "is_substantive",
+    "requires_substantive_spec",
 ]

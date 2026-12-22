@@ -153,7 +153,7 @@ def test_double_declaration_in_the_requirements_table_still_refuses_beside_resta
         ("| FR-001.1 | x | y | z |", "| FR-001 | x | y | z |", "FR-001.1", grammar.RULE_TEXT),
         ("| C-S1 | x | y | z |", "| C-001 | x | y | z |", "C-S1", grammar.RULE_TEXT),
         ("| FR_001 | x | y | z |", "| FR-001 | x | y | z |", "FR_001", grammar.RULE_TEXT),
-        ("| FR-006A | x | y | z |", "| FR-006a | x | y | z |", "FR-006A", RULE_LOWERCASE_SUFFIX),
+        ("| FR-006A | x | y | z |", "| FR-006a | x | y | z |", "FR-006A", RULE_LOWERCASE_SUFFIX.format(kind="FR")),
     ],
 )
 def test_declared_lead_errors_with_same_fixture_positive_control(
@@ -258,7 +258,7 @@ def test_placeholder_fr_00n_is_malformed_in_a_declared_position() -> None:
     text = "# Spec\n\n| FR-00N |\n"
     result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1
-    assert result.errors[0].rule == RULE_LOWERCASE_SUFFIX
+    assert result.errors[0].rule == RULE_LOWERCASE_SUFFIX.format(kind="FR")
 
 
 def test_placeholder_fr_00n_in_prose_gives_no_error_and_no_warning() -> None:
