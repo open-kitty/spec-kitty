@@ -1,0 +1,4 @@
+{"event": "started", "invocation_id": "01MAE6MRQ7PVP8TXZ2JKAT0Q6B", "profile_id": "python-pedro", "action": "generate", "request_text": "Write a red-first p0_repro reproduction test (no fix) for open P0 #8386: documented pip --extra-index-url route can resolve openkitty-charter-client from PyPI", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "2499e2325a282356", "governance_context_available": true, "started_at": "2026-12-22T06:22:30.310321+00:00"}
+{"event": "completed", "invocation_id": "01MAE6MRQ7PVP8TXZ2JKAT0Q6B", "completed_at": "2026-12-22T06:23:26.180525+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "artifact_link", "invocation_id": "01MAE6MRQ7PVP8TXZ2JKAT0Q6B", "at": "2026-12-22T06:23:26.182534+00:00", "kind": "artifact", "ref": "tests/docs/test_p0_repro_8386_charter_pip_route.py"}
+{"event": "commit_link", "invocation_id": "01MAE6MRQ7PVP8TXZ2JKAT0Q6B", "at": "2026-12-22T06:23:26.183163+00:00", "sha": "067ac9bc"}
