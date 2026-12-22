@@ -688,21 +688,24 @@ _STATUS_EVENTS_FILE = "status.events.jsonl"
 
 
 def _husk_status_log(repo_root: Path, husk: Path, mission_slug: str) -> PurePosixPath | None:
-    """The Mission's status log path relative to the husk, from the single Mission surface resolver (#5764).
+    """The Mission's status log path relative to the husk, from the one status read door (#5764).
 
-    ``candidate_feature_dir_for_mission`` names a coordination Mission's directory inside its
-    coordination worktree path, which is where the husk sits; the log is that directory's
-    ``status.events.jsonl``. The same relative path names it in the kept copy and on the
-    coordination branch. ``None`` when the resolver places the Mission outside the husk.
+    With a husk at the coordination worktree path, the door (``resolve_status_read``,
+    ADR 2026-11-06-2) reads the husk: its ``path`` is the Mission's directory inside it, and the
+    log is that directory's ``status.events.jsonl``. The same relative path names it in the kept
+    copy and on the coordination branch. ``None`` when the door refuses or reads elsewhere; both
+    paths derive from *repo_root* as given, so no path is resolved.
     """
-    from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
+    from mission_runtime import ActionContextError, MissionSelectorAmbiguous, StatusReadPathNotFound
+
+    from specify_cli.status import resolve_status_read
 
     try:
-        mission_dir = candidate_feature_dir_for_mission(repo_root, mission_slug)
-        relative = mission_dir.resolve().relative_to(husk.resolve())
-    except (ValueError, OSError, RuntimeError):
+        status_dir = resolve_status_read(repo_root, mission_slug).path
+        relative = status_dir.relative_to(husk) if status_dir is not None else None
+    except (ActionContextError, MissionSelectorAmbiguous, StatusReadPathNotFound, ValueError):
         return None
-    return PurePosixPath(relative.as_posix()) / _STATUS_EVENTS_FILE
+    return PurePosixPath(relative.as_posix()) / _STATUS_EVENTS_FILE if relative is not None else None
 
 
 def _husk_events_off_branch(repo_root: Path, husk: Path, coord_branch: str, mission_slug: str) -> list[str]:
