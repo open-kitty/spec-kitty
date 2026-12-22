@@ -51,7 +51,8 @@ holds only a body checklist of items homed under other epics is a
 meta-tracker. Judge by the sub-issue graph, never by the name.
 
 Parent functional issues under functional epics only. Never parent a real
-work item under a meta-tracker.
+work item under a meta-tracker. A triaged issue gets a parent only when a functional
+epic exists for it, and a child need not share its parent's milestone.
 
 ## Parent and child are native sub-issue links
 
@@ -154,6 +155,9 @@ runtime, migrations, `charter.activation`, the in-core Python charter code until
 retired, and how core consumes the other three: the pins, `make sync-packs`, the
 `charter.offering.api` seam, the event emitters and the conformance checks.
 
+The intended architecture and the research behind it live in `open-kitty/wayfinder`;
+file those there too.
+
 When a concern has a half in each, file each half where it lands and link the two.
 A bug users hit today in core's Python stays here, even when the owning repository
 will later replace that code. A new capability for the charter service, or a change
@@ -165,8 +169,9 @@ header, its full body and a summary of its comments. Then close the original as
 `not_planned` with a link forward. (GitHub's native transfer is GraphQL-only and
 needs both repositories in one organisation; recreating works everywhere.) While a
 move is pending, mark the issue with the `home:*` label of its right home
-(`home:charter`, `home:open-packs`, `home:events`, `home:wayfinder`, or `home:core`
-in the other trackers), and remove the label once it has moved. If only half of it belongs elsewhere, split it: open
+(`home:core`, `home:charter`, `home:open-packs`, `home:events` or `home:wayfinder`),
+and remove the label once it has moved. `home:core` means the right home is
+`open-kitty/spec-kitty`; this tracker carries it too. If only half of it belongs elsewhere, split it: open
 the other half there, and put a "Scope narrowed" note at the top of the original. The
 operator ruled this on 2026-11-12, after the scope-migration sweep of the open core
 issues (Op records `01M776T1`, `01M77BZ3`).
@@ -284,14 +289,14 @@ A maintainer pass over a batch of open issues (by default those created in the l
 starts. The orchestrator fixes the work list and the code baseline, dispatches triage
 subagents that load the `planner-priti` profile, re-checks every issue before each write,
 and puts the flagged items to the operator. The rules above are what each subagent
-applies. Three points are easy to miss:
+applies. These points are easy to miss:
 
 - **Never set `priority:P0` in a pass.** Name the criterion the issue meets and flag
   it; escalation is the operator's decision.
 - **Leave `status:*` alone, with one exception.** They are workflow state set by a
   person (see [Issue workflow-state labels](#issue-workflow-state-labels)). The exception is
-  `status:triage`: once an issue's triage decisions are applied, remove it, and add no
-  other status label in its place (`triage:*` sub-labels stay). A flagged issue keeps
+  `status:triage`: once an issue's triage decisions are applied, remove it. Triage alone
+  adds no other status label in its place (`triage:*` sub-labels stay). A flagged issue keeps
   `status:triage` until the operator's ruling is applied. Report any other status label
   that looks stale.
 - **Check liveness against the canonical remote.** Judge "still exists" or "already
@@ -357,6 +362,9 @@ reuse them; an issue whose text points at one needs re-homing to a functional
 milestone.
 
 ## Label taxonomy
+
+Core, Charter and Open Packs share one label taxonomy; `from:*` labels are Core-only.
+This guide states Core's convention for each label.
 
 Two orthogonal axes carry the load and are documented above: the **native type**
 (`Bug` / `Feature` / `Task` — the sole kind carrier) and **priority**
@@ -552,8 +560,7 @@ These live on pull requests, not issues.
 - `home:core`, `home:charter`, `home:open-packs`, `home:events`, `home:wayfinder` —
   the issue's right home is that repository and a move is pending (see
   [File an issue in the repository that owns the concern](#file-an-issue-in-the-repository-that-owns-the-concern)).
-  Remove it once the issue has moved. The same labels exist in the Charter and Open
-  Packs trackers.
+  Remove it once the issue has moved.
 - `duplicate` — A confirmed duplicate; pair it with the native "Close as
   duplicate". `invalid`, `wontfix`, `question` and `help wanted` are retired:
   use the native close reason "not planned", or a `triage:*` label.
@@ -568,8 +575,9 @@ Do not apply them to new issues.
 
 ## Issue workflow-state labels
 
-The issue-side `status:*` labels are workflow state set by a person. They are shared
-with the Charter and Open Packs trackers (Open Packs also keeps `status:claimed`):
+The issue-side `status:*` labels are workflow state set by a person. The Charter and
+Open Packs trackers share them (Open Packs also keeps `status:claimed`); the meanings
+below are Core's:
 
 | Label | Meaning |
 | --- | --- |
@@ -577,6 +585,14 @@ with the Charter and Open Packs trackers (Open Packs also keeps `status:claimed`
 | `status:ready` | Triaged, de-duplicated, and resolvable without a pending decision; ready to pick up |
 | `status:blocked` | Blocked on something a native `blocked_by` link cannot name (external or non-issue); prefer `blocked_by` |
 | `status:deferred` | Open but not scheduled; the body's **Reopen when:** line names the trigger (formerly `deferred`) |
+
+Set `status:ready` when the issue is ready to pick up: triaged, de-duplicated and not
+waiting on a decision. Triage alone does not set it.
+
+**When you defer an issue, add `status:deferred` and put a `**Reopen when:**` line at
+the top of the issue body, above the original text.** Deferred means chosen not to do
+now; blocked (`status:blocked` or `blocked_by`) means it cannot proceed until something
+else lands.
 
 Who is working an issue is recorded by its GitHub assignee, not by a label. Assign
 yourself when you start, and unassign yourself when you stop.
