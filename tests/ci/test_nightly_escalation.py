@@ -248,7 +248,7 @@ def test_recurrence_comment_names_the_cancellation() -> None:
 
 
 def test_job_result_never_closes_a_p0() -> None:
-    """--job-result only explains a red; the binary --conclusion alone decides open/bump/close."""
+    """A ``success`` job result never closes a P0 on its own: a ``failure`` conclusion stays red."""
     client = FakeClient(existing=_triaged_issue(77))
     mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="failure", job_result="success")
     assert "close" not in _call_names(client)
@@ -293,6 +293,44 @@ def test_a_job_result_that_is_not_success_never_closes_a_p0(job_result: str) -> 
     assert "close" not in _call_names(client)
     assert "comment" in _call_names(client)
     assert "#77" in summary
+
+
+def test_main_keeps_an_empty_job_result_red(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An explicitly passed empty result is not ``success``: the standing P0 is bumped, not closed."""
+    monkeypatch.setenv("GH_TOKEN", _FAKE_TOKEN)
+    calls: list[str] = []
+    monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: _triaged_issue(77))
+    monkeypatch.setattr(mod.GitHubIssueClient, "comment_on_issue", lambda self, number, body: calls.append("comment") or {})
+    monkeypatch.setattr(mod.GitHubIssueClient, "update_issue_body", lambda self, number, body: calls.append("update") or {})
+    monkeypatch.setattr(mod.GitHubIssueClient, "close_issue", lambda self, number: calls.append("close") or {})
+    args = [*_MAIN_ARGS, "--suite-key", "acceptance-bdd", "--conclusion", "success", "--repo", "spec-kitty/spec-kitty", "--job-result", " "]
+    assert mod.main(args) == 0
+    assert "close" not in calls
+    assert "comment" in calls
+
+
+def test_main_lists_the_failures_when_only_the_job_result_is_red(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A green conclusion with a red job result still reads the xunit, so the issue lists the failing tests."""
+    monkeypatch.setenv("GH_TOKEN", _FAKE_TOKEN)
+    junit = tmp_path / "junit"
+    junit.mkdir()
+    (junit / "TEST-Consolidate.xml").write_text(
+        '<testsuite><testcase name="lands a lane" classname="Consolidate"><failure message="boom"/></testcase></testsuite>', encoding="utf-8"
+    )
+    created: dict[str, str] = {}
+
+    def _fake_create(self: Any, *, title: str, body: str, labels: list[str]) -> dict[str, Any]:
+        created["body"] = body
+        return _triaged_issue(5)
+
+    monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: None)
+    monkeypatch.setattr(mod.GitHubIssueClient, "create_issue", _fake_create)
+    args = [*_MAIN_ARGS, "--suite-key", "acceptance-bdd", "--conclusion", "success", "--repo", "spec-kitty/spec-kitty", "--job-result", "abandoned"]
+    assert mod.main([*args, "--xunit", str(junit)]) == 0
+    from scripts.ci.nightly_xunit import recorded_ids
+
+    assert recorded_ids(created["body"]) == ("Consolidate::lands a lane",)
+    assert "`abandoned`" in created["body"]
 
 
 def test_a_success_job_result_still_closes_on_a_green_conclusion() -> None:

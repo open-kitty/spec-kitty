@@ -16,7 +16,8 @@ Contract (research.md D6):
   create a ``priority:P0`` issue carrying that marker plus a link to the failing
   run. INV-5: at most one open issue per key.
 - ``--conclusion success`` -> if an open issue with the key exists, comment that
-  the suite recovered and close it.
+  the suite recovered and close it, unless ``--job-result`` was given and is not
+  ``success``: a job that did not succeed is red whatever ``--conclusion`` says.
 - **Triage on file (#5517)**: every issue a red files (or bumps) is triaged the
   way a maintainer would by hand: native issue type ``Bug``, labels
   ``priority:P0`` + ``from:ci``, milestone :data:`MILESTONE_TITLE` (resolved to
@@ -173,7 +174,7 @@ def job_result_note(job_result: str | None, report: XunitRead | None) -> str:
             return _JOB_RESULT_NOTES[CONCLUSION_FAILURE]
         return ""
     if job_result is not None and job_result != CONCLUSION_SUCCESS:
-        return _OTHER_JOB_RESULT_NOTE.format(result=job_result)
+        return _OTHER_JOB_RESULT_NOTE.format(result=job_result or "(empty)")
     return ""
 
 
@@ -598,7 +599,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         help=f"the run's git ref (default: $GITHUB_REF); only {MAINLINE_REF} escalates",
     )
     args = parser.parse_args(argv)
-    args.job_result = (args.job_result or "").strip() or None
+    # An explicitly passed but empty result is not ``success``, so it stays red (never ``None``).
+    args.job_result = args.job_result.strip() if args.job_result is not None else None
 
     if not escalation_allowed(args.ref):
         # Checked before the token so a branch run never builds an API client.
