@@ -69,6 +69,14 @@ equal priority, so a package uploaded to PyPI under that name and version could 
 real client. uv takes each package from the first index that lists it, so the client comes from the release
 index only.
 
+If Spec Kitty is already installed with pipx (the README's main route), remove that copy first with
+`pipx uninstall spec-kitty-cli`; otherwise two `spec-kitty` executables are on your `PATH` and the one found first
+may be the copy without the client.
+
+uv's protection is its default index strategy, which takes each package from the first index that lists it. Setting
+`UV_INDEX_STRATEGY=unsafe-best-match`, or `index-strategy = "unsafe-best-match"` in `uv.toml`, compares versions across
+indexes the way pip does and removes that protection.
+
 Without the extra, a connected project refuses the commands that need Charter with `CHARTER_CLIENT_MISSING`.
 
 ## 2. Tell Spec Kitty where the service is
@@ -161,7 +169,7 @@ comes first.
 
 | Code | What happened | What to do |
 |---|---|---|
-| `CHARTER_CLIENT_MISSING` | The `charter` extra is not installed. | Reinstall with `"spec-kitty-cli[charter]"` (step 1). |
+| `CHARTER_CLIENT_MISSING` | The `charter` extra is not installed, or the `spec-kitty` found first on your `PATH` is a copy without it. | Install with uv as in step 1 (`"spec-kitty-cli[charter]"`), after `pipx uninstall spec-kitty-cli` if pipx installed the CLI. |
 | `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
 | `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, or names an unknown `on_unavailable`. | Fix the file (step 3). |
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |

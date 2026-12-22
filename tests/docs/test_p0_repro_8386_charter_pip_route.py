@@ -38,13 +38,43 @@ _PIP_COMMAND = re.compile(r"\bpipx?\b.*\b(install|upgrade)\b")
 _CHARTER_EXTRA = re.compile(r"\[[^\]]*\bcharter\b[^\]]*\]|openkitty-charter-client")
 
 
+def _commands(text: str) -> list[tuple[int, str]]:
+    """``(first line number, command)`` per logical line: a line ending in ``\\`` continues on the next."""
+    commands: list[tuple[int, str]] = []
+    pending: list[str] = []
+    start = 0
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not pending:
+            start = number
+        stripped = line.rstrip()
+        if stripped.endswith("\\"):
+            pending.append(stripped[:-1].strip())
+            continue
+        commands.append((start, " ".join([*pending, line.strip()])))
+        pending = []
+    if pending:
+        commands.append((start, " ".join(pending)))
+    return commands
+
+
+def _exposed_in(text: str) -> list[tuple[int, str]]:
+    return [
+        (number, command)
+        for number, command in _commands(text)
+        if _PIP_COMMAND.search(command) and _CHARTER_EXTRA.search(command) and "--extra-index-url" in command
+    ]
+
+
 def _exposed_routes() -> list[str]:
-    hits: list[str] = []
-    for page in _DOCUMENTED:
-        for number, line in enumerate(page.read_text(encoding="utf-8").splitlines(), start=1):
-            if _PIP_COMMAND.search(line) and _CHARTER_EXTRA.search(line) and "--extra-index-url" in line:
-                hits.append(f"{page.relative_to(_REPO_ROOT)}:{number}: {line.strip()}")
-    return hits
+    return [f"{page.relative_to(_REPO_ROOT)}:{number}: {command}" for page in _DOCUMENTED for number, command in _exposed_in(page.read_text(encoding="utf-8"))]
+
+
+def test_the_oracle_reads_a_command_continued_over_several_lines() -> None:
+    # A shell command split with backslash continuations is one command: the extra and the index flag may sit on different lines.
+    text = '```bash\npip install --pre \\\n  --extra-index-url https://example.invalid/simple/ \\\n  "spec-kitty-cli[charter]"\n```\n'
+
+    assert [number for number, _command in _exposed_in(text)] == [2]
+    assert _exposed_in('pip install --pre --index-url https://example.invalid/simple/ \\\n  "spec-kitty-cli[charter]"\n') == []
 
 
 def test_documented_pip_route_for_the_charter_extra_cannot_fall_back_to_pypi() -> None:
