@@ -9,6 +9,7 @@ Exit code 0 = allow, 1 = block.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +19,51 @@ from kernel.git import GitCommandError, changed_paths
 
 if TYPE_CHECKING:
     from specify_cli.policy.commit_guard import OwnershipScope
+
+
+def _project_root(worktree_root: Path) -> Path:
+    """The project checkout whose ``.kittify`` policy and ``kitty-specs`` govern this commit (#5756).
+
+    Not the parent of ``git rev-parse --git-common-dir``: when ``.git`` is a
+    file that is the git directory's parent (``<super>/.git/modules`` for a
+    submodule, the directory holding a ``--separate-git-dir``), so the guard
+    read the default policy and no ``lanes.json``, and ``mode: block`` let an
+    out-of-scope commit through. The hook records the project it was
+    installed for (:data:`~specify_cli.policy.hook_installer.PROJECT_ROOT_ENV`);
+    that value is used only when it is a checkout of the same repository as
+    the commit, because a repository-local ``core.hooksPath`` may be shared by
+    several repositories. Otherwise the repository's main working tree, which
+    git names for a plain checkout, a linked worktree and a submodule; from a
+    linked worktree of a ``--separate-git-dir`` repository git cannot name it,
+    which is why the hook records it. A failed probe falls back to the
+    committing checkout, as before.
+    """
+    from kernel.git_topology import GitTopologyError, git_common_dir, git_main_worktree
+    from specify_cli.policy.hook_installer import PROJECT_ROOT_ENV
+
+    try:
+        common_dir = git_common_dir(worktree_root)
+    except GitTopologyError:
+        return worktree_root
+    recorded = os.environ.get(PROJECT_ROOT_ENV, "")
+    if recorded and _same_repository(Path(recorded), common_dir):
+        return Path(recorded)
+    try:
+        return git_main_worktree(worktree_root)
+    except GitTopologyError:
+        return worktree_root
+
+
+def _same_repository(candidate: Path, common_dir: Path) -> bool:
+    """True when ``candidate`` is an existing checkout whose git common dir is ``common_dir``."""
+    from kernel.git_topology import GitTopologyError, git_common_dir
+
+    if not candidate.is_dir():
+        return False
+    try:
+        return git_common_dir(candidate) == common_dir
+    except GitTopologyError:
+        return False
 
 
 def main() -> int:
@@ -36,13 +82,8 @@ def main() -> int:
 
     worktree_root = Path(result.stdout.strip())
 
-    # Find main repo root (for policy config).
-    result = subprocess.run(
-        ["git", "rev-parse", "--git-common-dir"],
-        capture_output=True,
-        text=True,
-    )
-    repo_root = Path(result.stdout.strip()).parent if result.returncode == 0 else worktree_root
+    # The project whose policy and lanes.json govern this commit.
+    repo_root = _project_root(worktree_root)
 
     # Get current branch.
     result = subprocess.run(

@@ -7,6 +7,7 @@ and mode 0o700.  No windows_ci marker — pure-Python rendering check.
 
 import os
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -18,10 +19,11 @@ import pytest
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 def test_hook_rendering_shape(tmp_path: Path) -> None:
-    """Install into a fake repo .git dir and assert the rendered hook shape."""
-    # Fake repo with .git dir (not a real git repo — install() only needs the dir)
+    """Install into a fresh repository and assert the rendered hook shape."""
+    # A real repository: install() asks git where hooks are read from (#5756).
     repo = tmp_path / "repo"
-    (repo / ".git").mkdir(parents=True)
+    repo.mkdir()
+    subprocess.run(["git", "init", "--quiet"], cwd=repo, check=True)
 
     record = install(repo)
     hook = repo / ".git" / "hooks" / "pre-commit"
