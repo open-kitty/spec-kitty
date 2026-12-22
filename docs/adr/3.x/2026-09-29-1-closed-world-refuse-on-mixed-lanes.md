@@ -778,51 +778,68 @@ made before the approval is reviewed, so `RESOLUTION_MERGE_UNREVIEWED` rightly d
 it. A security fix on the target was silently reverted. Under `--strategy merge` the closed world
 already FAILs the same landing (Amendment 2026-11-25).
 
-**Decision: the target-presence axis (`TARGET_CHANGE_REVERTED`).** Under squash, for every path
-the squash window `excluded_window_base..landed` changes and an approved lane holds
-(`ApprovedLaneContent.final_state`, holders reduced to those no other holder was built atop),
-the gate reads the target commit each holder's chain was cut from: `merge-base(pre-run target
-tip, fork point)`. When the target's pre-run state of the path differs from that state for any
-holder, the target changed the path inside the window, and the landed state must equal the clean
-three-way merge of the target's pre-run state with each holder's final state against that
-holder's base (`git merge-file`, git's built-in text merge, folded over the holders in lane-id
-order). A conflict, a deletion against a change, a binary path, or a landed state other than the
-clean merge FAILs and rolls back through the one rollback authority. A git probe error REFUSEs.
-Code: `consolidation/reconciliation_target_presence.py`, `git_probes.merge_base_of` and
-`git_probes.three_way_merge_state`, run inside `MergeOutcomeVerifier._verify_squash_content`, so
-the real gate and the `--dry-run` forecast share it.
+**Decision: the target-presence axis (`TARGET_CHANGE_REVERTED`).** Under squash, every path the
+squash window `excluded_window_base..landed` changes and an approved lane holds
+(`ApprovedLaneContent.final_state`, holders reduced to those no other holder was built atop) is
+judged where a target change can be dropped:
 
-- **Why an explicit base.** `n_way_merge_blob` (the #7626 merge-resolution second chance) lets
-  git derive merge bases. A lane that already merged the target has that merge as its base, so
-  the fold reproduces the lane's own version and attributes the drop. The fork point is the
-  commit the lane was cut from and does not move when the lane later merges the target.
-- **Why the built-in merge only.** `git merge-file` reads no `.gitattributes` driver. A path
-  with a registered driver can only merge less cleanly here than in the real landing, so the
-  axis can over-refuse but never attribute a blob the inputs do not contain (a clean three-way
-  merge takes every line from one of its two sides).
-- **What still passes.** A path the target left alone since every holder was cut; a landing that
-  keeps the target's state; a tool-made clean merge (git merges only hunks it can separate, so
-  the same three-way merge is clean again).
+- **In a merge of the target into a lane.** For every merge reachable from a holder's tip and not
+  from the pre-run target tip, with a parent the pre-run target tip reaches, where the target
+  changed the path in the range that merge brought in (`merge-base(first parent, target parent)`
+  to the target parent): the merge must carry the target's side, or git's clean merge of its two
+  parents. A hand resolution that keeps the lane's version FAILs. The entry names every approved
+  lane whose tip reaches that merge.
+- **After the lanes last integrated the target.** When the target changed the path since
+  `merge-base(pre-run target tip, holder tip)` for any holder, the landed state must be git's clean
+  merge of the holder tips and the pre-run target tip. Anything else FAILs.
+
+Both use git's own merge (`git merge-tree --write-tree`, folded as `n_way_merge_blob` folds:
+merge-ort, rename detection, git-derived merge bases) behind the merge attribute guard (FR-010,
+Amendment 2026-11-26). A FAIL rolls back through the one rollback authority; a git probe error, a
+git without `merge-tree --write-tree` (older than 2.38) or a guard refusal REFUSEs. Code:
+`consolidation/reconciliation_target_presence.py` and `git_probes.merge_base_of`,
+`merges_in_range` and `merge_fold_state`, run inside `MergeOutcomeVerifier._verify_squash_content`,
+so the real gate and the `--dry-run` forecast share it.
+
+- **Why the integration point, not the fork point.** A first design judged each lane's change
+  against the commit the lane was cut from. Its adversarial review reproduced three false FAILs
+  of ordinary work (a lane that syncs the target and then edits the merged lines; a lane that
+  renames a file the target edited; a target that changes a line twice around a sync) and one
+  missed drop (a lane that keeps its own version over a target revert). Judging each integration
+  merge, and the target's changes after the last one, with git's own merge resolves all four;
+  `tests/consolidation/test_squash_target_presence_scenarios_7862.py` pins them.
+- **What still passes.** A path the target left alone since every holder last integrated it; a
+  landing that keeps the target's state; a lane that cleanly merges the target and keeps working
+  on the merged lines; a rename git's merge carries the target's edit across; a target that
+  reverts its own change.
 - **Strategy.** Squash only. Merge and rebase keep the closed world, which already fails the
-  drop. No attestation lifts it. The recovery keeps the target's change: send the work package
-  back, merge the target into the lane keeping that change, review and approve again. An
-  intended undo of a target change is its own change on the target, not part of a Mission.
+  drop. No attestation lifts it. The recovery keeps the target's change. A dropped integration
+  merge stays in the lane's history, where a later merge of the target cannot restore the change
+  (git reads it as already merged), so that merge is redone: the work package goes back, the lane
+  is reset to the merge's first parent and merges the target again, and the work package is
+  reviewed and approved again. An intended undo of a target change is its own change on the
+  target, not part of a Mission.
 
 **Residuals.**
 
-- **Adjacent hand resolutions over-refuse.** A resolution that keeps both the target's change
-  and the lane's change on adjacent lines is not a clean three-way merge (git conflicts on
-  adjacent hunks) and FAILs, although it keeps the target's change. This follows the ruling's
-  literal rule ("the target's state or a clean merge"); `--strategy merge` refuses the same
-  resolution as content.
-- **A lane cannot revert a target change.** A lane's deliberate undo of a target change made
-  after the lane was cut FAILs, as the recovery text says.
+- **Adjacent hand resolutions over-refuse.** An integration merge whose hand resolution keeps
+  both the target's change and the lane's change on adjacent lines is not git's clean merge
+  (git conflicts on adjacent hunks) and FAILs, although it keeps the target's change. This follows
+  the ruling's literal rule ("the target's state or a clean merge"); `--strategy merge` refuses
+  the same resolution as content.
+- **A lane cannot revert a target change** it merged in; the undo belongs on the target.
+- **A target change carried through an intermediate branch** (the target merged into the Mission
+  branch, the Mission branch merged into a lane, and that later merge dropping it) is judged only
+  where the target's own commit is a merge parent.
 - **The forecast's lane-only content.** The forecast judges the staged squash tree, which holds
-  the Mission branch but not lanes not yet folded in (#7268). A reverting resolution that only a
-  lane carries is caught by the real gate, not by the forecast.
+  the Mission branch but not lanes not yet folded in (#7268). A reverting resolution only a lane
+  carries is caught by the real gate, not by the forecast.
+- **git older than 2.38** REFUSEs whenever the target changed a held path (no `merge-tree
+  --write-tree`), like the other merge probes.
 - **Mode changes** are not judged (states are blob ids), as on every other squash axis.
 
 **Confirmation.** `tests/consolidation/test_squash_dropped_target_change_p0_repro_7862.py` (the
 red-first reproduction, marker removed) and `tests/consolidation/test_squash_target_presence_7862.py`
 (the forecast, a deletion on the target, and the two cases that must pass: a tool-made clean
-merge and a resolution keeping the target's version).
+merge and a resolution keeping the target's version) and
+`tests/consolidation/test_squash_target_presence_scenarios_7862.py` (the review's scenarios).

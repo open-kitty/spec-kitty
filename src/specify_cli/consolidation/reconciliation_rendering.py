@@ -169,7 +169,7 @@ def _renamed_note(renamed_from: str | None) -> str:
 
 
 def _describe_target_change_reverted(entry: RevertedTargetChange) -> str:
-    """Render one #7862 clause: the path, the lanes holding it, and why the landing is refused.
+    """Render one #7862 clause: the path, the lanes holding it, where the target's change is dropped.
 
     The loss is on the target side, so the recovery keeps the target's change and never
     advises reverting a target commit; a deliberate undo of the target's change belongs on
@@ -177,17 +177,23 @@ def _describe_target_change_reverted(entry: RevertedTargetChange) -> str:
     """
     who = ", ".join(entry.wp_ids)
     lanes = ", ".join(entry.lane_ids)
-    landed = "deletes it" if entry.landed_state is None else "replaces it"
-    if entry.clean_merge is None:
-        why = "the target's change and the approved change conflict, and a hand resolution is not attributable under squash"
+    if entry.merge_commit is not None:
+        where = f"merge {entry.merge_commit[:10]} of the target into lane {lanes} ({who}) resolves '{entry.path}' without the target's change"
     else:
-        why = "the result is not the clean merge of the target's change and the approved change"
-    situation = (
-        f"{TARGET_CHANGE_REVERTED}: the target changed '{entry.path}' after lane {lanes} ({who}) was cut, and the landing {landed}; "
-        f"{why} — the target's change would be silently dropped"
-    )
+        landed = "deletes it" if entry.landed_state is None else "replaces it"
+        where = f"the target changed '{entry.path}' after lane {lanes} ({who}) last merged the target, and the landing {landed}"
+    if entry.clean_merge is None:
+        why = "the two changes conflict, and a hand resolution that drops one side is not attributable under squash"
+    else:
+        why = "the result is not git's clean merge of the target's change and the approved change"
+    situation = f"{TARGET_CHANGE_REVERTED}: {where}; {why} — the target's change would be silently dropped"
+    if entry.merge_commit is not None:
+        # A later merge cannot restore it: git sees the target's change as already merged.
+        redo = f"redo that merge on lane {lanes} (reset the lane to the merge's first parent and merge the target again) keeping the target's change"
+    else:
+        redo = f"merge the target into lane {lanes} keeping the target's change to '{entry.path}'"
     recovery = (
-        f"send {who} back for rework, merge the target into lane {lanes} keeping the target's change to '{entry.path}', "
+        f"send {who} back for rework, {redo}, "
         f"have it reviewed and approved again, {_RECOVERY_TAIL} "
         "(to undo the target's change on purpose, make that its own change on the target branch, not part of this Mission)"
     )
