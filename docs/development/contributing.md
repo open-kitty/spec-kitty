@@ -229,10 +229,12 @@ directive in [`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AG
   mypy, the layer rules, the module's own tests, the CI router). If something does, you do
   not need the gate.
 - **Do not pin numbers.** No exact list lengths or stored counts of another file, and no
-  count of violations. Prove the scan ran by naming something it must find. One number is
-  allowed: a minimum number of files scanned (the ban gates' `test_scanned_file_floor_is_met`),
-  which only proves the scan was not empty. A ratchet on known violations lists them by name,
-  not by count.
+  count of violations, and no minimum number of files scanned. Prove the scan reaches its
+  scope by comparing the walk with the files git tracks
+  (`tests/architectural/_scan_non_vacuity.py`, `assert_scan_covers_tracked`). Where the scan
+  and that census are built from the same root constants, also name the required roots
+  separately and check that each contributes a file. A ratchet on known violations lists
+  them by name, not by count.
 - **Ask whether it needs exemptions at all.** A gate whose exemption list has emptied
   drops the list and its loader; it does not keep the machinery for a future entry.
   Where exemptions are needed, key them on content or a stable name, never a line

@@ -68,9 +68,10 @@ _REPO_ROOT = _CANONICAL_PIN.parents[3]
 _TESTS_DIR = _REPO_ROOT / "tests"
 _CONTRACT_VERSION_TOKEN = re.compile(r"contract_version", re.IGNORECASE)
 _QUOTED_SEMVER = re.compile(r"""["']\d+\.\d+\.\d+["']""")
-#: Non-vacuity: every module of this package must fall in the sweep's scope. A walk or a scope
-#: predicate that loses it goes red (#8399; a count of every walked file never checked the scope).
-_PACKAGE_TESTS = _CANONICAL_PIN.parent
+#: Non-vacuity: every tracked module of the orchestrator API's test directories must fall in the
+#: sweep's scope. A walk or a scope predicate that loses one goes red (#8399; a count of every
+#: walked file never checked the scope).
+_ORCHESTRATOR_API_TEST_DIRS = (_CANONICAL_PIN.parent, _TESTS_DIR / "orchestrator_api")
 
 
 def _contract_version_literals_in(text_lines: list[str]) -> list[int]:
@@ -122,8 +123,11 @@ def test_only_this_module_spells_a_contract_version() -> None:
     """
     offending, in_scope = _offending_files(_TESTS_DIR)
 
-    missed = tracked_python_files(_PACKAGE_TESTS) - in_scope
-    assert not missed, f"the contract-version sweep's scope lost tracked orchestrator_api tests: {sorted(str(p) for p in missed)}"
+    for directory in _ORCHESTRATOR_API_TEST_DIRS:
+        tracked = tracked_python_files(directory)
+        assert tracked, f"git tracks no test module under {directory}; the sweep's non-vacuity check names a stale directory"
+        missed = tracked - in_scope
+        assert not missed, f"the contract-version sweep's scope lost tracked orchestrator_api tests: {sorted(str(p) for p in missed)}"
     assert not offending, (
         "test module(s) spell a contract version instead of importing envelope.CONTRACT_VERSION:\n  "
         + "\n  ".join(offending)

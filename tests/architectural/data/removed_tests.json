@@ -13921,10 +13921,10 @@
     },
     {
       "file": "tests/architectural/test_timing_coverage_invariant.py",
-      "test": "whole module (BASELINE_FUNCTIONAL_ASSERTIONS table, == 35 file count, the enforcing scan)",
+      "test": "BASELINE_FUNCTIONAL_ASSERTIONS table, == 35 file count and the enforcing scan (the assert_timing_budget tests moved)",
       "kind": "retired",
       "subject": "the #4015 timing/functional split dropped no functional assertion",
-      "reason": "Operation Shattered Glass batch 7 (#8399 category A). The split (mission ci-suite-stability-test-isolation-01M22MM5, WP06-09) is finished. What remained pinned the text of 182 functional asserts in 35 files, so any later legitimate rework of those tests needed a baseline edit (the file count was re-pinned 62 -> 49 -> 48 -> 35). Deleting a functional assert in those files is no longer gated, the same as in every other test file; the ongoing guarantee, no functional assert hidden under @pytest.mark.performance, stays with test_performance_marker_guard.",
+      "reason": "Operation Shattered Glass batch 7 (#8399 category A). The split (mission ci-suite-stability-test-isolation-01M22MM5, WP06-09) is finished. What remained pinned the text of 182 functional asserts in 35 files, so any later legitimate rework of those tests needed a baseline edit (the file count was re-pinned 62 -> 49 -> 48 -> 35). Deleting a functional assert in those files is no longer gated, the same as in every other test file; the ongoing guarantee, no functional assert hidden under @pytest.mark.performance, stays with test_performance_marker_guard. Not retired: the module's three direct tests of tests/_perf_helpers.py::assert_timing_budget (passes within budget, raises over budget, and its call site passes the performance-marker guard) moved to tests/architectural/test_perf_limit_authority.py.",
       "work_package": "Shattered Glass batch 7"
     },
     {
