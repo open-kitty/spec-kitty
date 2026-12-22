@@ -1104,53 +1104,48 @@ def merge_base_of(repo_root: Path, first: str, second: str) -> str:
     return sha
 
 
-def _blob_bytes(repo_root: Path, oid: str) -> bytes:
-    """The exact bytes of blob *oid*; raises :class:`GitProbeError` when it cannot be read."""
-    result = subprocess.run(["git", "cat-file", "blob", oid], cwd=str(repo_root), capture_output=True, check=False)
-    if result.returncode != 0:
-        raise GitProbeError(f"git cat-file blob {oid} failed (exit {result.returncode}): {result.stderr.decode(errors='replace').strip()}")
-    return result.stdout
+def merges_in_range(repo_root: Path, base: str, tip: str) -> list[tuple[str, tuple[str, ...]]]:
+    """Every merge commit in ``base..tip`` with its parents, as ``(sha, parents)`` (#7862).
 
-
-def three_way_merge_state(repo_root: Path, base: str | None, ours: str | None, theirs: str | None) -> tuple[bool, str | None]:
-    """Merge three states of one path with git's built-in text merge, as ``(clean, state)`` (#7862).
-
-    A state is a blob id, or ``None`` for an absent path. When two of the three states
-    agree the result follows git's trivial-merge rule and no merge runs. Otherwise every
-    state must be a blob, merged with ``git merge-file`` against the EXPLICIT *base*
-    (unlike :func:`n_way_merge_blob`, which lets git derive merge bases, so a lane that
-    already merged the target folds to its own version). The result is hashed, never
-    written. ``(False, None)`` when the merge conflicts, a state is a deletion against two
-    different contents, or git refuses the content (binary). The merge reads no
-    ``.gitattributes`` driver: it is the built-in merge alone, so it can only attribute
-    less than a configured driver would, never more. Raises :class:`GitProbeError` when a
-    blob cannot be read or git fails in another way.
+    Raises :class:`GitProbeError` when the range cannot be read.
     """
-    if ours == theirs:
-        return True, ours
-    if base == ours:
-        return True, theirs
-    if base == theirs:
-        return True, ours
-    if base is None or ours is None or theirs is None:
+    ret, out, err = run_command(["git", "rev-list", "--merges", "--parents", f"{base}..{tip}"], capture=True, check_return=False, cwd=repo_root)
+    if ret != 0:
+        raise GitProbeError(f"git rev-list --merges {base}..{tip} failed (exit {ret}): {(err or '').strip()}")
+    merges: list[tuple[str, tuple[str, ...]]] = []
+    for line in (out or "").splitlines():
+        sha, *parents = line.split()
+        merges.append((sha, tuple(parents)))
+    return merges
+
+
+def merge_fold_state(
+    repo_root: Path,
+    commits: Sequence[str],
+    path: str,
+    *,
+    fold_cache: MergeFoldCache | None = None,
+    attributes_source: str | None = None,
+) -> tuple[bool, str | None]:
+    """*path* in git's own merge of *commits* (folded in order), as ``(clean, state)`` (#7862).
+
+    The fold of :func:`n_way_merge_blob` (``git merge-tree --write-tree``: merge-ort, rename
+    detection, git-derived merge bases), behind the same merge attribute guard (FR-010). Unlike
+    that function it tells a conflict (``(False, None)``) from a clean deletion (``(True, None)``).
+    Raises :class:`GitProbeError` when ``git merge-tree --write-tree`` is unavailable (git < 2.38),
+    the guard refuses, or git fails, so the caller REFUSEs rather than judging without a merge.
+    """
+    if len(commits) < 2:
+        raise GitProbeError("a merge fold needs at least two commits")
+    if not merge_tree_write_tree_available(repo_root):
+        raise GitProbeError("judging a target change needs git merge-tree --write-tree (git >= 2.38)")
+    from specify_cli.consolidation.merge_attribute_guard import assert_registered_merge_behaviour
+
+    assert_registered_merge_behaviour(repo_root, [path], attributes_source=attributes_source)
+    tree, conflicted = _n_way_merge_fold(repo_root, tuple(commits), fold_cache)
+    if path in conflicted:
         return False, None
-    with tempfile.TemporaryDirectory(prefix="spec-kitty-merge3-") as tmp:
-        files = []
-        for name, oid in (("ours", ours), ("base", base), ("theirs", theirs)):
-            file = Path(tmp) / name
-            file.write_bytes(_blob_bytes(repo_root, oid))
-            files.append(str(file))
-        merged = subprocess.run(["git", "merge-file", "-p", *files], cwd=str(repo_root), capture_output=True, check=False)
-    if merged.returncode != 0:
-        # 1..127: the number of conflicts. Otherwise git refused the content (binary) or failed.
-        if 0 < merged.returncode < 128 or b"binary" in merged.stderr.lower():
-            return False, None
-        raise GitProbeError(f"git merge-file failed (exit {merged.returncode}): {merged.stderr.decode(errors='replace').strip()}")
-    hashed = subprocess.run(["git", "hash-object", "--no-filters", "--stdin"], cwd=str(repo_root), input=merged.stdout, capture_output=True, check=False)
-    oid_out = hashed.stdout.decode().strip()
-    if hashed.returncode != 0 or not oid_out:
-        raise GitProbeError(f"git hash-object failed (exit {hashed.returncode}): {hashed.stderr.decode(errors='replace').strip()}")
-    return True, oid_out
+    return True, path_state_at(repo_root, tree, path)
 
 
 def lane_integrated_by_tree_or_ancestry(repo_root: Path, lane_branch: str, mission_branch: str) -> bool:
@@ -1385,7 +1380,8 @@ __all__ = [
     "MergeFoldCache",
     "n_way_merge_blob",
     "merge_base_of",
-    "three_way_merge_state",
+    "merges_in_range",
+    "merge_fold_state",
     "first_parent_changed_paths",
     "LineageChange",
     "first_parent_lineage_changes",

@@ -82,12 +82,12 @@ class MissingApprovedContent:
 class RevertedTargetChange:
     """One path where a squash landing drops a change the target made inside the window (#7862, ``TARGET_CHANGE_REVERTED``).
 
-    The target changed ``path`` after the approved lane(s) holding it were cut, and the
-    landed state is neither the target's own state nor the clean merge of the target's
-    change and those lanes' approved content. ``wp_ids`` / ``lane_ids`` name the lanes
-    that hold the path. ``target_state`` is the target's pre-run state, ``landed_state``
-    the state the landing carries, and ``clean_merge`` the clean merge the landing should
-    have carried, or ``None`` when that merge conflicts (a hand resolution, which the
+    ``wp_ids`` / ``lane_ids`` name the approved lanes that hold the path. ``merge_commit`` is
+    the merge of the target into a lane that resolved the path without the target's change, or
+    ``None`` when the change was made after the lanes last integrated the target and the
+    landing does not carry it. ``target_state`` is the target's pre-run state, ``landed_state``
+    the state that merge (or the landing) carries, and ``clean_merge`` git's clean merge it
+    should have carried, or ``None`` when that merge conflicts (a hand resolution, which the
     squash gate cannot attribute). States are blob ids, ``None`` for an absent path.
     """
 
@@ -97,6 +97,7 @@ class RevertedTargetChange:
     target_state: str | None
     landed_state: str | None
     clean_merge: str | None
+    merge_commit: str | None = None
 
 
 @dataclass(frozen=True)
