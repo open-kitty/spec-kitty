@@ -527,7 +527,7 @@ class TestLaneHeadStamping:
     def test_probe_called_once_with_expected_args_and_stamps_the_event(self, feature_dir: Path) -> None:
         calls: list[dict[str, Any]] = []
 
-        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None) -> LaneHeadReading:
+        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None, window_opening: bool = False) -> LaneHeadReading:
             calls.append({"repo_root": repo_root, "mission_slug": mission_slug, "wp_id": wp_id, "owned": owned})
             return LaneHeadReading.of_sha("deadbeef" * 5)
 
@@ -577,7 +577,7 @@ class TestLaneHeadStamping:
     def test_request_repo_root_is_preferred_over_the_repo_root_kwarg(self, feature_dir: Path) -> None:
         calls: list[Path] = []
 
-        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None) -> LaneHeadReading:
+        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None, window_opening: bool = False) -> LaneHeadReading:
             calls.append(repo_root)
             return LaneHeadReading.not_applicable()
 
@@ -595,7 +595,7 @@ class TestLaneHeadStamping:
     def test_repo_root_kwarg_is_the_fallback_when_request_repo_root_is_none(self, feature_dir: Path) -> None:
         calls: list[Path | None] = []
 
-        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None) -> LaneHeadReading:
+        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None, window_opening: bool = False) -> LaneHeadReading:
             calls.append(repo_root)
             return LaneHeadReading.not_applicable()
 
@@ -612,7 +612,7 @@ class TestLaneHeadStamping:
     def test_probe_not_called_when_no_repo_root_is_available(self, feature_dir: Path) -> None:
         calls: list[Path] = []
 
-        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None) -> LaneHeadReading:
+        def fake_probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None, window_opening: bool = False) -> LaneHeadReading:
             calls.append(repo_root)
             return LaneHeadReading.of_sha("deadbeef" * 5)
 

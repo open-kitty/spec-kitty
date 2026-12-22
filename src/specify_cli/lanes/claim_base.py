@@ -206,7 +206,11 @@ def on_wp_terminal(repo_root: Path, mission_slug: str, wp_id: str) -> None:
     themselves (this function does not re-check the transition) so it stays
     a pure "clear this WP's refs" primitive, reusable by both
     status_transition.py's terminal check and any future caller that already
-    knows the WP is terminal.
+    knows the WP is terminal. It also clears the WP's recorded pre-resolution
+    base (#8392), so that record never outlives the WP.
     """
+    from specify_cli.status import clear_pre_resolution_base
+
     _clear_claim_base(repo_root, mission_slug, wp_id)
+    clear_pre_resolution_base(repo_root, mission_slug, wp_id)
     _clear_lane_tip_if_lane_fully_terminal(repo_root, mission_slug, wp_id)

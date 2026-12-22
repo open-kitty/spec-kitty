@@ -339,6 +339,17 @@ def _implementer_of_record_label(feature_dir: Path, mission_slug: str, wp_id: st
         return _UNKNOWN_ACTOR
 
 
+def _consume_pre_resolution_base(repo_root: Path, mission_slug: str, wp_id: str) -> None:
+    """#8392 review: the opener that used a recorded pre-resolution base is recorded, so the record is spent.
+
+    Best-effort (``clear_pre_resolution_base`` never raises); a record left behind is still
+    ignored once the cycle has an opener.
+    """
+    from .lane_head import clear_pre_resolution_base
+
+    clear_pre_resolution_base(repo_root, mission_slug, wp_id)
+
+
 def start_implementation_status(
     *,
     feature_dir: Path,
@@ -416,6 +427,7 @@ def start_implementation_status(
                     ),
                 ],
             )
+            _consume_pre_resolution_base(lock_root, mission_slug, wp_id)
             return WorkPackageStartResult(
                 wp_id,
                 Lane.PLANNED,
@@ -444,6 +456,7 @@ def start_implementation_status(
                     )
                 ],
             )
+            _consume_pre_resolution_base(lock_root, mission_slug, wp_id)
             return WorkPackageStartResult(
                 wp_id,
                 Lane.CLAIMED,

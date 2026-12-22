@@ -50,7 +50,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
@@ -83,10 +83,10 @@ def review_presync_ref(branch: str) -> str:
 
 
 #: #8392: the clone-local ref namespace the dependency self-heal records a work package's pre-resolution base under.
-CLAIM_BASE_REF_PREFIX: Final = "refs/spec-kitty/claim-base/"
+PRE_RESOLUTION_BASE_REF_PREFIX: Final = "refs/spec-kitty/pre-resolution-base/"
 
 
-def claim_base_ref(branch: str, wp_id: str) -> str:
+def pre_resolution_base_ref(branch: str, wp_id: str) -> str:
     """The clone-local ref that holds *branch*'s head from before the manual resolution the self-heal asked *wp_id*'s claim for (#8392).
 
     ``implement``'s dependency self-heal writes it when it refuses with ``DEPENDENCY_LANE_MERGE_CONFLICT``
@@ -94,7 +94,7 @@ def claim_base_ref(branch: str, wp_id: str) -> str:
     so the review of that work package covers the resolution (Operator ruling on #8392, 21 Dec 2026).
     It is keyed by work package, so it never widens another work package's window on the same lane.
     """
-    return f"{CLAIM_BASE_REF_PREFIX}{branch}/{wp_id}"
+    return f"{PRE_RESOLUTION_BASE_REF_PREFIX}{branch}/{wp_id}"
 
 
 @dataclass(frozen=True)
@@ -109,8 +109,8 @@ class LaneHeadReading:
     ``presync_sha`` (#7802) is extra, valid only beside ``sha`` and never equal to it: the lane
     tip before the review's own sync merge(s), when ``sha`` sits on top of nothing but merges.
 
-    ``claim_base_sha`` (#8392) is extra, valid only beside ``sha`` and never equal to it: the
-    recorded pre-resolution base (:func:`claim_base_ref`), a strict ancestor of ``sha``. A move
+    ``pre_resolution_base_sha`` (#8392) is extra, valid only beside ``sha`` and never equal to it: the
+    recorded pre-resolution base (:func:`pre_resolution_base_ref`), a strict ancestor of ``sha``. A move
     that opens the work package's window opens it there instead of at ``sha``.
     """
 
@@ -119,7 +119,7 @@ class LaneHeadReading:
     cause: CaptureCause | None
     detail: str = ""
     presync_sha: str | None = None
-    claim_base_sha: str | None = None
+    pre_resolution_base_sha: str | None = None
 
     def __post_init__(self) -> None:
         states = (self.sha is not None, not self.applicable, self.cause is not None)
@@ -127,14 +127,14 @@ class LaneHeadReading:
             raise ValueError(f"LaneHeadReading needs exactly one of sha / not applicable / cause, got {self!r}")
         if self.presync_sha is not None and (self.sha is None or self.presync_sha in ("", self.sha)):
             raise ValueError(f"LaneHeadReading.presync_sha needs a distinct sha beside it, got {self!r}")
-        if self.claim_base_sha is not None and (self.sha is None or self.claim_base_sha in ("", self.sha)):
-            raise ValueError(f"LaneHeadReading.claim_base_sha needs a distinct sha beside it, got {self!r}")
+        if self.pre_resolution_base_sha is not None and (self.sha is None or self.pre_resolution_base_sha in ("", self.sha)):
+            raise ValueError(f"LaneHeadReading.pre_resolution_base_sha needs a distinct sha beside it, got {self!r}")
         if len(self.detail) > GAP_DETAIL_MAX_LENGTH:
             object.__setattr__(self, "detail", self.detail[:GAP_DETAIL_MAX_LENGTH])
 
     @classmethod
-    def of_sha(cls, sha: str, presync_sha: str | None = None, claim_base_sha: str | None = None) -> LaneHeadReading:
-        return cls(sha=sha, applicable=True, cause=None, presync_sha=presync_sha, claim_base_sha=claim_base_sha)
+    def of_sha(cls, sha: str, presync_sha: str | None = None, pre_resolution_base_sha: str | None = None) -> LaneHeadReading:
+        return cls(sha=sha, applicable=True, cause=None, presync_sha=presync_sha, pre_resolution_base_sha=pre_resolution_base_sha)
 
     @classmethod
     def not_applicable(cls) -> LaneHeadReading:
@@ -154,10 +154,10 @@ class LaneHeadReader(Protocol):
     ``lane_head`` and ``wp_window`` (W-2).
     """
 
-    def __call__(self, *, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None) -> LaneHeadReading: ...
+    def __call__(self, *, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None, window_opening: bool = False) -> LaneHeadReading: ...
 
 
-def read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None) -> LaneHeadReading:
+def read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None, window_opening: bool = False) -> LaneHeadReading:
     """Return the lane-head reading of *wp_id*; never raises (C-1).
 
     For a ``single_branch`` Mission the sha is its write branch's head instead, for every work
@@ -186,7 +186,7 @@ def read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: Own
         # Broad catch is intentional (C-1): this reader is best-effort and
         # must never raise into a status transition -- any lanes.json,
         # placement-seam, or git-invocation failure degrades to a failed reading.
-        return _read_lane_head(repo_root=repo_root, mission_slug=mission_slug, wp_id=wp_id, owned=owned)
+        return _read_lane_head(repo_root=repo_root, mission_slug=mission_slug, wp_id=wp_id, owned=owned, window_opening=window_opening)
     except Exception as exc:
         logger.debug(
             "read_lane_head: could not resolve lane head for %s/%s under %s",
@@ -322,18 +322,20 @@ def _presync_of(repo_root: Path, branch: str, head: str) -> str | None:
     return presync if sits_on_through_merges(repo_root, presync, head) else None
 
 
-def _claim_base_of(repo_root: Path, branch: str, wp_id: str, head: str) -> str | None:
-    """#8392: *wp_id*'s recorded pre-resolution base on *branch* when it is a strict ancestor of *head*, else ``None``.
+def _pre_resolution_base_of(repo_root: Path, branch: str, wp_id: str, head: str, is_spent: Callable[[str], bool]) -> str | None:
+    """#8392: *wp_id*'s recorded pre-resolution base on *branch*, for the opener of its current cycle only.
 
-    The base is the clone-local :func:`claim_base_ref`. A missing ref, a base that is *head* itself or
-    not an ancestor of it (the lane was rebuilt), or any git failure is ``None``: the reading then
-    opens the window at *head*, as it did before.
+    The base is the clone-local :func:`pre_resolution_base_ref`. It is used only when it is a strict
+    ancestor of *head* and not spent (*is_spent*, asked only once a record exists; see
+    :func:`_base_is_spent`): the record belongs to the claim the self-heal asked for, never to a
+    later one. A missing ref, a base that is *head* itself or not an ancestor of it (the lane was
+    rebuilt), a spent record, or any failure is ``None``: the window then opens at *head*, as before.
     """
     from specify_cli.core.git_ops import run_command
 
     try:
         ret, out, _err = run_command(
-            ["git", "rev-parse", "--verify", "--quiet", f"{claim_base_ref(branch, wp_id)}^{{commit}}"],
+            ["git", "rev-parse", "--verify", "--quiet", f"{pre_resolution_base_ref(branch, wp_id)}^{{commit}}"],
             capture=True,
             check_return=False,
             cwd=repo_root,
@@ -342,10 +344,75 @@ def _claim_base_of(repo_root: Path, branch: str, wp_id: str, head: str) -> str |
         if not base or base == head:
             return None
         ancestor, _out, _err = run_command(["git", "merge-base", "--is-ancestor", base, head], capture=True, check_return=False, cwd=repo_root)
+        if ancestor != 0 or is_spent(base):
+            return None
     except Exception:  # noqa: BLE001 — best-effort (C-1): the extra base never fails the reading
-        logger.debug("read_lane_head: could not read the claim base of %s on %s", wp_id, branch, exc_info=True)
+        logger.debug("read_lane_head: could not read the pre-resolution base of %s on %s", wp_id, branch, exc_info=True)
         return None
-    return base if ancestor == 0 else None
+    return base
+
+
+def _base_is_spent(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None, base: str) -> bool:
+    """True when the recorded *base* may no longer open *wp_id*'s window (#8392 review, finding 1).
+
+    A record serves the one claim the self-heal asked for. It is spent when the work package's
+    current cycle already has an opener (``window_opener_events``, ``cycle=True``: a later move of
+    the same cycle opens nothing new), or when any earlier event already recorded *base* as its
+    window open: a cycle a rewind to ``planned`` starts later never reuses it, even when the record
+    was not consumed. A log that cannot be read counts as spent, so the window opens at the head.
+    """
+    from .read_surface import read_status_events, resolve_status_read
+    from .wp_window import WP_WINDOW_KEY, parse_wp_window
+    from .wp_window_selector import window_opener_events
+
+    try:
+        # The one status read door (ADR 2026-11-06-2), as every status reader uses.
+        events = read_status_events(resolve_status_read(repo_root, mission_slug, owned=owned))
+        if window_opener_events(events, wp_id, cycle=True).candidates:
+            return True
+        for event in events:
+            metadata = event.policy_metadata if event.wp_id == wp_id else None
+            parsed = parse_wp_window(metadata[WP_WINDOW_KEY]) if metadata and WP_WINDOW_KEY in metadata else None
+            if parsed is not None and parsed.open_sha == base:
+                return True
+        return False
+    except Exception:  # noqa: BLE001 — best-effort (C-1): an unreadable log means "do not widen the window"
+        logger.debug("read_lane_head: could not read the status log of %s/%s", mission_slug, wp_id, exc_info=True)
+        return True
+
+
+def _lane_branch_of(repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None) -> str | None:
+    """*wp_id*'s execution-lane branch from ``lanes.json``; ``None`` for a planning lane, an unmapped WP or no manifest."""
+    from mission_runtime import MissionArtifactKind, placement_seam
+
+    from specify_cli.lanes.compute import is_planning_lane, lane_created_branch
+    from specify_cli.lanes.persistence import read_lanes_json
+
+    planning_dir = owned.mission_dir if owned is not None else placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    manifest = read_lanes_json(planning_dir)
+    lane = manifest.lane_for_wp(wp_id) if manifest is not None else None
+    if manifest is None or lane is None or is_planning_lane(lane):
+        return None
+    branch: str = lane_created_branch(manifest, lane.lane_id)
+    return branch
+
+
+def clear_pre_resolution_base(repo_root: Path, mission_slug: str, wp_id: str) -> None:
+    """Delete *wp_id*'s recorded pre-resolution base (#8392 review); best-effort, never raises.
+
+    Called once the opener that used it is recorded (``start_implementation_status``) and when
+    the work package reaches a terminal lane (``lanes.claim_base.on_wp_terminal``), so a record
+    never outlives the claim it was written for, nor a lane deleted and later re-created under
+    the same name.
+    """
+    from specify_cli.git.ref_advance import delete_bookkeeping_ref
+
+    try:
+        branch = _lane_branch_of(repo_root, mission_slug, wp_id)
+        if branch is not None:
+            delete_bookkeeping_ref(repo_root, pre_resolution_base_ref(branch, wp_id))
+    except Exception:  # noqa: BLE001 — best-effort (C-1): a stale record is ignored by the cycle rule anyway
+        logger.debug("clear_pre_resolution_base: could not clear %s/%s", mission_slug, wp_id, exc_info=True)
 
 
 #: A ``rev-list --parents`` row of a merge commit: the commit and at least two parents.
@@ -404,7 +471,7 @@ def _single_branch_write_branch(repo_root: Path, mission_slug: str, owned: Owned
     return (branch, _TARGET_BRANCH_ROLE) if branch == target else (branch, _MISSION_BRANCH_ROLE)
 
 
-def _read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None) -> LaneHeadReading:
+def _read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None, window_opening: bool = False) -> LaneHeadReading:
     """Unguarded lanes.json resolution; exceptions are the caller's (:func:`read_lane_head`) to catch.
 
     Once the WP's execution lane is known, a git error or a missing branch is
@@ -437,7 +504,13 @@ def _read_lane_head(*, repo_root: Path, mission_slug: str, wp_id: str, owned: Ow
         _warn_no_stamp(mission_slug, wp_id, lane.lane_id, f"git error: {exc}")
         return LaneHeadReading.failed(CaptureCause.GIT_ERROR, _redacted(str(exc), repo_root))
     if sha is not None:
-        return LaneHeadReading.of_sha(sha, _presync_of(repo_root, branch, sha), _claim_base_of(repo_root, branch, wp_id, sha))
+        # The pre-resolution base is read only for a move that opens a window (#8392 review, finding 4).
+        base = (
+            _pre_resolution_base_of(repo_root, branch, wp_id, sha, lambda base: _base_is_spent(repo_root, mission_slug, wp_id, owned, base))
+            if window_opening
+            else None
+        )
+        return LaneHeadReading.of_sha(sha, _presync_of(repo_root, branch, sha), base)
     other_branches = (lane_created_branch(manifest, other.lane_id) for other in manifest.lanes if other.lane_id != lane.lane_id and not is_planning_lane(other))
     if _any_branch_exists(repo_root, other_branches):
         _warn_no_stamp(mission_slug, wp_id, lane.lane_id, f"lane branch {branch} does not exist")

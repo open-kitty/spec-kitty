@@ -544,7 +544,7 @@ def test_stamped_policy_metadata_forwards_the_requests_owned_fact(flat_mission: 
     fact = _mint_owned_fact(flat_mission.repo, owned_mission_dir, flat_mission.slug)
     seen: list[object] = []
 
-    def _probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None) -> LaneHeadReading:
+    def _probe(*, repo_root: Path, mission_slug: str, wp_id: str, owned: OwnedCheckout | None = None, window_opening: bool = False) -> LaneHeadReading:
         seen.append(owned)
         return LaneHeadReading.of_sha("abc123")
 

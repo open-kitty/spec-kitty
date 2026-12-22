@@ -24,7 +24,7 @@ are approved by an independent reviewer. WP03 (``lane-c``) depends on both:
 Oracle: the run must not refuse that resolution commit with ``LANE_MOVED_AFTER_APPROVAL``, and the forecast
 must pass (no other axis may refuse the reviewed resolution instead). The Operator's ruling on the issue
 (21 Dec 2026) is to open the claiming work package's review window at the pre-resolution base, so its review
-covers the commit; the fix records that base when the self-heal refuses (``status.claim_base_ref``). The test
+covers the commit; the fix records that base when the self-heal refuses (``status.pre_resolution_base_ref``). The test
 asserts only the outcome.
 
 The red-first reproduction carried ``p0_repro(issue=8392)`` (ADR 2026-07-17-1); the fix removed the marker, so
