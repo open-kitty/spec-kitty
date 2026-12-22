@@ -231,7 +231,7 @@ one when the value is non-empty.
    the line-art shows.
 1. **Eyebrow** — mono, uppercase, tracked: `SPEC KITTY · EXECUTIVE OVERVIEW`.
 2. **Title** — the question answered: *What landed since Friday morning* /
-   *Milestone 11 — "4.0.0 release scope": open issues*.
+   *Milestone 19 — "M3 Missions land honestly": open issues*.
 3. **Meta line** — mono, generated from `meta`: window (both timezones), `main`
    SHA, repos / snapshot date. Never hand-typed.
 4. **Lede** — 1–3 sentences of synthesis.

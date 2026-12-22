@@ -25,7 +25,7 @@ Spec Kitty. Each page is scoped to one job you can pick up and finish.
 - [Set up a Claude Code cloud session](cloud-session-setup.md) — make the released `spec-kitty` CLI, the checkout under test, the test package and CodeGraph available in a cloud session.
 - [Set up a Claude Code cloud environment](cloud-environment-setup.md) — the shared environment underneath: network hosts, variables, the setup script (Java 25, core warm-up, released CLI install from the `open-kitty.github.io` release index with its uv and pip paths, the standing orientation and user-level Spec Kitty hooks), validation and the GitHub side.
 - [Run a multi-session orchestration](run-a-multi-session-orchestration.md) — run a dispatcher that spawns triager, runner, reviewer and lander sessions, with the standing rules, brief templates, ledger and loop.
-- [Managing the issue tracker](manage-issue-tracker.md) — epics vs. meta-trackers, native sub-issue parenting, and triage conventions.
+- [Managing the issue tracker](manage-issue-tracker.md) — functional milestones, native sub-issue parents, and triage conventions.
 - [Contract pinning workflow](contract-pinning.md) — pinning the `spec-kitty-events` envelope contract in tests.
 - [Cut-over guard: fail-closed pre-merge gate](cutover-guard.md) — what `spec-kitty cutover-guard` checks, how it is wired into CI, and how to register it as a required status check.
 - [Consumer census: keep CI fan-out honest](consumer-census.md) — what the committed consumer census is, when its CI gates go red, and how to regenerate it and fix an unrouted consumer.
