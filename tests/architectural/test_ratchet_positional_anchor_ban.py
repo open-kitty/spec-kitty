@@ -100,7 +100,6 @@ from __future__ import annotations
 
 import ast
 import re
-import subprocess
 import sys
 from collections import Counter
 from collections.abc import Sequence
@@ -117,7 +116,7 @@ from specify_cli.contracts.anchoring import (
 )
 from tests.architectural._ast_scan import parse_source, read_source
 from tests.architectural._content_identity import partition_findings
-from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall, tracked_files
 
 # FR-006: `fast` marks this sub-second gate for the fast tier; `architectural`
 # is retained as the gate's home marker. Dual-marking adds a home.
@@ -899,12 +898,7 @@ def _os_detect_entry_lines_inspected() -> int:
 def test_architectural_text_universe_meets_floor() -> None:
     """Anti-vacuity (#5085 NFR-002): the text walker reads every tracked exemption text file,
     and the text arm inspects real os-detect entry lines. Compared with git, not a count (#8394)."""
-    listed = subprocess.run(
-        ["git", "-C", str(_REPO_ROOT), "ls-files", "-z", "--", _ARCH_ROOT.relative_to(_REPO_ROOT).as_posix()],
-        check=True,
-        capture_output=True,
-    ).stdout
-    tracked = {(_REPO_ROOT / raw.decode("utf-8")).resolve() for raw in listed.split(b"\0") if raw.endswith(b".txt")}
+    tracked = tracked_files(_ARCH_ROOT, suffix=".txt", repo_root=_REPO_ROOT)
     assert tracked, "git tracks no tests/architectural text file; the walker's root is wrong"
     missed = sorted(tracked - {path.resolve() for path in _iter_architectural_text_files()})
     assert not missed, f"the text walker missed tracked files: {missed}"

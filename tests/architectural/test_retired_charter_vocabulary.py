@@ -297,6 +297,54 @@ def living_paths(repo: Path) -> Iterator[str]:
             yield rel
 
 
+def _content_drop_reason(path: Path) -> str | None:
+    """Why the bytes at *path* are not read as text, or ``None`` when they are UTF-8 text."""
+    if path.is_symlink():
+        return "symlink"
+    try:
+        blob = path.read_bytes()
+    except FileNotFoundError:
+        return "deleted in the working tree"
+    if b"\x00" in blob:
+        return "binary (NUL byte)"
+    try:
+        blob.decode("utf-8")
+    except UnicodeDecodeError:
+        return "binary (not UTF-8)"
+    return None
+
+
+def drop_reason(repo: Path, rel: str) -> str | None:
+    """The named rule that keeps tracked *rel* out of the scan, or ``None`` when the gate must read it.
+
+    Built from the scope rules themselves, not from :func:`in_scope` or
+    :func:`living_paths`, so a filter added to either shows up as an unexplained drop.
+    """
+    if not _under(rel, _LIVING_ROOTS):
+        return "outside the living roots"
+    if _under(rel, _HISTORICAL_PREFIXES):
+        return "historical root"
+    if _is_archive(rel):
+        return "archive directory"
+    if _exempt_file(rel):
+        return "exempt file"
+    return _content_drop_reason(repo / rel)
+
+
+def _tracked_paths(repo: Path) -> list[str]:
+    raw = subprocess.run(["git", "-C", str(repo), "ls-files", "-z"], check=True, capture_output=True).stdout
+    return [path.decode("utf-8", "surrogateescape") for path in raw.split(b"\x00") if path]
+
+
+def scan_coverage_gaps(repo: Path, scanned: Iterable[str]) -> tuple[list[str], list[str]]:
+    """``(unexplained, wrongly_read)``: tracked files skipped for no named reason, and files read despite one."""
+    seen = set(scanned)
+    reasons = {rel: drop_reason(repo, rel) for rel in _tracked_paths(repo)}
+    unexplained = sorted(rel for rel, reason in reasons.items() if reason is None and rel not in seen)
+    wrongly_read = sorted(rel for rel in seen if reasons.get(rel) is not None)
+    return unexplained, wrongly_read
+
+
 # --------------------------------------------------------------------------------------
 # Scan
 # --------------------------------------------------------------------------------------
@@ -369,8 +417,11 @@ def scan(repo: Path, paths: Sequence[str] | Iterable[str]) -> Iterator[Finding]:
 
 def test_living_surfaces_carry_no_retired_charter_vocabulary() -> None:
     paths = list(living_paths(_REPO_ROOT))
-    # Non-vacuity: the paths come from ``git ls-files``, and every required root must
-    # contribute. The former file-count floor was re-pinned after each deletion (#8394).
+    # Non-vacuity, with no stored number (#8394): every tracked file the gate does not
+    # read must be kept out by a named rule, and every required root must contribute.
+    unexplained, wrongly_read = scan_coverage_gaps(_REPO_ROOT, paths)
+    assert unexplained == [], f"{len(unexplained)} tracked living file(s) not scanned and not exempted by any named rule, e.g.: {unexplained[:10]}"
+    assert wrongly_read == [], f"scanned file(s) a named rule excludes: {wrongly_read[:10]}"
     empty_roots = [root for root in _REQUIRED_ROOTS if not any(_under(p, (root,)) for p in paths)]
     assert empty_roots == [], f"living roots that contributed no file: {empty_roots}"
     findings = [str(f) for f in scan(_REPO_ROOT, paths)]
@@ -386,6 +437,33 @@ def test_every_listed_exempt_file_exists() -> None:
     listed = (*_RELEASED_CHANGELOG_FILES, *_TOMBSTONE_FILES, _CHANGELOG, _RETRIEVAL_INDEX)
     missing = [path for path in listed if not (_REPO_ROOT / path).is_file()]
     assert missing == [], missing
+
+
+def test_coverage_check_catches_a_dropped_subtree() -> None:
+    """Negative control: a scan that loses ``src/specify_cli/`` is reported, file by file."""
+    dropped = "src/specify_cli/"
+    paths = [rel for rel in living_paths(_REPO_ROOT) if not rel.startswith(dropped)]
+    unexplained, wrongly_read = scan_coverage_gaps(_REPO_ROOT, paths)
+    assert unexplained, "the coverage check missed a scan that dropped src/specify_cli/"
+    assert all(rel.startswith(dropped) for rel in unexplained), unexplained[:10]
+    assert wrongly_read == []
+
+
+def test_drop_reasons_name_each_rule(tmp_path: Path) -> None:
+    _plant(tmp_path, "src/text.py", "x = 1\n")
+    (tmp_path / "src/nul.bin").write_bytes(b"a\x00b")
+    (tmp_path / "src/latin1.txt").write_bytes(b"caf\xe9")
+    (tmp_path / "src/link.md").symlink_to("text.py")
+    assert drop_reason(tmp_path, "src/text.py") is None
+    assert drop_reason(tmp_path, "src/nul.bin") == "binary (NUL byte)"
+    assert drop_reason(tmp_path, "src/latin1.txt") == "binary (not UTF-8)"
+    assert drop_reason(tmp_path, "src/link.md") == "symlink"
+    assert drop_reason(tmp_path, "src/gone.md") == "deleted in the working tree"
+    assert drop_reason(tmp_path, "tests/x.py") == "outside the living roots"
+    assert drop_reason(tmp_path, "docs/adr/a.md") == "historical root"
+    assert drop_reason(tmp_path, "docs/archive/a.md") == "historical root"
+    assert drop_reason(tmp_path, "src/pkg/archive/a.md") == "archive directory"
+    assert drop_reason(tmp_path, f"{_MIGRATIONS}m_9_9_9_x.py") == "exempt file"
 
 
 def test_token_list_is_closed() -> None:

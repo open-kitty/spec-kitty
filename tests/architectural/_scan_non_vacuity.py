@@ -21,8 +21,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def tracked_python_files(root: Path, *, repo_root: Path = REPO_ROOT) -> frozenset[Path]:
-    """Every ``*.py`` file git tracks under *root* that exists on disk, as resolved paths."""
+def tracked_files(root: Path, *, suffix: str, repo_root: Path = REPO_ROOT) -> frozenset[Path]:
+    """Every *suffix* file git tracks under *root* that exists on disk, as resolved paths.
+
+    A tracked file deleted in the working tree is left out, so it is not blamed on the walker.
+    """
     rel = root.resolve().relative_to(repo_root.resolve()).as_posix()
     listed = subprocess.run(
         ["git", "-C", str(repo_root), "ls-files", "-z", "--", rel],
@@ -30,7 +33,12 @@ def tracked_python_files(root: Path, *, repo_root: Path = REPO_ROOT) -> frozense
         capture_output=True,
     ).stdout
     paths = (repo_root / raw.decode("utf-8") for raw in listed.split(b"\0") if raw)
-    return frozenset(path.resolve() for path in paths if path.suffix == ".py" and path.is_file())
+    return frozenset(path.resolve() for path in paths if path.suffix == suffix and path.is_file())
+
+
+def tracked_python_files(root: Path, *, repo_root: Path = REPO_ROOT) -> frozenset[Path]:
+    """Every ``*.py`` file git tracks under *root* that exists on disk, as resolved paths."""
+    return tracked_files(root, suffix=".py", repo_root=repo_root)
 
 
 def scan_coverage_gaps(
