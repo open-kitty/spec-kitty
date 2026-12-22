@@ -437,57 +437,6 @@ entries:
 - module: specify_cli.validators.paths
   name: suggest_directory_creation
   category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: APA_PATTERN
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: BIBTEX_PATTERN
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: CitationFormat
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: CitationIssue
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: CitationValidationResult
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: ResearchValidationError
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: SIMPLE_PATTERN
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: VALID_CONFIDENCE_LEVELS
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: VALID_RELEVANCE_LEVELS
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: VALID_SOURCE_STATUS
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: VALID_SOURCE_TYPES
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: detect_citation_format
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: is_apa_format
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: is_bibtex_format
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: is_simple_format
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: validate_citations
-  category: category_b_grandfathered_legacy
-- module: specify_cli.validators.research
-  name: validate_source_register
-  category: category_b_grandfathered_legacy
 - module: runtime.invocation_context
   name: ContextPreconditionError
   category: category_c_wp_in_flight_charter_scope
@@ -788,12 +737,6 @@ widened_grandfathered_470:
     name: validate_deliverables_path
   - module: specify_cli.mission_metadata
     name: get_change_mode
-  - module: specify_cli.policy.audit
-    name: append_audit_event
-  - module: specify_cli.policy.audit
-    name: create_audit_event
-  - module: specify_cli.policy.audit
-    name: read_audit_events
   - module: specify_cli.retrospective.deprecation
     name: reset_emitted_for_testing
   # The retrospective package root used to re-export this name, which counted as its caller.

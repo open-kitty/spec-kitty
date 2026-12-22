@@ -11,45 +11,6 @@ import pytest
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]  # non_sandbox: run_cli subprocess fixture
 
 
-def test_citation_validation_with_valid_data(tmp_path: Path) -> None:
-    """Citation validation should pass with valid citations."""
-    from specify_cli.validators.research import validate_citations
-
-    evidence_log = tmp_path / "evidence-log.csv"
-    evidence_log.write_text(
-        "timestamp,source_type,citation,key_finding,confidence,notes\n"
-        '2025-01-15T10:00:00,journal,"Smith (2024). Title. Journal.",Finding,high,Notes\n'
-    )
-
-    result = validate_citations(evidence_log)
-    assert not result.has_errors
-
-def test_citation_validation_catches_errors(tmp_path: Path) -> None:
-    """Citation validation should catch completeness errors."""
-    from specify_cli.validators.research import validate_citations
-
-    invalid_log = tmp_path / "invalid.csv"
-    invalid_log.write_text(
-        "timestamp,source_type,citation,key_finding,confidence,notes\n2025-01-15T10:00:00,invalid_type,,Empty,wrong,\n"
-    )
-
-    result = validate_citations(invalid_log)
-    assert result.has_errors
-    assert result.error_count >= 2
-
-def test_source_register_validation(tmp_path: Path) -> None:
-    """Source register validation should work in research context."""
-    from specify_cli.validators.research import validate_source_register
-
-    valid = tmp_path / "sources.csv"
-    valid.write_text(
-        "source_id,citation,url,accessed_date,relevance,status\n"
-        'smith2024,"Citation",https://example.com,2025-01-15,high,reviewed\n'
-    )
-
-    result = validate_source_register(valid)
-    assert not result.has_errors
-
 def test_full_research_workflow_via_cli(tmp_path: Path, run_cli) -> None:
     """Full research workflow using CLI commands end-to-end."""
     import subprocess
@@ -96,29 +57,6 @@ def test_full_research_workflow_via_cli(tmp_path: Path, run_cli) -> None:
     result = run_cli(project_dir, "mission", "current", "--mission", mission_slug)
     assert result.returncode == 0
     assert "research" in result.stdout.lower()
-
-    # Create CSV artifacts
-    research_dir = project_dir / "research"
-    research_dir.mkdir()
-
-    (research_dir / "evidence-log.csv").write_text(
-        "timestamp,source_type,citation,key_finding,confidence,notes\n"
-        '2025-01-15T10:00:00,journal,"Smith (2024). Title.",Finding,high,Notes\n'
-    )
-
-    (research_dir / "source-register.csv").write_text(
-        "source_id,citation,url,accessed_date,relevance,status\n"
-        'smith2024,"Smith (2024). Title.",https://example.com,2025-01-15,high,reviewed\n'
-    )
-
-    # Validate artifacts
-    from specify_cli.validators.research import validate_citations, validate_source_register
-
-    result_cit = validate_citations(research_dir / "evidence-log.csv")
-    assert not result_cit.has_errors
-
-    result_src = validate_source_register(research_dir / "source-register.csv")
-    assert not result_src.has_errors
 
 def test_deliverables_path_in_meta_json(tmp_path: Path) -> None:
     """meta.json should correctly store and retrieve deliverables_path."""

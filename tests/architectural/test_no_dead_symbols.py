@@ -118,6 +118,7 @@ import copy
 import functools
 import inspect
 import sys
+import tomllib
 from collections.abc import Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
@@ -173,18 +174,11 @@ _SRC_ROOT = _REPO_ROOT / "src"
 _SYMBOL_ALLOWLIST: frozenset[DeadSymbolKey] = SYMBOL_ALLOWLIST
 _WIDENED_SCOPE_GRANDFATHERED_470: frozenset[str] = WIDENED_SCOPE_GRANDFATHERED_470
 
-# Non-vacuity floor on the scanned corpus, not a pin (contract §2.1). A walker
-# that silently returned a fraction of ``src/`` would otherwise pass vacuously.
-# Live on the #5346 base: 3,922 ``__all__`` names across 656 modules.
-# core-consumes-only-01MA3P9W deleted the governance package, the glossary pipeline and
-# their ring (FR-001, round 7); re-floored to the measured corpus on its lane.
-# WP05 then deleted the kernel packs-root family and the dead names the cut left
-# (FR-001/FR-002), demoted three intra-module-only names and dropped a re-export of a
-# deleted function: 3,446 names, 490 modules. WP05 T048 retired the runtime
-# decision-input mechanism (ruling (c), 2026-12-20): the RACI and significance
-# modules and their names went with it: 3,430 names, 489 modules.
-_CORPUS_FLOOR_NAMES = 3430
-_CORPUS_FLOOR_MODULES = 489
+# Non-vacuity of the scanned corpus (contract §2.1): a walker that silently returned a
+# fraction of ``src/`` would otherwise pass vacuously. Proven by reach, not by size
+# (#8394): every wheel package must yield a scanned module, and these modules, spread
+# across the alphabet of ``src/``, must be among them. Deleting code moves no number here.
+_CORPUS_ANCHOR_MODULES: frozenset[str] = frozenset({"kernel.clock", "mission_runtime", "runtime.next", "specify_cli.consolidation.state", "specify_cli.status"})
 
 
 def _is_asset_blob(path: Path) -> bool:
@@ -1333,15 +1327,22 @@ def _evaluate_allowlist(
     return AllowlistEvaluation(offenders=offenders, stale=_classify_allowlist(allowlist.keys, ctx, offenders))
 
 
+def _wheel_packages() -> tuple[str, ...]:
+    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    return tuple(Path(entry).name for entry in pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"])
+
+
 def _corpus_floor_shortfall(all_literal_decls: Mapping[str, frozenset[str]]) -> list[str]:
-    """Every §2.1 non-vacuity floor the scanned corpus misses (empty when both hold)."""
-    names = sum(len(declared) for declared in all_literal_decls.values())
-    modules = len(all_literal_decls)
-    shortfall: list[str] = []
-    if names < _CORPUS_FLOOR_NAMES:
-        shortfall.append(f"only {names} `__all__` names scanned (floor {_CORPUS_FLOOR_NAMES})")
-    if modules < _CORPUS_FLOOR_MODULES:
-        shortfall.append(f"only {modules} `__all__`-declaring modules scanned (floor {_CORPUS_FLOOR_MODULES})")
+    """What the scanned corpus fails to reach (empty when the walk covered ``src/``)."""
+    scanned = set(all_literal_decls)
+    shortfall = [
+        f"no `__all__`-declaring module of wheel package {package!r} was scanned"
+        for package in _wheel_packages()
+        if not any(module == package or module.startswith(f"{package}.") for module in scanned)
+    ]
+    missing = sorted(_CORPUS_ANCHOR_MODULES - scanned)
+    if missing:
+        shortfall.append(f"the scan did not reach anchor module(s) {missing}")
     return shortfall
 
 
@@ -2361,21 +2362,20 @@ def test_real_tree_inputs_are_read_only() -> None:
 
 
 def test_m13_corpus_floor_reds_on_a_quarter_of_the_modules() -> None:
-    """M13 -- the §2.1 non-vacuity floor reds when the walker returns a quarter of the modules.
+    """M13 -- the §2.1 non-vacuity check reds when the walker returns a quarter of the modules.
 
     Driven through the same ``_corpus_floor_shortfall`` the real gate asserts
     on, over a truncated COPY of the cached walk (never a monkeypatched walker,
     which would poison or bypass the per-file cache).
     """
     live = _real_tree_inputs().all_literal_decls
-    assert _corpus_floor_shortfall(live) == [], "control: the live corpus meets the floor"
+    assert _corpus_floor_shortfall(live) == [], "control: the live corpus reaches every anchor"
 
     modules = sorted(live)
     quarter = {module: live[module] for module in modules[: len(modules) // 4]}
     shortfall = _corpus_floor_shortfall(quarter)
-    assert len(shortfall) == 2, shortfall
-    assert f"floor {_CORPUS_FLOOR_NAMES}" in shortfall[0]
-    assert f"floor {_CORPUS_FLOOR_MODULES}" in shortfall[1]
+    assert shortfall, "a quarter of the modules must not pass"
+    assert "specify_cli.status" in shortfall[-1], shortfall
 
 
 def test_m11c_gate_reads_the_widened_section_it_is_given(tmp_path: Path) -> None:
