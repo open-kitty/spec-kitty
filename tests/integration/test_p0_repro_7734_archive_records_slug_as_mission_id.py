@@ -156,4 +156,3 @@ def test_archive_create_without_meta_in_the_root_checkout_names_where_it_is(tmp_
     assert "MISSION_ID_UNRECORDED" not in text and "backfill-identity" not in text, text
     assert "qa-target" in text, f"the refusal names the branch that holds the Mission's meta.json:\n{text}"
     assert not (repo / ".kittify" / "archive" / "archived-missions.jsonl").exists()
-
