@@ -40,13 +40,19 @@ from dataclasses import asdict, dataclass
 from kernel.event_log_append import append_event_log_lines
 from kernel.clock import now_utc_iso
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from specify_cli.acceptance.matrix import (
     DEFERRED_TO_CONSOLIDATION,
     read_acceptance_matrix,
 )
-from mission_runtime import MissionArtifactKind, placement_seam
+from mission_runtime import (
+    MissionArtifactKind,
+    PlanningCheckoutMissing,
+    PlanningWriteRefUnavailable,
+    placement_seam,
+    resolve_placement_only,
+)
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status import materialize_snapshot
 
@@ -78,6 +84,12 @@ ARCHIVE_REGISTRY_RELPATH = Path(".kittify") / "archive" / "archived-missions.jso
 #: of the registry (:func:`is_mission_archived`, ``archive reclaim``) looks a record up by that
 #: ULID, so a record keyed by anything else could never be found.
 MISSION_ID_UNRECORDED = "MISSION_ID_UNRECORDED"
+
+#: #7734: the refusal code when no ``meta.json`` is where the placement seam looks and the placement
+#: guard has no diagnosis of its own (no repository holds the folder). Where a ref records the
+#: Mission, the guard's own code is used (``PLANNING_CHECKOUT_MISSING``,
+#: ``MISSION_METADATA_NOT_CHECKED_OUT``, ``MISSION_METADATA_UNRECORDED``).
+MISSION_META_NOT_FOUND = "MISSION_META_NOT_FOUND"
 
 
 class MissionArchiveRefused(Exception):
@@ -370,13 +382,22 @@ def _recorded_mission_id(project_root: Path, feature_dir: Path) -> str:
     ``archive reclaim`` reads it. *feature_dir* is the status read directory, which for a
     coordination Mission is its coordination worktree: that copy carries no ``meta.json``, so
     reading the identity there found no ``mission_id`` and the slug was recorded instead, a record
-    no reader could find. A Mission whose ``meta.json`` records no ``mission_id`` is refused, with
-    the backfill as its remedy, rather than archived under another key.
+    no reader could find. Two refusals, never a record under another key:
+
+    * no ``meta.json`` where the seam looks (the repository root checkout holds another branch):
+      the placement guard's own diagnosis (#8176), which names the branch or checkout that holds
+      it (``PLANNING_CHECKOUT_MISSING``, ``MISSION_METADATA_NOT_CHECKED_OUT``), says nothing
+      records the Mission (``MISSION_METADATA_UNRECORDED``), or, with no diagnosis, ``MISSION_META_NOT_FOUND``;
+    * a ``meta.json`` with no ``mission_id``: ``MISSION_ID_UNRECORDED``, remedy
+      ``spec-kitty migrate backfill-identity``.
 
     Raises:
-        MissionArchiveRefused: ``MISSION_ID_UNRECORDED`` when no ``mission_id`` is recorded.
+        MissionArchiveRefused: one of the codes above.
     """
-    meta_dir: Path = placement_seam(project_root, feature_dir.name).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    slug = feature_dir.name
+    meta_dir: Path = placement_seam(project_root, slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    if not (meta_dir / "meta.json").is_file():
+        _refuse_meta_not_here(project_root, slug, meta_dir)
     identity = resolve_mission_identity(meta_dir)
     # Annotated local re-narrows the field (the narrow-file mypy override skips ``mission_metadata``).
     mission_id: str | None = identity.mission_id
@@ -387,3 +408,20 @@ def _recorded_mission_id(project_root: Path, feature_dir: Path) -> str:
             "mint one with `spec-kitty migrate backfill-identity`, then re-run.",
         )
     return mission_id
+
+
+def _refuse_meta_not_here(project_root: Path, slug: str, meta_dir: Path) -> NoReturn:
+    """Refuse a Mission whose ``meta.json`` is not where the seam looks, with the placement guard's diagnosis.
+
+    The guard (``resolve_placement_only``, #8176) names where the Mission is recorded; when it has
+    nothing to say (no repository holds the folder), the refusal names the path and the audit.
+    """
+    try:
+        resolve_placement_only(project_root, slug, kind=MissionArtifactKind.PRIMARY_METADATA)
+    except (PlanningCheckoutMissing, PlanningWriteRefUnavailable) as exc:
+        raise MissionArchiveRefused(str(exc.error_code), str(exc)) from exc
+    raise MissionArchiveRefused(
+        MISSION_META_NOT_FOUND,
+        f"no meta.json for Mission {slug!r} at {meta_dir / 'meta.json'}, so its mission_id cannot be read; "
+        "run `spec-kitty doctor identity` to find where it is recorded, then re-run.",
+    )
