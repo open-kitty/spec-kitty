@@ -827,7 +827,19 @@ so the real gate and the `--dry-run` forecast share it.
   (git conflicts on adjacent hunks) and FAILs, although it keeps the target's change. This follows
   the ruling's literal rule ("the target's state or a clean merge"); `--strategy merge` refuses
   the same resolution as content.
-- **A lane cannot revert a target change** it merged in; the undo belongs on the target.
+- **A later lane commit can undo a target change the lane merged in.** When a lane merges the
+  target keeping its change (the merge passes) and a later ordinary lane commit writes the old
+  content back, the squash landing carries that undo at exit 0: from the lane's integration point
+  on, the undo is the lane's own reviewed change, structurally the same as a lane that builds on
+  the target's change (which must pass). `--strategy merge` lands it the same way. Review is the
+  only guard: the undo is a visible diff in the work package's review range, not a resolution
+  hidden in a merge. Pinned as a strict `xfail`
+  (`test_a_later_lane_commit_that_undoes_a_merged_target_change_is_not_refused`); refusing it
+  needs a rule that tells an undo from further work on the same lines, which is open for the
+  Operator.
+- **`merge.renormalize=true` now refuses** a lane that merged the target and holds a path the
+  target changed: judging that merge runs the merge attribute guard (Amendment 2026-11-26), which
+  refuses the setting. The remedy is the guard's own: `git config --local merge.renormalize false`.
 - **A target change carried through an intermediate branch** (the target merged into the Mission
   branch, the Mission branch merged into a lane, and that later merge dropping it) is judged only
   where the target's own commit is a merge parent.
@@ -837,6 +849,12 @@ so the real gate and the `--dry-run` forecast share it.
 - **git older than 2.38** REFUSEs whenever the target changed a held path (no `merge-tree
   --write-tree`), like the other merge probes.
 - **Mode changes** are not judged (states are blob ids), as on every other squash axis.
+
+**Scope and cost.** Mission bookkeeping is skipped; a path a canceled work package touched is
+still judged, because the canceled-content axis judges the canceled content, never whether the
+target's own change survived. Each integration merge is judged once for every held path it
+touched: one batched attribute guard call, one cached `merge-tree` fold and one tree diff (a
+150-path Mission with 8 integration merges verifies in about 4 s, against 0.9 s without the axis).
 
 **Confirmation.** `tests/consolidation/test_squash_dropped_target_change_p0_repro_7862.py` (the
 red-first reproduction, marker removed) and `tests/consolidation/test_squash_target_presence_7862.py`

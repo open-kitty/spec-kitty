@@ -204,3 +204,30 @@ def test_lane_keeps_its_version_over_a_target_revert(tmp_path: Path) -> None:
     a_tip = _git(repo, "rev-parse", "HEAD")
     res = _finish(repo, fd, man, base, fixed, [("WP01", base, a_tip)], _branch("lane-a"))
     assert "resolves 'u/auth.py' without the target's change" in _reverted(res)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "Residual (ADR 2026-09-29-1 Amendment 2026-12-22): after a lane merges the target keeping its change, "
+        "a later ordinary lane commit that writes the old content back is the lane's own reviewed change and "
+        "lands under squash, as under --strategy merge; review is the only guard. Open for the Operator."
+    ),
+)
+def test_a_later_lane_commit_that_undoes_a_merged_target_change_is_not_refused(tmp_path: Path) -> None:
+    repo, fd, man, base = _setup(tmp_path, [_lane("lane-a", "WP01")], drop=("WP02", "WP03"))
+    _git(repo, "checkout", "-q", "-b", _branch("lane-a"), base)
+    _write(repo, AUTH, L.replace("check = False", "check = False  # lane"))
+    _commit(repo, "WP01")
+    _git(repo, "checkout", "-q", _TARGET)
+    _write(repo, AUTH, L.replace("check = False", "check = True"))
+    fixed = _commit(repo, "fix")
+    _git(repo, "checkout", "-q", _branch("lane-a"))
+    subprocess.run(["git", "merge", "--no-edit", _TARGET], cwd=repo, capture_output=True, check=False)
+    _git(repo, "checkout", "--theirs", "--", AUTH)
+    _git(repo, "add", "-A")
+    _commit(repo, "merge keeping the target's version")
+    _write(repo, AUTH, L.replace("check = False", "check = False  # lane"))
+    a_tip = _commit(repo, "WP01 writes the lane's old version back")
+    res = _finish(repo, fd, man, base, fixed, [("WP01", base, a_tip)], _branch("lane-a"))
+    assert res.status is not VerifyStatus.PASS
