@@ -164,3 +164,34 @@ The Operator decided on 21 Dec (#8410) that the qualifying Charter release is th
 - Temurin 25.0.5, linux-x64.
 
 Log: `journey-run-20261222T060303Z-main-b77c2d8e-client-rc7-service-rc7.log`.
+
+### Charter interim rc.8, Core `c059c4df` (claude/charter-rc8-adoption), 2026-12-22 23:12 UTC: 18/18. **Interim evidence, not final qualification.**
+
+Per the Operator's 22 Dec clarification of #8410, the interim Charter RC is exercised so that integration problems surface early. Charter S2 brings further breaking changes, and the journey must be run again after it.
+
+**Composition:**
+- **Charter service:** `service-v0.1.0-rc.8`, the released jar.
+  - sha256 `9c4456f83424e15477ae585ec84b15dcf0896d38cfa8657ac5752113477132e4`.
+  - Build attestation: `.github/workflows/service-release.yml@refs/tags/service-v0.1.0-rc.8`.
+  - It serves contract `0.2.0-rc.8` and packs contract `0.1.0-rc.4`.
+- **Client:** `openkitty-charter-client` 0.2.0rc8, from the release index.
+  - sha256 `85ecf527870a39fd21999a02f9ec708cfedafff213240ef199e9ddd66869379d`.
+  - It matches the contract release's `.sha256`. Its only attestation is a GitHub release attestation (in-toto release/v0.2).
+- **Core:** a wheel built from `c059c4df` (sha256 in `core-wheel-c059c4df.sha256`).
+- **Open Packs:** v0.3.0 release archives, sha256-verified (`packs-v0.3.0-archives.sha256`).
+- **Platform:** Eclipse Temurin 25.0.5+8, linux-x64. No other platform was run.
+
+**Packs were REGISTERED through the service, not placed.**
+- The service started on an empty configuration root with `--charter.registration.enabled=true`.
+- Each archive was sent with `PUT /packs/{packId}` (`Content-Type: application/gzip`, `If-None-Match: *`), and `/pack-registrations/{id}` was polled until it settled. This is Charter's documented journey: `docs/guides/compose-packs.md`, "Register a pack".
+- The seven packs were registered dependencies first: foundation, writing, testing, refactoring, architecture, planning-analysis, built-in. Each one answered `202`, then `succeeded` with outcome `created` and `registrationState: registered`. The statuses are in `rc8-registrations/`.
+- The offering then listed all seven as `registered`.
+
+**Then:** activation `sg3-rel` over built-in, preset `minimal`, and the 18 governed and ungoverned checks. The rc.8 journey added no new checks; `journey.py` is unchanged. `run_released_journey.sh` now registers instead of copying; the copying version is kept as `run_released_journey-rc7.sh`.
+
+**Unverified:**
+- arm64, macOS and Windows.
+- Charter's `verifyAll`.
+- Core's CI on the adoption branch, which is still to run.
+
+Log: `journey-run-20261222T231258Z-c059c4df-client-rc8-service-rc8-registered.log`.
