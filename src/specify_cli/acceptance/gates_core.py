@@ -624,16 +624,16 @@ def _judge_acceptance_matrix(
     elif verdict == VERDICT_PASS_PENDING_CONSOLIDATION:
         # NI-5 (C5): deferral does NOT block acceptance — this is deliberately a
         # skipped-check (informational), never an activity issue. NI-7: disclose to
-        # the operator that the mission loop will not verify the deferral (it has a
-        # single pre-consolidation reader) — the post-consolidation verification op
-        # / PR CI is the enforcer, and the mission cannot reach ``done`` until then.
+        # the operator that the deferral is not verified. Nothing runs the
+        # post-consolidation step or a CI check for it today (#8427), so the
+        # disclosure promises no later verification.
         skipped_checks.append(
             AcceptanceCheckDiagnostic(
                 check="negative_invariants_deferred",
                 detail=(
                     "One or more negative invariants are deferred to post-consolidation "
-                    "verification; acceptance is not blocked, but this loop does not verify "
-                    "them — the post-consolidation op (or PR CI) must, before the mission is done."
+                    "verification; acceptance is not blocked, but Spec Kitty does not verify "
+                    "them, before or after consolidation, so they are accepted without proof."
                 ),
             )
         )

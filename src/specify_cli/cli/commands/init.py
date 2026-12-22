@@ -1722,7 +1722,6 @@ def init(  # noqa: C901
     steps_lines.append(f"{step_num}. Run the mission loop: [cyan]spec-kitty next --agent <agent> --mission <slug>[/cyan]")
     steps_lines.append("")
     steps_lines.append("[dim]Optional[/dim]")
-    steps_lines.append(f"- [cyan]{_agent_command_token(primary_agent, 'charter')}[/cyan] - add project governance when needed")
     steps_lines.append("- [cyan]spec-kitty agent tasks status[/cyan] - show mission and work package status")
     steps_lines.append("- [cyan]spec-kitty retrospect summary[/cyan] - review learning status after merge")
     steps_lines.append(f"- [cyan]{_agent_command_token(primary_agent, 'analyze')}[/cyan] - check artifact alignment")
