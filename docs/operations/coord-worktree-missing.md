@@ -3,7 +3,7 @@ title: 'Recovery: Coordination Branch Declared but Worktree Missing'
 description: "Recovery when a mission's meta.json declares coordination_branch but the -coord worktree was never created, using spec-kitty doctor coordination --fix."
 doc_status: active
 kind: How-To
-updated: '2026-11-11T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 related:
 - operations/recovery-index
 - operations/stale-lane-seed
@@ -56,6 +56,28 @@ This distinguishes two sub-cases:
   ```bash
   git -C <repo-root> worktree add .worktrees/<slug>-<mid8>-coord kitty/mission-<slug>
   ```
+
+## A plain directory where the worktree belongs (a husk)
+
+`doctor coordination` reports `COORDINATION_WORKTREE_HUSK` when the
+coordination worktree path holds a plain directory that is not a registered
+git worktree. Released 4.0.0rc5's `agent tasks mark-status` left one when the
+worktree was not materialized; every status reader then took it as the
+coordination surface, so the board read every work package as `genesis`. The
+finding names any status events in the husk that the coordination branch does
+not hold.
+
+```bash
+spec-kitty doctor coordination --fix --mission <mission-handle>
+```
+
+`--fix` moves the husk, whole, under the git common directory
+(`<git-common-dir>/spec-kitty/coordination-husks/`), never deleting it, and
+re-materializes the worktree from its branch; it prints where the husk is
+kept and which events to re-record. If the worktree cannot be materialized,
+the husk is put back and nothing changes. `doctor workspaces --fix` does not
+repair this case: it cannot materialize a worktree, and it keeps a husk that
+holds files rather than delete the only copy.
 
 ## If you don't want coordination for this mission
 
