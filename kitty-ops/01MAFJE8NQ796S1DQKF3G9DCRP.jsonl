@@ -1,0 +1,2 @@
+{"event": "started", "invocation_id": "01MAFJE8NQ796S1DQKF3G9DCRP", "profile_id": "planner-priti", "action": "plan", "request_text": "Triage Saving Grace follow-ups 8447 8462 8463 8464", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "fbdced485197f41a", "governance_context_available": true, "started_at": "2026-12-22T19:07:55.470293+00:00"}
+{"event": "completed", "invocation_id": "01MAFJE8NQ796S1DQKF3G9DCRP", "completed_at": "2026-12-22T19:09:32.638792+00:00", "outcome": "done", "closed_by": "agent"}
