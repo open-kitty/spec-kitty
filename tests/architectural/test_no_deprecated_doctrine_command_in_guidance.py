@@ -75,6 +75,25 @@ _EXCLUDED_PREFIXES = (
 #: The cutover migration must spell the legacy literals it rewrites (occurrence-map exception).
 _EXCLUDED_GLOBS = ("src/specify_cli/upgrade/migrations/m_*charter_pack_cutover*.py",)
 
+#: The scope the module docstring promises, written out independently of the walk's
+#: constants above: each entry must contribute at least one scanned file. A root ending in
+#: ``/`` is a tree, otherwise a single file; a suffix narrows the entry to that file type,
+#: so the Python roots are proven by ``*.py`` files and not by text files under ``src/``.
+#: The git census below derives "in scope" from the walk's own constants, so it cannot see
+#: a root dropped from them; this list can.
+_REQUIRED_ROOTS: tuple[tuple[str, str | None], ...] = (
+    ("src/specify_cli/assets/", None),
+    ("packs/", None),
+    ("docs/", None),
+    (".github/workflows/", None),
+    ("src/", ".py"),
+    ("scripts/", ".py"),
+    ("Makefile", None),
+    ("AGENTS.md", None),
+    ("CLAUDE.md", None),
+    ("README.md", None),
+)
+
 
 def _offenders(text: str) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
@@ -87,17 +106,32 @@ def _is_excluded(rel: str) -> bool:
     return rel.startswith(_EXCLUDED_PREFIXES) or any(fnmatch(rel, glob) for glob in _EXCLUDED_GLOBS)
 
 
-def _candidates() -> list[Path]:
-    paths = [path for root in _TEXT_ROOTS for path in (_REPO_ROOT / root).rglob("*") if path.suffix in _TEXT_SUFFIXES]
-    paths += [path for root in _PYTHON_ROOTS for path in (_REPO_ROOT / root).rglob("*.py")]
-    paths += [_REPO_ROOT / name for name in _SINGLE_FILES]
+def _candidates(text_roots: tuple[str, ...], python_roots: tuple[str, ...], single_files: tuple[str, ...]) -> list[Path]:
+    paths = [path for root in text_roots for path in (_REPO_ROOT / root).rglob("*") if path.suffix in _TEXT_SUFFIXES]
+    paths += [path for root in python_roots for path in (_REPO_ROOT / root).rglob("*.py")]
+    paths += [_REPO_ROOT / name for name in single_files]
     return paths
 
 
-def _scanned_files() -> list[Path]:
+def _scanned_files(
+    text_roots: tuple[str, ...] = _TEXT_ROOTS,
+    python_roots: tuple[str, ...] = _PYTHON_ROOTS,
+    single_files: tuple[str, ...] = _SINGLE_FILES,
+) -> list[Path]:
     return sorted(
-        {path for path in _candidates() if path.is_file() and not _is_excluded(path.relative_to(_REPO_ROOT).as_posix())},
+        {path for path in _candidates(text_roots, python_roots, single_files) if path.is_file() and not _is_excluded(path.relative_to(_REPO_ROOT).as_posix())},
     )
+
+
+def _empty_required_roots(scanned: list[Path]) -> list[str]:
+    """The ``_REQUIRED_ROOTS`` entries that no file of *scanned* falls under."""
+    rels = [path.relative_to(_REPO_ROOT).as_posix() for path in scanned]
+
+    def contributes(root: str, suffix: str | None, rel: str) -> bool:
+        under = rel.startswith(root) if root.endswith("/") else rel == root
+        return under and (suffix is None or rel.endswith(suffix))
+
+    return [f"{root}{'*' + suffix if suffix else ''}" for root, suffix in _REQUIRED_ROOTS if not any(contributes(root, suffix, rel) for rel in rels)]
 
 
 def test_no_living_surface_names_a_removed_doctrine_command() -> None:
@@ -132,7 +166,24 @@ def test_gate_reaches_every_tracked_file_in_scope() -> None:
     )
     assert not missed, f"the walk skipped tracked in-scope files, e.g.: {[str(p) for p in missed[:10]]}"
     assert not wrongly_scanned, f"the walk read excluded files: {[str(p) for p in wrongly_scanned[:10]]}"
-    assert (_REPO_ROOT / "docs" / "api" / "cli-commands.md").resolve() in {path.resolve() for path in _scanned_files()}
+
+
+def test_every_promised_scope_root_contributes_a_scanned_file() -> None:
+    """Each root the docstring promises is read: the census above cannot see a root dropped from the walk's constants."""
+    assert _empty_required_roots(_scanned_files()) == []
+
+
+@pytest.mark.parametrize(
+    ("reduced", "expected_empty"),
+    [
+        ({"python_roots": ()}, ["src/*.py", "scripts/*.py"]),
+        ({"text_roots": ("src/specify_cli/assets", "docs", ".github/workflows")}, ["packs/"]),
+        ({"single_files": ("Makefile", "AGENTS.md", "README.md")}, ["CLAUDE.md"]),
+    ],
+)
+def test_required_roots_check_catches_a_dropped_root(reduced: dict[str, tuple[str, ...]], expected_empty: list[str]) -> None:
+    """Negative control: a walk that loses a promised root is reported by name."""
+    assert _empty_required_roots(_scanned_files(**reduced)) == expected_empty
 
 
 def test_gate_flags_a_planted_invocation() -> None:

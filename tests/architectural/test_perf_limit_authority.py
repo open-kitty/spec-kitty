@@ -46,6 +46,7 @@ from tests._perf_helpers import (
     WARM_LEAF_RATIO_LIMIT,
     Sample,
     Series,
+    assert_timing_budget,
     expect_budget_exceeded,
     fixed_workload_argv,
     measure_group,
@@ -56,6 +57,7 @@ from tests._perf_helpers import (
     with_plant,
     write_cpu_plant,
 )
+from tests.architectural.test_performance_marker_guard import find_functional_assertions_under_performance_marker
 
 pytestmark = [pytest.mark.architectural]
 
@@ -214,6 +216,33 @@ def test_expect_budget_exceeded_passes_over_budget_and_names_the_figures_when_no
         with pytest.raises(AssertionError, match=r"planted work not detected.*measured=.*<= budget=1\.78") as caught:
             expect_budget_exceeded(measured, 1.78, name="clean ratio 1.4; plant cost 0.2")
         assert "clean ratio 1.4; plant cost 0.2" in str(caught.value)
+
+
+def test_assert_timing_budget_passes_within_budget() -> None:
+    assert_timing_budget(1.5, 2.0)
+
+
+def test_assert_timing_budget_raises_over_budget_and_names_the_figure() -> None:
+    with pytest.raises(AssertionError, match="p95 budget exceeded"):
+        assert_timing_budget(15.0, 10.0, name="p95")
+
+
+_PERFORMANCE_TEST_USING_THE_SHARED_HELPER = """
+import pytest
+
+from tests._perf_helpers import assert_timing_budget
+
+
+@pytest.mark.performance
+def test_p95_uses_the_shared_helper() -> None:
+    p95 = measure()
+    assert_timing_budget(p95, 10.0, name="p95")
+"""
+
+
+def test_an_assert_timing_budget_call_site_passes_the_performance_marker_guard() -> None:
+    """A ``@performance`` test may time with the helper: its call is not an ``assert`` the guard flags (#4015)."""
+    assert find_functional_assertions_under_performance_marker(_PERFORMANCE_TEST_USING_THE_SHARED_HELPER) == []
 
 
 def test_spawn_timed_uses_the_injected_clock_and_reports_success() -> None:
