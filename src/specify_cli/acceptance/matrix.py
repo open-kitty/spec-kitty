@@ -1195,8 +1195,8 @@ def enforce_negative_invariants(
             results.append(ni)  # NI-2 / C3: a recorded judgement is never overwritten.
             continue
         if ni.result == DEFERRED_TO_CONSOLIDATION:
-            # NI-4: not terminal, but judged by the post-consolidation op (C6),
-            # not re-judged here pre-consolidation. Left intact.
+            # NI-4: not terminal and not re-judged here pre-consolidation. Left intact.
+            # The post-consolidation step meant to judge it (C6) has no caller (#8427).
             results.append(ni)
             continue
         # ``pending`` — the scaffolded default, so this is the common path.
@@ -1354,7 +1354,7 @@ def _defer_invariant(ni: NegativeInvariant, context: GateExecutionContext) -> Ne
         deferred_reason=(
             f"Scoped path(s) {ni.scope!r} do not exist on the {surface} surface at "
             f"ref {context.ref!r}; judging here would report a false still_present "
-            "(FR-003). Deferred to the post-consolidation verification op."
+            "(FR-003). Deferred to post-consolidation verification, which nothing runs yet (#8427)."
         ),
         deferred_to_phase=POST_CONSOLIDATION_PHASE_NAME,
     )

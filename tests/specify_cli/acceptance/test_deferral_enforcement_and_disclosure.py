@@ -19,8 +19,8 @@ and NI-3/NI-5 machinery (``acceptance/matrix.py``) and WP06's
   ``overall_verdict`` reads ``pass_pending_consolidation`` (i.e. at least one
   invariant was just deferred, or was already deferred and is being
   reported again), a ``negative_invariants_deferred`` entry lands in
-  ``skipped_checks`` naming that the mission loop will not verify the
-  deferral and which gate must (the post-consolidation op / PR CI). This
+  ``skipped_checks`` naming that the deferral is not verified, before or
+  after consolidation (nothing runs a post-consolidation check, #8427). This
   test drives the REAL ``enforce_negative_invariants`` deferral logic (no
   mock) so both the WP04 assignment and the WP18 disclosure are exercised
   together, end to end at the unit level — no git shelling required.

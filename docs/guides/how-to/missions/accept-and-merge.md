@@ -186,15 +186,17 @@ check.
 
 ### Negative Invariants That Assert the Consolidated Post-State
 
-The accept gate **re-runs each acceptance negative-invariant `verification_command`
-live** against the working tree at accept time — it does not trust a stored
-`result` or a hand-set `overall_verdict`. Two consequences follow:
+The accept gate runs a negative invariant's `verification_command` only while
+that invariant's `result` is still `pending`, in the checkout accept runs from.
+An invariant that already carries a result (`confirmed_absent`, `still_present`
+or `verification_error`) is kept as recorded and is **not** run again, at accept
+or later. `overall_verdict` is derived from the rows each time the matrix is
+read, so a hand-set `overall_verdict` is ignored, but a hand-set or stale
+`result` on a row is trusted (#5464). Two consequences follow:
 
-- **Hand-editing a verdict does not stick.** Setting `overall_verdict` (or a
-  negative invariant's `result`) by hand in `acceptance-matrix.json` is
-  overwritten the moment accept runs; the invariant's `verification_command` is
-  the single source of truth, and it must actually pass in the checkout accept
-  runs from.
+- **A recorded result is final.** Review a negative invariant's `result` before
+  you accept; if it is wrong, record the correct result rather than relying on
+  accept to re-run the command.
 - **Accept before you consolidate, even when an invariant asserts the consolidated
   post-state.** If an invariant asserts a state that only exists **once the mission is
   consolidated** (for example, "`shell: bash` is present in `ci-quality.yml`" when that
@@ -250,8 +252,8 @@ is added only by consolidating the mission's lane branches — cannot be honestl
 judged at `accept` time. Rather than report a false "still present" or a false
 "pass", accept records that invariant's result as `deferred_to_consolidation`
 and the mission's `overall_verdict` as `pass_pending_consolidation`: acceptance
-is **not blocked**, but the mission cannot reach `done` while the deferral is
-outstanding.
+is **not blocked**, and nothing stops the Mission reaching `done` while the
+deferral is outstanding.
 
 **What this means for you as the operator:**
 
@@ -261,24 +263,22 @@ outstanding.
   When `spec-kitty accept` assigns `deferred_to_consolidation` it discloses this
   immediately, in the same run, as a `negative_invariants_deferred` entry under
   "Skipped checks" — look for it in the console output or the JSON summary.
-- **What verifies it instead** is the **post-consolidation verification op** —
-  dispatched after `spec-kitty consolidate` (lane consolidation) completes, against
-  the consolidated mission tree. It re-judges every `deferred_to_consolidation`
-  invariant on that tree and records a terminal result
-  (`confirmed_absent` / `still_present` / `verification_error`) stamped with the
-  `CONSOLIDATED` surface. A violation fails **that verification op**, not the
-  already-completed consolidation — see
-  [post-consolidation / `CONSOLIDATED`](../../../context/orchestration.md#topology-surface)
-  in the terminology glossary for how this surface relates to `spec-kitty
-  consolidate`'s three overloaded "merge" senses.
-- **What your repository needs**: a CI check on the pull request that fails when
-  any `kitty-specs/*/acceptance-matrix.json` still carries an unresolved
-  `deferred_to_consolidation` invariant. This project's own gate is
-  `scripts/ci/check_dangling_deferrals.py`, wired into `ci-quality.yml`'s
-  `deferral-consistency-check` job. **A repository without an equivalent check
-  never verifies the deferral** — the disclosure above exists precisely so that
-  gap is visible rather than silently assumed away (ADR
-  [2026-07-23-2](../../../adr/3.x/2026-07-23-2-post-consolidation-deferral-and-external-enforcement.md)).
+- **Nothing verifies it after consolidation.** Spec Kitty does not re-judge a
+  `deferred_to_consolidation` invariant once `spec-kitty consolidate` has run:
+  no command runs the post-consolidation step, so the invariant stays deferred
+  (#8427). Cancelling a Mission resolves its deferrals; landing one does not.
+- **Nothing stops a pull request that carries one.**
+  `scripts/ci/check_dangling_deferrals.py` reports any
+  `kitty-specs/*/acceptance-matrix.json` that still carries a
+  `deferred_to_consolidation` invariant, but no workflow in this repository
+  runs it.
+
+So an invariant that could not be judged before consolidation is accepted
+without proof. If that matters for your Mission, prefer the first two choices
+above (scope the invariant to a path that exists on the lane branch, or use a
+`custom_command` that is meaningful before consolidation) over a deferral. ADR
+[2026-07-23-2](../../../adr/3.x/2026-07-23-2-post-consolidation-deferral-and-external-enforcement.md)
+describes the intended design; #8427 tracks the gap.
 
 ## Consolidate into the target branch
 
