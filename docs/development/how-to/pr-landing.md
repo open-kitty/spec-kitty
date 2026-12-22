@@ -973,14 +973,6 @@ been fixed, the end-state is stated instead of the trap.
   with `PYTHONPATH` unset, and confirm it starts. A direct-run script must insert the
   repository root on `sys.path` before importing `scripts.*` or `kernel.*` (see
   `scripts/ci/select_source_artifacts.py`). Add a test that runs it as a subprocess.
-- **Formatting an excluded file is a companion change.** `[tool.ruff.format].exclude`
-  in `pyproject.toml` is a shrink-only list of files with formatter debt. Format only
-  with `uv run --frozen ruff format --force-exclude <files>` (or check with
-  `make format-check-files FILES=<paths>`). If you deliberately format a listed file
-  clean, its entry is stale: remove it in the same commit, and run
-  `tests/architectural/test_ruff_format_exclude_ratchet.py` after the reformat, not
-  only before. A whole-repo `ruff format --check .` skips excluded files, so it does
-  not catch the stale entry.
 - **Docs checks that fail only in CI.** The frontmatter `description` of a published page
   must be 50 to 180 characters (`tests/docs/test_docs_seo.py`; the docsite build's
   frontmatter gate refuses one over 180), and a
