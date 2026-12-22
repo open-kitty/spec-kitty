@@ -3917,6 +3917,7 @@ pages:
     - {slug: "amendment-2026-10-25b-6669-residue-aware-successors", text: "Amendment 2026-10-25b (#6669: residue-aware successors)", level: 2}
     - {slug: "amendment-2026-10-30-6613-the-runs-first-structural-reselection-and-the-ledger-lock", text: "Amendment 2026-10-30 (#6613: the `runs_first` structural reselection, and the ledger lock)", level: 2}
     - {slug: "amendment-2026-10-30-6688-a-successor-s-settlement-follows-its-predecessor-s-outcome", text: "Amendment 2026-10-30 (#6688: a successor's settlement follows its predecessor's outcome)", level: 2}
+    - {slug: "amendment-2026-12-19-mission-core-consumes-only-01ma3p9w-fr-019-retiring-shipped-migrations-with-the-code-they-need", text: "Amendment 2026-12-19 (Mission core-consumes-only-01MA3P9W, FR-019: retiring shipped migrations with the code they need)", level: 2}
   - path: "docs/adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md"
     title: "ADR: one activation ledger persists deactivation, and nothing silently reinstalls it"
     divio_type: "none"
@@ -4501,11 +4502,12 @@ pages:
     - {slug: "spec-kitty-agent-mission-record-analysis", text: "spec-kitty agent mission record-analysis", level: 2}
     - {slug: "spec-kitty-agent-mission-repair", text: "spec-kitty agent mission repair", level: 2}
     - {slug: "spec-kitty-agent-mission-setup-plan", text: "spec-kitty agent mission setup-plan", level: 2}
+    - {slug: "spec-kitty-agent-profile", text: "spec-kitty agent profile", level: 2}
+    - {slug: "spec-kitty-agent-profile-show", text: "spec-kitty agent profile show", level: 2}
     - {slug: "spec-kitty-agent-release", text: "spec-kitty agent release", level: 2}
     - {slug: "spec-kitty-agent-release-prep", text: "spec-kitty agent release prep", level: 2}
     - {slug: "spec-kitty-agent-retrospect", text: "spec-kitty agent retrospect", level: 2}
     - {slug: "spec-kitty-agent-retrospect-summary", text: "spec-kitty agent retrospect summary", level: 2}
-    - {slug: "spec-kitty-agent-retrospect-synthesize", text: "spec-kitty agent retrospect synthesize", level: 2}
     - {slug: "spec-kitty-agent-status", text: "spec-kitty agent status", level: 2}
     - {slug: "spec-kitty-agent-status-doctor", text: "spec-kitty agent status doctor", level: 2}
     - {slug: "spec-kitty-agent-status-emit", text: "spec-kitty agent status emit", level: 2}
@@ -4770,40 +4772,7 @@ pages:
     - {slug: "spec-kitty-archive-list", text: "spec-kitty archive list", level: 2}
     - {slug: "spec-kitty-archive-reclaim", text: "spec-kitty archive reclaim", level: 2}
     - {slug: "spec-kitty-charter", text: "spec-kitty charter", level: 2}
-    - {slug: "spec-kitty-charter-activate", text: "spec-kitty charter activate", level: 2}
-    - {slug: "spec-kitty-charter-bundle", text: "spec-kitty charter bundle", level: 2}
-    - {slug: "spec-kitty-charter-bundle-validate", text: "spec-kitty charter bundle validate", level: 2}
-    - {slug: "spec-kitty-charter-consistency-check", text: "spec-kitty charter consistency-check", level: 2}
     - {slug: "spec-kitty-charter-context", text: "spec-kitty charter context", level: 2}
-    - {slug: "spec-kitty-charter-deactivate", text: "spec-kitty charter deactivate", level: 2}
-    - {slug: "spec-kitty-charter-fetch", text: "spec-kitty charter fetch", level: 2}
-    - {slug: "spec-kitty-charter-generate", text: "spec-kitty charter generate", level: 2}
-    - {slug: "spec-kitty-charter-interview", text: "spec-kitty charter interview", level: 2}
-    - {slug: "spec-kitty-charter-lint", text: "spec-kitty charter lint", level: 2}
-    - {slug: "spec-kitty-charter-list", text: "spec-kitty charter list", level: 2}
-    - {slug: "spec-kitty-charter-mission-type", text: "spec-kitty charter mission-type", level: 2}
-    - {slug: "spec-kitty-charter-mission-type-list", text: "spec-kitty charter mission-type list", level: 2}
-    - {slug: "spec-kitty-charter-new", text: "spec-kitty charter new", level: 2}
-    - {slug: "spec-kitty-charter-org", text: "spec-kitty charter org", level: 2}
-    - {slug: "spec-kitty-charter-org-add", text: "spec-kitty charter org add", level: 2}
-    - {slug: "spec-kitty-charter-org-init", text: "spec-kitty charter org init", level: 2}
-    - {slug: "spec-kitty-charter-org-remove", text: "spec-kitty charter org remove", level: 2}
-    - {slug: "spec-kitty-charter-org-validate", text: "spec-kitty charter org validate", level: 2}
-    - {slug: "spec-kitty-charter-pack", text: "spec-kitty charter pack", level: 2}
-    - {slug: "spec-kitty-charter-pack-assemble", text: "spec-kitty charter pack assemble", level: 2}
-    - {slug: "spec-kitty-charter-pack-asset", text: "spec-kitty charter pack asset", level: 2}
-    - {slug: "spec-kitty-charter-pack-asset-list", text: "spec-kitty charter pack asset list", level: 2}
-    - {slug: "spec-kitty-charter-pack-asset-path", text: "spec-kitty charter pack asset path", level: 2}
-    - {slug: "spec-kitty-charter-pack-list", text: "spec-kitty charter pack list", level: 2}
-    - {slug: "spec-kitty-charter-pack-path", text: "spec-kitty charter pack path", level: 2}
-    - {slug: "spec-kitty-charter-pack-regenerate-graph", text: "spec-kitty charter pack regenerate-graph", level: 2}
-    - {slug: "spec-kitty-charter-pack-validate", text: "spec-kitty charter pack validate", level: 2}
-    - {slug: "spec-kitty-charter-pack-vendor", text: "spec-kitty charter pack vendor", level: 2}
-    - {slug: "spec-kitty-charter-preflight", text: "spec-kitty charter preflight", level: 2}
-    - {slug: "spec-kitty-charter-resynthesize", text: "spec-kitty charter resynthesize", level: 2}
-    - {slug: "spec-kitty-charter-status", text: "spec-kitty charter status", level: 2}
-    - {slug: "spec-kitty-charter-synthesize", text: "spec-kitty charter synthesize", level: 2}
-    - {slug: "spec-kitty-charter-validate", text: "spec-kitty charter validate", level: 2}
     - {slug: "spec-kitty-config", text: "spec-kitty config", level: 2}
     - {slug: "spec-kitty-consolidate", text: "spec-kitty consolidate", level: 2}
     - {slug: "spec-kitty-context", text: "spec-kitty context", level: 2}
@@ -4819,7 +4788,6 @@ pages:
     - {slug: "spec-kitty-doctor", text: "spec-kitty doctor", level: 2}
     - {slug: "spec-kitty-doctor-bytecode", text: "spec-kitty doctor bytecode", level: 2}
     - {slug: "spec-kitty-doctor-channel", text: "spec-kitty doctor channel", level: 2}
-    - {slug: "spec-kitty-doctor-charter-packs", text: "spec-kitty doctor charter-packs", level: 2}
     - {slug: "spec-kitty-doctor-command-files", text: "spec-kitty doctor command-files", level: 2}
     - {slug: "spec-kitty-doctor-contracts", text: "spec-kitty doctor contracts", level: 2}
     - {slug: "spec-kitty-doctor-coordination", text: "spec-kitty doctor coordination", level: 2}
@@ -4830,9 +4798,7 @@ pages:
     - {slug: "spec-kitty-doctor-identity", text: "spec-kitty doctor identity", level: 2}
     - {slug: "spec-kitty-doctor-invocation-pairing", text: "spec-kitty doctor invocation-pairing", level: 2}
     - {slug: "spec-kitty-doctor-mission-state", text: "spec-kitty doctor mission-state", level: 2}
-    - {slug: "spec-kitty-doctor-mission-type", text: "spec-kitty doctor mission-type", level: 2}
     - {slug: "spec-kitty-doctor-ops", text: "spec-kitty doctor ops", level: 2}
-    - {slug: "spec-kitty-doctor-provenance", text: "spec-kitty doctor provenance", level: 2}
     - {slug: "spec-kitty-doctor-review-cycle-reconcile", text: "spec-kitty doctor review-cycle-reconcile", level: 2}
     - {slug: "spec-kitty-doctor-run-index", text: "spec-kitty doctor run-index", level: 2}
     - {slug: "spec-kitty-doctor-skills", text: "spec-kitty doctor skills", level: 2}
@@ -4843,12 +4809,6 @@ pages:
     - {slug: "spec-kitty-doctor-workspaces", text: "spec-kitty doctor workspaces", level: 2}
     - {slug: "spec-kitty-events", text: "spec-kitty events", level: 2}
     - {slug: "spec-kitty-events-tail", text: "spec-kitty events tail", level: 2}
-    - {slug: "spec-kitty-glossary", text: "spec-kitty glossary", level: 2}
-    - {slug: "spec-kitty-glossary-conflicts", text: "spec-kitty glossary conflicts", level: 2}
-    - {slug: "spec-kitty-glossary-list", text: "spec-kitty glossary list", level: 2}
-    - {slug: "spec-kitty-glossary-resolve", text: "spec-kitty glossary resolve", level: 2}
-    - {slug: "spec-kitty-glossary-show", text: "spec-kitty glossary show", level: 2}
-    - {slug: "spec-kitty-glossary-validate", text: "spec-kitty glossary validate", level: 2}
     - {slug: "spec-kitty-implement", text: "spec-kitty implement", level: 2}
     - {slug: "spec-kitty-init", text: "spec-kitty init", level: 2}
     - {slug: "spec-kitty-intake", text: "spec-kitty intake", level: 2}
@@ -4859,37 +4819,38 @@ pages:
     - {slug: "spec-kitty-lint", text: "spec-kitty lint", level: 2}
     - {slug: "spec-kitty-materialize", text: "spec-kitty materialize", level: 2}
     - {slug: "spec-kitty-migrate", text: "spec-kitty migrate", level: 2}
-    - {slug: "spec-kitty-migrate-activation-ledger", text: "spec-kitty migrate activation-ledger", level: 2}
     - {slug: "spec-kitty-migrate-backfill-identity", text: "spec-kitty migrate backfill-identity", level: 2}
     - {slug: "spec-kitty-migrate-backfill-merge-commit", text: "spec-kitty migrate backfill-merge-commit", level: 2}
     - {slug: "spec-kitty-migrate-backfill-mission-type", text: "spec-kitty migrate backfill-mission-type", level: 2}
     - {slug: "spec-kitty-migrate-backfill-provenance", text: "spec-kitty migrate backfill-provenance", level: 2}
     - {slug: "spec-kitty-migrate-backfill-runtime-state", text: "spec-kitty migrate backfill-runtime-state", level: 2}
     - {slug: "spec-kitty-migrate-backfill-topology", text: "spec-kitty migrate backfill-topology", level: 2}
+    - {slug: "spec-kitty-migrate-backfill-verdict-provenance", text: "spec-kitty migrate backfill-verdict-provenance", level: 2}
     - {slug: "spec-kitty-migrate-backfill-wp-status", text: "spec-kitty migrate backfill-wp-status", level: 2}
-    - {slug: "spec-kitty-migrate-charter-encoding", text: "spec-kitty migrate charter-encoding", level: 2}
     - {slug: "spec-kitty-migrate-ledger", text: "spec-kitty migrate ledger", level: 2}
     - {slug: "spec-kitty-migrate-normalize-lifecycle", text: "spec-kitty migrate normalize-lifecycle", level: 2}
-    - {slug: "spec-kitty-migrate-backfill-verdict-provenance", text: "spec-kitty migrate backfill-verdict-provenance", level: 2}
     - {slug: "spec-kitty-migrate-rebaseline-dossier-hashes", text: "spec-kitty migrate rebaseline-dossier-hashes", level: 2}
     - {slug: "spec-kitty-migrate-repin-hooks", text: "spec-kitty migrate repin-hooks", level: 2}
-    - {slug: "spec-kitty-migrate-rewrite-opposed-by", text: "spec-kitty migrate rewrite-opposed-by", level: 2}
     - {slug: "spec-kitty-mission", text: "spec-kitty mission", level: 2}
+    - {slug: "spec-kitty-mission-add", text: "spec-kitty mission add", level: 2}
     - {slug: "spec-kitty-mission-close", text: "spec-kitty mission close", level: 2}
     - {slug: "spec-kitty-mission-current", text: "spec-kitty mission current", level: 2}
     - {slug: "spec-kitty-mission-follow-up", text: "spec-kitty mission follow-up", level: 2}
     - {slug: "spec-kitty-mission-info", text: "spec-kitty mission info", level: 2}
     - {slug: "spec-kitty-mission-list", text: "spec-kitty mission list", level: 2}
+    - {slug: "spec-kitty-mission-record", text: "spec-kitty mission record", level: 2}
     - {slug: "spec-kitty-mission-reopen", text: "spec-kitty mission reopen", level: 2}
     - {slug: "spec-kitty-mission-run", text: "spec-kitty mission run", level: 2}
     - {slug: "spec-kitty-mission-show", text: "spec-kitty mission show", level: 2}
     - {slug: "spec-kitty-mission-switch", text: "spec-kitty mission switch", level: 2}
     - {slug: "spec-kitty-mission-type", text: "spec-kitty mission-type", level: 2}
+    - {slug: "spec-kitty-mission-type-add", text: "spec-kitty mission-type add", level: 2}
     - {slug: "spec-kitty-mission-type-close", text: "spec-kitty mission-type close", level: 2}
     - {slug: "spec-kitty-mission-type-current", text: "spec-kitty mission-type current", level: 2}
     - {slug: "spec-kitty-mission-type-follow-up", text: "spec-kitty mission-type follow-up", level: 2}
     - {slug: "spec-kitty-mission-type-info", text: "spec-kitty mission-type info", level: 2}
     - {slug: "spec-kitty-mission-type-list", text: "spec-kitty mission-type list", level: 2}
+    - {slug: "spec-kitty-mission-type-record", text: "spec-kitty mission-type record", level: 2}
     - {slug: "spec-kitty-mission-type-reopen", text: "spec-kitty mission-type reopen", level: 2}
     - {slug: "spec-kitty-mission-type-run", text: "spec-kitty mission-type run", level: 2}
     - {slug: "spec-kitty-mission-type-show", text: "spec-kitty mission-type show", level: 2}
@@ -4900,7 +4861,6 @@ pages:
     - {slug: "spec-kitty-ops-undo", text: "spec-kitty ops undo", level: 2}
     - {slug: "spec-kitty-orchestrator-api", text: "spec-kitty orchestrator-api", level: 2}
     - {slug: "spec-kitty-orchestrator-api-accept-mission", text: "spec-kitty orchestrator-api accept-mission", level: 2}
-    - {slug: "spec-kitty-orchestrator-api-answer-decision", text: "spec-kitty orchestrator-api answer-decision", level: 2}
     - {slug: "spec-kitty-orchestrator-api-append-history", text: "spec-kitty orchestrator-api append-history", level: 2}
     - {slug: "spec-kitty-orchestrator-api-artifact-read", text: "spec-kitty orchestrator-api artifact-read", level: 2}
     - {slug: "spec-kitty-orchestrator-api-artifact-submit", text: "spec-kitty orchestrator-api artifact-submit", level: 2}
@@ -4931,11 +4891,7 @@ pages:
     - {slug: "spec-kitty-plugin-build", text: "spec-kitty plugin build", level: 2}
     - {slug: "spec-kitty-profile-invocation", text: "spec-kitty profile-invocation", level: 2}
     - {slug: "spec-kitty-profile-invocation-complete", text: "spec-kitty profile-invocation complete", level: 2}
-    - {slug: "spec-kitty-profiles", text: "spec-kitty profiles", level: 2}
-    - {slug: "spec-kitty-profiles-list", text: "spec-kitty profiles list", level: 2}
-    - {slug: "spec-kitty-profiles-show", text: "spec-kitty profiles show", level: 2}
     - {slug: "spec-kitty-reconcile", text: "spec-kitty reconcile", level: 2}
-    - {slug: "spec-kitty-regen", text: "spec-kitty regen", level: 2}
     - {slug: "spec-kitty-research", text: "spec-kitty research", level: 2}
     - {slug: "spec-kitty-retrospect", text: "spec-kitty retrospect", level: 2}
     - {slug: "spec-kitty-retrospect-backfill", text: "spec-kitty retrospect backfill", level: 2}
@@ -5109,46 +5065,16 @@ pages:
   - path: "docs/api/missions.md"
     title: "Mission Types Reference"
     divio_type: "reference"
-    abstract: "Reference for Spec Kitty mission types (software-dev, research, documentation, and plan). Learn how blueprints define phases, step bindings, and custom workflows."
+    abstract: "Reference for Mission Types in Spec Kitty 4.0: where a definition comes from, how a Mission records it, the definition layout and refusal codes, and project workflows."
     anchors:
-    - {slug: "mission-type-overview", text: "Mission Type Overview", level: 2}
-    - {slug: "software-dev-default-mission-type", text: "software-dev (Default Mission Type)", level: 2}
-    - {slug: "domain", text: "Domain", level: 3}
-    - {slug: "phases", text: "Phases", level: 3}
-    - {slug: "artifacts", text: "Artifacts", level: 3}
-    - {slug: "when-to-use", text: "When to Use", level: 3}
-    - {slug: "research", text: "research", level: 2}
-    - {slug: "domain-2", text: "Domain", level: 3}
-    - {slug: "phases-2", text: "Phases", level: 3}
-    - {slug: "artifacts-2", text: "Artifacts", level: 3}
-    - {slug: "when-to-use-2", text: "When to Use", level: 3}
-    - {slug: "documentation", text: "documentation", level: 2}
-    - {slug: "domain-3", text: "Domain", level: 3}
-    - {slug: "phases-3", text: "Phases", level: 3}
-    - {slug: "artifacts-3", text: "Artifacts", level: 3}
-    - {slug: "divio-documentation-types", text: "Divio Documentation Types", level: 3}
-    - {slug: "when-to-use-3", text: "When to Use", level: 3}
-    - {slug: "selecting-a-mission-type", text: "Selecting a Mission Type", level: 2}
-    - {slug: "during-mission-creation", text: "During Mission Creation", level: 3}
-    - {slug: "changing-mission", text: "Changing Mission", level: 3}
-    - {slug: "mission-configuration-files", text: "Mission Configuration Files", level: 2}
-    - {slug: "location", text: "Location", level: 3}
-    - {slug: "format", text: "Format", level: 3}
-    - {slug: "custom-missions", text: "Custom Missions", level: 3}
-    - {slug: "plan-field-declaration-plan-field-declaration-yaml", text: "Plan-field declaration (`plan-field-declaration.yaml`)", level: 3}
-    - {slug: "mission-comparison", text: "Mission Comparison", level: 2}
-    - {slug: "authoring-custom-missions", text: "Authoring Custom Missions", level: 2}
-    - {slug: "yaml-shape", text: "YAML shape", level: 3}
-    - {slug: "step-fields", text: "Step fields", level: 3}
-    - {slug: "the-retrospective-marker", text: "The retrospective marker", level: 3}
-    - {slug: "profile-binding", text: "Profile binding", level: 3}
-    - {slug: "reserved-keys", text: "Reserved keys", level: 3}
-    - {slug: "discovery-precedence", text: "Discovery precedence", level: 3}
+    - {slug: "where-a-definition-comes-from", text: "Where a definition comes from", level: 2}
+    - {slug: "how-a-mission-records-its-definition", text: "How a Mission records its definition", level: 2}
+    - {slug: "definition-layout", text: "Definition layout", level: 2}
+    - {slug: "refusal-codes", text: "Refusal codes", level: 2}
+    - {slug: "removed-in-4-0-0", text: "Removed in 4.0.0", level: 2}
     - {slug: "authoring-custom-workflows", text: "Authoring Custom Workflows", level: 2}
     - {slug: "workflow-fields", text: "Workflow fields", level: 3}
     - {slug: "workflow-portability-commands", text: "Workflow portability commands", level: 3}
-    - {slug: "validation-error-codes", text: "Validation error codes", level: 3}
-    - {slug: "example-erp-integration-mission", text: "Example: ERP integration mission", level: 3}
     - {slug: "see-also", text: "See Also", level: 2}
     - {slug: "getting-started", text: "Getting Started", level: 2}
     - {slug: "practical-usage", text: "Practical Usage", level: 2}
@@ -5219,8 +5145,6 @@ pages:
     abstract: "Reference for dispatch, profile-invocation complete, invocation trail fields, and lifecycle states."
     anchors:
     - {slug: "spec-kitty-dispatch", text: "spec-kitty dispatch", level: 2}
-    - {slug: "how-routing-picks-a-profile", text: "How routing picks a profile", level: 3}
-    - {slug: "when-routing-refuses", text: "When routing refuses", level: 3}
     - {slug: "spec-kitty-profile-invocation-complete", text: "spec-kitty profile-invocation complete", level: 2}
     - {slug: "invocation-trail-fields", text: "Invocation Trail Fields", level: 2}
     - {slug: "started-event-fields", text: "started event fields", level: 3}
@@ -5245,9 +5169,9 @@ pages:
     - {slug: "add-edge", text: "add_edge", level: 3}
     - {slug: "rewire-edge", text: "rewire_edge", level: 3}
     - {slug: "synthesize-directive-synthesize-tactic-synthesize-procedure", text: "synthesize_directive / synthesize_tactic / synthesize_procedure", level: 3}
-    - {slug: "synthesizer-acceptance-criteria", text: "Synthesizer acceptance criteria", level: 3}
+    - {slug: "synthesizer-acceptance-criteria-retired", text: "Synthesizer acceptance criteria (retired)", level: 3}
     - {slug: "retrospective-status-events", text: "Retrospective status events", level: 2}
-    - {slug: "synthesizer-exit-codes", text: "Synthesizer exit codes", level: 2}
+    - {slug: "synthesizer-exit-codes-retired", text: "Synthesizer exit codes (retired)", level: 2}
     - {slug: "see-also", text: "See Also", level: 2}
   - path: "docs/api/skills/README.md"
     title: "Skills"
@@ -5479,8 +5403,7 @@ pages:
     - {slug: "level-2-container-collaboration-code-paths", text: "Level 2 — Container Collaboration → Code Paths", level: 2}
     - {slug: "loop-a-planning-user-kitty-core-event-store", text: "Loop A: Planning (User → Kitty-core → Event Store)", level: 3}
     - {slug: "loop-b-execution-coordination-orchestration-event-store-connectors", text: "Loop B: Execution Coordination (Orchestration ↔ Event Store → Connectors)", level: 3}
-    - {slug: "loop-c-governance-user-charter-charter-offering", text: "Loop C: Governance (User → Charter → Charter Offering)", level: 3}
-    - {slug: "loop-c-action-context-bootstrap-agent-charter-charter-offering", text: "Loop C': action context bootstrap (Agent → Charter → Charter Offering)", level: 3}
+    - {slug: "loop-c-governance-user-charter-service-since-4-0-0", text: "Loop C: Governance (User → Charter service) — since 4.0.0", level: 3}
     - {slug: "loop-d-visibility-status-read-event-store", text: "Loop D: Visibility (Status read ← Event Store)", level: 3}
     - {slug: "loop-e-external-projection-retired", text: "Loop E: External Projection (retired)", level: 3}
     - {slug: "level-3-components-modules", text: "Level 3 — Components → Modules", level: 2}
@@ -5489,7 +5412,7 @@ pages:
     - {slug: "artifact-type-layers", text: "Artifact Type Layers", level: 3}
     - {slug: "reference-direction-rules", text: "Reference Direction Rules", level: 3}
     - {slug: "repository-implementation-pattern", text: "Repository Implementation Pattern", level: 3}
-    - {slug: "shared-utilities-src-charter-offering-shared", text: "Shared Utilities (`src/charter/offering/shared/`)", level: 3}
+    - {slug: "shared-utilities-charter-offering-shared", text: "Shared Utilities (`charter.offering.shared`)", level: 3}
     - {slug: "schema-validation", text: "Schema Validation", level: 3}
     - {slug: "charter-offering-stack-as-is-vs-vision", text: "Charter Offering Stack: As-Is vs. Vision", level: 2}
     - {slug: "what-exists-and-works-today", text: "What exists and works today", level: 3}
@@ -6197,9 +6120,9 @@ pages:
     - {slug: "two-state-machines-working-together", text: "Two State Machines Working Together", level: 3}
     - {slug: "the-four-built-in-missions", text: "The Four Built-In Missions", level: 2}
     - {slug: "software-dev-default", text: "software-dev (default)", level: 3}
-    - {slug: "research-experimental", text: "research (experimental)", level: 3}
+    - {slug: "research", text: "research", level: 3}
     - {slug: "plan", text: "plan", level: 3}
-    - {slug: "documentation-experimental", text: "documentation (experimental)", level: 3}
+    - {slug: "documentation", text: "documentation", level: 3}
     - {slug: "mission-comparison", text: "Mission Comparison", level: 2}
     - {slug: "required-artifacts-by-mission", text: "Required artifacts by mission", level: 3}
     - {slug: "which-mission-should-i-use", text: "Which Mission Should I Use?", level: 2}
@@ -6346,7 +6269,7 @@ pages:
   - path: "docs/architecture/runtime-loop.md"
     title: "The Runtime Loop Explained"
     divio_type: "explanation"
-    abstract: "How spec-kitty next inverts control so the runtime picks the next action: query versus advancing mode and the four decisions, step, decision_required, blocked, and terminal."
+    abstract: "How spec-kitty next inverts control so the runtime picks the next action: query versus advancing mode and the three decisions, step, blocked, and terminal."
     anchors:
     - {slug: "what-is-spec-kitty-next", text: "What Is `spec-kitty next`?", level: 2}
     - {slug: "when-to-use-the-runtime-loop", text: "When to Use the Runtime Loop", level: 2}
@@ -6356,7 +6279,6 @@ pages:
     - {slug: "what-the-runtime-consumes-a-single-resolved-mission-type", text: "What the Runtime Consumes: a Single Resolved Mission Type", level: 2}
     - {slug: "the-four-advancing-decisions", text: "The Four Advancing Decisions", level: 2}
     - {slug: "step-an-action-is-available", text: "`step` -- An action is available", level: 3}
-    - {slug: "decision-required-the-runtime-needs-input", text: "`decision_required` -- The runtime needs input", level: 3}
     - {slug: "blocked-cannot-proceed", text: "`blocked` -- Cannot proceed", level: 3}
     - {slug: "terminal-mission-complete", text: "`terminal` -- Mission complete", level: 3}
     - {slug: "a-finalized-board-is-never-rewound", text: "A Finalized Board Is Never Rewound", level: 2}
@@ -12174,7 +12096,7 @@ pages:
     anchors:
     - {slug: "when-it-goes-red", text: "When it goes red", level: 2}
     - {slug: "regenerate", text: "Regenerate", level: 2}
-    - {slug: "fix-an-unrouted-consumer-red", text: "Fix an unrouted-consumer red", level: 2}
+    - {slug: "fix-a-red", text: "Fix a red", level: 2}
   - path: "docs/development/how-to/contract-pinning.md"
     title: "Contract pinning workflow (`spec-kitty-events`)"
     divio_type: "how-to"
@@ -12369,15 +12291,10 @@ pages:
     - {slug: "run-a-local-build-of-a-service", text: "Run a local build of a service", level: 2}
     - {slug: "refusal-codes", text: "Refusal codes", level: 2}
   - path: "docs/development/how-to/sync-packs.md"
-    title: "How to sync and bump the built-in pack"
+    title: "How to sync and bump the built-in pack (retired)"
     divio_type: "how-to"
-    abstract: "Fetch the pinned built-in pack tree into a checkout, work offline from the cache, and bump the pin after changing pack content upstream."
-    anchors:
-    - {slug: "fetch-the-tree", text: "Fetch the tree", level: 2}
-    - {slug: "work-offline", text: "Work offline", level: 2}
-    - {slug: "change-pack-content", text: "Change pack content", level: 2}
-    - {slug: "error-codes", text: "Error codes", level: 2}
-    - {slug: "what-does-not-change", text: "What does not change", level: 2}
+    abstract: "Retired: Spec Kitty Core 4.0.0 no longer pins, fetches or ships the built-in pack, so there is nothing to sync or bump; this page remains so that old links resolve."
+    anchors: []
   - path: "docs/development/how-to/unclog-ci.md"
     title: "Pull the safety cord: unclog a deadlocked Actions queue"
     divio_type: "how-to"
@@ -12822,7 +12739,7 @@ pages:
     - {slug: "policy-json-template", text: "Policy JSON Template", level: 2}
     - {slug: "lane-and-error-semantics", text: "Lane and Error Semantics", level: 2}
     - {slug: "minimal-loop-skeleton", text: "Minimal Loop Skeleton", level: 2}
-    - {slug: "reference-implementation", text: "Reference Implementation", level: 2}
+    - {slug: "example-provider", text: "Example provider", level: 2}
     - {slug: "see-also", text: "See Also", level: 2}
   - path: "docs/guides/how-to/collaboration/manage-agents.md"
     title: "Managing AI Agents"
@@ -12909,24 +12826,21 @@ pages:
   - path: "docs/guides/how-to/collaboration/run-external-orchestrator.md"
     title: "Run the External Orchestrator"
     divio_type: "how-to"
-    abstract: "Use spec-kitty-orchestrator with spec-kitty orchestrator-api to automate multi-agent WP execution."
+    abstract: "Try the experimental spec-kitty-orchestrator integration with spec-kitty orchestrator-api, and know why it cannot complete acceptance on 4.0.0."
     anchors:
-    - {slug: "prerequisites", text: "Prerequisites", level: 2}
-    - {slug: "version-compatibility", text: "Version Compatibility", level: 2}
-    - {slug: "install-from-pypi", text: "Install from PyPI", level: 2}
-    - {slug: "1-verify-the-host-contract", text: "1. Verify the Host Contract", level: 2}
-    - {slug: "2-choose-implementer-and-reviewer-agents", text: "2. Choose Implementer and Reviewer Agents", level: 2}
-    - {slug: "3-run-a-dry-run", text: "3. Run a Dry Run", level: 2}
-    - {slug: "4-start-orchestration", text: "4. Start Orchestration", level: 2}
-    - {slug: "5-monitor-or-recover", text: "5. Monitor or Recover", level: 2}
-    - {slug: "6-confirm-host-state", text: "6. Confirm Host State", level: 2}
-    - {slug: "7-accept-and-merge-after-orchestration", text: "7. Accept and Merge After Orchestration", level: 2}
-    - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
-    - {slug: "no-such-command-orchestrate", text: "`No such command 'orchestrate'`", level: 3}
-    - {slug: "contract-mismatch", text: "Contract mismatch", level: 3}
-    - {slug: "policy-validation-failures", text: "Policy validation failures", level: 3}
-    - {slug: "opencode-exits-before-review", text: "OpenCode exits before review", level: 3}
-    - {slug: "protected-branch-commit-errors", text: "Protected branch commit errors", level: 3}
+    - {slug: "status-for-4-0-0-experimental-and-unqualified", text: "Status for 4.0.0: experimental and unqualified", level: 2}
+    - {slug: "historical-workflow-unverified-on-4-0-0", text: "Historical workflow (unverified on 4.0.0)", level: 2}
+    - {slug: "prerequisites", text: "Prerequisites", level: 3}
+    - {slug: "version-compatibility", text: "Version compatibility", level: 3}
+    - {slug: "install-from-pypi", text: "Install from PyPI", level: 3}
+    - {slug: "1-verify-the-host-contract", text: "1. Verify the Host Contract", level: 3}
+    - {slug: "2-choose-implementer-and-reviewer-agents", text: "2. Choose Implementer and Reviewer Agents", level: 3}
+    - {slug: "3-run-a-dry-run", text: "3. Run a Dry Run", level: 3}
+    - {slug: "4-start-orchestration", text: "4. Start Orchestration", level: 3}
+    - {slug: "5-monitor-or-recover", text: "5. Monitor or Recover", level: 3}
+    - {slug: "6-confirm-host-state", text: "6. Confirm Host State", level: 3}
+    - {slug: "7-accept-and-merge-after-orchestration", text: "7. Accept and Merge After Orchestration", level: 3}
+    - {slug: "troubleshooting", text: "Troubleshooting", level: 3}
     - {slug: "see-also", text: "See Also", level: 2}
   - path: "docs/guides/how-to/collaboration/worktrees-with-mcp-agents.md"
     title: "How to Keep MCP Agents in the Worktree"
@@ -13130,17 +13044,15 @@ pages:
   - path: "docs/guides/how-to/governance/use-retrospective-learning.md"
     title: "How to Use Retrospective Learning"
     divio_type: "how-to"
-    abstract: "Understand the four retrospective commands, configure policy, author records on demand, backfill historical missions, and apply proposals to governance."
+    abstract: "Understand the retrospective commands, the policy Spec Kitty 4.0 applies, author records on demand, backfill historical missions, and read their proposals."
     anchors:
     - {slug: "30-second-mental-model", text: "30-second mental model", level: 2}
     - {slug: "the-default-path-you-do-nothing", text: "The default path (you do nothing)", level: 2}
-    - {slug: "the-opt-out-path", text: "The opt-out path", level: 2}
-    - {slug: "the-strict-path-governed-projects", text: "The strict path (governed projects)", level: 2}
+    - {slug: "policy-in-4-0-0", text: "Policy in 4.0.0", level: 2}
     - {slug: "authoring-a-retrospective-on-demand", text: "Authoring a retrospective on demand", level: 2}
     - {slug: "backfilling-historical-records", text: "Backfilling historical records", level: 2}
-    - {slug: "reviewing-and-applying-proposals", text: "Reviewing and applying proposals", level: 2}
-    - {slug: "what-create-synthesize-can-do-today", text: "What `create` → `synthesize` can do today", level: 3}
-    - {slug: "migration-from-env-vars-deprecated", text: "Migration from env vars (deprecated)", level: 2}
+    - {slug: "reading-proposals", text: "Reading proposals", level: 2}
+    - {slug: "deprecated-environment-variables", text: "Deprecated environment variables", level: 2}
     - {slug: "what-the-commands-don-t-do", text: "What the commands DON'T do", level: 2}
     - {slug: "common-errors-and-remediations", text: "Common errors and remediations", level: 2}
     - {slug: "verifying-your-install", text: "Verifying your install", level: 2}
@@ -13603,6 +13515,29 @@ pages:
     - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
     - {slug: "rollback", text: "Rollback", level: 2}
     - {slug: "next-steps", text: "Next steps", level: 2}
+  - path: "docs/guides/how-to/installation/upgrade-to-4-0.md"
+    title: "Upgrade a project to Spec Kitty 4.0"
+    divio_type: "how-to"
+    abstract: "Supply the Mission Types a project runs, upgrade a project that has unfinished Missions, and re-author governance and template overrides that Spec Kitty 4.0 no longer reads."
+    anchors:
+    - {slug: "what-changes-in-4-0", text: "What changes in 4.0", level: 2}
+    - {slug: "1-supply-the-mission-types-the-project-runs", text: "1. Supply the Mission Types the project runs", level: 2}
+    - {slug: "in-a-new-project", text: "In a new project", level: 3}
+    - {slug: "in-an-existing-project", text: "In an existing project", level: 3}
+    - {slug: "when-supplying-refuses", text: "When supplying refuses", level: 3}
+    - {slug: "limitations-of-supplied-mission-types", text: "Limitations of supplied Mission Types", level: 3}
+    - {slug: "2-upgrade-a-project-that-has-unfinished-missions", text: "2. Upgrade a project that has unfinished Missions", level: 2}
+    - {slug: "option-a-finish-the-work-first-wait", text: "Option A: finish the work first (`wait`)", level: 3}
+    - {slug: "option-b-upgrade-then-record-a-definition-per-mission-salvage", text: "Option B: upgrade, then record a definition per Mission (`salvage`)", level: 3}
+    - {slug: "what-else-the-upgrade-reports", text: "What else the upgrade reports", level: 3}
+    - {slug: "3-re-author-governance-and-template-overrides", text: "3. Re-author governance and template overrides", level: 2}
+    - {slug: "what-the-upgrade-reports", text: "What the upgrade reports", level: 3}
+    - {slug: "what-happens-until-you-re-author", text: "What happens until you re-author", level: 3}
+    - {slug: "re-author-what-still-applies", text: "Re-author what still applies", level: 3}
+    - {slug: "how-agents-get-governance", text: "How agents get governance", level: 3}
+    - {slug: "limitations-in-other-domains", text: "Limitations in other domains", level: 3}
+    - {slug: "4-recover-governance-files-a-release-candidate-overwrote", text: "4. Recover governance files a release candidate overwrote", level: 2}
+    - {slug: "see-also", text: "See also", level: 2}
   - path: "docs/guides/how-to/missions/README.md"
     title: "Run a Mission"
     divio_type: "none"
@@ -13800,8 +13735,8 @@ pages:
     - {slug: "getting-mission-info", text: "Getting Mission Info", level: 2}
     - {slug: "working-with-different-missions", text: "Working with Different Missions", level: 2}
     - {slug: "software-dev-mission", text: "Software Dev Mission", level: 3}
-    - {slug: "research-mission-experimental", text: "Research Mission (experimental)", level: 3}
-    - {slug: "documentation-mission-experimental", text: "Documentation Mission (experimental)", level: 3}
+    - {slug: "research-mission", text: "Research Mission", level: 3}
+    - {slug: "documentation-mission", text: "Documentation Mission", level: 3}
     - {slug: "command-reference", text: "Command Reference", level: 2}
     - {slug: "see-also", text: "See Also", level: 2}
     - {slug: "background", text: "Background", level: 2}
@@ -14220,8 +14155,8 @@ pages:
     - {slug: "what-is-a-mission", text: "What Is a Mission?", level: 2}
     - {slug: "the-four-mission-types", text: "The Four Mission Types", level: 2}
     - {slug: "software-dev-kitty", text: "Software Dev Kitty", level: 3}
-    - {slug: "deep-research-kitty-experimental", text: "Deep Research Kitty (experimental)", level: 3}
-    - {slug: "documentation-kitty-experimental", text: "Documentation Kitty (experimental)", level: 3}
+    - {slug: "deep-research-kitty", text: "Deep Research Kitty", level: 3}
+    - {slug: "documentation-kitty", text: "Documentation Kitty", level: 3}
     - {slug: "plan-kitty", text: "Plan Kitty", level: 3}
     - {slug: "try-it-create-a-research-mission", text: "Try It: Create a Research Mission", level: 2}
     - {slug: "how-missions-affect-your-workflow", text: "How Missions Affect Your Workflow", level: 2}
@@ -14252,7 +14187,7 @@ pages:
   - path: "docs/guides/tutorials/orchestrator-quickstart.md"
     title: "Orchestrator Quickstart"
     divio_type: "tutorial"
-    abstract: "Learn how Spec Kitty and spec-kitty-orchestrator work together to run a small mission through implementation and review."
+    abstract: "Walk through the experimental spec-kitty-orchestrator integration with a small Mission; on 4.0.0 it cannot complete acceptance."
     anchors:
     - {slug: "prerequisites", text: "Prerequisites", level: 2}
     - {slug: "version-compatibility", text: "Version compatibility", level: 2}
@@ -14582,7 +14517,7 @@ pages:
     - {slug: "upgrade-in-two-hops", text: "Upgrade in two hops", level: 2}
     - {slug: "what-still-works-before-you-upgrade", text: "What still works before you upgrade", level: 2}
     - {slug: "what-the-refusal-does-not-cover", text: "What the refusal does not cover", level: 2}
-    - {slug: "after-the-two-hops-check-the-charter-s-languages", text: "After the two hops: check the charter's languages", level: 2}
+    - {slug: "after-the-two-hops-the-charter-s-languages-releases-before-4-0-0", text: "After the two hops: the charter's languages (releases before 4.0.0)", level: 2}
     - {slug: "projects-from-very-old-releases", text: "Projects from very old releases", level: 2}
     - {slug: "if-the-refusal-names-a-version-you-did-not-expect", text: "If the refusal names a version you did not expect", level: 2}
     - {slug: "if-the-refusal-says-the-recorded-version-is-not-a-valid-version", text: "If the refusal says the recorded version is not a valid version", level: 2}

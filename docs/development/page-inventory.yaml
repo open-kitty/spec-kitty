@@ -4610,6 +4610,12 @@
   owning_workstream: none
   current_target: true
   notes: null
+- path: docs/guides/how-to/installation/upgrade-to-4-0.md
+  tag: current
+  divio_type: how-to
+  owning_workstream: none
+  current_target: true
+  notes: null
 - path: docs/guides/how-to/missions/README.md
   tag: current
   divio_type: none
