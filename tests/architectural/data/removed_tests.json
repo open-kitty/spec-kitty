@@ -13842,6 +13842,14 @@
       "subject": "the gate's empty exemption list and its per-owner loader",
       "reason": "Operation Shattered Glass batch 3 (#8399). Operator ruling 22 December 2026: retire exemption machinery a gate no longer needs, and build no tooling to maintain it. The exemption list was empty (remediation finished), so the tests of the list, its loader and its staleness went with it. The gate still checks the whole tree, and its planted-violation tests keep it non-vacuous.",
       "work_package": "Shattered Glass batch 3"
+    },
+    {
+      "file": "tests/architectural/test_clock_call_ban.py",
+      "test": "test_tree_call_sites_scans_once_per_root_and_rescans_a_new_root, test_tree_call_sites_returns_an_immutable_value, test_tree_call_sites_refuses_a_root_that_is_not_the_scan_root, test_real_scan_pair_scans_each_file_once, test_the_isolation_leaves_an_empty_memo_after_a_test_seeds_the_real_key, test_a_memo_seeding_test_cannot_green_wash_a_following_real_consumer, test_tree_call_sites_cache_is_released_by_the_module_finalizer",
+      "kind": "retired",
+      "subject": "the whole-tree scan memo (_tree_call_sites) and its isolation fixture",
+      "reason": "Operation Shattered Glass batch 3 (#8399), review of PR #8430. The memo let two real-tree tests share one scan (FR-006); one of them was retired with the exemption list, so the memo saved nothing and only risked serving an earlier test's cached findings to the real gate. The memo, its isolation fixture and the tests guarding them went. The real gate now scans directly; test_scanned_file_floor_is_met, the door self-exemption tests, the planted-violation tests and test_a_real_violation_still_fails_the_consumer_alone keep it non-vacuous.",
+      "work_package": "Shattered Glass batch 3"
     }
   ]
 }

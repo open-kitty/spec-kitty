@@ -210,6 +210,11 @@ must go rather than be ignored: left in place, it would exempt a new file create
 the same path without review. If a gate fails because it pins a number (a count, a floor,
 a list length), do not edit the number to make it pass: report the gate (see below).
 
+If a ban gate with no exemption list fires on code you believe is correct, route the call
+through the gate's door, the one module it allows (for example `kernel.clock` for the clock
+bans). If the door cannot serve your case, raise it in your pull request or the tracker; do
+not suppress the gate or widen it.
+
 ### Adding, keeping or retiring a gate
 
 A test under `tests/architectural/`, `tests/ci/` or `tests/docs/` that checks the repository's
@@ -222,9 +227,11 @@ directive in [`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AG
   flags. Check that nothing else already catches that violation (an import error, ruff,
   mypy, the layer rules, the module's own tests, the CI router). If something does, you do
   not need the gate.
-- **Do not pin numbers.** No count floors, exact list lengths or stored counts of another
-  file. Prove the scan ran by naming something it must find. A ratchet on known violations
-  lists them by name, not by count.
+- **Do not pin numbers.** No exact list lengths or stored counts of another file, and no
+  count of violations. Prove the scan ran by naming something it must find. One number is
+  allowed: a minimum number of files scanned (the ban gates' `test_scanned_file_floor_is_met`),
+  which only proves the scan was not empty. A ratchet on known violations lists them by name,
+  not by count.
 - **Ask whether it needs exemptions at all.** A gate whose exemption list has emptied
   drops the list and its loader; it does not keep the machinery for a future entry.
   Where exemptions are needed, key them on content or a stable name, never a line
