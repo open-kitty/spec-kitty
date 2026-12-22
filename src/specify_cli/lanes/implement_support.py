@@ -394,7 +394,7 @@ class LaneWorkspaceResult:
     # mission_slug + lane_id. Empty for planning-artifact resolutions
     # (no per-lane test DB needed when there is no per-lane worktree).
     lane_test_env: dict[str, str] | None = None
-    # #4895/#5715: where a foreign (non-spec-kitty) ``.git/hooks/pre-commit``
+    # #4895/#5715: where a foreign (non-spec-kitty) pre-commit hook in the repository's own hooks directory
     # was backed up before the commit guard replaced it. ``None`` when nothing
     # was backed up. The command layer prints the notice; this seam never does.
     # Every caller MUST surface it (``implement_phases._report_hook_backup``), or

@@ -114,3 +114,49 @@ def test_without_a_recorded_project_a_submodule_reads_its_own_working_tree(tmp_p
     monkeypatch.delenv(PROJECT_ROOT_ENV, raising=False)
 
     assert _project_root(superproject / "proj") == (superproject / "proj").resolve()
+
+
+# --- Review of #8436 (opposed lens, 22 Dec) ---------------------------------------------------
+
+
+def test_a_foreign_hook_in_a_shared_hooks_path_is_never_replaced(tmp_path: Path) -> None:
+    # Repositories a and b share one repository-local core.hooksPath outside both trees; b's own pre-commit lives there.
+    shared = tmp_path / "shared-hooks"
+    shared.mkdir()
+    (shared / "pre-commit").write_text("#!/bin/sh\necho b's own hook\n", encoding="utf-8")
+    repo_a = _repo(tmp_path / "a")
+    _repo(tmp_path / "b")
+    for repo in (tmp_path / "a", tmp_path / "b"):
+        _git(repo, "config", "--local", "core.hooksPath", str(shared))
+
+    result = install_commit_guard(repo_a, repo_a)
+
+    assert isinstance(result, CommitGuardNotInstalled)
+    assert "not spec-kitty-managed" in result.reason
+    assert (shared / "pre-commit").read_text(encoding="utf-8") == "#!/bin/sh\necho b's own hook\n"
+    assert sorted(p.name for p in shared.iterdir()) == ["pre-commit"], "nothing was backed up or added beside it"
+
+
+def test_a_foreign_hook_in_the_repositorys_own_hooks_dir_is_still_backed_up(tmp_path: Path) -> None:
+    # #4895 unchanged: the repository's own .git/hooks keeps backup-and-replace.
+    repo = _repo(tmp_path / "repo")
+    (repo / ".git" / "hooks" / "pre-commit").write_text("#!/bin/sh\necho mine\n", encoding="utf-8")
+
+    record = install_commit_guard(repo, repo)
+
+    assert isinstance(record, HookInstallRecord)
+    assert record.backup_path is not None and record.backup_path.read_text(encoding="utf-8") == "#!/bin/sh\necho mine\n"
+
+
+def test_a_rejected_recorded_project_is_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    # The main checkout of a --separate-git-dir repository moved: the recorded root no longer is a checkout of it.
+    repo = _repo(tmp_path / "repo", "--separate-git-dir", str(tmp_path / "repo.gitdir"))
+    lane = tmp_path / "lane"
+    _git(repo, "worktree", "add", "-q", str(lane), "-b", "lane")
+    monkeypatch.setenv(PROJECT_ROOT_ENV, str(tmp_path / "moved-away"))
+
+    _project_root(lane)
+
+    err = " ".join(capsys.readouterr().err.split())
+    assert str(tmp_path / "moved-away") in err
+    assert "spec-kitty migrate repin-hooks" in err

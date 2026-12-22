@@ -22,7 +22,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-__all__ = ["installable_hooks_dir", "resolve_hooks_dir"]
+__all__ = ["installable_hooks_dir", "is_repository_hooks_dir", "resolve_hooks_dir"]
 
 
 def _git_out(repo_root: Path, *args: str) -> str:
@@ -118,3 +118,17 @@ def installable_hooks_dir(repo_root: Path) -> tuple[Path | None, str]:
         if not in_git_dir and any(resolved.is_relative_to(root) for root in _working_tree_roots(repo_root)):
             return None, f"core.hooksPath resolves to {hooks_dir}, which is inside the working tree"
     return hooks_dir, ""
+
+
+def is_repository_hooks_dir(repo_root: Path, hooks_dir: Path) -> bool:
+    """True iff ``hooks_dir`` is the repository's own ``<git-common-dir>/hooks``.
+
+    Any other hooks directory is one a ``core.hooksPath`` names, which other
+    repositories may share: a hook found there may be another repository's, so
+    an installer must not replace it (#8436 review). The repository's own
+    directory holds only this repository's hooks.
+    """
+    common_dir = Path(_git_out(repo_root, "rev-parse", "--git-common-dir"))
+    if not common_dir.is_absolute():
+        common_dir = repo_root / common_dir
+    return hooks_dir.resolve() == (common_dir / "hooks").resolve()

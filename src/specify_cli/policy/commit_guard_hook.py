@@ -32,7 +32,9 @@ def _project_root(worktree_root: Path) -> Path:
     installed for (:data:`~specify_cli.policy.hook_installer.PROJECT_ROOT_ENV`);
     that value is used only when it is a checkout of the same repository as
     the commit, because a repository-local ``core.hooksPath`` may be shared by
-    several repositories. Otherwise the repository's main working tree, which
+    several repositories; a recorded value that is rejected is reported on
+    stderr, because the fallback may read a different policy. Otherwise the
+    repository's main working tree, which
     git names for a plain checkout, a linked worktree and a submodule; from a
     linked worktree of a ``--separate-git-dir`` repository git cannot name it,
     which is why the hook records it. A failed probe falls back to the
@@ -48,6 +50,14 @@ def _project_root(worktree_root: Path) -> Path:
     recorded = os.environ.get(PROJECT_ROOT_ENV, "")
     if recorded and _same_repository(Path(recorded), common_dir):
         return Path(recorded)
+    if recorded:
+        # A stale root would otherwise silently swap a block-mode policy for the default (#8436 review).
+        print(
+            f"[spec-kitty guard] warning: the project this hook was installed for ({recorded}) is not a checkout of this "
+            f"repository; reading the policy of {worktree_root} or its main working tree instead. Run "
+            "'spec-kitty migrate repin-hooks' from the project to record it again.",
+            file=sys.stderr,
+        )
     try:
         return git_main_worktree(worktree_root)
     except GitTopologyError:
