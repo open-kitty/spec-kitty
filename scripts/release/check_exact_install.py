@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build-artifact install smoke test: a clean install by pip (a fresh virtualenv) or by ``uv tool install``.
+"""Build-artifact install smoke test: a clean install by pip or ``uv pip install`` (a fresh virtualenv) or by ``uv tool install``.
 
 With ``--extra``, the package is installed with those extras, and the check confirms that the
 installed package declares each extra and that every requirement it declares for it, in this
@@ -70,17 +70,22 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--installer",
-        choices=("pip", "uv"),
+        choices=("pip", "uv", "uv-pip"),
         default="pip",
         help=(
             "pip: install into a fresh virtualenv with pip. uv: install with `uv tool install`, as a user "
-            "installs the CLI; --index-url becomes uv's --default-index and --extra-index-url its --index."
+            "installs the CLI; --index-url becomes uv's --default-index and --extra-index-url its --index. "
+            "uv-pip: install into a fresh virtualenv with `uv pip install`, the documented route for the "
+            "`charter` extra in an existing environment, with the same index mapping as uv. pip merges "
+            "--extra-index-url with PyPI at equal priority, so a requirement served only by the release "
+            "index (openkitty-charter-client) could resolve from PyPI instead (#8386); uv takes each "
+            "package from the first index that lists it."
         ),
     )
     parser.add_argument(
         "--uv",
         default="uv",
-        help="The uv executable used with --installer uv.",
+        help="The uv executable used with --installer uv and --installer uv-pip.",
     )
     parser.add_argument(
         "--python",
@@ -258,17 +263,34 @@ def install_with_pip(args: argparse.Namespace, temp_dir: Path, install_target: s
     return python_bin, venv_bin_dir(venv_dir)
 
 
+def uv_index_options(args: argparse.Namespace) -> list[str]:
+    """uv's index options: --index-url as --default-index (index mode only), --extra-index-url as --index."""
+    options: list[str] = []
+    if args.from_index and args.index_url:
+        options.extend(["--default-index", args.index_url])
+    if args.extra_index_url:
+        options.extend(["--index", args.extra_index_url])
+    return options
+
+
+def install_with_uv_pip(args: argparse.Namespace, temp_dir: Path, install_target: str) -> tuple[Path, Path]:
+    """Install into a fresh virtualenv with ``uv pip install``; return its python and its scripts directory."""
+    venv_dir = temp_dir / "venv"
+    env = {**os.environ, "UV_NO_CACHE": "1"}
+    create_venv = run([args.uv, "venv", "--python", args.python, str(venv_dir)], env=env)
+    require_success(create_venv, "virtualenv creation")
+    python_bin = venv_bin_dir(venv_dir) / ("python.exe" if os.name == "nt" else "python")
+    install = run([args.uv, "pip", "install", "--python", str(python_bin), *uv_index_options(args), install_target], env=env)
+    require_success(install, "uv pip install")
+    return python_bin, venv_bin_dir(venv_dir)
+
+
 def install_with_uv(args: argparse.Namespace, temp_dir: Path, install_target: str) -> tuple[Path, Path]:
     """Install as a uv tool into scratch tool and bin directories; return the tool's python and the bin directory."""
     tool_dir = temp_dir / "uv-tools"
     bin_dir = temp_dir / "uv-bin"
     env = {**os.environ, "UV_TOOL_DIR": str(tool_dir), "UV_TOOL_BIN_DIR": str(bin_dir), "UV_NO_CACHE": "1"}
-    install_cmd = [args.uv, "tool", "install", "--python", args.python]
-    if args.from_index and args.index_url:
-        install_cmd.extend(["--default-index", args.index_url])
-    if args.extra_index_url:
-        install_cmd.extend(["--index", args.extra_index_url])
-    install_cmd.append(install_target)
+    install_cmd = [args.uv, "tool", "install", "--python", args.python, *uv_index_options(args), install_target]
     install = run(install_cmd, env=env)
     require_success(install, "uv tool install")
     tool_envs = [path for path in tool_dir.iterdir() if path.is_dir()] if tool_dir.is_dir() else []
@@ -305,7 +327,7 @@ def main() -> int:
     install_target = with_extras(install_target, args.extra)
     temp_dir = Path(tempfile.mkdtemp(prefix="exact-install-"))
     try:
-        installer = install_with_uv if args.installer == "uv" else install_with_pip
+        installer = {"pip": install_with_pip, "uv": install_with_uv, "uv-pip": install_with_uv_pip}[args.installer]
         python_bin, scripts_dir = installer(args, temp_dir, install_target)
 
         verify = run(

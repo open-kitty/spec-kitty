@@ -1,4 +1,4 @@
-"""The exact-install check with extras, by pip and by ``uv tool install``, against a real local index.
+"""The exact-install check with extras, by pip, by ``uv tool install`` and by ``uv pip install``, against a real local index.
 
 Tiny wheels are served from a ``file://`` simple index: ``demo-cli``, which declares the extras
 ``charter`` and ``reverse-form`` (both requiring ``demo-client``), ``demo-client``, and a copy of the
@@ -35,17 +35,17 @@ def _load() -> ModuleType:
     return module
 
 
-def _wheel(directory: Path, name: str, version: str, metadata: str = "", files: dict[str, str] | None = None) -> Path:
+def _wheel(directory: Path, name: str, version: str, metadata: str = "", files: dict[str, str] | None = None, tag: str = "py3-none-any") -> Path:
     prefix = name.replace("-", "_")
     dist_info = f"{prefix}-{version}.dist-info"
     entries = {
         f"{prefix}/__init__.py": "",
         **(files or {}),
         f"{dist_info}/METADATA": f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n{metadata}",
-        f"{dist_info}/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        f"{dist_info}/WHEEL": f"Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: {tag}\n",
     }
     record = []
-    path = directory / f"{prefix}-{version}-py3-none-any.whl"
+    path = directory / f"{prefix}-{version}-{tag}.whl"
     with zipfile.ZipFile(path, "w") as archive:
         for member, text in entries.items():
             archive.writestr(member, text)
@@ -98,7 +98,11 @@ def local_index(tmp_path: Path) -> str:
             },
         ),
     }
-    simple = tmp_path / "simple"
+    return _index(tmp_path / "simple", wheels)
+
+
+def _index(simple: Path, wheels: dict[str, Path]) -> str:
+    """Serve ``wheels`` (project name -> wheel) as a PEP 503 ``file://`` index rooted at ``simple``."""
     for project, wheel in wheels.items():
         project_dir = simple / project
         project_dir.mkdir(parents=True)
@@ -129,6 +133,7 @@ def _check(monkeypatch: pytest.MonkeyPatch, index: str, *options: str) -> int:
 _INSTALLERS = [
     pytest.param("pip", id="pip"),
     pytest.param("uv", id="uv", marks=pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")),
+    pytest.param("uv-pip", id="uv-pip", marks=pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")),
 ]
 
 
@@ -224,3 +229,48 @@ def test_a_module_that_does_not_import_fails_the_check(monkeypatch: pytest.Monke
         _check(monkeypatch, local_index, "--import-module", module_name)
 
     assert f"import of {module_name!r} in the installed environment failed" in str(refused.value)
+
+
+@pytest.mark.parametrize(
+    "installer",
+    [pytest.param(name, id=name, marks=pytest.mark.skipif(shutil.which("uv") is None, reason="uv is not installed")) for name in ("uv", "uv-pip")],
+)
+def test_the_documented_charter_routes_take_the_client_from_the_release_index_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, installer: str) -> None:
+    # #8386: openkitty-charter-client has no owner on PyPI. The default index stands in for PyPI and
+    # serves a squatted demo-client of the same name and version, tagged for this exact interpreter,
+    # which an installer that compares both indexes ranks above the genuine py3-none-any wheel; the
+    # release index (passed as
+    # --extra-index-url, uv's --index) serves the genuine one. uv takes a package from the first index
+    # that lists it, so both documented routes install the genuine client. pip's --extra-index-url
+    # gives both indexes equal priority, which is why no documented route for the extra uses pip.
+    build = tmp_path / "build"
+    (build / "public").mkdir(parents=True)
+    (build / "release").mkdir()
+    public = _index(
+        tmp_path / "public",
+        {
+            "packaging": _packaging_wheel(build / "public"),
+            "demo-client": _wheel(
+                build / "public", "demo-client", "1.0", files={"demo_client/squatted.py": ""}, tag=f"py{sys.version_info.major}{sys.version_info.minor}-none-any"
+            ),
+        },
+    )
+    release = _index(
+        tmp_path / "release",
+        {
+            "demo-client": _wheel(build / "release", "demo-client", "1.0", files={"demo_client/genuine.py": ""}),
+            "demo-cli": _wheel(
+                build / "release",
+                "demo-cli",
+                "2.0rc1",
+                _DEMO_CLI_METADATA,
+                {
+                    "demo_cli/main.py": "def main():\n    print('2.0rc1')\n",
+                    "demo_cli-2.0rc1.dist-info/entry_points.txt": "[console_scripts]\ndemo = demo_cli.main:main\n",
+                },
+            ),
+        },
+    )
+    options = ["--installer", installer, "--extra-index-url", release, "--extra", "charter", "--import-module", "demo_client.genuine"]
+
+    assert _check(monkeypatch, public, *options) == 0

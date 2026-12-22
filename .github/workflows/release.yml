@@ -253,18 +253,9 @@ jobs:
       # wheel with the `charter` extra, whose client comes from a Charter release already on the
       # release index. The import check fails when the client installs but does not import, which
       # Spec Kitty reports as CHARTER_CLIENT_MISSING. The same checks run again from the index
-      # after publication (verify-index-installability).
-      - name: Verify the built wheel installs with the charter extra (pip --extra-index-url)
-        run: |
-          python scripts/release/check_exact_install.py \
-            --package spec-kitty-cli \
-            --extra-index-url "${RELEASE_INDEX_URL}" \
-            --extra charter \
-            --import-module openkitty_charter_client \
-            --console-script spec-kitty \
-            --console-arg=--version
-
-      # The uv the charter-extra check was validated with; the build above keeps the job's own uv.
+      # after publication (verify-index-installability). Both checks use uv (uv tool, and uv pip into
+      # a virtualenv), never pip's --extra-index-url (#8386). The uv they were validated with is
+      # pinned here; the build above keeps the job's own uv.
       - name: Set up the pinned uv for the install checks
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
@@ -275,6 +266,20 @@ jobs:
         run: |
           python scripts/release/check_exact_install.py \
             --installer uv \
+            --package spec-kitty-cli \
+            --extra-index-url "${RELEASE_INDEX_URL}" \
+            --extra charter \
+            --import-module openkitty_charter_client \
+            --console-script spec-kitty \
+            --console-arg=--version
+
+      # The documented route into a virtualenv. Not pip: pip's --extra-index-url merges PyPI with
+      # the release index at equal priority, and openkitty-charter-client has no owner on PyPI, so a
+      # squatted upload could be installed instead (#8386). uv takes it from the index only.
+      - name: Verify the built wheel installs with the charter extra (uv pip install --index)
+        run: |
+          python scripts/release/check_exact_install.py \
+            --installer uv-pip \
             --package spec-kitty-cli \
             --extra-index-url "${RELEASE_INDEX_URL}" \
             --extra charter \
@@ -595,17 +600,19 @@ jobs:
             --console-arg=--version
 
       # The governed journey's consumer route (#8363, A2): the `charter` extra brings Charter's
-      # client from the same index. Checked by both documented installers; the check fails when
-      # the extra is not declared, its requirements are not installed, or the client does not import.
+      # client from the same index. Checked by both documented routes, uv tool and uv pip (never
+      # pip's --extra-index-url, #8386); the check fails when the extra is not declared, its
+      # requirements are not installed, or the client does not import.
       - name: Set up uv
         uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         with:
           version: "0.11.32"
           enable-cache: false
 
-      - name: Verify install with the charter extra from the release index (pip --extra-index-url)
+      - name: Verify install with the charter extra from the release index (uv pip install --index)
         run: |
           python3 scripts/release/check_exact_install.py \
+            --installer uv-pip \
             --package spec-kitty-cli \
             --version "${RELEASE_TAG#v}" \
             --from-index \

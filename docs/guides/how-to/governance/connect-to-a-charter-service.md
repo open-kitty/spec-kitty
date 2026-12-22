@@ -49,19 +49,25 @@ Spec Kitty reads only that exact contract version: a service on any other contra
 
 ## 1. Install Spec Kitty with the Charter client
 
-The Charter client is the optional `charter` extra. Install it from the Spec Kitty release index.
+The Charter client is the optional `charter` extra. Install it from the Spec Kitty release index, with uv.
 
-With pip:
-
-```bash
-pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]"
-```
-
-With uv:
+As a tool:
 
 ```bash
 uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]"
 ```
+
+Into an existing virtual environment (activate it first, or pass `--python <path>`):
+
+```bash
+uv pip install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]"
+```
+
+Do not install the extra with pip or pipx. The client, `openkitty-charter-client`, is served only by the
+release index; the name is not registered on PyPI. pip's `--extra-index-url` gives PyPI and the release index
+equal priority, so a package uploaded to PyPI under that name and version could be installed instead of the
+real client. uv takes each package from the first index that lists it, so the client comes from the release
+index only.
 
 Without the extra, a connected project refuses the commands that need Charter with `CHARTER_CLIENT_MISSING`.
 

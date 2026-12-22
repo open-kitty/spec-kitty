@@ -120,9 +120,13 @@ required. `--import-module <name>` (repeatable) imports the module in the
 installed environment and fails when the import fails: Spec Kitty reports an
 installed but unimportable `openkitty_charter_client` as `CHARTER_CLIENT_MISSING`.
 `--installer uv` installs with `uv tool install` instead of pip, as a
-user installs the CLI with uv: `--extra-index-url` becomes uv's `--index`. The
-release workflow runs both for the `charter` extra, on the built wheel before
-publication and from the index after it:
+user installs the CLI with uv: `--extra-index-url` becomes uv's `--index`.
+`--installer uv-pip` installs into a fresh virtualenv with `uv pip install`,
+with the same index mapping. The release workflow runs those two for the
+`charter` extra, the routes the Charter how-to documents, on the built wheel
+before publication and from the index after it. It runs no pip route for the
+extra: pip's `--extra-index-url` gives PyPI and the release index equal
+priority, and `openkitty-charter-client` has no owner on PyPI (#8386):
 
 ```bash
 python scripts/release/check_exact_install.py \
