@@ -211,7 +211,7 @@ def test_lane_keeps_its_version_over_a_target_revert(tmp_path: Path) -> None:
     reason=(
         "Residual (ADR 2026-09-29-1 Amendment 2026-12-22): after a lane merges the target keeping its change, "
         "a later ordinary lane commit that writes the old content back is the lane's own reviewed change and "
-        "lands under squash, as under --strategy merge; review is the only guard. Open for the Operator."
+        "lands under squash, as under --strategy merge; review is the only guard. Accepted by the Operator, 22 Dec 2026."
     ),
 )
 def test_a_later_lane_commit_that_undoes_a_merged_target_change_is_not_refused(tmp_path: Path) -> None:

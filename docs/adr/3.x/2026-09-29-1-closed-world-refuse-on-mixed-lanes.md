@@ -834,9 +834,10 @@ so the real gate and the `--dry-run` forecast share it.
   the target's change (which must pass). `--strategy merge` lands it the same way. Review is the
   only guard: the undo is a visible diff in the work package's review range, not a resolution
   hidden in a merge. Pinned as a strict `xfail`
-  (`test_a_later_lane_commit_that_undoes_a_merged_target_change_is_not_refused`); refusing it
-  needs a rule that tells an undo from further work on the same lines, which is open for the
-  Operator.
+  (`test_a_later_lane_commit_that_undoes_a_merged_target_change_is_not_refused`). The Operator
+  accepted this residual on 22 December 2026 ("Accept residual, review guards it"): parity with
+  `--strategy merge`, and a visible diff in the review range. Refusing it would need a rule that
+  tells an undo from further work on the same lines.
 - **`merge.renormalize=true` now refuses** a lane that merged the target and holds a path the
   target changed: judging that merge runs the merge attribute guard (Amendment 2026-11-26), which
   refuses the setting. The remedy is the guard's own: `git config --local merge.renormalize false`.
