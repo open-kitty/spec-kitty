@@ -123,6 +123,16 @@ def test_a_mission_runs_from_the_definition_the_project_supplies(tmp_path: Path)
     assert "kitty-specs/" + slug + "/mission-type/checks.mission-type.yaml" in _git(project.repo, "ls-files")
     assert (feature_dir / "spec.md").read_text(encoding="utf-8").startswith("# Specification")
 
+    # Isolated from later edits of the supplied source (ADR-0007 I-1): the source is
+    # edited right after create, the recorded copy and the plan prompt are observed
+    # not to carry the edit, and the edit is then undone without ever being
+    # committed, so it never becomes a commit outside every work package's window.
+    edited = project.supplied / "steps" / "plan.prompt.md"
+    edited.write_text("EDITED AFTER CREATE\n", encoding="utf-8")
+    recorded = feature_dir / "mission-type" / "steps" / "plan.prompt.md"
+    assert recorded.is_file()
+    assert "EDITED AFTER CREATE" not in recorded.read_text(encoding="utf-8")
+
     def next_step(*extra: str) -> dict[str, Any]:
         return _json(project.sk("next", "--agent", "claude", "--mission", slug, "--json", *extra))
 
@@ -136,12 +146,8 @@ def test_a_mission_runs_from_the_definition_the_project_supplies(tmp_path: Path)
     assert "CHECKS-GUIDELINES-specify" in prompt(specify)
 
     _write(feature_dir / "spec.md", "# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n")
-    _commit_all(project.repo, "spec")
-    # Isolated from later edits of the supplied source (ADR-0007 I-1): the edit is
-    # made, observed not to reach the running Mission, and then undone uncommitted,
-    # so it never becomes a commit outside every work package's window.
-    edited = project.supplied / "steps" / "plan.prompt.md"
-    edited.write_text("EDITED AFTER CREATE\n", encoding="utf-8")
+    _git(project.repo, "add", "--", str((feature_dir / "spec.md").relative_to(project.repo)))
+    _git(project.repo, "commit", "-qm", "spec")
     plan = next_step("--result", "success")
     assert plan["step_id"] == "plan"
     assert "CHECKS-PROMPT-plan" in prompt(plan)
