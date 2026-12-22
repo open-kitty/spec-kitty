@@ -24,12 +24,9 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from kernel.git import blob_at, run_git
+from kernel.git import blob_at, empty_tree, is_null_object_id, run_git
 from kernel.git import changed_paths as git_changed_paths
 
-_ZERO_OID = "0" * 40
-#: git's well-known empty tree, the base a root commit is compared against.
-_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 _STATUS_EVENTS = "status.events.jsonl"
 _STATUS_SNAPSHOT = "status.json"
 _META = "meta.json"
@@ -49,7 +46,7 @@ class UnlandedPreLandingChange:
 
 def _rev_list(repo: Path, tip: str, *excluded: str) -> list[str]:
     """``git rev-list tip ^excluded...``; a git failure raises (never an empty, vacuous list)."""
-    args = ["rev-list", tip, *(f"^{sha}" for sha in excluded if sha and sha != _ZERO_OID)]
+    args = ["rev-list", tip, *(f"^{sha}" for sha in excluded if sha and not is_null_object_id(sha))]
     out = run_git(repo, *args).stdout.decode("ascii", "replace")
     return [line.strip() for line in out.splitlines() if line.strip()]
 
@@ -58,7 +55,7 @@ def _own_commits_of(repo: Path, advances: Iterable[tuple[str, str]], *, base: st
     """Every commit one of this run's advances ``(old, new)`` brought onto the branch (an unborn ``old`` counts from *base*)."""
     own: set[str] = set()
     for old, new in advances:
-        own.update(_rev_list(repo, new, old if old and old != _ZERO_OID else base))
+        own.update(_rev_list(repo, new, old if old and not is_null_object_id(old) else base))
     return own
 
 
@@ -73,7 +70,7 @@ def _advances_chain(advances: Iterable[tuple[str, str]], *, base: str, landing_t
     """
     tip = base
     for old, new in advances:
-        start = base if not old or old == _ZERO_OID else old
+        start = base if not old or is_null_object_id(old) else old
         if start == tip:
             tip = new
     return tip == landing_tip
@@ -101,7 +98,7 @@ def _changed_paths(repo: Path, commit: str, parent: str | None) -> list[str]:
     rename is a delete plus an add and both paths are judged. The diff is first-parent only, so for a
     foreign merge commit it also lists what the second parent brought in: it can over-refuse, never under-refuse.
     """
-    return [str(path) for path in git_changed_paths(repo, parent or _EMPTY_TREE, commit)]
+    return [str(path) for path in git_changed_paths(repo, parent or empty_tree(repo), commit)]
 
 
 def _event_ids(raw: bytes | None) -> set[str]:

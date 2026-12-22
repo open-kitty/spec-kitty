@@ -57,7 +57,7 @@ from typing import Protocol
 # the one layer reachable from both plumbing and application, so the malformed
 # *definition* (``decode_meta``/``MetaDecodeError``) and the VCS-lock comparator
 # (absent != present-but-null, C-005) live there and are consumed here.
-from kernel.git import GitCommandError, GitPath, StatusEntry, status_entries, tree_paths
+from kernel.git import GitCommandError, GitPath, StatusEntry, null_object_id, status_entries, tree_paths
 from kernel.git.read_cache import cached_git_read
 from kernel.meta_decode import MetaDecodeError, decode_meta
 from kernel.vcs_lock import is_vcs_lock_only_change
@@ -72,10 +72,6 @@ _REMOVAL_NOTE: str = "untracked local file would be discarded by worktree remova
 
 # Sentinel for the short OID displayed when a ref has no current value yet.
 _UNBORN: str = "<unborn>"
-
-# The all-zero OID: ``git update-ref <ref> <new> <zero>`` asserts the ref does
-# not already exist, the CAS form of creating an unborn ref.
-_ZERO_OID: str = "0" * 40
 
 #: Receives ``(branch, old_sha, new_sha)`` for an advance about to be written.
 AdvanceIntentSink = Callable[[str, str, str], None]
@@ -118,18 +114,24 @@ def _report_advance_intent(branch: str, old_sha: str, new_sha: str) -> None:
         sink(branch, old_sha, new_sha)
 
 
-def _cas_expected_old(expected_old_sha: str | None, observed_old_sha: str) -> str:
+def _cas_expected_old(repo_root: Path, expected_old_sha: str | None, observed_old_sha: str, env: dict[str, str] | None) -> str:
     """Resolve the compare-and-swap *old value* token for ``git update-ref``.
 
     ``expected_old_sha`` is the value the caller read at the start of its merge
     transaction (WP06 threads it). When absent — the interim default until that
     wiring lands — fall back to the value :func:`advance_branch_ref` observed at
     entry, so the write is still an atomic CAS rather than an unconditional
-    2-arg overwrite. An ``<unborn>`` observed value maps to the zero OID, which
-    ``git update-ref`` reads as "the ref must not already exist".
+    2-arg overwrite. An ``<unborn>`` observed value maps to the null object id in
+    the repository's own object format, which ``git update-ref`` reads as "the
+    ref must not already exist".
     """
     candidate = expected_old_sha if expected_old_sha is not None else observed_old_sha
-    return _ZERO_OID if candidate == _UNBORN else candidate
+    if candidate != _UNBORN:
+        return candidate
+    try:
+        return null_object_id(repo_root, env=env)
+    except (GitCommandError, ValueError) as exc:
+        raise RefAdvanceError(f"Could not read the object format of {repo_root} to create an unborn ref: {exc}") from exc
 
 
 def _update_branch_ref_cas(
@@ -914,7 +916,7 @@ def advance_branch_ref(
 
     checkouts = _checkouts_ready_for(repo_root, branch, new_sha, env, old_sha=old_sha, context=context)
 
-    expected_old = _cas_expected_old(expected_old_sha, old_sha)
+    expected_old = _cas_expected_old(repo_root, expected_old_sha, old_sha, env)
     _report_advance_intent(branch, expected_old, new_sha)
     result = _update_branch_ref_cas(repo_root, ref, new_sha, expected_old, env=env)
     if result.returncode != 0:

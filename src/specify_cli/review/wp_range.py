@@ -82,7 +82,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
-from kernel.git import GitCommandError, numstat_entries, run_git
+from kernel.git import GitCommandError, empty_tree, numstat_entries, run_git
 from mission_runtime import (
     ClaimCommitUnresolved,
     OwnedCheckout,
@@ -694,13 +694,12 @@ class _MergeReview:
 
 
 def _empty_tree(repo_root: Path) -> str | None:
-    """git's empty tree id in this repository's hash (``git hash-object -t tree /dev/null``; nothing is written)."""
+    """git's empty tree id in this repository's object format, or ``None`` when git cannot say."""
     try:
-        result = run_git(repo_root, "hash-object", "-t", "tree", "/dev/null")
+        return empty_tree(repo_root) or None
     except GitCommandError:
         logger.debug("review range: the empty tree id of %s is unreadable", repo_root, exc_info=True)
         return None
-    return result.stdout.decode("ascii", "replace").strip() or None
 
 
 def _merge_review(ctx: _Context, listing: _Listing) -> _MergeReview:

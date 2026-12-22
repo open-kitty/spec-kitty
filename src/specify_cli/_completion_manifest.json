@@ -761,7 +761,7 @@
      "deprecated": false
     },
     "follow-up": {
-     "help": "Record a follow-up commit or PR against a mission (FR-001).\n\nExactly one of ``--commit <40-hex>`` / ``--pr <int>`` must be supplied.\nAppends a ``FollowUpRecorded`` lifecycle event attributed to ``mission_id``.\nFail-closed (#1926): only valid once the mission has reached completion\n(merged, or all WPs terminal) — a follow-up against a not-yet-completed\nmission exits non-zero with a structured error and writes no event.\nIdempotent on its dedup key ``(mission_id, commit_sha | pr_number)`` —\nre-recording the same reference is a successful no-op.",
+     "help": "Record a follow-up commit or PR against a mission (FR-001).\n\nExactly one of ``--commit <commit id>`` / ``--pr <int>`` must be supplied.\nAppends a ``FollowUpRecorded`` lifecycle event attributed to ``mission_id``.\nFail-closed (#1926): only valid once the mission has reached completion\n(merged, or all WPs terminal) — a follow-up against a not-yet-completed\nmission exits non-zero with a structured error and writes no event.\nIdempotent on its dedup key ``(mission_id, commit_sha | pr_number)`` —\nre-recording the same reference is a successful no-op.",
      "hidden": false,
      "deprecated": false
     },
@@ -823,7 +823,7 @@
      "deprecated": false
     },
     "follow-up": {
-     "help": "Record a follow-up commit or PR against a mission (FR-001).\n\nExactly one of ``--commit <40-hex>`` / ``--pr <int>`` must be supplied.\nAppends a ``FollowUpRecorded`` lifecycle event attributed to ``mission_id``.\nFail-closed (#1926): only valid once the mission has reached completion\n(merged, or all WPs terminal) — a follow-up against a not-yet-completed\nmission exits non-zero with a structured error and writes no event.\nIdempotent on its dedup key ``(mission_id, commit_sha | pr_number)`` —\nre-recording the same reference is a successful no-op.",
+     "help": "Record a follow-up commit or PR against a mission (FR-001).\n\nExactly one of ``--commit <commit id>`` / ``--pr <int>`` must be supplied.\nAppends a ``FollowUpRecorded`` lifecycle event attributed to ``mission_id``.\nFail-closed (#1926): only valid once the mission has reached completion\n(merged, or all WPs terminal) — a follow-up against a not-yet-completed\nmission exits non-zero with a structured error and writes no event.\nIdempotent on its dedup key ``(mission_id, commit_sha | pr_number)`` —\nre-recording the same reference is a successful no-op.",
      "hidden": false,
      "deprecated": false
     },

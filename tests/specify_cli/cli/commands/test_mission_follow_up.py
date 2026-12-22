@@ -2,7 +2,7 @@
 
 Pins the binding contract:
 
-* exactly one of ``--commit <40-hex>`` / ``--pr <int>`` (validated);
+* exactly one of ``--commit <full commit id, 40 or 64 hex>`` / ``--pr <int>`` (validated);
 * appends a ``FollowUpRecorded`` event attributed to ``mission_id``;
 * idempotent: re-recording the same reference is a no-op (no duplicate event);
 * fail-closed (#1926): a follow-up is a post-mission fact — only valid once the
@@ -155,13 +155,27 @@ def test_follow_up_requires_exactly_one_of_commit_or_pr(tmp_path: Path, monkeypa
     assert _invoke(repo, "follow-up", _MID8, "--commit", _SHA, "--pr", "1").exit_code != 0
 
 
-def test_follow_up_rejects_malformed_commit(tmp_path: Path, monkeypatch) -> None:
+@pytest.mark.parametrize("commit", ["nothex", "a" * 39, "a" * 50, "a" * 65])
+def test_follow_up_rejects_malformed_commit(tmp_path: Path, monkeypatch, commit: str) -> None:
     repo = _init_repo(tmp_path)
-    _make_mission(repo)
+    feature_dir = _make_mission(repo)
     monkeypatch.chdir(repo)
 
-    result = _invoke(repo, "follow-up", _MID8, "--commit", "nothex")
+    result = _invoke(repo, "follow-up", _MID8, "--commit", commit)
     assert result.exit_code != 0
+    assert _follow_ups(feature_dir) == []
+
+
+@pytest.mark.parametrize("commit", ["b" * 64, "AB" * 20])
+def test_follow_up_accepts_a_full_commit_id_of_either_object_format(tmp_path: Path, monkeypatch, commit: str) -> None:
+    """#8342: a SHA-256 repository's 64-hex commit id is a commit id; upper case stays accepted."""
+    repo = _init_repo(tmp_path)
+    feature_dir = _make_mission(repo)
+    monkeypatch.chdir(repo)
+
+    result = _invoke(repo, "follow-up", _MID8, "--commit", commit)
+    assert result.exit_code == 0, result.output
+    assert [e["payload"]["commit_sha"] for e in _follow_ups(feature_dir)] == [commit]
 
 
 def test_follow_up_rejected_when_mission_not_completed(tmp_path: Path, monkeypatch) -> None:

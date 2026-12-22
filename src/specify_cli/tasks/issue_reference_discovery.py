@@ -120,7 +120,8 @@ class Occurrence(NamedTuple):
 # ``/pull/<n>`` URL anywhere on the line.
 _PR_OR_COMMIT_PATTERN = re.compile(r"\bpr\s*#|\bpull\b|/pull/\d+", re.IGNORECASE)
 
-# #5297: a commit citation -- a backticked 7-40 character hex SHA right next to
+# #5297: a commit citation -- a backticked 7-64 character hex object id (an
+# abbreviation, or a full SHA-1 or SHA-256 id, #8342) right next to
 # the citation, as in ``(`ed6d34e75`, #4757)`` -- is evidence, not owed work.
 # Positional, like the citation labels below: the SHA must sit within
 # ``_COMMIT_SHA_WINDOW`` characters of THIS citation (before its ``#`` or after
@@ -129,7 +130,7 @@ _PR_OR_COMMIT_PATTERN = re.compile(r"\bpr\s*#|\bpull\b|/pull/\d+", re.IGNORECASE
 # backticked token cannot be told from an ordinary number, and an all-letter one
 # is usually an English word (``defaced``, ``deadbeef``), so both stay gating
 # (fail-safe). A real 7-character SHA is all letters about 0.1% of the time.
-_COMMIT_SHA_PATTERN = re.compile(r"`([0-9a-f]{7,40})`", re.IGNORECASE)
+_COMMIT_SHA_PATTERN = re.compile(r"`([0-9a-f]{7,64})`", re.IGNORECASE)
 _COMMIT_SHA_WINDOW = 16
 _HEX_LETTERS = frozenset("abcdefABCDEF")
 _DECIMAL_DIGITS = frozenset("0123456789")

@@ -14,7 +14,6 @@ One-way import: this module never imports the command shim.
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -23,7 +22,7 @@ from typing import TYPE_CHECKING
 
 from kernel.git import blob_at
 from kernel.git import changed_paths as git_changed_paths
-from kernel.git import run_git, tracked_paths
+from kernel.git import is_object_id, run_git, tracked_paths
 from mission_runtime import MissionArtifactKind, is_primary_artifact_kind, kind_for_mission_file, placement_seam
 
 from specify_cli.coordination.coherence import is_coordination_kind_file
@@ -689,10 +688,6 @@ def _resolve_ref_sha(main_repo: Path, ref: str) -> str:
     return out.strip() if ret == 0 and out.strip() else ""
 
 
-#: A full SHA-1 or SHA-256 object id (#7954): only an id, never a ref name, names one fixed commit.
-_FULL_OID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
-
-
 def _post_checkpoint_commit_shas(main_repo: Path, checkpoint_sha: str, coord_ref: str) -> list[str]:
     """SHAs reachable from ``coord_ref`` but not ``checkpoint_sha`` (bounded window).
 
@@ -705,7 +700,7 @@ def _post_checkpoint_commit_shas(main_repo: Path, checkpoint_sha: str, coord_ref
     without a git process -- the common clean first run, whose late window starts at the very tip
     it reads (#7300). Both ids were read from git by the caller, so no unreadable window hides here.
     """
-    if checkpoint_sha == coord_ref and _FULL_OID.fullmatch(checkpoint_sha):
+    if checkpoint_sha == coord_ref and is_object_id(checkpoint_sha):
         return []
     out = run_git(main_repo, "rev-list", f"{checkpoint_sha}..{coord_ref}").stdout.decode("ascii", "replace")
     return [line for line in out.splitlines() if line.strip()]

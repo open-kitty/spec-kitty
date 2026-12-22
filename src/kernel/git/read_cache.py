@@ -59,6 +59,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypeVar, cast
 
+from kernel.git.object_id import is_object_id
+
 __all__ = [
     "Depends",
     "cached_git_read",
@@ -109,8 +111,6 @@ _HISTORY_FILES = ("shallow", "info/grafts", "packed-refs", "reftable/tables.list
 #: them set, an object read steps aside.
 _HISTORY_ENV = ("GIT_REPLACE_REF_BASE", "GIT_NO_REPLACE_OBJECTS", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")
 
-#: A full SHA-1 or SHA-256 object id, as git prints it.
-_OBJECT_ID_RE = re.compile(r"\A(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 #: Files under each ``worktrees/<name>/`` administrative directory.
 _WORKTREE_FILES = ("HEAD", "gitdir", "locked", "config.worktree", "commondir")
@@ -194,16 +194,6 @@ def git_read_cache_scope() -> Iterator[_GitReadCacheStats]:
 def git_read_cache_active() -> bool:
     """Whether a :func:`git_read_cache_scope` is open (a caller may then batch reads it will repeat)."""
     return _ACTIVE.get() is not None
-
-
-def is_object_id(text: str) -> bool:
-    """A full, lowercase SHA-1 or SHA-256 object id (never a ref name, an abbreviation or ``^id``).
-
-    Judged by shape alone: in a SHA-256 repository git would read a 40-hex string as an
-    abbreviation. Callers pass ids git itself printed, which are full ids of the repository's
-    own object format.
-    """
-    return _OBJECT_ID_RE.match(text) is not None
 
 
 def cached_git_read(

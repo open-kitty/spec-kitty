@@ -23,6 +23,7 @@ import pytest
 
 from specify_cli.git import ref_advance
 from specify_cli.git.ref_advance import RefAdvanceError, advance_branch_ref
+from tests._support.git_object_format import OBJECT_FORMATS, commit_files, init_repo
 
 # Real-git tests over throwaway temp repos that shell out to the git binary via
 # subprocess -- git_repo for the real-repo tier, non_sandbox because the tests
@@ -351,3 +352,14 @@ def test_resync_failure_after_a_successful_cas_raises_ref_resync_error(
 
     assert isinstance(raised.value, RefAdvanceError)
     assert _ref_value(repo, "target") == new_sha, "the CAS succeeded: the ref moved"
+
+
+@pytest.mark.parametrize("object_format", OBJECT_FORMATS)
+def test_advance_creates_an_unborn_branch_in_either_object_format(tmp_path: Path, object_format: str) -> None:
+    """#8342: creating a branch asserts it is unborn with the repository's own null id, never a SHA-1 literal."""
+    repo = init_repo(tmp_path / "repo", object_format)
+    tip = commit_files(repo, {"a.txt": "a\n"}, "seed")
+
+    advance_branch_ref(repo, "fresh", tip)
+
+    assert _git(repo, "rev-parse", "refs/heads/fresh") == tip

@@ -53,6 +53,7 @@ from kernel.git.listing import (
     tree_entry,
     tree_paths,
 )
+from kernel.git.object_id import empty_tree, is_null_object_id, is_object_id, null_object_id
 from kernel.git.paths import GitPath
 from kernel.git.remote import (
     CLONE_TIMEOUT,
@@ -101,15 +102,19 @@ __all__ = [
     "describe_remote_head",
     "diff_hunks",
     "divergence",
+    "empty_tree",
     "fetch_branches",
     "fetch_tags",
     "index_entries",
+    "is_null_object_id",
+    "is_object_id",
     "is_tracked",
     "log_paths",
     "commit_tree",
     "merge_tree",
     "remerge_paths",
     "no_prompt_env",
+    "null_object_id",
     "numstat_entries",
     "ref_exists",
     "ref_names",

@@ -31,6 +31,7 @@ from specify_cli.tasks.issue_reference_discovery import (
     gating_issue_numbers,
     mission_source_issue_numbers,
 )
+from tests._support.git_object_format import OBJECT_FORMATS, commit_files, init_repo
 
 pytestmark = [pytest.mark.fast]
 
@@ -391,3 +392,20 @@ def test_closing_keyword_source_issues_use_the_shared_filter(tmp_path: Path, spe
 def test_input_line_source_issue_paths(tmp_path: Path, spec: str, expected: frozenset[int]) -> None:
     feature_dir = _mission(tmp_path, {"spec.md": spec})
     assert mission_source_issue_numbers(feature_dir) == expected
+
+
+@pytest.mark.git_repo
+@pytest.mark.parametrize("object_format", OBJECT_FORMATS)
+def test_a_full_commit_id_of_either_object_format_is_a_citation_8342(tmp_path: Path, object_format: str) -> None:
+    """#8342: a backticked full commit id from a SHA-256 repository (64 hex) cites, like a SHA-1 one."""
+    repo = init_repo(tmp_path / "repo", object_format)
+    commit = commit_files(repo, {"a.txt": "a\n"}, "seed")
+    line = f"Fixed in `{commit}`, #4757"
+
+    assert classify_occurrence(Occurrence(source_file="spec.md", line_text=line, ref_offset=line.index("#4757"))) is GatingClass.PR_OR_COMMIT_REF
+
+
+def test_a_hex_token_longer_than_any_object_id_is_not_a_citation_8342() -> None:
+    line = f"(`{'ab12' * 16}5`, #4757)"
+
+    assert classify_occurrence(Occurrence(source_file="spec.md", line_text=line, ref_offset=line.index("#4757"))) is GatingClass.IMPLEMENTATION_TARGET

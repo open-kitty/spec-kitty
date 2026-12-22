@@ -135,7 +135,7 @@ class BaselineTestResult:
     wp_id: str
     captured_at: str      # ISO 8601 UTC
     base_branch: str
-    base_commit: str      # 7-40 hex chars
+    base_commit: str      # commit id, full or abbreviated (SHA-1 or SHA-256)
     test_runner: str      # "pytest", "custom"
     total: int
     passed: int
