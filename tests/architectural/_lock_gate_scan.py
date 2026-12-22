@@ -35,15 +35,16 @@ SRC_ROOT = REPO_ROOT / "src"
 SCAN_ROOTS: tuple[Path, ...] = (SRC_ROOT,)
 DOOR_FILE = SRC_ROOT / "kernel" / "locks.py"
 
-#: NOTE-3 (mirrors the clock/OS-detection gates): a detector silently
-#: scanning zero files must go red, not pass vacuously.
-MIN_SCANNED_FILES = 100
-
 #: Directories excluded even though they live under ``src/`` -- the frozen,
 #: immutable one-off migration scripts (C-002 precedent from the clock gate).
 _EXCLUDED_DIR_SEGMENT = ("upgrade", "migrations")
 
 _BANNED_IMPORT_ROOTS = frozenset({"msvcrt", "fcntl", "filelock"})
+
+
+def is_excluded(path: Path) -> bool:
+    """True for a file under the frozen ``upgrade/migrations`` directory, which the gate does not scan."""
+    return _EXCLUDED_DIR_SEGMENT[0] in path.parts and _EXCLUDED_DIR_SEGMENT[1] in path.parts
 
 
 def iter_python_files() -> list[Path]:
@@ -55,7 +56,7 @@ def iter_python_files() -> list[Path]:
         for path in root.rglob("*.py"):
             if "__pycache__" in path.parts:
                 continue
-            if _EXCLUDED_DIR_SEGMENT[0] in path.parts and _EXCLUDED_DIR_SEGMENT[1] in path.parts:
+            if is_excluded(path):
                 continue
             files.append(path)
     return sorted(files)

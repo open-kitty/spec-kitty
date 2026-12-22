@@ -21,11 +21,6 @@ SRC_ROOT = REPO_ROOT / "src"
 SCAN_ROOTS: tuple[Path, ...] = (SRC_ROOT, REPO_ROOT / "tests", REPO_ROOT / "scripts")
 DOOR_FILE = SRC_ROOT / "kernel" / "clock.py"
 
-#: NOTE-3 (plan Sec 1.3): both detectors carry their own floor on this count --
-#: a detector that silently scans zero files (a broken root, a moved corpus)
-#: must go red, not pass vacuously.
-MIN_SCANNED_FILES = 100
-
 
 def iter_python_files() -> list[Path]:
     """Every ``.py`` file under the gate's scan scope, ``__pycache__`` excluded."""

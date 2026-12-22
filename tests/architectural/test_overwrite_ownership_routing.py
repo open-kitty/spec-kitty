@@ -355,10 +355,6 @@ def _census_partition(sources: Mapping[str, str]) -> tuple[set[CensusKey], set[C
     return census_partition(_census_keys(sources), _ALLOWLIST)
 
 
-#: Files-scanned floor (NFR-002): the finder scanned 3 files on the planning
-#: base (3717c7ea). A scan that silently shrinks below it is vacuous.
-_FILES_SCANNED_FLOOR = 3
-
 #: Every file carrying an allowlisted site; the line-drift test runs per file.
 _DRIFT_FILES: tuple[str, ...] = tuple(sorted({key.rel for key in _ALLOWLIST}))
 
@@ -367,8 +363,9 @@ _NON_WIDENING_OP = "os.replace"
 
 
 def test_every_overwrite_literal_is_allowlisted() -> None:
+    # The census reads exactly the named modules of ``_overwrite_module_set``; a missing one
+    # fails the read, so no file count is pinned (#8394).
     sources = _live_sources()
-    assert len(sources) >= _FILES_SCANNED_FLOOR, f"census scanned {len(sources)} files, below the pinned floor {_FILES_SCANNED_FLOOR}"
     unexpected, suppressed = _census_partition(sources)
     stale = set(_ALLOWLIST) - suppressed
 

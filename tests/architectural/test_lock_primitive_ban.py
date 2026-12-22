@@ -31,6 +31,7 @@ from typing import NamedTuple
 import pytest
 
 from tests.architectural import _lock_gate_scan as scan
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 from tests.architectural._ratchet_keys import CompositeKey, composite_key
 
 pytestmark = [pytest.mark.architectural]
@@ -52,13 +53,11 @@ def collect_violations(paths: Iterable[Path]) -> list[Violation]:
     return sorted(violations)
 
 
-def test_scanned_file_floor_is_met() -> None:
-    """NOTE-3: a detector silently scanning zero files must go red, not green."""
+def test_scan_reaches_every_tracked_file() -> None:
+    """A detector that silently skips files must go red: the scan is compared with git, not a count (#8394)."""
     scanned = scan.iter_python_files()
-
-    assert len(scanned) > scan.MIN_SCANNED_FILES, (
-        f"only {len(scanned)} files scanned under {[str(r) for r in scan.SCAN_ROOTS]} -- the lock-primitive ban gate would otherwise pass vacuously."
-    )
+    gaps = [gap for root in scan.SCAN_ROOTS for gap in scan_coverage_shortfall(scanned, root, excluded=scan.is_excluded)]
+    assert not gaps, f"the scan missed tracked files: {gaps}"
 
 
 def test_door_contains_the_concrete_floor() -> None:

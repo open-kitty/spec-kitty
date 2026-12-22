@@ -87,6 +87,7 @@ from tests.architectural._destructive_op_census import (
     scan_planted_source,
     with_leading_argument,
 )
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 
 pytestmark = pytest.mark.architectural
 
@@ -403,15 +404,10 @@ def _census_partition(sources: Mapping[str, str]) -> tuple[set[CensusKey], set[C
     return census_partition(_census_keys(sources), _ALLOWLIST)
 
 
-#: Files-scanned floor (NFR-002): the finder scanned 120 files on the planning
-#: base (3717c7ea), 56 once the migrations below the 3.2.7 upgrade floor were
-#: removed, and 55 after the rebase onto #8088 (which had removed the 3.2.5 and
-#: 3.2.6rc3 gitignore migrations), and 54 once the lifecycle-envelope migration was
-#: retired (#8095), and 53 once the retired-hosted-target migration was removed
-#: (open-kitty move, 2026-12-15), and 33 once core-consumes-only-01MA3P9W deleted
-#: charter_packs/sources/git_source.py (FR-001) and retired 18 migration modules and
-#: helpers (FR-006, WP04). A scan that silently shrinks below it is vacuous.
-_FILES_SCANNED_FLOOR = 33
+#: Non-vacuity (NFR-002) by reach, not by a stored count (#8394): the migrations walk must
+#: read every tracked ``*.py`` under ``_MIGRATIONS_DIR`` (``_scan_non_vacuity``); the three
+#: named modules fail the read if missing. The former floor was re-pinned after six
+#: deletion waves (120, 56, 55, 54, 53, 33).
 
 #: Every file carrying an allowlisted site; the line-drift test runs per file.
 _DRIFT_FILES: tuple[str, ...] = tuple(sorted({key.rel for key in _ALLOWLIST}))
@@ -422,7 +418,8 @@ _NON_WIDENING_OP = "Path.unlink"
 
 def test_every_destructive_literal_is_allowlisted() -> None:
     sources = _live_sources()
-    assert len(sources) >= _FILES_SCANNED_FLOOR, f"census scanned {len(sources)} files, below the pinned floor {_FILES_SCANNED_FLOOR}"
+    gaps = scan_coverage_shortfall([REPO_ROOT / rel for rel in sources], _MIGRATIONS_DIR)
+    assert not gaps, f"the census missed tracked migration modules: {gaps}"
     unexpected, suppressed = _census_partition(sources)
     stale = set(_ALLOWLIST) - suppressed
 

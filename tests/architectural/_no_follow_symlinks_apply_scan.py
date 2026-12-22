@@ -43,13 +43,6 @@ SCAN_ROOTS: tuple[Path, ...] = (
     SRC_ROOT / "specify_cli" / "tool_surface",
 )
 
-#: NOTE-3 (mirrors the OS-detection gate): a detector silently scanning zero
-#: files must go red, not pass vacuously. 57 ``.py`` files live under the two
-#: scan roots at T004 landing time; this floor stays comfortably below that
-#: so ordinary file churn does not flake the gate, while still catching a
-#: scan-root typo or an accidentally-emptied ``SCAN_ROOTS``.
-MIN_SCANNED_FILES = 40
-
 _BANNED_ATTRS = frozenset({"chmod", "utime"})
 
 
