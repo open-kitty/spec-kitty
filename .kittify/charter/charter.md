@@ -448,9 +448,11 @@ For external package contract changes:
 
 **Active development** happens on `main`. The current line is **4.x**: the 4.0.0 cycle is at
 release-candidate stage; the release line from rc9 to 4.0.0 is the **Legacy** closure (see Release Versioning below). The cycle's intent is declared in
-[`docs/changelog/4.0.0.md`](../../docs/changelog/4.0.0.md) and executed against the
-[4.0.0 milestone roadmap](../../docs/plans/4-0-0-milestone-roadmap.md); work deferred past
-4.0.0 goes to the **CLI 4.x stable** milestone.
+[`docs/changelog/4.0.0.md`](../../docs/changelog/4.0.0.md). Milestones follow Core's
+functional model (M1–M13), and deferred work carries the `status:deferred` label with a
+"Reopen when:" line, as Core's tracker guide
+([`docs/development/how-to/manage-issue-tracker.md`](../../docs/development/how-to/manage-issue-tracker.md))
+describes; the closed release milestones, such as CLI 4.x stable, are not reused.
 
 **Branch layout:**
 - **`main`** — Active development. All new features, bug fixes, and releases target `main`.
@@ -458,7 +460,7 @@ release-candidate stage; the release line from rc9 to 4.0.0 is the **Legacy** cl
 
 ### Release Versioning
 
-- **4.x** — Current active line: governed delivery from agreed intent to a verified result. **4.0.0 GA ships "done when done" — it is not date-gated.** Release candidates ship to early adopters off `main` in the meantime, and red-CI-no-release (Standing Order #9) holds per release candidate. **The Legacy line (rc9 → 4.0.0) gates on two things only:** (a) **local CLI integrity** — the CLI never reports success while it loses, overwrites or strands local work; and (b) **the release-process controls** — red-CI-no-release (Standing Order #9), the required checks, and the owner-and-controller-executed publication steps of `RELEASE_CHECKLIST.md`. **Nothing that requires integrating the Charter service or the Events services gates 4.0.0**; further service integration (such as the mission-status API backend, ADR `2026-10-01-2`) is successor-architecture work that continues after 4.0.0. Team Kitty is **"Multiplayer Mode"**, the **consumer** side of the open-core Mission Status Read API: consumer-side UI/multiplayer surfaces built on that API, and the status produce seam (`status/adapters.py`), may be built; hosted surfaces (hosted auth, the hosted backend, the SaaS surface) are not part of open-core and are not built unless the operator asks (ADR `2026-10-06-1`).
+- **4.x** — Current active line: governed delivery from agreed intent to a verified result. **4.0.0 GA ships "done when done" — it is not date-gated.** Release candidates ship to early adopters off `main` in the meantime, and red-CI-no-release (Standing Order #9) holds per release candidate. **The Legacy line (rc9 → 4.0.0) gates on:** (a) **local CLI integrity** — the CLI never reports success while it loses, overwrites or strands local work; (b) **the release-process controls** — red-CI-no-release (Standing Order #9), the required checks, and the owner-and-controller-executed publication steps of `RELEASE_CHECKLIST.md`; and (c) **Charter's governed journey** — Core 4.0.0 is qualified against a released Charter service, as issue #8410 records (its conditions and qualifying composition live there, not here). **Events-service integration does not gate 4.0.0 and is deferred**, as is further service integration such as the mission-status API backend (ADR `2026-10-01-2`); that is successor-architecture work that continues after 4.0.0. Team Kitty is **"Multiplayer Mode"**, the **consumer** side of the open-core Mission Status Read API: consumer-side UI/multiplayer surfaces built on that API, and the status produce seam (`status/adapters.py`), may be built; hosted surfaces (hosted auth, the hosted backend, the SaaS surface) are not part of open-core and are not built unless the operator asks (ADR `2026-10-06-1`).
 - **3.x** — Closed. The last release was **3.2.7** (2026-09-10). Documents scoped to 3.2.x/3.3.x are historical records.
 - **1.x** — Historical maintenance branch. YAML activity logs, local-only operation, no spec-kitty-events dependency.
 
