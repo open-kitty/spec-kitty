@@ -470,7 +470,7 @@ functional model (M1–M13), and deferred work carries the `status:deferred` lab
 "Reopen when:" line; the closed release milestones, such as CLI 4.x stable, are not reused.
 Core's tracker guide
 ([`docs/development/how-to/manage-issue-tracker.md`](../../docs/development/how-to/manage-issue-tracker.md))
-holds the working detail (its update for this model is #8404).
+holds the working detail.
 
 **Branch layout:**
 - **`main`** — Active development. All new features, bug fixes, and releases target `main`.
