@@ -66,9 +66,12 @@ Use this checklist for releases from `main`.
   fixed (the token, a canceled or missing nightly), fix the cause and re-run;
   the waiver is not a way around that work. A release while the nightly is
   red, including red from an open P0 reproduction, needs an explicit waiver
-  from the Operator, disclosed in the run summary (the workflow writes it when
-  `skip_nightly` is used) and in that release's notes, naming each open P0 it
-  publishes past (ADR 2026-07-17-1, Amendment 2026-12-22). Every 4.0 release
+  from the Operator, and is disclosed twice: the run summary records that the
+  waiver was used (the workflow writes it when `skip_nightly` is set), and the
+  release notes name each open P0 it publishes past. The workflow takes the
+  notes from the tagged tree (`.github/release-notes/<version>.md`, else the
+  CHANGELOG section), so add that list before tagging (ADR 2026-07-17-1,
+  Amendment 2026-12-22). Every 4.0 release
   candidate up to rc8 was published with the waiver because of the token
   defect above.
 - [ ] Confirm the default branch is `main`.

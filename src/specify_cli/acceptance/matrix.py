@@ -68,8 +68,8 @@ PROVENANCE_LEGACY_UNRECORDED = "legacy_unrecorded"
 PROVENANCE_ORIGINS = frozenset({PROVENANCE_RECORDED, PROVENANCE_LEGACY_UNRECORDED})
 
 # The fourth ``overall_verdict`` value (NI-5): deferral contributes neither a
-# ``fail`` nor a silent ``pass`` — acceptance is not blocked, but the mission
-# cannot reach ``done`` while any invariant is still deferred.
+# ``fail`` nor a silent ``pass`` — acceptance is not blocked. Nothing gates
+# ``done`` on it, and nothing judges the deferral later (#8427).
 VERDICT_PASS_PENDING_CONSOLIDATION = "pass_pending_consolidation"  # noqa: S105  # verdict name, not a secret
 
 # The phase name a deferred invariant is scheduled to be judged at (NI-4 / C4).
@@ -418,8 +418,8 @@ class AcceptanceMatrix:
             return "pending"
         # NI-5: a deferred invariant is neither a failure nor a silent pass. It
         # yields the fourth verdict — acceptance is NOT blocked (C5), but the
-        # verdict is distinguishable from a clean ``pass`` so the mission cannot
-        # reach ``done`` while a deferral is outstanding. Checked AFTER ``pending``
+        # verdict is distinguishable from a clean ``pass`` (nothing gates ``done`` on
+        # it, #8427). Checked AFTER ``pending``
         # so an unverified criterion still dominates.
         if any(v == DEFERRED_TO_CONSOLIDATION for v in invariant_results):
             return VERDICT_PASS_PENDING_CONSOLIDATION

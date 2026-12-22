@@ -30,7 +30,7 @@ A red `main` should always be **traceable to an accepted P0**: a filed issue, id
 
 **Mainline CI status is authoritative for release readiness. Red CI means no release.**
 
-- No release is cut while mainline CI is red, unless the Operator grants an explicit waiver for that release. The waiver is disclosed: the release run summary and the release notes name each open P0 it publishes past. There is no other "known-red, ship anyway" path ([ADR 2026-07-17-1](../../adr/3.x/2026-07-17-1-red-main-is-honest-ci-is-release-authority.md), Amendment 2026-12-22).
+- No release is cut while mainline CI is red, unless the Operator grants an explicit waiver for that release. The waiver is disclosed: the release run summary records that it was used (the workflow writes that), and the person releasing names each open P0 it publishes past in that release's notes before tagging. There is no other "known-red, ship anyway" path ([ADR 2026-07-17-1](../../adr/3.x/2026-07-17-1-red-main-is-honest-ci-is-release-authority.md), Amendment 2026-12-22).
 - Because CI is the single gate, it must mean one thing. That is exactly why we refuse to green-wash: a CI signal that is sometimes decorative is authoritative for nothing.
 
 See the release process in [CONTRIBUTING](../contributing.md); this guide governs *whether* a release may proceed, which is gated on green mainline CI.

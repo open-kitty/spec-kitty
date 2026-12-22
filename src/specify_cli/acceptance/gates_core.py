@@ -631,9 +631,9 @@ def _judge_acceptance_matrix(
             AcceptanceCheckDiagnostic(
                 check="negative_invariants_deferred",
                 detail=(
-                    "One or more negative invariants are deferred to post-consolidation "
-                    "verification; acceptance is not blocked, but Spec Kitty does not verify "
-                    "them, before or after consolidation, so they are accepted without proof."
+                    "One or more negative invariants are deferred because their subject exists "
+                    "only on the post-consolidation tree; acceptance is not blocked, but Spec Kitty "
+                    "does not verify them, before or after consolidation, so they are accepted without proof."
                 ),
             )
         )
