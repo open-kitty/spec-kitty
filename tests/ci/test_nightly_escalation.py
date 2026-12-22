@@ -212,6 +212,8 @@ def _xunit(*failing: str) -> Any:
         ("failure", (), "`failure`"),
         ("cancelled", ("T::a",), "`cancelled`"),
         ("skipped", (), "`skipped`"),
+        ("abandoned", (), "`abandoned`"),
+        ("abandoned", ("T::a",), "`abandoned`"),
     ],
 )
 def test_job_result_note_names_only_a_red_that_is_not_a_listed_failing_test(job_result: str | None, report_failures: tuple[str, ...], expected: str) -> None:
@@ -267,9 +269,36 @@ def test_main_passes_the_job_result_into_the_issue(monkeypatch: pytest.MonkeyPat
     assert "`cancelled`" in created["body"]
 
 
-def test_main_rejects_an_unknown_job_result() -> None:
-    with pytest.raises(SystemExit):
-        mod.main([*_MAIN_ARGS, "--suite-key", "x", "--conclusion", "failure", "--job-result", "neutral"])
+def test_main_escalates_a_job_result_it_does_not_know(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A job result other than success (here ``abandoned``) is red and named, never an argparse crash."""
+    monkeypatch.setenv("GH_TOKEN", _FAKE_TOKEN)
+    created: dict[str, str] = {}
+
+    def _fake_create(self: Any, *, title: str, body: str, labels: list[str]) -> dict[str, Any]:
+        created["body"] = body
+        return _triaged_issue(5)
+
+    monkeypatch.setattr(mod.GitHubIssueClient, "find_open_issue_by_marker", lambda self, marker: None)
+    monkeypatch.setattr(mod.GitHubIssueClient, "create_issue", _fake_create)
+    args = [*_MAIN_ARGS, "--suite-key", "acceptance-bdd", "--conclusion", "failure", "--repo", "spec-kitty/spec-kitty", "--job-result", "abandoned"]
+    assert mod.main(args) == 0
+    assert "`abandoned`" in created["body"]
+
+
+@pytest.mark.parametrize("job_result", ["abandoned", "cancelled", "skipped", "failure"])
+def test_a_job_result_that_is_not_success_never_closes_a_p0(job_result: str) -> None:
+    """Even a ``success`` conclusion is red when the job itself did not succeed: the P0 is bumped, not closed."""
+    client = FakeClient(existing=_triaged_issue(77))
+    summary = mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="success", job_result=job_result)
+    assert "close" not in _call_names(client)
+    assert "comment" in _call_names(client)
+    assert "#77" in summary
+
+
+def test_a_success_job_result_still_closes_on_a_green_conclusion() -> None:
+    client = FakeClient(existing=_triaged_issue(77))
+    mod.run_escalation(client, ref=_MAIN, suite_key="integration", conclusion="success", job_result="success")
+    assert "close" in _call_names(client)
 
 
 def test_created_issue_body_carries_the_exact_stable_dedup_marker() -> None:

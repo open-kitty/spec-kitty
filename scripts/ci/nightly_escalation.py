@@ -87,10 +87,12 @@ CONCLUSION_SUCCESS = "success"
 CONCLUSION_FAILURE = "failure"
 
 # The GitHub ``needs.<job>.result`` values (#7492). ``--conclusion`` stays binary
-# (fail-closed: only ``success`` closes); ``--job-result`` only explains a red.
+# (fail-closed: only ``success`` closes). ``--job-result`` explains a red, and any value
+# other than ``success`` -- a known one, or one GitHub adds later such as ``abandoned`` --
+# is itself red: it is named in the issue and never lets the run close a P0.
 JOB_RESULT_CANCELLED = "cancelled"
 JOB_RESULT_SKIPPED = "skipped"
-JOB_RESULTS = (CONCLUSION_SUCCESS, CONCLUSION_FAILURE, JOB_RESULT_CANCELLED, JOB_RESULT_SKIPPED)
+_OTHER_JOB_RESULT_NOTE = "The suite's job ended `{result}`, which is not `success`, so this run is treated as red. Open the run to see which job and step."
 _JOB_RESULT_NOTES = {
     JOB_RESULT_CANCELLED: (
         "The suite's job ended `cancelled`: a job reached its `timeout-minutes` cap or was canceled "
@@ -156,17 +158,35 @@ def issue_title(suite_key: str) -> str:
 def job_result_note(job_result: str | None, report: XunitRead | None) -> str:
     """Explain a red that is not (only) a failing test, from the job's GitHub result (#7492).
 
-    ``cancelled`` and ``skipped`` are always named. ``failure`` is named only when no failing
-    test was listed (no report, an unusable report, or an empty one). ``success`` and ``None``
-    add nothing. Known gap: GitHub folds a matrix into one result in which ``failure`` outranks
-    ``cancelled``, so a run where one leg failed a test and another timed out reads ``failure``
-    with failures listed, and the timeout is not named here.
+    ``cancelled`` and ``skipped`` are always named, and so is any other result that is not
+    ``success`` (for example ``abandoned``). ``failure`` is named only when no failing test was
+    listed (no report, an unusable report, or an empty one). ``success`` and ``None`` add nothing.
+
+    Known gap: GitHub folds a matrix into one result in which ``failure`` outranks ``cancelled``,
+    so a run where one leg failed a test and another timed out reads ``failure`` with failures
+    listed, and the timeout is not named here.
     """
     if job_result in (JOB_RESULT_CANCELLED, JOB_RESULT_SKIPPED):
         return _JOB_RESULT_NOTES[job_result]
-    if job_result == CONCLUSION_FAILURE and (report is None or report.problem is not None or not report.failures):
-        return _JOB_RESULT_NOTES[CONCLUSION_FAILURE]
+    if job_result == CONCLUSION_FAILURE:
+        if report is None or report.problem is not None or not report.failures:
+            return _JOB_RESULT_NOTES[CONCLUSION_FAILURE]
+        return ""
+    if job_result is not None and job_result != CONCLUSION_SUCCESS:
+        return _OTHER_JOB_RESULT_NOTE.format(result=job_result)
     return ""
+
+
+def effective_conclusion(conclusion: str, job_result: str | None) -> str:
+    """Return the conclusion to act on: a job result other than ``success`` is always red.
+
+    ``--conclusion`` and ``--job-result`` come from the same GitHub result in the workflow, but
+    nothing forces a caller to keep them in step. A job that did not succeed must never close a
+    standing P0, so a non-``success`` job result turns a ``success`` conclusion into ``failure``.
+    """
+    if job_result is not None and job_result != CONCLUSION_SUCCESS:
+        return CONCLUSION_FAILURE
+    return conclusion
 
 
 #: Suites that do not run every night (#7704). The note tells a fix's author how to
@@ -382,14 +402,16 @@ def run_escalation(
     gate by omission: a non-mainline ref returns before the client is touched.
     A filed or bumped issue is then triaged (:func:`triage_issue`); a triage
     failure is reported through ``warn`` and noted in the summary, never raised.
-    ``job_result`` (the GitHub job result) only explains a red in the issue text
-    (:func:`job_result_note`); it never decides whether to open, bump or close.
+    ``job_result`` (the GitHub job result) explains a red in the issue text
+    (:func:`job_result_note`). A ``success`` job result never opens, bumps or closes on its own;
+    any other value is red (:func:`effective_conclusion`), so it can never close a P0.
     ``truncated`` marks a report the suite's time budget cut short (#7981): the issue
     names it, and no delta is stated and no ids are recorded from it.
     """
     if not escalation_allowed(ref):
         return _non_mainline_summary(suite_key, ref)
 
+    conclusion = effective_conclusion(conclusion, job_result)
     marker = escalation_marker(suite_key)
     existing = client.find_open_issue_by_marker(marker)
 
@@ -559,9 +581,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--job-result",
-        choices=JOB_RESULTS,
         default=None,
-        help="the suite job's GitHub result (needs.<job>.result); names a cancelled, skipped or non-test red in the issue",
+        help=(
+            "the suite job's GitHub result (needs.<job>.result); any value other than 'success' "
+            "(for example cancelled, skipped or abandoned) is red and is named in the issue"
+        ),
     )
     parser.add_argument(
         "--truncated",
@@ -574,6 +598,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help=f"the run's git ref (default: $GITHUB_REF); only {MAINLINE_REF} escalates",
     )
     args = parser.parse_args(argv)
+    args.job_result = (args.job_result or "").strip() or None
 
     if not escalation_allowed(args.ref):
         # Checked before the token so a branch run never builds an API client.
@@ -590,7 +615,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         client = GitHubIssueClient(args.repo, token)
-        report = _report_for(args.suite_key, args.conclusion, args.xunit)
+        report = _report_for(args.suite_key, effective_conclusion(args.conclusion, args.job_result), args.xunit)
         summary = run_escalation(
             client,
             suite_key=args.suite_key,
