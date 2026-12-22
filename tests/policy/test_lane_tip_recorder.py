@@ -3,12 +3,16 @@
 Real tmp git repos throughout; every commit-firing scenario drives the
 INSTALLED hook via a real ``git commit``/``git rebase``/``git cherry-pick``/
 ``git commit --amend`` subprocess -- never a hand-invoked hook script.
+
+The hook's cost (#5115 NFR-001: the hook starts no interpreter) is not verified
+here: its wall-clock tests went red on loaded nightly runners rather than on a
+hook change (#8391), and were removed by Operator ruling (22 Dec 2026). #8451
+restores reliable evidence.
 """
 
 from __future__ import annotations
 
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -394,55 +398,3 @@ def test_hook_exits_zero_even_when_update_ref_fails(tmp_path: Path) -> None:
     )
 
     assert proc.returncode == 0, f"commit must succeed regardless of the hook's own update-ref failure: {proc.stderr}"
-
-
-def test_single_sample_commit_overhead_stays_under_150ms(tmp_path: Path) -> None:
-    """Fast sanity bound (NOT the NFR-001 evidence -- see the ``timing``-marked p95 test)."""
-    repo = tmp_path / "repo"
-    _init_repo(repo)
-    install_lane_tip_recorder(repo)
-    _git(repo, "checkout", "-q", "-b", _LANE_BRANCH)
-    (repo / "f.txt").write_text("0\n", encoding="utf-8")
-    _git(repo, "add", "f.txt")
-
-    start = time.perf_counter()
-    _git(repo, "commit", "-q", "-m", "timed commit")
-    elapsed = time.perf_counter() - start
-
-    assert elapsed < 0.150, f"single-sample commit overhead too high: {elapsed * 1000:.1f}ms"
-
-
-@pytest.mark.timing
-def test_p95_commit_overhead_with_hook_stays_under_50ms(tmp_path: Path) -> None:
-    """NFR-001 evidence: p95 added-per-commit overhead <= 50ms across 20 commits.
-
-    Compares WITH the hook installed against a bare repo with no hook, so the
-    measured delta is the hook's own overhead, not ambient ``git commit`` cost.
-    Not selected by any per-PR-blocking job (mission orchestrator runs it at
-    mission end per the operator rule -- see the WP07 handoff report).
-    """
-
-    def _commit_times(repo: Path, branch: str, count: int) -> list[float]:
-        _git(repo, "checkout", "-q", "-b", branch)
-        times: list[float] = []
-        for i in range(count):
-            (repo / f"f{i}.txt").write_text(str(i), encoding="utf-8")
-            _git(repo, "add", f"f{i}.txt")
-            start = time.perf_counter()
-            _git(repo, "commit", "-q", "-m", f"c{i}")
-            times.append(time.perf_counter() - start)
-        return times
-
-    without_repo = tmp_path / "without"
-    _init_repo(without_repo)
-    without_times = sorted(_commit_times(without_repo, _LANE_BRANCH, 20))
-
-    with_repo = tmp_path / "with"
-    _init_repo(with_repo)
-    install_lane_tip_recorder(with_repo)
-    with_times = sorted(_commit_times(with_repo, _LANE_BRANCH, 20))
-
-    p95_index = int(len(with_times) * 0.95) - 1
-    delta_p95 = with_times[p95_index] - without_times[p95_index]
-
-    assert delta_p95 <= 0.050, f"hook added {delta_p95 * 1000:.1f}ms at p95 (budget: 50ms)"
