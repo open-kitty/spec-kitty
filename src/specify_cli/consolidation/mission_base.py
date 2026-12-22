@@ -59,12 +59,11 @@ squash and patch-id axes (#7560).
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from kernel.git import GitCommandError, changed_entries
+from kernel.git import GitCommandError, changed_entries, is_object_id
 from specify_cli.consolidation.git_probes import (
     GitProbeError,
     commit_id_in_clone,
@@ -89,8 +88,6 @@ __all__ = [
 ]
 
 _SHORT = 12
-# A recorded base is a full lowercase object id (SHA-1 or SHA-256), never a name or expression.
-_FULL_OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 class MissionBaseProvenance(StrEnum):
@@ -222,7 +219,7 @@ def _recorded_base(repo_root: Path, feature_dir: Path | None, mission_slug: str,
     if not isinstance(value, str) or not value.strip():
         return _Candidate(None, f"no {MISSION_BASE_SHA_KEY} recorded", MissionBaseReason.NOT_RECORDED)
     sha = value.strip()
-    if not _FULL_OBJECT_ID.fullmatch(sha):
+    if not is_object_id(sha):
         return _Candidate(None, f"recorded {MISSION_BASE_SHA_KEY} {sha[:_SHORT]!r} is not a full commit id", MissionBaseReason.RECORDED_NOT_A_SHA)
     resolved = commit_id_in_clone(repo_root, sha)
     if resolved is not None and resolved != sha:

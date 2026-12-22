@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from kernel.git import GitCommandError, NameStatusEntry, changed_entries, run_git
+from kernel.git import GitCommandError, NameStatusEntry, changed_entries, empty_tree, run_git
 from specify_cli.consolidation.git_probes import GitProbeError, commit_parents, commits_in_range, patch_id_of
 from specify_cli.lanes.branch_naming import code_lane_branch_name
 
@@ -44,9 +44,6 @@ __all__ = [
     "resolve_finalize_planning_base",
     "resolve_planning_base_commit",
 ]
-
-#: git's empty tree: the "parent" a root commit's changes are read against.
-_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 PatchIdMiss = Literal["no_patch_id", "no_match", "ambiguous", "upstream_only"]
 
@@ -248,7 +245,7 @@ def _last_appearance_base(repo_root: Path, branch: str, pathspecs: tuple[str, ..
 def _first_parent_changes(repo_root: Path, commit: str, pathspecs: tuple[str, ...]) -> tuple[NameStatusEntry, ...]:
     """*commit*'s changes to *pathspecs* against its first parent (a root commit: against nothing)."""
     parents = commit_parents(repo_root, commit)
-    base = parents[0] if parents else _EMPTY_TREE
+    base = parents[0] if parents else empty_tree(repo_root)
     entries: tuple[NameStatusEntry, ...] = changed_entries(repo_root, base, commit, pathspecs=pathspecs, glob=True)
     return entries
 

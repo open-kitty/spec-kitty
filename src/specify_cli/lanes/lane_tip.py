@@ -25,9 +25,9 @@ from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import TypeVar
 
-from kernel.git import GitCommandError, GitPath, changed_paths, merge_tree, run_git, subtree_entries, tree_entry, tree_paths
+from kernel.git import GitCommandError, GitPath, changed_paths, is_object_id, merge_tree, run_git, subtree_entries, tree_entry, tree_paths
 from kernel.git.listing import _tree_spelling
-from kernel.git.read_cache import cached_object_read, git_read_cache_active, is_object_id
+from kernel.git.read_cache import cached_object_read, git_read_cache_active
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.git.merge_tree_probe import MERGE_TREE_WRITE_TREE_MIN_VERSION, merge_tree_write_tree_available
 from specify_cli.git.ref_advance import delete_bookkeeping_ref, write_bookkeeping_ref

@@ -9,6 +9,7 @@ import pytest
 
 from specify_cli.lanes.branch_naming import code_lane_branch_name
 from specify_cli.lanes.planning_base import mission_dir_pathspec, resolve_finalize_planning_base, resolve_planning_base_commit
+from tests._support.git_object_format import OBJECT_FORMATS, commit_files, init_repo
 
 pytestmark = pytest.mark.git_repo
 
@@ -181,3 +182,13 @@ def test_finalize_base_is_none_for_an_unknown_branch(repo: Path) -> None:
     _commit(repo, f"kitty-specs/{SLUG}/tasks/WP01-first.md", "add WP01")
 
     assert resolve_finalize_planning_base(repo, "no-such-branch", SLUG) is None
+
+
+@pytest.mark.parametrize("object_format", OBJECT_FORMATS)
+def test_finalize_base_reads_a_root_commit_in_either_object_format(tmp_path: Path, object_format: str) -> None:
+    """#8342: a root commit that adds the tasks is read against the repository's own empty tree, and is its own base."""
+    repo = init_repo(tmp_path / "fmt", object_format)
+    root = commit_files(repo, {f"kitty-specs/{SLUG}/tasks/WP01-first.md": "WP01\n"}, "root adds WP01")
+    commit_files(repo, {"src/code.py": "more\n"}, "more")
+
+    assert resolve_finalize_planning_base(repo, "main", SLUG) == root

@@ -18,6 +18,8 @@ from specify_cli.consolidation.pre_landing_window import (
 )
 from specify_cli.consolidation.run_state import _CoordCheckpoint
 from specify_cli.consolidation.state import ConsolidationState
+from specify_cli.git.ref_advance import advance_branch_ref, reporting_advance_intents
+from tests._support.git_object_format import OBJECT_FORMATS, commit_files, init_repo
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.fast]
 
@@ -393,3 +395,31 @@ def test_teardown_reads_no_tip_without_a_listed_commit(tmp_path: Path, monkeypat
 
     monkeypatch.setattr(phase_teardown, "_mission_branch_tip", no_tip)
     phase_teardown._refuse_unlanded_pre_landing_commits(_teardown_run(tmp_path, []))
+
+
+@pytest.mark.parametrize("object_format", OBJECT_FORMATS)
+def test_an_unborn_advance_counts_from_the_base_in_either_object_format(tmp_path: Path, object_format: str) -> None:
+    """#8342: the null id ``advance_branch_ref`` reports for an unborn branch reads as "from the base"."""
+    repo = init_repo(tmp_path / "repo", object_format)
+    base = commit_files(repo, {"README.md": "seed\n"}, "seed")
+    tip = commit_files(repo, {f"{_DIR}notes/a.md": "own\n"}, "own")
+    reported: list[tuple[str, str]] = []
+
+    with reporting_advance_intents(lambda _branch, old, new: reported.append((old, new))):
+        advance_branch_ref(repo, _COORD, tip)
+
+    assert foreign_pre_landing_commits(repo, base=base, landing_tip=tip, own_advances=reported) == []
+    assert _own_commits_of(repo, reported, base=base) == {tip}
+
+
+@pytest.mark.parametrize("object_format", OBJECT_FORMATS)
+def test_a_root_commit_is_judged_against_the_empty_tree_in_either_object_format(tmp_path: Path, object_format: str) -> None:
+    """#8342: a foreign root commit's changes are read against the repository's own empty tree."""
+    repo = init_repo(tmp_path / "repo", object_format)
+    root = commit_files(repo, {f"{_DIR}tasks/WP01.md": "root\n", "README.md": "seed\n"}, "root")
+    _git(repo, "branch", _COORD)
+    commit_files(repo, {f"{_DIR}tasks/WP01.md": "changed on the target\n"}, "target moves on")
+
+    changes = unlanded_pre_landing_changes(repo, commits=[root], mission_dirs=[_DIR], target_dir=_DIR, coord_tip=_COORD, target_ref="main")
+
+    assert [change.path for change in changes] == [f"{_DIR}tasks/WP01.md"]

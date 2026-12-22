@@ -15,11 +15,12 @@ names through the facade (SR-2).
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Final
+
+from kernel.git import is_object_id
 
 #: The ``policy_metadata`` key the window-open record is written under (FR-002/FR-003).
 WP_WINDOW_KEY: Final = "wp_window"
@@ -33,8 +34,6 @@ GAP_DETAIL_MAX_LENGTH: Final = 500
 #: The lanes a window-opening move enters (W-1, R-1(b)); ``blocked`` opens nothing.
 WINDOW_OPENING_LANES: Final[frozenset[str]] = frozenset({"claimed", "in_progress"})
 
-# A git object name: SHA-1 (40 hex) or SHA-256 (64 hex), lower case.
-_OPEN_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _WINDOW_KEYS: frozenset[str] = frozenset({"schema_version", "open_sha", "gap"})
 _GAP_KEYS: frozenset[str] = frozenset({"reason", "cause", "detail"})
 
@@ -113,4 +112,4 @@ def parse_wp_window(value: object) -> ParsedWpWindow | None:
     if "gap" in value:
         return _parse_gap(value["gap"])
     sha = value["open_sha"]
-    return ParsedWpWindow(open_sha=sha) if isinstance(sha, str) and _OPEN_SHA.fullmatch(sha) else None
+    return ParsedWpWindow(open_sha=sha) if isinstance(sha, str) and is_object_id(sha) else None

@@ -17,7 +17,7 @@ from __future__ import annotations
 import contextlib
 import json
 
-from kernel.git import GitCommandError, status_entries
+from kernel.git import GitCommandError, is_object_id, status_entries
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.core.paths import MissionMetaReadError, get_main_repo_root, load_meta_fail_closed
 from specify_cli.git.destructive_guard import (
@@ -1615,7 +1615,7 @@ def follow_up_cmd(
     ],
     commit: Annotated[
         str | None,
-        typer.Option("--commit", help="40-hex commit SHA of the follow-up."),
+        typer.Option("--commit", help="Full commit id of the follow-up (40 hex, or 64 hex in a SHA-256 repository)."),
     ] = None,
     pr: Annotated[
         int | None,
@@ -1628,7 +1628,7 @@ def follow_up_cmd(
 ) -> None:
     """Record a follow-up commit or PR against a mission (FR-001).
 
-    Exactly one of ``--commit <40-hex>`` / ``--pr <int>`` must be supplied.
+    Exactly one of ``--commit <commit id>`` / ``--pr <int>`` must be supplied.
     Appends a ``FollowUpRecorded`` lifecycle event attributed to ``mission_id``.
     Fail-closed (#1926): only valid once the mission has reached completion
     (merged, or all WPs terminal) — a follow-up against a not-yet-completed
@@ -1636,8 +1636,6 @@ def follow_up_cmd(
     Idempotent on its dedup key ``(mission_id, commit_sha | pr_number)`` —
     re-recording the same reference is a successful no-op.
     """
-    import re  # noqa: PLC0415
-
     from specify_cli.missions._read_path_resolver import (  # noqa: PLC0415
         MissionSelectorAmbiguous,
     )
@@ -1646,15 +1644,15 @@ def follow_up_cmd(
     # Validate: exactly one of --commit / --pr.
     if (commit is None) == (pr is None):
         _emit_mission_error(
-            "[red]Error:[/red] supply exactly one of [cyan]--commit <40-hex>[/cyan] or [cyan]--pr <int>[/cyan].",
+            "[red]Error:[/red] supply exactly one of [cyan]--commit <commit id>[/cyan] or [cyan]--pr <int>[/cyan].",
             code="invalid_follow_up_reference",
             json_output=json_output,
         )
         raise typer.Exit(1)
 
-    if commit is not None and not re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+    if commit is not None and not is_object_id(commit.lower()):
         _emit_mission_error(
-            f"[red]Error:[/red] --commit must be a 40-character hex SHA, got {commit!r}.",
+            f"[red]Error:[/red] --commit must be a full commit id (40 or 64 hex characters), got {commit!r}.",
             code="invalid_commit_sha",
             json_output=json_output,
         )

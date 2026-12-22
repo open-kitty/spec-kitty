@@ -14,10 +14,10 @@ Like :mod:`specify_cli.lanes.lane_tip`, this module never imports ``consolidatio
 
 from __future__ import annotations
 
-import re
 import subprocess
 from pathlib import Path
 
+from kernel.git import is_object_id
 from specify_cli.git.ref_advance import delete_bookkeeping_ref, delete_bookkeeping_refs, write_bookkeeping_ref
 
 # ``recorded_merges`` is public but joins ``__all__`` only once a caller outside this module exists
@@ -32,9 +32,6 @@ __all__ = [
 
 _AUTO_REBASE_REF_PREFIX = "refs/spec-kitty/auto-rebase/"
 
-# A full object name: SHA-1 (40) or SHA-256 (64) hex, lowercase as git prints it.
-_FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-
 
 class AutoRebaseRecordError(Exception):
     """A record read could not be answered (git failed, or the ref names another commit)."""
@@ -43,7 +40,7 @@ class AutoRebaseRecordError(Exception):
 def _require(lane_branch: str, sha: str) -> None:
     if not lane_branch:
         raise ValueError("an auto-rebase record needs the lane branch name")
-    if not _FULL_SHA.fullmatch(sha):
+    if not is_object_id(sha):
         raise ValueError(f"an auto-rebase record needs a full commit SHA, got {sha!r}")
 
 
@@ -124,7 +121,7 @@ def recorded_merges(repo_root: Path, lane_branch: str) -> frozenset[str]:
         detail = listing.stderr.strip() or f"git exited {listing.returncode}"
         raise AutoRebaseRecordError(f"git could not list the auto-rebase records of {lane_branch} in {repo_root}: {detail}")
     names = (line.removeprefix(prefix) for line in listing.stdout.splitlines() if line.startswith(prefix))
-    return frozenset(name for name in names if _FULL_SHA.fullmatch(name))
+    return frozenset(name for name in names if is_object_id(name))
 
 
 def delete(repo_root: Path, lane_branch: str, merge_sha: str) -> bool:
