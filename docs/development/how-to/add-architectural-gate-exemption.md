@@ -26,13 +26,17 @@ anywhere under `tests/architectural/`, and its own exemption set is pinned empty
 ## 1. Identify which kind of allowlist the gate uses
 
 A **stale entry** is one whose file was deleted or renamed, or whose site is now clean.
-Remove it in the same change; the gate's failure names it.
+A stale entry never fails a gate: the gate reports it by name, and you remove it in the same
+change ([charter](../../../.kittify/charter/charter.md), Allowlist Policy). A site that is
+not exempted still fails its gate. Some gates still fail on a stale entry (the hand-curated
+lists, and the dead-symbol gate's `GONE` check); those remaining discrepancies belong to
+Operation Shattered Glass under #8399.
 
 | Kind | Examples | Entry form | Stale entry |
 |---|---|---|---|
-| Hand-curated | join allowlist, kernel import exemptions, os-detect `_exemptions/os-detect-ban-*.txt`, `_exemptions/root_vacuous_denial.txt` | content descriptor | **fails** the gate |
-| Census | destructive-op, mutation-ownership, overwrite-ownership gates | `CensusKey(...)` | **warns** only |
-| Dead-symbol YAML | `test_no_dead_symbols.py` via `tests/architectural/dead_symbol_allowlist.yaml` | `(module, name)` entry with a category and rationale | **fails** the gate |
+| Hand-curated | join allowlist, kernel import exemptions, os-detect `_exemptions/os-detect-ban-*.txt`, `_exemptions/root_vacuous_denial.txt` | content descriptor | reported; remove it |
+| Census | destructive-op, mutation-ownership, overwrite-ownership gates | `CensusKey(...)` | reported (a warning); remove it |
+| Dead-symbol YAML | `test_no_dead_symbols.py` via `tests/architectural/dead_symbol_allowlist.yaml` | `(module, name)` entry with a category and rationale | reported; remove it |
 
 ## 2a. Hand-curated gate: add a content descriptor
 

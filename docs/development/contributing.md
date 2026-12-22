@@ -202,11 +202,12 @@ architectural gate files your change implicates. The blast-radius rule is spelle
 out under "Test policy" in [`AGENTS.md`](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md); how the parallel run
 works is in [Running the test suite in parallel](testing/testing-parallel.md).
 
-### When a gate fails after you delete or rename a file
+### When you delete or rename a file a gate exempts
 
 A few gates exempt a file by its path. When you delete or rename that file, the gate
-names the entry that now points at nothing; remove that line in the same change. The entry
-must go rather than be ignored: left in place, it would exempt a new file created later at
+names the entry that now points at nothing; remove that line in the same change. A stale
+entry is reported, not a gate failure (some gates still fail on one; that is tracked under
+#8399). The entry must go rather than be ignored: left in place, it would exempt a new file created later at
 the same path without review. If a gate fails because it pins a number (a count, a floor,
 a list length), do not edit the number to make it pass: report the gate (see below).
 
