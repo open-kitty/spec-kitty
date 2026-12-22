@@ -356,7 +356,8 @@ def _match_groups(paths: list[str], router: Router) -> frozenset[str]:
 # file to its owning module's tests; the full matrix stays the fail-safe for genuinely unowned paths only).
 # A path here still forces run-all through unrouted_src_paths -- the allowlist does not exempt it, it only
 # records that run-all is the intended answer. Pinned by tests/ci/test_every_src_file_is_routed.py, which
-# reds on an unrouted path missing from this table and on a stale entry.
+# reds on an unrouted path missing from this table and on an entry that covers a routed path. An entry
+# whose files were deleted matches nothing and exempts nothing, so it is not a failure (#8399).
 UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
     "src/specify_cli/__init__.py": "the package root: every module imports it, so run-all is the right answer",
     "src/specify_cli/__main__.py": "the `python -m specify_cli` entry point: it runs the whole CLI, so run-all is the right answer",
