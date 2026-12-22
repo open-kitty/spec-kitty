@@ -52,7 +52,8 @@ def test_the_committed_timings_cover_the_live_tree() -> None:
     from scripts.ci.shard_select import enumerate_base_files
 
     files = set(enumerate_base_files(shard.ROOTS, root=_REPO_ROOT))
-    assert set(durations) <= files, f"stale timing keys: {sorted(set(durations) - files)[:5]}"
+    # A key for a deleted file plans nothing, so deleting a test file needs no edit to
+    # the timings table (#8399); only a table that no longer covers the tree is stale.
     assert len(files - set(durations)) <= len(files) // 10, (
         "the committed timings no longer cover the tree; recapture with capture_shard_timings.py --suite integration_next"
     )

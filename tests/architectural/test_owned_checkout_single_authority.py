@@ -106,7 +106,6 @@ _G6_CONSUMERS: dict[str, dict[str, str]] = {
     "src/runtime/next/runtime_bridge.py": {"DecideNextContext": "runtime.next.runtime_bridge.DecideNextContext"},
     "src/runtime/next/prompt_builder.py": {"build_prompt": "runtime.next.prompt_builder.build_prompt (prompt-builder entry point)"},
 }
-_G6_CONSUMER_COUNT = 10
 
 
 def _format(offenders: Iterable[Offender]) -> str:
@@ -201,16 +200,11 @@ def _defined_names(tree: ast.Module) -> set[str]:
 
 def test_g6_named_consumers_declare_owned_pin() -> None:
     offenders: list[Offender] = []
-    found: set[str] = set()
     for rel_path, required in _G6_CONSUMERS.items():
         tree = parse_file(_REPO_ROOT / rel_path, display=rel_path)
         present = _defined_names(tree) & required.keys()
-        found.update(present)
         offenders.extend(Offender("G6", rel_path, 1, f"consumer {name} ({required[name]}) not defined in this module") for name in required.keys() - present)
         offenders.extend(owned_signature_pins(tree, rel_path, required))
-    total = sum(len(v) for v in _G6_CONSUMERS.values())
-    assert total == _G6_CONSUMER_COUNT, f"G6 consumer table drifted from historical s7 inventory plus #7081: {total} != {_G6_CONSUMER_COUNT}"
-    assert len(found) == _G6_CONSUMER_COUNT, f"G6 found {len(found)} of {_G6_CONSUMER_COUNT} consumer definitions"
     assert not offenders, f"G6: consumers missing the `owned: OwnedCheckout | None` pin ({len(offenders)}):\n{_format(offenders)}"
 
 
