@@ -13934,6 +13934,14 @@
       "subject": "the CI module registry loads at least 18 module rows",
       "reason": "Operation Shattered Glass batch 7 (#8399 category A). The floor equalled the live row count, so removing any module turned it red. A truncated registry is caught by test_module_shard_registry's scrub-group completeness check and by test_every_src_file_is_routed (its src files would be unrouted); the provenance test now asserts only that the registry loaded rows.",
       "work_package": "Shattered Glass batch 7"
+    },
+    {
+      "file": "tests/scripts/test_cloud_session_setup.py",
+      "test": "test_stale_packs_are_synced_after_the_dependency_sync, test_present_packs_take_the_fast_path",
+      "kind": "retired",
+      "subject": "the built-in pack sync step of scripts/dev/cloud-session-setup.sh",
+      "reason": "#8431. Saving Grace (core-consumes-only-01MA3P9W, 76775a11) removed the pack sync from the cloud setup script: Core holds no packs/built-in tree and no pin. Both tests drove only that step. test_failed_pack_sync_fails_the_script is retargeted, not retired: as test_failed_dependency_sync_fails_the_script it checks that a failed uv sync, a still-mandatory step, fails the script before the editable install.",
+      "work_package": "Core stabilisation Op A (#8431)"
     }
   ]
 }

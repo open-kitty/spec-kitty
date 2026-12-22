@@ -1,7 +1,7 @@
 """Behavior of ``scripts/dev/cloud-session-setup.sh``: what it runs, in which order, when.
 
 The script is driven through a fake ``uv`` on ``PATH`` that records its arguments,
-so no dependency sync, pack fetch or service download happens here.
+so no dependency sync, install or service download happens here.
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ pytestmark = [
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/dev/cloud-session-setup.sh"
 
-_PACK_CHECK = "scripts/sync_packs.py --pack all --check"
-_PACK_SYNC = "scripts/sync_packs.py --pack all"
+_UV_SYNC = "sync --frozen --all-extras"
+_EDITABLE_INSTALL = "pip install --quiet -e ."
 _SERVICE_EXTRAS = "scripts/sync_services.py --service all --extras-only"
 
 # Records each call on one line; a call whose arguments contain a key from the
@@ -80,32 +80,19 @@ def test_noop_outside_a_cloud_session(tmp_path: Path) -> None:
         assert calls == []
 
 
-def test_stale_packs_are_synced_after_the_dependency_sync(tmp_path: Path) -> None:
-    result, calls, _ = _run(tmp_path, fail=_PACK_CHECK)
-    assert result.returncode == 0, result.stderr
-    uv_sync = _index(calls, "sync --frozen --all-extras")
-    check = _index(calls, _PACK_CHECK)
-    sync = _index(calls, _PACK_SYNC, exact_tail=True)
-    assert uv_sync < check < sync
-
-
-def test_present_packs_take_the_fast_path(tmp_path: Path) -> None:
-    result, calls, _ = _run(tmp_path)
-    assert result.returncode == 0, result.stderr
-    _index(calls, _PACK_CHECK)
-    assert not any(call.endswith(_PACK_SYNC) for call in calls), calls
-
-
-def test_failed_pack_sync_fails_the_script(tmp_path: Path) -> None:
-    result, calls, _ = _run(tmp_path, fail=f"{_PACK_CHECK}|--pack all")
+def test_failed_dependency_sync_fails_the_script(tmp_path: Path) -> None:
+    # The dependency sync is mandatory: a failure stops the script before anything
+    # that needs the synced environment, the editable install included.
+    result, calls, _ = _run(tmp_path, fail=_UV_SYNC)
     assert result.returncode != 0
-    assert any(call.endswith(_PACK_SYNC) for call in calls), calls
+    assert calls[-1] == _UV_SYNC, calls
+    assert not any(_EDITABLE_INSTALL in call for call in calls), calls
 
 
 def test_pinned_service_extras_are_fetched_and_a_failure_is_only_a_note(tmp_path: Path) -> None:
     result, calls, _ = _run(tmp_path, fail=_SERVICE_EXTRAS)
     assert result.returncode == 0, result.stderr
-    assert _index(calls, "sync --frozen --all-extras") < _index(calls, _SERVICE_EXTRAS)
+    assert _index(calls, _UV_SYNC) < _index(calls, _SERVICE_EXTRAS)
     assert "make sync-services" in result.stdout + result.stderr
 
 
