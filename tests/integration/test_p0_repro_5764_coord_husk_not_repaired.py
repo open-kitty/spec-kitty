@@ -1,4 +1,4 @@
-"""Red-first reproduction of OPEN P0 #5764: a coordination "husk" wedges a Mission and nothing repairs it.
+"""Regression guard for P0 #5764 (fixed): a coordination "husk" wedged a Mission and nothing repaired it.
 
 Released 4.0.0rc5's ``agent tasks mark-status`` wrote a fresh one-row status log
 into a plain ``.worktrees/<m>-coord/`` directory when the coordination worktree
@@ -20,10 +20,12 @@ Oracle: after the repair, the board reads the coordination branch's lanes again.
 WP01 and WP03 are ``planned`` there, so they must not read ``genesis``. The test
 does not prescribe how the repair folds or reports the husk's row.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_5764_coord_husk_not_repaired.py -q``.
-The fix PR removes the marker.
+The fix: ``doctor coordination`` reports the husk (``COORDINATION_WORKTREE_HUSK``) and
+``--fix`` moves it aside under the git common dir, keeping it, then re-materializes the
+worktree from its branch (``tests/specify_cli/cli/commands/test_coordination_husk_5764.py``
+pins the keep-and-restore guarantees). The red-first reproduction carried
+``p0_repro(issue=5764)`` (ADR 2026-07-17-1); the fix removed the marker, so it now runs per
+PR as an ordinary guard.
 """
 
 from __future__ import annotations
@@ -148,7 +150,6 @@ def _leave_rc5_husk(repo: Path, coord: Path, slug: str) -> None:
     assert not (coord / ".git").exists(), "fixture: the husk has no .git"
 
 
-@pytest.mark.p0_repro(issue=5764)
 def test_rc5_coordination_husk_is_repaired_by_the_documented_recovery(tmp_path: Path, run_cli: RunCli) -> None:
     repo = tmp_path / "repo"
     slug = _create_coord_mission(repo, run_cli)
