@@ -448,6 +448,7 @@ def test_fr020_valid_p_control(
     r_snap = make_r_snapshot(checkouts)
     r_before = r_snap.take()
     lists_before = _worktree_and_branch_snapshot(checkouts.repository_root)
+    p_head_before = _git_stdout(checkouts.owned_root, "rev-parse", "HEAD")
     result = _invoke_result(command, checkouts.owned_root, checkouts.mission_slug)
     combined = result.output
     if command in ("action-implement", "action-review"):
@@ -465,7 +466,22 @@ def test_fr020_valid_p_control(
         elif command == "setup-plan":
             assert payload.get("mission_slug", checkouts.mission_slug) == checkouts.mission_slug, payload
     r_snap.assert_unchanged(r_before, r_snap.take(), tolerate_status_mutex_for=checkouts.mission_slug)
-    assert _worktree_and_branch_snapshot(checkouts.repository_root) == lists_before
+    lists_after = _worktree_and_branch_snapshot(checkouts.repository_root)
+    if command == "setup-plan":
+        # setup-plan writes and commits P's plan on P's branch, so P's own worktree
+        # entry names a new HEAD. Everything else stays byte-exact, and P's new
+        # commits touch nothing outside P's Mission directory.
+        p_head_after = _git_stdout(checkouts.owned_root, "rev-parse", "HEAD")
+        assert lists_after == (lists_before[0].replace(f"HEAD {p_head_before}\n", f"HEAD {p_head_after}\n", 1), lists_before[1])
+        changed = _git_stdout(checkouts.owned_root, "diff", "--name-only", p_head_before, p_head_after).splitlines()
+        mission_prefix = checkouts.mission_dir.relative_to(checkouts.owned_root).as_posix() + "/"
+        assert changed and all(path.startswith(mission_prefix) for path in changed), changed
+    else:
+        assert lists_after == lists_before
+
+
+def _git_stdout(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
 @pytest.mark.parametrize("command", _COMMANDS)
