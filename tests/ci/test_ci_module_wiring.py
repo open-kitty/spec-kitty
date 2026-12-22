@@ -101,17 +101,14 @@ def test_registry_ci_row_is_measured_not_guessed() -> None:
 
     The registry's own rule (WP08 T042/NFR-005): shard_count comes from greedy
     LPT over the MEASURED per-test durations in ci-shard-timings.json, never
-    from file counts. A row with no recorded durations is a guessed count, and
-    the three parallel per-module tables must stay in lockstep (a count that
-    disagrees with the duration list is stale data -- the defect
-    ``scripts/ci/capture_shard_timings.py``'s merge exists to close).
+    from file counts. A row with no recorded durations is a guessed count. The
+    parallel per-module tables' lockstep is checked for every module by
+    ``validate_module_tables`` (test_shard_capture_provenance).
     """
     _ci_row()  # the row must exist; the rest of the wiring is pinned by the other tests
     timings = json.loads((_REPO_ROOT / ".github" / "ci-shard-timings.json").read_text(encoding="utf-8"))
     durations = timings["module_test_durations"][_MODULE]
     assert durations, "no measured per-test durations recorded for the ci module"
-    count = timings["module_test_count"][_MODULE]
-    assert count == len(durations), "module_test_count disagrees with module_test_durations for the ci module"
     provenance = timings["module_capture_provenance"][_MODULE]
     assert provenance["producer"] == "scripts/ci/capture_shard_timings.py", (
         "the ci module's durations must come from the reproducible capture producer, never a hand-edit"

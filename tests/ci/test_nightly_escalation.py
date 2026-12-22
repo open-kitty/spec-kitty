@@ -662,9 +662,9 @@ def _ungated_escalation_steps(jobs: dict[str, Any]) -> list[str]:
 def test_every_nightly_escalation_step_is_gated_on_the_mainline_ref() -> None:
     jobs = _load_workflow_jobs()
     steps = _escalation_steps(jobs)
-    # Non-vacuity floor: performance, e2e, stress, integration,
-    # specify-cli-out-of-matrix + at least one interpreter shard.
-    assert len(steps) >= 6, f"expected >= 6 escalation steps in ci-nightly.yml, found {len(steps)}"
+    # Non-vacuity by name, not by count: the escalating jobs this gate was written for.
+    named = {"performance", "e2e", "stress", "specify-cli-out-of-matrix", "interpreter-matrix-shard-1"}
+    assert named <= {job for job, _ in steps}, f"escalation steps missing from ci-nightly.yml: {sorted(named - {job for job, _ in steps})}"
     assert _ungated_escalation_steps(jobs) == []
 
 

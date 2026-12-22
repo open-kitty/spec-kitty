@@ -100,6 +100,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
+
 pytestmark = pytest.mark.architectural
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -111,7 +113,6 @@ _TRACER = "src/specify_cli/retrospective/tracer_writer.py"
 _MISSION_STATE = "src/specify_cli/migration/mission_state.py"
 _BOOKKEEPING = "src/specify_cli/consolidation/bookkeeping_projection.py"
 _AUTO_REBASE = "src/specify_cli/lanes/auto_rebase.py"
-_MIN_SCANNED_FILES = 300
 
 _TRUNCATE_NAMES = frozenset({"truncate", "ftruncate"})
 _TRUNCATE_HOSTS = frozenset({"os", "posix"})
@@ -1043,9 +1044,10 @@ def _fmt(findings: list[Finding]) -> str:
 # --------------------------------------------------------------------------- real-tree tests
 
 
-def test_scan_floor_is_met() -> None:
-    assert len(_src_files()) > _MIN_SCANNED_FILES, "scanner is scanning too few files; the gate would pass vacuously"
-    assert _runtime_files(), "the src/runtime scan is empty; rule 1 would not cover the run log"
+def test_scan_reaches_every_tracked_file() -> None:
+    """Non-vacuity compared with git, not a count (#8399): both walked roots are read in full."""
+    assert_scan_covers_tracked(_src_files(), _SPECIFY_CLI)
+    assert_scan_covers_tracked(_runtime_files(), _RUNTIME)
 
 
 def test_allowlists_are_empty() -> None:

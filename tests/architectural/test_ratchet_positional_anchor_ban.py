@@ -66,8 +66,7 @@ matching is not hand-rolled here: :func:`_partition_exemptions` feeds the
 D-OP-9 matcher :func:`tests.architectural._content_identity.partition_findings`.
 
 **Out of scope (#5085), each with a negative fixture below**: ``{path: int}``
-dicts (the ints in ``test_timing_coverage_invariant.py::BASELINE_FUNCTIONAL_
-ASSERTIONS`` are counts, not lines); function-local containers; the SHA-pinned
+dicts (their ints are counts, not lines); function-local containers; the SHA-pinned
 / non-authoritative YAML ``charter_path_literal_allowlist.yaml``; prose evidence such as
 ``"decision.py:401; empty stdout"``.
 * **YAML** — a field-name rule over the YAML allow-list

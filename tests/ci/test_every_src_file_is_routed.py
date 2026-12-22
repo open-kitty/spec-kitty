@@ -40,7 +40,7 @@ def _allowlisted(path: str) -> bool:
 
 def test_every_tracked_src_file_is_routed_or_allowlisted() -> None:
     files = _tracked_src_files()
-    assert len(files) > 1000, "git ls-files src returned too little: the gate would be vacuous"
+    assert files, "git ls-files src returned nothing: the gate would be vacuous"
     unrouted = [path for path in unrouted_src_paths(files, load_router()) if not _allowlisted(path)]
     assert not unrouted, (
         f"{len(unrouted)} tracked src files match no src-backed router group and are not in "

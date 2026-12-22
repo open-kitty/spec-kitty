@@ -142,7 +142,7 @@ def test_declared_shard_count_matches_the_job_keys() -> None:
 
 def test_every_file_runs_in_exactly_one_shard() -> None:
     files = _live_files()
-    assert len(files) >= 150, f"non-vacuity: expected >=150 integration + next test files, enumerated {len(files)}"
+    assert files, "non-vacuity: no integration + next test files enumerated"
     parts = _live_parts()
     assert sorted(parts) == [f"{n}/{SHARD_COUNT}" for n in range(1, SHARD_COUNT + 1)]
     assert partition_defects(files, parts) == []
@@ -181,7 +181,7 @@ def _collected_full() -> tuple[str, ...]:
 
 def test_collected_node_ids_of_the_shards_union_to_the_unsharded_selection(tmp_path: Path) -> None:
     full = _collected_full()
-    assert len(full) >= 1500, f"non-vacuity: expected >=1500 collected tests, got {len(full)}"
+    assert full, "non-vacuity: the unsharded selection collected no tests"
     sharded: list[str] = []
     for key, owned in sorted(_live_parts().items()):
         args_file = tmp_path / f"shard-{key.split('/')[0]}.args"

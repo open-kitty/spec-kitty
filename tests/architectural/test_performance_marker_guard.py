@@ -209,7 +209,7 @@ def test_ordinary_functional_check() -> None:
 # demo: plants a real on-disk mismark under a fake tree and proves the
 # walker below finds and flags it. This section is purely ADDITIVE: it
 # never touches the pure `find_functional_assertions_under_performance_marker(source)`
-# contract that `test_timing_coverage_invariant.py:51/525` imports.
+# contract.
 # ---------------------------------------------------------------------------
 
 _PLANTED_REAL_MISMARK_SOURCE = '''
@@ -274,8 +274,7 @@ def _iter_performance_marked_test_sources(root: Path) -> Iterable[tuple[Path, st
     rather than silently dropping out of the census -- pytest collection only
     covers the files a given run collects, so it is no substitute. This is purely ADDITIVE plumbing -- it never changes the
     pure ``find_functional_assertions_under_performance_marker(source)``
-    contract callers (including ``test_timing_coverage_invariant.py``)
-    depend on; callers still pass it source text themselves.
+    contract; callers still pass it source text themselves.
     """
     for path in sorted(root.rglob("test_*.py")):
         if _is_exempt_from_the_test_tree_walk(path):

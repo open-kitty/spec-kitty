@@ -33,6 +33,7 @@ from pathlib import Path
 import pytest
 
 from tests.architectural import _mode_equality_scan as scan
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = [pytest.mark.architectural]
 
@@ -95,11 +96,6 @@ ADJUDICATED: tuple[Adjudicated, ...] = (
     ),
 )
 
-#: A scan that silently visits nothing must go red. At landing: 78 files and
-#: 1700 comparisons under the scan roots; the floors leave room for churn.
-MIN_SCANNED_FILES = 60
-MIN_SCANNED_COMPARISONS = 1200
-
 
 def _unadjudicated(findings: list[scan.Finding]) -> list[scan.Finding]:
     allowed = {entry.key for entry in ADJUDICATED}
@@ -135,12 +131,16 @@ def test_adjudicated_entries_are_classified_and_justified() -> None:
 
 
 def test_scan_is_not_vacuous() -> None:
+    """A scan that silently visits less than its roots must go red: compared with git, not a count (#8399).
+
+    Detection itself is proven by the planted per-pattern tests and by
+    test_every_adjudicated_site_is_still_live (the detector still finds the real sites).
+    """
     _findings, files, comparisons = scan.scan_tree()
 
-    assert files >= MIN_SCANNED_FILES, files
-    assert comparisons >= MIN_SCANNED_COMPARISONS, comparisons
+    assert files == len(scan.iter_python_files()) and comparisons
     for root in scan.SCAN_ROOTS:
-        assert scan.iter_python_files((root,)), f"scan root has no Python files: {root}"
+        assert_scan_covers_tracked(scan.iter_python_files((root,)), root)
 
 
 # ── self-mutation: every pattern is caught in a synthetic module ───────────

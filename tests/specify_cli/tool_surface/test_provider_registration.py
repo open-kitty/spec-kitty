@@ -35,20 +35,32 @@ from specify_cli.tool_surface.providers._registry import SurfaceProviderRegistry
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
-EXPECTED_PROVIDER_COUNT = 6
+_PROVIDERS_DIR = Path(_discovery.__file__).parent
+
+
+def _provider_module_names() -> set[str]:
+    """The provider modules on disk: every module in ``providers/`` but the private ones and the protocol."""
+    return {f"{_discovery.__package__}.{path.stem}" for path in _PROVIDERS_DIR.glob("*.py") if not path.stem.startswith("_") and path.stem != "protocol"}
 
 
 def test_all_providers_registered() -> None:
-    """Every provider module contributes exactly one well-formed registration."""
+    """Every provider module on disk is discovered and contributes exactly one well-formed registration.
+
+    Compared by name, not by a stored count (#8399): the discovery tuple, the registrations and the
+    module files must name the same providers, one registration each.
+    """
     registrations = SurfaceProviderRegistry._registrations
 
-    assert len(registrations) == EXPECTED_PROVIDER_COUNT, (
-        f"Expected {EXPECTED_PROVIDER_COUNT} provider registrations, found {len(registrations)}: {sorted(r.provider_class.__name__ for r in registrations)}"
+    discovered = {module.__name__ for module in _discovery._PROVIDERS}
+    registered = [reg.provider_class.__module__ for reg in registrations]
+    assert discovered == _provider_module_names(), (
+        f"_discovery._PROVIDERS {sorted(discovered)} differs from the provider modules on disk {sorted(_provider_module_names())}"
     )
+    assert sorted(registered) == sorted(discovered), f"each discovered provider module must register exactly once; registrations come from {sorted(registered)}"
 
     # Each registration maps to a distinct provider class.
     classes = {reg.provider_class for reg in registrations}
-    assert len(classes) == EXPECTED_PROVIDER_COUNT, f"Duplicate provider classes registered: {sorted(c.__name__ for c in classes)}"
+    assert len(classes) == len(registrations), f"Duplicate provider classes registered: {sorted(c.__name__ for c in classes)}"
 
     for reg in registrations:
         assert len(reg.definitions) >= 1, f"{reg.provider_class.__name__} registered with no definitions"

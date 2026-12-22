@@ -13902,6 +13902,38 @@
       "subject": "every [tool.ruff.format].exclude entry names a live file that still genuinely reformats",
       "reason": "Operation Shattered Glass batch 9 (#8399, #473). The formatter-debt list is gone: one mechanical commit (recorded in .git-blame-ignore-revs) formatted its 1155 files (the 5 listed under the frozen kitty-specs/ archive were left byte-identical and are now excluded by ruff.toml), and [tool.ruff.format].exclude was removed. With nothing excluded, the whole-repo `ruff format --check .` job of ci-router.yml checks every file, so the ratchet that kept the list honest has nothing left to guard.",
       "work_package": "Shattered Glass batch 9"
+    },
+    {
+      "file": "tests/docs/test_workflow_migration_manifest_complete.py",
+      "test": "whole module (cluster, row-count == 49, token and parser checks)",
+      "kind": "retired",
+      "subject": "completeness of the archived Bucket-2 agent-memory workflow migration manifest",
+      "reason": "Operation Shattered Glass batch 7 (#8399 category A). The manifest is a finished Mission's record in docs/archive/ (unpublished history); its path-existence half was already withdrawn when the homes left Core in 4.0.0. What remained re-checked a frozen table against itself (== 49 rows). The archived record is no longer gated.",
+      "work_package": "Shattered Glass batch 7"
+    },
+    {
+      "file": "tests/docs/test_legacy_docsite_retired.py",
+      "test": "test_no_script_or_test_imports_a_retired_module, test_the_import_scan_finds_a_planted_import, test_the_import_scan_ignores_kept_modules",
+      "kind": "retired",
+      "subject": "no Python file under scripts/ or tests/ imports a retired legacy-docsite module",
+      "reason": "Operation Shattered Glass batch 7 (#8399 category A). test_no_legacy_docsite_file_is_back keeps every retired module absent, so an import of one fails by itself (ModuleNotFoundError) when the importing code runs; the scan and its examined >= 500 floor duplicated that.",
+      "work_package": "Shattered Glass batch 7"
+    },
+    {
+      "file": "tests/architectural/test_timing_coverage_invariant.py",
+      "test": "whole module (BASELINE_FUNCTIONAL_ASSERTIONS table, == 35 file count, the enforcing scan)",
+      "kind": "retired",
+      "subject": "the #4015 timing/functional split dropped no functional assertion",
+      "reason": "Operation Shattered Glass batch 7 (#8399 category A). The split (mission ci-suite-stability-test-isolation-01M22MM5, WP06-09) is finished. What remained pinned the text of 182 functional asserts in 35 files, so any later legitimate rework of those tests needed a baseline edit (the file count was re-pinned 62 -> 49 -> 48 -> 35). Deleting a functional assert in those files is no longer gated, the same as in every other test file; the ongoing guarantee, no functional assert hidden under @pytest.mark.performance, stays with test_performance_marker_guard.",
+      "work_package": "Shattered Glass batch 7"
+    },
+    {
+      "file": "tests/architectural/test_shard_capture_provenance.py",
+      "test": "test_registry_module_count_meets_the_literal_floor",
+      "kind": "retired",
+      "subject": "the CI module registry loads at least 18 module rows",
+      "reason": "Operation Shattered Glass batch 7 (#8399 category A). The floor equalled the live row count, so removing any module turned it red. A truncated registry is caught by test_module_shard_registry's scrub-group completeness check and by test_every_src_file_is_routed (its src files would be unrouted); the provenance test now asserts only that the registry loaded rows.",
+      "work_package": "Shattered Glass batch 7"
     }
   ]
 }

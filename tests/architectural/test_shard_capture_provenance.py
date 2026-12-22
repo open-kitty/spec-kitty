@@ -38,14 +38,6 @@ pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
 _PROVENANCE_KEY = "module_capture_provenance"
 
-# Literal floor on the registry size, so an empty or truncated registry load cannot
-# pass the completeness check vacuously. Read from `.github/ci-module-registry.yml`
-# on 2026-10-04: 20 module rows. Raise it when a module is added; lowering it needs a
-# reason (a module was removed from the registry). Lowered to 18 when Mission
-# core-consumes-only-01MA3P9W deleted the governance package (`charter` row, FR-001) and the
-# glossary module (`glossary` row, Operator round-7 ruling, WP03).
-_REGISTRY_MODULE_FLOOR = 18
-
 
 def _provenance_records(timings: Mapping[str, Any]) -> Mapping[str, Any]:
     records = timings.get(_PROVENANCE_KEY)
@@ -72,6 +64,9 @@ def _registry_module_names() -> list[str]:
 def test_every_registry_module_has_valid_capture_provenance() -> None:
     """FR-015: no registry module may carry timings of unknown or invalid origin."""
     modules = _registry_module_names()
+    # Not vacuous: a truncated registry is caught by test_module_shard_registry's scrub-group
+    # completeness check and by test_every_src_file_is_routed (its src files would be unrouted).
+    assert modules, "the CI module registry loaded no module rows"
     timings = _load_timings()
 
     bad = modules_without_valid_provenance(modules, timings)
@@ -81,15 +76,6 @@ def test_every_registry_module_has_valid_capture_provenance() -> None:
         f"(exit_code 0 or 1 and unique_tests_measured > 0): {bad}. Capture each with "
         "`python -m scripts.ci.capture_shard_timings --module <name> --write` "
         "(or `python -m scripts.ci.recapture_shard_timings capture --write`)."
-    )
-
-
-def test_registry_module_count_meets_the_literal_floor() -> None:
-    """A registry that loads empty (or loses rows) must not let the check above pass vacuously."""
-    modules = _registry_module_names()
-    assert len(modules) >= _REGISTRY_MODULE_FLOOR, (
-        f"registry yields {len(modules)} module(s), below the pinned floor of {_REGISTRY_MODULE_FLOOR}; "
-        "an empty or truncated load would make the provenance check vacuous."
     )
 
 

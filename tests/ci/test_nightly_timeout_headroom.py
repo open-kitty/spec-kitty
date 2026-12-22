@@ -197,9 +197,6 @@ def test_violation_check_rejects_comment_in_neighbouring_job() -> None:
 def test_nightly_timeout_caps_meet_recorded_headroom() -> None:
     text = _WORKFLOW_PATH.read_text(encoding="utf-8")
     blocks = _job_blocks(text)
-    shards = [key for key in blocks if key.startswith(_SHARD_PREFIX)]
-    assert len(blocks) >= 10, f"non-vacuity: expected >=10 target jobs, found {sorted(blocks)}"
-    assert len(shards) >= 6, f"non-vacuity: expected >=6 shards, found {sorted(shards)}"
     assert {_OUT_OF_MATRIX_JOB, _PERFORMANCE_JOB, _STRESS_JOB, *SHARD_JOB_KEYS} <= set(blocks)
     assert _cap_violations(text) == []
 

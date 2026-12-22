@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 
 from specify_cli.orchestrator_api import envelope as envelope_module
 from specify_cli.orchestrator_api.commands import app
+from tests.architectural._scan_non_vacuity import tracked_python_files
 
 pytestmark = [pytest.mark.fast]
 
@@ -66,9 +67,9 @@ _REPO_ROOT = _CANONICAL_PIN.parents[3]
 _TESTS_DIR = _REPO_ROOT / "tests"
 _CONTRACT_VERSION_TOKEN = re.compile(r"contract_version", re.IGNORECASE)
 _QUOTED_SEMVER = re.compile(r"""["']\d+\.\d+\.\d+["']""")
-#: Floor: a walk that finds (almost) nothing must go red, not pass vacuously — the same
-#: non-vacuity rule ``tests/architectural/test_no_assert_swallowed_by_own_handler.py`` uses.
-MIN_SCANNED_FILES = 3000
+#: Non-vacuity: every module of this package must fall in the sweep's scope. A walk or a scope
+#: predicate that loses it goes red (#8399; a count of every walked file never checked the scope).
+_PACKAGE_TESTS = _CANONICAL_PIN.parent
 
 
 def _contract_version_literals_in(text_lines: list[str]) -> list[int]:
@@ -84,30 +85,30 @@ def _is_orchestrator_api_test(path: Path, text: str) -> bool:
     return "orchestrator_api" in path.parent.parts or "specify_cli.orchestrator_api" in text
 
 
-def _contract_version_pins(tests_dir: Path) -> tuple[list[tuple[Path, int]], int]:
-    """Every ``(path, line)`` literal pin under *tests_dir*, and how many ``.py`` files were read.
+def _contract_version_pins(tests_dir: Path) -> tuple[list[tuple[Path, int]], set[Path]]:
+    """Every ``(path, line)`` literal pin under *tests_dir*, and the ``.py`` files the scope admitted.
 
     Formatting is deliberately kept out of the walk, so a ``tmp_path`` fixture can prove the
     walk/read wiring end-to-end without ``relative_to`` refusing a directory outside the repo.
     """
     pins: list[tuple[Path, int]] = []
-    scanned = 0
+    in_scope: set[Path] = set()
     for path in sorted(tests_dir.rglob("*.py")):
-        scanned += 1
-        if path == _CANONICAL_PIN:
-            continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if not _is_orchestrator_api_test(path, text):
             continue
+        in_scope.add(path.resolve())
+        if path == _CANONICAL_PIN:
+            continue
         lines = text.splitlines()
         pins.extend((path, lineno) for lineno in _contract_version_literals_in(lines))
-    return pins, scanned
+    return pins, in_scope
 
 
-def _offending_files(tests_dir: Path) -> tuple[list[str], int]:
-    """Offending repo-relative ``path:line`` strings, and how many ``.py`` files the walk read."""
-    pins, scanned = _contract_version_pins(tests_dir)
-    return [f"{path.relative_to(_REPO_ROOT).as_posix()}:{lineno}" for path, lineno in pins], scanned
+def _offending_files(tests_dir: Path) -> tuple[list[str], set[Path]]:
+    """Offending repo-relative ``path:line`` strings, and the ``.py`` files the scope admitted."""
+    pins, in_scope = _contract_version_pins(tests_dir)
+    return [f"{path.relative_to(_REPO_ROOT).as_posix()}:{lineno}" for path, lineno in pins], in_scope
 
 
 def test_only_this_module_spells_a_contract_version() -> None:
@@ -118,9 +119,10 @@ def test_only_this_module_spells_a_contract_version() -> None:
     stale pin behind. A literal here is what made ``test_origin_freshness_envelopes.py`` go red
     a release after the envelope moved.
     """
-    offending, scanned = _offending_files(_TESTS_DIR)
+    offending, in_scope = _offending_files(_TESTS_DIR)
 
-    assert scanned >= MIN_SCANNED_FILES, f"the contract-version scan read only {scanned} test files; it must walk tests/ (floor {MIN_SCANNED_FILES})"
+    missed = tracked_python_files(_PACKAGE_TESTS) - in_scope
+    assert not missed, f"the contract-version sweep's scope lost tracked orchestrator_api tests: {sorted(str(p) for p in missed)}"
     assert not offending, (
         "test module(s) spell a contract version instead of importing envelope.CONTRACT_VERSION:\n  "
         + "\n  ".join(offending)
@@ -147,7 +149,7 @@ def test_the_contract_version_scan_reads_a_planted_file(tmp_path: Path) -> None:
     # Out of scope: an unrelated contract_version pin in a test that never touches the orchestrator API.
     (tmp_path / "test_unrelated.py").write_text('assert status["contract_version"] == "9.9.9"\n', encoding="utf-8")
 
-    pins, scanned = _contract_version_pins(tmp_path)
+    pins, in_scope = _contract_version_pins(tmp_path)
 
     assert [(path.name, lineno) for path, lineno in pins] == [("test_planted.py", 2)]
-    assert scanned == 2
+    assert {path.name for path in in_scope} == {"test_planted.py"}

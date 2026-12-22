@@ -399,10 +399,11 @@ def shard_roster_non_vacuity_violation(
     """Shared roster-vs-workflow non-vacuity/count-match check (landing pass
     #5244, LAND-PAT-006).
 
-    The roster must be non-empty, and its declared job-key count must equal
-    the number of real ``JOB_KEY_PREFIX``-shaped keys ``real_job_keys`` (any
-    iterable of job-key strings -- typically a parsed workflow's ``jobs:``
-    mapping keys) actually carries. Returns a message describing the
+    The roster must be non-empty, and its declared job keys must be exactly
+    the real ``JOB_KEY_PREFIX``-shaped keys ``real_job_keys`` (any iterable of
+    job-key strings -- typically a parsed workflow's ``jobs:`` mapping keys)
+    carries. Set equality, not a length comparison: a renamed shard with the
+    same count is a disagreement too (#8399). Returns a message describing the
     violation, or ``None`` when they agree.
 
     Collapses three previously independent copies of this exact check --
@@ -418,7 +419,7 @@ def shard_roster_non_vacuity_violation(
     if not roster_job_keys:
         return "INTERPRETER_SHARD_JOB_KEYS must not be empty"
     real_shard_job_keys = {key for key in real_job_keys if key.startswith(JOB_KEY_PREFIX)}
-    if len(real_shard_job_keys) != len(roster_job_keys):
+    if real_shard_job_keys != set(roster_job_keys):
         return (
             f"roster declares {len(roster_job_keys)} shard job key(s) {sorted(roster_job_keys)} but "
             f"the workflow defines {len(real_shard_job_keys)} {JOB_KEY_PREFIX}* job(s) {sorted(real_shard_job_keys)}"
