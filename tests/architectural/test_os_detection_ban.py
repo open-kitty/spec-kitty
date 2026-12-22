@@ -379,9 +379,10 @@ def _exemptions_for_collection() -> frozenset[ContentDescriptor]:
     """The exemptions, or none if a row is malformed.
 
     Keeps a malformed row from turning into a module-wide collection error:
-    the gate, the stale test and ``test_os_detection_exemption_files_hold_no_line_pin``
-    still call the real loader and report the row by file name, and the floor
-    test reds on the emptied parameter set.
+    the gate (``test_no_banned_os_detection_outside_the_door``), the stale-entry test
+    (``test_every_exemption_entry_is_a_real_violation``) and the no-line-pin test
+    (``test_os_detection_exemption_files_hold_no_line_pin``) still call the real
+    loader and raise on the row, naming its file.
     """
     try:
         return load_os_detection_exemptions()
@@ -407,7 +408,7 @@ def _probe_every_site(source: str, linenos: list[int]) -> str:
     return source
 
 
-def test_os_detection_drift_files_meet_floor() -> None:
+def test_os_detection_drift_files_hold_a_suppressed_finding() -> None:
     """NFR-002: every file in the drift parameter set holds a live suppressed finding.
 
     The set is derived from the exemption files, so it needs no size floor: fixing an

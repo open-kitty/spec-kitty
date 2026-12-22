@@ -13884,7 +13884,7 @@
       "test": "test_inline_meta_read_floor, test_allowlist_matches_floor, test_allowlist_shrink_only",
       "kind": "retired",
       "subject": "count baseline / floor stored beside a named allow-list",
-      "reason": "Operation Shattered Glass batch 6 (#8399 category C). A count stored beside a named allow-list restated its length, so adding a justified entry or draining one needed a second, number edit. The allow-list is keyed on named entries: an added entry is a reviewed edit of it, a drained one is caught by the staleness twin-guard, and the planted-site self-tests keep the scan non-vacuous.",
+      "reason": "Operation Shattered Glass batch 6 (#8399 category C). A count stored beside a named allow-list restated its length, so adding a justified entry or draining one needed a second, number edit. The allow-list is keyed on named entries: an added entry is a reviewed edit of it, a drained one is caught by the staleness twin-guard, and the FR-010 single-decoder tests on the real tree (test_fr010_single_meta_decoder, test_fr010_kernel_l1_is_the_single_authority) keep the scan non-vacuous; the planted-site self-tests only prove the detector fires.",
       "work_package": "Shattered Glass batch 6"
     },
     {
@@ -13892,7 +13892,7 @@
       "test": "test_allowlist_entry_count_equals_baseline, test_allowlist_growth_beyond_a_smaller_baseline_is_detectable, test_allowlist_drop_without_lowering_baseline_is_detectable",
       "kind": "retired",
       "subject": "count baseline / floor stored beside a named allow-list",
-      "reason": "Operation Shattered Glass batch 6 (#8399 category C). A count stored beside a named allow-list restated its length, so adding a justified entry or draining one needed a second, number edit. The allow-list is keyed on named entries: an added entry is a reviewed edit of it, a drained one is caught by the staleness twin-guard, and the planted-site self-tests keep the scan non-vacuous.",
+      "reason": "Operation Shattered Glass batch 6 (#8399 category C). A count stored beside a named allow-list restated its length, so adding a justified entry or draining one needed a second, number edit. The allow-list is keyed on named entries: an added entry is a reviewed edit of it, a drained one is caught by the staleness twin-guard. The planted-site self-tests run on tmp_path and prove only that the detector fires; the real scan is kept non-vacuous by test_floor_grammar_py_has_at_least_one_site, which requires the live scan to find grammar.py's named core constant.",
       "work_package": "Shattered Glass batch 6"
     }
   ]
