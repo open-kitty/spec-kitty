@@ -152,7 +152,6 @@ SAFETY_REGISTRY: dict[tuple[str, ...], SafetyPredicate | None] = {
     ("agent", "tasks", "status"): None,
     # Reports that ran below the upgrade floor before the floor gated commands (#8132).
     # Each was run on a below-floor project and left every file in it byte-identical.
-    ("charter", "status"): _reads_a_readable_project,  # prints the charter's sync state
     ("agent", "config", "list"): _reads_a_readable_project,  # prints the configured agents
     ("agent", "config", "status"): _reads_a_readable_project,  # compares config.yaml with the agent directories
     ("verify-setup",): _reads_a_readable_project,  # checks tools and project files, prints a summary
