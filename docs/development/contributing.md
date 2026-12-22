@@ -445,7 +445,7 @@ Spec Kitty's active release line is:
 - **`1.x-maintenance`** — Deprecated, critical-maintenance-only line; no new work or PyPI releases.
 
 The active cycle is **4.0.0**, currently at the release-candidate stage on `main`
-(`4.0.0rc5` open; rc1–rc4 shipped). Scope and the path to stable are tracked in
+(rc1–rc9 shipped). Scope and the path to stable are tracked in
 the [4.0.0 milestone roadmap](../plans/4-0-0-milestone-roadmap.md). Release timing
 is planned in GitHub Projects or on the docsite's planning pages; GitHub milestones
 are functional, following Core's functional model (M1–M13; see

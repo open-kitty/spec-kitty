@@ -26,8 +26,8 @@ anywhere under `tests/architectural/`, and its own exemption set is pinned empty
 ## 1. Identify which kind of allowlist the gate uses
 
 A **stale entry** is one whose file was deleted or renamed, or whose site is now clean.
-A stale entry never fails a gate: the gate reports it by name, and you remove it in the same
-change (charter `.kittify/charter/charter.md`, Allowlist Policy). A site that is
+Under the charter's Allowlist Policy a stale entry should not fail a gate: the gate reports it
+by name, and you remove it in the same change (charter `.kittify/charter/charter.md`, Allowlist Policy). A site that is
 not exempted still fails its gate. Some gates still fail on a stale entry (the hand-curated
 lists, and the dead-symbol gate's `GONE` check); those remaining discrepancies belong to
 Operation Shattered Glass under #8399.
