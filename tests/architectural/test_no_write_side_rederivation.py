@@ -1368,7 +1368,7 @@ def test_same_qualname_sibling_offender_reds_the_twin_guard() -> None:
 #: writer function (research D18, RE-DERIVED against the merged code: several
 #: WPs renamed or extracted functions). Each names the function that NOW holds
 #: the write -- never a read helper (reads legitimately keep the read resolver,
-#: C-002). A stale qualname reds ``test_coord_writer_census_floor_is_live``;
+#: C-002). A stale qualname reds ``test_coord_writer_census_pairs_resolve_to_live_definitions``;
 #: the remedy is to re-point the pair at the function that holds the write now,
 #: never to delete it to green.
 #:
@@ -1729,14 +1729,14 @@ def test_coord_writers_do_not_derive_write_location_from_read_resolver() -> None
     )
 
 
-def test_coord_writer_census_floor_is_live() -> None:
+def test_coord_writer_census_pairs_resolve_to_live_definitions() -> None:
     """Non-vacuity: every census pair resolves to a live definition.
 
     The census is a named list, so it needs no size floor: removing a pair is a reviewed
     edit of this file (#8399). Its non-vacuity is ``test_census_names_the_real_base_offenders``.
     """
     if _gate_scan_root() != _REPO_ROOT:
-        pytest.skip(f"{_SCAN_ROOT_ENV} override: the red-at-base proof does not assert the floor")
+        pytest.skip(f"{_SCAN_ROOT_ENV} override: census pairs are resolved against this repository only")
     assert len(set(_COORD_WRITER_CENSUS)) == len(_COORD_WRITER_CENSUS), "duplicate census pairs"
     absent = _scan_census(_REPO_ROOT).absent
     assert not absent, (

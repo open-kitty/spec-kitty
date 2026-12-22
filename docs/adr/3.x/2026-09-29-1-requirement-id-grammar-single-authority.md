@@ -287,6 +287,11 @@ the two frozen divergences below; an earlier transitional third entry
 grammar as an injected, required argument, lowering the baseline from 3 to 2 in that same
 edit.
 
+**Note (2026-12-22, #8450 / #8399).** The `baseline` count and its two-sided check were
+retired. The allowlist is keyed on named entries: a new entry is a reviewed edit of the
+file, and the staleness twin-guard fails on an entry with no live site. The paragraph above
+records the gate as it stood at this Mission's tip.
+
 - `src/specify_cli/missions/_substantive.py`, constant `_FR_TABLE_ROW` — the setup-plan
   substantive-spec gate's own functional-requirement table-row pattern, a cheap structural
   heuristic independent of the grammar's full ID space (SC, suffixes, qualifiers). Follow-up ticket: [#5387](https://github.com/spec-kitty/spec-kitty/issues/5387).

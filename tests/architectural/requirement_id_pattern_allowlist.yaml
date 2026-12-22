@@ -3,7 +3,8 @@
 # Every entry here is a documented, individually-justified exception to the
 # single-grammar-authority gate
 # (tests/architectural/test_requirement_id_grammar_single_source.py). To
-# drain an entry: remove it; the staleness twin-guard fails on one left behind. Entries are frozen (permanent, C-008 divergence, names a
+# drain an entry: remove it; the staleness twin-guard fails on one left
+# behind. Entries are frozen (permanent, C-008 divergence, names a
 # follow-up ticket) or transitional (a named WP removes it).
 #
 # History: WP01 (requirement-id-grammar-01M3NRCA) landed this allowlist with

@@ -1,6 +1,6 @@
 ---
-title: 'Deviation: inline-meta-read allow-list governed without a count baseline'
-description: 'Why the inline-meta-read allow-list is governed by equality + shrink-only controls rather than a _baselines.yaml count baseline (C-006 deviation; #3240).'
+title: 'Deviation (superseded): inline-meta-read allow-list was governed without a count baseline'
+description: 'Why the inline-meta-read allow-list was governed by equality + shrink-only controls, not a _baselines.yaml count baseline (#3240); both were retired in #8399.'
 doc_status: superseded
 kind: Explanation
 updated: '2026-12-22T00:00:00Z'
@@ -25,7 +25,8 @@ related:
 `test_allowlist_matches_floor`) and the shrink-only count (`inline_meta_read_baseline`,
 `test_allowlist_shrink_only`) described below were also retired (Operation Shattered Glass,
 #8399): the allow-list is keyed on named entries, an added entry is a reviewed edit of it, and
-stale-entry eviction plus the planted-site self-tests are the controls that remain. This page
+stale-entry eviction, the planted-site self-tests (the detector fires) and the FR-010
+single-decoder tests on the real tree (the scan is not empty) are the controls that remain. This page
 is kept as the historical record.
 
 **Note (2026-12-13):** `tests/architectural/_baselines.yaml` and the rule that required a
@@ -57,31 +58,32 @@ as long as the total count stays under the ceiling.
 
 ## Why the existing controls are strictly stronger
 
-The inline-meta-read gate governs the allow-list with two controls that
-together dominate a count ratchet:
+The inline-meta-read gate governed the allow-list with two controls that
+together dominated a count ratchet:
 
 1. **`test_allowlist_matches_floor` — exact equality, not `<=`.**
-   The seeded allow-list must have *exactly* `INLINE_META_READ_FLOOR` entries
+   The seeded allow-list had to have *exactly* `INLINE_META_READ_FLOOR` entries
    (`len(load_allowlist(...)) == INLINE_META_READ_FLOOR`), and the floor itself
-   is pinned to the live inline-read census with a `FLOOR_MARGIN` band. Equality
-   is a two-sided bound: it catches growth (like the `<=` baseline would) **and**
-   catches a silently-shrinking floor that a one-sided ceiling would let drift.
-   A `<=` count baseline is the weaker half of what this already enforces.
+   was pinned to the live inline-read census with a `FLOOR_MARGIN` band. Equality
+   was a two-sided bound: it caught growth (like the `<=` baseline would) **and**
+   caught a silently-shrinking floor that a one-sided ceiling would let drift.
+   A `<=` count baseline was the weaker half of what this enforced.
 
 2. **`test_allowlist_shrink_only` + stale-entry eviction (`staleness_twin_guard`).**
-   Entries may only be *removed* (routed away), never added
+   Entries could only be *removed* (routed away), never added
    (`len(keys) <= baseline` against the recorded pre-sweep scalar in the
-   allow-list file itself), and `test_allowlist_entries_are_still_live` fails the
-   build when any allow-list key no longer matches a live call site. That
+   allow-list file itself), and `test_allowlist_entries_are_still_live` failed the
+   build when any allow-list key no longer matched a live call site. That
    **stale-entry eviction is something a `_baselines.yaml` count baseline cannot
    express at all**: a count ratchet is satisfied by *any* set of entries summing
    under the ceiling, so a routed-away entry can sit forever masking a re-added
-   read at the same location. The composite-key allow-list + twin-guard closes
-   exactly that hole.
+   read at the same location. The composite-key allow-list + twin-guard closed
+   exactly that hole (the twin-guard is still in force; the shrink-only count
+   was retired in #8399).
 
-Because equality (control 1) subsumes the `<=` ceiling and stale-entry eviction
-(control 2) adds a guarantee the baseline schema has no way to represent,
-registering a second count baseline in `_baselines.yaml` would be redundant
+Because equality (control 1) subsumed the `<=` ceiling and stale-entry eviction
+(control 2) added a guarantee the baseline schema has no way to represent,
+registering a second count baseline in `_baselines.yaml` would have been redundant
 governance — two mechanisms answering the same question, one strictly weaker.
 
 ## Consequence / re-evaluation trigger
