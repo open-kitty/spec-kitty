@@ -356,7 +356,8 @@ milestone.
 
 ## Label taxonomy
 
-Core, Charter and Open Packs share one label taxonomy; `from:*` labels are Core-only.
+Core, Charter, Open Packs, Events and Wayfinder share one label taxonomy; `from:*` labels are Core-only.
+The taxonomy covers labels only: Charter keeps its own milestone model.
 This guide states Core's convention for each label (Op record `01MACX3X`).
 
 Two orthogonal axes carry the load and are documented above: the **native type**
@@ -567,8 +568,8 @@ Do not apply them to new issues.
 
 ## Issue workflow-state labels
 
-The issue-side `status:*` labels are workflow state set by a person. The Charter and
-Open Packs trackers share them (Open Packs also keeps `status:claimed`); the meanings
+The issue-side `status:*` labels are workflow state set by a person. The Charter, Open Packs,
+Events and Wayfinder trackers share them (Open Packs also keeps `status:claimed`); the meanings
 below are Core's:
 
 | Label | Meaning |
