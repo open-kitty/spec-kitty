@@ -26,8 +26,10 @@ hard-conflicting (#2709 / FR-003 / FR-004 / FR-008):
   base-aware (3-way) merge over ``criteria``/``negative_invariants``, keyed by
   ``criterion_id``/``invariant_id`` (FR-008 / see ``contracts/merge-driver-
   algorithm.md``). A row's judgement stays with the definition it judged
-  (#5465): when the sides carry different definitions it is taken whole from
-  the side whose definition the merged row has, else left ``pending``.
+  (#5465, :func:`_judging_side`): an authored definition supersedes a scaffold
+  one, a definition field both sides changed differently refuses unless
+  nothing is judged, and otherwise the judgement comes whole from the side
+  whose definition the merged row has, else the row is ``pending``.
 - ``merge-driver-issue-matrix``      — ``issue-matrix.json`` row-aware,
   base-aware (3-way) merge over ``rows``, keyed by canonicalized ``issue_ref``.
 - ``merge-driver-review-cycle``      — ``tasks/<wp>/review-cycle-*.md``
@@ -903,31 +905,64 @@ def _definition(row: Mapping[str, Any], ownership: RowOwnershipSpec) -> tuple[An
     return tuple(row.get(attr) for attr in ownership.definition_attrs)
 
 
+def _diverged_on_both_sides(attr: str, base: Mapping[str, Any], ours_row: Mapping[str, Any], theirs_row: Mapping[str, Any]) -> bool:
+    ours_v, theirs_v = ours_row.get(attr), theirs_row.get(attr)
+    return ours_v != theirs_v and ours_v != base.get(attr) and theirs_v != base.get(attr)
+
+
+def _unjudged(row: Mapping[str, Any], ownership: RowOwnershipSpec) -> bool:
+    result: Any = row.get(ownership.result_attr, ownership.pending_value)
+    return bool(result == ownership.pending_value)
+
+
+_PENDING_JUDGEMENT: Mapping[str, Any] = MappingProxyType({})
+
+
 def _judging_side(
     base: Mapping[str, Any],
     ours_row: Mapping[str, Any],
     theirs_row: Mapping[str, Any],
     ownership: RowOwnershipSpec | None,
+    row_key: str | None,
 ) -> Mapping[str, Any] | None:
-    """The row whose judgement the merged row must carry, or ``None`` to merge judgement fields one by one.
+    """The row whose definition and judgement the merged row carries, or ``None`` to merge field by field.
 
     A judgement belongs to the definition it was recorded under (#5465, the
-    FR-003 row-ownership rule accept's splice also reads). While both sides
-    carry one definition, judgement fields merge field by field as before.
-    When they differ, the merged definition is the field-by-field merge of
-    the definition fields, and the judgement is taken whole from the side
-    that carries that definition; when neither does (each side changed a
-    different definition field), nothing judged it, and an empty mapping
-    stands for "pending". Without this, a command one side rewrote was paired
-    with the verdict the other side recorded for the old command.
+    FR-003 row-ownership rule accept's splice also reads). In order:
+
+    * Both sides carry one definition: ``None``, every field merges as before.
+    * One side's definition is still a tool-written placeholder
+      (``placeholder_definition``, the scaffold's) and the other's is authored:
+      the authored side, definition and judgement.
+    * A definition field diverged on both sides: neither redefinition outranks
+      the other. With nothing judged on either side (both results pending)
+      ``None``, the target-authoritative tie rule (#2804) as before; otherwise
+      the merge refuses (#4880), because whichever definition it kept, a
+      judgement could land on a check it never ran.
+    * Otherwise the definition fields merge without a tie: the side whose
+      definition the merged row has, or an empty mapping ("pending") when each
+      side changed a different definition field and neither judged the result.
     """
     if ownership is None or _definition(ours_row, ownership) == _definition(theirs_row, ownership):
         return None
+    placeholder = ownership.placeholder_definition
+    if placeholder is not None and placeholder(ours_row) != placeholder(theirs_row):
+        return theirs_row if placeholder(ours_row) else ours_row
+    clashing = [attr for attr in ownership.definition_attrs if _diverged_on_both_sides(attr, base, ours_row, theirs_row)]
+    if clashing:
+        if _unjudged(ours_row, ownership) and _unjudged(theirs_row, ownership):
+            return None
+        row_label = f"row {row_key!r}: " if row_key is not None else ""
+        raise RowMatrixMergeError(
+            f"{row_label}definition field(s) {', '.join(clashing)} diverged on both sides and a side carries a judgement "
+            f"(target/ours {ownership.result_attr}={ours_row.get(ownership.result_attr)!r}, incoming/theirs "
+            f"{ownership.result_attr}={theirs_row.get(ownership.result_attr)!r}); a judgement must not move to a definition it did not judge"
+        )
     merged = tuple(_merge_field(attr, base.get(attr), ours_row.get(attr), theirs_row.get(attr)) for attr in ownership.definition_attrs)
     for side in (ours_row, theirs_row):
         if _definition(side, ownership) == merged:
             return side
-    return {}
+    return _PENDING_JUDGEMENT
 
 
 def _merge_row_fields(
@@ -944,21 +979,23 @@ def _merge_row_fields(
     was added independently on both ``ours``/``theirs`` — every field then
     merges against an absent/``None`` base, which correctly always resolves
     to "changed on the side that has it"). With *ownership*, the judgement
-    fields follow :func:`_judging_side` when the two sides judged different
+    fields (and, from an authored or matching side, the definition fields)
+    follow :func:`_judging_side` when the two sides carry different
     definitions (#5465)."""
     base = base_row or {}
     field_names = dict.fromkeys((*base, *ours_row, *theirs_row))
-    judging = _judging_side(base, ours_row, theirs_row, ownership)
+    judging = _judging_side(base, ours_row, theirs_row, ownership, row_key)
     if judging is None or ownership is None:
         return {name: _merge_field(name, base.get(name), ours_row.get(name), theirs_row.get(name), sentinels=sentinels, row_key=row_key) for name in field_names}
-    judgement = {attr: judging[attr] for attr in ownership.judgement_attrs if attr in judging}
-    judgement.setdefault(ownership.result_attr, ownership.pending_value)
+    carried = ownership.judgement_attrs if judging is _PENDING_JUDGEMENT else (*ownership.definition_attrs, *ownership.judgement_attrs)
+    taken = {attr: judging[attr] for attr in carried if attr in judging}
+    taken.setdefault(ownership.result_attr, ownership.pending_value)
     merged = {
         name: _merge_field(name, base.get(name), ours_row.get(name), theirs_row.get(name), sentinels=sentinels, row_key=row_key)
         for name in field_names
-        if name not in ownership.judgement_attrs
+        if name not in carried
     }
-    return {**merged, **judgement}
+    return {**merged, **taken}
 
 
 def _reconcile_added_row(
