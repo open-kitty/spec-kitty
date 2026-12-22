@@ -1,16 +1,27 @@
 ---
 title: 'ADR: allowlist ratchets are priced debt'
-description: 'Accepted: an allowlist costs CI on every run and keeps a known defect alive, so each entry has an owner and an ending condition; a defect-class gate closes with no allowlist.'
-status: Accepted
-doc_status: active
+description: 'Superseded by charter Standing Order 5 and the Allowlist Policy: allowlist ratchets were priced debt, each entry owned with an ending condition.'
+status: Superseded
+doc_status: superseded
 kind: ADR
 date: '2026-09-30'
-updated: '2026-12-14T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 ---
 
 # ADR: allowlist ratchets are priced debt
 
-**Status:** Accepted. Amendment 2026-12-13 accepted by the operator on 2026-12-13.
+**Status:** Superseded (2026-12-22) by the charter's Standing Order #5 and Allowlist Policy,
+under `DIRECTIVE_056` (Purpose before proxy). Accepted 2026-09-30; Amendment 2026-12-13
+accepted by the operator on 2026-12-13.
+
+> **Superseded (2026-12-22, Operator-approved charter amendment).** This record no longer
+> states a standing rule. A gate must name the guarantee it protects and who relies on it,
+> and Purpose before proxy (`DIRECTIVE_056`) governs how it verifies that guarantee: see
+> Standing Order #5 in `.kittify/charter/charter.md`. An allowlist exists only where a named
+> guarantee needs it, and a stale entry never fails a gate; it is removed when found (the
+> charter's Allowlist Policy, which also keeps the owner-and-ending-condition rule of the
+> 2026-12-13 amendment). The empty-allowlist default and the start-empty rule for new gates
+> below no longer bind.
 
 **Date:** 2026-09-30
 
