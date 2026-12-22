@@ -3,7 +3,7 @@ title: Managing the Issue Tracker
 description: 'Conventions for the Spec Kitty issue tracker: sub-issue parenting, dependencies, triage, functional milestones, and the label taxonomy.'
 doc_status: active
 kind: How-To
-updated: '2026-12-21T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -310,27 +310,32 @@ applies. Three points are easy to miss:
 ## Milestones are functional
 
 A milestone names a **capability or outcome**, defined by what is true when it
-closes ("Done when …"), never a release number (operator ruling 2026-12-21, on the
-model of the Charter tracker's `docs/plans/milestones.md`). **Every open issue has
-exactly one milestone**; an issue that fits none is a close candidate or shows that
-a milestone is missing. Each milestone's description on GitHub carries its full
-"Done when".
+closes ("Done when …"), never by a release number (operator ruling 2026-12-21). The
+version in an M1 or M2 title names the release that the outcome qualifies.
+**Give every open issue exactly one milestone.** The triage pass assigns one to
+auto-filed issues, such as nightly-red issues, which arrive without one. An issue that
+fits none is a close candidate or shows that a milestone is missing. Each milestone's
+description on GitHub carries its full "Done when".
 
 | Milestone | Done when (short) |
 | --- | --- |
-| M1 Core consumes governance (4.0.0rc10) | #8393 is merged, Core runs on the rc.7 Charter client, and declared requirement kinds are consumed (#8389) |
+| M1 Core consumes governance (4.0.0rc10) | Core consumes governance through the Charter client, including declared requirement kinds, and transitional limitations are recorded |
 | M2 Governed Charter integration qualified (4.0.0) | Core passes the governed Charter integration qualification and no open P0 Bug remains |
 | M3 Missions land honestly | A Mission lands and records its landing on every supported topology, target and clone arrangement with spec-kitty commands alone |
 | M4 Review and approval say what happened | Approvals, review independence, guards and attestations record the review actually performed, with an unforced route for every legitimate case |
 | M5 Upgrade and project identity | Every project state is identified and has a supported upgrade or salvage route |
 | M6 Release and distribution integrity | Release artefacts, tags, checksums and install routes are reproducible, verifiable and cannot resolve foreign packages |
 | M7 Successor architecture | Keystone D8 definition-driven execution and Events-service integration; not a 4.0.0 gate |
-| M8 CI and verification tell the truth | Every gate and lane runs what it claims, every red is escalated, and every test can fail when the product breaks |
-| M9 Agent harnesses and skills | Each supported harness installs, renders and runs the Mission loop with no writes outside the project |
+| M8 CI and verification tell the truth | Every gate and lane runs what it claims, every red is escalated, routing has no holes, and every test can fail when the product breaks |
+| M9 Agent harnesses and skills | Each supported harness installs, renders and runs the Mission loop with no writes outside the project, and deprecated harnesses are marked |
 | M10 Cross-platform parity | Windows and macOS keep the guarantees Linux has |
 | M11 Operator experience and authoring | Messages, remedies, help, docs and authoring steps lead to the next correct action |
 | M12 Maintainable core | Structural liabilities are assessed and either retired, remediated or explicitly accepted; retained constraints and verification protect identifiable, relevant guarantees without obstructing legitimate evolution |
-| M13 Responsive CLI | Startup and the status, doctor and `next` paths scale with what the command needs, proven by a benchmark with a threshold |
+| M13 Responsive CLI | Startup imports only what the invoked command needs, `next` reads and reduces the event log once per invocation, and `summary`, `doctor` and `status` scale linearly with Mission count, proven by a benchmark with a threshold |
+
+M1 and M2 are release-qualification milestones: they hold only the issues their "Done
+when" names. A P0 `Bug` keeps its functional milestone; do not move it to M2 for being
+P0. Otherwise, when two milestones fit, choose the most specific functional milestone.
 
 **Reading M12** (operator disposition, 2026-12-21). Challenge whether a mechanism is
 needed before improving it; retiring an unnecessary ratchet is a valid outcome. Delete
@@ -346,7 +351,8 @@ planning pages. A milestone says what an issue is for, not when it ships.
 
 The release-numbered and non-delivery milestones (`4.0.0 release scope`,
 `CLI 4.x stable`, `4.x Work`, `5.0 successor architecture`, `Infra & Enablers`,
-`Backlog`, `Live Work NOW`) and every 3.x milestone are closed. Do not reopen or
+`Backlog`, `Live Work NOW (post-launch)`, `Operations hardening`, `2.1 release`,
+`0.15.0 - 1.x Quality Bugfixes`) and every 3.x milestone are closed. Do not reopen or
 reuse them; an issue whose text points at one needs re-homing to a functional
 milestone.
 
