@@ -31,7 +31,7 @@ It is intentionally stricter than the human-facing CLI:
 
 ## Contract Version
 
-- `CONTRACT_VERSION`: `2.1.0`
+- `CONTRACT_VERSION`: `3.0.0`
 - `MIN_PROVIDER_VERSION`: `0.1.0`
 - Startup probe: `spec-kitty orchestrator-api contract-version`
 - A `--provider-version` below `MIN_PROVIDER_VERSION`, or one that does not
@@ -404,13 +404,13 @@ constant in `src/specify_cli/orchestrator_api/envelope.py`):
   `decision_required` kind or the `decision_id` / `input_key` / `question` / `options` fields.
   A verb, options, codes and fields are removed, so a major bump. No replacement is offered;
   the decision-ledger verbs are unchanged.
-- `2.1.0` — #8389: the `tasks` verb's pass-through `data` carries finalize-tasks'
+- `3.0.0` — #8389: the `tasks` verb's pass-through `data` carries finalize-tasks'
   `parsed_spec_ids` grouped by the coverage the Mission Type declares (`requirement_kinds`,
   `gated`, `reported`, `untracked`, `by_prefix`, and `requirement_kinds_notice` when the Mission
-  has no kinds) instead of `functional` / `non_functional` / `constraint` / `success_criteria`,
-  and `rejected_requirement_refs` can carry the reason `undeclared_kind`. The embedded host
-  payload in `data` changes shape, which 1.21.0 classed as a minor bump; the `data` key set, the
-  envelope and every `error_code` are unchanged.
+  has no kinds). Its `functional`, `non_functional`, `constraint` and `success_criteria` fields
+  are removed, and `rejected_requirement_refs` can carry the reason `undeclared_kind`. A declared
+  removal of fields, so a major bump, as in 2.0.0; the `data` key set, the envelope and every
+  `error_code` are unchanged.
 
 ## Experimental verbs
 
@@ -443,7 +443,7 @@ Every command returns exactly one JSON object with these 7 top-level keys:
 
 ```json
 {
-  "contract_version": "2.1.0",
+  "contract_version": "3.0.0",
   "command": "orchestrator-api.mission-state",
   "timestamp": "2026-04-08T12:00:00+00:00",
   "correlation_id": "corr-0123456789abcdef",

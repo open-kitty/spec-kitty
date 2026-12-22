@@ -500,12 +500,24 @@ def _commit_scaffold(repo_root: Path, feature_dir: Path, spec_body: str) -> None
 )
 def test_resume_probe_substantive_gate_builtin_controls(tmp_path: Path, mission_type: str, expected: bool) -> None:
     feature_dir = _write_resume_scaffold(tmp_path, "gate-control", "01ABCDEF", mission_type=mission_type)
+    record_mission_type(feature_dir, mission_type)
     _commit_scaffold(tmp_path, feature_dir, _THIN_SPEC)
 
     payload = seam._build_resume_probe_payload(tmp_path, "gate-control")
 
     assert payload["resume_state"] == "found"
     assert payload["spec_committed_and_substantive"] is expected
+
+
+def test_resume_probe_reports_a_mission_with_no_recorded_definition_as_not_ready(tmp_path: Path) -> None:
+    """#8446: the probe shares setup-plan's predicate, so a Mission recording no definition is not ready to plan."""
+    feature_dir = _write_resume_scaffold(tmp_path, "gate-unrecorded", "01ABCDEF", mission_type="documentation")
+    _commit_scaffold(tmp_path, feature_dir, _THIN_SPEC)
+
+    payload = seam._build_resume_probe_payload(tmp_path, "gate-unrecorded")
+
+    assert payload["resume_state"] == "found"
+    assert payload["spec_committed_and_substantive"] is False
 
 
 def test_resume_probe_custom_type_requiring_substantive_spec_fails_thin_spec(tmp_path: Path) -> None:

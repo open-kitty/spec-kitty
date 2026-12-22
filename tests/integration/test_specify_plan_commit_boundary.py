@@ -399,6 +399,8 @@ def test_setup_plan_resolves_bare_mid8_handle_to_primary_slug(tmp_path: Path) ->
     meta = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))
     mid8 = str(meta["mission_id"])[:8]
     assert mid8 and feature_dir.name.endswith(mid8), "fixture must carry a real mid8 tail"
+    # setup-plan refuses a Mission that records no definition (#8446); this one records software-dev's.
+    record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(_SUBSTANTIVE_SPEC, encoding="utf-8")
     _commit_file(tmp_path, str((feature_dir / "spec.md").relative_to(tmp_path)), "spec")

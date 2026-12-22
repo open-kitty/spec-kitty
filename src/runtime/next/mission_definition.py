@@ -230,6 +230,9 @@ class MissionDefinition:
     expected_outputs: tuple[ExpectedArtifact, ...] = ()
     #: The requirement kinds the type declares, in declared order; empty when it declares none.
     requirement_kinds: tuple[RequirementKind, ...] = ()
+    #: Whether the definition carries a ``requirement_kinds`` key at all: False for one written
+    #: before Charter rc.7 / Open Packs v0.3.0, which can be amended once (#8446).
+    requirement_kinds_declared: bool = False
     #: The directory read, the files the definition names (relative, sorted),
     #: and the sha256 over them.
     root: Path | None = None
@@ -471,6 +474,7 @@ class _Reader:
             path_conventions={str(k): str(v) for k, v in conventions.items()},
             expected_outputs=self.artifacts(data, "expected_output_artifacts", "the definition"),
             requirement_kinds=self.requirement_kinds(data),
+            requirement_kinds_declared="requirement_kinds" in data,
             root=self.root,
             files=tuple(sorted(named.relative_to(self.root).as_posix() for named in self.named)),
             digest=self._digest(),

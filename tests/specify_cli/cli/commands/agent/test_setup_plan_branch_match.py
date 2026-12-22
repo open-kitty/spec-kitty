@@ -37,6 +37,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent import mission as mission_mod
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.regression]
 
@@ -102,6 +103,8 @@ def _seed_primary(primary: Path, *, primary_branch: str, meta_target: str, missi
         meta["mission_branch"] = mission_branch
         meta["topology"] = "single_branch"
     (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    # setup-plan refuses a Mission that records no definition (#8446).
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(SUBSTANTIVE_SPEC, encoding="utf-8")
     return feature_dir
 

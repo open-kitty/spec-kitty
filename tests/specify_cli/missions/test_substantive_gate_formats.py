@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.missions._substantive import is_substantive
+from specify_cli.missions._substantive import GAP_NO_DEFINITION, is_substantive, requirement_kinds_gap, spec_meets_its_requirement
 from specify_cli.requirement_mapping import parse_requirement_ids_from_spec_md
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
@@ -80,8 +80,9 @@ def test_research_spec_compares_against_the_recorded_template_only(tmp_path: Pat
     template and do not count; in a Mission whose recorded definition declares
     the same requirement kinds but names no spec template there is nothing to
     compare against, so those rows count as written. A Mission that recorded no
-    definition has no gated requirement kind (#8389), so its spec needs no
-    requirement row: only the research section rule applies. Editing one row of each kind away from the recorded
+    definition cannot have its spec judged at all: the shared readiness predicate
+    refuses it (#8446, ``requirement_kinds_gap``), so setup-plan asks for a
+    recorded definition first. Editing one row of each kind away from the recorded
     template makes the recorded Mission's spec substantive (the positive control).
     """
     body = _question_and_scope_filled()
@@ -95,7 +96,8 @@ def test_research_spec_compares_against_the_recorded_template_only(tmp_path: Pat
 
     assert not is_substantive(recorded, "spec", mission_type="research")
     assert is_substantive(untemplated, "spec", mission_type="research")
-    assert is_substantive(unrecorded, "spec", mission_type="research")
+    assert requirement_kinds_gap(unrecorded.parent) == GAP_NO_DEFINITION
+    assert not spec_meets_its_requirement(unrecorded, mission_type="research")
 
     edited = body.replace(
         "All sources MUST be documented in `research/source-register.csv`",

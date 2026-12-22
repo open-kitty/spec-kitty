@@ -120,13 +120,28 @@ message names the supply command.
   requirement IDs, and `finalize-tasks` and `map-requirements` say so: "This Mission Type declares no
   requirement kinds". A Mission that recorded no definition says "This Mission recorded no Mission Type
   definition" instead.
-- **A Mission whose definition was recorded before Open Packs v0.3.0 has no requirement kinds.** Definitions
-  from Open Packs before v0.3.0 (Charter before rc.7) carry no `requirement_kinds`. A Mission created from one
-  keeps running with no requirement kinds: `finalize-tasks` and `map-requirements` print the notice above, no
-  coverage gate applies and no requirement row is needed in its spec, and a work package that cites a
-  requirement ID such as `FR-001` is refused with `undeclared_kind`, because the type declares no kind (remove
-  the citation to finalize). A recorded definition is never edited. If you want requirement coverage for that
-  work, create the Mission again from a definition of Open Packs v0.3.0 or later.
+- **`setup-plan` refuses a Mission whose spec cannot be judged** (`REQUIREMENT_KINDS_NOT_RECORDED`). That is a
+  Mission that records no Mission Type definition, or one whose recorded definition requires a substantive spec
+  but gates no requirement kind. Every `software-dev` or `research` Mission recorded before Open Packs v0.3.0
+  (Charter rc.7) is in the second group: its definition carries no `requirement_kinds`. The refusal prints the
+  command that unblocks the Mission, with its slug:
+
+  ```bash
+  # The Mission records no definition: record one (salvage).
+  spec-kitty mission-type record <mission> <path-to-definition>
+  # Its definition predates requirement kinds: add only the kinds of a v0.3.0-or-later definition of the same type.
+  spec-kitty mission-type record <mission> <path-to-definition> --amend-requirement-kinds
+  ```
+
+  `--amend-requirement-kinds` is the one change ever made to a recorded definition: it copies only the supplied
+  definition's `requirement_kinds` into the record, leaves every other recorded byte as it was, and notes the
+  amendment in `provenance.yaml` (`superseded_sha256`, `requirement_kinds_amended_at`, the source and its
+  sha256). It is refused when the record already declares `requirement_kinds`, when the supplied definition is of
+  another Mission Type, or when it gates no kind. Commit `kitty-specs/<mission>/mission-type/` and re-run
+  `setup-plan`. A type whose current definition requires a substantive spec but gates no kind is refused the
+  same way; amending cannot help, and the type's pack must declare a gated kind. `finalize-tasks` is unchanged:
+  for a Mission with no requirement kinds it prints the notice above, applies no coverage gate, and refuses a work
+  package that cites a requirement ID such as `FR-001` with `undeclared_kind`.
 - **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,
   and says which it could not. Open Packs' `research` type does not yet link its templates
   (open-kitty/open-packs#427).
