@@ -473,7 +473,11 @@ def test_fr020_valid_p_control(
         # commits touch nothing outside P's Mission directory.
         p_head_after = _git_stdout(checkouts.owned_root, "rev-parse", "HEAD")
         assert lists_after == (lists_before[0].replace(f"HEAD {p_head_before}\n", f"HEAD {p_head_after}\n", 1), lists_before[1])
-        changed = _git_stdout(checkouts.owned_root, "diff", "--name-only", p_head_before, p_head_after).splitlines()
+        # P's history is only extended, never rewritten, and every new commit (not just the net
+        # diff) touches only P's Mission directory; --no-renames names a moved file's source too.
+        ancestry = subprocess.run(["git", "-C", str(checkouts.owned_root), "merge-base", "--is-ancestor", p_head_before, p_head_after], check=False)
+        assert ancestry.returncode == 0, f"P's HEAD {p_head_after} does not extend {p_head_before}"
+        changed = _git_stdout(checkouts.owned_root, "log", "--format=", "--name-only", "--no-renames", f"{p_head_before}..{p_head_after}").split()
         mission_prefix = checkouts.mission_dir.relative_to(checkouts.owned_root).as_posix() + "/"
         assert changed and all(path.startswith(mission_prefix) for path in changed), changed
     else:
