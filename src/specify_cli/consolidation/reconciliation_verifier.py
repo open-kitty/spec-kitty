@@ -31,13 +31,7 @@ from specify_cli.consolidation.git_probes import (
     n_way_merge_blob,
 )
 from specify_cli.consolidation.reconciliation_authorship import unmet_approved_content
-from specify_cli.consolidation.reconciliation_claim_types import (
-    ApprovedWpCommitSet,
-    CanceledDependencyContent,
-    MissingApprovedContent,
-    RevertedTargetChange,
-    UnreviewedMerge,
-)
+from specify_cli.consolidation.reconciliation_claim_types import ApprovedWpCommitSet, CanceledDependencyContent, MissingApprovedContent, UnreviewedMerge
 from specify_cli.consolidation.reconciliation_kernel import _is_bookkeeping
 from specify_cli.consolidation.reconciliation_other_mission import (
     _inherited_blob,
@@ -55,7 +49,7 @@ from specify_cli.consolidation.reconciliation_rendering import (
     _describe_other_mission_status,
     _describe_target_change_reverted,
 )
-from specify_cli.consolidation.reconciliation_target_presence import reverted_target_changes
+from specify_cli.consolidation.reconciliation_target_presence import RevertedTargetChange, claim_reverted_target_changes
 from specify_cli.consolidation.wp_attribution import CanceledPathState
 
 
@@ -156,8 +150,7 @@ class Divergence:
     #: landing changed, each with what its recovery needs (#7887 G4).
     other_mission_status: tuple[OtherMissionStatusChange, ...] = ()
 
-    #: #7862: a path the target changed inside the window that the squash landing does not
-    #: carry as the target's state or a clean merge of it with the approved change.
+    #: #7862: a target change inside the window that the squash landing drops (TARGET_CHANGE_REVERTED).
     target_change_reverted: tuple[RevertedTargetChange, ...] = ()
 
     def describe(self) -> str:
@@ -193,8 +186,7 @@ class Divergence:
             parts.append(_describe_canceled_reachable(carried))
         for change in self.other_mission_status:
             parts.append(_describe_other_mission_status(change))
-        for reverted in self.target_change_reverted:
-            parts.append(_describe_target_change_reverted(reverted))
+        parts.extend(_describe_target_change_reverted(reverted) for reverted in self.target_change_reverted)
         return "; ".join(parts) if parts else "no divergence"
 
 
@@ -931,7 +923,7 @@ class MergeOutcomeVerifier:
             return VerifyResult.refused(_REFUSE_WINDOW_BASE_UNRESOLVED)
         try:
             unattributable_blobs, unattributable_deletions = self._unattributable_content_squash(target_ref, claim, window_base)
-            reverted = self._reverted_target_changes(target_ref, claim, window_base)
+            reverted = claim_reverted_target_changes(self._repo, claim, window_base=window_base, landed_ref=target_ref)
         except GitProbeError as exc:
             return VerifyResult.refused(f"a git probe failed while verifying the squash window: {exc}")
         if unattributable_blobs or unattributable_deletions or reverted:
@@ -943,26 +935,6 @@ class MergeOutcomeVerifier:
                 )
             )
         return VerifyResult.passed()
-
-    def _reverted_target_changes(self, target_ref: str, claim: ApprovedWpCommitSet, window_base: str) -> list[RevertedTargetChange]:
-        """#7862: target changes inside the window that the squash landing drops (the target-presence axis).
-
-        Blob attribution judges whether landed content is approved; this judges whether the
-        landing keeps what the target did meanwhile (:func:`reverted_target_changes`). Paths a
-        canceled WP touches and mission bookkeeping are judged elsewhere, as in
-        :meth:`_approved_content_divergence`. A no-op for a claim without
-        ``approved_lane_content``. A git probe error propagates, so the caller REFUSEs.
-        """
-        if not claim.approved_lane_content:
-            return []
-        canceled_paths = frozenset(entry.path for entry in claim.canceled_content)
-        return reverted_target_changes(
-            self._repo,
-            claim.approved_lane_content,
-            window_base=window_base,
-            landed_ref=target_ref,
-            skip=lambda path: path in canceled_paths or self._is_bookkeeping_path(path, claim),
-        )
 
     def _verify_squash_vacuous_authorship(self, target_ref: str, claim: ApprovedWpCommitSet) -> VerifyResult:
         """FIX C (#5001 landing remediation): no lane resolved commits AND
