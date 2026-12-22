@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import supply_mission_types
 from tests._support.shared_build_artifacts import (
     ensure_run_stable_source_snapshot,
     run_scoped_shared_root,
@@ -173,6 +174,11 @@ def _make_project(tmp_path: Path, iteration: int) -> _WorktreeProject:
         # exact source commit so downstream `git worktree add` calls have a
         # branch to work from.
         _git(primary, "checkout", "-B", "wp05-primary", source_commit)
+    # Core defines no Mission Type: supply the one ``mission create`` uses, committed
+    # so both linked checkouts below start from it.
+    supply_mission_types(primary)
+    _git(primary, "add", ".kittify/mission-types")
+    _git(primary, "commit", "-qm", "supply the software-dev Mission Type")
     _git(
         primary,
         "worktree",
