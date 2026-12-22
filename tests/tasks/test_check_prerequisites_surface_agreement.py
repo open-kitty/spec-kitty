@@ -65,6 +65,8 @@ def _write_mission_dir(base: Path, *, coordination: bool) -> Path:
         encoding="utf-8",
     )
     (feature_dir / "tasks.md").write_text("## WP01\n**Requirement Refs**: FR-001\n", encoding="utf-8")
+    # A Mission records its Mission Type definition at create; without it the command refuses.
+    record_mission_type(feature_dir)
     return feature_dir
 
 
@@ -100,6 +102,7 @@ def test_check_prerequisites_reports_primary_not_coord(tmp_path: Path) -> None:
             ["check-prerequisites", "--mission", _SLUG, "--json", "--paths-only", "--include-tasks"],
         )
 
+    assert result.exit_code == 0, result.stdout
     payload = _json_payload(result.stdout)
     feature_dir = str(payload.get("feature_dir", ""))
     assert ".worktrees" not in feature_dir, f"reported the coord worktree: {feature_dir}"
