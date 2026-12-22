@@ -357,7 +357,9 @@ than advisory.
 - **A Mission runs only from the definition recorded at its creation.**
   `agent mission create` records the definition in the Mission
   (`kitty-specs/<mission>/mission-type/`), and every later step reads that copy; changing
-  the supplied definition afterwards does not change a Mission already created.
+  the supplied definition afterwards does not change a Mission already created. Core
+  records the copy's digest but does not yet compare it, so an edit to the recorded copy
+  takes effect without notice (Wayfinder `docs/architecture/observed-implementation.md`).
 - **Definition-driven execution is the intended architecture, not yet the current one.**
   Core is to execute the definitions it is supplied, invoking only what a definition
   declares. Operation Clockwork and Operation Crossroads found that it does not yet: Core
@@ -706,7 +708,8 @@ guarantee holds without exemptions has no list, and a list that empties goes, wi
 loader. A site that is not on a list fails the gate. A stale entry, one that no longer
 matches anything, never fails a gate: a gate may report it, and whoever finds it removes
 it in the same change, because a path-keyed entry left in place would exempt a file later
-created at that path without review. No tooling is built to maintain allowlists.
+created at that path without review. No tooling is built to maintain allowlists. Gates
+that still fail on a stale entry are brought into line under #8399.
 
 (b) An allowlist entry names an owner and the condition under which it ends. It carries
 a date only where someone will act on that date.
