@@ -6,7 +6,7 @@ kind: How-To
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
-updated: '2026-12-13T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 related:
 - guides/how-to/installation/upgrade-project
 - changelog/CHANGELOG
@@ -27,6 +27,11 @@ hops. The version that last upgraded a project is recorded as `spec_kitty.versio
 `.kittify/metadata.yaml`.
 
 ## Upgrade in two hops
+
+Before you start, commit everything (or copy `.kittify/` and any customized agent files somewhere safe).
+The 3.2.7 upgrade in the first hop predates the protections later releases added: on an older project it can
+delete customised template files without a backup. See
+[Check material that earlier releases may have damaged](../guides/how-to/installation/upgrade-to-4-0.md#4-check-material-that-earlier-releases-may-have-damaged).
 
 1. Install Spec Kitty 3.2.7, the latest 3.x release:
 
