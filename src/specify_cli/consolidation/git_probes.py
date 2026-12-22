@@ -1119,19 +1119,19 @@ def merges_in_range(repo_root: Path, base: str, tip: str) -> list[tuple[str, tup
     return merges
 
 
-def merge_fold_state(
+def merge_fold_tree(
     repo_root: Path,
     commits: Sequence[str],
-    path: str,
+    paths: Sequence[str],
     *,
     fold_cache: MergeFoldCache | None = None,
     attributes_source: str | None = None,
-) -> tuple[bool, str | None]:
-    """*path* in git's own merge of *commits* (folded in order), as ``(clean, state)`` (#7862).
+) -> tuple[str, frozenset[str]]:
+    """Git's own merge of *commits* (folded in order) as ``(tree, conflicted paths)``, judged for *paths* (#7862).
 
     The fold of :func:`n_way_merge_blob` (``git merge-tree --write-tree``: merge-ort, rename
-    detection, git-derived merge bases), behind the same merge attribute guard (FR-010). Unlike
-    that function it tells a conflict (``(False, None)``) from a clean deletion (``(True, None)``).
+    detection, git-derived merge bases), behind ONE merge attribute guard call for all *paths*
+    (FR-010), so a caller judging many paths of one merge pays for the guard and the fold once.
     Raises :class:`GitProbeError` when ``git merge-tree --write-tree`` is unavailable (git < 2.38),
     the guard refuses, or git fails, so the caller REFUSEs rather than judging without a merge.
     """
@@ -1141,8 +1141,24 @@ def merge_fold_state(
         raise GitProbeError("judging a target change needs git merge-tree --write-tree (git >= 2.38)")
     from specify_cli.consolidation.merge_attribute_guard import assert_registered_merge_behaviour
 
-    assert_registered_merge_behaviour(repo_root, [path], attributes_source=attributes_source)
-    tree, conflicted = _n_way_merge_fold(repo_root, tuple(commits), fold_cache)
+    assert_registered_merge_behaviour(repo_root, list(paths), attributes_source=attributes_source)
+    return _n_way_merge_fold(repo_root, tuple(commits), fold_cache)
+
+
+def merge_fold_state(
+    repo_root: Path,
+    commits: Sequence[str],
+    path: str,
+    *,
+    fold_cache: MergeFoldCache | None = None,
+    attributes_source: str | None = None,
+) -> tuple[bool, str | None]:
+    """*path* in git's own merge of *commits*, as ``(clean, state)`` (#7862): :func:`merge_fold_tree` for one path.
+
+    Unlike :func:`n_way_merge_blob` it tells a conflict (``(False, None)``) from a clean deletion
+    (``(True, None)``).
+    """
+    tree, conflicted = merge_fold_tree(repo_root, commits, [path], fold_cache=fold_cache, attributes_source=attributes_source)
     if path in conflicted:
         return False, None
     return True, path_state_at(repo_root, tree, path)
@@ -1382,6 +1398,7 @@ __all__ = [
     "merge_base_of",
     "merges_in_range",
     "merge_fold_state",
+    "merge_fold_tree",
     "first_parent_changed_paths",
     "LineageChange",
     "first_parent_lineage_changes",
