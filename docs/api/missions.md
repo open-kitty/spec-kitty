@@ -89,7 +89,9 @@ the glossary `term` that defines it, and a `coverage`:
 A prefix the type does not declare is not a requirement ID: `FR-001` in a spec of a type that
 declares only `DR`, `AR` and `QR` is plain text. A type that declares no kinds (an absent list) has
 no requirement IDs; `finalize-tasks` and `map-requirements` say "This Mission Type declares no
-requirement kinds". `setup-plan` and the spec substance check accept a row of any declared kind, and
+requirement kinds". Only a `gated` kind asks a work package to cite a requirement: a type with no
+`gated` kind (Open Packs v0.3.0's `plan` and `documentation`) finalizes with work packages that cite
+none. `setup-plan` and the spec substance check accept a row of any declared kind, and
 their messages name the declared prefixes. For example, Open Packs v0.3.0 declares `FR` gated,
 `NFR` and `C` untracked and `SC` reported for `software-dev`.
 
