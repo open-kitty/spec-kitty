@@ -415,8 +415,8 @@ issue, assign yourself to it. The label taxonomy is documented in
 ## Maintainer guides
 
 - [Landing contributor PRs](how-to/pr-landing.md) — the maintainer runbook for taking a contributor PR from "open with red CI" to "merge-ready, evidence posted, operator merges": claim, isolated worktree, rebase, red classification, folds, red-first verification, push discipline, and hand-off.
-- [Managing the issue tracker](how-to/manage-issue-tracker.md) — epics vs. meta-trackers,
-  native sub-issue parenting, and triage conventions, including how issue kind (`Task` /
+- [Managing the issue tracker](how-to/manage-issue-tracker.md) — functional milestones,
+  native sub-issue parents, and triage conventions, including how issue kind (`Task` /
   `Bug` / `Feature`, which are GitHub's native issue types) is set and tracked.
 - [Create a doctrine artifact](how-to/create-a-doctrine-artifact.md) — includes how to model
   relationships between doctrine artifacts, including
@@ -445,9 +445,10 @@ Spec Kitty's active release line is:
 
 The active cycle is **4.0.0**, currently at the release-candidate stage on `main`
 (`4.0.0rc5` open; rc1–rc4 shipped). Scope and the path to stable are tracked in
-the [4.0.0 milestone roadmap](../plans/4-0-0-milestone-roadmap.md); work deferred
-past 4.0.0 goes to the GitHub milestone "CLI 4.x stable". The 3.x line is closed:
-its last release was 3.2.7.
+the [4.0.0 milestone roadmap](../plans/4-0-0-milestone-roadmap.md). Release timing
+is planned in GitHub Projects or on the docsite's planning pages; GitHub milestones
+are functional (see [Milestones are functional](how-to/manage-issue-tracker.md#milestones-are-functional)).
+The 3.x line is closed: its last release was 3.2.7.
 
 ### Release candidates (X.Y.ZrcN)
 
