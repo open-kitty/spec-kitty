@@ -1,6 +1,6 @@
 ---
 title: 'Red main is honest signal; CI status is the release authority'
-description: 'A red mainline is honest signal and P0 reproductions may land red-first; CI is the release authority: nothing ships on red without the Operator's stated decision.'
+description: 'A red mainline is honest signal and P0 reproductions may land red-first; CI is the release authority: nothing ships on red without the Operator''s stated decision.'
 status: Accepted
 doc_status: active
 kind: ADR
