@@ -1049,7 +1049,7 @@ def adopt_lane_ancestry(
     :class:`DependencyLaneMergeConflictError`); this seam never swallows it.
     *wp_id* names the work package whose claim this allocation serves: on a
     dependency conflict its pre-resolution base is recorded (#8392, see
-    :func:`_record_claim_base`).
+    :func:`_record_pre_resolution_base`).
 
     Raises:
         ValueError: *clean_worktree_policy* is neither of the two policies.
@@ -1885,16 +1885,16 @@ def _merge_dependency_lane_tips(
                 if pre_loop_ref is not None:
                     guarded_reset_hard(worktree_path, pre_loop_ref, context=_lane_residue_context(repo_root, worktree_path, mission_slug))
                     if wp_id is not None:
-                        _record_claim_base(repo_root, lanes_manifest, lane, wp_id, pre_loop_ref)
+                        _record_pre_resolution_base(repo_root, lanes_manifest, lane, wp_id, pre_loop_ref)
                 raise DependencyLaneMergeConflictError(lane.lane_id, dep_lane.lane_id, dep_branch)
 
 
-def _record_claim_base(repo_root: Path, lanes_manifest: LanesManifest, lane: ExecutionLane, wp_id: str, base: str) -> None:
+def _record_pre_resolution_base(repo_root: Path, lanes_manifest: LanesManifest, lane: ExecutionLane, wp_id: str, base: str) -> None:
     """Record *base* as *wp_id*'s pre-resolution base on *lane*'s branch (#8392); best-effort.
 
     The self-heal is about to ask the operator to merge, resolve and commit by hand. The claim
     re-run afterwards opens the work package's review window at this base
-    (``status.claim_base_ref``, read by the lane-head reader), so its review covers that
+    (``status.pre_resolution_base_ref``, read by the lane-head reader), so its review covers that
     resolution instead of ``consolidate`` refusing it as committed before the window opened.
     A record already on this history (an ancestor of *base*, from an earlier refusal) is kept:
     the window opens at the earliest base. A failed write only leaves the window where it
@@ -1902,9 +1902,9 @@ def _record_claim_base(repo_root: Path, lanes_manifest: LanesManifest, lane: Exe
     """
     from specify_cli.git.ref_advance import write_bookkeeping_ref
     from specify_cli.lanes.compute import lane_created_branch
-    from specify_cli.status import claim_base_ref
+    from specify_cli.status import pre_resolution_base_ref
 
-    ref = claim_base_ref(lane_created_branch(lanes_manifest, lane.lane_id), wp_id)
+    ref = pre_resolution_base_ref(lane_created_branch(lanes_manifest, lane.lane_id), wp_id)
     recorded = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=str(repo_root), capture_output=True, text=True, check=False)
     earlier = recorded.stdout.strip() if recorded.returncode == 0 else ""
     if earlier and subprocess.run(["git", "merge-base", "--is-ancestor", earlier, base], cwd=str(repo_root), capture_output=True, check=False).returncode == 0:

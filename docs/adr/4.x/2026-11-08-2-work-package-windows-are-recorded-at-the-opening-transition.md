@@ -807,9 +807,9 @@ re-run the claim. Before this amendment the re-run claim opened the window at th
 that resolution, so the resolution commit sat before every window and `consolidate` refused it
 (`LANE_MOVED_AFTER_APPROVAL`) with no recovery that kept it. Now the self-heal records the lane's
 pre-merge head as the claiming work package's pre-resolution base, in the clone-local ref
-`refs/spec-kitty/claim-base/<lane branch>/<WP>` (`status.claim_base_ref`, written by
-`lanes/worktree_allocator._record_claim_base`; an earlier record on the same history is kept). The
-lane-head reading reports it (`LaneHeadReading.claim_base_sha`) when it is a strict ancestor of the
+`refs/spec-kitty/pre-resolution-base/<lane branch>/<WP>` (`status.pre_resolution_base_ref`, written by
+`lanes/worktree_allocator._record_pre_resolution_base`; an earlier record on the same history is kept). The
+lane-head reading reports it (`LaneHeadReading.pre_resolution_base_sha`) when it is a strict ancestor of the
 lane head, and a window-opening move writes it as `wp_window.open_sha` (`lane_head` stays the real
 head). The work package's review range therefore covers the resolution, and so do tier 2 of the
 approval bound and the lane's own base for authorship and the mixed-lane closed world
@@ -822,6 +822,16 @@ keyed by work package: it never widens another work package's window on the same
 the lane no longer reaches (a rebuilt lane), or any git failure reading it, is ignored and the
 window opens at the lane head as before. No attestation is added; the resolution is covered by the
 work package's own review, as the ruling requires.
+
+**The record serves one claim (review fold, 22 Dec).** Only a move that opens a window reads it
+(the pipeline passes `window_opening`, so other transitions cost no extra git read). It is used
+only while it is not spent (`lane_head._base_is_spent`): the work package's current cycle has no
+opener yet (the window selector's own cycle rule), and no earlier event recorded it as its window
+open, so a cycle that a rewind to `planned` starts later opens at the lane head, and tier 2 still
+judges the commits made since. `start_implementation_status` deletes the record once the opener is
+recorded (`status.clear_pre_resolution_base`), and `lanes.claim_base.on_wp_terminal` deletes it at
+`done` or `canceled`, so a record never outlives its claim or a lane re-created under the same
+name. An unreadable status log counts as spent.
 
 ## References
 

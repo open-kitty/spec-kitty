@@ -144,7 +144,7 @@ def _persisted_metadata(ctx: FlatTopologyContext, event_id: str) -> dict[str, An
 
 
 def _reader(reading: LaneHeadReading, calls: list[dict[str, Any]] | None = None) -> Any:
-    def _read(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None) -> LaneHeadReading:
+    def _read(*, repo_root: Path, mission_slug: str, wp_id: str, owned: object = None, window_opening: bool = False) -> LaneHeadReading:
         if calls is not None:
             calls.append({"repo_root": repo_root, "wp_id": wp_id})
         return reading

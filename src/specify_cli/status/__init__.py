@@ -420,7 +420,8 @@ from .lane_head import (
     LANE_HEAD_KEY,
     # #7802: the pre-sync approval stamp key and the clone-local ref the review sync records.
     LANE_HEAD_PRESYNC_KEY,
-    claim_base_ref,
+    clear_pre_resolution_base,
+    pre_resolution_base_ref,
     review_presync_ref,
     sits_on_through_merges,
     # review-context-wp-diff-01M774QF (#7578): the review range reads the live write-branch head
@@ -579,7 +580,8 @@ __all__ = [
     "WindowGapReason",
     "WindowOpen",
     "is_migration_event",
-    "claim_base_ref",
+    "clear_pre_resolution_base",
+    "pre_resolution_base_ref",
     "review_presync_ref",
     "sits_on_through_merges",
     "stamp_of",
