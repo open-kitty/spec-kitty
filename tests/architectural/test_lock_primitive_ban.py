@@ -24,8 +24,6 @@ read under lock" that would misfire on the door's own diagnostics.
 from __future__ import annotations
 
 import ast
-import re
-from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import NamedTuple
@@ -33,9 +31,7 @@ from typing import NamedTuple
 import pytest
 
 from tests.architectural import _lock_gate_scan as scan
-from tests.architectural._content_identity import partition_findings, render_descriptor_line, resolve_allowlist
-from tests.architectural._lock_ban_exemptions import load_lock_ban_exemptions
-from tests.architectural._ratchet_keys import CompositeKey, ContentDescriptor, composite_key
+from tests.architectural._ratchet_keys import CompositeKey, composite_key
 
 pytestmark = [pytest.mark.architectural]
 
@@ -98,10 +94,6 @@ def _scanned_sources() -> dict[str, str]:
     return {scan.relpath(path): path.read_text(encoding="utf-8") for path in scan.iter_python_files()}
 
 
-def _source_under_repo(relpath: str) -> str:
-    return (scan.REPO_ROOT / relpath).read_text(encoding="utf-8")
-
-
 def _lock_findings(sources: Mapping[str, str]) -> list[_LockFinding]:
     """Every raw-lock finding outside the door, keyed by ``(relpath, qualname, token_line)``."""
     findings: list[_LockFinding] = []
@@ -113,109 +105,22 @@ def _lock_findings(sources: Mapping[str, str]) -> list[_LockFinding]:
     return findings
 
 
-def _split_lock_findings(sources: Mapping[str, str], allowed: Counter[CompositeKey]) -> tuple[list[_LockFinding], Counter[CompositeKey]]:
-    """Split the findings in *sources* into ``(unexpected, unused)`` via :func:`partition_findings` (multiset)."""
-    return partition_findings(((finding.key, finding) for finding in _lock_findings(sources)), allowed)
-
-
-def _content_line_for(finding: _LockFinding) -> str:
-    """The exemption line that would suppress *finding* (its full normalized token line as the substring)."""
-    relpath, qualname, token_line = finding.key
-    return render_descriptor_line(ContentDescriptor(relpath, qualname, token_line, None, ""))
-
-
 def test_no_banned_raw_lock_usage_outside_the_door() -> None:
     """FR-010: no raw msvcrt/fcntl/filelock import or call outside kernel/locks.py.
 
-    Findings are matched against the exemption descriptors by content identity
-    ``(relpath, qualname, token_line)`` through
-    :func:`tests.architectural._content_identity.partition_findings`.
-
-    Non-vacuity (C-009): ``test_stale_exemption_removal_reds_the_gate`` below
-    proves this assertion is load-bearing by removing a planted exemption
-    entry and observing the same collection-and-filter logic go red on the
-    now-unexempted call site.
+    There is no exemption list: the per-work-package exemption files emptied
+    when the migration finished and were retired (#8399). Non-vacuity: the
+    ``test_planted_*`` tests feed planted usages to the same detector.
     """
-    allowed, _errors = resolve_allowlist(load_lock_ban_exemptions(), _source_under_repo)
-    unexpected, _unused = _split_lock_findings(_scanned_sources(), allowed)
+    unexpected = _lock_findings(_scanned_sources())
 
     assert unexpected == [], (
         "Raw lock primitives (`import msvcrt`/`fcntl`/`filelock`, "
         "`msvcrt.locking(...)`, `fcntl.flock/lockf(...)`, `FileLock(...)`) "
         f"are banned outside {_DOOR_RELPATH} (the single door, FR-010). Route through "
-        "kernel.locks (MachineFileLock / SyncMachineFileLock / "
-        "machine_file_lock), or, if this is a currently-tracked, "
-        "not-yet-remediated site, add the content line shown "
-        "(`<path>::<qualname>::<token_substring>`) to the owning WP's "
-        "tests/architectural/_exemptions/lock-ban-<owner>.txt."
-        "\nViolations:\n" + "\n".join(f"  {finding.key[0]}:{finding.lineno}  ->  {_content_line_for(finding)}" for finding in unexpected)
+        "kernel.locks (MachineFileLock / SyncMachineFileLock / machine_file_lock)."
+        "\nViolations:\n" + "\n".join(f"  {finding.key[0]}:{finding.lineno}" for finding in unexpected)
     )
-
-
-def test_every_exemption_entry_is_a_real_violation() -> None:
-    """Anti-staleness (FR-007): every exemption descriptor must suppress a live violation today."""
-    exemptions = load_lock_ban_exemptions()
-    allowed, errors = resolve_allowlist(exemptions, _source_under_repo)
-    _unexpected, unused = _split_lock_findings(_scanned_sources(), allowed)
-    checked = len(errors) + sum(allowed.values())
-
-    stale = [f"  {render_descriptor_line(descriptor)} ({descriptor.rationale}): {reason}" for descriptor, reason in errors]
-    stale += [f"  {key[0]} [{key[1]}] {key[2]!r} suppresses no live violation" for key in sorted(unused)]
-    assert not stale, (
-        "The following tests/architectural/_exemptions/lock-ban-*.txt "
-        "entries no longer correspond to a real violation -- delete them "
-        "(the site is already clean):\n" + "\n".join(stale)
-    )
-    assert checked == len(exemptions)
-
-
-def test_stale_exemption_removal_reds_the_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """C-009 non-vacuity: removing a live exemption line makes the gate red, naming the call site.
-
-    Plants a SYNTHETIC ``import fcntl`` in an unexempted ``tmp_path`` file,
-    runs it through the REAL detector (``collect_violations``), then proves
-    the exemption mechanism is load-bearing: a content-form exemption line,
-    parsed by the real loader and resolved against the planted source,
-    suppresses the finding; emptying the exemption file reds it again.
-    ``scan.REPO_ROOT`` is monkeypatched to ``tmp_path`` so the planted file --
-    which must physically live under ``tmp_path``, never the real scanned tree
-    -- still resolves through the SAME ``relpath`` function the real gate
-    uses. No write ever touches the real repo tree or a committed exemption
-    file.
-    """
-    module = tmp_path / "offender.py"
-    module.write_text("import fcntl\n", encoding="utf-8")
-    monkeypatch.setattr(scan, "REPO_ROOT", tmp_path.resolve())
-
-    all_violations = collect_violations([module])
-    assert all_violations == [("offender.py", 1)], "the planted violation must be detected by the real detector"
-    sources = {"offender.py": module.read_text(encoding="utf-8")}
-
-    isolated_dir = tmp_path / "_exemptions"
-    isolated_dir.mkdir()
-    (isolated_dir / "lock-ban-isolated.txt").write_text("offender.py::<module>::import fcntl\n", encoding="utf-8")
-
-    def _fake_iter_exemption_entries() -> list[tuple[str, str]]:
-        entries: list[tuple[str, str]] = []
-        for path in sorted(isolated_dir.glob("lock-ban-*.txt")):
-            entries.extend((path.name, line.strip()) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
-        return entries
-
-    import tests.architectural._lock_ban_exemptions as exemptions_module
-
-    monkeypatch.setattr(exemptions_module, "_iter_exemption_entries", _fake_iter_exemption_entries)
-
-    def _unexpected_with_current_exemptions() -> list[_LockFinding]:
-        allowed, errors = resolve_allowlist(exemptions_module.load_lock_ban_exemptions(), _source_under_repo)
-        assert errors == []
-        return _split_lock_findings(sources, allowed)[0]
-
-    assert _unexpected_with_current_exemptions() == [], "the content-form exemption must suppress the planted finding"
-
-    isolated_dir.joinpath("lock-ban-isolated.txt").write_text("", encoding="utf-8")
-    without_exemption = _unexpected_with_current_exemptions()
-
-    assert [(finding.key[0], finding.lineno) for finding in without_exemption] == [("offender.py", 1)]
 
 
 def test_planted_import_msvcrt_fires(tmp_path: Path) -> None:
@@ -287,14 +192,13 @@ def test_in_function_usage_is_caught(tmp_path: Path) -> None:
 
 
 def test_door_file_itself_is_exempt_by_construction() -> None:
-    """The door is scanned but excluded from the ban assertion by its own relpath, not a text exemption."""
+    """The door holds raw lock primitives, and the gate excludes it by its own path."""
     door_relpath = scan.relpath(scan.DOOR_FILE)
-    exemptions = load_lock_ban_exemptions()
+    door_source = scan.DOOR_FILE.read_text(encoding="utf-8")
 
-    # The door earns its exemption by BEING the door, never by an entry in an
-    # exemption file -- confirm no such entry exists, so a future edit cannot
-    # silently swap the mechanism for a weaker one.
-    assert not any(descriptor.rel_path == door_relpath for descriptor in exemptions)
+    assert door_relpath == _DOOR_RELPATH
+    assert scan.find_lock_ban_violations(ast.parse(door_source)), "control: the door itself uses raw lock primitives"
+    assert _lock_findings({door_relpath: door_source}) == []
 
 
 def test_unrelated_locking_named_function_does_not_fire(tmp_path: Path) -> None:
@@ -330,13 +234,3 @@ def test_unrelated_filelock_named_callable_is_a_disclosed_over_fire(tmp_path: Pa
     module.write_text("def FileLock(*a):\n    return None\n\n\nFileLock('x')\n", encoding="utf-8")
 
     assert _violations_for_file(module) == [5]
-
-
-def test_lock_ban_loader_rejects_line_pinned_entry(monkeypatch: pytest.MonkeyPatch) -> None:
-    """D-OP-6: a ``path:line`` exemption line is refused with a ``ValueError`` naming it."""
-    import tests.architectural._lock_ban_exemptions as exemptions_module
-
-    monkeypatch.setattr(exemptions_module, "_iter_exemption_entries", lambda: [("lock-ban-x.txt", "src/x.py:12")])
-
-    with pytest.raises(ValueError, match=re.escape("src/x.py:12")):
-        exemptions_module.load_lock_ban_exemptions()

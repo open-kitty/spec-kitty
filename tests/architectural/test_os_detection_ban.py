@@ -20,7 +20,7 @@ that template:
 
 The one sanctioned door is ``src/kernel/paths.py::is_windows`` (the seam
 landed by this same WP -- T001). Every other occurrence is either routed
-through it or named in a per-owner exemption file under
+through it or named in an exemption file, one per reason, under
 ``tests/architectural/_exemptions/os-detect-ban-*.txt`` (unioned by
 ``tests.architectural._os_detection_exemptions.load_os_detection_exemptions``).
 Each exemption line is a content descriptor
@@ -115,9 +115,9 @@ def test_no_banned_os_detection_outside_the_door() -> None:
         '`sys.platform.startswith("win")`) are banned outside '
         f"{door} (the single door, FR-012). Route through "
         "`from kernel.paths import is_windows` and call `is_windows()`, or, "
-        "if this is a currently-tracked, not-yet-remediated site, add the "
-        "content line shown (`<path>::<qualname>::<token_substring>`) to the "
-        "owning WP's tests/architectural/_exemptions/os-detect-ban-<owner>.txt."
+        "if the site is a sanctioned exception, add the content line shown "
+        "(`<path>::<qualname>::<token_substring>`) to the matching "
+        "tests/architectural/_exemptions/os-detect-ban-<category>.txt."
         "\nViolations:\n" + "\n".join(f"  {finding.key[0]}:{finding.lineno}  ->  {_content_line_for(finding)}" for finding in unexpected)
     )
 

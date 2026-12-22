@@ -1,11 +1,8 @@
 """No-follow-symlinks apply ban gate (#4923, T004): close the crash class by construction.
 
 Modelled on ``tests/architectural/test_os_detection_ban.py`` +
-``_os_detection_scan.py`` + its exemption-file pattern, adapted for a
-single-owner, single exemption file (``_exemptions/no_follow_symlinks_apply.txt``)
-rather than a per-owner glob: this gate has one owning WP and one violation
-shape, so a plural ``*-ban-*.txt`` convention would add indirection with no
-benefit. See ``tests.architectural._no_follow_symlinks_apply_scan`` for the
+``_os_detection_scan.py``. It has no exemption list: its exemption file stayed
+empty after T002 routed every offender, and was retired (#8399). See ``tests.architectural._no_follow_symlinks_apply_scan`` for the
 full detector rationale and scan-scope divergence from the OS-detection gate.
 
 The single sanctioned door is ``kernel.no_follow`` (``chmod_no_follow`` /
@@ -28,21 +25,6 @@ from tests.architectural import _no_follow_symlinks_apply_scan as scan
 pytestmark = [pytest.mark.architectural]
 
 Violation = tuple[str, int]
-
-_EXEMPTIONS_FILE = Path(__file__).resolve().parent / "_exemptions" / "no_follow_symlinks_apply.txt"
-
-
-def _load_exemptions() -> frozenset[Violation]:
-    exemptions: set[Violation] = set()
-    for raw_line in _EXEMPTIONS_FILE.read_text(encoding="utf-8").splitlines():
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        path_part, _, lineno_part = stripped.rpartition(":")
-        if not path_part:
-            continue
-        exemptions.add((path_part, int(lineno_part)))
-    return frozenset(exemptions)
 
 
 def _violations_for_file(path: Path) -> list[int]:
@@ -75,39 +57,15 @@ def test_no_unguarded_follow_symlinks_false_in_apply_surface() -> None:
     this assertion is load-bearing by planting a synthetic offender and
     observing the same collection-and-filter logic go red.
     """
-    scanned = scan.iter_python_files()
-    exemptions = _load_exemptions()
-
-    violations = [(relpath, lineno) for relpath, lineno in collect_violations(scanned) if (relpath, lineno) not in exemptions]
+    violations = collect_violations(scan.iter_python_files())
 
     assert violations == [], (
         "A chmod/utime call with an explicit `follow_symlinks=False` keyword "
         "is banned in the managed-skill apply surface (#4923/FR-002): it "
         "raises NotImplementedError on a host lacking follow_symlinks "
         "support. Route through `kernel.no_follow.chmod_no_follow` / "
-        "`utime_no_follow` instead, or add `<path>:<line>` to "
-        "tests/architectural/_exemptions/no_follow_symlinks_apply.txt if "
-        "this is a currently-tracked, not-yet-remediated site.\nViolations:\n" + "\n".join(f"  {relpath}:{lineno}" for relpath, lineno in violations)
+        "`utime_no_follow` instead.\nViolations:\n" + "\n".join(f"  {relpath}:{lineno}" for relpath, lineno in violations)
     )
-
-
-def test_every_exemption_entry_is_a_real_violation() -> None:
-    """Anti-staleness: every exemption entry must correspond to an actual violation today."""
-    scanned = scan.iter_python_files()
-    live_sites = set(collect_violations(scanned))
-    exemptions = _load_exemptions()
-
-    stale = exemptions - live_sites
-    assert not stale, (
-        "The following tests/architectural/_exemptions/no_follow_symlinks_apply.txt "
-        "entries no longer correspond to a real violation -- delete them "
-        "(the site is already clean):\n" + "\n".join(f"  {path}:{line}" for path, line in sorted(stale))
-    )
-
-
-def test_exemption_file_is_empty_shrink_only_floor() -> None:
-    """T002 already routed every pre-existing offender; the floor is empty (comment-only)."""
-    assert _load_exemptions() == frozenset(), "the no-follow-symlinks apply ban exemption file must stay empty -- T002 closed every known offender."
 
 
 def test_self_mutation_reds_the_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,8 +82,6 @@ def test_self_mutation_reds_the_gate(tmp_path: Path, monkeypatch: pytest.MonkeyP
     violations = collect_violations([module])
 
     assert violations == [("offender.py", 1)], "the planted violation must be detected by the real detector"
-    exemptions = _load_exemptions()
-    assert ("offender.py", 1) not in exemptions, "the planted site must not accidentally match a real exemption entry"
 
 
 def test_planted_chmod_follow_symlinks_false_fires(tmp_path: Path) -> None:

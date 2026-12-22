@@ -4,8 +4,8 @@
 # `if <win-check>: import msvcrt else: import fcntl` idiom). These are not
 # expected to shrink to zero -- the gate's terminal state (contracts/
 # safe-delete-and-os-seam.md Sec C) is "OS allowlist: import-guards only".
-# Do NOT add a routable (non-import-guard) branch here -- see the
-# os-detect-ban-wp03.txt / os-detect-ban-wp04.txt sibling files for those.
+# Do NOT add a routable (non-import-guard) branch here -- route it through
+# kernel.paths.is_windows() instead.
 #
 # core/file_lock.py's entry relocated (WP03, cross-os-primitive-
 # unification): the module moved to kernel/locks.py, which keeps this exact
