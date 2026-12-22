@@ -162,6 +162,8 @@ from specify_cli.cli.commands.agent.mission_finalize_validation import (
     _frontmatter_fallback_dependencies as _frontmatter_fallback_dependencies,
     _load_manifest as _load_manifest,
     _mission_protection_policy as _mission_protection_policy,
+    _parsed_spec_ids as _parsed_spec_ids,
+    _print_rejected_refs as _print_rejected_refs,
     _read_requirement_kinds as _read_requirement_kinds,
     _read_spec_requirement_ids as _read_spec_requirement_ids,
     _resolve_dependencies_and_refs as _resolve_dependencies_and_refs,
