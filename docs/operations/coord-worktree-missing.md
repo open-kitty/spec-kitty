@@ -72,12 +72,22 @@ spec-kitty doctor coordination --fix --mission <mission-handle>
 ```
 
 `--fix` moves the husk, whole, under the git common directory
-(`<git-common-dir>/spec-kitty/coordination-husks/`), never deleting it, and
-re-materializes the worktree from its branch; it prints where the husk is
-kept and which events to re-record. If the worktree cannot be materialized,
-the husk is put back and nothing changes. `doctor workspaces --fix` does not
-repair this case: it cannot materialize a worktree, and it keeps a husk that
-holds files rather than delete the only copy.
+(`<git-common-dir>/spec-kitty/coordination-husks/`), printing where it is kept
+before anything else runs, and never deletes it. It then re-materializes the
+worktree from its branch and checks that a registered worktree is there. On
+success it prints where the husk is kept and which events to re-record.
+If the worktree is not there afterwards, or the step fails or is interrupted,
+the husk is moved back to its path; if something now occupies that path, the
+husk stays at the kept path and the output names it. A husk whose coordination
+branch no longer exists is left in place, and the finding names the
+missing-branch recovery instead. For a Mission only its own branch carries, the
+husk is repaired only under `--mission`, as for a missing worktree.
+
+`spec-kitty upgrade` reports each husk and names the
+`doctor coordination --mission <slug> --fix` command; it does not repair it.
+`doctor workspaces --fix` does not repair this case either: it cannot
+materialize a worktree, and it keeps a husk that holds files rather than
+delete the only copy.
 
 ## If you don't want coordination for this mission
 

@@ -16,7 +16,8 @@ in its place holding a one-row status log), then runs the documented repairs:
 ``spec-kitty upgrade --yes`` followed by ``spec-kitty doctor coordination
 --mission <m> --fix``.
 
-Oracle: after the repair, the board reads the coordination branch's lanes again.
+Oracle: ``upgrade`` names the doctor repair for the husk (it reports and never repairs), and
+after the repair the board reads the coordination branch's lanes again.
 WP01 and WP03 are ``planned`` there, so they must not read ``genesis``. The test
 does not prescribe how the repair folds or reports the husk's row.
 
@@ -161,6 +162,10 @@ def test_rc5_coordination_husk_is_repaired_by_the_documented_recovery(tmp_path: 
     wedged = _board(run_cli, repo, slug)
 
     upgrade = run_cli(repo, "upgrade", "--yes")
+    upgrade_text = " ".join((upgrade.stdout + upgrade.stderr).split())
+    assert f"spec-kitty doctor coordination --mission {slug} --fix" in upgrade_text, (
+        f"`upgrade --yes` (rc={upgrade.returncode}) must name the doctor repair for the husk it cannot repair itself:\n{upgrade_text[-1500:]}"
+    )
     doctor = run_cli(repo, "doctor", "coordination", "--mission", slug, "--fix")
     repaired = _board(run_cli, repo, slug)
 

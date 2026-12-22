@@ -1928,7 +1928,28 @@ def _finalizer_step_report_mission_state(
     """
     if json_output or not outcome.result.success or outcome.commit_recovery_failed:
         return MissionStateReportOutcome(pending=True, message="Mission-state report skipped (json output, failed migration or failed commit recovery).")
+    _report_coordination_husks(project_path)
     return report_teamspace_mission_state_blockers(project_path, console=console)
+
+
+def _report_coordination_husks(project_path: Path) -> None:
+    """#5764: name the doctor repair for each coordination-worktree husk; report only, never repair.
+
+    A husk (a plain directory at a coordination worktree path, left by 4.0.0rc5's
+    ``mark-status``) shadows the coordination branch, so the board reads ``genesis``. The
+    detection is the doctor's own (``coordination_husk_findings``); a scan that cannot run
+    reports nothing here, and ``doctor coordination`` still finds the husk.
+    """
+    from specify_cli.cli.commands._coordination_doctor import coordination_husk_findings
+
+    try:
+        findings = coordination_husk_findings(project_path)
+    except Exception as exc:  # noqa: BLE001 -- report-only step: a failed scan must not fail an upgrade that already applied
+        console.print(f"[dim]Could not check for coordination worktree husks ({escape(str(exc))}); run `spec-kitty doctor coordination`.[/dim]")
+        return
+    for finding in findings:
+        console.print(f"[yellow]Coordination worktree husk:[/yellow] {escape(finding.message)}")
+        console.print(f"  {escape(finding.next_step or '')}")
 
 
 def _resolve_upgrade_target(target: str | None) -> str:
