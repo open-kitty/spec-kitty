@@ -317,8 +317,8 @@ than advisory.
   provider seam (`specify_cli.core.governance_provider`, `specify_cli.core.charter_provider`)
   and the `openkitty-charter-client` package (the optional `charter` extra). Charter is a
   service Core consumes, not a layer of Core: no Charter code is vendored, and Core never
-  launches Charter. The Charter release Core's journey is qualified with is recorded in
-  `pins/charter-service.source.yaml`.
+  launches Charter. The Charter release Core pins is recorded in
+  `pins/charter-service.source.yaml`; the release that qualifies 4.0.0 is tracked in #8410.
 - **The provider pointer decides whether a project is governed.** A project whose
   `.kittify/charter/charter-service.json` names an activation (`activation_id`,
   `revision`, optional `on_unavailable`) is governed through Charter. A project without
