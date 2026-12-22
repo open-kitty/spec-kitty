@@ -1,0 +1,4 @@
+{"event": "started", "invocation_id": "01MAE5N2SXPAHJSJTPEAZRBMGJ", "profile_id": "python-pedro", "action": "generate", "request_text": "Write a red-first p0_repro reproduction test (no fix) for open P0 #5464: accept never re-checks a negative invariant that has a result", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "2499e2325a282356", "governance_context_available": true, "started_at": "2026-12-22T06:05:12.010837+00:00"}
+{"event": "completed", "invocation_id": "01MAE5N2SXPAHJSJTPEAZRBMGJ", "completed_at": "2026-12-22T06:12:57.930574+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "artifact_link", "invocation_id": "01MAE5N2SXPAHJSJTPEAZRBMGJ", "at": "2026-12-22T06:12:57.933801+00:00", "kind": "artifact", "ref": "tests/integration/test_p0_repro_5464_accept_frozen_invariant.py"}
+{"event": "commit_link", "invocation_id": "01MAE5N2SXPAHJSJTPEAZRBMGJ", "at": "2026-12-22T06:12:57.934404+00:00", "sha": "a3137f21"}
