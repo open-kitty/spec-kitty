@@ -119,10 +119,9 @@ def test_a_mission_runs_from_the_definition_the_project_supplies(tmp_path: Path)
     slug = _json(created)["mission_slug"]
     feature_dir = project.repo / "kitty-specs" / slug
 
-    # Recorded at create, committed with the scaffold, and isolated from later edits.
+    # Recorded at create and committed with the scaffold.
     assert "kitty-specs/" + slug + "/mission-type/checks.mission-type.yaml" in _git(project.repo, "ls-files")
     assert (feature_dir / "spec.md").read_text(encoding="utf-8").startswith("# Specification")
-    (project.supplied / "steps" / "plan.prompt.md").write_text("EDITED AFTER CREATE\n", encoding="utf-8")
 
     def next_step(*extra: str) -> dict[str, Any]:
         return _json(project.sk("next", "--agent", "claude", "--mission", slug, "--json", *extra))
@@ -138,10 +137,16 @@ def test_a_mission_runs_from_the_definition_the_project_supplies(tmp_path: Path)
 
     _write(feature_dir / "spec.md", "# Spec\n\n## Requirements\n\n- **FR-001**: things work.\n")
     _commit_all(project.repo, "spec")
+    # Isolated from later edits of the supplied source (ADR-0007 I-1): the edit is
+    # made, observed not to reach the running Mission, and then undone uncommitted,
+    # so it never becomes a commit outside every work package's window.
+    edited = project.supplied / "steps" / "plan.prompt.md"
+    edited.write_text("EDITED AFTER CREATE\n", encoding="utf-8")
     plan = next_step("--result", "success")
     assert plan["step_id"] == "plan"
     assert "CHECKS-PROMPT-plan" in prompt(plan)
     assert "EDITED AFTER CREATE" not in prompt(plan)
+    _git(project.repo, "checkout", "--", str(edited.relative_to(project.repo)))
 
     # plan.md is declared blocking: the step is issued again until it exists.
     held = next_step("--result", "success")
