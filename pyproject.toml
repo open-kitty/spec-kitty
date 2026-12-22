@@ -873,7 +873,6 @@ exclude = [
     "tests/paths/test_runtime_root_spec_kitty_home.py",
     "tests/paths/test_windows_migrate.py",
     "tests/perf/test_tasks_status_baseline.py",
-    "tests/policy/test_audit.py",
     "tests/policy/test_commit_guard.py",
     "tests/policy/test_config.py",
     "tests/policy/test_hook_installer_execution.py",

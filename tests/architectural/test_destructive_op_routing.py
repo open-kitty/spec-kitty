@@ -139,16 +139,19 @@ _GUARD_INTERNAL_MODULES: dict[str, str] = {
 #: four layers that hold one today.
 _SCAN_ROOTS: tuple[Path, ...] = tuple(SRC_ROOT / name for name in ("specify_cli", "runtime", "mission_runtime", "kernel"))
 
-#: Files-scanned floor (NFR-002): the six-layer scan covered 1330 files after
-#: issue-6164-remove-hosted-from-core (#6164) deleted the frozen hosted/sync/drain
-#: source packages (was 1433 / floor 1428 before the removal); the four-layer scan
-#: covers 975 after core-consumes-only-01MA3P9W deleted src/charter, src/glossary and
-#: the specify_cli governance packages (FR-001), and 969 after WP05 retired the decision-input
-#: mechanism (ruling (c): raci.py, significance.py) and four dead writers (kernel hasher and
-#: sibling_paths, two retrospective modules), and 964 after the 4.0.0 migration consolidation
-#: retired the charter-era migrations and their helpers (ruling (b)) and the retrospective event
-#: module. A scan that silently shrinks below it is vacuous.
-_FILES_SCANNED_FLOOR = 960
+#: Non-vacuity of the scan (NFR-002), proven by reach rather than size (#8394): every scan
+#: root yields files, and these files, spread across the roots and including two that hold
+#: guarded destructive calls, are among them. The former count floor was re-pinned after each
+#: deletion wave (1428, 975, 969, 964, 960) without the scan ever being at risk.
+_SCAN_ANCHORS: frozenset[str] = frozenset(
+    {
+        "src/kernel/tree_removal.py",
+        "src/mission_runtime/__init__.py",
+        "src/runtime/__init__.py",
+        "src/specify_cli/lanes/auto_rebase.py",
+        "src/specify_cli/status/store.py",
+    }
+)
 
 
 def _is_forced_clean(tokens: list[str | None]) -> bool:
@@ -214,7 +217,8 @@ def test_the_gate_has_no_allowlist() -> None:
 def test_no_destructive_command_literal_outside_the_guard() -> None:
     """NFR-006/FR-007/INV-3: every destructive-command literal is routed through the guard (none is exempt)."""
     sources = _live_sources()
-    assert len(sources) >= _FILES_SCANNED_FLOOR, f"census scanned {len(sources)} files, below the pinned floor {_FILES_SCANNED_FLOOR}"
+    missing = sorted(_SCAN_ANCHORS - sources.keys())
+    assert not missing, f"the census scan did not reach {missing}; it would pass vacuously"
     unexpected = _unexpected(sources)
 
     assert not unexpected, (
