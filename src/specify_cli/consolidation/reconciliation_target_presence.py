@@ -40,7 +40,8 @@ from specify_cli.consolidation.git_probes import (
     path_state_at,
 )
 from specify_cli.consolidation.reconciliation_authorship import _unsuperseded_holders
-from specify_cli.consolidation.reconciliation_claim_types import ApprovedLaneContent, RevertedTargetChange
+from specify_cli.consolidation.reconciliation_claim_types import ApprovedLaneContent, ApprovedWpCommitSet, RevertedTargetChange
+from specify_cli.consolidation.reconciliation_kernel import _is_bookkeeping
 
 
 class _TargetProbe:
@@ -67,6 +68,24 @@ class _TargetProbe:
                 found.extend((sha, parents[0], parent) for parent in parents[1:] if is_ancestor_strict(self.repo, parent, self.window_base))
             self._target_merges[tip] = found
         return self._target_merges[tip]
+
+
+def claim_reverted_target_changes(repo_root: Path, claim: ApprovedWpCommitSet, *, window_base: str, landed_ref: str) -> list[RevertedTargetChange]:
+    """The axis for one claim, as the squash content check runs it (``MergeOutcomeVerifier._verify_squash_content``).
+
+    Paths a canceled WP touches and mission bookkeeping are judged elsewhere, as in the presence
+    axis. A no-op for a claim without ``approved_lane_content`` (every hand-built claim).
+    """
+    if not claim.approved_lane_content:
+        return []
+    canceled_paths = frozenset(entry.path for entry in claim.canceled_content)
+    return reverted_target_changes(
+        repo_root,
+        claim.approved_lane_content,
+        window_base=window_base,
+        landed_ref=landed_ref,
+        skip=lambda path: path in canceled_paths or _is_bookkeeping(path, claim.mission_slug, claim.planning_prefix),
+    )
 
 
 def reverted_target_changes(
@@ -158,4 +177,4 @@ def _entry(
     )
 
 
-__all__ = ["reverted_target_changes"]
+__all__ = ["RevertedTargetChange", "claim_reverted_target_changes", "reverted_target_changes"]
