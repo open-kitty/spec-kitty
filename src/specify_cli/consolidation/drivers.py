@@ -25,7 +25,9 @@ hard-conflicting (#2709 / FR-003 / FR-004 / FR-008):
 - ``merge-driver-acceptance-matrix`` — ``acceptance-matrix.json`` row-aware,
   base-aware (3-way) merge over ``criteria``/``negative_invariants``, keyed by
   ``criterion_id``/``invariant_id`` (FR-008 / see ``contracts/merge-driver-
-  algorithm.md``).
+  algorithm.md``). A row's judgement stays with the definition it judged
+  (#5465): when the sides carry different definitions it is taken whole from
+  the side whose definition the merged row has, else left ``pending``.
 - ``merge-driver-issue-matrix``      — ``issue-matrix.json`` row-aware,
   base-aware (3-way) merge over ``rows``, keyed by canonicalized ``issue_ref``.
 - ``merge-driver-review-cycle``      — ``tasks/<wp>/review-cycle-*.md``
@@ -92,7 +94,7 @@ from specify_cli.acceptance import (
     ACCEPTANCE_HISTORY_FIELD,
     ACCEPTANCE_PROVENANCE_FIELDS,
 )
-from specify_cli.acceptance.matrix import AcceptanceMatrix, AcceptanceMatrixParseError
+from specify_cli.acceptance.matrix import CRITERION_OWNERSHIP, INVARIANT_OWNERSHIP, AcceptanceMatrix, AcceptanceMatrixParseError, RowOwnershipSpec
 from specify_cli.consolidation.mission_number import is_assigned_mission_number
 from specify_cli.decisions.index_fold import is_allowed_terminal_reopen
 from specify_cli.decisions.models import DecisionIndex, DecisionStatus
@@ -897,6 +899,37 @@ def _merge_field(
     )
 
 
+def _definition(row: Mapping[str, Any], ownership: RowOwnershipSpec) -> tuple[Any, ...]:
+    return tuple(row.get(attr) for attr in ownership.definition_attrs)
+
+
+def _judging_side(
+    base: Mapping[str, Any],
+    ours_row: Mapping[str, Any],
+    theirs_row: Mapping[str, Any],
+    ownership: RowOwnershipSpec | None,
+) -> Mapping[str, Any] | None:
+    """The row whose judgement the merged row must carry, or ``None`` to merge judgement fields one by one.
+
+    A judgement belongs to the definition it was recorded under (#5465, the
+    FR-003 row-ownership rule accept's splice also reads). While both sides
+    carry one definition, judgement fields merge field by field as before.
+    When they differ, the merged definition is the field-by-field merge of
+    the definition fields, and the judgement is taken whole from the side
+    that carries that definition; when neither does (each side changed a
+    different definition field), nothing judged it, and an empty mapping
+    stands for "pending". Without this, a command one side rewrote was paired
+    with the verdict the other side recorded for the old command.
+    """
+    if ownership is None or _definition(ours_row, ownership) == _definition(theirs_row, ownership):
+        return None
+    merged = tuple(_merge_field(attr, base.get(attr), ours_row.get(attr), theirs_row.get(attr)) for attr in ownership.definition_attrs)
+    for side in (ours_row, theirs_row):
+        if _definition(side, ownership) == merged:
+            return side
+    return {}
+
+
 def _merge_row_fields(
     base_row: Mapping[str, Any] | None,
     ours_row: Mapping[str, Any],
@@ -904,15 +937,28 @@ def _merge_row_fields(
     *,
     sentinels: Mapping[str, str] | None = None,
     row_key: str | None = None,
+    ownership: RowOwnershipSpec | None = None,
 ) -> dict[str, Any]:
     """Per-field 3-way merge of one row that exists (with differing content)
     on at least two of the three sides. ``base_row`` may be ``None`` (the row
     was added independently on both ``ours``/``theirs`` — every field then
     merges against an absent/``None`` base, which correctly always resolves
-    to "changed on the side that has it")."""
+    to "changed on the side that has it"). With *ownership*, the judgement
+    fields follow :func:`_judging_side` when the two sides judged different
+    definitions (#5465)."""
     base = base_row or {}
     field_names = dict.fromkeys((*base, *ours_row, *theirs_row))
-    return {name: _merge_field(name, base.get(name), ours_row.get(name), theirs_row.get(name), sentinels=sentinels, row_key=row_key) for name in field_names}
+    judging = _judging_side(base, ours_row, theirs_row, ownership)
+    if judging is None or ownership is None:
+        return {name: _merge_field(name, base.get(name), ours_row.get(name), theirs_row.get(name), sentinels=sentinels, row_key=row_key) for name in field_names}
+    judgement = {attr: judging[attr] for attr in ownership.judgement_attrs if attr in judging}
+    judgement.setdefault(ownership.result_attr, ownership.pending_value)
+    merged = {
+        name: _merge_field(name, base.get(name), ours_row.get(name), theirs_row.get(name), sentinels=sentinels, row_key=row_key)
+        for name in field_names
+        if name not in ownership.judgement_attrs
+    }
+    return {**merged, **judgement}
 
 
 def _reconcile_added_row(
@@ -921,6 +967,7 @@ def _reconcile_added_row(
     *,
     sentinels: Mapping[str, str] | None = None,
     row_key: str | None = None,
+    ownership: RowOwnershipSpec | None = None,
 ) -> dict[str, Any] | None:
     """A key absent from *base*: added on one side, or independently on both
     (contract rule 1/2 — never a delete, since there is no base entry to
@@ -931,7 +978,7 @@ def _reconcile_added_row(
         return dict(ours_row)  # added on A only
     if ours_row == theirs_row:
         return dict(ours_row)
-    return _merge_row_fields(None, ours_row, theirs_row, sentinels=sentinels, row_key=row_key)
+    return _merge_row_fields(None, ours_row, theirs_row, sentinels=sentinels, row_key=row_key, ownership=ownership)
 
 
 def _reconcile_existing_row(
@@ -941,6 +988,7 @@ def _reconcile_existing_row(
     *,
     sentinels: Mapping[str, str] | None = None,
     row_key: str | None = None,
+    ownership: RowOwnershipSpec | None = None,
 ) -> dict[str, Any] | None:
     """A key present in *base*: delete-vs-stale disambiguation (contract) +
     3-way field merge when both sides still carry (differing) content."""
@@ -952,7 +1000,7 @@ def _reconcile_existing_row(
         return None if ours_row == base_row else dict(ours_row)
     if ours_row == theirs_row:
         return dict(ours_row)
-    return _merge_row_fields(base_row, ours_row, theirs_row, sentinels=sentinels, row_key=row_key)
+    return _merge_row_fields(base_row, ours_row, theirs_row, sentinels=sentinels, row_key=row_key, ownership=ownership)
 
 
 def _reconcile_row(
@@ -962,14 +1010,15 @@ def _reconcile_row(
     theirs_row: Mapping[str, Any] | None,
     sentinels: Mapping[str, str] | None = None,
     row_key: str | None = None,
+    ownership: RowOwnershipSpec | None = None,
 ) -> dict[str, Any] | None:
     """One row's 3-way reconciliation (contract: per-row reconciliation +
     delete-vs-stale disambiguation). Returns the merged row, or ``None`` when
     the row is dropped (both sides deleted it, or one side deleted it while
     the other left it genuinely unchanged from *base_row*)."""
     if base_row is None:
-        return _reconcile_added_row(ours_row, theirs_row, sentinels=sentinels, row_key=row_key)
-    return _reconcile_existing_row(base_row, ours_row, theirs_row, sentinels=sentinels, row_key=row_key)
+        return _reconcile_added_row(ours_row, theirs_row, sentinels=sentinels, row_key=row_key, ownership=ownership)
+    return _reconcile_existing_row(base_row, ours_row, theirs_row, sentinels=sentinels, row_key=row_key, ownership=ownership)
 
 
 def _canonicalize_keyed_rows(
@@ -1012,6 +1061,7 @@ def _reconcile_keyed_rows(
     *,
     key_of: Callable[[Any, Mapping[str, Any]], str],
     sentinels: Mapping[str, str] | None = None,
+    ownership: RowOwnershipSpec | None = None,
 ) -> dict[str, dict[str, Any]]:
     """3-way reconcile one row collection, keyed by canonicalized identity.
 
@@ -1026,7 +1076,7 @@ def _reconcile_keyed_rows(
 
     merged: dict[str, dict[str, Any]] = {}
     for key in sorted({*base, *ours, *theirs}):
-        row = _reconcile_row(base_row=base.get(key), ours_row=ours.get(key), theirs_row=theirs.get(key), sentinels=sentinels, row_key=key)
+        row = _reconcile_row(base_row=base.get(key), ours_row=ours.get(key), theirs_row=theirs.get(key), sentinels=sentinels, row_key=key, ownership=ownership)
         if row is not None:
             merged[key] = row
     return merged  # already inserted in sorted-key order
@@ -1155,6 +1205,7 @@ def reconcile_acceptance_matrix_documents(
         theirs_doc.get("criteria", []),
         key_of=_row_key_field("criterion_id"),
         sentinels=_ACCEPTANCE_CRITERION_SENTINELS,
+        ownership=CRITERION_OWNERSHIP,
     )
     merged_invariants = _reconcile_keyed_rows(
         base_doc.get("negative_invariants", []),
@@ -1162,6 +1213,7 @@ def reconcile_acceptance_matrix_documents(
         theirs_doc.get("negative_invariants", []),
         key_of=_row_key_field("invariant_id"),
         sentinels=_ACCEPTANCE_INVARIANT_SENTINELS,
+        ownership=INVARIANT_OWNERSHIP,
     )
     merged_document = {
         **_reconcile_identity_fields(base_doc, ours_doc, theirs_doc),

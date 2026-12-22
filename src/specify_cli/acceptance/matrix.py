@@ -668,34 +668,51 @@ def locked_reread_splice_and_write(
 
 
 @dataclass(frozen=True)
-class _RowOwnershipSpec:
-    """Which fields identify, judge and define one matrix row kind (FR-003)."""
+class RowOwnershipSpec:
+    """Which fields identify, judge and define one matrix row kind (FR-003).
+
+    ``definition_attrs`` say what is checked; ``judgement_attrs`` (``result_attr``
+    first) record one judgement of that definition. A judgement belongs to the
+    definition it was recorded under: accept's splice (FR-003) and the
+    acceptance-matrix merge driver (#5465) both read these two lists.
+    """
 
     section: str
     id_attr: str
     result_attr: str
     pending_value: str
     definition_attrs: tuple[str, ...]
+    judgement_attrs: tuple[str, ...]
 
 
 # spec.md "Row ownership rule (FR-003)": a criterion's judgement-defining
 # fields are ``proof_type``/``description``.
-_CRITERION_OWNERSHIP = _RowOwnershipSpec(
+CRITERION_OWNERSHIP = RowOwnershipSpec(
     section="criteria",
     id_attr="criterion_id",
     result_attr="pass_fail",
     pending_value="pending",
     definition_attrs=("proof_type", "description"),
+    judgement_attrs=("pass_fail", "evidence", "verified_by", "verified_at"),
 )
 
 # spec.md "Row ownership rule (FR-003)": a negative invariant's
 # judgement-defining fields are ``verification_method``/``verification_command``/``scope``.
-_INVARIANT_OWNERSHIP = _RowOwnershipSpec(
+INVARIANT_OWNERSHIP = RowOwnershipSpec(
     section="negative_invariants",
     id_attr="invariant_id",
     result_attr="result",
     pending_value="pending",
     definition_attrs=("verification_method", "verification_command", "scope"),
+    judgement_attrs=(
+        "result",
+        "evidence",
+        "verified_ref",
+        "verified_surface_kind",
+        "deferred_reason",
+        "deferred_to_phase",
+        "provenance_origin",
+    ),
 )
 
 
@@ -707,7 +724,7 @@ def _rows_for(matrix: Any, section: str) -> list[Any]:
 
 
 def _row_is_owned(
-    spec: _RowOwnershipSpec,
+    spec: RowOwnershipSpec,
     snapshot_row: Any | None,
     fresh_row: Any | None,
     judged_row: Any,
@@ -733,7 +750,7 @@ def _replace_row_by_id(rows: list[Any], id_attr: str, row_id: Any, new_row: Any)
             return
 
 
-def _splice_owned_rows_for_spec(fresh: Any, snapshot: Any, judged: Any, spec: _RowOwnershipSpec) -> None:
+def _splice_owned_rows_for_spec(fresh: Any, snapshot: Any, judged: Any, spec: RowOwnershipSpec) -> None:
     fresh_rows = _rows_for(fresh, spec.section)
     if not fresh_rows:
         return
@@ -772,8 +789,8 @@ def splice_owned_rows(fresh: AcceptanceMatrix, snapshot: AcceptanceMatrix, judge
     ``negative_invariants`` attribute entirely -- that section is then
     treated as empty rather than raising.
     """
-    _splice_owned_rows_for_spec(fresh, snapshot, judged, _CRITERION_OWNERSHIP)
-    _splice_owned_rows_for_spec(fresh, snapshot, judged, _INVARIANT_OWNERSHIP)
+    _splice_owned_rows_for_spec(fresh, snapshot, judged, CRITERION_OWNERSHIP)
+    _splice_owned_rows_for_spec(fresh, snapshot, judged, INVARIANT_OWNERSHIP)
 
 
 class AcceptanceVerdictNotReadyError(RuntimeError):
