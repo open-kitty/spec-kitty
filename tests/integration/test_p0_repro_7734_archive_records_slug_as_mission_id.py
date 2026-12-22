@@ -1,0 +1,133 @@
+"""Red-first reproduction of OPEN P0 #7734: ``archive create`` records the slug as ``mission_id``.
+
+``spec-kitty archive create`` appends a record to
+``.kittify/archive/archived-missions.jsonl`` keyed by ``mission_id``;
+``spec-kitty archive reclaim`` (and every other "is this Mission archived?"
+reader) looks the Mission up by the ULID ``mission_id`` in its ``meta.json``.
+
+On ``main`` a ``coord`` Mission's read directory is its coordination worktree,
+whose Mission directory carries the status log but no ``meta.json``. The archive
+step reads its identity there, finds no ``mission_id``, and silently records the
+Mission slug in its place. ``archive create`` exits 0 and even prints
+``spec-kitty archive reclaim <slug>`` as the next step; ``reclaim`` then refuses
+``RECLAIM_NOT_ARCHIVED`` and tells the operator to run ``archive create`` again.
+The record is unusable and nothing says so.
+
+This drives the real CLI: a ``coord`` Mission whose only WP is canceled is
+archived, then reclaimed. The oracle is the contract between the two commands:
+the record ``archive create`` writes carries the Mission's own ``mission_id``,
+and ``reclaim`` does not answer that a just-archived Mission is not archived.
+Whatever ``reclaim`` decides next (landing, coordination tip) is out of scope.
+
+Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
+in the nightly ``p0-repro`` job. Run it locally with
+``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_7734_archive_records_slug_as_mission_id.py -q``.
+The fix PR removes the marker.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from tests._support.mission_definition import supply_mission_types
+
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
+
+RunCli = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True)
+
+
+def _ok(proc: subprocess.CompletedProcess[str], what: str) -> subprocess.CompletedProcess[str]:
+    assert proc.returncode == 0, f"setup step failed: {what} (rc={proc.returncode})\nstdout:\n{proc.stdout[-2000:]}\nstderr:\n{proc.stderr[-2000:]}"
+    return proc
+
+
+def _json_document(stdout: str) -> dict[str, object]:
+    """The JSON object a ``--json`` command printed (first ``{`` to the end)."""
+    payload = json.loads(stdout[stdout.index("{") :])
+    assert isinstance(payload, dict)
+    return payload
+
+
+@pytest.mark.p0_repro(issue=7734)
+def test_archive_create_records_the_id_reclaim_looks_up(tmp_path: Path, run_cli: RunCli) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    for key, value in (("user.name", "qa"), ("user.email", "qa@example.com"), ("commit.gpgsign", "false")):
+        _git(repo, "config", key, value)
+    _ok(run_cli(repo, "init", "--ai", "claude", "--non-interactive"), "init")
+    supply_mission_types(repo)
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "init")
+    # An unprotected target, so planning commits need no protected-branch override.
+    _git(repo, "checkout", "-q", "-b", "qa-target")
+
+    created = _ok(
+        run_cli(
+            repo,
+            "agent",
+            "mission",
+            "create",
+            "arch",
+            "--mission-type",
+            "software-dev",
+            "--topology",
+            "coord",
+            "--target-branch",
+            "qa-target",
+            "--branch-strategy",
+            "already-confirmed",
+            "--friendly-name",
+            "Arch",
+            "--purpose-tldr",
+            "t",
+            "--purpose-context",
+            "P0 #7734 reproduction.",
+            "--json",
+        ),
+        "mission create",
+    )
+    slug = str(_json_document(created.stdout)["mission_slug"])
+    feature_dir = repo / "kitty-specs" / slug
+    mission_id = json.loads((feature_dir / "meta.json").read_text(encoding="utf-8"))["mission_id"]
+    assert isinstance(mission_id, str) and len(mission_id) == 26, f"fixture: meta.json carries a ULID mission_id, got {mission_id!r}"
+
+    (feature_dir / "spec.md").write_text("# Spec\n\n## Requirements\n\n- **FR-001**: x.\n", encoding="utf-8")
+    (feature_dir / "plan.md").write_text("# Plan\n\nx\n", encoding="utf-8")
+    (feature_dir / "tasks.md").write_text(
+        "# Tasks\n\n## Work Package WP01: one\n\n**Dependencies**: None\n\nRequirement refs: FR-001\n\n- [ ] T001 do\n",
+        encoding="utf-8",
+    )
+    (feature_dir / "tasks").mkdir(exist_ok=True)
+    (feature_dir / "tasks" / "WP01-one.md").write_text(
+        "---\nwork_package_id: WP01\ntitle: one\ndependencies: []\nrequirement_refs: [FR-001]\n"
+        "authoritative_surface: src/one/\nowned_files:\n  - src/one/**\nsubtasks:\n  - T001\n---\n# WP01\n\n- [ ] T001 do\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "planning")
+    _ok(run_cli(repo, "agent", "mission", "finalize-tasks", "--mission", slug, "--json"), "finalize-tasks")
+    _ok(run_cli(repo, "agent", "tasks", "move-task", "WP01", "--to", "canceled", "--mission", slug, "--agent", "claude", "--note", "not needed"), "cancel WP01")
+
+    archived = _ok(run_cli(repo, "archive", "create", slug, "--by", "qa", "--reason", "abandoned", "--json"), "archive create")
+    record = _json_document(archived.stdout)["record"]
+    assert isinstance(record, dict)
+
+    reclaim = run_cli(repo, "archive", "reclaim", slug, "--json")
+    reclaim_output = reclaim.stdout + reclaim.stderr
+
+    assert record.get("mission_id") == mission_id and "RECLAIM_NOT_ARCHIVED" not in reclaim_output, (
+        f"P0 #7734: archive create exited 0 and recorded mission_id {record.get('mission_id')!r} for Mission {slug!r}, "
+        f"whose meta.json mission_id is {mission_id!r}; archive reclaim then answered:\n{reclaim_output[-800:]}\n"
+        "The archive record must carry the identifier reclaim looks up, so a just-archived Mission is found."
+    )
