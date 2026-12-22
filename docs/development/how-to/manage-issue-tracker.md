@@ -45,6 +45,10 @@ first decision in any hygiene pass.
 do not apply them to new issues, and do not rely on them to find a parent. Older
 issues still carry them until they are reworked.
 
+The Op records cited for these conventions (`01MACX3X`, `01MAD0F9`, `01MAD180`,
+`01MAD4YE`) are kept under
+[`kitty-ops/` on the triage records branch](https://github.com/open-kitty/spec-kitty/tree/80b4a84e58a749afcdf3077cfa1693602d0b675c/kitty-ops).
+
 **The distinguishing test is native children, not the title.** An issue titled
 `Umbrella: …` that owns native sub-issues is a functional epic; an issue that
 holds only a body checklist of items homed under other epics is a
