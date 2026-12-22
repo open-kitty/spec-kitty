@@ -422,10 +422,10 @@ _CATEGORY_7_GRANDFATHERED_ORPHANS: frozenset[str] = frozenset(
         #   boundary; removing the frozen hosted surfaces deleted the whole
         #   specify_cli.auth package, so the deferred delete is now executed and
         #   the allowlist entry retired.
-        # - policy.audit: KEEP -> adopt-as-follow-up. Real designed
-        #   governance-evidence seam (append-only policy-audit.jsonl);
-        #   wiring is design work tracked in a follow-up issue, not deleted.
-        "specify_cli.policy.audit",
+        # - policy.audit: DELETED (Operation Shattered Glass, Operator ruling
+        #   2026-12-22). It never gained a runtime caller, and it cannot serve as
+        #   a Mission Type guard (guards are pack assets), so #2321 is put up
+        #   for closure.
         # - decisions.ownership: DELETED (#6164, 2026-10-14, operator ruling).
         #   Its only caller was the hosted `decision widen` command, removed
         #   with the frozen hosted surfaces; the module and its tests went with

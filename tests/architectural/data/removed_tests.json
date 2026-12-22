@@ -13850,6 +13850,34 @@
       "subject": "the whole-tree scan memo (_tree_call_sites) and its isolation fixture",
       "reason": "Operation Shattered Glass batch 3 (#8399), review of PR #8430. The memo let two real-tree tests share one scan (FR-006); one of them was retired with the exemption list, so the memo saved nothing and only risked serving an earlier test's cached findings to the real gate. The memo, its isolation fixture and the tests guarding them went. The real gate now scans directly; test_scanned_file_floor_is_met, the door self-exemption tests, the planted-violation tests and test_a_real_violation_still_fails_the_consumer_alone keep it non-vacuous.",
       "work_package": "Shattered Glass batch 3"
+    },
+    {
+      "file": "tests/policy/test_audit.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.policy.audit",
+      "reason": "Operation Shattered Glass batch 4 (#8399), Operator ruling 22 December 2026: the module had no caller in src/ or in Open Packs and cannot serve as a Mission Type guard (guards are pack assets), so it was deleted with its tests. Issue #2321 (wire it) is put to the Operator for closure.",
+      "work_package": "Shattered Glass batch 4"
+    },
+    {
+      "file": "tests/policy/test_audit_locked_append.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.policy.audit",
+      "reason": "Operation Shattered Glass batch 4 (#8399), Operator ruling 22 December 2026: the module had no caller in src/ or in Open Packs and cannot serve as a Mission Type guard (guards are pack assets), so it was deleted with its tests. Issue #2321 (wire it) is put to the Operator for closure.",
+      "work_package": "Shattered Glass batch 4"
+    },
+    {
+      "file": "tests/agent/test_validators_unit.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.validators.research (the citation and source-register tests only; the paths tests stay)",
+      "reason": "Operation Shattered Glass batch 4 (#8399), Operator ruling 22 December 2026: the module had no caller in src/ or in Open Packs and cannot serve as a Mission Type guard (guards are pack assets), so it was deleted with its tests. The checks are proposed to Open Packs as a research-pack guard asset (open-kitty/open-packs#472).",
+      "work_package": "Shattered Glass batch 4"
+    },
+    {
+      "file": "tests/research/test_research_workflow_integration.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.validators.research (three validator tests and the CSV step of the CLI workflow test)",
+      "reason": "Operation Shattered Glass batch 4 (#8399), Operator ruling 22 December 2026: the module had no caller in src/ or in Open Packs and cannot serve as a Mission Type guard (guards are pack assets), so it was deleted with its tests. See open-kitty/open-packs#472.",
+      "work_package": "Shattered Glass batch 4"
     }
   ]
 }
