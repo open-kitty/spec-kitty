@@ -589,8 +589,10 @@ def test_allocate_reports_where_a_foreign_pre_commit_hook_was_backed_up(repo: Pa
     backup = allocation.result.hook_backup_path
     assert backup is not None and backup.is_file()
     text = _flat(capture.get())
-    assert "Existing .git/hooks/pre-commit was not spec-kitty-managed" in text
-    assert backup.name in text
+    # The guarantee is what the user is told, not the prose (#8436 / #5756 reworded it so it no
+    # longer assumes .git/hooks): the hook was not Spec Kitty's, and where its backup is.
+    assert "pre-commit hook was not spec-kitty-managed" in text
+    assert str(backup) in text
 
 
 def test_the_hook_backup_report_is_silent_without_a_backup(repo: Path) -> None:
