@@ -15,7 +15,7 @@ from typing import Any
 
 from specify_cli.consolidation.git_probes import GitProbeError, commits_in_range, first_parent_commits_in_range
 from specify_cli.consolidation.wp_attribution import Unattributable, UnattributableReason
-from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR
+from specify_cli.core.constants import KITTIFY_DIR, KITTY_SPECS_DIR, WORKTREES_DIR
 from specify_cli.invocation.op_commit_policy import ROOT_KITTY_OPS_RECORD_RE
 from specify_cli.lanes.compute import is_planning_lane, lane_created_branch, lane_fully_canceled
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
@@ -74,13 +74,16 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
       coordination worktree's nested copy is a checkout path, never a path in a
       commit). A look-alike such as ``src/kitty-specs/<slug>/evil.py`` is content;
     * *planning_prefix* as an exact prefix (belt-and-suspenders for a
-      hand-built claim that sets the prefix without a ``mission_slug``);
-    * a repo-ROOT ``.kittify/`` file that spec-kitty itself writes, as the one
-      self-bookkeeping authority names it
-      (:func:`~specify_cli.coordination.coherence.is_self_bookkeeping_churn`:
-      encoding provenance, the mission-state audit, derived status views,
-      dossier snapshots, the legacy ``meta.json``). Any other ``.kittify/`` file,
-      such as ``.kittify/config.yaml`` or a governance file, is content (#5723);
+      hand-built claim that sets the prefix without a ``mission_slug``), unless
+      it is a checkout path under ``.worktrees/`` (the coordination worktree's
+      nested copy): no legitimate commit path starts there, so only a
+      force-added look-alike could match it (#5723);
+    * a repo-ROOT ``.kittify/`` file that spec-kitty itself writes and no work
+      package authors (:func:`_is_tool_written_kittify_file`): a target-owned
+      state surface (``.kittify/metadata.yaml``), the tracked migration ledger,
+      and what the self-bookkeeping authority names. Any other ``.kittify/``
+      file, such as ``.kittify/config.yaml`` or a governance file, is content
+      (#5723);
     * a repo-ROOT ``kitty-ops/<ULID>.jsonl`` Op-record orphan or
       ``kitty-ops/lifecycle/<ULID>.json`` lifecycle record (:data:`_KITTY_OPS_ROOT_RECORD`, #7346);
     * for a bare-slug coordination claim only (a NESTED *planning_prefix*), the
@@ -112,7 +115,7 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
         # the repository-root ``kitty-specs/<slug>/``.
         if len(parts) >= 2 and parts[0] == KITTY_SPECS_DIR and parts[1] == mission_slug:
             return True
-    if planning_prefix and (normalized == planning_prefix or normalized.startswith(planning_prefix + "/")):
+    if planning_prefix and not _is_checkout_path(planning_prefix) and (normalized == planning_prefix or normalized.startswith(planning_prefix + "/")):
         return True
     if normalized.startswith(KITTIFY_DIR + "/") and _is_tool_written_kittify_file(normalized):
         return True
@@ -122,17 +125,30 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
 
 
 def _is_tool_written_kittify_file(path: str) -> bool:
-    """True when the repository-root ``.kittify/`` *path* is a file spec-kitty itself writes (#5723).
+    """True when the repository-root ``.kittify/`` *path* is a file spec-kitty writes and no work package authors (#5723).
 
-    Defers to the one self-bookkeeping authority,
-    :func:`~specify_cli.coordination.coherence.is_self_bookkeeping_churn`, so the gate keeps no
-    second list. The caller has already anchored *path* at the repository root.
+    Composed from the existing authorities, so the gate keeps no list of its own: a
+    target-owned state surface (:func:`~specify_cli.state.contract.is_target_owned_path`,
+    ``.kittify/metadata.yaml``), the tracked partition of the migration ledger
+    (:data:`~specify_cli.upgrade.ledger.TRACKED_LEDGER_RELPATH`), and the self-bookkeeping
+    authority (:func:`~specify_cli.coordination.coherence.is_self_bookkeeping_churn`). The first
+    two are what a ``spec-kitty upgrade`` commit carries; an upgrade may commit on a
+    ``single_branch`` Mission branch inside an open work-package window (operator decision of
+    11 Dec 2026 on #8041), and that commit must not become unattributable content. The caller
+    has already anchored *path* at the repository root.
     """
-    # Function-local: this module imports nothing from the coordination package at its top.
+    # Function-local: this module imports nothing from the coordination, state or upgrade packages at its top.
     from specify_cli.coordination.coherence import is_self_bookkeeping_churn
+    from specify_cli.state.contract import is_target_owned_path
+    from specify_cli.upgrade.ledger import TRACKED_LEDGER_RELPATH
 
-    tool_written: bool = is_self_bookkeeping_churn(path)
+    tool_written: bool = path == TRACKED_LEDGER_RELPATH or is_target_owned_path(path) or is_self_bookkeeping_churn(path)
     return tool_written
+
+
+def _is_checkout_path(prefix: str) -> bool:
+    """True when *prefix* lies under a ``.worktrees/`` checkout directory: a path in a checkout, never in a commit."""
+    return WORKTREES_DIR in prefix.split("/")
 
 
 def _is_nested_alias_coordination_file(path: str, mission_slug: str | None, planning_prefix: str | None) -> bool:

@@ -3,8 +3,10 @@
 Bookkeeping paths are exempt from the gate's content checks and from the approval-stamp bound,
 so the definition decides what may land without review. It covers the Mission's own
 repository-root ``kitty-specs/<slug>/`` directory and the ``.kittify/`` files spec-kitty itself
-writes (the self-bookkeeping authority, ``coordination.coherence.is_self_bookkeeping_churn``).
-A look-alike source path and an operator-authored ``.kittify/`` file are content. The end-to-end
+writes and no work package authors (a target-owned state surface, the tracked migration ledger
+an upgrade commit carries, and what ``coordination.coherence.is_self_bookkeeping_churn`` names).
+A look-alike source path, an operator-authored ``.kittify/`` file, and a file force-added under the
+coordination worktree's nested checkout path are content. The end-to-end
 outcome is pinned by ``tests/terminus/test_p0_repro_5723_bookkeeping_exemption.py``.
 """
 
@@ -29,6 +31,8 @@ _COORD_PREFIX = f".worktrees/{_SLUG}-coord/kitty-specs/{_SLUG}"
         ".kittify/encoding-provenance/global.jsonl",
         ".kittify/mission-state-audit/manifest.json",
         ".kittify/meta.json",
+        ".kittify/metadata.yaml",
+        ".kittify/migration-ledger.jsonl",
     ],
 )
 @pytest.mark.parametrize("planning_prefix", [None, f"kitty-specs/{_SLUG}", _COORD_PREFIX])
@@ -45,6 +49,8 @@ def test_the_missions_own_and_the_tools_own_files_are_bookkeeping(path: str, pla
         ".kittify/config.yaml",
         "src/.kittify/encoding-provenance/global.jsonl",
         "kitty-specs/another-mission/status.events.jsonl",
+        f"{_COORD_PREFIX}/evil.py",
+        ".kittify/runtime/x.json",
     ],
 )
 @pytest.mark.parametrize("planning_prefix", [None, f"kitty-specs/{_SLUG}", _COORD_PREFIX])

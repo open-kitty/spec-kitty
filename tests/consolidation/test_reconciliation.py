@@ -3603,7 +3603,9 @@ def test_is_bookkeeping_composed_leg_does_not_apply_when_the_prefix_names_the_pr
         f"kitty-specs/{_MISSION_SLUG}/spec.md",
         f"kitty-specs/{_MISSION_SLUG}/status.json",
         f"kitty-specs/{_MISSION_SLUG}/sub/anything.md",
-        ".kittify/runtime/x.json",
+        # A tool-written root ``.kittify/`` file. Until #5723 any ``.kittify/`` path was bookkeeping
+        # (this sample was ``.kittify/runtime/x.json``); now only the files spec-kitty writes are.
+        ".kittify/metadata.yaml",
     ],
 )
 def test_is_bookkeeping_primary_name_verdicts_are_unchanged(path: str) -> None:
