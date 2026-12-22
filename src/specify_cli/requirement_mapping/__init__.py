@@ -23,9 +23,6 @@ from specify_cli.requirement_mapping.grammar import (
     MALFORMED as MALFORMED,
 )
 from specify_cli.requirement_mapping.grammar import (
-    MALFORMED_DECLARED_LEAD as MALFORMED_DECLARED_LEAD,
-)
-from specify_cli.requirement_mapping.grammar import (
     RULE_TEXT as RULE_TEXT,
 )
 from specify_cli.requirement_mapping.grammar import (
@@ -46,43 +43,31 @@ from specify_cli.requirement_mapping.grammar import (
 from specify_cli.requirement_mapping.grammar import (
     classify as classify,
 )
+from specify_cli.requirement_mapping.kinds import (
+    NO_REQUIREMENT_KINDS_NOTICE as NO_REQUIREMENT_KINDS_NOTICE,
+)
+from specify_cli.requirement_mapping.kinds import (
+    RequirementKinds as RequirementKinds,
+)
 
 # The package re-exports the grammar's public API (plan.md: "re-exports
 # (import path unchanged)"), so ``specify_cli.requirement_mapping.classify``
-# etc. resolve without reaching into the submodule. Several of these names
-# (the verdict machinery: Accepted, Rejected, RefVerdict, classify, the three
-# reason constants, FAILING_REASONS; the lint-only MALFORMED_DECLARED_LEAD
-# and RULE_TEXT) have no consumer inside this WP -- finalize/map-requirements/
-# the runtime wire them in WP02-WP05 (T003's Dead-symbol note). The re-export
-# above is what keeps ``tests/architectural/test_no_dead_symbols.py`` green
-# in the meantime; ``canonical``, ``find_all``, ``tokenize_refs``,
-# ``DECLARED_SHAPE_PATTERNS``, ``blank_html_comments`` and ``parse`` already
-# have real call sites below and need no such re-export.
+# etc. resolve without reaching into the submodule, and the declared
+# requirement kinds (:class:`RequirementKinds`, #8389) every function below
+# takes.
 
 # --- C-001: the grammar (src/specify_cli/requirement_mapping/grammar.py) is
-# the ONE place that defines a requirement-ID pattern. Everything below reads
-# ids through it; no pattern literal is re-declared here.
-#
-# Two names are kept importable for backward compatibility (T002's surveyed
-# import surface: ``_DECLARED_ID_PATTERNS`` and ``_REF_FIND_PATTERN`` are
-# imported directly by ``tests/specify_cli/test_bare_prose_false_negative_sample.py``):
-#
-# - ``_DECLARED_ID_PATTERNS`` is simply an alias of
-#   :data:`grammar.DECLARED_SHAPE_PATTERNS` (now SC- and suffix-aware).
-# - ``_REF_FIND_PATTERN`` is the grammar-generated LEGACY-COMPAT alias
-#   (unqualified, unsuffixed, no compound check) -- kept ONLY so that frozen
-#   test's own ``finditer``/``group(0)`` scan keeps its pinned figures.
-#   Production code below never uses it; production uses
-#   :func:`grammar.find_all`.
-_DECLARED_ID_PATTERNS = grammar.DECLARED_SHAPE_PATTERNS
-_REF_FIND_PATTERN = grammar._LEGACY_REF_FIND_PATTERN
+# the ONE place that defines a requirement-ID pattern, and the Mission's
+# declared requirement kinds are the ONE source of its kinds (#8389).
+# Everything below reads ids through it; no pattern literal is re-declared
+# here.
 
 # --- #3394: declared-requirement scoping -----------------------------------
 #
 # A spec.md may legitimately CITE a foreign requirement id in prose (e.g.
 # "...easy to miss, see FR-021's default-pack materialization") without that
-# citation being a requirement THIS spec declares. ``_REF_FIND_PATTERN``
-# alone can't distinguish a citation from a declaration -- it matches both,
+# citation being a requirement THIS spec declares. A raw token scan
+# (:func:`grammar.find_all`) alone can't distinguish a citation from a declaration -- it matches both,
 # which is #3394: a WP-coverage-eligible spec's own three requirements pass,
 # but a mid-sentence citation of another mission's already-shipped FR gets
 # treated as an FR this spec must also route to a work package.
@@ -130,7 +115,7 @@ _SHAPE_HEADING = "heading"
 _SHAPE_OTHER = "other"
 
 
-def declaration_occurrences(spec_content: str, *, mission_type: str = "software-dev") -> list[tuple[str, int, str, int]]:
+def declaration_occurrences(spec_content: str, *, kinds: RequirementKinds) -> list[tuple[str, int, str, int]]:
     """Every first-id-per-line declaration: ``(id, line_no, shape, table_block)``.
 
     ``shape`` is ``table`` (the lead cell of a table row), ``heading`` (an
@@ -144,8 +129,9 @@ def declaration_occurrences(spec_content: str, *, mission_type: str = "software-
     which preserves line count, so they address the original spec text.
     """
     occurrences: list[tuple[str, int, str, int]] = []
-    patterns = grammar.declared_shape_patterns(mission_type)
-    table_row, heading = grammar.table_row_pattern(mission_type), patterns[1]
+    prefixes = kinds.prefixes
+    patterns = grammar.declared_shape_patterns(prefixes)
+    table_row, heading = grammar.declared_table_row(prefixes), grammar.declared_heading(prefixes)
     blanked = grammar.blank_html_comments(spec_content)
     block = 0
     in_table = False
@@ -160,7 +146,7 @@ def declaration_occurrences(spec_content: str, *, mission_type: str = "software-
                 continue
             if grammar.is_compound_tail(line, match.end(1)):
                 continue
-            canonical_id = grammar.canonical(match.group(1), mission_type=mission_type)
+            canonical_id = grammar.canonical(match.group(1), prefixes=prefixes)
             if canonical_id is not None:
                 if pattern is table_row:
                     occurrences.append((canonical_id, line_no, _SHAPE_TABLE_ROW, block))
@@ -172,7 +158,7 @@ def declaration_occurrences(spec_content: str, *, mission_type: str = "software-
     return occurrences
 
 
-def duplicate_declared_ids(spec_content: str, *, mission_type: str = "software-dev") -> dict[str, list[int]]:
+def duplicate_declared_ids(spec_content: str, *, kinds: RequirementKinds) -> dict[str, list[int]]:
     """Ids this spec declares more than once (#5674): id -> declaration line numbers.
 
     A duplicate declaration is an authoring slip: the declared-id collector
@@ -192,14 +178,14 @@ def duplicate_declared_ids(spec_content: str, *, mission_type: str = "software-d
     """
     first_site: dict[str, tuple[str, int]] = {}
     lines_at_site: dict[str, list[int]] = {}
-    for req_id, line_no, shape, block in declaration_occurrences(spec_content, mission_type=mission_type):
+    for req_id, line_no, shape, block in declaration_occurrences(spec_content, kinds=kinds):
         site = first_site.setdefault(req_id, (shape, block))
         if site[0] != _SHAPE_OTHER and (shape, block) == site:
             lines_at_site.setdefault(req_id, []).append(line_no)
     return {req_id: lines for req_id, lines in lines_at_site.items() if len(lines) > 1}
 
 
-def _declared_ids(spec_content: str, *, mission_type: str = "software-dev") -> set[str]:
+def _declared_ids(spec_content: str, *, kinds: RequirementKinds) -> set[str]:
     """Ids written as a table row, an id-naming heading, or a bold-led definition.
 
     Doc-wide (not scoped to a ``Functional Requirements``-style heading):
@@ -220,30 +206,27 @@ def _declared_ids(spec_content: str, *, mission_type: str = "software-dev") -> s
     -- removing it would let a table row's description-cell citations leak back
     in as declarations, reintroducing #3394.
     """
-    return {req_id for req_id, _line, _shape, _block in declaration_occurrences(spec_content, mission_type=mission_type)}
+    return {req_id for req_id, _line, _shape, _block in declaration_occurrences(spec_content, kinds=kinds)}
 
 
-_BARE_PROSE_KINDS: frozenset[str] = frozenset({"FR", "NFR", "C"})
+def _unqualified_unsuffixed_ids(text: str, kinds: RequirementKinds) -> list[grammar.RequirementId]:
+    """Bare-prose candidate ids: unqualified, unsuffixed ids of a declared kind (C-009).
 
-
-def _unqualified_unsuffixed_ids(text: str) -> list[grammar.RequirementId]:
-    """Bare-prose candidate ids: unqualified, unsuffixed FR/NFR/C only (C-009).
-
-    A qualified citation (``slug#FR-001``) is never a candidate; SC and
-    letter-suffixed ids stay out of the bare-prose candidate set, exactly as
-    today -- only the compound-token exclusion (``FR-008-mandated``) can
-    shrink it further (C-009).
+    A qualified citation (``slug#FR-001``) is never a candidate, and neither
+    is a letter-suffixed id or a token whose prefix the Mission does not
+    declare (#8389); the compound-token exclusion (``FR-008-mandated``) can
+    shrink the set further (C-009).
     """
     return [
         requirement_id
-        for requirement_id in grammar.find_all(text, spec_scan=True)
-        if requirement_id.mission is None and requirement_id.suffix is None and requirement_id.kind in _BARE_PROSE_KINDS
+        for requirement_id in grammar.find_all(text, spec_scan=True, prefixes=kinds.prefixes)
+        if requirement_id.mission is None and requirement_id.suffix is None
     ]
 
 
-def _raw_ref_tokens(text: str) -> set[str]:
-    """Every unqualified, unsuffixed FR-/NFR-/C- id anywhere in ``text`` (pre-#3394 scan)."""
-    return {requirement_id.canonical for requirement_id in _unqualified_unsuffixed_ids(text)}
+def _raw_ref_tokens(text: str, kinds: RequirementKinds) -> set[str]:
+    """Every unqualified, unsuffixed id of a declared kind anywhere in ``text`` (pre-#3394 scan)."""
+    return {requirement_id.canonical for requirement_id in _unqualified_unsuffixed_ids(text, kinds)}
 
 
 def _is_requirement_heading(line: str) -> bool:
@@ -277,13 +260,13 @@ def _undeclared_citation_warning(tokens: list[str], *, scope: str) -> str:
     return (
         f"{scope} mentions requirement-shaped token(s) ({joined}) that matched none of the "
         "recognized declared shapes (table row / id-naming heading / bulleted item / bold-led "
-        "paragraph) -- none of them count toward FR coverage. If these ARE this spec's own "
+        "paragraph) -- none of them count toward requirement coverage. If these ARE this spec's own "
         "requirements, rewrite them in one of the recognized shapes; if they are citations of "
         "another mission's requirement, no action is needed."
     )
 
 
-def find_undeclared_requirement_citations(spec_content: str) -> list[str]:
+def find_undeclared_requirement_citations(spec_content: str, *, kinds: RequirementKinds) -> list[str]:
     """#3394 review F1: soft, non-blocking signal for the declared-shape-miss case.
 
     ``_declared_ids`` recognizes four declaration shapes (table row, heading,
@@ -296,8 +279,8 @@ def find_undeclared_requirement_citations(spec_content: str) -> list[str]:
     nothing" shape the project's ledger flags elsewhere).
 
     This detector does not change what counts as *declared*; it only flags,
-    non-blockingly, when raw ref-shaped tokens (the pre-#3394
-    ``_REF_FIND_PATTERN`` scan) are present but produced zero declared ids --
+    non-blockingly, when raw ref-shaped tokens of a declared kind (the
+    pre-#3394 raw scan) are present but produced zero declared ids --
     either across the WHOLE document, or within a heading section whose title
     mentions "requirement" (e.g. "Functional Requirements", "Non-Functional
     Requirements").
@@ -308,15 +291,15 @@ def find_undeclared_requirement_citations(spec_content: str) -> list[str]:
         Callers surface these as a non-blocking warning (console + a JSON
         field), never as a gate failure.
     """
-    declared = _declared_ids(spec_content)
-    doc_raw_tokens = _raw_ref_tokens(spec_content)
+    declared = _declared_ids(spec_content, kinds=kinds)
+    doc_raw_tokens = _raw_ref_tokens(spec_content, kinds)
     if doc_raw_tokens and not declared:
         return [_undeclared_citation_warning(sorted(doc_raw_tokens), scope="spec.md")]
 
     warnings: list[str] = []
     for heading_text, section in _requirement_named_sections(spec_content):
-        section_raw_tokens = _raw_ref_tokens(section)
-        if section_raw_tokens and not _declared_ids(section):
+        section_raw_tokens = _raw_ref_tokens(section, kinds)
+        if section_raw_tokens and not _declared_ids(section, kinds=kinds):
             warnings.append(_undeclared_citation_warning(sorted(section_raw_tokens), scope=f"The {heading_text!r} section"))
     return warnings
 
@@ -331,7 +314,7 @@ class BareProseCandidate(NamedTuple):
 BareProseResult = list[BareProseCandidate]
 
 
-def find_bare_prose_requirement_ids(spec_content: str) -> BareProseResult:
+def find_bare_prose_requirement_ids(spec_content: str, *, kinds: RequirementKinds) -> BareProseResult:
     """#3396: a NEW per-token, per-line, document-scoped blocking predicate.
 
     ``find_undeclared_requirement_citations`` (#3395, above) fires only when a
@@ -352,20 +335,20 @@ def find_bare_prose_requirement_ids(spec_content: str) -> BareProseResult:
 
     1. ``document_declared = _declared_ids(spec_content)`` -- the existing,
        unmodified, whole-document declared-id set (C-001: the four
-       ``_DECLARED_ID_PATTERNS`` shapes are not touched or widened here).
+       declared shapes are not touched or widened here).
     2. For each ``(heading_text, body)`` in ``_requirement_named_sections`` --
        heading-scoping reused byte-identical (C-008: ``_is_requirement_heading``
        is NOT broadened in this mission; a bare-prose ``C-XXX`` item under a
        ``### Constraints`` heading remains a disclosed, out-of-scope blind
        spot -- see WP07).
     3. For each line in ``body``: if the line matches one of the four
-       ``_DECLARED_ID_PATTERNS``, raw-token scanning of the REST of that line
+       declared shapes, raw-token scanning of the REST of that line
        is skipped entirely -- the load-bearing rule that keeps a foreign or
        malformed id-shaped token in a properly-declared table row's own
        description column from being mistaken for a second, undeclared
        requirement (Story 2 AC3; the exact false-positive class that drove
        #3395's rejected doc-wide prototype's ~6% rate). Otherwise, the line is
-       scanned for every ``_REF_FIND_PATTERN`` token; any token not present in
+       scanned for every unqualified, unsuffixed token of a declared kind; any token not present in
        ``document_declared`` is a bare-prose candidate, recorded against that
        section's heading.
 
@@ -469,14 +452,15 @@ def find_bare_prose_requirement_ids(spec_content: str) -> BareProseResult:
         callers is a separate concern, delivered per call site elsewhere in
         this mission.
     """
-    document_declared = _declared_ids(spec_content)
+    document_declared = _declared_ids(spec_content, kinds=kinds)
+    declared_shapes = grammar.declared_shape_patterns(kinds.prefixes)
     result: BareProseResult = []
     for heading_text, body in _requirement_named_sections(spec_content):
         section_ids: list[str] = []
         for line in body.splitlines():
-            if any(pattern.match(line) for pattern in _DECLARED_ID_PATTERNS):
+            if any(pattern.match(line) for pattern in declared_shapes):
                 continue
-            for requirement_id in _unqualified_unsuffixed_ids(line):
+            for requirement_id in _unqualified_unsuffixed_ids(line, kinds):
                 token = requirement_id.canonical
                 if token not in document_declared and token not in section_ids:
                     section_ids.append(token)
@@ -486,87 +470,91 @@ def find_bare_prose_requirement_ids(spec_content: str) -> BareProseResult:
 
 
 class CoverageSummary(TypedDict):
-    """Coverage summary returned by :func:`compute_coverage`."""
+    """Coverage summary returned by :func:`compute_coverage`.
+
+    The ``*_functional`` key names are the published ``map-requirements``
+    JSON contract; they count the Mission's ``gated`` requirement IDs, which
+    for a software-dev Mission are its functional requirements (#8389).
+    """
 
     total_functional: int
     mapped_functional: int
     unmapped_functional: list[str]
 
 
-def compute_coverage(mappings: dict[str, list[str]], functional_ids: set[str]) -> CoverageSummary:
-    """Compute coverage summary: total, mapped, unmapped FRs.
+def compute_coverage(mappings: dict[str, list[str]], gated_ids: set[str], *, kinds: RequirementKinds) -> CoverageSummary:
+    """Compute coverage of the gated requirement IDs: total, mapped, unmapped.
 
-    Matching is by canonical form (C-001); a malformed ref never maps
-    anything.
+    Matching is by canonical form (C-001); a malformed ref, or a ref of a
+    kind the Mission does not declare, never maps anything.
     """
     mapped: set[str] = set()
     for refs in mappings.values():
         for ref in refs:
-            canonical_form = grammar.canonical(ref)
+            canonical_form = grammar.canonical(ref, prefixes=kinds.prefixes)
             if canonical_form is not None:
                 mapped.add(canonical_form)
-    mapped_functional = sorted(mapped & functional_ids)
-    unmapped_functional = sorted(functional_ids - mapped)
+    mapped_gated = sorted(mapped & gated_ids)
+    unmapped_gated = sorted(gated_ids - mapped)
     return {
-        "total_functional": len(functional_ids),
-        "mapped_functional": len(mapped_functional),
-        "unmapped_functional": unmapped_functional,
+        "total_functional": len(gated_ids),
+        "mapped_functional": len(mapped_gated),
+        "unmapped_functional": unmapped_gated,
     }
 
 
-_KIND_TO_BUCKET: dict[str, str] = {
-    "FR": "functional",
-    "NFR": "non_functional",
-    "C": "constraint",
-    "SC": "success_criteria",
-    "DR": "data_collection",
-    "AR": "analysis",
-    "QR": "quality",
-}
+class DeclaredRequirementIds(TypedDict):
+    """The requirement IDs a spec declares, by declared coverage and by prefix (#8389)."""
+
+    all: list[str]
+    gated: list[str]
+    reported: list[str]
+    untracked: list[str]
+    by_prefix: dict[str, list[str]]
 
 
-def parse_requirement_ids_from_spec_md(spec_content: str, *, mission_type: str = "software-dev") -> dict[str, list[str]]:
+def parse_requirement_ids_from_spec_md(spec_content: str, *, kinds: RequirementKinds) -> DeclaredRequirementIds:
     """Parse DECLARED requirement IDs from spec.md content.
 
     Shared between map-requirements and finalize-tasks.
 
+    Only a prefix the Mission's Mission Type declares is a requirement kind
+    (#8389): a Mission that declares none has no requirement IDs, and a token
+    of an undeclared prefix (``FR-001`` in a research spec) is not one.
+
     Scoped to ids the spec genuinely *declares* -- a markdown table row
     (``| FR-001 | ... |``), a heading naming the id (``### FR-001``), a
-    bulleted/numbered item, or a bold-led definition -- not every
-    ``FR-NNN``/``NFR-NNN``/``C-NNN``/``SC-NNN`` token anywhere in the
-    document (#3394). A spec's prose may cite another mission's
-    already-shipped requirement as background context (e.g. "...easy to
-    miss, see FR-021's default-pack materialization"); that citation is not
-    a requirement THIS spec's work packages must cover, so it is excluded
-    from every key below.
-
-    ``all`` now includes success criteria and letter-suffixed ids (WP01,
-    FR-003); ``functional`` includes suffixed FRs. ``non_functional``,
-    ``constraint`` and ``success_criteria`` are new, each sorted.
+    bulleted/numbered item, or a bold-led definition -- not every id-shaped
+    token anywhere in the document (#3394). A spec's prose may cite another
+    mission's already-shipped requirement as background context (e.g.
+    "...easy to miss, see FR-021's default-pack materialization"); that
+    citation is not a requirement THIS spec's work packages must cover, so it
+    is excluded from every key below.
 
     Returns:
-        ``{"all": [...], "functional": [...], "non_functional": [...],
-        "constraint": [...], "success_criteria": [...]}`` -- "all" is every
-        declared id (used to check a WP-declared ref is *known*);
-        "functional" is the FR subset (used for FR coverage gating).
+        ``all`` is every declared id (used to check a WP-declared ref is
+        *known*); ``gated``, ``reported`` and ``untracked`` group them by the
+        coverage their kind declares (``gated`` drives the finalize-tasks
+        coverage gate); ``by_prefix`` maps every declared prefix, in declared
+        order, to its ids. Every list is sorted.
     """
-    declared = _declared_ids(spec_content, mission_type=mission_type)
-    buckets: dict[str, list[str]] = {key: [] for key in _KIND_TO_BUCKET.values()}
+    declared = _declared_ids(spec_content, kinds=kinds)
+    by_prefix: dict[str, list[str]] = {kind.prefix: [] for kind in kinds.declared}
     for req_id in declared:
-        requirement_id = grammar.parse(req_id, mission_type=mission_type)
-        if requirement_id is None:
-            continue
-        buckets[_KIND_TO_BUCKET[requirement_id.kind]].append(req_id)
-    result = {
+        requirement_id = grammar.parse(req_id, prefixes=kinds.prefixes)
+        if requirement_id is not None:
+            by_prefix[requirement_id.kind].append(req_id)
+
+    def _with(prefixes: frozenset[str]) -> list[str]:
+        return sorted(req_id for prefix in prefixes for req_id in by_prefix[prefix])
+
+    return {
         "all": sorted(declared),
-        "functional": sorted(buckets["functional"]),
-        "non_functional": sorted(buckets["non_functional"]),
-        "constraint": sorted(buckets["constraint"]),
-        "success_criteria": sorted(buckets["success_criteria"]),
+        "gated": _with(kinds.gated),
+        "reported": _with(kinds.reported),
+        "untracked": _with(kinds.untracked),
+        "by_prefix": {prefix: sorted(ids) for prefix, ids in by_prefix.items()},
     }
-    if any(buckets[key] for key in ("data_collection", "analysis", "quality")):
-        result.update({key: sorted(buckets[key]) for key in ("data_collection", "analysis", "quality")})
-    return result
 
 
 def _read_wp_frontmatter_values(

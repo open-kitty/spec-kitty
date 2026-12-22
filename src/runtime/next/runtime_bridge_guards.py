@@ -29,13 +29,16 @@ from __future__ import annotations
 import logging
 import re
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from mission_runtime import OwnedCheckout
 from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from specify_cli.status import Lane, wp_state_for
 from specify_cli.status_lanes import is_acceptable_ending
+
+if TYPE_CHECKING:
+    from specify_cli.requirement_mapping import RequirementKinds
 
 logger = logging.getLogger(__name__)
 
@@ -196,7 +199,7 @@ def _log_requirement_extraction_warnings(feature_dir: Path, warnings: list[str])
         logger.warning("[%s] %s", feature_dir.name, warning)
 
 
-def _log_requirement_extraction_warnings_safely(feature_dir: Path, spec_content: str) -> None:
+def _log_requirement_extraction_warnings_safely(feature_dir: Path, spec_content: str, kinds: RequirementKinds) -> None:
     """Compute and log the #3394 F1 advisory without ever gating on it.
 
     #3394 focused-review F3 (severity 2): the advisory call used to sit
@@ -219,7 +222,7 @@ def _log_requirement_extraction_warnings_safely(feature_dir: Path, spec_content:
     try:
         from specify_cli.requirement_mapping import find_undeclared_requirement_citations
 
-        _log_requirement_extraction_warnings(feature_dir, find_undeclared_requirement_citations(spec_content))
+        _log_requirement_extraction_warnings(feature_dir, find_undeclared_requirement_citations(spec_content, kinds=kinds))
     except Exception:
         logger.debug(
             "[%s] Requirement-citation advisory computation failed; skipping (non-blocking)",
@@ -303,20 +306,19 @@ def _check_requirement_mapping_ready(feature_dir: Path) -> list[str]:
 
     try:
         from specify_cli.requirement_mapping import (
+            RequirementKinds,
             grammar,
             parse_requirement_ids_from_spec_md,
             read_all_wp_raw_requirement_refs,
         )
 
         spec_content = spec_md.read_text(encoding="utf-8")
-        from specify_cli.mission import get_mission_type
-
-        mission_type = get_mission_type(feature_dir)
-        spec_ids = parse_requirement_ids_from_spec_md(spec_content, mission_type=mission_type)
+        kinds = RequirementKinds.for_mission(feature_dir)
+        spec_ids = parse_requirement_ids_from_spec_md(spec_content, kinds=kinds)
         all_spec_requirement_ids = set(spec_ids["all"])
-        functional_requirement_ids = set(spec_ids["functional"])
+        gated_requirement_ids = set(spec_ids["gated"])
 
-        _log_requirement_extraction_warnings_safely(feature_dir, spec_content)
+        _log_requirement_extraction_warnings_safely(feature_dir, spec_content, kinds)
 
         wps_manifest, manifest_findings = _load_wps_manifest_findings(feature_dir)
         if manifest_findings is not None:
@@ -331,7 +333,7 @@ def _check_requirement_mapping_ready(feature_dir: Path) -> list[str]:
         if wps_manifest is None:
             tasks_md = feature_dir / _cores.TASKS_ARTIFACT
             if tasks_md.exists():
-                tasks_md_refs = _cores._parse_requirement_refs_from_tasks_md(tasks_md.read_text(encoding="utf-8"), grammar=grammar, mission_type=mission_type)
+                tasks_md_refs = _cores._parse_requirement_refs_from_tasks_md(tasks_md.read_text(encoding="utf-8"), grammar=grammar, prefixes=kinds.prefixes)
                 for wp_id, refs in tasks_md_refs.items():
                     if refs and not wp_requirement_refs.get(wp_id):
                         wp_requirement_refs[wp_id] = refs
@@ -341,12 +343,13 @@ def _check_requirement_mapping_ready(feature_dir: Path) -> list[str]:
     wp_ids = tuple(sorted(wp_file.stem.split("-", 1)[0] for wp_file in tasks_dir.glob(_mapping.TASKS_GLOB)))
     facts = _cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset(all_spec_requirement_ids),
-        functional_requirement_ids=frozenset(functional_requirement_ids),
+        gated_requirement_ids=frozenset(gated_requirement_ids),
         wp_ids=wp_ids,
         wp_requirement_refs={wp_id: tuple(refs) for wp_id, refs in wp_requirement_refs.items()},
         feature_dir_name=feature_dir.name,
         grammar=grammar,
-        mission_type=mission_type,
+        prefixes=kinds.prefixes,
+        gated_prefixes=kinds.gated,
     )
     return _cores._evaluate_requirement_mapping(facts)
 
@@ -379,10 +382,10 @@ def _check_bare_prose_requirements_ready(feature_dir: Path) -> list[str]:
         return []
 
     try:
-        from specify_cli.requirement_mapping import find_bare_prose_requirement_ids
+        from specify_cli.requirement_mapping import RequirementKinds, find_bare_prose_requirement_ids
 
         spec_content = spec_md.read_text(encoding="utf-8")
-        candidates = find_bare_prose_requirement_ids(spec_content)
+        candidates = find_bare_prose_requirement_ids(spec_content, kinds=RequirementKinds.for_mission(feature_dir))
         facts = _cores.BareProseRequirementFacts(
             flagged={candidate.section_heading: tuple(candidate.ids) for candidate in candidates},
             classification_error=None,

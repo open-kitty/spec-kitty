@@ -16,6 +16,7 @@ scaffold + 300 bytes of arbitrary prose stays NON-substantive.
 from __future__ import annotations
 
 import json
+import shutil
 from contextlib import chdir
 import os
 import subprocess
@@ -192,6 +193,7 @@ def _commit_file(repo: Path, rel_path: str, message: str) -> None:
 
 def test_is_substantive_rejects_scaffold_plus_arbitrary_prose(tmp_path: Path) -> None:
     """Scaffold + 300 bytes of prose without an FR row stays NON-substantive."""
+    record_mission_type(tmp_path, "software-dev")
     spec = tmp_path / "spec.md"
     body = _SCAFFOLD_SPEC + "\n\n" + ("Lorem ipsum prose paragraph. " * 20)
     assert len(body) > 600  # well over any imagined byte threshold
@@ -200,18 +202,21 @@ def test_is_substantive_rejects_scaffold_plus_arbitrary_prose(tmp_path: Path) ->
 
 
 def test_is_substantive_accepts_populated_fr_row(tmp_path: Path) -> None:
+    record_mission_type(tmp_path, "software-dev")
     spec = tmp_path / "spec.md"
     spec.write_text(_SUBSTANTIVE_SPEC, encoding="utf-8")
     assert is_substantive(spec, "spec") is True
 
 
 def test_is_substantive_accepts_bold_bullet_fr_row(tmp_path: Path) -> None:
+    record_mission_type(tmp_path, "software-dev")
     spec = tmp_path / "spec.md"
     spec.write_text("- **FR-001**: Deliver the real workflow, not template filler.\n", encoding="utf-8")
     assert is_substantive(spec, "spec") is True
 
 
 def test_is_substantive_rejects_empty_user_story_scaffold_with_spacing(tmp_path: Path) -> None:
+    record_mission_type(tmp_path, "software-dev")
     spec = tmp_path / "spec.md"
     spec.write_text("| FR-001 | As a [role], I want [goal], so that [benefit]. | | High | Open |\n", encoding="utf-8")
     assert is_substantive(spec, "spec") is False
@@ -457,6 +462,9 @@ def test_setup_plan_resolves_research_plan_template(tmp_path: Path) -> None:
     meta = json.loads(meta_file.read_text(encoding="utf-8"))
     meta["mission_type"] = "research"
     meta_file.write_text(json.dumps(meta), encoding="utf-8")
+    # The research spec gate asks for one requirement of each kind research declares (#8389).
+    shutil.rmtree(feature_dir / "mission-type", ignore_errors=True)
+    record_mission_type(feature_dir, "research")
 
     (feature_dir / "spec.md").write_text(_RESEARCH_SUBSTANTIVE_SPEC, encoding="utf-8")
     _commit_file(

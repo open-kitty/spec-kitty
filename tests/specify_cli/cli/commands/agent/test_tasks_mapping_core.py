@@ -30,6 +30,8 @@ from specify_cli.cli.commands.agent.tasks_mapping_core import (
     MappingRequest,
     plan_mapping,
 )
+from tests._support.mission_definition import record_mission_type
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 from tests.mocked_env import setup_mocked_env
 
 pytestmark = pytest.mark.fast
@@ -41,19 +43,20 @@ def _req(
     mode: str,
     replace: bool = False,
     spec_all_ids: frozenset[str] = frozenset({"FR-001", "FR-002", "NFR-001", "C-001"}),
-    spec_functional_ids: frozenset[str] = frozenset({"FR-001", "FR-002"}),
+    spec_gated_ids: frozenset[str] = frozenset({"FR-001", "FR-002"}),
     existing_all_refs: dict[str, list[str]] | None = None,
     tasks_md_refs: dict[str, list[str]] | None = None,
     bare_prose_requirement_ids: frozenset[str] = frozenset(),
 ) -> MappingRequest:
     return MappingRequest(
         spec_all_ids=spec_all_ids,
-        spec_functional_ids=spec_functional_ids,
+        spec_gated_ids=spec_gated_ids,
         new_mappings=new_mappings,
         existing_all_refs=existing_all_refs or {},
         tasks_md_refs=tasks_md_refs or {},
         mode=mode,
         replace=replace,
+        kinds=SOFTWARE_DEV_KINDS,
         bare_prose_requirement_ids=bare_prose_requirement_ids,
     )
 
@@ -346,7 +349,7 @@ def test_returns_mapping_plan_instance() -> None:
 _MID8 = "01KWF08S"
 
 
-def _mapping_mission(root: Path, slug: str) -> Path:
+def _mapping_mission(root: Path, slug: str, *, mission_type: str = "software-dev", definition: Path | None = None) -> Path:
     feature_dir = root / "kitty-specs" / slug
     (feature_dir / "tasks").mkdir(parents=True)
     (root / ".kittify").mkdir(exist_ok=True)
@@ -359,6 +362,7 @@ def _mapping_mission(root: Path, slug: str) -> Path:
         "# Spec\n\n## Functional Requirements\n\n- FR-001: do a thing.\n- FR-002: do another.\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, mission_type, source=definition)
     return feature_dir
 
 
@@ -523,3 +527,51 @@ def test_map_requirements_cli_surfaces_bare_prose_requirement_ids(
     assert result.exit_code == 0, result.output
     payload = json.loads(result.stdout)
     assert payload["bare_prose_requirement_ids"] == ["FR-001", "FR-002"]
+
+
+# ---------------------------------------------------------------------------
+# #8389: map-requirements reports coverage of the kinds the Mission Type declares.
+# ---------------------------------------------------------------------------
+
+
+def test_map_requirements_coverage_counts_only_the_declared_gated_kinds(tmp_path: Path) -> None:
+    """Unfamiliar type (RISK gated, OBS reported): coverage counts RISK ids; FR is not a kind there."""
+    from tests._support.mission_definition import UNFAMILIAR_MISSION_TYPE
+    from tests._support.requirement_kinds import unfamiliar_definition
+
+    definition = unfamiliar_definition(tmp_path / "definitions" / UNFAMILIAR_MISSION_TYPE)
+    fd = _mapping_mission(tmp_path, f"survey-coverage-{_MID8}", mission_type=UNFAMILIAR_MISSION_TYPE, definition=definition)
+    spec = "# Survey\n\n- RISK-001: Flooded sites.\n- RISK-002: Permits.\n- OBS-001: Water level.\n- FR-001: Not a kind here.\n"
+    (fd / "spec.md").write_text(spec, encoding="utf-8")
+    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name):
+        result = CliRunner().invoke(app, ["map-requirements", "--wp", "WP01", "--refs", "risk-001,OBS-001", "--mission", fd.name, "--no-auto-commit", "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["coverage"] == {"total_functional": 2, "mapped_functional": 1, "unmapped_functional": ["RISK-002"]}
+    assert payload["mapped"] == {"WP01": ["OBS-001", "RISK-001"]}
+
+    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name):
+        refused = CliRunner().invoke(app, ["map-requirements", "--wp", "WP01", "--refs", "FR-001", "--mission", fd.name, "--no-auto-commit", "--json"])
+    assert refused.exit_code == 1
+    refusal = json.loads(refused.stdout)
+    assert refusal["malformed_refs"] == ["FR-001"]
+    assert "RISK or OBS" in refusal["hint"]
+
+
+def test_map_requirements_says_when_the_type_declares_no_kinds(tmp_path: Path) -> None:
+    from specify_cli.requirement_mapping import NO_REQUIREMENT_KINDS_NOTICE
+
+    fd = _mapping_mission(tmp_path, f"plan-no-kinds-{_MID8}", mission_type="plan")
+    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name):
+        result = CliRunner().invoke(app, ["map-requirements", "--batch", "{}", "--mission", fd.name, "--no-auto-commit", "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["requirement_kinds"] == []
+    assert payload["coverage"] == {"total_functional": 0, "mapped_functional": 0, "unmapped_functional": []}
+    assert NO_REQUIREMENT_KINDS_NOTICE in payload["requirement_extraction_warnings"]
+
+    with setup_mocked_env(fd.parent.parent, mission_slug=fd.name):
+        console = CliRunner().invoke(app, ["map-requirements", "--batch", "{}", "--mission", fd.name, "--no-auto-commit"])
+    assert console.exit_code == 0, console.output
+    assert "declares no requirement kinds" in console.output
+    assert "0/0" not in console.output

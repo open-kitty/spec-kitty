@@ -511,7 +511,7 @@ def _scaffold_acceptance_matrix_if_lane_based(
     repo_root: Path,
     mission_slug: str,
     lanes_manifest: LanesManifest | None,
-    functional_spec_requirement_ids: set[str],
+    gated_spec_requirement_ids: set[str],
     *,
     validate_only: bool,
     json_output: bool,
@@ -558,7 +558,7 @@ def _scaffold_acceptance_matrix_if_lane_based(
         acceptance_matrix_path = scaffold_acceptance_matrix(
             planning_dir,
             mission_slug,
-            requirement_ids=sorted(functional_spec_requirement_ids),
+            requirement_ids=sorted(gated_spec_requirement_ids),
             home_dir=home_dir,
             repo_root=None if writes_to_planning_dir else (owned.repository_root if owned else repo_root),
             policy=_mf._mission_protection_policy(repo_root, mission_slug, owned),

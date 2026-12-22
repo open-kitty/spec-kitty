@@ -32,6 +32,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app
 
+from tests._support.mission_definition import record_mission_type
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     protected_target_repo,
@@ -134,6 +135,7 @@ def _scaffold_coord_mission_on_divergent_branch(repo: Path, target_branch: str) 
         "coordination_branch": f"kitty/mission-{mission_slug}-{_MID8}",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     _write_wp(tasks_dir, "WP01")
     _write_spec(feature_dir)

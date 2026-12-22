@@ -86,7 +86,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, h: Harness) -> None:
     ctx = SimpleNamespace(owned=None, repo_root=h.tmp, mission_slug=_SLUG, planning_dir=h.planning_dir)
     req_gates = SimpleNamespace(
         tasks_dir=h.planning_dir / "tasks",
-        functional_spec_requirement_ids={"FR-001"},
+        gated_spec_requirement_ids={"FR-001"},
         preexisting_primary_files={h.planning_dir / "spec.md"},
         dep_resolution="deps",
     )

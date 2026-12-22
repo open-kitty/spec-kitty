@@ -33,6 +33,8 @@ from specify_cli.frontmatter import FrontmatterError
 from specify_cli.status import StoreError, WPMetadata
 from specify_cli.requirement_mapping import (
     FAILING_REASONS,
+    NO_REQUIREMENT_KINDS_NOTICE,
+    RequirementKinds,
     grammar,
     read_all_wp_raw_requirement_refs,
 )
@@ -49,8 +51,14 @@ from specify_cli.cli.commands.agent.mission_parsing import (
 from specify_cli.cli.commands.agent.mission_finalize_seams import ISSUE_MATRIX_FILENAME, TASKS_MD_FILENAME
 
 
-def _read_spec_requirement_ids(planning_dir: Path, *, json_output: bool, mission_type: str = "software-dev") -> tuple[set[str], set[str], list[str], str]:
-    """Phase: parse spec.md requirement ids (all + functional) + #3394 F1 warnings.
+def _read_spec_requirement_ids(planning_dir: Path, *, json_output: bool, kinds: RequirementKinds) -> tuple[set[str], set[str], list[str], str]:
+    """Phase: parse spec.md requirement ids (all + gated) + #3394 F1 warnings.
+
+    Only the kinds the Mission's Mission Type declares are requirement kinds
+    (#8389); the second element is the ids of its ``gated`` kinds, the ones
+    the coverage gate requires a work package for. A Mission that declares
+    no kinds gets :data:`NO_REQUIREMENT_KINDS_NOTICE` as its first warning,
+    so its empty coverage is never read as full coverage.
 
     The third element is a (possibly empty) list of non-blocking warning
     messages from :func:`_find_undeclared_requirement_citations` -- surfaced
@@ -76,16 +84,13 @@ def _read_spec_requirement_ids(planning_dir: Path, *, json_output: bool, mission
             _mf.console.print(f"[red]Error:[/red] {error_msg}")
         raise typer.Exit(1)
     spec_content = spec_md.read_text(encoding="utf-8")
-    spec_requirement_ids = _parse_requirement_ids_from_spec_md(spec_content, mission_type=mission_type)
-    extraction_warnings = _find_undeclared_requirement_citations(spec_content)
-    # Transitional limitation (4.0.0): research requirement kinds count as native for
-    # the id ``research`` (see ``requirement_mapping.grammar._kinds_for``).
-    if mission_type == "research":
-        native_ids = set(spec_requirement_ids.get("data_collection", []) + spec_requirement_ids.get("analysis", []) + spec_requirement_ids.get("quality", []))
-        return set(spec_requirement_ids["all"]), native_ids, extraction_warnings, spec_content
+    spec_requirement_ids = _parse_requirement_ids_from_spec_md(spec_content, kinds=kinds)
+    extraction_warnings = _find_undeclared_requirement_citations(spec_content, kinds=kinds)
+    if kinds.is_empty:
+        extraction_warnings = [NO_REQUIREMENT_KINDS_NOTICE, *extraction_warnings]
     return (
         set(spec_requirement_ids["all"]),
-        set(spec_requirement_ids["functional"]),
+        set(spec_requirement_ids["gated"]),
         extraction_warnings,
         spec_content,
     )
@@ -277,7 +282,7 @@ def _resolve_dependencies_and_refs(
     expected_wp_ids: list[str],
     *,
     json_output: bool,
-    mission_type: str = "software-dev",
+    kinds: RequirementKinds,
 ) -> _DependencyResolution:
     """Phase: TIER 1+ — 3-tier dependency + requirement-ref resolution.
 
@@ -340,7 +345,7 @@ def _resolve_dependencies_and_refs(
         _validate_tasks_md_coverage(res.tasks_md_dependencies, expected_wp_ids, json_output=json_output)
 
         # FALLBACK: tasks.md text (backward compat for pre-API projects)
-        for wp_id, refs in _parse_requirement_refs_from_tasks_md(tasks_content, mission_type=mission_type).items():
+        for wp_id, refs in _parse_requirement_refs_from_tasks_md(tasks_content, kinds=kinds).items():
             if refs and not res.wp_requirement_refs.get(wp_id):
                 res.wp_requirement_refs[wp_id] = refs
 
@@ -451,7 +456,7 @@ def _validate_dependency_graph(wp_dependencies: dict[str, list[str]], *, json_ou
             raise typer.Exit(1)
 
 
-def _classify_one_wp(refs: list[str], declared: set[str], *, mission_type: str = "software-dev") -> tuple[set[str], list[dict[str, str]]]:
+def _classify_one_wp(refs: list[str], declared: set[str], *, kinds: RequirementKinds) -> tuple[set[str], list[dict[str, str]]]:
     """Classify one WP's raw refs via the grammar verdict table (FR-019).
 
     Returns the accepted refs' canonical ids (a set: duplicates collapse)
@@ -464,7 +469,7 @@ def _classify_one_wp(refs: list[str], declared: set[str], *, mission_type: str =
     accepted: set[str] = set()
     rejections: list[dict[str, str]] = []
     for raw in refs:
-        verdict = grammar.classify(raw, declared, mission_type=mission_type)
+        verdict = grammar.classify(raw, declared, prefixes=kinds.prefixes)
         if isinstance(verdict, grammar.Accepted):
             accepted.add(verdict.requirement_id.canonical)
         else:
@@ -476,7 +481,7 @@ def _classify_wp_requirement_refs(
     wp_ids: list[str],
     wp_requirement_refs: dict[str, list[str]],
     all_spec_requirement_ids: set[str],
-    mission_type: str = "software-dev",
+    kinds: RequirementKinds,
 ) -> tuple[list[str], dict[str, list[str]], set[str], dict[str, list[dict[str, str]]]]:
     """Bucket each WP's requirement refs into missing/unknown/mapped (FR-019, FR-010).
 
@@ -489,7 +494,9 @@ def _classify_wp_requirement_refs(
       Moment ``01M3NYFZ1P6QBD2DX4DVDA323W``). A WP whose only accepted refs
       are success criteria still counts as having refs; a WP with only
       rejected refs (including an all-foreign WP) is missing AND is listed
-      in ``rejected_requirement_refs`` with its rejections.
+      in ``rejected_requirement_refs`` with its rejections. Only a Mission
+      that declares a ``gated`` kind expects every WP to cite one (#8389): with
+      only ``reported`` / ``untracked`` kinds, or none, no WP is missing.
     - ``unknown_requirement_refs``: the sorted raw refs whose rejection
       reason is in :data:`FAILING_REASONS` -- never ``foreign_qualified``,
       which is a rejection but never a failing one.
@@ -505,20 +512,20 @@ def _classify_wp_requirement_refs(
 
     for wp_id in sorted(set(wp_ids)):
         refs = wp_requirement_refs.get(wp_id, [])
-        accepted, rejections = _classify_one_wp(refs, all_spec_requirement_ids, mission_type=mission_type)
+        accepted, rejections = _classify_one_wp(refs, all_spec_requirement_ids, kinds=kinds)
         if rejections:
             rejected_requirement_refs[wp_id] = rejections
             failing_refs = sorted(entry["ref"] for entry in rejections if entry["reason"] in FAILING_REASONS)
             if failing_refs:
                 unknown_requirement_refs[wp_id] = failing_refs
-        if not accepted:
+        if not accepted and kinds.gated:
             missing_requirement_refs_wps.append(wp_id)
         mapped_requirement_ids.update(accepted)
 
     return missing_requirement_refs_wps, unknown_requirement_refs, mapped_requirement_ids, rejected_requirement_refs
 
 
-def _detect_bare_prose_requirement_ids_fail_loud(spec_content: str) -> list[str]:
+def _detect_bare_prose_requirement_ids_fail_loud(spec_content: str, kinds: RequirementKinds) -> list[str]:
     """WP06 (#3396) T031/IC-04: fail-loud bare-prose requirement-id detection
     for ``finalize-tasks``'s requirement-mapping gate.
 
@@ -541,38 +548,40 @@ def _detect_bare_prose_requirement_ids_fail_loud(spec_content: str) -> list[str]
     try:
         from specify_cli.requirement_mapping import find_bare_prose_requirement_ids
 
-        candidates = find_bare_prose_requirement_ids(spec_content)
+        candidates = find_bare_prose_requirement_ids(spec_content, kinds=kinds)
         return sorted({req_id for candidate in candidates for req_id in candidate.ids})
     except Exception as exc:  # noqa: BLE001 -- fail-loud: converted below into an explicit, non-empty failure, never swallowed
         return [f"<bare-prose-detection-error: {exc!r} -- treating as blocking, never silently clean (NFR-002)>"]
 
 
-def _build_success_criteria_coverage(
-    declared_success_criteria: list[str],
+def _build_reported_coverage(
+    declared_reported: list[str],
     wp_requirement_refs: dict[str, list[str]],
     all_spec_requirement_ids: set[str],
-    mission_type: str = "software-dev",
+    kinds: RequirementKinds,
 ) -> dict[str, object]:
-    """FR-007: track (never gate) which declared SC ids each WP references.
+    """FR-007: track (never gate) which declared ``reported``-kind ids each WP references.
 
-    Success criteria are informational, not coverage-gating: an
-    unreferenced declared SC never fails the run (unlike an unmapped FR).
-    Matching is by canonical form (C-001), through the same grammar verdict
-    table the coverage gate uses -- a rejected/foreign SC-shaped token is
-    never counted as "referenced".
+    A kind the Mission Type declares ``reported`` (a software-dev success
+    criterion, for example) is informational, not coverage-gating: an
+    unreferenced declared id never fails the run (unlike an unmapped
+    ``gated`` id). Matching is by canonical form (C-001), through the same
+    grammar verdict table the coverage gate uses -- a rejected/foreign token
+    is never counted as "referenced". Published under the
+    ``success_criteria_coverage`` JSON key.
     """
     referenced: dict[str, list[str]] = {}
     for wp_id in sorted(wp_requirement_refs):
         for raw in wp_requirement_refs[wp_id]:
-            verdict = grammar.classify(raw, all_spec_requirement_ids, mission_type=mission_type)
-            if isinstance(verdict, grammar.Accepted) and verdict.requirement_id.is_success_criterion:
-                wps_for_sc = referenced.setdefault(verdict.requirement_id.canonical, [])
-                # A WP that lists the same SC twice (e.g. once bare, once
+            verdict = grammar.classify(raw, all_spec_requirement_ids, prefixes=kinds.prefixes)
+            if isinstance(verdict, grammar.Accepted) and verdict.requirement_id.kind in kinds.reported:
+                wps_for_id = referenced.setdefault(verdict.requirement_id.canonical, [])
+                # A WP that lists the same id twice (e.g. once bare, once
                 # inside a scalar-string cell) must appear once, not once
                 # per occurrence.
-                if wp_id not in wps_for_sc:
-                    wps_for_sc.append(wp_id)
-    unreferenced = sorted(sc for sc in declared_success_criteria if sc not in referenced)
+                if wp_id not in wps_for_id:
+                    wps_for_id.append(wp_id)
+    unreferenced = sorted(req_id for req_id in declared_reported if req_id not in referenced)
     return {"referenced": referenced, "unreferenced": unreferenced}
 
 
@@ -581,30 +590,33 @@ def _build_requirement_diagnostics(
     wp_requirement_refs: dict[str, list[str]],
     all_spec_requirement_ids: set[str],
     rejected_requirement_refs: dict[str, list[dict[str, str]]],
-    mission_type: str = "software-dev",
+    kinds: RequirementKinds,
 ) -> dict[str, object]:
-    """Phase: build the three additive FR-011/FR-007/FR-008 diagnostic keys.
+    """Phase: build the additive FR-011/FR-007/FR-008 diagnostic keys.
 
     One pure builder (T012), reused by the failure payload, the
     ``--validate-only`` success report and the real-run success report --
-    every caller gets the SAME three keys with the SAME shape
-    (``contracts/json-payload-deltas.md``).
+    every caller gets the SAME keys with the SAME shape
+    (``contracts/json-payload-deltas.md``). ``parsed_spec_ids`` lists the
+    kinds the Mission Type declares (``requirement_kinds``, #8389) and groups
+    the declared ids by the coverage their kind declares (``gated`` /
+    ``reported`` / ``untracked``) and by prefix; for a Mission that declares
+    no kind it also carries ``requirement_kinds_notice``.
     """
-    buckets = _parse_requirement_ids_from_spec_md(spec_content, mission_type=mission_type)
-    parsed_spec_ids = {
-        "functional": buckets["functional"],
-        "non_functional": buckets["non_functional"],
-        "constraint": buckets["constraint"],
-        "success_criteria": buckets["success_criteria"],
+    declared = _parse_requirement_ids_from_spec_md(spec_content, kinds=kinds)
+    parsed_spec_ids: dict[str, object] = {
+        "requirement_kinds": kinds.as_payload(),
+        "gated": declared["gated"],
+        "reported": declared["reported"],
+        "untracked": declared["untracked"],
+        "by_prefix": declared["by_prefix"],
     }
-    for key in ("data_collection", "analysis", "quality"):
-        if key in buckets:
-            parsed_spec_ids[key] = buckets[key]
-    success_criteria_coverage = _build_success_criteria_coverage(buckets["success_criteria"], wp_requirement_refs, all_spec_requirement_ids, mission_type)
+    if kinds.is_empty:
+        parsed_spec_ids["requirement_kinds_notice"] = NO_REQUIREMENT_KINDS_NOTICE
     return {
         "parsed_spec_ids": parsed_spec_ids,
         "rejected_requirement_refs": rejected_requirement_refs,
-        "success_criteria_coverage": success_criteria_coverage,
+        "success_criteria_coverage": _build_reported_coverage(declared["reported"], wp_requirement_refs, all_spec_requirement_ids, kinds),
     }
 
 
@@ -676,7 +688,7 @@ def _emit_requirement_mapping_report(
         for wp_id, refs in unknown_requirement_refs.items():
             _mf.console.print(f"  - {wp_id}: {', '.join(refs)}")
     if unmapped_functional_requirements:
-        _mf.console.print("[red]Unmapped functional requirements:[/red]")
+        _mf.console.print("[red]Unmapped gated requirements:[/red]")
         for req_id in unmapped_functional_requirements:
             _mf.console.print(f"  - {req_id}")
     if bare_prose_requirement_ids:
@@ -695,14 +707,19 @@ def _validate_requirement_mapping(
     wp_ids: list[str],
     wp_requirement_refs: dict[str, list[str]],
     all_spec_requirement_ids: set[str],
-    functional_spec_requirement_ids: set[str],
+    gated_spec_requirement_ids: set[str],
     wp_dependencies: dict[str, list[str]],
     spec_content: str = "",
     *,
     json_output: bool,
-    mission_type: str = "software-dev",
+    kinds: RequirementKinds,
 ) -> dict[str, object]:
-    """Phase: validate every WP maps to known requirement ids (FR coverage).
+    """Phase: validate every WP maps to known requirement ids (``gated`` coverage).
+
+    Coverage is required only for the ids of the kinds the Mission Type
+    declares ``gated`` (#8389); they are published under the
+    ``unmapped_functional_requirements`` JSON key. ``reported`` and
+    ``untracked`` ids never block.
 
     WP06 (#3396) T031: additionally surfaces ``bare_prose_requirement_ids`` --
     requirement ids written as bare, unbulleted, unbolded prose in spec.md's
@@ -720,12 +737,12 @@ def _validate_requirement_mapping(
     ``typer.Exit(1)``.
     """
     missing_requirement_refs_wps, unknown_requirement_refs, mapped_requirement_ids, rejected_requirement_refs = _classify_wp_requirement_refs(
-        wp_ids, wp_requirement_refs, all_spec_requirement_ids, mission_type
+        wp_ids, wp_requirement_refs, all_spec_requirement_ids, kinds
     )
 
-    unmapped_functional_requirements = sorted(functional_spec_requirement_ids - mapped_requirement_ids)
-    bare_prose_requirement_ids = _detect_bare_prose_requirement_ids_fail_loud(spec_content)
-    requirement_diagnostics = _build_requirement_diagnostics(spec_content, wp_requirement_refs, all_spec_requirement_ids, rejected_requirement_refs, mission_type)
+    unmapped_functional_requirements = sorted(gated_spec_requirement_ids - mapped_requirement_ids)
+    bare_prose_requirement_ids = _detect_bare_prose_requirement_ids_fail_loud(spec_content, kinds)
+    requirement_diagnostics = _build_requirement_diagnostics(spec_content, wp_requirement_refs, all_spec_requirement_ids, rejected_requirement_refs, kinds)
     if not (missing_requirement_refs_wps or unknown_requirement_refs or unmapped_functional_requirements or bare_prose_requirement_ids):
         return requirement_diagnostics
 

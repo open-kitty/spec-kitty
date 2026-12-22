@@ -25,7 +25,7 @@ from kernel.git import GitCommandError, is_tracked
 from kernel.paths import repo_tree_path
 from runtime.next.mission_definition import MissionDefinition, frozen_definition
 from runtime.next.runtime_bridge_cores import PLAN_ARTIFACT
-from specify_cli.requirement_mapping import grammar
+from specify_cli.requirement_mapping import RequirementKinds, grammar
 
 Kind = Literal["spec", "plan"]
 
@@ -61,18 +61,20 @@ def _strip_placeholders(s: str) -> str:
     return s
 
 
-# Functional Requirements rows can show up in two source-template shapes:
+# Requirement rows can show up in two source-template shapes:
 # - Markdown table:  | FR-001 | <title> | <description> | <priority> | <status> |
 # - Bulleted list:   - **FR-001**: <description>
 # Either qualifies as long as the description is non-empty after placeholder
 # stripping AND is not the literal "As a [role], I want [goal]..." scaffold.
 #
-# #5387: which lines count as FR rows is the requirement-ID grammar's call
-# (ADR 2026-09-29-1), not a pattern of this module's own. A row qualifies
-# when its lead is a local functional id the grammar declares in that shape
-# (``grammar.DECLARED_TABLE_ROW`` / ``grammar.DECLARED_LIST_ITEM``), so a
+# #5387: which lines count as requirement rows is the requirement-ID grammar's
+# call (ADR 2026-09-29-1), not a pattern of this module's own, and #8389: only
+# a kind the Mission Type declares is a requirement kind. A row qualifies when
+# its lead is a local id of a declared kind in that shape
+# (``grammar.declared_table_row`` / ``grammar.declared_list_item``), so a
 # letter-suffixed (``FR-006a``) or wider (``FR-1001``) id counts, while a
-# commented-out row, a dotted or compound tail, or a non-FR kind does not.
+# commented-out row, a dotted or compound tail, or an undeclared prefix does
+# not. A Mission that declares no kind has no requirement row.
 
 
 def _row_cells_have_substantive_content(
@@ -88,29 +90,31 @@ def _row_cells_have_substantive_content(
     return any(_is_substantive_text(c) for c in descriptive_cols)
 
 
-def _is_local_fr(token: str) -> bool:
-    """True when the grammar reads ``token`` as a local functional requirement id."""
-    requirement_id = grammar.parse(token)
-    return requirement_id is not None and requirement_id.is_functional and not requirement_id.is_foreign
+def _is_local_requirement(token: str, kinds: RequirementKinds) -> bool:
+    """True when the grammar reads ``token`` as a local id of a declared kind."""
+    requirement_id = grammar.parse(token, prefixes=kinds.prefixes)
+    return requirement_id is not None and not requirement_id.is_foreign
 
 
-def _fr_table_row_cells(line: str) -> str | None:
-    """The cells after the id cell when ``line`` is a declared FR table row."""
-    match = grammar.DECLARED_TABLE_ROW.match(line)
-    if match is None or not _is_local_fr(match.group(1)):
+def _requirement_table_row_cells(line: str, kinds: RequirementKinds) -> str | None:
+    """The cells after the id cell when ``line`` is a declared requirement table row."""
+    match = grammar.declared_table_row(kinds.prefixes).match(line)
+    if match is None or not _is_local_requirement(match.group(1), kinds):
         return None
     return line[match.end() :]
 
 
-def _has_substantive_fr_row(body: str) -> bool:
-    """Return True iff the body contains at least one populated FR row.
+def _has_substantive_requirement_row(body: str, kinds: RequirementKinds, template_rows: frozenset[str]) -> bool:
+    """Return True iff the body contains at least one populated requirement row of a declared kind.
 
     Substantive means: one of the descriptive columns (Title or Description in
     a Markdown table; the single description segment in a bullet) has
     non-placeholder content. Priority / Status columns (`High`, `Open`, etc.)
     do **not** qualify a row on their own — those values are present in the
     raw scaffold rows. HTML comments are blanked first, as the grammar's own
-    declared-id scan does, so a commented-out example row never counts.
+    declared-id scan does, so a commented-out example row never counts. A row
+    left exactly as the recorded spec template wrote it (``template_rows``) is
+    scaffold, whatever its kind.
 
     Decision 5 (#3832): this remains the SOLE ``kind="spec"`` detector —
     ``mission_check_prerequisites.py``'s guard keeps calling this function
@@ -118,45 +122,49 @@ def _has_substantive_fr_row(body: str) -> bool:
     """
     lines = grammar.blank_html_comments(body).splitlines()
     for line in lines:
+        if line.strip() in template_rows:
+            continue
         # Table-form rows: FR-### | <title> | <description> | <priority> | <status> |
-        cells = _fr_table_row_cells(line)
+        cells = _requirement_table_row_cells(line, kinds)
         if cells is not None and _row_cells_have_substantive_content(cells, take_columns=2):
             return True
         # Bullet-form rows: - **FR-###**: <description>
-        desc = _extract_fr_bullet_description(line)
+        desc = _extract_requirement_bullet_description(line, kinds)
         if desc is not None and _is_substantive_text(desc):
             return True
     return False
 
 
-def _recorded_spec_template_lines(mission_dir: Path) -> dict[str, str]:
-    """The requirement rows of the spec template the Mission's recorded definition names.
+def _recorded_spec_template_rows(mission_dir: Path, kinds: RequirementKinds) -> frozenset[str]:
+    """The requirement rows of the spec template the Mission's recorded definition names, stripped.
 
-    The template comes only from the definition recorded in the Mission at
-    create (``<mission>/mission-type/``, FR-003); Core reads no pack. A Mission
-    whose definition names no spec template has no scaffold rows to compare
-    against, so the comparison is skipped. An unreadable recorded definition is
-    refused by its loader, never read as an absent one.
+    A row is a template line in any declared shape whose lead is an id of a
+    declared kind. A spec line identical to one of them is scaffold, not
+    content. The template comes only from the definition recorded in the
+    Mission at create (``<mission>/mission-type/``, FR-003); Core reads no
+    pack. A Mission whose definition names no spec template has no scaffold
+    rows to compare against, so the comparison is skipped. An unreadable
+    recorded definition is refused by its loader, never read as an absent one.
     """
     definition = frozen_definition(mission_dir)
     template = definition.spec_template() if definition is not None else None
     if template is None:
-        return {}
-    template_lines: dict[str, str] = {}
-    for template_line in template.read_text(encoding="utf-8").splitlines():
-        template_match = grammar.declared_shape_patterns("research")[2].match(template_line)
-        if template_match is not None:
-            template_lines[template_match.group(1)] = template_line.strip()
-    return template_lines
+        return frozenset()
+    shapes = grammar.declared_shape_patterns(kinds.prefixes)
+    lines = grammar.blank_html_comments(template.read_text(encoding="utf-8")).splitlines()
+    return frozenset(line.strip() for line in lines if any(shape.match(line) is not None for shape in shapes))
 
 
-def _has_substantive_research_spec(body: str, mission_dir: Path) -> bool:
-    """Require a populated research question and scope with native requirements.
+def _has_substantive_research_spec(body: str, mission_dir: Path, kinds: RequirementKinds) -> bool:
+    """Require a populated research question and scope with a requirement of every declared kind.
 
     A requirement row identical to the recorded spec template's own row is
-    scaffold, not content.
+    scaffold, not content. The kinds are the ones the Mission Type declares
+    (#8389); a Mission that declares none has no requirement to author.
     """
-    template_lines = _recorded_spec_template_lines(mission_dir)
+    if kinds.is_empty:
+        return False
+    template_rows = _recorded_spec_template_rows(mission_dir, kinds)
     section = _extract_section_body(body, "Research Question & Scope")
     if section is None:
         return False
@@ -171,23 +179,24 @@ def _has_substantive_research_spec(body: str, mission_dir: Path) -> bool:
     if requirements is None:
         return False
     found: set[str] = set()
+    list_item = grammar.declared_list_item(kinds.prefixes)
     for line in grammar.blank_html_comments(requirements).splitlines():
-        match = grammar.declared_shape_patterns("research")[2].match(line)
+        match = list_item.match(line)
         if match is None or grammar.is_compound_tail(line, match.end(1)):
             continue
-        requirement_id = grammar.parse(match.group(1), mission_type="research")
-        if requirement_id is None or requirement_id.kind not in {"DR", "AR", "QR"}:
+        requirement_id = grammar.parse(match.group(1), prefixes=kinds.prefixes)
+        if requirement_id is None:
             continue
         description = line[match.end(1) :].lstrip("* :\t-")
-        if description and "[" not in description and _is_substantive_text(description) and line.strip() != template_lines.get(requirement_id.canonical):
+        if description and "[" not in description and _is_substantive_text(description) and line.strip() not in template_rows:
             found.add(requirement_id.kind)
-    return found == {"DR", "AR", "QR"}
+    return found == kinds.prefixes
 
 
-def _extract_fr_bullet_description(line: str) -> str | None:
-    """Return a bullet FR description when ``line`` is a declared FR list item."""
-    match = grammar.DECLARED_LIST_ITEM.match(line)
-    if match is None or not _is_local_fr(match.group(1)):
+def _extract_requirement_bullet_description(line: str, kinds: RequirementKinds) -> str | None:
+    """Return a bullet description when ``line`` is a declared list item of a declared kind."""
+    match = grammar.declared_list_item(kinds.prefixes).match(line)
+    if match is None or not _is_local_requirement(match.group(1), kinds):
         return None
     if grammar.is_compound_tail(line, match.end(1)):
         return None
@@ -350,15 +359,18 @@ def is_substantive(
     Args:
         file_path: Path to the artifact file (spec.md or plan.md).
         kind: ``"spec"`` or ``"plan"``.
-        mission_type: Selects the research question/scope and DR/AR/QR gate
-            for research specs (a transitional, type-specific spec rule).
-            Not read for plans.
+        mission_type: Selects the research question/scope gate for research
+            specs (a transitional, type-specific spec rule). Not read for
+            plans, and never for which requirement kinds count.
         mission_dir: The Mission directory whose recorded definition the
-            judgement reads; defaults to ``file_path``'s directory.
+            judgement reads; defaults to ``file_path``'s directory. Its
+            declared requirement kinds are the only kinds a spec row can
+            carry (#8389).
 
     Returns:
         For a spec, True iff it carries at least one structurally-required,
-        non-placeholder requirement row. For a plan, True iff it meets what
+        non-placeholder requirement row of a declared kind (the research
+        gate: one of every declared kind). For a plan, True iff it meets what
         the recorded definition declares about ``plan.md``
         (:func:`describe_plan_gap`).
 
@@ -372,11 +384,14 @@ def is_substantive(
     if kind != "spec":
         raise ValueError(f"Unknown kind: {kind!r}")
     body = file_path.read_text(encoding="utf-8")
-    # Transitional: the research spec gate is chosen by the Mission Type id
-    # (a definition cannot yet declare what makes its spec filled in).
+    kinds = RequirementKinds.for_mission(mission_dir)
+    # Transitional: the research spec gate (its "Research Question & Scope"
+    # section) is chosen by the Mission Type id, because a definition cannot
+    # yet declare what makes its spec filled in. Which requirement kinds it
+    # asks for comes from the declaration, never from the id (#8389).
     if mission_type == "research":
-        return _has_substantive_research_spec(body, mission_dir)
-    return _has_substantive_fr_row(body)
+        return _has_substantive_research_spec(body, mission_dir, kinds)
+    return _has_substantive_requirement_row(body, kinds, _recorded_spec_template_rows(mission_dir, kinds))
 
 
 def _git_commit_check_context(file_path: Path, repo_root: Path) -> tuple[Path, str] | None:

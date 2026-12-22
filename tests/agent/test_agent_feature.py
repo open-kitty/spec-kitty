@@ -129,6 +129,7 @@ def _write_committed_substantive_spec(repo_root: Path, feature_dir: Path) -> Non
     (repo_root / ".kittify").mkdir(exist_ok=True)
     (repo_root / ".kittify" / "config.yaml").write_text("mission_type_activations:\n  - software-dev\n", encoding="utf-8")
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     subprocess.run(
         ["git", "add", str(feature_dir.relative_to(repo_root))],
         cwd=repo_root,
@@ -983,7 +984,9 @@ class TestCheckPrerequisitesCommand:
         (feature_b / "spec.md").write_text("# Beta", encoding="utf-8")
         # Real Missions carry a meta.json with a mission_id; a spec.md alone is residue (#5875).
         (feature_a / "meta.json").write_text(json.dumps({"mission_id": "01J8ALPHA000000000000000AA"}), encoding="utf-8")
+        record_mission_type(feature_a, "software-dev")
         (feature_b / "meta.json").write_text(json.dumps({"mission_id": "01J8BETA000000000000000BBB"}), encoding="utf-8")
+        record_mission_type(feature_b, "software-dev")
 
         result = runner.invoke(
             app,
@@ -1164,7 +1167,9 @@ class TestFinalizeTasksCommand:
         (feature_b / "spec.md").write_text("# Beta", encoding="utf-8")
         # Real Missions carry a meta.json with a mission_id; a spec.md alone is residue (#5875).
         (feature_a / "meta.json").write_text(json.dumps({"mission_id": "01J8ALPHA000000000000000AA"}), encoding="utf-8")
+        record_mission_type(feature_a, "software-dev")
         (feature_b / "meta.json").write_text(json.dumps({"mission_id": "01J8BETA000000000000000BBB"}), encoding="utf-8")
+        record_mission_type(feature_b, "software-dev")
 
         result = runner.invoke(app, ["finalize-tasks", "--json"])
 
@@ -1192,6 +1197,7 @@ class TestFinalizeTasksCommand:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         mock_find.return_value = feature_dir
+        record_mission_type(feature_dir, "software-dev")
 
         (feature_dir / "spec.md").write_text(
             """# Spec
@@ -1234,6 +1240,7 @@ title: "WP01"
         # Recorded: placement refuses a write for a Mission folder nothing records (#8176).
         recorded = {"mission_slug": "001-test", "mission_id": "01KXFXTR000000000000000000", "target_branch": "main"}
         (feature_dir / "meta.json").write_text(json.dumps(recorded), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
 
         (feature_dir / "spec.md").write_text(
             """# Spec

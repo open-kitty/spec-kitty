@@ -7,6 +7,9 @@ import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+from typer.testing import CliRunner
+
 from specify_cli.cli.commands.agent.tasks_mapping_core import MappingRequest, plan_mapping
 from specify_cli.requirement_mapping import (
     compute_coverage,
@@ -15,10 +18,8 @@ from specify_cli.requirement_mapping import (
     parse_requirement_ids_from_spec_md,
     read_all_wp_raw_requirement_refs,
 )
-
-
-import pytest
-from typer.testing import CliRunner
+from tests._support.mission_definition import record_mission_type
+from tests._support.requirement_kinds import RESEARCH_KINDS, SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -30,20 +31,20 @@ class TestComputeCoverage:
 
     def test_full_coverage(self):
         mappings = {"WP01": ["FR-001", "FR-002"], "WP02": ["FR-003"]}
-        coverage = compute_coverage(mappings, {"FR-001", "FR-002", "FR-003"})
+        coverage = compute_coverage(mappings, {"FR-001", "FR-002", "FR-003"}, kinds=SOFTWARE_DEV_KINDS)
         assert coverage["total_functional"] == 3
         assert coverage["mapped_functional"] == 3
         assert coverage["unmapped_functional"] == []
 
     def test_partial_coverage(self):
         mappings = {"WP01": ["FR-001"]}
-        coverage = compute_coverage(mappings, {"FR-001", "FR-002", "FR-003"})
+        coverage = compute_coverage(mappings, {"FR-001", "FR-002", "FR-003"}, kinds=SOFTWARE_DEV_KINDS)
         assert coverage["total_functional"] == 3
         assert coverage["mapped_functional"] == 1
         assert sorted(coverage["unmapped_functional"]) == ["FR-002", "FR-003"]
 
     def test_empty_mappings(self):
-        coverage = compute_coverage({}, {"FR-001", "FR-002"})
+        coverage = compute_coverage({}, {"FR-001", "FR-002"}, kinds=SOFTWARE_DEV_KINDS)
         assert coverage["total_functional"] == 2
         assert coverage["mapped_functional"] == 0
         assert len(coverage["unmapped_functional"]) == 2
@@ -59,21 +60,23 @@ class TestParseRequirementIdsFromSpecMd:
 | NFR-001 | Non-functional |
 | C-001 | Constraint |
 """
-        result = parse_requirement_ids_from_spec_md(content)
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
         assert "FR-001" in result["all"]
         assert "NFR-001" in result["all"]
         assert "C-001" in result["all"]
-        assert result["functional"] == ["FR-001", "FR-002"]
+        assert result["gated"] == ["FR-001", "FR-002"]
 
     def test_research_kinds_do_not_change_software_dev_result(self):
         content = "- **FR-001**: Product behavior\n- **DR-001**: Disaster recovery note\n"
-        software = parse_requirement_ids_from_spec_md(content)
+        software = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
         assert software["all"] == ["FR-001"]
-        assert software["functional"] == ["FR-001"]
-        assert set(software) == {"all", "functional", "non_functional", "constraint", "success_criteria"}
-        research = parse_requirement_ids_from_spec_md(content, mission_type="research")
-        assert research["all"] == ["DR-001", "FR-001"]
-        assert research["data_collection"] == ["DR-001"]
+        assert software["gated"] == ["FR-001"]
+        assert set(software) == {"all", "gated", "reported", "untracked", "by_prefix"}
+        research = parse_requirement_ids_from_spec_md(content, kinds=RESEARCH_KINDS)
+        # #8389: FR is not a kind research declares, so FR-001 is not one of its ids.
+        assert research["all"] == ["DR-001"]
+        assert research["gated"] == ["DR-001"]
+        assert research["by_prefix"] == {"DR": ["DR-001"], "AR": [], "QR": []}
 
     def test_case_insensitive(self):
         # Case-insensitivity of a DECLARED id (table row) -- a bare prose
@@ -81,7 +84,7 @@ class TestParseRequirementIdsFromSpecMd:
         # (see TestDeclaredVsCitedRequirements below), so this fixture uses
         # the same declared shape as test_extracts_fr_nfr_c.
         content = "| fr-001 | First req |\n| nfr-002 | Second req |\n"
-        result = parse_requirement_ids_from_spec_md(content)
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
         assert "FR-001" in result["all"]
         assert "NFR-002" in result["all"]
 
@@ -95,14 +98,14 @@ class TestParseRequirementIdsFromSpecMd:
         included," since only the same id proves the real row, not the
         commented one, is what registers it."""
         content = "<!-- | FR-004 | Commented-out draft. | -->\n\n| FR-004 | Real requirement. |\n"
-        result = parse_requirement_ids_from_spec_md(content)
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
         assert result["all"] == ["FR-004"]
 
     def test_declaration_only_inside_html_comment_is_not_declared_at_all(self):
         """Negative-space twin of the above: with NO uncommented occurrence,
         a comment-only declaration of FR-004 yields nothing declared."""
         content = "<!-- | FR-004 | Commented-out draft. | -->\n"
-        result = parse_requirement_ids_from_spec_md(content)
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
         assert result["all"] == []
 
 
@@ -138,9 +141,9 @@ class TestDeclaredVsCitedRequirements:
             "| FR-002 | Second requirement. | Open |\n"
             "| FR-003 | Third requirement. | Open |\n"
         )
-        result = parse_requirement_ids_from_spec_md(content)
-        assert result["functional"] == ["FR-001", "FR-002", "FR-003"]
-        assert "FR-021" not in result["functional"]
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result["gated"] == ["FR-001", "FR-002", "FR-003"]
+        assert "FR-021" not in result["gated"]
         assert "FR-021" not in result["all"]
 
     def test_mid_sentence_citation_excluded_even_without_any_table(self):
@@ -148,46 +151,45 @@ class TestDeclaredVsCitedRequirements:
         nothing declared -- it never promotes a citation to a requirement.
         """
         content = "# Spec\n\nAs established by FR-019 in another mission, this holds.\n"
-        result = parse_requirement_ids_from_spec_md(content)
-        # FR-002/FR-003: the dict gained three empty grouped keys (WP01).
-        assert result == {"all": [], "functional": [], "non_functional": [], "constraint": [], "success_criteria": []}
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result == {"all": [], "gated": [], "reported": [], "untracked": [], "by_prefix": {"FR": [], "NFR": [], "C": [], "SC": []}}
 
     def test_declared_table_row_shape(self):
         content = "### Functional Requirements\n\n| ID | Requirement |\n|---|---|\n| FR-007 | Do the thing. |\n"
-        result = parse_requirement_ids_from_spec_md(content)
-        assert result["functional"] == ["FR-007"]
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result["gated"] == ["FR-007"]
 
     def test_declared_bold_table_cell_shape(self):
         """The id cell itself may be bold (``| **FR-016** | ... |``) -- common
         across the kitty-specs/ corpus."""
         content = "### Functional Requirements\n\n| ID | Requirement |\n|---|---|\n| **FR-016** | Do the thing. |\n"
-        result = parse_requirement_ids_from_spec_md(content)
-        assert result["functional"] == ["FR-016"]
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result["gated"] == ["FR-016"]
 
     def test_declared_bullet_shape(self):
         content = "### Functional Requirements\n\n- **FR-008**: Do the thing.\n"
-        result = parse_requirement_ids_from_spec_md(content)
-        assert result["functional"] == ["FR-008"]
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result["gated"] == ["FR-008"]
 
     def test_declared_bold_title_bullet_shape(self):
         """The bold span may wrap an id+title, not just the bare id
         (``- **NFR-001 -- complexity ceiling.** body...``)."""
         content = "### Non-Functional Requirements\n\n- **NFR-001 -- complexity ceiling.** Every function ...\n"
-        result = parse_requirement_ids_from_spec_md(content)
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
         assert "NFR-001" in result["all"]
 
     def test_declared_heading_shape(self):
         """An id may itself open a subsection heading (``### FR-001: Title``)."""
         content = "## Functional Requirements\n\n### FR-001: Some Title\n\nBody text.\n"
-        result = parse_requirement_ids_from_spec_md(content)
-        assert result["functional"] == ["FR-001"]
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result["gated"] == ["FR-001"]
 
     def test_declared_bold_paragraph_lead_without_bullet(self):
         """A bold id may lead a plain paragraph with no bullet marker at all
         (``**FR-019 -- title.** body...``)."""
         content = "## Functional Requirements\n\n**FR-019 -- consent lives in the project.** Today ...\n"
-        result = parse_requirement_ids_from_spec_md(content)
-        assert result["functional"] == ["FR-019"]
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result["gated"] == ["FR-019"]
 
     def test_no_declared_shape_returns_empty_not_a_crash(self):
         """A Requirements section whose shape matches none of the three
@@ -196,9 +198,8 @@ class TestDeclaredVsCitedRequirements:
         for why a hard-fail-on-unparsed-section layer was prototyped and
         deliberately NOT shipped in this Op (real-corpus false-positive rate)."""
         content = "## Functional Requirements\n\nFR-001 must hold. FR-002 too.\n"
-        result = parse_requirement_ids_from_spec_md(content)
-        # FR-002/FR-003: the dict gained three empty grouped keys (WP01).
-        assert result == {"all": [], "functional": [], "non_functional": [], "constraint": [], "success_criteria": []}
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
+        assert result == {"all": [], "gated": [], "reported": [], "untracked": [], "by_prefix": {"FR": [], "NFR": [], "C": [], "SC": []}}
 
     def test_prose_citation_of_foreign_nfr_and_c_is_excluded_from_all(self):
         """#3394 review F3: the four declared-shape patterns are genuinely
@@ -216,7 +217,7 @@ class TestDeclaredVsCitedRequirements:
             "|----|-------------|\n"
             "| FR-001 | First requirement. |\n"
         )
-        result = parse_requirement_ids_from_spec_md(content)
+        result = parse_requirement_ids_from_spec_md(content, kinds=SOFTWARE_DEV_KINDS)
         assert result["all"] == ["FR-001"]
         assert "C-009" not in result["all"]
         assert "NFR-014" not in result["all"]
@@ -235,7 +236,7 @@ class TestFindUndeclaredRequirementCitations:
         """The exact F1 scenario: a spec with no declared shape ANYWHERE
         still names its raw tokens in a warning instead of staying silent."""
         content = "## Functional Requirements\n\nFR-001 must hold. FR-002 too.\n"
-        warnings = find_undeclared_requirement_citations(content)
+        warnings = find_undeclared_requirement_citations(content, kinds=SOFTWARE_DEV_KINDS)
         assert len(warnings) == 1
         assert "FR-001" in warnings[0]
         assert "FR-002" in warnings[0]
@@ -244,11 +245,11 @@ class TestFindUndeclaredRequirementCitations:
         """No false positive: a spec whose requirements are declared in a
         recognized shape produces zero warnings."""
         content = "### Functional Requirements\n\n| ID | Requirement |\n|---|---|\n| FR-007 | Do the thing. |\n"
-        assert find_undeclared_requirement_citations(content) == []
+        assert find_undeclared_requirement_citations(content, kinds=SOFTWARE_DEV_KINDS) == []
 
     def test_no_ref_tokens_at_all_yields_no_warning(self):
         """A spec with no FR/NFR/C tokens anywhere never warns."""
-        assert find_undeclared_requirement_citations("# Spec\n\nJust prose, no requirements.\n") == []
+        assert find_undeclared_requirement_citations("# Spec\n\nJust prose, no requirements.\n", kinds=SOFTWARE_DEV_KINDS) == []
 
     def test_requirements_heading_with_bare_sentences_warns_even_when_other_ids_are_declared(self):
         """The scoped case F1 explicitly calls out: a doc-wide declared-id
@@ -258,7 +259,7 @@ class TestFindUndeclaredRequirementCitations:
         section that opens with plain, undeclared prose.
         """
         content = "## Non-Functional Requirements\n\n- **NFR-001**: Some constraint.\n\n## Functional Requirements\n\nFR-001 must hold. FR-002 too.\n"
-        warnings = find_undeclared_requirement_citations(content)
+        warnings = find_undeclared_requirement_citations(content, kinds=SOFTWARE_DEV_KINDS)
         assert len(warnings) == 1
         assert "FR-001" in warnings[0]
         assert "FR-002" in warnings[0]
@@ -279,7 +280,7 @@ class TestFindUndeclaredRequirementCitations:
             "|----|-------------|\n"
             "| FR-001 | First requirement. |\n"
         )
-        assert find_undeclared_requirement_citations(content) == []
+        assert find_undeclared_requirement_citations(content, kinds=SOFTWARE_DEV_KINDS) == []
 
 
 class TestFindBareProseRequirementIds:
@@ -304,7 +305,7 @@ class TestFindBareProseRequirementIds:
             "|----|-------------|\n"
             "| NFR-001 | Resolution completes within 200ms |\n"
         )
-        result = find_bare_prose_requirement_ids(content)
+        result = find_bare_prose_requirement_ids(content, kinds=SOFTWARE_DEV_KINDS)
         assert len(result) == 1
         assert result[0].section_heading == "Functional Requirements"
         assert result[0].ids == ["FR-001", "FR-002"]
@@ -316,7 +317,7 @@ class TestFindBareProseRequirementIds:
         that keeps this predicate from repeating #3395's rejected ~6%
         false-positive rate."""
         content = "### Functional Requirements\n\n| ID | Requirement |\n|----|-------------|\n| FR-001 | See FR-999 for related context. |\n"
-        assert find_bare_prose_requirement_ids(content) == []
+        assert find_bare_prose_requirement_ids(content, kinds=SOFTWARE_DEV_KINDS) == []
 
     def test_story5_fault_injection_surfaces_explicit_failure_not_silent_clean(self, monkeypatch):
         """Story 5 / NFR-002: when the classification logic hits an
@@ -334,7 +335,7 @@ class TestFindBareProseRequirementIds:
         monkeypatch.setattr(rm, "_requirement_named_sections", _boom)
         content = "### Functional Requirements\n\nFR-001 the loader must reject an unknown pack.\n"
         with pytest.raises(RuntimeError, match="simulated unresolvable classification state"):
-            rm.find_bare_prose_requirement_ids(content)
+            rm.find_bare_prose_requirement_ids(content, kinds=SOFTWARE_DEV_KINDS)
 
     def test_story4_negative_space_foreign_citation_outside_requirements_section_not_flagged(self):
         """Story 4 / #3394 negative-space pin: a spec whose own requirements
@@ -349,7 +350,7 @@ class TestFindBareProseRequirementIds:
             "|----|-------------|\n"
             "| FR-001 | First requirement. |\n"
         )
-        assert find_bare_prose_requirement_ids(content) == []
+        assert find_bare_prose_requirement_ids(content, kinds=SOFTWARE_DEV_KINDS) == []
 
     def test_fr009_qualified_citation_in_requirements_section_not_flagged_bare_fr_is(self):
         """FR-009 on the production path: a qualified citation
@@ -358,7 +359,7 @@ class TestFindBareProseRequirementIds:
         while a bare, undeclared FR-011 in the same section is (same-fixture
         positive control)."""
         content = "### Functional Requirements\n\nSee other-mission-01KAAAAA#FR-010 for context. FR-011 must also hold.\n"
-        result = find_bare_prose_requirement_ids(content)
+        result = find_bare_prose_requirement_ids(content, kinds=SOFTWARE_DEV_KINDS)
         assert len(result) == 1
         assert result[0].ids == ["FR-011"]
 
@@ -491,22 +492,22 @@ FR-099 must hold.
 
     def test_mis_placed_label_row_is_not_declared(self) -> None:
         """Positive control: FR-001 (same fixture) IS declared; FR-002 is not."""
-        parsed = parse_requirement_ids_from_spec_md(self._SPEC_LABELLED)
-        assert "FR-001" in parsed["functional"]
-        assert "FR-002" not in parsed["functional"]
+        parsed = parse_requirement_ids_from_spec_md(self._SPEC_LABELLED, kinds=SOFTWARE_DEV_KINDS)
+        assert "FR-001" in parsed["gated"]
+        assert "FR-002" not in parsed["gated"]
         assert "FR-002" not in parsed["all"]
 
     def test_labelled_and_twin_yield_identical_functional_sets(self) -> None:
-        labelled = parse_requirement_ids_from_spec_md(self._SPEC_LABELLED)
-        twin = parse_requirement_ids_from_spec_md(self._SPEC_TWIN)
-        assert labelled["functional"] == twin["functional"] == ["FR-001"]
+        labelled = parse_requirement_ids_from_spec_md(self._SPEC_LABELLED, kinds=SOFTWARE_DEV_KINDS)
+        twin = parse_requirement_ids_from_spec_md(self._SPEC_TWIN, kinds=SOFTWARE_DEV_KINDS)
+        assert labelled["gated"] == twin["gated"] == ["FR-001"]
 
     def test_labelled_and_twin_give_same_unmapped_set_through_production_path(self) -> None:
         """Drive the SAME pure decision core ``map-requirements`` calls
         (``plan_mapping`` -> ``compute_coverage``), not a re-implementation.
         """
-        labelled_ids = parse_requirement_ids_from_spec_md(self._SPEC_LABELLED)
-        twin_ids = parse_requirement_ids_from_spec_md(self._SPEC_TWIN)
+        labelled_ids = parse_requirement_ids_from_spec_md(self._SPEC_LABELLED, kinds=SOFTWARE_DEV_KINDS)
+        twin_ids = parse_requirement_ids_from_spec_md(self._SPEC_TWIN, kinds=SOFTWARE_DEV_KINDS)
 
         # Same WP refs on both sides -- and nothing is mapped, so FR-001 (the
         # only functional id either fixture declares) must show up as
@@ -520,23 +521,25 @@ FR-099 must hold.
         labelled_plan = plan_mapping(
             MappingRequest(
                 spec_all_ids=frozenset(labelled_ids["all"]),
-                spec_functional_ids=frozenset(labelled_ids["functional"]),
+                spec_gated_ids=frozenset(labelled_ids["gated"]),
                 new_mappings={},
                 existing_all_refs=existing_all_refs,
                 tasks_md_refs={},
                 mode="wp_refs",
                 replace=False,
+                kinds=SOFTWARE_DEV_KINDS,
             )
         )
         twin_plan = plan_mapping(
             MappingRequest(
                 spec_all_ids=frozenset(twin_ids["all"]),
-                spec_functional_ids=frozenset(twin_ids["functional"]),
+                spec_gated_ids=frozenset(twin_ids["gated"]),
                 new_mappings={},
                 existing_all_refs=existing_all_refs,
                 tasks_md_refs={},
                 mode="wp_refs",
                 replace=False,
+                kinds=SOFTWARE_DEV_KINDS,
             )
         )
 
@@ -554,7 +557,7 @@ FR-099 must hold.
         IS reported, so the citation's absence is not a vacuous, always-
         empty result.
         """
-        result = find_bare_prose_requirement_ids(self._SPEC_CITING_LABEL)
+        result = find_bare_prose_requirement_ids(self._SPEC_CITING_LABEL, kinds=SOFTWARE_DEV_KINDS)
         assert len(result) == 1
         candidate = result[0]
         assert candidate.ids == ["FR-099"]
@@ -623,6 +626,7 @@ def _scaffold_issue_3519_mission(repo: Path, mission_slug: str, mapped_refs: lis
         encoding="utf-8",
     )
     _write_finalize_wp(tasks_dir, "WP01", mapped_refs)
+    record_mission_type(feature_dir, "software-dev")
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "seed mission")
@@ -665,9 +669,9 @@ class TestIssue3519RedFirstSuffixedFrCoverage:
 
     def test_function_level_suffixed_fr_is_declared_and_unmapped(self) -> None:
         """#3519 / FR-008, function level."""
-        parsed = parse_requirement_ids_from_spec_md(self._SPEC)
-        assert "FR-006a" in parsed["functional"]
-        coverage = compute_coverage({}, set(parsed["functional"]))
+        parsed = parse_requirement_ids_from_spec_md(self._SPEC, kinds=SOFTWARE_DEV_KINDS)
+        assert "FR-006a" in parsed["gated"]
+        coverage = compute_coverage({}, set(parsed["gated"]), kinds=SOFTWARE_DEV_KINDS)
         assert "FR-006a" in coverage["unmapped_functional"]
 
     def test_cli_finalize_validate_only_fails_on_unmapped_suffixed_fr(self, tmp_path: Path) -> None:

@@ -42,6 +42,7 @@ from runtime.next import runtime_bridge as rb
 from runtime.next import runtime_bridge_cores as cores
 from runtime.next.runtime_bridge_io import ArtifactPresenceSnapshot
 from specify_cli.requirement_mapping import grammar
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -117,7 +118,7 @@ def test_parse_wp_sections_from_tasks_md_splits_on_headings() -> None:
 
 
 def test_parse_requirement_refs_from_tasks_md_collects_per_wp_refs() -> None:
-    refs = cores._parse_requirement_refs_from_tasks_md(_REALISTIC_TASKS_MD, grammar=grammar)
+    refs = cores._parse_requirement_refs_from_tasks_md(_REALISTIC_TASKS_MD, grammar=grammar, prefixes=SOFTWARE_DEV_KINDS.prefixes)
     assert refs["WP01"] == ["FR-001", "FR-002", "NFR-003"]
     assert refs["WP02"] == ["FR-004"]
     assert refs["WP03"] == []
@@ -131,11 +132,13 @@ def test_parse_requirement_refs_from_tasks_md_collects_per_wp_refs() -> None:
 def test_evaluate_requirement_mapping_all_satisfied_returns_empty() -> None:
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001", "FR-002"}),
-        functional_requirement_ids=frozenset({"FR-001", "FR-002"}),
+        gated_requirement_ids=frozenset({"FR-001", "FR-002"}),
         wp_ids=("WP01", "WP02"),
         wp_requirement_refs={"WP01": ("FR-001",), "WP02": ("FR-002",)},
         feature_dir_name="042-compat-guard",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     assert cores._evaluate_requirement_mapping(facts) == []
 
@@ -143,7 +146,7 @@ def test_evaluate_requirement_mapping_all_satisfied_returns_empty() -> None:
 def test_evaluate_requirement_mapping_reports_missing_rejected_and_unmapped_in_order() -> None:
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001", "FR-002"}),
-        functional_requirement_ids=frozenset({"FR-001", "FR-002"}),
+        gated_requirement_ids=frozenset({"FR-001", "FR-002"}),
         wp_ids=("WP01", "WP02", "WP03"),
         wp_requirement_refs={
             "WP01": (),  # missing
@@ -152,6 +155,8 @@ def test_evaluate_requirement_mapping_reports_missing_rejected_and_unmapped_in_o
         },
         feature_dir_name="042-compat-guard",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     [message] = cores._evaluate_requirement_mapping(facts)
     assert message.startswith("Requirement mapping incomplete before finalize-tasks: ")
@@ -161,14 +166,14 @@ def test_evaluate_requirement_mapping_reports_missing_rejected_and_unmapped_in_o
     # reported missing, so WP02 joins WP01/WP03 here too.
     assert "missing refs for WPs: WP01, WP02, WP03" in message
     assert "rejected refs: WP02: FR-999 (unknown_spec_id)" in message
-    assert "unmapped FRs: FR-001, FR-002" in message
+    assert "unmapped gated requirements: FR-001, FR-002" in message
     assert "--mission 042-compat-guard --json" in message
     # Order: missing, then rejected, then unmapped (verbatim port of the
     # pre-WP04 ``details`` append order; only the middle bucket's wording
     # changed, FR-010).
     missing_idx = message.index("missing refs")
     rejected_idx = message.index("rejected refs")
-    unmapped_idx = message.index("unmapped FRs")
+    unmapped_idx = message.index("unmapped gated requirements")
     assert missing_idx < rejected_idx < unmapped_idx
 
 
@@ -185,11 +190,13 @@ def test_evaluate_requirement_mapping_zero_declared_zero_raw_tokens_does_not_blo
     declared ids, zero WPs) must NOT block: there is nothing to be missing."""
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset(),
-        functional_requirement_ids=frozenset(),
+        gated_requirement_ids=frozenset(),
         wp_ids=(),
         wp_requirement_refs={},
         feature_dir_name="042-no-requirements",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     assert cores._evaluate_requirement_mapping(facts) == []
 
@@ -204,11 +211,13 @@ def test_evaluate_requirement_mapping_3394_repro_shape_does_not_block() -> None:
     parse_requirement_ids_from_spec_md``, upstream of this pure core)."""
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001", "FR-002", "FR-003"}),
-        functional_requirement_ids=frozenset({"FR-001", "FR-002", "FR-003"}),
+        gated_requirement_ids=frozenset({"FR-001", "FR-002", "FR-003"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001", "FR-002", "FR-003")},
         feature_dir_name="3394-repro",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     assert cores._evaluate_requirement_mapping(facts) == []
 
@@ -223,29 +232,33 @@ def test_evaluate_requirement_mapping_3394_repro_shape_does_not_block() -> None:
 def test_unknown_sibling_never_unmaps_a_valid_ref() -> None:
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001", "FR-999")},
         feature_dir_name="042-per-ref",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     [message] = cores._evaluate_requirement_mapping(facts)
     assert "rejected refs: WP01: FR-999 (unknown_spec_id)" in message
-    assert "unmapped FRs" not in message
+    assert "unmapped gated requirements" not in message
 
 
 def test_malformed_sibling_never_unmaps_a_valid_ref() -> None:
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001", "C-007-mission")},
         feature_dir_name="042-per-ref",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     [message] = cores._evaluate_requirement_mapping(facts)
     assert "rejected refs: WP01: C-007-mission (malformed)" in message
-    assert "unmapped FRs" not in message
+    assert "unmapped gated requirements" not in message
 
 
 def test_foreign_qualified_sibling_never_fails_bare_undeclared_does() -> None:
@@ -253,21 +266,25 @@ def test_foreign_qualified_sibling_never_fails_bare_undeclared_does() -> None:
     ``unknown_spec_id`` -- proving the foreign case above is not vacuous."""
     foreign_facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001", "other-mission-01KAAAAA#FR-013")},
         feature_dir_name="042-foreign",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     assert cores._evaluate_requirement_mapping(foreign_facts) == []
 
     bare_facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001", "FR-013")},
         feature_dir_name="042-foreign",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     [message] = cores._evaluate_requirement_mapping(bare_facts)
     assert "rejected refs: WP01: FR-013 (unknown_spec_id)" in message
@@ -278,24 +295,28 @@ def test_unreferenced_declared_sc_does_not_fail_unmapped_fr_does() -> None:
     proving the clean SC-only pass above is not vacuous."""
     clean_facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001", "SC-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001",)},
         feature_dir_name="042-sc",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     assert cores._evaluate_requirement_mapping(clean_facts) == []
 
     unmapped_facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001", "FR-002", "SC-001"}),
-        functional_requirement_ids=frozenset({"FR-001", "FR-002"}),
+        gated_requirement_ids=frozenset({"FR-001", "FR-002"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001",)},
         feature_dir_name="042-sc",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     [message] = cores._evaluate_requirement_mapping(unmapped_facts)
-    assert "unmapped FRs: FR-002" in message
+    assert "unmapped gated requirements: FR-002" in message
 
 
 def test_uppercase_suffix_ref_matches_lowercase_declared_id() -> None:
@@ -303,11 +324,13 @@ def test_uppercase_suffix_ref_matches_lowercase_declared_id() -> None:
     lowercase-suffix id (``FR-006a``)."""
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-006a"}),
-        functional_requirement_ids=frozenset({"FR-006a"}),
+        gated_requirement_ids=frozenset({"FR-006a"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-006A",)},
         feature_dir_name="042-suffix",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     assert cores._evaluate_requirement_mapping(facts) == []
 
@@ -319,7 +342,7 @@ def test_foreign_only_wp_is_missing_sc_only_wp_is_not() -> None:
     is not -- the positive control proving the rule discriminates."""
     foreign_only = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01", "WP02"),
         wp_requirement_refs={
             "WP01": ("FR-001",),
@@ -327,6 +350,8 @@ def test_foreign_only_wp_is_missing_sc_only_wp_is_not() -> None:
         },
         feature_dir_name="042-missing",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     [message] = cores._evaluate_requirement_mapping(foreign_only)
     assert "missing refs for WPs: WP02" in message
@@ -334,7 +359,7 @@ def test_foreign_only_wp_is_missing_sc_only_wp_is_not() -> None:
 
     sc_only = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001", "SC-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01", "WP02"),
         wp_requirement_refs={
             "WP01": ("FR-001",),
@@ -342,8 +367,30 @@ def test_foreign_only_wp_is_missing_sc_only_wp_is_not() -> None:
         },
         feature_dir_name="042-missing",
         grammar=grammar,
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     assert cores._evaluate_requirement_mapping(sc_only) == []
+
+
+def test_evaluate_requirement_mapping_expects_no_ref_where_no_kind_is_gated() -> None:
+    """#8389: a WP that cites nothing is missing only when the Mission Type declares a gated kind."""
+
+    def _facts(gated_prefixes: frozenset[str]) -> cores.RequirementMappingFacts:
+        return cores.RequirementMappingFacts(
+            spec_requirement_ids=frozenset({"FR-001"}),
+            gated_requirement_ids=frozenset(),
+            wp_ids=("WP01",),
+            wp_requirement_refs={"WP01": ()},
+            feature_dir_name="042-untracked",
+            grammar=grammar,
+            prefixes=frozenset({"FR", "SC"}),
+            gated_prefixes=gated_prefixes,
+        )
+
+    assert cores._evaluate_requirement_mapping(_facts(frozenset())) == []
+    [message] = cores._evaluate_requirement_mapping(_facts(frozenset({"FR"})))
+    assert "missing refs for WPs: WP01" in message
 
 
 class _StubRejectAllGrammar:
@@ -354,21 +401,23 @@ class _StubRejectAllGrammar:
 
     FAILING_REASONS = frozenset({"unknown_spec_id"})
 
-    def find_all(self, text: str, *, spec_scan: bool) -> list[Any]:
+    def find_all(self, text: str, *, spec_scan: bool, prefixes: object) -> list[Any]:
         return []
 
-    def classify(self, raw: str, declared: object) -> Any:
+    def classify(self, raw: str, declared: object, *, prefixes: object) -> Any:
         return grammar.Rejected(raw, "unknown_spec_id")
 
 
 def test_injection_is_load_bearing_stub_grammar_rejects_everything() -> None:
     facts = cores.RequirementMappingFacts(
         spec_requirement_ids=frozenset({"FR-001"}),
-        functional_requirement_ids=frozenset({"FR-001"}),
+        gated_requirement_ids=frozenset({"FR-001"}),
         wp_ids=("WP01",),
         wp_requirement_refs={"WP01": ("FR-001",)},
         feature_dir_name="042-stub",
         grammar=_StubRejectAllGrammar(),
+        prefixes=SOFTWARE_DEV_KINDS.prefixes,
+        gated_prefixes=SOFTWARE_DEV_KINDS.gated,
     )
     [message] = cores._evaluate_requirement_mapping(facts)
     assert "rejected refs: WP01: FR-001 (unknown_spec_id)" in message
@@ -397,7 +446,7 @@ def test_parse_family_grammar_parameter_has_no_default() -> None:
 
 def test_collect_requirement_refs_for_section_real_grammar_canonicalizes() -> None:
     section = "\nRequirement Refs: SC-001, FR-006a, fr-002\n"
-    assert cores._collect_requirement_refs_for_section(section, grammar=grammar) == [
+    assert cores._collect_requirement_refs_for_section(section, grammar=grammar, prefixes=SOFTWARE_DEV_KINDS.prefixes) == [
         "SC-001",
         "FR-006a",
         "FR-002",
@@ -555,12 +604,12 @@ def test_composed_tasks_legacy_packages_checks_requirement_mapping_without_tasks
         present_artifacts=frozenset({"tasks_wp_files"}),
         status_facts={
             "tasks_dir_is_dir": True,
-            "requirement_mapping_failures": ("unmapped FRs: FR-009",),
+            "requirement_mapping_failures": ("unmapped gated requirements: FR-009",),
         },
         step_id="tasks",
         legacy_step_id="tasks_packages",
     )
-    assert cores.evaluate_guards(snapshot) == ["unmapped FRs: FR-009"]
+    assert cores.evaluate_guards(snapshot) == ["unmapped gated requirements: FR-009"]
 
 
 def test_composed_tasks_legacy_packages_only_requires_wp_files() -> None:

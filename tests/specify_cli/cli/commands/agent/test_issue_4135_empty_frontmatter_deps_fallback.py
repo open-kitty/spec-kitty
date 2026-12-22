@@ -31,6 +31,8 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent import mission_finalize as seam
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
+from tests._support.mission_definition import record_mission_type
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -93,7 +95,7 @@ def test_empty_frontmatter_dependencies_falls_through_to_tasks_md_chain(tmp_path
     tasks.md-declared chain is resolved instead of silently discarded."""
     planning_dir, wp_files = _build_planning_dir(tmp_path, wp_dependencies_yaml="[]")
 
-    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, _EXPECTED_WP_IDS, json_output=False)
+    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, _EXPECTED_WP_IDS, json_output=False, kinds=SOFTWARE_DEV_KINDS)
 
     assert res.wp_dependencies == {"WP01": [], "WP02": ["WP01"], "WP03": ["WP02"]}
 
@@ -115,7 +117,7 @@ def test_nonempty_frontmatter_dependencies_remain_tier2_authoritative(tmp_path: 
         _write_wp(tasks_dir, "WP03", "[]"),
     ]
 
-    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, _EXPECTED_WP_IDS, json_output=False)
+    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, _EXPECTED_WP_IDS, json_output=False, kinds=SOFTWARE_DEV_KINDS)
 
     assert res.wp_dependencies == {"WP01": [], "WP02": ["WP03"], "WP03": ["WP02"]}
 
@@ -125,7 +127,7 @@ def test_absent_dependencies_field_falls_through_to_tasks_md_chain(tmp_path: Pat
     all still resolves from tasks.md (TIER-3)."""
     planning_dir, wp_files = _build_planning_dir(tmp_path, wp_dependencies_yaml=None)
 
-    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, _EXPECTED_WP_IDS, json_output=False)
+    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, _EXPECTED_WP_IDS, json_output=False, kinds=SOFTWARE_DEV_KINDS)
 
     assert res.wp_dependencies == {"WP01": [], "WP02": ["WP01"], "WP03": ["WP02"]}
 
@@ -143,7 +145,7 @@ def test_empty_frontmatter_dependencies_with_no_tasks_md_deps_stays_empty(tmp_pa
     )
     wp_files = [_write_wp(tasks_dir, "WP01", "[]")]
 
-    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, ["WP01"], json_output=False)
+    res = seam._resolve_dependencies_and_refs(planning_dir, None, wp_files, ["WP01"], json_output=False, kinds=SOFTWARE_DEV_KINDS)
 
     assert res.wp_dependencies == {"WP01": []}
 
@@ -174,6 +176,7 @@ def _build_poisoned_feature(tmp_path: Path) -> Path:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n"
         "## Functional Requirements\n"

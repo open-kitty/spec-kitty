@@ -33,6 +33,8 @@ from specify_cli.cli.commands.agent import mission_finalize as seam
 from specify_cli.lanes.models import LanesManifest
 from specify_cli.ownership.models import WorkProductKind, OwnershipManifest
 from specify_cli.status import Lane, WPMetadata
+from tests._support.mission_definition import record_mission_type
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -212,6 +214,7 @@ def test_compute_and_write_lanes_empty_planning_artifact_inputs_are_laneless(mon
     # pure core -- this fixture flattens planning_dir == tmp_path (a real
     # repo nests it under kitty-specs/<slug>/), so meta.json must live here.
     (tmp_path / "meta.json").write_text(json.dumps({"topology": "lanes"}), encoding="utf-8")
+    record_mission_type(tmp_path, "software-dev")
 
     lanes_path, lanes_manifest, planning_sha = seam._compute_and_write_lanes(
         tmp_path,
@@ -294,50 +297,24 @@ def test_validate_dependency_graph_noop_when_empty() -> None:
 
 
 def test_requirement_mapping_passes_when_all_functional_covered() -> None:
-    seam._validate_requirement_mapping(
-        ["WP01"],
-        {"WP01": ["FR-001"]},
-        {"FR-001"},
-        {"FR-001"},
-        {"WP01": []},
-        json_output=True,
-    )
+    seam._validate_requirement_mapping(["WP01"], {"WP01": ["FR-001"]}, {"FR-001"}, {"FR-001"}, {"WP01": []}, json_output=True, kinds=SOFTWARE_DEV_KINDS)
 
 
 def test_requirement_mapping_rejects_unmapped_functional() -> None:
     with pytest.raises(typer.Exit):
         seam._validate_requirement_mapping(
-            ["WP01"],
-            {"WP01": ["FR-001"]},
-            {"FR-001", "FR-002"},
-            {"FR-001", "FR-002"},
-            {"WP01": []},
-            json_output=True,
+            ["WP01"], {"WP01": ["FR-001"]}, {"FR-001", "FR-002"}, {"FR-001", "FR-002"}, {"WP01": []}, json_output=True, kinds=SOFTWARE_DEV_KINDS
         )
 
 
 def test_requirement_mapping_rejects_missing_refs() -> None:
     with pytest.raises(typer.Exit):
-        seam._validate_requirement_mapping(
-            ["WP01"],
-            {},
-            {"FR-001"},
-            {"FR-001"},
-            {"WP01": []},
-            json_output=True,
-        )
+        seam._validate_requirement_mapping(["WP01"], {}, {"FR-001"}, {"FR-001"}, {"WP01": []}, json_output=True, kinds=SOFTWARE_DEV_KINDS)
 
 
 def test_requirement_mapping_rejects_unknown_ref() -> None:
     with pytest.raises(typer.Exit):
-        seam._validate_requirement_mapping(
-            ["WP01"],
-            {"WP01": ["FR-999"]},
-            {"FR-001"},
-            {"FR-001"},
-            {"WP01": []},
-            json_output=True,
-        )
+        seam._validate_requirement_mapping(["WP01"], {"WP01": ["FR-999"]}, {"FR-001"}, {"FR-001"}, {"WP01": []}, json_output=True, kinds=SOFTWARE_DEV_KINDS)
 
 
 # ---------------------------------------------------------------------------
@@ -353,9 +330,7 @@ def test_classify_wp_requirement_refs_buckets_missing_unknown_mapped() -> None:
     ``unknown`` -- and is listed with its rejection.
     """
     missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(
-        ["WP01", "WP02", "WP03"],
-        {"WP01": [], "WP02": ["FR-999"], "WP03": ["FR-001", "FR-002"]},
-        {"FR-001", "FR-002"},
+        ["WP01", "WP02", "WP03"], {"WP01": [], "WP02": ["FR-999"], "WP03": ["FR-001", "FR-002"]}, {"FR-001", "FR-002"}, kinds=SOFTWARE_DEV_KINDS
     )
     assert missing == ["WP01", "WP02"]
     assert unknown == {"WP02": ["FR-999"]}
@@ -366,11 +341,7 @@ def test_classify_wp_requirement_refs_buckets_missing_unknown_mapped() -> None:
 def test_classify_wp_requirement_refs_accepts_one_sibling_while_another_fails() -> None:
     """T011 Half 1: a valid ref still counts toward coverage while a sibling
     ref on the SAME WP is rejected as an undeclared spec id."""
-    missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(
-        ["WP01"],
-        {"WP01": ["FR-001", "SC-009"]},
-        {"FR-001"},
-    )
+    missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(["WP01"], {"WP01": ["FR-001", "SC-009"]}, {"FR-001"}, kinds=SOFTWARE_DEV_KINDS)
     assert missing == []
     assert unknown == {"WP01": ["SC-009"]}
     assert mapped == {"FR-001"}
@@ -381,9 +352,7 @@ def test_classify_wp_requirement_refs_foreign_qualified_never_fails() -> None:
     """T011 Half 2: a foreign-qualified citation is rejected but never a
     FAILING reason -- it never lands in ``unknown_requirement_refs``."""
     missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(
-        ["WP01"],
-        {"WP01": ["FR-001", "other-mission-01KAAAAA#FR-013"]},
-        {"FR-001"},
+        ["WP01"], {"WP01": ["FR-001", "other-mission-01KAAAAA#FR-013"]}, {"FR-001"}, kinds=SOFTWARE_DEV_KINDS
     )
     assert missing == []
     assert unknown == {}
@@ -396,9 +365,7 @@ def test_classify_wp_requirement_refs_foreign_only_wp_is_missing() -> None:
     foreign-qualified is ``missing`` (no accepted ref) but its citation is
     NOT reported as an ``unknown_requirement_refs`` failure."""
     missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(
-        ["WP01"],
-        {"WP01": ["other-mission-01KAAAAA#FR-013"]},
-        {"FR-001"},
+        ["WP01"], {"WP01": ["other-mission-01KAAAAA#FR-013"]}, {"FR-001"}, kinds=SOFTWARE_DEV_KINDS
     )
     assert missing == ["WP01"]
     assert unknown == {}
@@ -408,11 +375,7 @@ def test_classify_wp_requirement_refs_foreign_only_wp_is_missing() -> None:
 
 def test_classify_wp_requirement_refs_sc_only_wp_counts_as_having_refs() -> None:
     """A WP whose only accepted refs are Success Criteria is not ``missing``."""
-    missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(
-        ["WP01"],
-        {"WP01": ["SC-001"]},
-        {"SC-001"},
-    )
+    missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(["WP01"], {"WP01": ["SC-001"]}, {"SC-001"}, kinds=SOFTWARE_DEV_KINDS)
     assert missing == []
     assert unknown == {}
     assert mapped == {"SC-001"}
@@ -422,11 +385,7 @@ def test_classify_wp_requirement_refs_sc_only_wp_counts_as_having_refs() -> None
 def test_classify_wp_requirement_refs_dedupes_and_sorts_wp_ids() -> None:
     # Duplicate wp_ids collapse via `sorted(set(...))`; unsorted input still
     # produces deterministic (sorted) bucket membership.
-    missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(
-        ["WP02", "WP01", "WP01"],
-        {},
-        set(),
-    )
+    missing, unknown, mapped, rejected = seam._classify_wp_requirement_refs(["WP02", "WP01", "WP01"], {}, set(), kinds=SOFTWARE_DEV_KINDS)
     assert missing == ["WP01", "WP02"]
     assert unknown == {}
     assert mapped == set()
@@ -434,18 +393,14 @@ def test_classify_wp_requirement_refs_dedupes_and_sorts_wp_ids() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _build_success_criteria_coverage / _build_requirement_diagnostics /
+# _build_reported_coverage / _build_requirement_diagnostics /
 # _build_requirement_mapping_failure_payload (review cycle 1, item #7:
 # direct focused tests for the pure builders, not only indirect coverage)
 # ---------------------------------------------------------------------------
 
 
 def test_build_success_criteria_coverage_tracks_referenced_and_unreferenced() -> None:
-    coverage = seam._build_success_criteria_coverage(
-        ["SC-001", "SC-002"],
-        {"WP01": ["SC-001"], "WP02": []},
-        {"SC-001", "SC-002"},
-    )
+    coverage = seam._build_reported_coverage(["SC-001", "SC-002"], {"WP01": ["SC-001"], "WP02": []}, {"SC-001", "SC-002"}, kinds=SOFTWARE_DEV_KINDS)
     assert coverage == {"referenced": {"SC-001": ["WP01"]}, "unreferenced": ["SC-002"]}
 
 
@@ -453,21 +408,13 @@ def test_build_success_criteria_coverage_dedupes_same_wp_listing_same_sc_twice()
     """Review cycle 1, item #9: a WP that lists the same SC twice (once via
     a scalar-string ref, once via a list ref -- both classify to the same
     canonical id) appears once in ``referenced[SC]``, not twice."""
-    coverage = seam._build_success_criteria_coverage(
-        ["SC-001"],
-        {"WP01": ["SC-001", "sc-001"]},
-        {"SC-001"},
-    )
+    coverage = seam._build_reported_coverage(["SC-001"], {"WP01": ["SC-001", "sc-001"]}, {"SC-001"}, kinds=SOFTWARE_DEV_KINDS)
     assert coverage == {"referenced": {"SC-001": ["WP01"]}, "unreferenced": []}
 
 
 def test_build_success_criteria_coverage_ignores_rejected_tokens() -> None:
     """A rejected (unknown/foreign) SC-shaped token is never counted as referenced."""
-    coverage = seam._build_success_criteria_coverage(
-        ["SC-001"],
-        {"WP01": ["SC-999", "other-mission-01KAAAAA#SC-001"]},
-        {"SC-001"},
-    )
+    coverage = seam._build_reported_coverage(["SC-001"], {"WP01": ["SC-999", "other-mission-01KAAAAA#SC-001"]}, {"SC-001"}, kinds=SOFTWARE_DEV_KINDS)
     assert coverage == {"referenced": {}, "unreferenced": ["SC-001"]}
 
 
@@ -486,18 +433,14 @@ _DIAGNOSTICS_SPEC = """# Test Spec
 
 
 def test_build_requirement_diagnostics_shape() -> None:
-    diagnostics = seam._build_requirement_diagnostics(
-        _DIAGNOSTICS_SPEC,
-        {"WP01": ["FR-001"]},
-        {"FR-001", "SC-001"},
-        {},
-    )
+    diagnostics = seam._build_requirement_diagnostics(_DIAGNOSTICS_SPEC, {"WP01": ["FR-001"]}, {"FR-001", "SC-001"}, {}, kinds=SOFTWARE_DEV_KINDS)
     assert diagnostics == {
         "parsed_spec_ids": {
-            "functional": ["FR-001"],
-            "non_functional": [],
-            "constraint": [],
-            "success_criteria": ["SC-001"],
+            "requirement_kinds": SOFTWARE_DEV_KINDS.as_payload(),
+            "gated": ["FR-001"],
+            "reported": ["SC-001"],
+            "untracked": [],
+            "by_prefix": {"FR": ["FR-001"], "NFR": [], "C": [], "SC": ["SC-001"]},
         },
         "rejected_requirement_refs": {},
         "success_criteria_coverage": {"referenced": {}, "unreferenced": ["SC-001"]},
@@ -506,12 +449,7 @@ def test_build_requirement_diagnostics_shape() -> None:
 
 def test_build_requirement_diagnostics_passes_through_rejections() -> None:
     rejected = {"WP01": [{"ref": "FR-999", "reason": "unknown_spec_id"}]}
-    diagnostics = seam._build_requirement_diagnostics(
-        _DIAGNOSTICS_SPEC,
-        {"WP01": ["FR-999"]},
-        {"FR-001", "SC-001"},
-        rejected,
-    )
+    diagnostics = seam._build_requirement_diagnostics(_DIAGNOSTICS_SPEC, {"WP01": ["FR-999"]}, {"FR-001", "SC-001"}, rejected, kinds=SOFTWARE_DEV_KINDS)
     assert diagnostics["rejected_requirement_refs"] == rejected
 
 
@@ -596,7 +534,7 @@ def test_emit_requirement_mapping_report_console(capsys: pytest.CaptureFixture[s
     assert "- WP01" in output
     assert "Unknown requirement refs:" in output
     assert "- WP02: FR-999" in output
-    assert "Unmapped functional requirements:" in output
+    assert "Unmapped gated requirements:" in output
     assert "- FR-002" in output
 
 
@@ -687,13 +625,7 @@ def test_requirement_mapping_rejects_bare_prose_requirement_ids(
     see)."""
     with pytest.raises(typer.Exit):
         seam._validate_requirement_mapping(
-            ["WP01"],
-            {"WP01": ["NFR-001"]},
-            {"NFR-001"},
-            set(),
-            {"WP01": []},
-            _BARE_PROSE_REPRO_SPEC,
-            json_output=True,
+            ["WP01"], {"WP01": ["NFR-001"]}, {"NFR-001"}, set(), {"WP01": []}, _BARE_PROSE_REPRO_SPEC, json_output=True, kinds=SOFTWARE_DEV_KINDS
         )
     payload = json.loads(capsys.readouterr().out)
     assert payload["bare_prose_requirement_ids"] == ["FR-001", "FR-002"]
@@ -706,14 +638,7 @@ def test_requirement_mapping_passes_when_spec_content_defaults_empty() -> None:
     """Backward-compat: the pre-existing 5-positional-arg call shape (no
     ``spec_content``) still passes cleanly -- the new parameter's default
     ("") detects zero bare-prose ids."""
-    seam._validate_requirement_mapping(
-        ["WP01"],
-        {"WP01": ["FR-001"]},
-        {"FR-001"},
-        {"FR-001"},
-        {"WP01": []},
-        json_output=True,
-    )
+    seam._validate_requirement_mapping(["WP01"], {"WP01": ["FR-001"]}, {"FR-001"}, {"FR-001"}, {"WP01": []}, json_output=True, kinds=SOFTWARE_DEV_KINDS)
 
 
 def test_requirement_mapping_bare_prose_detection_is_fail_loud(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -728,13 +653,7 @@ def test_requirement_mapping_bare_prose_detection_is_fail_loud(monkeypatch: pyte
     monkeypatch.setattr(req_mapping_module, "find_bare_prose_requirement_ids", _boom)
     with pytest.raises(typer.Exit):
         seam._validate_requirement_mapping(
-            ["WP01"],
-            {"WP01": ["FR-001"]},
-            {"FR-001"},
-            {"FR-001"},
-            {"WP01": []},
-            "irrelevant spec content",
-            json_output=True,
+            ["WP01"], {"WP01": ["FR-001"]}, {"FR-001"}, {"FR-001"}, {"WP01": []}, "irrelevant spec content", json_output=True, kinds=SOFTWARE_DEV_KINDS
         )
     payload = json.loads(capsys.readouterr().out)
     assert payload["bare_prose_requirement_ids"], "expected a non-empty failure entry"
@@ -749,7 +668,7 @@ def test_requirement_mapping_bare_prose_detection_is_fail_loud(monkeypatch: pyte
 def test_read_spec_requirement_ids_also_returns_raw_spec_content(tmp_path: Path) -> None:
     planning_dir = tmp_path
     (planning_dir / "spec.md").write_text(_BARE_PROSE_REPRO_SPEC, encoding="utf-8")
-    all_ids, functional_ids, _warnings, spec_content = seam._read_spec_requirement_ids(planning_dir, json_output=True)
+    all_ids, functional_ids, _warnings, spec_content = seam._read_spec_requirement_ids(planning_dir, json_output=True, kinds=SOFTWARE_DEV_KINDS)
     assert all_ids == {"NFR-001"}
     assert functional_ids == set()
     assert spec_content == _BARE_PROSE_REPRO_SPEC

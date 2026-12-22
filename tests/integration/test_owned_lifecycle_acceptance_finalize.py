@@ -56,6 +56,7 @@ from tests._owned_fixtures import RSnapshotter
 from tests._owned_tree_hash import hash_tree
 from tests.integration.conftest import OwnedCheckouts
 from tests.status.test_transition_request_owned import _write_finalizable_tasks_md
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -499,6 +500,7 @@ def test_stale_repository_root_copy_field_absent_without_owned(tmp_path: Path, m
         ),
         encoding="utf-8",
     )
+    record_mission_type(mission_dir, "software-dev")
     (mission_dir / "spec.md").write_text(
         "# Spec\n\n## Functional Requirements\n| ID | Requirement | Acceptance Criteria | Status |\n"
         "|---|---|---|---|\n| FR-001 | Control | Correct path | proposed |\n",

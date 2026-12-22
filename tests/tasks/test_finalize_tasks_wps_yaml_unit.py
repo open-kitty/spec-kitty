@@ -20,6 +20,7 @@ from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.dependency_graph import dependency_readiness_for_wp
 from specify_cli.core.wps_manifest import generate_tasks_md_from_manifest, load_wps_manifest
 from specify_cli.status.wp_metadata import read_wp_frontmatter
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -75,6 +76,7 @@ def _build_feature_with_wps_yaml(
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     # Minimal spec.md with a functional requirement
     (feature_dir / "spec.md").write_text(
@@ -294,6 +296,7 @@ class TestFinalizTasksWithWpsYaml:
         tasks_dir = feature_dir / "tasks"
         tasks_dir.mkdir(parents=True)
         (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
 
         # Minimal spec.md
         (feature_dir / "spec.md").write_text(

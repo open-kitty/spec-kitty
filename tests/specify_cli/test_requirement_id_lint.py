@@ -7,10 +7,7 @@ to a case the same code path accepts.
 
 from __future__ import annotations
 
-
 import pytest
-
-from tests._support.mission_definition import PINNED_DEFINITIONS
 
 from specify_cli.requirement_mapping import find_undeclared_requirement_citations, grammar, parse_requirement_ids_from_spec_md
 from specify_cli.requirement_mapping.lint import (
@@ -21,6 +18,8 @@ from specify_cli.requirement_mapping.lint import (
     _is_well_formed_declaration,
     lint_spec_requirement_ids,
 )
+from tests._support.mission_definition import PINNED_DEFINITIONS
+from tests._support.requirement_kinds import QUALIFICATION_SET, SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -36,7 +35,7 @@ _LIVE_TEMPLATE_PATH = PINNED_DEFINITIONS / "software-dev" / "templates" / "spec-
 
 def test_live_template_passes_lint() -> None:
     text = _LIVE_TEMPLATE_PATH.read_text(encoding="utf-8")
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
     assert result.warnings == ()
 
@@ -52,7 +51,7 @@ def test_live_template_unwrapped_comment_control_fails() -> None:
     open_idx = text.rindex("<!--", 0, example_idx)
     close_idx = text.index("-->", example_idx)
     unwrapped = text[:open_idx] + text[open_idx + len("<!--") : close_idx] + text[close_idx + len("-->") :]
-    result = lint_spec_requirement_ids(unwrapped)
+    result = lint_spec_requirement_ids(unwrapped, kinds=SOFTWARE_DEV_KINDS)
     assert any(error.token == "FR-EXAMPLE" for error in result.errors)
 
 
@@ -83,7 +82,7 @@ def test_duplicate_declared_id_refuses_with_same_fixture_positive_control() -> N
     so the second row would silently merge into the first and one WP mapping
     the id would read as covering both requirements."""
     text = "# Spec\n\n| ID | Title | Story |\n|---|---|---|\n| FR-001 | Login | a |\n| FR-002 | Export CSV | b |\n| FR-002 | Audit log of every export | c |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     duplicate_errors = [error for error in result.errors if error.token == "FR-002"]
     assert len(duplicate_errors) == 1, result.errors
     assert duplicate_errors[0].line == 7
@@ -95,7 +94,7 @@ def test_distinct_declared_ids_do_not_refuse() -> None:
     """Positive control for #5674: the same fixture with the third row
     renumbered to its own id lints clean."""
     text = "# Spec\n\n| ID | Title | Story |\n|---|---|---|\n| FR-001 | Login | a |\n| FR-002 | Export CSV | b |\n| FR-003 | Audit log of every export | c |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
     assert not result.blocking
 
@@ -120,7 +119,7 @@ def test_restating_an_id_after_its_declaration_does_not_refuse(restating_tail: s
     note, a later table whose lead column cites the ids, and a detail heading
     under a table-declared id restate the id; none may block setup-plan (the
     first cut refused 58 of 816 existing specs on exactly these shapes)."""
-    result = lint_spec_requirement_ids(_REQUIREMENTS_TABLE + restating_tail)
+    result = lint_spec_requirement_ids(_REQUIREMENTS_TABLE + restating_tail, kinds=SOFTWARE_DEV_KINDS)
     assert [error for error in result.errors if error.rule == RULE_DUPLICATE_DECLARED] == []
 
 
@@ -128,7 +127,7 @@ def test_a_table_restating_bullet_declared_ids_does_not_refuse() -> None:
     """An id first declared as a bullet keeps that declaring site: a later
     table that repeats it across several rows restates it."""
     text = "# Spec\n\n- **SC-001**: fast.\n\n| SC | Cheat |\n|---|---|\n| SC-001 | delete it |\n| SC-001 | narrow it |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert [error for error in result.errors if error.rule == RULE_DUPLICATE_DECLARED] == []
 
 
@@ -141,7 +140,7 @@ def test_double_declaration_in_the_requirements_table_still_refuses_beside_resta
         + "\n- **FR-005 has a second leg**: narrowed.\n"
         + "\n## Traceability\n\n| Requirement | SC |\n|---|---|\n| FR-002 | SC-001 |\n"
     )
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     duplicate_errors = [error for error in result.errors if error.rule == RULE_DUPLICATE_DECLARED]
     assert [(error.token, error.line) for error in duplicate_errors] == [("FR-002", 10)]
     assert result.blocking
@@ -164,7 +163,7 @@ def test_declared_lead_errors_with_same_fixture_positive_control(
     expected_rule: str,
 ) -> None:
     text = f"# Spec\n\n{malformed_row}\n{control_row}\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1, result.errors
     error = result.errors[0]
     assert error.token == expected_token
@@ -184,7 +183,7 @@ def test_declared_lead_errors_with_same_fixture_positive_control(
 )
 def test_all_four_declared_positions_refuse_and_accept_the_same_fixture(malformed_line: str, control_line: str) -> None:
     text = f"# Spec\n\n{malformed_line}\n{control_line}\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1, result.errors
     assert result.errors[0].token == "C-007-mission"
     assert result.errors[0].line == 3
@@ -209,7 +208,7 @@ def test_all_four_declared_positions_refuse_and_accept_the_same_fixture(malforme
 )
 def test_normalisation_produces_no_false_positives(line: str) -> None:
     text = f"# Spec\n\n{line}\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == (), result.errors
 
 
@@ -220,7 +219,7 @@ def test_normalisation_produces_no_false_positives(line: str) -> None:
 
 def test_malformed_lead_is_case_sensitive_and_runs_outside_requirements_sections() -> None:
     text = "# Spec\n\n## Overview\n\n- C-style strings\n| C-suite |\n- c-001 lowercase\n| C-S1 |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1
     assert result.errors[0].token == "C-S1"
 
@@ -245,7 +244,7 @@ def test_lead_capture_charset_stops_at_first_other_char_so_no_error(line: str) -
     lint is actually scanning this text rather than vacuously matching
     nothing (e.g. because the whole file failed to parse)."""
     text = f"# Spec\n\n{line}\n| C-S1 |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1
     assert result.errors[0].token == "C-S1"
 
@@ -257,14 +256,14 @@ def test_lead_capture_charset_stops_at_first_other_char_so_no_error(line: str) -
 
 def test_placeholder_fr_00n_is_malformed_in_a_declared_position() -> None:
     text = "# Spec\n\n| FR-00N |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1
     assert result.errors[0].rule == RULE_LOWERCASE_SUFFIX
 
 
 def test_placeholder_fr_00n_in_prose_gives_no_error_and_no_warning() -> None:
     text = "# Spec\n\n## User Scenarios\nsee FR-00N in the future.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
     assert result.warnings == ()
 
@@ -276,25 +275,25 @@ def test_placeholder_fr_00n_in_prose_gives_no_error_and_no_warning() -> None:
 
 def test_single_line_html_comment_hides_a_declared_lead_from_errors() -> None:
     text = "# Spec\n\n<!-- | C-007-mission | -->\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
 
 
 def test_single_line_html_comment_positive_control_without_markers_errors() -> None:
     text = "# Spec\n\n| C-007-mission |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1
 
 
 def test_multiline_html_comment_hides_a_declared_lead_from_errors() -> None:
     text = "# Spec\n\n<!--\n| C-007-mission |\n-->\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
 
 
 def test_multiline_html_comment_preserves_true_line_numbers_after_it() -> None:
     text = "# Spec\n\n<!--\nsome\ncomment\nlines\n-->\n| C-007-mission |\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.errors) == 1
     assert result.errors[0].line == 8
 
@@ -306,7 +305,7 @@ def test_multiline_html_comment_preserves_true_line_numbers_after_it() -> None:
 
 def test_prose_warns_once_for_undeclared_token_naming_its_line() -> None:
     text = "# Spec\n\n## User Scenarios\nsee FR-099 here.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
     assert len(result.warnings) == 1
     assert result.warnings[0].token == "FR-099"
@@ -315,40 +314,40 @@ def test_prose_warns_once_for_undeclared_token_naming_its_line() -> None:
 
 def test_qualified_citations_never_warn() -> None:
     text = "# Spec\n\n## User Scenarios\nother-mission#FR-013 and requirement-id-grammar-01M3NRCA#FR-013 are both foreign.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.warnings == ()
 
 
 def test_declared_id_cited_in_prose_never_warns() -> None:
     text = "# Spec\n\n| FR-001 |\n\n## User Scenarios\nFR-001 covers this.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.warnings == ()
 
 
 def test_declaration_line_description_cell_citation_never_warns_but_bare_prose_does() -> None:
     text = "# Spec\n\n| FR-001 | see FR-098 for background | ... |\n\n## User Scenarios\nFR-098 needs a look.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert all(warning.line != 3 for warning in result.warnings)
     assert any(warning.token == "FR-098" for warning in result.warnings)
 
 
 def test_ic_prefixed_concern_id_never_errors_or_warns() -> None:
     text = "# Spec\n\n| IC-01 |\n\n## User Scenarios\nsee IC-01 for context.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
     assert result.warnings == ()
 
 
 def test_warnings_never_set_blocking() -> None:
     text = "# Spec\n\n## User Scenarios\nsee FR-099 here.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.warnings
     assert result.blocking is False
 
 
 def test_warnings_deduplicate_per_distinct_token() -> None:
     text = "# Spec\n\n## User Scenarios\nFR-099 appears here, and FR-099 appears again.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert len(result.warnings) == 1
 
 
@@ -360,9 +359,9 @@ def test_warnings_deduplicate_per_distinct_token() -> None:
 
 def test_lint_warnings_contain_every_token_find_undeclared_citations_names() -> None:
     text = "# Spec\n\n## Functional Requirements\nFR-001 must hold. FR-002 too.\n"
-    citation_warnings = find_undeclared_requirement_citations(text)
+    citation_warnings = find_undeclared_requirement_citations(text, kinds=SOFTWARE_DEV_KINDS)
     assert citation_warnings  # sanity: this fixture is the trigger fixture
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     warned_tokens = {warning.token for warning in result.warnings}
     assert {"FR-001", "FR-002"} <= warned_tokens
 
@@ -374,10 +373,10 @@ def test_lint_warnings_contain_every_token_find_undeclared_citations_names() -> 
 
 def test_commented_declaration_is_undeclared_for_both_lint_and_declared_set() -> None:
     text = "# Spec\n\n<!-- | FR-004 | -->\n\n## User Scenarios\nsee FR-004 too.\n"
-    result = lint_spec_requirement_ids(text)
+    result = lint_spec_requirement_ids(text, kinds=SOFTWARE_DEV_KINDS)
     assert result.errors == ()
     assert any(warning.token == "FR-004" for warning in result.warnings)
-    assert "FR-004" not in parse_requirement_ids_from_spec_md(text)["all"]
+    assert "FR-004" not in parse_requirement_ids_from_spec_md(text, kinds=SOFTWARE_DEV_KINDS)["all"]
 
 
 # --------------------------------------------------------------------------- #
@@ -393,16 +392,16 @@ def test_commented_declaration_is_undeclared_for_both_lint_and_declared_set() ->
         ("SC-002b", "software-dev", True),
         ("FR-006A", "software-dev", False),
         ("FR-008-mandated", "software-dev", False),
-        # Research-only kinds (DR/AR/QR) are well-formed only for research.
+        # DR/AR/QR are well-formed only where the Mission Type declares them (#8389).
         ("DR-001", "research", True),
         ("QR-2", "research", True),
         ("DR-001", "software-dev", False),
-        # Base kinds stay valid under research.
-        ("FR-001", "research", True),
+        # A kind research does not declare is not a requirement ID there.
+        ("FR-001", "research", False),
         # A template placeholder is never a well-formed declaration.
         ("FR-00N", "software-dev", False),
         ("FR-00N", "research", False),
     ],
 )
 def test_is_well_formed_declaration(token: str, mission_type: str, expected: bool) -> None:
-    assert _is_well_formed_declaration(token, mission_type) is expected
+    assert _is_well_formed_declaration(token, QUALIFICATION_SET[mission_type].prefixes) is expected

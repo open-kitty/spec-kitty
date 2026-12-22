@@ -13,6 +13,7 @@ from specify_cli.cli.commands.agent.mission import (
     INVALID_WP_OWNED_FILES_KITTY_SPECS,
     app,
 )
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -25,6 +26,7 @@ def _build_feature(tmp_path: Path, *, owned_file: str) -> Path:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n"
         "## Functional Requirements\n"

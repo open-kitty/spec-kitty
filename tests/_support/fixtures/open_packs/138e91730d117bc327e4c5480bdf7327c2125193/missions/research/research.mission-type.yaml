@@ -304,3 +304,13 @@ on_demand_steps:
   description: Capture what helped, what did not and the governance gaps of a finished mission as a retrospective record.
   role: facilitator
   prompt_path: steps/retrospect.prompt.md
+requirement_kinds:
+- prefix: DR
+  term: term:spec-kitty-core/data-collection-requirement
+  coverage: gated
+- prefix: AR
+  term: term:spec-kitty-core/analysis-requirement
+  coverage: gated
+- prefix: QR
+  term: term:spec-kitty-core/quality-requirement
+  coverage: gated

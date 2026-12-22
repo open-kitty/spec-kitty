@@ -38,6 +38,7 @@ import typer
 from mission_runtime import CommitTarget
 from specify_cli.cli.commands.agent import tasks, tasks_map_requirements
 from specify_cli.cli.commands.agent.tasks_map_requirements import _MapReqState
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = pytest.mark.fast
 
@@ -223,7 +224,8 @@ def test_patched_plan_mapping_intercepts_mr_plan(tmp_path: Path) -> None:
     st.tasks_dir = tmp_path
     st.feature_dir = tmp_path
     st.all_spec_ids = {"FR-001"}
-    st.functional_ids = {"FR-001"}
+    st.kinds = SOFTWARE_DEV_KINDS
+    st.gated_ids = {"FR-001"}
     st.new_mappings = {"WP01": ["FR-001"]}
     with (
         patch(f"{_TASKS}.plan_mapping", side_effect=_SentinelHit) as plan_mock,
@@ -310,7 +312,8 @@ def test_patched_identity_payload_intercepts_emit_output(tmp_path: Path) -> None
     st = _make_state(json_output=True)
     st.tasks_dir = tmp_path
     st.primary_dir = tmp_path
-    st.functional_ids = {"FR-001"}
+    st.kinds = SOFTWARE_DEV_KINDS
+    st.gated_ids = {"FR-001"}
     st.new_mappings = {"WP01": ["FR-001"]}
     st.mapping_plan = cast(Any, SimpleNamespace(unmapped_fr=[], bare_prose_requirement_ids=[]))
     with (
@@ -370,8 +373,9 @@ def test_mr_plan_threads_spec_content_into_bare_prose_request_field(
     st = _make_state()
     st.tasks_dir = tmp_path
     st.feature_dir = tmp_path
+    st.kinds = SOFTWARE_DEV_KINDS
     st.all_spec_ids = {"NFR-001"}
-    st.functional_ids = set()
+    st.gated_ids = set()
     st.new_mappings = {"WP01": ["NFR-001"]}
     st.spec_content = (
         "### Functional Requirements\n\n"
@@ -397,7 +401,7 @@ def test_mr_detect_bare_prose_requirement_ids_finds_repro_ids() -> None:
         "|----|-------------|\n"
         "| NFR-001 | Resolution completes within 200ms |\n"
     )
-    result = tasks_map_requirements._mr_detect_bare_prose_requirement_ids(spec_content)
+    result = tasks_map_requirements._mr_detect_bare_prose_requirement_ids(spec_content, SOFTWARE_DEV_KINDS)
     assert result == frozenset({"FR-001", "FR-002"})
 
 
@@ -410,11 +414,11 @@ def test_mr_detect_bare_prose_requirement_ids_is_fail_loud(
     ``classification_error`` contract."""
     import specify_cli.requirement_mapping as req_mapping_module
 
-    def _boom(_spec_content: str) -> list[object]:
+    def _boom(_spec_content: str, **_kwargs: object) -> list[object]:
         raise RuntimeError("boom")
 
     monkeypatch.setattr(req_mapping_module, "find_bare_prose_requirement_ids", _boom)
-    result = tasks_map_requirements._mr_detect_bare_prose_requirement_ids("irrelevant")
+    result = tasks_map_requirements._mr_detect_bare_prose_requirement_ids("irrelevant", SOFTWARE_DEV_KINDS)
     assert result, "expected a non-empty failure entry"
     assert "boom" in next(iter(result))
 

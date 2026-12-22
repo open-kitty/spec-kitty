@@ -192,20 +192,22 @@ def _parse_wp_sections_from_tasks_md(tasks_content: str) -> dict[str, str]:
     return sections
 
 
-def _parse_requirement_refs_from_tasks_md(tasks_content: str, *, grammar: RequirementGrammarLike, mission_type: str = "software-dev") -> dict[str, list[str]]:
+def _parse_requirement_refs_from_tasks_md(tasks_content: str, *, grammar: RequirementGrammarLike, prefixes: AbstractSet[str]) -> dict[str, list[str]]:
     """Parse requirement references per WP from tasks.md content.
 
-    ``grammar`` is required, keyword-only, with no default (C-001/C-002):
-    the cores never compile their own requirement-ID pattern -- see the
-    ``RequirementGrammarLike`` Protocol below.
+    ``grammar`` and ``prefixes`` (the requirement-kind prefixes the Mission
+    Type declares, #8389) are required, keyword-only, with no default
+    (C-001/C-002): the cores never compile their own requirement-ID pattern
+    and hold no kind of their own -- see the ``RequirementGrammarLike``
+    Protocol below.
     """
     return {
-        wp_id: _collect_requirement_refs_for_section(section_content, grammar=grammar, mission_type=mission_type)
+        wp_id: _collect_requirement_refs_for_section(section_content, grammar=grammar, prefixes=prefixes)
         for wp_id, section_content in _parse_wp_sections_from_tasks_md(tasks_content).items()
     }
 
 
-def _collect_requirement_refs_for_section(section_content: str, *, grammar: RequirementGrammarLike, mission_type: str = "software-dev") -> list[str]:
+def _collect_requirement_refs_for_section(section_content: str, *, grammar: RequirementGrammarLike, prefixes: AbstractSet[str]) -> list[str]:
     """Collect deduplicated requirement refs from one WP section."""
     refs: list[str] = []
     in_requirement_ref_list = False
@@ -215,20 +217,20 @@ def _collect_requirement_refs_for_section(section_content: str, *, grammar: Requ
             if not stripped_line:
                 continue
             if stripped_line.startswith(("-", "*")):
-                refs.extend(_iter_requirement_refs(stripped_line, grammar=grammar, mission_type=mission_type))
+                refs.extend(_iter_requirement_refs(stripped_line, grammar=grammar, prefixes=prefixes))
                 continue
             in_requirement_ref_list = False
 
         suffix = _requirement_inline_refs_suffix(line)
         if suffix is not None:
-            refs.extend(_iter_requirement_refs(suffix, grammar=grammar, mission_type=mission_type))
+            refs.extend(_iter_requirement_refs(suffix, grammar=grammar, prefixes=prefixes))
             continue
         if _is_requirement_heading(stripped_line):
             in_requirement_ref_list = True
     return list(dict.fromkeys(refs))
 
 
-def _iter_requirement_refs(text: str, *, grammar: RequirementGrammarLike, mission_type: str = "software-dev") -> list[str]:
+def _iter_requirement_refs(text: str, *, grammar: RequirementGrammarLike, prefixes: AbstractSet[str]) -> list[str]:
     """Return normalized requirement refs found in ``text`` via the injected grammar.
 
     Uses the same ``find_all(text, spec_scan=False)`` mode the tasks.md
@@ -237,8 +239,7 @@ def _iter_requirement_refs(text: str, *, grammar: RequirementGrammarLike, missio
     foreign, else the canonical (kind-uppercase, suffix-lowercase) string.
     No case change happens here: the grammar already canonicalised it.
     """
-    # Transitional limitation (4.0.0): research requirement kinds by id (grammar._kinds_for).
-    matches = grammar.find_all(text, spec_scan=False, mission_type=mission_type) if mission_type == "research" else grammar.find_all(text, spec_scan=False)
+    matches = grammar.find_all(text, spec_scan=False, prefixes=prefixes)
     return [str(requirement_id) for requirement_id in matches]
 
 
@@ -339,9 +340,9 @@ class RequirementGrammarLike(Protocol):
 
     # ``Sequence`` (covariant), not ``list``: the cores only iterate the result,
     # and the grammar module returns ``list[RequirementId]`` (#2560 type-check).
-    def find_all(self, text: str, *, spec_scan: bool, mission_type: str = "software-dev") -> Sequence[_RequirementIdLike]: ...
+    def find_all(self, text: str, *, spec_scan: bool, prefixes: AbstractSet[str]) -> Sequence[_RequirementIdLike]: ...
 
-    def classify(self, raw: str, declared: AbstractSet[str], *, mission_type: str = "software-dev") -> _AcceptedLike | _RejectedLike: ...
+    def classify(self, raw: str, declared: AbstractSet[str], *, prefixes: AbstractSet[str]) -> _AcceptedLike | _RejectedLike: ...
 
 
 # ---------------------------------------------------------------------------
@@ -360,12 +361,15 @@ class RequirementMappingFacts:
     fallback grammar of its own."""
 
     spec_requirement_ids: frozenset[str]
-    functional_requirement_ids: frozenset[str]
+    #: The declared ids of the kinds the Mission Type declares ``gated`` (#8389).
+    gated_requirement_ids: frozenset[str]
     wp_ids: tuple[str, ...]
     wp_requirement_refs: Mapping[str, tuple[str, ...]]
     feature_dir_name: str
     grammar: RequirementGrammarLike
-    mission_type: str = "software-dev"
+    #: Every requirement-kind prefix the Mission Type declares, and the ``gated`` ones (#8389).
+    prefixes: frozenset[str]
+    gated_prefixes: frozenset[str]
 
 
 def _classify_wp_refs(
@@ -373,7 +377,7 @@ def _classify_wp_refs(
     *,
     grammar: RequirementGrammarLike,
     declared: AbstractSet[str],
-    mission_type: str = "software-dev",
+    prefixes: AbstractSet[str],
 ) -> tuple[list[str], list[tuple[str, str]]]:
     """Per-ref FR-019 verdicts for one WP's raw refs, via the injected grammar.
 
@@ -387,8 +391,7 @@ def _classify_wp_refs(
     accepted: list[str] = []
     rejected: list[tuple[str, str]] = []
     for raw in refs:
-        # Transitional limitation (4.0.0): research requirement kinds by id (grammar._kinds_for).
-        verdict = grammar.classify(raw, declared, mission_type=mission_type) if mission_type == "research" else grammar.classify(raw, declared)
+        verdict = grammar.classify(raw, declared, prefixes=prefixes)
         if isinstance(verdict, _AcceptedLike):
             accepted.append(verdict.requirement_id.canonical)
         elif isinstance(verdict, _RejectedLike) and verdict.reason in grammar.FAILING_REASONS:
@@ -404,7 +407,9 @@ def _evaluate_requirement_mapping(facts: RequirementMappingFacts) -> list[str]:
     Success Criteria is not missing (an SC is an accepted ref); a WP whose
     only ref is ``foreign_qualified`` IS missing (Decision Moment
     ``01M3NYFZ1P6QBD2DX4DVDA323W``, shared with ``mission_finalize.py``'s
-    ``_classify_wp_requirement_refs``). The bucket order (missing, then
+    ``_classify_wp_requirement_refs``) -- and only when the Mission Type
+    declares a ``gated`` kind (#8389). The unmapped bucket holds the ``gated``
+    ids no WP maps. The bucket order (missing, then
     rejected, then unmapped) and every other message shape are unchanged
     from the pre-WP04 verbatim port; only the middle bucket's wording
     changed, from ``unknown refs: WP: ref`` to ``rejected refs: WP: ref
@@ -416,15 +421,15 @@ def _evaluate_requirement_mapping(facts: RequirementMappingFacts) -> list[str]:
 
     for wp_id in facts.wp_ids:
         refs = facts.wp_requirement_refs.get(wp_id, ())
-        accepted, rejected = _classify_wp_refs(refs, grammar=facts.grammar, declared=facts.spec_requirement_ids, mission_type=facts.mission_type)
+        accepted, rejected = _classify_wp_refs(refs, grammar=facts.grammar, declared=facts.spec_requirement_ids, prefixes=facts.prefixes)
         if rejected:
             rejected_requirement_refs[wp_id] = sorted(rejected)
-        if not accepted:
+        if not accepted and facts.gated_prefixes:
             missing_requirement_refs_wps.append(wp_id)
         mapped_requirement_ids.update(accepted)
 
-    unmapped_functional_requirements = sorted(facts.functional_requirement_ids - mapped_requirement_ids)
-    if not (missing_requirement_refs_wps or rejected_requirement_refs or unmapped_functional_requirements):
+    unmapped_gated_requirements = sorted(facts.gated_requirement_ids - mapped_requirement_ids)
+    if not (missing_requirement_refs_wps or rejected_requirement_refs or unmapped_gated_requirements):
         return []
 
     details: list[str] = []
@@ -433,8 +438,8 @@ def _evaluate_requirement_mapping(facts: RequirementMappingFacts) -> list[str]:
     if rejected_requirement_refs:
         rejected_parts = [f"{wp_id}: {', '.join(f'{ref} ({reason})' for ref, reason in refs)}" for wp_id, refs in sorted(rejected_requirement_refs.items())]
         details.append(f"rejected refs: {'; '.join(rejected_parts)}")
-    if unmapped_functional_requirements:
-        details.append(f"unmapped FRs: {', '.join(unmapped_functional_requirements)}")
+    if unmapped_gated_requirements:
+        details.append(f"unmapped gated requirements: {', '.join(unmapped_gated_requirements)}")
 
     return [
         "Requirement mapping incomplete before finalize-tasks: "

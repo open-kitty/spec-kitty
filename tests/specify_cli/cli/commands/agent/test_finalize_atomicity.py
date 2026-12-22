@@ -38,6 +38,7 @@ from kernel.git import GitCommandError, GitPath
 from specify_cli.cli.commands.agent import finalize_status_surface
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.core.checkout_identity import CheckoutIdentity
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox]
 
@@ -103,6 +104,7 @@ def repo(tmp_path: Path) -> Path:
         + "\n",
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n## Functional Requirements\n"
         "| ID | Requirement | Acceptance Criteria | Status |\n"
@@ -209,6 +211,7 @@ def _write_overlap_mission_real_repo(root: Path, *, target_branch: str, spec_suf
         json.dumps({"mission_slug": MISSION_SLUG, "target_branch": target_branch}),
         encoding="utf-8",
     )
+    record_mission_type(mission_dir, "software-dev")
     owned_files = {"WP01": "src/a.py", "WP02": "src/b.py", "WP03": "src/b.py", "WP04": "src/a.py"}
     for index, (wp_id, deps) in enumerate(dependencies.items(), start=1):
         dependency_yaml = "dependencies:\n" + "".join(f"  - {dep}\n" for dep in deps) if deps else "dependencies: []\n"

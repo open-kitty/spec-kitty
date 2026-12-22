@@ -31,11 +31,11 @@ from pathlib import Path
 import pytest
 
 from specify_cli.requirement_mapping import (
-    _DECLARED_ID_PATTERNS,
-    _REF_FIND_PATTERN,
     _declared_ids,
     find_bare_prose_requirement_ids,
+    grammar,
 )
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -79,15 +79,18 @@ def _broadened_bare_prose(spec_content: str) -> list[tuple[str, list[str]]]:
     plan.md's "Architecture" section literally), scoped to the broadened sections
     instead of the production, narrow-heading sections.
     """
-    document_declared = _declared_ids(spec_content)
+    document_declared = _declared_ids(spec_content, kinds=SOFTWARE_DEV_KINDS)
+    declared_shapes = grammar.declared_shape_patterns(SOFTWARE_DEV_KINDS.prefixes)
     result: list[tuple[str, list[str]]] = []
     for heading_text, body in _broadened_requirement_named_sections(spec_content):
         section_ids: list[str] = []
         for line in body.splitlines():
-            if any(pattern.match(line) for pattern in _DECLARED_ID_PATTERNS):
+            if any(pattern.match(line) for pattern in declared_shapes):
                 continue
-            for match in _REF_FIND_PATTERN.finditer(line):
-                token = match.group(0).upper()
+            for requirement_id in grammar.find_all(line, spec_scan=True, prefixes=SOFTWARE_DEV_KINDS.prefixes):
+                if requirement_id.is_foreign or requirement_id.suffix is not None:
+                    continue
+                token = requirement_id.canonical
                 if token not in document_declared and token not in section_ids:
                     section_ids.append(token)
         if section_ids:
@@ -110,7 +113,7 @@ def _run_corpus_sample() -> _SampleFinding:
     for spec_path in specs:
         content = spec_path.read_text(encoding="utf-8")
 
-        narrow = find_bare_prose_requirement_ids(content)
+        narrow = find_bare_prose_requirement_ids(content, kinds=SOFTWARE_DEV_KINDS)
         if narrow:
             narrow_flagged_specs += 1
         narrow_tokens = {(heading, token) for heading, ids in narrow for token in ids}

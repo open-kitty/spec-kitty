@@ -46,6 +46,7 @@ from tests.specify_cli.cli.commands.agent.test_finalize_topology_settlement impo
     make_default_mission,
     run_finalize,
 )
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow, pytest.mark.usefixtures("orchestrator_experimental_opt_in")]
 
@@ -231,6 +232,7 @@ def _commit_window_a(built: Built) -> None:
     meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
     meta["window_a_key"] = "A"
     (mission_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    record_mission_type(mission_dir, "software-dev")
     _commit_all(built.coord_worktree, "window A")
 
 

@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from enum import StrEnum
 
-from specify_cli.requirement_mapping import declaration_occurrences, duplicate_declared_ids, grammar
+from specify_cli.requirement_mapping import RequirementKinds, declaration_occurrences, duplicate_declared_ids, grammar
 
 __all__ = [
     "TEXT_LIMIT",
@@ -93,20 +94,21 @@ class _SpecIndex:
     duplicates: frozenset[str]
     lines: tuple[str, ...]
     patterns: tuple[re.Pattern[str], ...]
+    table_row: re.Pattern[str]
 
 
 def resolve_requirement_texts(
     spec_text: str,
     refs: Iterable[str],
     *,
-    mission_type: str = "software-dev",
+    kinds: RequirementKinds,
 ) -> tuple[CitedRequirement, ...]:
     """Resolve each cited ref, in citation order, once per resolved ref."""
-    index = _index_spec(spec_text, mission_type=mission_type)
+    index = _index_spec(spec_text, kinds=kinds)
     results: list[CitedRequirement] = []
     seen: set[str] = set()
     for token in refs:
-        cited = _resolve_one(token, index, mission_type=mission_type)
+        cited = _resolve_one(token, index, prefixes=kinds.prefixes)
         if cited.ref in seen:
             continue
         seen.add(cited.ref)
@@ -114,20 +116,21 @@ def resolve_requirement_texts(
     return tuple(results)
 
 
-def _index_spec(spec_text: str, *, mission_type: str) -> _SpecIndex:
+def _index_spec(spec_text: str, *, kinds: RequirementKinds) -> _SpecIndex:
     first_site: dict[str, tuple[int, str]] = {}
-    for req_id, line_no, shape, _block in declaration_occurrences(spec_text, mission_type=mission_type):
+    for req_id, line_no, shape, _block in declaration_occurrences(spec_text, kinds=kinds):
         first_site.setdefault(req_id, (line_no, shape))
     return _SpecIndex(
         first_site=first_site,
-        duplicates=frozenset(duplicate_declared_ids(spec_text, mission_type=mission_type)),
+        duplicates=frozenset(duplicate_declared_ids(spec_text, kinds=kinds)),
         lines=tuple(grammar.blank_html_comments(spec_text).splitlines()),
-        patterns=grammar.declared_shape_patterns(mission_type),
+        patterns=grammar.declared_shape_patterns(kinds.prefixes),
+        table_row=grammar.declared_table_row(kinds.prefixes),
     )
 
 
-def _resolve_one(token: str, index: _SpecIndex, *, mission_type: str) -> CitedRequirement:
-    rid = grammar.parse(token, mission_type=mission_type)
+def _resolve_one(token: str, index: _SpecIndex, *, prefixes: AbstractSet[str]) -> CitedRequirement:
+    rid = grammar.parse(token, prefixes=prefixes)
     if rid is None:
         return CitedRequirement(ref=token, resolution=Resolution.NOT_DECLARED)
     if rid.mission is not None:
@@ -140,7 +143,7 @@ def _resolve_one(token: str, index: _SpecIndex, *, mission_type: str) -> CitedRe
         return CitedRequirement(ref=ref, resolution=Resolution.NOT_DECLARED)
     line_no, shape = site
     if shape == _SHAPE_TABLE:
-        raw = _table_row_text(ref, index.lines[line_no - 1], grammar.table_row_pattern(mission_type))
+        raw = _table_row_text(ref, index.lines[line_no - 1], index.table_row)
     else:
         raw = _block_text(ref, index.lines, line_no - 1, index.patterns, heading=shape == _SHAPE_HEADING)
     return CitedRequirement(ref=ref, resolution=Resolution.DECLARED, text=_truncate(" ".join(raw.split())))

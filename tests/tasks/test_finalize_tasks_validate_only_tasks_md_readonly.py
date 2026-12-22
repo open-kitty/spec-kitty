@@ -30,6 +30,7 @@ from specify_cli.core.wps_manifest import (
     generate_tasks_md_from_manifest,
     load_wps_manifest,
 )
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -68,6 +69,7 @@ def _build_feature(tmp_path: Path, tasks_md_content: str | None) -> Path:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text('{"target_branch": "main"}\n', encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n"
         "## Functional Requirements\n"

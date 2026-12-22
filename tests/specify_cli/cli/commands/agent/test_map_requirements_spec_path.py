@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 from mission_runtime import CommitTarget
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.missions._read_path_resolver import _compose_primary_feature_dir
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.fast]
 
@@ -92,6 +93,7 @@ def test_map_requirements_reads_spec_from_primary_when_coord_lacks_it(tmp_path: 
         ),
         encoding="utf-8",
     )
+    record_mission_type(primary_mission_dir, "documentation")
 
     # Coordination worktree: holds the WP task files but deliberately NO spec.md.
     coord_root = primary_root / ".worktrees" / f"{MISSION_SLUG}-coord"
@@ -173,6 +175,7 @@ def test_map_requirements_auto_commit_uses_coord_placement_for_coord_files(tmp_p
         ),
         encoding="utf-8",
     )
+    record_mission_type(primary_mission_dir, "documentation")
 
     coord_root = primary_root / ".worktrees" / f"{MISSION_SLUG}-coord"
     coord_mission_dir = coord_root / "kitty-specs" / MISSION_SLUG

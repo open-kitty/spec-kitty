@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from specify_cli.requirement_mapping import duplicate_declared_ids, parse_requirement_ids_from_spec_md
+from specify_cli.requirement_mapping import RequirementKinds, duplicate_declared_ids, parse_requirement_ids_from_spec_md
 from specify_cli.requirement_mapping.text import (
     TEXT_LIMIT,
     TRUNCATION_MARKER,
@@ -22,6 +22,7 @@ from specify_cli.requirement_mapping.text import (
     Resolution,
     resolve_requirement_texts,
 )
+from tests._support.requirement_kinds import RESEARCH_KINDS, SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -30,8 +31,8 @@ def _spec(body: str) -> str:
     return textwrap.dedent(body).lstrip("\n")
 
 
-def _one(spec: str, ref: str, *, mission_type: str = "software-dev") -> CitedRequirement:
-    results = resolve_requirement_texts(spec, [ref], mission_type=mission_type)
+def _one(spec: str, ref: str, *, kinds: RequirementKinds = SOFTWARE_DEV_KINDS) -> CitedRequirement:
+    results = resolve_requirement_texts(spec, [ref], kinds=kinds)
     assert len(results) == 1
     return results[0]
 
@@ -99,7 +100,7 @@ class TestSuffixedIds:
         assert result.text == "FR-003a — Suffixed: A suffixed statement."
 
     def test_suffixed_and_unsuffixed_stay_distinct(self) -> None:
-        unsuffixed, suffixed = resolve_requirement_texts(_TABLES, ["FR-003", "FR-003a"])
+        unsuffixed, suffixed = resolve_requirement_texts(_TABLES, ["FR-003", "FR-003a"], kinds=SOFTWARE_DEV_KINDS)
         assert unsuffixed.text == "FR-003 — Unsuffixed: An unsuffixed statement."
         assert suffixed.text == "FR-003a — Suffixed: A suffixed statement."
 
@@ -153,7 +154,7 @@ class TestBlockDeclarations:
             - FR-002: The next bullet.
             """
         )
-        first, second = resolve_requirement_texts(spec, ["FR-001", "FR-002"])
+        first, second = resolve_requirement_texts(spec, ["FR-001", "FR-002"], kinds=SOFTWARE_DEV_KINDS)
         assert first.text == "FR-001 — The statement wraps onto a continuation line."
         assert second.text == "FR-002 — The next bullet."
 
@@ -179,7 +180,7 @@ class TestResearchKinds:
 
     @pytest.mark.parametrize("ref", ["DR-001", "AR-001", "QR-001"])
     def test_research_kinds_resolve_under_research_mission(self, ref: str) -> None:
-        result = _one(self._RESEARCH, ref, mission_type="research")
+        result = _one(self._RESEARCH, ref, kinds=RESEARCH_KINDS)
         assert result.resolution is Resolution.DECLARED
         assert result.text is not None
         assert result.text.startswith(f"{ref} — ")
@@ -212,12 +213,12 @@ class TestUnresolvedCitations:
 class TestAmbiguity:
     def test_two_rows_of_the_same_table_are_ambiguous(self) -> None:
         spec = "| FR-004 | One | First. |\n| FR-004 | Two | Second. |\n"
-        assert duplicate_declared_ids(spec)
+        assert duplicate_declared_ids(spec, kinds=SOFTWARE_DEV_KINDS)
         assert _one(spec, "FR-004") == CitedRequirement(ref="FR-004", resolution=Resolution.AMBIGUOUS, text=None)
 
     def test_two_id_headings_are_ambiguous(self) -> None:
         spec = "### FR-005\n\nFirst.\n\n### FR-005\n\nSecond.\n"
-        assert duplicate_declared_ids(spec)
+        assert duplicate_declared_ids(spec, kinds=SOFTWARE_DEV_KINDS)
         assert _one(spec, "FR-005").resolution is Resolution.AMBIGUOUS
 
     @pytest.mark.parametrize(
@@ -231,7 +232,7 @@ class TestAmbiguity:
     )
     def test_restatement_after_table_row_is_not_ambiguous(self, restatement: str) -> None:
         spec = "| FR-001 | Range | The statement. |\n\n" + restatement
-        assert duplicate_declared_ids(spec) == {}
+        assert duplicate_declared_ids(spec, kinds=SOFTWARE_DEV_KINDS) == {}
         assert _one(spec, "FR-001") == CitedRequirement(ref="FR-001", resolution=Resolution.DECLARED, text="FR-001 — Range: The statement.")
 
 
@@ -260,7 +261,7 @@ class TestTruncation:
         lines = [f"| FR-{n:03d} | Title {n} | {statement} |" for n in range(1, 21)]
         spec = "\n".join(lines) + "\n"
         refs = [f"FR-{n:03d}" for n in range(1, 21)]
-        results = resolve_requirement_texts(spec, refs)
+        results = resolve_requirement_texts(spec, refs, kinds=SOFTWARE_DEV_KINDS)
         assert all(r.resolution is Resolution.DECLARED for r in results)
         assert all(r.text is not None and r.text.endswith(TRUNCATION_MARKER) for r in results)
         rendered_lines = [f"  {c.text}" for c in results]
@@ -269,11 +270,11 @@ class TestTruncation:
 
 class TestOrderAndNormalisation:
     def test_output_follows_citation_order(self) -> None:
-        results = resolve_requirement_texts(_TABLES, ["NFR-001", "FR-003", "C-001"])
+        results = resolve_requirement_texts(_TABLES, ["NFR-001", "FR-003", "C-001"], kinds=SOFTWARE_DEV_KINDS)
         assert [r.ref for r in results] == ["NFR-001", "FR-003", "C-001"]
 
     def test_repeated_citation_appears_once_at_first_position(self) -> None:
-        results = resolve_requirement_texts(_TABLES, ["FR-001", "C-001", "fr-001", "FR-001"])
+        results = resolve_requirement_texts(_TABLES, ["FR-001", "C-001", "fr-001", "FR-001"], kinds=SOFTWARE_DEV_KINDS)
         assert [r.ref for r in results] == ["FR-001", "C-001"]
 
     def test_whitespace_collapses_and_bold_markers_never_appear(self) -> None:
@@ -283,7 +284,7 @@ class TestOrderAndNormalisation:
         assert "**" not in text
 
     def test_empty_refs_yield_empty_tuple(self) -> None:
-        assert resolve_requirement_texts(_TABLES, []) == ()
+        assert resolve_requirement_texts(_TABLES, [], kinds=SOFTWARE_DEV_KINDS) == ()
 
 
 class TestCitedRequirementInvariant:
@@ -306,9 +307,9 @@ class TestThisMissionsSpec:
 
     def test_every_declared_id_resolves_with_text(self) -> None:
         spec = self._SPEC_PATH.read_text(encoding="utf-8")
-        declared = parse_requirement_ids_from_spec_md(spec)["all"]
+        declared = parse_requirement_ids_from_spec_md(spec, kinds=SOFTWARE_DEV_KINDS)["all"]
         assert len(declared) >= 34
-        results = resolve_requirement_texts(spec, declared)
+        results = resolve_requirement_texts(spec, declared, kinds=SOFTWARE_DEV_KINDS)
         assert [r.ref for r in results] == declared
         for result in results:
             assert result.resolution is Resolution.DECLARED, result

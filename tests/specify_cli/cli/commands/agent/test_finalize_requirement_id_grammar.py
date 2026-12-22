@@ -32,6 +32,8 @@ from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
 from specify_cli.status import read_wp_frontmatter
+from tests._support.mission_definition import record_mission_type
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.fast]
 
@@ -55,8 +57,12 @@ _SPEC_FIXTURE = """# Test Spec
 """
 
 
-def _seed_mission(tmp_path: Path, *, spec_md: str, wp_refs: dict[str, list[str]], mission_type: str = "software-dev") -> Path:
+def _seed_mission(tmp_path: Path, *, spec_md: str, wp_refs: dict[str, list[str]], mission_type: str = "software-dev", definition: Path | None = None) -> Path:
     """Build a minimal mission dir with spec.md + one WP file per ``wp_refs`` entry.
+
+    The Mission records the pinned definition of ``mission_type`` (or
+    ``definition``), whose declared requirement kinds are the only ones it has
+    (#8389).
 
     Each WP's ``requirement_refs`` is authored directly as a YAML list in its
     own frontmatter -- the PRIMARY raw-ref source (T011) -- so no tasks.md
@@ -93,6 +99,7 @@ def _seed_mission(tmp_path: Path, *, spec_md: str, wp_refs: dict[str, list[str]]
         )
 
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test", "mission_type": mission_type}), encoding="utf-8")
+    record_mission_type(feature_dir, mission_type, source=definition)
     return feature_dir
 
 
@@ -116,9 +123,8 @@ def test_research_refs_validate_without_fake_fr(tmp_path: Path) -> None:
     result = _invoke_finalize(tmp_path, mission, validate_only=True)
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
-    assert payload["parsed_spec_ids"]["data_collection"] == ["DR-001"]
-    assert payload["parsed_spec_ids"]["analysis"] == ["AR-001"]
-    assert payload["parsed_spec_ids"]["quality"] == ["QR-001"]
+    assert payload["parsed_spec_ids"]["gated"] == ["AR-001", "DR-001", "QR-001"]
+    assert payload["parsed_spec_ids"]["by_prefix"] == {"DR": ["DR-001"], "AR": ["AR-001"], "QR": ["QR-001"]}
 
     wp_file = mission / "tasks" / "WP01-test.md"
     wp_file.write_text(
@@ -135,7 +141,12 @@ def test_research_refs_validate_without_fake_fr(tmp_path: Path) -> None:
     assert "QR-001" in json.loads(result.output)["unmapped_functional_requirements"]
 
 
-def test_research_keeps_shared_constraint_and_success_criterion_ids(tmp_path: Path) -> None:
+def test_research_spec_ids_of_kinds_research_does_not_declare_are_not_requirements(tmp_path: Path) -> None:
+    """#8389: research declares DR, AR and QR only, so C/SC/NFR/FR rows are not requirement IDs.
+
+    A work package citing one of them cites something the grammar does not
+    read as an ID of this Mission, so it is rejected as malformed.
+    """
     spec = """# Research
 
 ## Research Requirements
@@ -145,15 +156,19 @@ def test_research_keeps_shared_constraint_and_success_criterion_ids(tmp_path: Pa
 - **QR-001**: Check evidence.
 - **C-001**: Retain consent.
 - **SC-001**: Publish a report.
-- **NFR-001**: Protect records.
+- **FR-001**: Not a research kind.
 """
-    mission = _seed_mission(tmp_path, spec_md=spec, wp_refs={"WP01": ["DR-001", "AR-001", "QR-001", "C-001", "SC-001", "NFR-001"]}, mission_type="research")
+    mission = _seed_mission(tmp_path, spec_md=spec, wp_refs={"WP01": ["DR-001", "AR-001", "QR-001"]}, mission_type="research")
     result = _invoke_finalize(tmp_path, mission, validate_only=True)
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
-    assert payload["parsed_spec_ids"]["constraint"] == ["C-001"]
-    assert payload["parsed_spec_ids"]["non_functional"] == ["NFR-001"]
-    assert payload["parsed_spec_ids"]["success_criteria"] == ["SC-001"]
+    assert payload["parsed_spec_ids"]["by_prefix"] == {"DR": ["DR-001"], "AR": ["AR-001"], "QR": ["QR-001"]}
+    assert payload["parsed_spec_ids"]["untracked"] == payload["parsed_spec_ids"]["reported"] == []
+
+    mission = _seed_mission(tmp_path / "cites-fr", spec_md=spec, wp_refs={"WP01": ["DR-001", "AR-001", "QR-001", "FR-001"]}, mission_type="research")
+    result = _invoke_finalize(tmp_path / "cites-fr", mission, validate_only=True)
+    assert result.exit_code == 1
+    assert json.loads(result.output)["rejected_requirement_refs"] == {"WP01": [{"ref": "FR-001", "reason": "malformed"}]}
 
 
 def _invoke_finalize(tmp_path: Path, feature_dir: Path, *, validate_only: bool = False):
@@ -291,10 +306,11 @@ def test_validate_only_failure_json_includes_parsed_spec_ids(tmp_path: Path) -> 
     assert "parsed_spec_ids" in payload
     assert result.exit_code == 1
     assert payload["parsed_spec_ids"] == {
-        "functional": ["FR-001", "FR-006a"],
-        "non_functional": [],
-        "constraint": [],
-        "success_criteria": ["SC-001", "SC-002b"],
+        "requirement_kinds": SOFTWARE_DEV_KINDS.as_payload(),
+        "gated": ["FR-001", "FR-006a"],
+        "reported": ["SC-001", "SC-002b"],
+        "untracked": [],
+        "by_prefix": {"FR": ["FR-001", "FR-006a"], "NFR": [], "C": [], "SC": ["SC-001", "SC-002b"]},
     }
     assert {"ref": "SC-009", "reason": "unknown_spec_id"} in payload["rejected_requirement_refs"]["WP01"]
 
@@ -343,6 +359,7 @@ def test_real_run_converts_scalar_requirement_refs_to_list(tmp_path: Path) -> No
         encoding="utf-8",
     )
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test"}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     result = _invoke_finalize(tmp_path, feature_dir)
 
@@ -377,7 +394,7 @@ def test_mission_without_success_criteria_section_finalizes_unchanged(tmp_path: 
     payload = _last_json(result.stdout)
     assert result.exit_code == 0, result.stdout
     assert payload["success_criteria_coverage"] == {"referenced": {}, "unreferenced": []}
-    assert payload["parsed_spec_ids"]["success_criteria"] == []
+    assert payload["parsed_spec_ids"]["reported"] == []
     assert payload["rejected_requirement_refs"] == {}
 
 
@@ -538,3 +555,84 @@ def test_cli_foreign_only_wp_is_missing_but_not_unknown(tmp_path: Path) -> None:
     assert "WP02" in payload["missing_requirement_refs_wps"]
     assert payload.get("unknown_requirement_refs", {}) == {}
     assert payload["rejected_requirement_refs"]["WP02"] == [{"ref": "other-mission-01KAAAAA#FR-013", "reason": "foreign_qualified"}]
+
+
+# ---------------------------------------------------------------------------
+# #8389: coverage follows the requirement kinds the Mission Type declares.
+# ---------------------------------------------------------------------------
+
+#: One row of each prefix the unfamiliar definition declares (RISK gated, OBS reported).
+_SURVEY_SPEC = """# Survey Brief
+
+| ID | Requirement |
+|----|-------------|
+| RISK-001 | Flooded sites are identified before fieldwork. |
+| RISK-002 | Access permits are in hand. |
+| OBS-001 | Water level is recorded at each site. |
+"""
+
+
+def _unfamiliar(tmp_path: Path) -> Path:
+    from tests._support.mission_definition import UNFAMILIAR_MISSION_TYPE
+    from tests._support.requirement_kinds import unfamiliar_definition
+
+    return unfamiliar_definition(tmp_path / "definitions" / UNFAMILIAR_MISSION_TYPE)
+
+
+def test_a_gated_id_no_work_package_maps_refuses_finalize(tmp_path: Path) -> None:
+    from tests._support.mission_definition import UNFAMILIAR_MISSION_TYPE
+
+    mission = _seed_mission(tmp_path, spec_md=_SURVEY_SPEC, wp_refs={"WP01": ["RISK-001"]}, mission_type=UNFAMILIAR_MISSION_TYPE, definition=_unfamiliar(tmp_path))
+    result = _invoke_finalize(tmp_path, mission, validate_only=True)
+    assert result.exit_code == 1
+    payload = _last_json(result.stdout)
+    assert payload["unmapped_functional_requirements"] == ["RISK-002"]
+    assert payload["parsed_spec_ids"]["requirement_kinds"] == [
+        {"prefix": "RISK", "term": "term:test/risk", "coverage": "gated"},
+        {"prefix": "OBS", "term": "term:test/obs", "coverage": "reported"},
+    ]
+
+
+def test_a_reported_id_no_work_package_cites_is_reported_and_does_not_refuse(tmp_path: Path) -> None:
+    from tests._support.mission_definition import UNFAMILIAR_MISSION_TYPE
+
+    mission = _seed_mission(
+        tmp_path, spec_md=_SURVEY_SPEC, wp_refs={"WP01": ["RISK-001", "RISK-002"]}, mission_type=UNFAMILIAR_MISSION_TYPE, definition=_unfamiliar(tmp_path)
+    )
+    result = _invoke_finalize(tmp_path, mission, validate_only=True)
+    assert result.exit_code == 0, result.stdout
+    payload = _last_json(result.stdout)
+    assert payload["success_criteria_coverage"] == {"referenced": {}, "unreferenced": ["OBS-001"]}
+    assert payload["parsed_spec_ids"]["reported"] == ["OBS-001"]
+
+
+def test_untracked_ids_without_work_packages_do_not_refuse(tmp_path: Path) -> None:
+    """software-dev: NFR and C are untracked; a spec declaring them with no WP citing them finalizes."""
+    spec = _SPEC_NO_SC + "| NFR-001 | Fast. | p95 under 300ms. | proposed |\n| C-001 | Offline. | No network. | proposed |\n"
+    mission = _seed_mission(tmp_path, spec_md=spec, wp_refs={"WP01": ["FR-001", "FR-002"]})
+    result = _invoke_finalize(tmp_path, mission, validate_only=True)
+    assert result.exit_code == 0, result.stdout
+    assert _last_json(result.stdout)["parsed_spec_ids"]["untracked"] == ["C-001", "NFR-001"]
+
+
+def test_a_type_with_no_gated_kind_requires_no_work_package_to_cite_a_requirement(tmp_path: Path) -> None:
+    """documentation declares FR and SC untracked: a WP citing nothing does not refuse finalize."""
+    mission = _seed_mission(tmp_path, spec_md=_SPEC_FIXTURE, wp_refs={"WP01": []}, mission_type="documentation")
+    result = _invoke_finalize(tmp_path, mission, validate_only=True)
+    assert result.exit_code == 0, result.stdout
+    payload = _last_json(result.stdout)
+    assert payload["parsed_spec_ids"]["untracked"] == ["FR-001", "FR-006a", "SC-001", "SC-002b"]
+    assert payload["parsed_spec_ids"]["gated"] == []
+
+
+def test_a_type_that_declares_no_kinds_says_so_instead_of_reporting_coverage(tmp_path: Path) -> None:
+    from specify_cli.requirement_mapping import NO_REQUIREMENT_KINDS_NOTICE
+
+    mission = _seed_mission(tmp_path, spec_md=_SPEC_FIXTURE, wp_refs={"WP01": []}, mission_type="plan")
+    result = _invoke_finalize(tmp_path, mission, validate_only=True)
+    assert result.exit_code == 0, result.stdout
+    payload = _last_json(result.stdout)
+    assert payload["parsed_spec_ids"]["requirement_kinds"] == []
+    assert payload["parsed_spec_ids"]["requirement_kinds_notice"] == NO_REQUIREMENT_KINDS_NOTICE
+    assert NO_REQUIREMENT_KINDS_NOTICE in payload["requirement_extraction_warnings"]
+    assert "declares no requirement kinds" in NO_REQUIREMENT_KINDS_NOTICE

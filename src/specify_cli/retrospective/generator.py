@@ -34,7 +34,7 @@ from ruamel.yaml.error import YAMLError as _YAMLError
 
 from specify_cli.analysis_report import VERDICT_UNKNOWN as _ANALYSIS_VERDICT_UNKNOWN
 from specify_cli.mission_metadata import load_meta_or_empty
-from specify_cli.requirement_mapping import grammar, parse_requirement_ids_from_spec_md
+from specify_cli.requirement_mapping import RequirementKinds, grammar, parse_requirement_ids_from_spec_md
 from specify_cli.retrospective.writer import resolve_retrospective_home
 from specify_cli.retrospective.schema import (
     FindingsStatus,
@@ -545,27 +545,27 @@ def _detect_implementation_cycles(events: list[dict[str, Any]]) -> dict[str, int
     return {wp_id: n for wp_id, n in counts.items() if n > 0}
 
 
-def _collect_fr_references(wp_files: list[tuple[str, str]], declared_frs: set[str]) -> dict[str, set[str]]:
-    """Return mapping of declared FR id -> set of WP filenames that cite it.
+def _collect_fr_references(wp_files: list[tuple[str, str]], declared_frs: set[str], kinds: RequirementKinds) -> dict[str, set[str]]:
+    """Return mapping of declared gated requirement id -> set of WP filenames that cite it.
 
     Every requirement-ID token in a WP file is read through the shared
-    grammar (#5388, ADR 2026-09-29-1) and judged by ``grammar.classify``
-    against this spec's declared functional ids: only an accepted, local
-    citation counts. A foreign-qualified citation (``other-mission#FR-001``)
-    covers nothing here, and a suffix spelled in either case maps to its
-    canonical id.
+    grammar (#5388, ADR 2026-09-29-1), over the kinds the Mission Type
+    declares (#8389), and judged by ``grammar.classify`` against this spec's
+    declared ``gated`` ids: only an accepted, local citation counts. A
+    foreign-qualified citation (``other-mission#FR-001``) covers nothing
+    here, and a suffix spelled in either case maps to its canonical id.
     """
     fr_to_wps: dict[str, set[str]] = {}
     for filename, content in wp_files:
-        for requirement_id in grammar.find_all(content, spec_scan=False):
-            verdict = grammar.classify(str(requirement_id), declared_frs)
+        for requirement_id in grammar.find_all(content, spec_scan=False, prefixes=kinds.prefixes):
+            verdict = grammar.classify(str(requirement_id), declared_frs, prefixes=kinds.prefixes)
             if isinstance(verdict, grammar.Accepted):
                 fr_to_wps.setdefault(verdict.requirement_id.canonical, set()).add(filename)
     return fr_to_wps
 
 
 def _find_unmapped_frs(declared_frs: set[str], fr_to_wps: dict[str, set[str]]) -> list[str]:
-    """Declared FR ids of spec.md that no WP task file cites."""
+    """Declared gated requirement ids of spec.md that no WP task file cites."""
     return sorted(fr for fr in declared_frs if fr not in fr_to_wps)
 
 
@@ -1125,6 +1125,7 @@ def _build_findings(
     review_report_rel: str,
     generate_proposals: bool,
     ev_reg: _EvidenceRegistry,
+    requirement_kinds: RequirementKinds,
     agent_review_text: str | None = None,
     agent_review_rel: str = "",
 ) -> tuple[list[GenFinding], list[GenFinding], list[GenFinding], list[GenProposal]]:
@@ -1229,10 +1230,10 @@ def _build_findings(
                 )
             )
 
-    # --- Gaps: FRs in spec.md with no WP coverage
+    # --- Gaps: gated requirement ids in spec.md with no WP coverage (#8389)
     if spec_text and wp_files:
-        declared_frs = set(parse_requirement_ids_from_spec_md(spec_text)["functional"])
-        fr_to_wps_map = _collect_fr_references(wp_files, declared_frs)
+        declared_frs = set(parse_requirement_ids_from_spec_md(spec_text, kinds=requirement_kinds)["gated"])
+        fr_to_wps_map = _collect_fr_references(wp_files, declared_frs, requirement_kinds)
         for fr_id in _find_unmapped_frs(declared_frs, fr_to_wps_map):
             spec_ev_id = ev_reg.add_file(spec_rel)
             gaps.append(
@@ -1439,6 +1440,7 @@ def generate_retrospective(
         review_report_rel=review_report_rel,
         generate_proposals=policy.generate_proposals,
         ev_reg=ev_reg,
+        requirement_kinds=RequirementKinds.for_mission(feature_dir),
         agent_review_text=agent_review_text,
         agent_review_rel=agent_review_rel,
     )

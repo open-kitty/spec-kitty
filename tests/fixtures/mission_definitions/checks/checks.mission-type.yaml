@@ -65,3 +65,7 @@ steps:
     artifact_class: output
     path_pattern: report.md
     blocking: true
+requirement_kinds:
+- prefix: FR
+  term: term:checks/check-requirement
+  coverage: gated

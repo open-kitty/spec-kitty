@@ -22,6 +22,7 @@ import pytest
 import typer
 
 from specify_cli.cli.commands.agent import mission_setup_plan as seam
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -65,6 +66,7 @@ def test_resolve_feature_dir_emits_detection_error(monkeypatch: pytest.MonkeyPat
 def test_spec_gate_exits_when_spec_missing(tmp_path: Path) -> None:
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"  # not created
     with pytest.raises(typer.Exit):
         seam._enforce_spec_gate(
@@ -81,6 +83,7 @@ def test_spec_gate_exits_when_spec_missing(tmp_path: Path) -> None:
 def test_spec_gate_blocks_when_not_substantive(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# stub")
     monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: True)
@@ -100,6 +103,7 @@ def test_spec_gate_blocks_when_not_substantive(monkeypatch: pytest.MonkeyPatch, 
 def test_spec_gate_passes_when_committed_and_substantive(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# real")
     monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: True)
@@ -145,6 +149,7 @@ def test_spec_gate_evaluator_builds_blocked_result_without_reporting(
 ) -> None:
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# stub")
     monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: True)
@@ -173,6 +178,7 @@ def test_research_spec_gate_uses_research_schema(monkeypatch: pytest.MonkeyPatch
     feature_dir = tmp_path / "001-research"
     feature_dir.mkdir()
     (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "research"}), encoding="utf-8")
+    record_mission_type(feature_dir, "research")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text(
         "# Research\n\n## Research Question & Scope\n\n"
@@ -193,7 +199,7 @@ def test_research_spec_gate_uses_research_schema(monkeypatch: pytest.MonkeyPatch
     outcome, _ = seam._evaluate_spec_gate(spec_file, feature_dir, "001-research", tmp_path, target_branch="main", current_branch="main")
     assert outcome is not None
     assert outcome.payload["spec_substantive"] is False
-    assert "DR/AR/QR" in str(outcome.payload["blocked_reason"])
+    assert "DR, AR or QR" in str(outcome.payload["blocked_reason"])
 
 
 def test_research_setup_plan_refuses_question_scope_only_template(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -435,6 +441,7 @@ def test_documentation_wiring_on_coord_husk_writes_gap_analysis_to_primary(monke
         '{"mission_type": "documentation", "coordination_branch": "kitty/mission-001-docs-on-husk"}',
         encoding="utf-8",
     )
+    record_mission_type(primary_dir, "documentation")
     assert not (coord_dir / "meta.json").exists(), "husk invariant: no coord meta.json"
 
     captured: dict[str, object] = {}
@@ -672,6 +679,7 @@ def test_resolve_setup_plan_scope_owned_arm_uses_the_fact(monkeypatch: pytest.Mo
     fact = _mint_owned_for_setup_plan(tmp_path)
     # The fact's write branch differs from the mission's landing branch (a #5100 protected-target mint).
     (fact.mission_dir / "meta.json").write_text('{"target_branch": "main", "mission_branch": "codex/owned"}', encoding="utf-8")
+    record_mission_type(fact.mission_dir, "software-dev")
     preflight_roots = _patch_scope_environment(monkeypatch, fact.repository_root)
     monkeypatch.setattr("specify_cli.cli.commands._owned_checkout.resolve_owned_or_adopt", lambda *a, **k: fact)
 
@@ -756,6 +764,7 @@ def test_warn_commit_failed_recipe_names_to_branch(capsys: pytest.CaptureFixture
 def test_evaluate_requirement_id_gate_refuses_malformed_declared_id(tmp_path: Path) -> None:
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# Spec\n\n| C-007-mission | x | y |\n", encoding="utf-8")
 
@@ -777,6 +786,7 @@ def test_evaluate_requirement_id_gate_names_a_duplicate_as_a_duplicate(tmp_path:
     that say so, not as a grammar violation."""
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# Spec\n\n| ID | Title |\n|---|---|\n| FR-001 | a |\n| FR-001 | b |\n", encoding="utf-8")
 
@@ -793,6 +803,7 @@ def test_evaluate_requirement_id_gate_names_a_duplicate_as_a_duplicate(tmp_path:
 def test_evaluate_requirement_id_gate_passes_corrected_spec(tmp_path: Path) -> None:
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# Spec\n\n| C-007 | x | y |\n", encoding="utf-8")
 
@@ -805,6 +816,7 @@ def test_evaluate_requirement_id_gate_passes_corrected_spec(tmp_path: Path) -> N
 def test_evaluate_spec_gate_refuses_malformed_declared_id_when_committed_and_substantive(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# Spec\n\n| C-007-mission | x | y |\n", encoding="utf-8")
     monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: True)
@@ -831,6 +843,7 @@ def test_evaluate_spec_gate_still_passes_when_committed_substantive_and_well_for
     green unchanged -- no declared IDs at all is still a pass."""
     feature_dir = tmp_path / "001-demo"
     feature_dir.mkdir()
+    record_mission_type(feature_dir, "software-dev")
     spec_file = feature_dir / "spec.md"
     spec_file.write_text("# real", encoding="utf-8")
     monkeypatch.setattr("specify_cli.missions._substantive.is_committed", lambda *a, **k: True)
@@ -881,6 +894,7 @@ def test_spec_requirement_id_warnings_absent_file_returns_empty(tmp_path: Path) 
 
 
 def test_spec_requirement_id_warnings_returns_one_dict_per_prose_token(tmp_path: Path) -> None:
+    record_mission_type(tmp_path, "software-dev")
     spec_file = tmp_path / "spec.md"
     spec_file.write_text("# Spec\n\n## User Scenarios\nsee FR-099 here.\n", encoding="utf-8")
 

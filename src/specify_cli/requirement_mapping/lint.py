@@ -17,7 +17,7 @@ output cannot fill this module's ``{token, line, message}`` shape. This
 lint is its per-token, line-numbered extension for the planning hand-off,
 built on the exact same declared set
 (:func:`specify_cli.requirement_mapping.parse_requirement_ids_from_spec_md`),
-the same declared shapes (:data:`grammar.DECLARED_SHAPE_PATTERNS`) and the
+the same declared shapes (:func:`grammar.declared_shape_patterns`) and the
 same comment blanking (:func:`grammar.blank_html_comments`) -- so the two
 can never disagree about what is declared. This module re-implements none
 of the three.
@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from specify_cli.requirement_mapping import (
+    RequirementKinds,
     duplicate_declared_ids,
     grammar,
     parse_requirement_ids_from_spec_md,
@@ -123,7 +124,7 @@ def _normalise_lead(token: str) -> str:
     return stripped
 
 
-def _is_well_formed_declaration(token: str, mission_type: str) -> bool:
+def _is_well_formed_declaration(token: str, prefixes: AbstractSet[str]) -> bool:
     """True when *token* is a genuine, unambiguous requirement ID.
 
     Two independent grammar checks must agree: the token canonicalises at
@@ -131,39 +132,39 @@ def _is_well_formed_declaration(token: str, mission_type: str) -> bool:
     bare token (spec_scan=True -- rejects an uppercase suffix letter and any
     trailing matter the strict canonical form would otherwise tolerate).
     """
-    canonical_form = grammar.canonical(token, mission_type=mission_type)
+    canonical_form = grammar.canonical(token, prefixes=prefixes)
     if canonical_form is None:
         return False
-    matches = grammar.find_all(token, spec_scan=True, mission_type=mission_type)
+    matches = grammar.find_all(token, spec_scan=True, prefixes=prefixes)
     return len(matches) == 1 and matches[0].canonical == canonical_form
 
 
-def _rule_for_malformed(token: str, mission_type: str) -> str:
+def _rule_for_malformed(token: str, prefixes: AbstractSet[str]) -> str:
     """FR-013's rule text: the uppercase-suffix/placeholder case gets its own
     remediation; everything else names the grammar rule verbatim."""
-    if grammar.parse(token, mission_type=mission_type) is not None:
+    if grammar.parse(token, prefixes=prefixes) is not None:
         return RULE_LOWERCASE_SUFFIX
     return grammar.RULE_TEXT
 
 
-def _record_malformed_lead(line: str, line_no: int, errors: list[InvalidRequirementId], mission_type: str) -> bool:
+def _record_malformed_lead(line: str, line_no: int, errors: list[InvalidRequirementId], prefixes: AbstractSet[str]) -> bool:
     """Record an FR-013 error for *line* when it holds a malformed declared
     lead. Returns True when this line was an error line (the caller must
     not also warn on it -- an error line never doubles as a warning)."""
-    match = grammar.malformed_declared_lead(mission_type).match(line)
+    match = grammar.malformed_declared_lead(prefixes).match(line)
     if match is None:
         return False
     token = _normalise_lead(match.group("lead"))
-    if _is_well_formed_declaration(token, mission_type):
+    if _is_well_formed_declaration(token, prefixes):
         return False
-    errors.append(InvalidRequirementId(token=token, line=line_no, rule=_rule_for_malformed(token, mission_type)))
+    errors.append(InvalidRequirementId(token=token, line=line_no, rule=_rule_for_malformed(token, prefixes)))
     return True
 
 
-def _matches_declared_shape(line: str, mission_type: str) -> bool:
+def _matches_declared_shape(line: str, prefixes: AbstractSet[str]) -> bool:
     """True when *line* is a declaration line under any of the four shapes
     (first-ID-per-line: a table row's other cells never warn)."""
-    return any(pattern.match(line) is not None for pattern in grammar.declared_shape_patterns(mission_type))
+    return any(pattern.match(line) is not None for pattern in grammar.declared_shape_patterns(prefixes))
 
 
 def _warning_message(token: str) -> str:
@@ -176,11 +177,11 @@ def _lint_prose_line(
     declared: AbstractSet[str],
     warned: set[str],
     warnings: list[RequirementIdWarning],
-    mission_type: str,
+    prefixes: AbstractSet[str],
 ) -> None:
     """FR-014: warn once per distinct undeclared, unqualified, well-formed
     token, at its first occurrence."""
-    for requirement_id in grammar.find_all(line, spec_scan=True, mission_type=mission_type):
+    for requirement_id in grammar.find_all(line, spec_scan=True, prefixes=prefixes):
         if requirement_id.is_foreign:
             continue
         canonical_form = requirement_id.canonical
@@ -190,7 +191,7 @@ def _lint_prose_line(
         warnings.append(RequirementIdWarning(token=canonical_form, line=line_no, message=_warning_message(canonical_form)))
 
 
-def lint_spec_requirement_ids(spec_text: str, *, mission_type: str = "software-dev") -> SpecLintResult:
+def lint_spec_requirement_ids(spec_text: str, *, kinds: RequirementKinds) -> SpecLintResult:
     """FR-013/FR-014: the setup-plan requirement-ID lint over one spec.md text.
 
     Errors are malformed kind-prefixed tokens in a declared position
@@ -200,20 +201,21 @@ def lint_spec_requirement_ids(spec_text: str, *, mission_type: str = "software-d
     prose (non-blocking, C-009). An error line never also warns; a
     declaration line's non-lead cells never warn (first-ID-per-line).
     """
+    prefixes = kinds.prefixes
     visible = grammar.blank_html_comments(spec_text)
-    declared = set(parse_requirement_ids_from_spec_md(spec_text, mission_type=mission_type)["all"])
+    declared = set(parse_requirement_ids_from_spec_md(spec_text, kinds=kinds)["all"])
     errors: list[InvalidRequirementId] = []
     warnings: list[RequirementIdWarning] = []
     warned: set[str] = set()
     for line_no, line in enumerate(visible.splitlines(), start=1):
-        if _record_malformed_lead(line, line_no, errors, mission_type):
+        if _record_malformed_lead(line, line_no, errors, prefixes):
             continue
-        if _matches_declared_shape(line, mission_type):
+        if _matches_declared_shape(line, prefixes):
             continue
-        _lint_prose_line(line, line_no, declared, warned, warnings, mission_type)
+        _lint_prose_line(line, line_no, declared, warned, warnings, prefixes)
     # #5674: every declaration after the first of a duplicated id is an error
     # at its own line, so the operator sees which row to renumber.
-    for token, declaration_lines in duplicate_declared_ids(spec_text, mission_type=mission_type).items():
+    for token, declaration_lines in duplicate_declared_ids(spec_text, kinds=kinds).items():
         errors.extend(InvalidRequirementId(token=token, line=line_no, rule=RULE_DUPLICATE_DECLARED) for line_no in declaration_lines[1:])
     errors.sort(key=lambda error: error.line)
     return SpecLintResult(errors=tuple(errors), warnings=tuple(warnings))

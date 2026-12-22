@@ -53,6 +53,7 @@ from tests.specify_cli.cli.commands.agent.test_tasks_ports import (
     FakeGitOps,
     FakeRender,
 )
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = pytest.mark.fast
 
@@ -74,6 +75,7 @@ def _build_map_fixture(tmp_path: Path, mission_slug: str) -> Path:
         json.dumps({"mission_slug": mission_slug, "mission_type": "software-dev"}),
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n## Requirements\n\n- **FR-001**: first\n- **FR-002**: second\n",
         encoding="utf-8",
@@ -221,6 +223,7 @@ def _build_status_fixture(tmp_path: Path, mission_slug: str, lanes: dict[str, st
         json.dumps({"mission_slug": mission_slug, "mission_type": "software-dev"}),
         encoding="utf-8",
     )
+    record_mission_type(feature_dir, "software-dev")
     for wp_id, lane in lanes.items():
         (tasks_dir / f"{wp_id}-test.md").write_text(
             textwrap.dedent(

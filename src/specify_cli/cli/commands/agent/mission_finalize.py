@@ -103,7 +103,7 @@ from specify_cli.cli.commands.agent.finalization_eligibility import (
     FinalizationEligibility,
 )
 from specify_cli.core.constants import KITTY_SPECS_DIR
-from specify_cli.mission import get_mission_type
+from specify_cli.requirement_mapping import RequirementKinds
 from specify_cli.cli.commands.agent.mission_parsing import (
     _invalid_mission_specs_owned_files,
     _extract_wp_ids_from_task_files,
@@ -154,7 +154,7 @@ from specify_cli.cli.commands.agent.mission_finalize_validation import (
     _advisory_issue_matrix_lint as _advisory_issue_matrix_lint,
     _build_requirement_diagnostics as _build_requirement_diagnostics,
     _build_requirement_mapping_failure_payload as _build_requirement_mapping_failure_payload,
-    _build_success_criteria_coverage as _build_success_criteria_coverage,
+    _build_reported_coverage as _build_reported_coverage,
     _classify_one_wp as _classify_one_wp,
     _classify_wp_requirement_refs as _classify_wp_requirement_refs,
     _detect_bare_prose_requirement_ids_fail_loud as _detect_bare_prose_requirement_ids_fail_loud,
@@ -932,7 +932,7 @@ class _FinalizeRequirementGates:
     wp_files: list[Path]
     expected_wp_ids: list[str]
     all_spec_requirement_ids: set[str]
-    functional_spec_requirement_ids: set[str]
+    gated_spec_requirement_ids: set[str]
     requirement_extraction_warnings: list[str]
     spec_content: str
     preexisting_primary_files: set[Path]
@@ -1003,13 +1003,13 @@ def _run_finalize_validation_gates(
     wp_files = list(tasks_dir.glob("WP*.md"))
     expected_wp_ids = _extract_wp_ids_from_task_files(wp_files)
 
-    mission_type = get_mission_type(planning_dir)
+    requirement_kinds = RequirementKinds.for_mission(planning_dir)
     (
         all_spec_requirement_ids,
-        functional_spec_requirement_ids,
+        gated_spec_requirement_ids,
         requirement_extraction_warnings,
         spec_content,
-    ) = _read_spec_requirement_ids(planning_dir, json_output=json_output, mission_type=mission_type)
+    ) = _read_spec_requirement_ids(planning_dir, json_output=json_output, kinds=requirement_kinds)
 
     # Snapshot pre-existing primary-side files BEFORE any finalize writer runs
     # (WP02 / FR-006 / A-r1 — residue cleanup scoping, research R6).
@@ -1030,7 +1030,7 @@ def _run_finalize_validation_gates(
     wps_manifest = _load_manifest(planning_dir, json_output=json_output)
     concern_coverage_warnings = check_concern_refs_coverage(wps_manifest) if wps_manifest is not None else []
 
-    dep_resolution = _resolve_dependencies_and_refs(planning_dir, wps_manifest, wp_files, expected_wp_ids, json_output=json_output, mission_type=mission_type)
+    dep_resolution = _resolve_dependencies_and_refs(planning_dir, wps_manifest, wp_files, expected_wp_ids, json_output=json_output, kinds=requirement_kinds)
     _validate_dependency_graph(dep_resolution.wp_dependencies, json_output=json_output)
 
     wp_files = list(tasks_dir.glob("WP*.md"))
@@ -1041,11 +1041,11 @@ def _run_finalize_validation_gates(
         wp_ids,
         dep_resolution.wp_requirement_refs,
         all_spec_requirement_ids,
-        functional_spec_requirement_ids,
+        gated_spec_requirement_ids,
         dep_resolution.wp_dependencies,
         spec_content,
         json_output=json_output,
-        mission_type=mission_type,
+        kinds=requirement_kinds,
     )
 
     _detect_dependency_conflicts(wp_files, dep_resolution.wp_dependencies, json_output=json_output)
@@ -1063,7 +1063,7 @@ def _run_finalize_validation_gates(
         wp_files=wp_files,
         expected_wp_ids=expected_wp_ids,
         all_spec_requirement_ids=all_spec_requirement_ids,
-        functional_spec_requirement_ids=functional_spec_requirement_ids,
+        gated_spec_requirement_ids=gated_spec_requirement_ids,
         requirement_extraction_warnings=requirement_extraction_warnings,
         spec_content=spec_content,
         preexisting_primary_files=preexisting_primary_files,
@@ -1828,7 +1828,7 @@ def finalize_tasks(
             own_gates.wp_frontmatters,
             own_gates.lane_wp_bodies,
             _meta_for_commit(settled, branch_setup),
-            validated.req_gates.functional_spec_requirement_ids,
+            validated.req_gates.gated_spec_requirement_ids,
             settled.preexisting_primary_files,
             lane_wp_dependencies=own_gates.lane_wp_dependencies,
             all_canceled=own_gates.eligibility.all_canceled,

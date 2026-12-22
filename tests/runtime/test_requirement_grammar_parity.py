@@ -25,6 +25,7 @@ this module is the standing regression gate that keeps it closed.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from typing import cast
 from unittest.mock import patch
@@ -35,6 +36,7 @@ from typer.testing import CliRunner
 from specify_cli.cli.commands.agent.mission import app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -108,6 +110,7 @@ def _seed_fixture(tmp_path: Path, wp_refs: dict[str, list[str]], *, variant: str
         sections.append(_tasks_md_section(wp_id, label_refs=label_refs))
     (feature_dir / "tasks.md").write_text("# Tasks\n\n" + "\n".join(sections), encoding="utf-8")
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test"}), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     return feature_dir
 
 
@@ -198,7 +201,7 @@ def _runtime_findings(feature_dir: Path) -> list[str]:
 def test_accepting_case_both_gates_agree(tmp_path: Path, variant: str) -> None:
     """Pre-WP04 this was RED for ``variant="tasks_md"``: the cores' own
     pattern could not see ``SC-001``/``FR-006a`` (no ``SC`` kind, no letter
-    suffix), so the runtime reported ``unmapped FRs: FR-006a`` while
+    suffix), so the runtime reported ``unmapped gated requirements: FR-006a`` while
     finalize accepted. Now both gates read the injected grammar."""
     feature_dir = _seed_fixture(tmp_path, {"WP01": ["FR-001", "SC-001"], "WP02": ["FR-006a"]}, variant=variant)
 
@@ -211,8 +214,11 @@ def test_accepting_case_both_gates_agree(tmp_path: Path, variant: str) -> None:
 
 @pytest.mark.parametrize("variant", ["frontmatter", "tasks_md"])
 def test_research_kind_parity_both_gates_agree(tmp_path: Path, variant: str) -> None:
-    feature_dir = _seed_fixture(tmp_path, {"WP01": ["DR-001", "AR-001", "QR-001", "C-001"]}, variant=variant)
+    # #8389: research declares DR, AR and QR only; its C-001 row below is not a requirement ID.
+    feature_dir = _seed_fixture(tmp_path, {"WP01": ["DR-001", "AR-001", "QR-001"]}, variant=variant)
     (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": "001-test", "mission_type": "research"}))
+    shutil.rmtree(feature_dir / "mission-type")
+    record_mission_type(feature_dir, "research")
     (feature_dir / "spec.md").write_text(
         "# Research\n\n## Research Requirements\n\n"
         "- **DR-001**: Collect records.\n- **AR-001**: Analyze records.\n"

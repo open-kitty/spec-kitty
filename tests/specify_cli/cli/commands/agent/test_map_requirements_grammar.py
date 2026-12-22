@@ -14,6 +14,7 @@ were demoted from ``@pytest.mark.regression`` once green (T019).
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -29,6 +30,8 @@ from specify_cli.cli.commands.agent.tasks_map_requirements import (
 )
 from specify_cli.frontmatter import read_frontmatter
 from specify_cli.requirement_mapping import grammar
+from tests._support.mission_definition import record_mission_type
+from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 runner = CliRunner()
@@ -91,6 +94,7 @@ def _setup_feature(
             encoding="utf-8",
         )
 
+    record_mission_type(feature_dir, "software-dev")
     return feature_dir
 
 
@@ -120,6 +124,8 @@ def test_research_kind_is_accepted_only_for_research_mission(mock_locate: Mock, 
     assert refused.exit_code == 1
 
     (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "research"}))
+    shutil.rmtree(feature_dir / "mission-type")
+    record_mission_type(feature_dir, "research")
     accepted = _invoke("--wp", "WP01", "--refs", "dr-001")
     assert accepted.exit_code == 0, accepted.stdout
     assert _raw_refs(feature_dir, "WP01") == ["DR-001"]
@@ -314,7 +320,7 @@ class TestMapRequirementsGrammarFocused:
         assert result.exit_code == 1
         payload = json.loads(result.stdout.strip())
         assert payload["parsed_spec_ids"] == ["FR-001", "FR-002", "FR-006a", "NFR-001", "SC-001"]
-        assert "kind FR, NFR, C or SC" in payload["hint"]
+        assert "with a kind this Mission Type declares: FR, NFR, C or SC" in payload["hint"]
         assert wp_file.read_bytes() == before
 
     def test_replace_lists_what_it_removed_positive_control(self, mock_locate: Mock, mock_slug: Mock, mock_branch: Mock, tmp_path: Path) -> None:
@@ -451,19 +457,19 @@ class TestCanonicalInputRefs:
     """T016 pure helper: ``_canonical_input_refs``."""
 
     def test_letter_suffix_lowercased(self) -> None:
-        assert _canonical_input_refs(["fr-006A"]) == ["FR-006a"]
+        assert _canonical_input_refs(["fr-006A"], kinds=SOFTWARE_DEV_KINDS) == ["FR-006a"]
 
     def test_success_criterion_uppercased(self) -> None:
-        assert _canonical_input_refs(["sc-001"]) == ["SC-001"]
+        assert _canonical_input_refs(["sc-001"], kinds=SOFTWARE_DEV_KINDS) == ["SC-001"]
 
     def test_foreign_qualified_canonicalized(self) -> None:
-        assert _canonical_input_refs(["other-mission-01KAAAAA#fr-013"]) == ["other-mission-01KAAAAA#FR-013"]
+        assert _canonical_input_refs(["other-mission-01KAAAAA#fr-013"], kinds=SOFTWARE_DEV_KINDS) == ["other-mission-01KAAAAA#FR-013"]
 
     def test_malformed_underscore_kept_verbatim(self) -> None:
-        assert _canonical_input_refs(["FR_001"]) == ["FR_001"]
+        assert _canonical_input_refs(["FR_001"], kinds=SOFTWARE_DEV_KINDS) == ["FR_001"]
 
     def test_compound_constraint_kept_verbatim(self) -> None:
-        assert _canonical_input_refs(["C-007-mission"]) == ["C-007-mission"]
+        assert _canonical_input_refs(["C-007-mission"], kinds=SOFTWARE_DEV_KINDS) == ["C-007-mission"]
 
 
 class TestMrClassifyWpRefs:
@@ -471,10 +477,7 @@ class TestMrClassifyWpRefs:
 
     def test_one_reason_per_ref_all_three_buckets(self) -> None:
         declared = {"FR-001"}
-        result = _mr_classify_wp_refs(
-            {"WP01": ["FR_1", "FR-999", "other-mission-01KAAAAA#FR-001", "FR-001"]},
-            declared,
-        )
+        result = _mr_classify_wp_refs({"WP01": ["FR_1", "FR-999", "other-mission-01KAAAAA#FR-001", "FR-001"]}, declared, kinds=SOFTWARE_DEV_KINDS)
         assert result["WP01"] == {
             grammar.MALFORMED: ["FR_1"],
             grammar.UNKNOWN_SPEC_ID: ["FR-999"],
@@ -482,7 +485,7 @@ class TestMrClassifyWpRefs:
         }
 
     def test_every_wp_present_gets_all_three_keys_even_when_empty(self) -> None:
-        result = _mr_classify_wp_refs({"WP01": ["FR-001"]}, {"FR-001"})
+        result = _mr_classify_wp_refs({"WP01": ["FR-001"]}, {"FR-001"}, kinds=SOFTWARE_DEV_KINDS)
         assert result["WP01"] == {
             grammar.MALFORMED: [],
             grammar.UNKNOWN_SPEC_ID: [],
@@ -495,16 +498,16 @@ class TestMrAcceptedRefsByWp:
 
     def test_rejected_refs_never_counted(self) -> None:
         declared = {"FR-001"}
-        result = _mr_accepted_refs_by_wp({"WP01": ["FR-001", "other-mission-01KAAAAA#FR-013"]}, declared)
+        result = _mr_accepted_refs_by_wp({"WP01": ["FR-001", "other-mission-01KAAAAA#FR-013"]}, declared, kinds=SOFTWARE_DEV_KINDS)
         assert result["WP01"] == ["FR-001"]
 
     def test_positive_control_plain_wp_shows_both(self) -> None:
         declared = {"FR-001", "FR-002"}
-        result = _mr_accepted_refs_by_wp({"WP01": ["FR-001", "FR-002"]}, declared)
+        result = _mr_accepted_refs_by_wp({"WP01": ["FR-001", "FR-002"]}, declared, kinds=SOFTWARE_DEV_KINDS)
         assert result["WP01"] == ["FR-001", "FR-002"]
 
     def test_wp_with_no_accepted_refs_is_omitted(self) -> None:
-        result = _mr_accepted_refs_by_wp({"WP01": ["FR_1"]}, {"FR-001"})
+        result = _mr_accepted_refs_by_wp({"WP01": ["FR_1"]}, {"FR-001"}, kinds=SOFTWARE_DEV_KINDS)
         assert "WP01" not in result
 
 

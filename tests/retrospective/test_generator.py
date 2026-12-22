@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 
 import pytest
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -203,7 +204,7 @@ class TestFindingsClassification:
         record = generate_retrospective(SIMPLE_CLEAN, policy, FIXTURES_ROOT)
         # Zero rejection cycles means all-clean: not worth reporting
         assert record.not_helpful == [], "No rejection cycles expected"
-        # No open clarification markers or unmapped FRs
+        # No open clarification markers or unmapped gated requirements
         assert record.gaps == [], "No gaps expected for simple clean mission"
         # Clean WPs don't generate helped findings (tautology rule R-4)
         assert record.helped == [], "Tautological helped findings should be omitted"
@@ -504,6 +505,7 @@ def _write_mission(root: Path, slug: str, mission_number: int, events: list[dict
         "target_branch": "main",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
     (feature_dir / "spec.md").write_text("# Spec\n\n### FR-001\nReq.\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -1134,6 +1136,7 @@ class TestMissionResolution:
         feature_dir.mkdir(parents=True)
         meta = {"mission_id": mission_id, "mission_slug": "my-mission", "mission_type": "software-dev"}
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
         (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
 
         by_id = generate_retrospective(mission_id, make_policy(), tmp_path)
@@ -1158,6 +1161,7 @@ class TestMissionResolution:
         }
         feature_dir = tmp_path / "kitty-specs" / "numbered-mission"
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
         (feature_dir / "spec.md").write_text("# Spec\n\n### FR-001\nRequirement.\n", encoding="utf-8")
         (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
         (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -1187,6 +1191,7 @@ class TestMissionResolution:
         }
         feature_dir = tmp_path / "kitty-specs" / "str-numbered"
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
         (feature_dir / "spec.md").write_text("# Spec\n\n### FR-001\nReq.\n", encoding="utf-8")
         (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
         (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -1215,6 +1220,7 @@ class TestMissionResolution:
         }
         feature_dir = tmp_path / "kitty-specs" / "no-wp-files"
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
         (feature_dir / "spec.md").write_text("# Spec\n\n### FR-001\nReq.\n", encoding="utf-8")
         (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
         (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -1263,6 +1269,7 @@ class TestFrCoverageReadsTheRequirementIdGrammar:
             "target_branch": "main",
         }
         (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        record_mission_type(feature_dir, "software-dev")
         (feature_dir / "spec.md").write_text(f"# Spec\n\n{spec_body}\n", encoding="utf-8")
         (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
         (feature_dir / "tasks.md").write_text("# Tasks\n", encoding="utf-8")

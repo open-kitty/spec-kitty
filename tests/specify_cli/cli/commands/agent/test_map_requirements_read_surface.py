@@ -31,6 +31,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
+from tests._support.mission_definition import record_mission_type
 
 pytestmark = [pytest.mark.fast]
 
@@ -51,6 +52,7 @@ def _write_primary(repo_root: Path) -> Path:
     (primary_dir / "tasks").mkdir(parents=True)
     (primary_dir / "spec.md").write_text(SPEC_MD_TEXT, encoding="utf-8")
     (primary_dir / "tasks" / "WP01-do-the-thing.md").write_text(WP01_PROMPT, encoding="utf-8")
+    record_mission_type(primary_dir, "software-dev")
     return primary_dir
 
 

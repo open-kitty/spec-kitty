@@ -24,7 +24,7 @@ from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.ownership.models import WorkProductKind
 from specify_cli.ownership.paths import is_kitty_specs_path, normalize_owned_path
 from specify_cli.ownership.validation import _PLANNING_PREFIXES
-from specify_cli.requirement_mapping import grammar
+from specify_cli.requirement_mapping import DeclaredRequirementIds, RequirementKinds, grammar
 from specify_cli.status import WPMetadata
 from kernel.clock import now_utc_stamp
 
@@ -63,7 +63,7 @@ def _parse_wp_sections_from_tasks_md(tasks_content: str) -> dict[str, str]:
     return sections
 
 
-def _parse_requirement_refs_from_tasks_md(tasks_content: str, *, mission_type: str = "software-dev") -> dict[str, list[str]]:
+def _parse_requirement_refs_from_tasks_md(tasks_content: str, *, kinds: RequirementKinds) -> dict[str, list[str]]:
     """Parse requirement references per WP from tasks.md content."""
     requirement_refs: dict[str, list[str]] = {}
 
@@ -75,31 +75,31 @@ def _parse_requirement_refs_from_tasks_md(tasks_content: str, *, mission_type: s
             re.IGNORECASE,
         )
         for match in ref_line_matches:
-            refs.extend(str(requirement_id) for requirement_id in grammar.find_all(match, spec_scan=False, mission_type=mission_type))
+            refs.extend(str(requirement_id) for requirement_id in grammar.find_all(match, spec_scan=False, prefixes=kinds.prefixes))
         requirement_refs[wp_id] = list(dict.fromkeys(refs))
 
     return requirement_refs
 
 
-def _parse_requirement_ids_from_spec_md(spec_content: str, *, mission_type: str = "software-dev") -> dict[str, list[str]]:
-    """Parse requirement IDs from spec.md content."""
+def _parse_requirement_ids_from_spec_md(spec_content: str, *, kinds: RequirementKinds) -> DeclaredRequirementIds:
+    """Parse the requirement IDs spec.md declares, of the kinds the Mission declares."""
     from specify_cli.requirement_mapping import parse_requirement_ids_from_spec_md
 
-    return parse_requirement_ids_from_spec_md(spec_content, mission_type=mission_type)
+    return parse_requirement_ids_from_spec_md(spec_content, kinds=kinds)
 
 
-def _find_undeclared_requirement_citations(spec_content: str) -> list[str]:
+def _find_undeclared_requirement_citations(spec_content: str, *, kinds: RequirementKinds) -> list[str]:
     """#3394 review F1: soft, non-blocking diagnostic for the declared-shape-miss case.
 
     Returns human-readable warning message(s) when spec.md contains raw
-    FR-/NFR-/C-NNN-shaped tokens that matched none of the four recognized
+    tokens of a declared requirement kind that matched none of the four recognized
     declared shapes (see ``requirement_mapping._declared_ids``) -- empty when
     there is nothing to warn about. Never raises, never blocks; callers
     surface the result as a console warning + a JSON field, not a gate.
     """
     from specify_cli.requirement_mapping import find_undeclared_requirement_citations
 
-    return find_undeclared_requirement_citations(spec_content)
+    return find_undeclared_requirement_citations(spec_content, kinds=kinds)
 
 
 # ---------------------------------------------------------------------------

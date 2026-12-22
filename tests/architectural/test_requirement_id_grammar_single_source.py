@@ -58,7 +58,9 @@ ALLOWLIST_PATH = _THIS.parent / "requirement_id_pattern_allowlist.yaml"
 #: The ONE module entitled to define a requirement-ID pattern literal.
 GRAMMAR_REL_PATH = "src/specify_cli/requirement_mapping/grammar.py"
 
-#: The four kinds the gate's detector recognises (C-001's grammar vocabulary).
+#: The kinds the gate's detector recognises: the ones Core used to hard-code
+#: (C-001's former vocabulary), so a hand-written pattern over any of them is
+#: caught anywhere under ``src/``, grammar.py included (#8389).
 _KINDS: tuple[str, ...] = ("FR", "NFR", "SC", "C", "DR", "AR", "QR")
 
 
@@ -188,9 +190,8 @@ def _qualname_from_parents(parents: dict[int, ast.AST], target: ast.AST) -> str:
 def _enclosing_constant_name(parents: dict[int, ast.AST], target: ast.AST) -> str:
     """Nearest enclosing simple-name ``Assign``/``AnnAssign`` target, walking up from *target*.
 
-    Covers both plain assignment (``_KIND_ALT = "..."``) and the annotated
-    form (``_KIND_ALT: str = "..."``) -- grammar.py's own core constant uses
-    the annotated form.
+    Covers both plain assignment (``_PATTERN = "..."``) and the annotated
+    form (``_PATTERN: str = "..."``).
     """
     cur: ast.AST | None = target
     while cur is not None:
@@ -306,26 +307,26 @@ def _live_keys() -> set[RequirementIdPatternKey]:
 # =========================================================================== #
 
 
-#: The one named core constant grammar.py is entitled to declare (C-001):
-#: every pattern in the module -- MALFORMED_DECLARED_LEAD included -- is
-#: generated from this one literal, so it is the only site the gate may find
-#: there. Non-vacuity: the floor test below asserts the detected site IS this
-#: constant by name, not merely "some site" (a hand-written second
-#: alternation elsewhere in the module would be a DIFFERENT, un-named site
-#: and must not silently satisfy this floor).
-GRAMMAR_CORE_CONSTANT = "_KIND_ALT"
+def test_grammar_py_declares_no_requirement_kind_of_its_own() -> None:
+    """grammar.py holds no requirement-kind literal: its kinds come only from the declared prefixes (#8389).
+
+    Core has no kind model (Charter ADR-0092): every pattern grammar.py
+    compiles is generated from the prefix set a Mission Type declares. A kind
+    alternation or a ``<kind>-\\d`` literal reappearing in grammar.py would be
+    Core's own kind set coming back, so the gate's own detector must find no
+    site there -- not even the one named core constant the module used to
+    hold (``_KIND_ALT``). The detector's non-vacuity is proven by the
+    self-mutation tests below, which it flags.
+    """
+    grammar_sites = [s for s in scan_requirement_id_pattern_literals(SRC_ROOT) if s.rel_path == GRAMMAR_REL_PATH]
+    assert grammar_sites == [], [f"{s.key.constant or s.key.qualname}: {s.key.literal!r}" for s in grammar_sites]
 
 
-def test_floor_grammar_py_has_at_least_one_site() -> None:
-    """Non-vacuity: the live scan finds >= 1 site in grammar.py, and it IS the named core."""
-    all_sites = scan_requirement_id_pattern_literals(SRC_ROOT)
-    grammar_sites = [s for s in all_sites if s.rel_path == GRAMMAR_REL_PATH]
-    assert grammar_sites, "vacuous gate: no requirement-ID pattern literal detected in grammar.py"
-    assert any(site.key.constant == GRAMMAR_CORE_CONSTANT for site in grammar_sites), (
-        f"grammar.py's detected site(s) {[s.key.constant for s in grammar_sites]!r} do not include "
-        f"the named core constant {GRAMMAR_CORE_CONSTANT!r} -- the floor would otherwise be satisfied "
-        "by accident (e.g. a second, un-named hand-written alternation)"
-    )
+def test_grammar_patterns_have_no_default_kind_set() -> None:
+    """With no declared prefix the grammar recognises nothing, and a declared prefix is all it recognises."""
+    text = "| FR-001 | x |\n- **DR-002**: y\nsee SC-003"
+    assert grammar.find_all(text, spec_scan=True, prefixes=frozenset()) == []
+    assert [str(rid) for rid in grammar.find_all(text, spec_scan=True, prefixes=frozenset({"DR"}))] == ["DR-002"]
 
 
 def test_gate_green_against_seeded_allowlist() -> None:

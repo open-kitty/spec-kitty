@@ -230,3 +230,7 @@ steps:
       kind: procedure
       candidates:
       - qa-go-no-go-readiness-review
+requirement_kinds:
+- prefix: FR
+  term: foundation::term:spec-kitty-core/functional-requirement
+  coverage: gated

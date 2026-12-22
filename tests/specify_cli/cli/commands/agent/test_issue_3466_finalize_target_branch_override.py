@@ -40,6 +40,7 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.mission import app
 
+from tests._support.mission_definition import record_mission_type
 from tests.git.protected_target_fixtures import (  # noqa: F401 — pytest fixture re-export
     ProtectedTargetRepo,
     protected_target_repo,
@@ -82,6 +83,7 @@ def _scaffold_mission_pinned_to_main(repo: Path) -> Path:
         "mid8": "01ISSUE3",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n"
@@ -256,6 +258,7 @@ def test_branch_contract_write_ownership_uses_target_mission_checkout(
     mission_dir = repo / "kitty-specs" / "issue-3466-write-ownership"
     mission_dir.mkdir(parents=True)
     (mission_dir / "meta.json").write_text("{}\n", encoding="utf-8")
+    record_mission_type(mission_dir, "software-dev")
     _git(repo, "add", "kitty-specs/issue-3466-write-ownership")
     _git(repo, "commit", "-q", "-m", "seed write-ownership mission")
 
@@ -306,6 +309,7 @@ def _scaffold_mission_pinned_to_main_without_tasks_dir(repo: Path) -> Path:
         "mid8": "01ISSUR1",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "seed R-001 mission pinned to main, no tasks dir")
@@ -391,6 +395,7 @@ def _scaffold_mission_pinned_to_main_rr001(repo: Path) -> Path:
         "mid8": "01ISSRR1",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n"
@@ -746,6 +751,7 @@ def _scaffold_mission_on_own_target_branch(repo: Path, mission_slug: str, featur
         "mid8": "01ISREV1",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n"
@@ -948,6 +954,7 @@ def _scaffold_mission_pinned_to_main_rev2_001(repo: Path) -> Path:
         "mid8": "01ISRV21",
     }
     (feature_dir / "meta.json").write_text(json.dumps(meta) + "\n", encoding="utf-8")
+    record_mission_type(feature_dir, "software-dev")
 
     (feature_dir / "spec.md").write_text(
         "# Spec\n\n"
