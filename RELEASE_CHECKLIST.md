@@ -61,19 +61,15 @@ Use this checklist for releases from `main`.
       -f ref=main -f 'inputs[mode]=full' -i | head -1
     ```
     A 403 here prints GitHub's reason; the gate now prints it too.
-- **No `skip_nightly` waiver without the Operator.** A release publishes
+- **`skip_nightly` is not a way around a fixable gate.** A release publishes
   through a passing nightly gate. If the gate fails for a reason that can be
-  fixed (the token, a canceled or missing nightly), fix the cause and re-run;
-  the waiver is not a way around that work. A release while the nightly is
-  red, including red from an open P0 reproduction, needs an explicit waiver
-  from the Operator, and is disclosed twice: the run summary records that the
-  waiver was used (the workflow writes it when `skip_nightly` is set), and the
-  release notes name each open P0 it publishes past. The workflow takes the
-  notes from the tagged tree (`.github/release-notes/<version>.md`, else the
-  CHANGELOG section), so add that list before tagging (ADR 2026-07-17-1,
-  Amendment 2026-12-22). Every 4.0 release
-  candidate up to rc8 was published with the waiver because of the token
-  defect above.
+  fixed (the token, a canceled or missing nightly), fix the cause and re-run.
+  Releasing while a P0 is open is the Operator's informed decision; the
+  release notes then name each open P0. The workflow takes the notes from the
+  tagged tree (`.github/release-notes/<version>.md`, else the CHANGELOG
+  section), so write that list before tagging (ADR 2026-07-17-1, Amendment
+  2026-12-22). Every 4.0 release candidate up to rc8 was published with
+  `skip_nightly` because of the token defect above.
 - [ ] Confirm the default branch is `main`.
 - [ ] Confirm `1.x-maintenance` exists and is marked maintenance-only.
 - [ ] Confirm open PRs are targeted intentionally:
@@ -270,8 +266,8 @@ gate failed and you have fixed the cause (see Release-Line Sanity), start it
 gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z
 ```
 
-Do not pass `-f skip_nightly=true` unless the Operator has granted a waiver for
-this release (see "No `skip_nightly` waiver without the Operator" above). Do not
+Do not pass `-f skip_nightly=true` unless the Operator has decided to release
+while the nightly is red (see "`skip_nightly` is not a way around a fixable gate" above). Do not
 dispatch with `--ref main`, as rc5 to rc7 were: that runs `main`'s workflow file
 against the tag. Only
 one run per tag executes at a time (the workflow's concurrency group); a second
