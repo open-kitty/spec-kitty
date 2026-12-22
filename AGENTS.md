@@ -65,7 +65,7 @@ Read the charter file itself. Core does not read it: `spec-kitty charter context
 >
 > **Evidence and authority**
 > - State what verification establishes and what remains unverified.
-> - Do not describe delegated review as independent without explaining its actual independence.
+> - Do not describe delegated review as independent without describing the review actually performed and its limitations; a different actor, session or model does not by itself establish independence.
 > - Technical permission does not establish delegated decision authority.
 > - Existing integrity protections, mandatory checks and release requirements remain in force.
 >
