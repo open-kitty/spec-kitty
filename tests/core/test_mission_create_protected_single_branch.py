@@ -385,6 +385,10 @@ def _finalized_protected_mission(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     # the Mission branch carries no content outside a work package's approval window.
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "wp01.py").write_text("VALUE = 1\n", encoding="utf-8")
+    # A project supplies its Mission Types before a Mission (FR-003), so they are on the target.
+    # Supplied later, ``make_mission`` writes them into the working tree and the seed commit below
+    # carries them onto the Mission branch outside every review window (#5723 made that content).
+    provision_test_charter(repo)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "seed src/wp01.py on the target")
     result = make_mission(repo, f"{name}-mission", topology=MissionTopology.SINGLE_BRANCH, target_branch="main", **create_overrides)
