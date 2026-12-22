@@ -1,11 +1,11 @@
 ---
 title: 'Red main is honest signal; CI status is the release authority'
-description: 'A red mainline is honest signal and P0 reproductions may land red-first, but mainline CI status is the release authority: nothing ships on red, with no exceptions.'
+description: 'A red mainline is honest signal and P0 reproductions may land red-first, but mainline CI status is the release authority: nothing ships on red without an explicit, disclosed Operator waiver.'
 status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-07-17'
-updated: '2026-12-16T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 ---
 
 # Red main is honest signal; CI status is the release authority
@@ -93,3 +93,13 @@ The v4.0.0rc9 release was blocked twice by canceled nightlies, not by a red suit
 - **The wait covers a nightly.** The default wait is 2 hours: the newest dispatched nightlies took 60 and 74 minutes, and the p90 of recent successful runs is 51 minutes (research note of Mission `release-gate-cancelled-verdict-01M9ZKN7`).
 
 **Residual risk.** A run canceled after its performance job failed in the same attempt still shows that failure (the job concluded before the cancel). A run canceled while its performance job was running leaves no verdict, even if the suite would have failed; the gate then needs a fresh run (dispatched, or one the operator starts), never an older green, so one cancel cannot let a performance run up to 7 days old release. The suite's own step-level timeout (below the job cap, #6787) ends the job as a `failure`, so a slow suite stays a red. A performance job that hit the job-level cap in a run that an operator then canceled reads as part of a canceled run and leaves no verdict; that needs setup plus suite to overrun the 51-minute cap while the 46-minute step timeout has not fired. The gate can still pass while an awaited run is in flight when the verdicts already pass on other runs, as before this amendment. Rules 1-5 are otherwise unchanged.
+
+## Amendment 2026-12-22 — a release with an open P0 needs a disclosed Operator waiver
+
+Operator ruling of 22 December 2026 (decision D1 of the Core stabilisation scoping, Op record `01MAFADM`). It reconciles this ADR with `RELEASE_CHECKLIST.md`, which disagreed: the 2026-10-04 amendment names the `skip_nightly` waiver as the one bypass of the nightly gate, while the checklist said using it "is not a release route".
+
+- **Rule 2 has one exception, and only one.** No release proceeds on a red mainline, including a nightly kept red by an open P0 reproduction, unless the **Operator** grants an explicit waiver for that release. A maintainer, a release controller or an agent does not grant one on their own authority.
+- **A waiver is disclosed.** It names each open P0 (and any other red) it publishes past. The release workflow states it in the run summary when `skip_nightly` is used; the release notes of that release state it too, so a user reading the release sees it.
+- **`skip_nightly` is the mechanism, not a remedy.** A gate that fails for a reason that can be fixed (a token defect, a canceled or missing nightly) is fixed and the release re-run; the waiver is not used to avoid that work.
+
+This amendment decides no release and its timing; the Operator chooses when to cut a release. Rules 1, 3, 4 and 5 are unchanged.
