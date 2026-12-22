@@ -1,9 +1,12 @@
 """Validation helpers for Spec Kitty missions.
 
-This package hosts mission-specific validators that keep artifacts such
-as CSV trackers and path conventions consistent. Modules included:
+Modules included:
 
-- ``paths`` – (placeholder) path convention validation shared by missions
+- ``paths`` – checks that the directories a Mission's recorded definition
+  declares in its path conventions exist in the workspace (artifact paths
+  resolved in the Mission directory, build paths in the project or a candidate
+  source root), and reports missing ones with a ``mkdir -p`` or
+  ``project.path_conventions`` remedy (``validate_mission_paths``)
 """
 
 from __future__ import annotations

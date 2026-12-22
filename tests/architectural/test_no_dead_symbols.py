@@ -118,8 +118,7 @@ import copy
 import functools
 import inspect
 import sys
-import tomllib
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
@@ -148,6 +147,7 @@ from tests.architectural._dead_symbol_allowlist import (
     StaleVerdict,
     load_allowlist,
 )
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 from tests.architectural._symbol_key import (
     CorpusModule,
     Location,
@@ -176,9 +176,11 @@ _WIDENED_SCOPE_GRANDFATHERED_470: frozenset[str] = WIDENED_SCOPE_GRANDFATHERED_4
 
 # Non-vacuity of the scanned corpus (contract §2.1): a walker that silently returned a
 # fraction of ``src/`` would otherwise pass vacuously. Proven by reach, not by size
-# (#8394): every wheel package must yield a scanned module, and these modules, spread
-# across the alphabet of ``src/``, must be among them. Deleting code moves no number here.
-_CORPUS_ANCHOR_MODULES: frozenset[str] = frozenset({"kernel.clock", "mission_runtime", "runtime.next", "specify_cli.consolidation.state", "specify_cli.status"})
+# (#8394): the walk must read every git-tracked ``*.py`` under ``src/`` except the asset
+# blobs it declares excluded (``_scan_non_vacuity``). One anchor module, which declares
+# ``__all__``, must also yield its names, so an ``__all__`` reader gone blind on the real
+# tree cannot leave the gate with nothing to judge. Deleting code moves no number here.
+_CORPUS_ANCHOR_MODULE = "specify_cli.status"
 
 
 def _is_asset_blob(path: Path) -> bool:
@@ -1166,6 +1168,7 @@ class RealTreeInputs:
     per_symbol: Mapping[str, frozenset[str]]
     star_targets: frozenset[str]
     collision_index: Mapping[str, list[Location]]
+    scanned_paths: frozenset[Path]
 
 
 @functools.lru_cache(maxsize=1)
@@ -1189,6 +1192,7 @@ def _real_tree_inputs() -> RealTreeInputs:
         per_symbol=MappingProxyType({target: frozenset(names) for target, names in per_symbol.items()}),
         star_targets=frozenset(star_targets),
         collision_index=MappingProxyType(classify_collisions(corpus)),
+        scanned_paths=frozenset(path_to_dotted),
     )
 
 
@@ -1327,22 +1331,11 @@ def _evaluate_allowlist(
     return AllowlistEvaluation(offenders=offenders, stale=_classify_allowlist(allowlist.keys, ctx, offenders))
 
 
-def _wheel_packages() -> tuple[str, ...]:
-    pyproject = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    return tuple(Path(entry).name for entry in pyproject["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"])
-
-
-def _corpus_floor_shortfall(all_literal_decls: Mapping[str, frozenset[str]]) -> list[str]:
+def _corpus_reach_shortfall(scanned_paths: Iterable[Path], all_literal_decls: Mapping[str, frozenset[str]]) -> list[str]:
     """What the scanned corpus fails to reach (empty when the walk covered ``src/``)."""
-    scanned = set(all_literal_decls)
-    shortfall = [
-        f"no `__all__`-declaring module of wheel package {package!r} was scanned"
-        for package in _wheel_packages()
-        if not any(module == package or module.startswith(f"{package}.") for module in scanned)
-    ]
-    missing = sorted(_CORPUS_ANCHOR_MODULES - scanned)
-    if missing:
-        shortfall.append(f"the scan did not reach anchor module(s) {missing}")
+    shortfall = scan_coverage_shortfall(scanned_paths, _SRC_ROOT, excluded=_is_asset_blob)
+    if _CORPUS_ANCHOR_MODULE not in all_literal_decls:
+        shortfall.append(f"no `__all__` names were read from anchor module {_CORPUS_ANCHOR_MODULE!r}")
     return shortfall
 
 
@@ -1525,8 +1518,8 @@ def test_no_public_symbol_in_all_is_unimported() -> None:
     Both allowlist sections come from ONE parsed ``DeadSymbolAllowlist``.
     """
     inputs = _real_tree_inputs()
-    floor_shortfall = _corpus_floor_shortfall(inputs.all_literal_decls)
-    assert not floor_shortfall, "the dead-symbol gate scanned too little of src/ to be meaningful (§2.1 floor): " + "; ".join(floor_shortfall)
+    reach_shortfall = _corpus_reach_shortfall(inputs.scanned_paths, inputs.all_literal_decls)
+    assert not reach_shortfall, "the dead-symbol gate did not reach all of src/ (§2.1 non-vacuity): " + "; ".join(reach_shortfall)
 
     allowlist = ALLOWLIST
     evaluation = _evaluate_allowlist(
@@ -2361,21 +2354,25 @@ def test_real_tree_inputs_are_read_only() -> None:
         writable["synthetic.planted"] = frozenset({"Planted"})
 
 
-def test_m13_corpus_floor_reds_on_a_quarter_of_the_modules() -> None:
-    """M13 -- the §2.1 non-vacuity check reds when the walker returns a quarter of the modules.
+def test_m13_corpus_reach_reds_on_a_lost_subpackage() -> None:
+    """M13 -- the §2.1 non-vacuity check names the files of a subpackage the walk lost.
 
-    Driven through the same ``_corpus_floor_shortfall`` the real gate asserts
-    on, over a truncated COPY of the cached walk (never a monkeypatched walker,
+    Driven through the same ``_corpus_reach_shortfall`` the real gate asserts
+    on, over filtered COPIES of the cached walk (never a monkeypatched walker,
     which would poison or bypass the per-file cache).
     """
-    live = _real_tree_inputs().all_literal_decls
-    assert _corpus_floor_shortfall(live) == [], "control: the live corpus reaches every anchor"
+    inputs = _real_tree_inputs()
+    live = inputs.all_literal_decls
+    assert _corpus_reach_shortfall(inputs.scanned_paths, live) == [], "control: the full walk reaches all of src/"
 
-    modules = sorted(live)
-    quarter = {module: live[module] for module in modules[: len(modules) // 4]}
-    shortfall = _corpus_floor_shortfall(quarter)
-    assert shortfall, "a quarter of the modules must not pass"
-    assert "specify_cli.status" in shortfall[-1], shortfall
+    lost = _SRC_ROOT / "specify_cli" / "cli"
+    without_cli = [path for path in inputs.scanned_paths if lost not in path.parents]
+    shortfall = _corpus_reach_shortfall(without_cli, live)
+    assert len(shortfall) == 1, shortfall
+    assert "e.g.: src/specify_cli/cli/" in shortfall[0], shortfall
+
+    blind = {module: names for module, names in live.items() if module != _CORPUS_ANCHOR_MODULE}
+    assert _corpus_reach_shortfall(inputs.scanned_paths, blind) == [f"no `__all__` names were read from anchor module {_CORPUS_ANCHOR_MODULE!r}"]
 
 
 def test_m11c_gate_reads_the_widened_section_it_is_given(tmp_path: Path) -> None:

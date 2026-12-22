@@ -44,7 +44,8 @@ either routed through the one guard (``git/destructive_guard.py``) or it fails.
    ``shell=True`` call whose command string holds a destructive git fragment.
 6. **Non-vacuity.** Every needle detects a planted literal through the SAME
    scanner; the guard modules, scanned without their exclusion, do contain
-   literals; and planting a literal in a copy of the live tree turns the gate red.
+   literals; planting a literal in a copy of the live tree turns the gate red; and
+   the census reads every git-tracked ``*.py`` file under its scan roots.
 
 Detection strategy
 -------------------
@@ -62,7 +63,7 @@ from __future__ import annotations
 
 import ast as _ast
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 import pytest
@@ -87,6 +88,7 @@ from tests.architectural._destructive_op_census import (
     render_census_key,
     scan_planted_source,
 )
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 
 pytestmark = pytest.mark.architectural
 
@@ -139,19 +141,16 @@ _GUARD_INTERNAL_MODULES: dict[str, str] = {
 #: four layers that hold one today.
 _SCAN_ROOTS: tuple[Path, ...] = tuple(SRC_ROOT / name for name in ("specify_cli", "runtime", "mission_runtime", "kernel"))
 
-#: Non-vacuity of the scan (NFR-002), proven by reach rather than size (#8394): every scan
-#: root yields files, and these files, spread across the roots and including two that hold
-#: guarded destructive calls, are among them. The former count floor was re-pinned after each
-#: deletion wave (1428, 975, 969, 964, 960) without the scan ever being at risk.
-_SCAN_ANCHORS: frozenset[str] = frozenset(
-    {
-        "src/kernel/tree_removal.py",
-        "src/mission_runtime/__init__.py",
-        "src/runtime/__init__.py",
-        "src/specify_cli/lanes/auto_rebase.py",
-        "src/specify_cli/status/store.py",
-    }
-)
+#: Non-vacuity of the scan (NFR-002) is proven by reach, not by a stored count (#8394): the
+#: files the census read are compared with git's own list of tracked ``*.py`` files under each
+#: scan root (``_scan_non_vacuity``). The census declares no file exclusion: the guard's own
+#: modules are read, and only their literals are dropped (``_find_destructive_literals``).
+
+
+def _scan_reach_shortfall(scanned_rels: Iterable[str]) -> list[str]:
+    """Every scan root's tracked files the census did not read (empty when it read them all)."""
+    scanned = [REPO_ROOT / rel for rel in scanned_rels]
+    return [gap for root in _SCAN_ROOTS for gap in scan_coverage_shortfall(scanned, root)]
 
 
 def _is_forced_clean(tokens: list[str | None]) -> bool:
@@ -217,8 +216,8 @@ def test_the_gate_has_no_allowlist() -> None:
 def test_no_destructive_command_literal_outside_the_guard() -> None:
     """NFR-006/FR-007/INV-3: every destructive-command literal is routed through the guard (none is exempt)."""
     sources = _live_sources()
-    missing = sorted(_SCAN_ANCHORS - sources.keys())
-    assert not missing, f"the census scan did not reach {missing}; it would pass vacuously"
+    shortfall = _scan_reach_shortfall(sources)
+    assert not shortfall, "the census scan would pass vacuously: " + "; ".join(shortfall)
     unexpected = _unexpected(sources)
 
     assert not unexpected, (
@@ -227,6 +226,22 @@ def test_no_destructive_command_literal_outside_the_guard() -> None:
         "guarded_worktree_prune / guarded_branch_delete (or, for a tool-owned scratch tree, "
         f"consolidation.workspace.remove_scratch_worktree): {describe_unexpected(unexpected, sources, _find_destructive_literals)}"
     )
+
+
+def test_scan_reach_reds_on_a_lost_subpackage() -> None:
+    """NFR-002 negative control: a census that lost ``specify_cli/cli/`` is named, the full census is not.
+
+    Driven through the same ``_scan_reach_shortfall`` the gate asserts on, over a
+    filtered COPY of the live census keys.
+    """
+    sources = _live_sources()
+    assert _scan_reach_shortfall(sources) == [], "control: the full census reaches every tracked file"
+
+    lost = "src/specify_cli/cli/"
+    shortfall = _scan_reach_shortfall(rel for rel in sources if not rel.startswith(lost))
+    assert len(shortfall) == 1, shortfall
+    assert "the walk under src/specify_cli skipped" in shortfall[0], shortfall
+    assert f"e.g.: {lost}" in shortfall[0], shortfall
 
 
 def test_guard_internal_modules_exist() -> None:
