@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from specify_cli.consolidation.canceled_attestation import ATTEST_FLAG, ATTEST_REASON_FLAG
-from specify_cli.consolidation.reconciliation_claim_types import _GAP_ABSENT, CanceledDependencyContent, MissingApprovedContent
+from specify_cli.consolidation.reconciliation_claim_types import _GAP_ABSENT, CanceledDependencyContent, MissingApprovedContent, RevertedTargetChange
 from specify_cli.consolidation.reconciliation_other_mission import OtherMissionStatusChange
 from specify_cli.core.commit_recipe import safe_commit_recipe
 from specify_cli.consolidation.wp_attribution import CanceledPathState
@@ -38,6 +38,8 @@ _BOTH_NEEDED = (
 #: superseded the path -- e.g. the operator committed the staged deletions an
 #: interrupted run left behind. A content verdict: it FAILs and rolls back.
 APPROVED_CONTENT_MISSING = "APPROVED_CONTENT_MISSING"
+#: #7862: the squash landing drops a change the target made to a path inside the window.
+TARGET_CHANGE_REVERTED = "TARGET_CHANGE_REVERTED"
 
 
 #: Error code of the #5569 verdict (#5613): a fully-canceled dependency lane's
@@ -166,6 +168,32 @@ def _renamed_note(renamed_from: str | None) -> str:
     return f" (renamed from '{renamed_from}')" if renamed_from else ""
 
 
+def _describe_target_change_reverted(entry: RevertedTargetChange) -> str:
+    """Render one #7862 clause: the path, the lanes holding it, and why the landing is refused.
+
+    The loss is on the target side, so the recovery keeps the target's change and never
+    advises reverting a target commit; a deliberate undo of the target's change belongs on
+    the target branch, outside the Mission.
+    """
+    who = ", ".join(entry.wp_ids)
+    lanes = ", ".join(entry.lane_ids)
+    landed = "deletes it" if entry.landed_state is None else "replaces it"
+    if entry.clean_merge is None:
+        why = "the target's change and the approved change conflict, and a hand resolution is not attributable under squash"
+    else:
+        why = "the result is not the clean merge of the target's change and the approved change"
+    situation = (
+        f"{TARGET_CHANGE_REVERTED}: the target changed '{entry.path}' after lane {lanes} ({who}) was cut, and the landing {landed}; "
+        f"{why} — the target's change would be silently dropped"
+    )
+    recovery = (
+        f"send {who} back for rework, merge the target into lane {lanes} keeping the target's change to '{entry.path}', "
+        f"have it reviewed and approved again, {_RECOVERY_TAIL} "
+        "(to undo the target's change on purpose, make that its own change on the target branch, not part of this Mission)"
+    )
+    return f"{situation}; {recovery}"
+
+
 def _describe_approved_content_missing(entry: MissingApprovedContent) -> str:
     """Render one #5571 clause: names the approved WP(s), their lane(s) and the path.
 
@@ -232,6 +260,7 @@ __all__ = [
     "APPROVED_CONTENT_MISSING",
     "CANCELED_REACHABLE_VIA_DEPENDENCY",
     "OTHER_MISSION_STATUS_CHANGED",
+    "TARGET_CHANGE_REVERTED",
     "_ALSO_HAS",
     "_BOTH_NEEDED",
     "_RECOVERY_TAIL",
@@ -240,6 +269,7 @@ __all__ = [
     "_describe_canceled_content",
     "_describe_canceled_reachable",
     "_describe_other_mission_status",
+    "_describe_target_change_reverted",
     "_join_refusals",
     "_renamed_note",
     "other_mission_status_recovery",

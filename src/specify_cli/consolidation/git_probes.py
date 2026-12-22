@@ -1091,6 +1091,68 @@ def n_way_merge_blob(
     return path_state_at(repo_root, tree, path)
 
 
+def merge_base_of(repo_root: Path, first: str, second: str) -> str:
+    """The best common ancestor of two commits (``git merge-base``), for the target-presence axis (#7862).
+
+    Raises :class:`GitProbeError` when git fails or the commits share no ancestor, so the
+    caller REFUSEs rather than judging a path against a base it could not find.
+    """
+    ret, out, err = run_command(["git", "merge-base", first, second], capture=True, check_return=False, cwd=repo_root)
+    sha: str = (out or "").strip()
+    if ret != 0 or not sha:
+        raise GitProbeError(f"git merge-base {first} {second} failed (exit {ret}): {(err or '').strip()}")
+    return sha
+
+
+def _blob_bytes(repo_root: Path, oid: str) -> bytes:
+    """The exact bytes of blob *oid*; raises :class:`GitProbeError` when it cannot be read."""
+    result = subprocess.run(["git", "cat-file", "blob", oid], cwd=str(repo_root), capture_output=True, check=False)
+    if result.returncode != 0:
+        raise GitProbeError(f"git cat-file blob {oid} failed (exit {result.returncode}): {result.stderr.decode(errors='replace').strip()}")
+    return result.stdout
+
+
+def three_way_merge_state(repo_root: Path, base: str | None, ours: str | None, theirs: str | None) -> tuple[bool, str | None]:
+    """Merge three states of one path with git's built-in text merge, as ``(clean, state)`` (#7862).
+
+    A state is a blob id, or ``None`` for an absent path. When two of the three states
+    agree the result follows git's trivial-merge rule and no merge runs. Otherwise every
+    state must be a blob, merged with ``git merge-file`` against the EXPLICIT *base*
+    (unlike :func:`n_way_merge_blob`, which lets git derive merge bases, so a lane that
+    already merged the target folds to its own version). The result is hashed, never
+    written. ``(False, None)`` when the merge conflicts, a state is a deletion against two
+    different contents, or git refuses the content (binary). The merge reads no
+    ``.gitattributes`` driver: it is the built-in merge alone, so it can only attribute
+    less than a configured driver would, never more. Raises :class:`GitProbeError` when a
+    blob cannot be read or git fails in another way.
+    """
+    if ours == theirs:
+        return True, ours
+    if base == ours:
+        return True, theirs
+    if base == theirs:
+        return True, ours
+    if base is None or ours is None or theirs is None:
+        return False, None
+    with tempfile.TemporaryDirectory(prefix="spec-kitty-merge3-") as tmp:
+        files = []
+        for name, oid in (("ours", ours), ("base", base), ("theirs", theirs)):
+            file = Path(tmp) / name
+            file.write_bytes(_blob_bytes(repo_root, oid))
+            files.append(str(file))
+        merged = subprocess.run(["git", "merge-file", "-p", *files], cwd=str(repo_root), capture_output=True, check=False)
+    if merged.returncode != 0:
+        # 1..127: the number of conflicts. Otherwise git refused the content (binary) or failed.
+        if 0 < merged.returncode < 128 or b"binary" in merged.stderr.lower():
+            return False, None
+        raise GitProbeError(f"git merge-file failed (exit {merged.returncode}): {merged.stderr.decode(errors='replace').strip()}")
+    hashed = subprocess.run(["git", "hash-object", "--no-filters", "--stdin"], cwd=str(repo_root), input=merged.stdout, capture_output=True, check=False)
+    oid_out = hashed.stdout.decode().strip()
+    if hashed.returncode != 0 or not oid_out:
+        raise GitProbeError(f"git hash-object failed (exit {hashed.returncode}): {hashed.stderr.decode(errors='replace').strip()}")
+    return True, oid_out
+
+
 def lane_integrated_by_tree_or_ancestry(repo_root: Path, lane_branch: str, mission_branch: str) -> bool:
     """Return True when ``lane_branch``'s payload has already landed on ``mission_branch``.
 
@@ -1322,6 +1384,8 @@ __all__ = [
     "merge_tree_write_tree_available",
     "MergeFoldCache",
     "n_way_merge_blob",
+    "merge_base_of",
+    "three_way_merge_state",
     "first_parent_changed_paths",
     "LineageChange",
     "first_parent_lineage_changes",
