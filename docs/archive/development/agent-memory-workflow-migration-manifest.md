@@ -29,12 +29,9 @@ The audit that produced the disposition for each entry
 (`work/bucket2-workflow-memory-audit.md`) is gitignored and does not exist in
 this worktree or in CI, exactly like Bucket 1's working file &#8212; so this
 manifest is the **committed authority** for the migration, not a pointer to
-one. The companion test,
-[`tests/docs/test_workflow_migration_manifest_complete.py`](../../../tests/docs/test_workflow_migration_manifest_complete.py),
-parses the three cluster tables below at runtime and enforces that every row
-carries a recognised token and every path-bearing token resolves to a real
-file &#8212; it is the enforcement half of this manifest, not just a report of
-it.
+one. Its companion test, `tests/docs/test_workflow_migration_manifest_complete.py`,
+was withdrawn in Operation Shattered Glass (#8399): the migration is finished, the
+homes it recorded left Core in 4.0.0, and this archived record is no longer gated.
 
 **Out of scope (C-004, same as Bucket 1):** deleting the resolved entries
 from the operator's live `MEMORY.md` file is a manual, per-operator checklist

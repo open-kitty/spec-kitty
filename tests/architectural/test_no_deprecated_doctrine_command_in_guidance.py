@@ -11,11 +11,12 @@ does not exist, so this gate forbids it everywhere guidance lives:
   ``\\`doctrine asset list\\``` (the closed list ``_REMOVED`` below; the group
   can no longer be introspected).
 
-Scope: the shipped skills and schemas under ``src/charter/offering``, both
-packs, the living docs, the CI workflows, ``Makefile``, ``AGENTS.md``,
-``CLAUDE.md``, ``README.md`` and the full text of every Python file under
-``src/`` and ``scripts/``, docstrings and comments included (the group they
-used to describe no longer exists). There is no allowlist; the out-of-scope
+Scope: the skills and templates Core ships (``src/specify_cli/assets``), ``packs/``,
+the living docs, the CI workflows, ``Makefile``, ``AGENTS.md``, ``CLAUDE.md``,
+``README.md`` and the full text of every Python file under ``src/`` and
+``scripts/``, docstrings and comments included (the group they used to describe
+no longer exists). The walk is compared with git's tracked files, not with a
+count (#8399). There is no allowlist; the out-of-scope
 roots are listed in ``_EXCLUDED_PREFIXES`` and ``_EXCLUDED_GLOBS`` with a
 reason each (see docs/development/reference/terminology-exemptions.md).
 """
@@ -31,6 +32,7 @@ from typer.testing import CliRunner
 
 from specify_cli import app
 from tests._support.terminology_scope import FORBIDDEN_SCAN_ROOTS
+from tests.architectural._scan_non_vacuity import scan_coverage_gaps, tracked_files
 
 pytestmark = [pytest.mark.fast, pytest.mark.doctrine]
 
@@ -73,14 +75,6 @@ _EXCLUDED_PREFIXES = (
 #: The cutover migration must spell the legacy literals it rewrites (occurrence-map exception).
 _EXCLUDED_GLOBS = ("src/specify_cli/upgrade/migrations/m_*charter_pack_cutover*.py",)
 
-#: Non-vacuity floor: the measured scan count, rounded down to the nearest 100.
-#: #6164 removed the frozen hosted/sync/drain surfaces and their test suites,
-#: dropping the scan below 2500; re-floored to the new count rounded down to 100.
-#: core-consumes-only WP05: the governance package's text and Python trees left Core
-#: (src/charter, packs/built-in); measured 1560 with src/specify_cli/assets scanned,
-#: re-floored to 1500.
-_MIN_FILES_SCANNED = 1500
-
 
 def _offenders(text: str) -> list[tuple[int, str]]:
     found: list[tuple[int, str]] = []
@@ -117,14 +111,28 @@ def test_no_living_surface_names_a_removed_doctrine_command() -> None:
     )
 
 
-def test_gate_reaches_a_real_file_count() -> None:
-    scanned = {path.relative_to(_REPO_ROOT).as_posix() for path in _scanned_files()}
-    assert len(scanned) >= _MIN_FILES_SCANNED
-    # Each scope family is reached: a text tree, a Python tree and a single file.
-    assert any(rel.startswith("packs/") for rel in scanned)
-    assert any(rel.startswith("scripts/") and rel.endswith(".py") for rel in scanned)
-    assert "AGENTS.md" in scanned
-    assert "docs/api/cli-commands.md" in scanned
+def _tracked_in_scope() -> set[Path]:
+    """Every file git tracks that the scope names: text-tree files by suffix, Python-tree ``*.py``, the single files."""
+    tracked: set[Path] = set()
+    for root in _TEXT_ROOTS:
+        for suffix in _TEXT_SUFFIXES:
+            tracked |= tracked_files(_REPO_ROOT / root, suffix=suffix)
+    for root in _PYTHON_ROOTS:
+        tracked |= tracked_files(_REPO_ROOT / root, suffix=".py")
+    tracked |= {(_REPO_ROOT / name).resolve() for name in _SINGLE_FILES}
+    return tracked
+
+
+def test_gate_reaches_every_tracked_file_in_scope() -> None:
+    """The walk reads every tracked in-scope file and none it excludes: compared with git, not a count (#8399)."""
+    missed, wrongly_scanned = scan_coverage_gaps(
+        _scanned_files(),
+        _tracked_in_scope(),
+        excluded=lambda path: _is_excluded(path.relative_to(_REPO_ROOT.resolve()).as_posix()),
+    )
+    assert not missed, f"the walk skipped tracked in-scope files, e.g.: {[str(p) for p in missed[:10]]}"
+    assert not wrongly_scanned, f"the walk read excluded files: {[str(p) for p in wrongly_scanned[:10]]}"
+    assert (_REPO_ROOT / "docs" / "api" / "cli-commands.md").resolve() in {path.resolve() for path in _scanned_files()}
 
 
 def test_gate_flags_a_planted_invocation() -> None:

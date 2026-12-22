@@ -65,7 +65,7 @@ def mission_scoped_defaults(source: str) -> list[str]:
 
 def test_no_docs_script_default_names_a_mission_occurrence_map() -> None:
     modules = sorted(_DOCS_SCRIPTS.glob("*.py"))
-    assert len(modules) >= 10  # non-vacuous: about 40 modules today
+    assert _DOCS_SCRIPTS / "staleness_audit.py" in modules  # the glob reads the real scripts/docs tree
     offenders = {path.name: hits for path in modules if (hits := mission_scoped_defaults(path.read_text(encoding="utf-8")))}
     assert offenders == {}, f"Mission-scoped defaults remain: {offenders}"
 

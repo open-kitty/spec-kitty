@@ -61,7 +61,7 @@ def _collapsed() -> dict[str, str]:
 
 def test_baseline_contains_every_moved_route() -> None:
     collapsed = _collapsed()
-    assert len(collapsed) >= 163  # non-vacuous: the redirect map the ledger was seeded from
+    assert collapsed  # truncation is caught by test_redirect_spine's frozen 149-key census
     # An index rename (``/x/index.html -> /x/README.html``) keeps the directory URL ``/x/``,
     # whose built file the page itself serves, so it creates no URL to protect.
     moved = {route for route, target in collapsed.items() if not is_index_rename(route, target)}

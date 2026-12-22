@@ -26,13 +26,12 @@ from pathlib import Path
 
 import pytest
 
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
+
 pytestmark = [pytest.mark.architectural]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCAN_ROOTS: tuple[Path, ...] = (REPO_ROOT / "src", REPO_ROOT / "tests")
-
-#: A detector silently scanning zero files must go red, not pass vacuously.
-MIN_SCANNED_FILES = 100
 
 
 def iter_python_files() -> list[Path]:
@@ -97,13 +96,11 @@ def collect_violations(paths: list[Path]) -> list[tuple[Path, int]]:
     return sorted(violations, key=lambda item: (str(item[0]), item[1]))
 
 
-def test_scanned_file_floor_is_met() -> None:
-    """A detector silently scanning zero files must go red, not green."""
+def test_scan_reaches_every_tracked_file() -> None:
+    """A detector silently scanning a subset of its roots must go red: compared with git, not a count (#8399)."""
     scanned = iter_python_files()
-
-    assert len(scanned) > MIN_SCANNED_FILES, (
-        f"only {len(scanned)} files scanned under {[str(r) for r in SCAN_ROOTS]} -- the patch.dict(sys.modules) ban would otherwise pass vacuously."
-    )
+    for root in SCAN_ROOTS:
+        assert_scan_covers_tracked(scanned, root)
 
 
 def test_no_patch_dict_sys_modules_call_site() -> None:

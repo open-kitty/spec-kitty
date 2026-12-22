@@ -289,7 +289,7 @@ def _group_selects(group: list[str], path: str) -> bool:
 def test_the_contract_tools_group_names_every_src_file_the_mission_status_reader_imports_or_the_contract_cites() -> None:
     group = load_router().filters["contract_tools"]
     imported = _src_files_imported_by_the_mission_status_contract_tests()
-    assert len(imported) > 20, f"the import scan found too little: {sorted(imported)}"
+    assert "src/specify_cli/status/reducer.py" in imported, f"the import scan found nothing it should: {sorted(imported)}"
     cited = _src_files_cited_by_the_contract_x_derived_blocks()
     assert "src/specify_cli/cli/commands/invocations_cmd.py" in cited, "the provenance scan found nothing it should"
     missing = sorted(path for path in imported | cited if not _group_selects(group, path))

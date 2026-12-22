@@ -224,8 +224,7 @@ def _run_concurrent_emits(stress_repo: Path) -> _EmitRun:
 
     Holds the pool map and the timing only — every functional assertion
     over the resulting event log stays in
-    ``test_concurrent_emits_produce_valid_event_log`` (pinned verbatim by
-    ``tests/architectural/test_timing_coverage_invariant.py``), so this
+    ``test_concurrent_emits_produce_valid_event_log``, so this
     helper's only job is producing the raw materials both tests need.
     """
     n = _emitter_count()

@@ -26,7 +26,7 @@ construction call (in ``manifest_from_definition``) and no ``model_validate``.
 
 Non-vacuity (DIRECTIVE_043): equality floors on the allowlist and on the owning
 module's call count, self-mutation tests that plant a forbidden call in an
-unexempted file, a scanned-file floor, and negative controls.
+unexempted file, a scan compared with git's tracked ``src/`` files, and negative controls.
 """
 
 from __future__ import annotations
@@ -37,6 +37,8 @@ from typing import NamedTuple
 import ast
 
 import pytest
+
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked
 
 pytestmark = [pytest.mark.architectural]
 
@@ -59,10 +61,6 @@ ALLOWLIST_MODULES: frozenset[str] = frozenset(
         "specify_cli/dossier/manifest.py",
     }
 )
-
-#: NOTE-3 (mirrors the clock-gate precedent, tests/architectural/_clock_gate_scan.py):
-#: a detector silently scanning zero files must go red, not pass vacuously.
-MIN_SCANNED_FILES = 500
 
 
 class _Violation(NamedTuple):
@@ -158,10 +156,9 @@ def collect_violations_by_module() -> dict[str, list[_Violation]]:
 # ---------------------------------------------------------------------------
 
 
-def test_scanned_file_floor_is_met() -> None:
-    scanned = iter_src_python_files()
-
-    assert len(scanned) > MIN_SCANNED_FILES, f"only {len(scanned)} files scanned under {SRC_ROOT} -- the bare-construction gate would otherwise pass vacuously."
+def test_scan_reaches_every_tracked_src_file() -> None:
+    """A detector silently scanning a subset of ``src/`` must go red: compared with git, not a count (#8399)."""
+    assert_scan_covers_tracked(iter_src_python_files(), SRC_ROOT)
 
 
 # ---------------------------------------------------------------------------

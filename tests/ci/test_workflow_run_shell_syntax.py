@@ -109,8 +109,7 @@ ALL_RUN_STEPS = _all_run_steps()
 
 
 def test_run_steps_were_found() -> None:
-    # Non-vacuity: the guard must actually see the workflows it protects.
-    assert len(ALL_RUN_STEPS) > 50
+    # Non-vacuity: the guard must actually see the workflows it protects (a named job, not a count).
     assert any(s.job == "tests-corpus-blocking" for s in ALL_RUN_STEPS)
 
 

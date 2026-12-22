@@ -70,7 +70,7 @@ def test_the_snapshot_names_real_releases_and_no_yanked_or_missing_one() -> None
 
 def test_no_living_page_pins_an_unreleased_cli_version() -> None:
     texts = _living_texts()
-    assert len(texts) >= 300  # non-vacuity: the published living set
+    assert texts  # the published living set; its members are pinned in test_staleness_audit
     known = released_versions()
     unreleased = {f"{page}: spec-kitty-cli=={version}" for page, text in texts.items() for version in pinned_versions(text) if version not in known}
     assert not unreleased, (
