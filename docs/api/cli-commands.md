@@ -183,6 +183,20 @@ Stable codes that appear in the output. Match on the code, not on the surroundin
   `COORD_STATUS_SURFACE_DIVERGED`; see the
   [status model](../architecture/status-model.md#coordination-status-write-guard).
 
+## `spec-kitty archive create`: the record's `mission_id`
+
+`spec-kitty archive create` keys its record in `.kittify/archive/archived-missions.jsonl` by the
+`mission_id` the Mission's `meta.json` records, the key `archive reclaim` and every other reader
+look up (#7734). It reads that `meta.json` from the repository root checkout, never from a
+coordination worktree, and writes no record under any other key. Before recording, it refuses
+(exit code `1`, nothing appended) when the identity cannot be read:
+
+| Code | Meaning | Remedy |
+|------|---------|--------|
+| `MISSION_ID_UNRECORDED` | The Mission's `meta.json` records no `mission_id` (a Mission older than the identity model). | Mint one with `spec-kitty migrate backfill-identity`, then re-run. |
+| `PLANNING_CHECKOUT_MISSING`, `MISSION_METADATA_NOT_CHECKED_OUT`, `MISSION_METADATA_UNRECORDED` | No `meta.json` is in the repository root checkout. These are the placement guard's codes (see the [orchestrator API reference](orchestrator-api.md)): the message names the branch that records the Mission, for example its target branch when the root checkout holds another branch, or says that nothing records it. | Follow the message, for example `git switch <target branch>` in the repository root checkout, then re-run. |
+| `MISSION_META_NOT_FOUND` | No `meta.json` is in the repository root checkout, and no repository holds the folder, so the guard has no diagnosis. | Run `spec-kitty doctor identity` to find where the Mission is recorded, then re-run. |
+
 ## `spec-kitty archive reclaim`: reclaim an archived Mission's coordination triple
 
 `spec-kitty archive create` only records the archive. A coordination Mission whose consolidation

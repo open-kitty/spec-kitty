@@ -57,7 +57,8 @@ def _json_document(stdout: str) -> dict[str, object]:
     return payload
 
 
-def test_archive_create_records_the_id_reclaim_looks_up(tmp_path: Path, run_cli: RunCli) -> None:
+def _archivable_coord_mission(tmp_path: Path, run_cli: RunCli) -> tuple[Path, str, str]:
+    """A ``coord`` Mission targeting ``qa-target`` whose only WP is canceled: ``(repo, slug, mission_id)``."""
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
@@ -117,6 +118,11 @@ def test_archive_create_records_the_id_reclaim_looks_up(tmp_path: Path, run_cli:
     _git(repo, "commit", "-q", "-m", "planning")
     _ok(run_cli(repo, "agent", "mission", "finalize-tasks", "--mission", slug, "--json"), "finalize-tasks")
     _ok(run_cli(repo, "agent", "tasks", "move-task", "WP01", "--to", "canceled", "--mission", slug, "--agent", "claude", "--note", "not needed"), "cancel WP01")
+    return repo, slug, mission_id
+
+
+def test_archive_create_records_the_id_reclaim_looks_up(tmp_path: Path, run_cli: RunCli) -> None:
+    repo, slug, mission_id = _archivable_coord_mission(tmp_path, run_cli)
 
     archived = _ok(run_cli(repo, "archive", "create", slug, "--by", "qa", "--reason", "abandoned", "--json"), "archive create")
     record = _json_document(archived.stdout)["record"]
@@ -130,3 +136,24 @@ def test_archive_create_records_the_id_reclaim_looks_up(tmp_path: Path, run_cli:
         f"whose meta.json mission_id is {mission_id!r}; archive reclaim then answered:\n{reclaim_output[-800:]}\n"
         "The archive record must carry the identifier reclaim looks up, so a just-archived Mission is found."
     )
+
+
+def test_archive_create_without_meta_in_the_root_checkout_names_where_it_is(tmp_path: Path, run_cli: RunCli) -> None:
+    """Review of #8440: with the root checkout on another branch, ``meta.json`` is absent, not id-less.
+
+    The refusal must not send the operator to ``migrate backfill-identity`` (which changes
+    nothing here); it carries the placement guard's diagnosis, which names where the Mission is
+    recorded. Nothing is appended to the registry.
+    """
+    repo, slug, _mission_id = _archivable_coord_mission(tmp_path, run_cli)
+    _git(repo, "checkout", "-q", "main")
+    assert not (repo / "kitty-specs" / slug / "meta.json").exists(), "fixture: the root checkout no longer holds meta.json"
+
+    refused = run_cli(repo, "archive", "create", slug, "--by", "qa", "--reason", "abandoned", "--json")
+    text = " ".join((refused.stdout + refused.stderr).split())
+
+    assert refused.returncode != 0, text
+    assert "MISSION_ID_UNRECORDED" not in text and "backfill-identity" not in text, text
+    assert "qa-target" in text, f"the refusal names the branch that holds the Mission's meta.json:\n{text}"
+    assert not (repo / ".kittify" / "archive" / "archived-missions.jsonl").exists()
+
