@@ -17,11 +17,11 @@ the opposite shape on both counts:
 
 Installed into BOTH ``post-commit`` (fires on an ordinary lane commit) and
 ``post-rewrite`` (fires after ``git commit --amend``, ``git rebase``, and
-``git cherry-pick`` re-attach HEAD -- plan.md M4). The hooks dir is resolved
-via ``git rev-parse --git-path hooks`` so a repository-level
-``core.hooksPath`` override, and a linked worktree's shared common hooks
-dir, are both honored (unlike :mod:`hook_installer`, which hardcodes
-``repo_root/.git/hooks``).
+``git cherry-pick`` re-attach HEAD -- plan.md M4). The hooks dir comes from
+:func:`specify_cli.policy.hooks_dir.installable_hooks_dir`, the one guarded
+resolver both installers share (#5756), so a repository-level
+``core.hooksPath`` override, a ``.git`` file (submodule, ``--separate-git-dir``)
+and a linked worktree's shared common hooks dir are all honored.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from pathlib import Path
 from specify_cli.cli.console import console
 from specify_cli.lanes.branch_naming import lane_branch_shell_glob
 from specify_cli.lanes.lane_tip import LANE_TIP_REF_PREFIX
+from specify_cli.policy.hooks_dir import installable_hooks_dir, resolve_hooks_dir
 
 __all__ = ["install_lane_tip_recorder", "lane_tip_recorder_active", "pending_hook_names"]
 
@@ -74,101 +75,6 @@ exit 0
 
 _HOOK_NAMES = ("post-commit", "post-rewrite")
 _HOOK_MODE = 0o755
-
-
-def _git_out(repo_root: Path, *args: str) -> str:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return result.stdout.strip()
-
-
-def _resolve_hooks_dir(repo_root: Path) -> Path:
-    """Resolve the effective hooks dir via ``git rev-parse --git-path hooks``.
-
-    Honors ``core.hooksPath`` (returned verbatim, relative to ``repo_root``,
-    when set) and a linked worktree's shared common hooks dir (returned
-    already absolute in that case). ``git rev-parse`` prints the path
-    relative to the CURRENT directory otherwise, so a relative result is
-    joined onto ``repo_root`` (the ``cwd`` this runs with) rather than the
-    process's own unrelated working directory.
-    """
-    hooks_dir = Path(_git_out(repo_root, "rev-parse", "--git-path", "hooks"))
-    if hooks_dir.is_absolute():
-        return hooks_dir
-    return repo_root / hooks_dir
-
-
-#: ``git config --show-scope`` scopes at which a ``core.hooksPath`` is private to
-#: THIS repository. Any other scope (``global``/``system``/``command``) names a
-#: directory that every repository the user has would also run hooks from.
-_REPO_PRIVATE_CONFIG_SCOPES = frozenset({"local", "worktree"})
-
-
-def _hooks_path_scope(repo_root: Path) -> str | None:
-    """The config scope that sets ``core.hooksPath``, or ``None`` when it is unset.
-
-    ``git config --get core.hooksPath`` alone also returns a global/system
-    value, indistinguishable from a repository-local one; ``--show-scope``
-    prefixes the winning entry with its scope. An unparsable answer (a git
-    older than 2.26 rejects the flag) reports ``"unknown"`` so the caller fails
-    closed rather than assuming the path is repository-private.
-    """
-    result = subprocess.run(
-        ["git", "config", "--show-scope", "--get", "core.hooksPath"],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode == 1:
-        return None
-    if result.returncode != 0:
-        return "unknown"
-    scope, _sep, value = result.stdout.partition("\t")
-    return scope.strip() if value.strip() else None
-
-
-def _working_tree_roots(repo_root: Path) -> list[Path]:
-    """The working trees whose contents a hooks dir must not live in."""
-    roots = [Path(_git_out(repo_root, "rev-parse", "--show-toplevel")).resolve()]
-    common = Path(_git_out(repo_root, "rev-parse", "--git-common-dir"))
-    if not common.is_absolute():
-        common = repo_root / common
-    roots.append(common.resolve().parent)
-    return roots
-
-
-def _installable_hooks_dir(repo_root: Path) -> tuple[Path | None, str]:
-    """Resolve the hooks dir to install into, or ``(None, reason)`` to skip.
-
-    Installs only into a real hooks directory that is NOT inside a working
-    tree: a user-owned tracked hooks dir (husky ``.husky``, ``.githooks``)
-    must never be written to (it dirties the checkout and spreads to
-    collaborators), a configured ``core.hooksPath`` that is not an
-    existing directory (``/dev/null``, a typo) is never created, and a
-    ``core.hooksPath`` set at global/system/command scope is never written
-    (its hooks would then fire in every repository the user has).
-    """
-    hooks_dir = _resolve_hooks_dir(repo_root)
-    scope = _hooks_path_scope(repo_root)
-    if scope is not None:
-        if scope not in _REPO_PRIVATE_CONFIG_SCOPES:
-            return None, (f"core.hooksPath ({hooks_dir}) is set at {scope} scope, so its hooks run in every repository, not just this one")
-        if not hooks_dir.is_dir():
-            return None, f"core.hooksPath resolves to {hooks_dir}, which is not a directory"
-        resolved = hooks_dir.resolve()
-        common_git_dir = Path(_git_out(repo_root, "rev-parse", "--git-common-dir"))
-        if not common_git_dir.is_absolute():
-            common_git_dir = repo_root / common_git_dir
-        in_git_dir = resolved.is_relative_to(common_git_dir.resolve())
-        if not in_git_dir and any(resolved.is_relative_to(root) for root in _working_tree_roots(repo_root)):
-            return None, f"core.hooksPath resolves to {hooks_dir}, which is inside the working tree"
-    return hooks_dir, ""
 
 
 def _is_lane_tip_hook(hook_path: Path) -> bool:
@@ -224,7 +130,7 @@ def lane_tip_recorder_active(repo_root: Path) -> bool:
     raises (a non-repository or unreadable hook reads as "not active").
     """
     try:
-        hook_path = _resolve_hooks_dir(repo_root) / "post-commit"
+        hook_path = resolve_hooks_dir(repo_root) / "post-commit"
     except (OSError, subprocess.CalledProcessError):
         return False
     return _is_lane_tip_hook(hook_path) and os.access(hook_path, os.X_OK)
@@ -241,7 +147,7 @@ def pending_hook_names(repo_root: Path) -> list[str]:
     nothing more it could ever do. Only a genuinely empty slot is pending.
     """
     try:
-        hooks_dir, _reason = _installable_hooks_dir(repo_root)
+        hooks_dir, _reason = installable_hooks_dir(repo_root)
     except subprocess.CalledProcessError:
         # Not (yet) a git repository -- nothing for this installer to do.
         return []
@@ -267,7 +173,7 @@ def install_lane_tip_recorder(repo_root: Path) -> list[Path]:
         The paths of the hook slots actually written (0, 1, or 2 entries).
     """
     try:
-        hooks_dir, reason = _installable_hooks_dir(repo_root)
+        hooks_dir, reason = installable_hooks_dir(repo_root)
         if hooks_dir is None:
             console.print(f"[yellow]⚠ Skipping lane-tip recorder install: {reason}.[/yellow]")
             return []

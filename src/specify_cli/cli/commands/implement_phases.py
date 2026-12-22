@@ -518,7 +518,13 @@ def allocate(ctx: ImplementContext, wp_id: str, selection: WorkspaceSelection, b
 
 
 def _report_hook_backup(result: LaneWorkspaceResult) -> None:
-    """Tell the operator where a foreign pre-commit hook was backed up (#4895; printed here, #5715)."""
+    """Tell the operator where a foreign pre-commit hook was backed up (#4895; printed here, #5715),
+    or that the commit guard could not be installed (#5756)."""
+    if result.commit_guard_not_installed is not None:
+        console.print(
+            f"[yellow]⚠ The commit guard was not installed: {result.commit_guard_not_installed}. "
+            "Commits in this lane are not checked against the work package's owned files (policy.commit_guard).[/yellow]"
+        )
     if result.hook_backup_path is None:
         return
     console.print(

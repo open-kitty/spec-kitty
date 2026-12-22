@@ -1,11 +1,11 @@
-"""Red-first reproduction of OPEN P0 #5756: the commit guard is silently not installed where git reads hooks.
+"""Guard for P0 #5756 (fixed): the commit guard is installed where git reads hooks.
 
 A project that sets ``policy.commit_guard.mode: block`` asks Spec Kitty to refuse a
 lane commit outside the work package's ``owned_files``. ``implement`` installs that
-guard as a ``pre-commit`` hook, but it writes it to the literal
+guard as a ``pre-commit`` hook. Before the fix it wrote it to the literal
 ``<repo_root>/.git/hooks`` (``policy/hook_installer.py::install``), not to the
 hooks directory git actually reads (``git rev-parse --git-path hooks``). Two
-ordinary layouts make the guard inert with no message, and ``implement`` exits 0:
+ordinary layouts made the guard inert with no message, and ``implement`` exited 0:
 
 * ``.git`` is a file (``git init --separate-git-dir``, a submodule): creating
   ``.git/hooks`` fails, ``install_commit_guard`` swallows the ``OSError`` and
@@ -28,10 +28,10 @@ whether a guard may be written into a tracked in-tree hooks directory (husky's
 ``.husky``) is a design question for the fix (#7420 was reverted over it), not
 part of this reproduction.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_5756_commit_guard_hooks_dir.py -q``.
-The fix PR removes the marker.
+It was the red-first reproduction of #5756 and runs per PR since the fix: both
+installers resolve the hooks directory through ``policy/hooks_dir.py``, and the
+generated hook records the project it guards, which git cannot name from a linked
+worktree of a ``--separate-git-dir`` repository.
 """
 
 from __future__ import annotations
@@ -167,7 +167,6 @@ def _create_and_implement(project: Path, run_cli: RunCli) -> tuple[str, Path, su
     return slug, lane, implemented
 
 
-@pytest.mark.p0_repro(issue=5756)
 @pytest.mark.parametrize("layout", ["separate_git_dir", "submodule", "local_hooks_path_outside_tree"])
 def test_block_mode_commit_guard_refuses_out_of_scope_lane_commit(layout: str, tmp_path: Path, run_cli: RunCli) -> None:
     project = _build_layout(layout, tmp_path, run_cli)
@@ -183,7 +182,7 @@ def test_block_mode_commit_guard_refuses_out_of_scope_lane_commit(layout: str, t
     hooks_dir = _git(project, "rev-parse", "--path-format=absolute", "--git-path", "hooks").stdout.strip()
     implement_output = (implemented.stdout + implemented.stderr).lower()
     assert "commit guard" in implement_output, (
-        f"[{layout}] P0 #5756: with policy.commit_guard.mode block, a lane commit outside WP01's owned_files "
+        f"[{layout}] #5756: with policy.commit_guard.mode block, a lane commit outside WP01's owned_files "
         f"(src/b/b.py) was accepted (rc=0, lane HEAD {_git(lane, 'log', '--oneline', '-1').stdout.strip()!r}). "
         f"git reads hooks from {hooks_dir}, which holds pre-commit: {(Path(hooks_dir) / 'pre-commit').exists()}; "
         "implement exited 0 and said nothing about the commit guard. The guard must be installed where git reads "

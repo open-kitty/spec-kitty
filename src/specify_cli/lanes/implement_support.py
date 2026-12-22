@@ -400,6 +400,10 @@ class LaneWorkspaceResult:
     # Every caller MUST surface it (``implement_phases._report_hook_backup``), or
     # the #4895 harm returns: the hook is preserved but nobody is told where.
     hook_backup_path: Path | None = None
+    #: #5756: why the pre-commit commit guard was not installed, or ``None`` when it was.
+    #: The command layer prints it (``implement_phases._report_hook_backup``); a guard that
+    #: is silently absent is a ``mode: block`` policy silently off.
+    commit_guard_not_installed: str | None = None
     #: This call wrote ``base_branch``/``base_commit``/``created_at`` into the claimed WP prompt (a fresh lane only).
     #: Reported by the writer itself, so a concurrent edit to the prompt is never mistaken for the claim's stamp (#5673).
     wp_stamped: bool = False
@@ -544,9 +548,11 @@ def create_lane_workspace(
     )
 
     # Install pre-commit ownership guard.
-    from specify_cli.policy.hook_installer import install_commit_guard
+    from specify_cli.policy.hook_installer import CommitGuardNotInstalled, install_commit_guard
 
     hook_guard_record = install_commit_guard(workspace_path, repo_root)
+    # #5756: a guard that could not be installed is reported, never dropped.
+    commit_guard_not_installed = hook_guard_record.reason if isinstance(hook_guard_record, CommitGuardNotInstalled) else None
     # #5115/WP07: the lane-tip recorder is installed inside
     # ``allocate_lane_worktree`` itself (worktree_allocator.py), the single
     # choke point every route/caller passes through -- not duplicated here.
@@ -555,7 +561,7 @@ def create_lane_workspace(
     # `implement` surfaces it and the operator can recover it, instead of
     # leaving the preservation silent (the original harm: nothing printed).
     # #5715: this seam returns the path; the command layer prints it.
-    hook_backup_path = hook_guard_record.backup_path if hook_guard_record is not None else None
+    hook_backup_path = None if isinstance(hook_guard_record, CommitGuardNotInstalled) else hook_guard_record.backup_path
 
     # FR-011 / C-001: record the ACTUAL honored parent, not always
     # ``mission_branch``. ``base`` when supplied (the allocator parented the
@@ -650,6 +656,7 @@ def create_lane_workspace(
         # (e.g. SaaS / Django) cannot collide on a shared test database.
         lane_test_env=lane_test_env(mission_slug, lane_id),
         hook_backup_path=hook_backup_path,
+        commit_guard_not_installed=commit_guard_not_installed,
         wp_stamped=wp_stamped,
     )
 
