@@ -239,10 +239,11 @@ def _contract_compatible(client_contract: str, served_contract: str) -> bool:
     The client is generated from one contract document and versioned after it (its
     ``__version__`` is that document's version in PEP 440 form), so it names the
     contract this build is qualified on. Only that exact version is read,
-    prerelease included (operator ruling 2026-12-21: land on rc.6, then adopt
-    rc.7; this build is on rc.7). A major.minor match is not enough: a contract
-    prerelease can add or retire fields (0.2.0-rc.7 added a Mission Type's
-    ``requirementKinds`` and retired a profile's ``excluding``), which a client of
+    prerelease included (operator ruling 2026-12-21: adopt each contract
+    prerelease exactly; this build is on rc.8). A major.minor match is not enough: a
+    contract prerelease can add or retire fields (0.2.0-rc.7 added a Mission Type's
+    ``requirementKinds`` and retired a profile's ``excluding``; 0.2.0-rc.8 retired
+    ``PackRegistration.level``), which a client of
     another prerelease drops or fails on, so reading it could record incomplete
     definitions silently. An unreadable version is never compatible.
     """
