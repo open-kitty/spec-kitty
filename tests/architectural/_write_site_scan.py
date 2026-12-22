@@ -1,9 +1,6 @@
-"""Static write-site scanner shared by the event-log writes gates.
+"""Static write-site scanner of ``test_status_events_writes_gate.py``.
 
-Extracted from ``test_status_events_writes_gate.py`` (#6603) so the
-multi-log gate (``test_event_log_writes_gate.py``) reuses the same,
-non-vacuity-tested scanner instead of a second copy. The behaviour is
-unchanged; see the status gate's docstring for the resolution rules.
+Extracted from that gate (#6603); see its docstring for the resolution rules.
 """
 
 from __future__ import annotations

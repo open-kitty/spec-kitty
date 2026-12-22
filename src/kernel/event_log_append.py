@@ -50,8 +50,7 @@ I/O failure as non-fatal keeps doing so.
 
 Retirement: each log's interim append is deleted when the write service takes
 that log over whole (ADR 2026-10-22-1 D-4, "Handover"). This module goes with
-the last one. ``tests/architectural/test_event_log_writes_gate.py`` ledgers
-every caller.
+the last one.
 """
 
 from __future__ import annotations

@@ -79,9 +79,7 @@ ASSERTIONS`` are counts, not lines); function-local containers; the SHA-pinned
 **Explicitly OUT of the ban** (enumerate-only, FR-014): ``module::Name`` /
 ``path::qualname`` name-anchors and ``occurrence`` ordinals (a scan index,
 never a lineno) are structurally never caught by either predicate above — they
-do not reach either sink shape. The deferred ``path::qualname`` census
-allow-list is enumerated by :data:`_FR014_DEFERRED_CENSUS_ALLOWLISTS` and
-folded into this guard's failure report.
+do not reach either sink shape.
 
 **Escape hatch**: a genuinely new diagnostic int that is not a line-locator
 sink may carry an inline ``# diagnostic-locator`` comment on its own source
@@ -168,18 +166,6 @@ _YAML_ALLOWLISTS: tuple[str, ...] = ("inline_meta_read_allowlist.yaml",)
 # count-floor ceiling, e.g. ``canonicalizer_baseline: 3``) is also permitted.
 _YAML_INT_PERMITTED_EXACT: frozenset[str] = frozenset({"line", "count"})
 _YAML_INT_PERMITTED_SUFFIX = "_baseline"
-
-# FR-014: the deferred path::qualname census allow-list this guard's
-# report MUST enumerate as known-relocation-anchored-but-out-of-scope. A
-# migrate-or-defer ruling on these lives in FR-014 (default: DEFER — low-churn
-# census, not the high-tax line-seed class); a follow-up tracker issue is
-# filed at merge time per that ruling.
-_FR014_DEFERRED_CENSUS_ALLOWLISTS: tuple[tuple[str, str], ...] = (
-    (
-        "tests/architectural/test_coord_read_residuals_closeout.py",
-        "_IDENTITY_CALLSHAPE_KNOWN_RESIDUALS",
-    ),
-)
 
 
 @dataclass(frozen=True)
@@ -871,15 +857,6 @@ def _yaml_int_field_violations(doc: Any, path: str = "") -> list[str]:
     return violations
 
 
-def _fr014_deferred_census_report() -> str:
-    """The FR-014 enumeration folded into this guard's failure report."""
-    lines = [
-        f"  - {name} ({relpath}) — path::qualname census, known-relocation-anchored-but-out-of-scope (FR-014 default-defer; follow-up tracked separately)"
-        for relpath, name in _FR014_DEFERRED_CENSUS_ALLOWLISTS
-    ]
-    return "\n".join(lines)
-
-
 # ---------------------------------------------------------------------------
 # #5085 FR-003 / SC-001 — the positional-anchor exemption set, pinned EMPTY.
 #
@@ -947,8 +924,6 @@ def test_no_int_line_sink_in_architectural_python_seeds() -> None:
         + "\n".join(f"  - {v}" for v in violations)
         + f"\n\nper-symbol breakdown ({len(violations)} site(s)):\n"
         + _per_symbol_breakdown(violations)
-        + "\n\nFR-014 deferred (enumerate-only, NOT part of this ban):\n"
-        + _fr014_deferred_census_report()
     )
 
 
@@ -1037,27 +1012,6 @@ def test_no_int_field_ban_in_ratchet_allowlist_yaml() -> None:
     assert not violations, "an int reached a non-locator/non-count/non-baseline YAML field in a ratchet allow-list (positional-anchor smuggling):\n" + "\n".join(
         f"  - {v}" for v in violations
     )
-
-
-# ---------------------------------------------------------------------------
-# T021 — FR-014 deferred census enumeration.
-# ---------------------------------------------------------------------------
-
-
-def test_fr014_deferred_census_allowlists_enumerated() -> None:
-    """FR-014: the guard's report enumerates the deferred path::qualname
-    census allow-list as known-relocation-anchored-but-out-of-scope, and it
-    still names a live symbol (drift guard — a rename/relocation must
-    update this enumeration too).
-    """
-    assert len(_FR014_DEFERRED_CENSUS_ALLOWLISTS) == 1
-    for relpath, name in _FR014_DEFERRED_CENSUS_ALLOWLISTS:
-        target = _REPO_ROOT / relpath
-        assert target.exists(), f"{relpath} moved/renamed — update the FR-014 enumeration"
-        assert name in target.read_text(encoding="utf-8"), f"{name} no longer appears in {relpath} — update the FR-014 enumeration"
-    report = _fr014_deferred_census_report()
-    for _, name in _FR014_DEFERRED_CENSUS_ALLOWLISTS:
-        assert name in report
 
 
 # ---------------------------------------------------------------------------

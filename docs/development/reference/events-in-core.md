@@ -41,9 +41,10 @@ Rules:
 
 - **Never `open(path, "a")` an event log.** A plain append has no lock and no torn-tail
   check. `tests/architectural/test_status_events_writes_gate.py` rejects any write to
-  `status.events.jsonl` outside `status/store.py` and its ledgered sites, and
-  `tests/architectural/test_event_log_writes_gate.py` does the same for every other log
-  (see [Appending to an event log (interim)](#appending-to-an-event-log-interim)).
+  `status.events.jsonl` outside `status/store.py` and its ledgered sites. Every other log
+  goes through the interim door (see
+  [Appending to an event log (interim)](#appending-to-an-event-log-interim)); review is
+  what holds that rule, since its gate was retired (#8399).
 - **Never import from `specify_cli.status._unsafe`.** Its `ALLOWED_CALLERS` list is
   shrink-only; adding a module fails `test_status_unsafe_allowlist.py`.
 - **Never add a new `canonical-producer-exempt` marker or a new local envelope.**
@@ -126,13 +127,9 @@ Until the Java write service owns a log (#6193), an append to any event log othe
 - **A check that must see the current file** (an identity check, "already closed") goes in
   the `precondition` callback so it runs under the lock; `event_log_lock(path)` holds the
   lock for a read-modify-write such as the glossary contract write.
-- **The gate.** `tests/architectural/test_event_log_writes_gate.py` ledgers every caller of
-  the door and of `spec_kitty_events.persistence.append_event` (under any alias) by module
-  and function, fails a raw write whose path it resolves to a named log or any other
-  `.jsonl`, and pins raw writes whose path reads like a log. A new caller is added to its
-  ledger in the change that adds it. It cannot see a path that arrives only as a parameter
-  whose callers disagree, a path built from a glob, or an imported constant with a neutral
-  name, so do not lean on it: use the door.
+- **No gate.** The multi-log writes gate was retired by Operator ruling (22 December 2026,
+  #8399): it froze a ledger of writers until the write-service handover, which is still an
+  open decision, and its own text said not to lean on it. Use the door; review checks it.
 - **Retirement.** Each log's interim append, and its ledger entry, is deleted when the
   write service takes that log over whole (#6193); the module goes with the last one.
   Do not build new behaviour on it.

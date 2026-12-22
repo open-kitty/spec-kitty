@@ -1,10 +1,4 @@
-"""Unit tests for the shared ``_commit_recipes.safe_commit_recipe`` renderer.
-
-The scanner that forbids raw ``git commit`` recipe strings under
-``src/specify_cli`` lives in ``tests/architectural/test_commit_recipe_strings.py``
-so that pull-request CI runs it for every ``src/specify_cli`` change. This
-module keeps the renderer's own behaviour tests.
-"""
+"""Unit tests for the shared ``_commit_recipes.safe_commit_recipe`` renderer."""
 
 from __future__ import annotations
 

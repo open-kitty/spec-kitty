@@ -1,8 +1,7 @@
 """AST support for the FR-011 CLI error-surface-seam construction gate
 (mission ``cli-error-surface-seam-01M2WJD2``, #4746/#2899, WP08/T028).
 
-This module deliberately owns no tests (mirrors ``_gate_read_callshape.py``'s
-convention) — the production-corpus assertions live in
+This module deliberately owns no tests; the production-corpus assertions live in
 ``test_cli_error_surface_seam.py``.
 
 Detects raw file-read / decode calls (``open``, ``Path.read_text``,
