@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked, tracked_python_files
+from tests.architectural._scan_non_vacuity import assert_scan_covers_tracked, tracked_files, tracked_python_files
 
 pytestmark = [pytest.mark.architectural, pytest.mark.fast]
 
@@ -33,6 +33,13 @@ def planted_repo(tmp_path: Path) -> Path:
 def test_tracked_files_are_the_tracked_python_files(planted_repo: Path) -> None:
     src = planted_repo / "src"
     assert tracked_python_files(src, repo_root=planted_repo) == {src / "a.py", src / "pkg" / "b.py", src / "pkg" / "owner.py"}
+
+
+def test_tracked_files_selects_by_suffix_and_skips_a_deleted_file(planted_repo: Path) -> None:
+    src = planted_repo / "src"
+    assert tracked_files(src, suffix=".yaml", repo_root=planted_repo) == {src / "pkg" / "data.yaml"}
+    (src / "pkg" / "data.yaml").unlink()
+    assert tracked_files(src, suffix=".yaml", repo_root=planted_repo) == frozenset()
 
 
 def test_a_full_walk_passes_and_an_untracked_extra_is_tolerated(planted_repo: Path) -> None:

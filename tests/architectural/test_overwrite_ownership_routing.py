@@ -363,8 +363,12 @@ _NON_WIDENING_OP = "os.replace"
 
 
 def test_every_overwrite_literal_is_allowlisted() -> None:
-    # The census reads exactly the named modules of ``_overwrite_module_set``; a missing one
-    # fails the read, so no file count is pinned (#8394).
+    # The census reads exactly the named modules of ``_overwrite_module_set``. ``read_sources``
+    # skips an unreadable one, so a missing module is caught by the sibling tests that read
+    # each one fail-closed: ``parse`` of research.py and mission_brief.py in
+    # ``test_each_routed_module_routes_and_is_allowlist_clean`` and ``read_text`` of
+    # brief_writer.py in ``test_enclosing_qualname_is_available_for_diagnostics``. No file
+    # count is pinned (#8394).
     sources = _live_sources()
     unexpected, suppressed = _census_partition(sources)
     stale = set(_ALLOWLIST) - suppressed

@@ -405,8 +405,10 @@ def _census_partition(sources: Mapping[str, str]) -> tuple[set[CensusKey], set[C
 
 
 #: Non-vacuity (NFR-002) by reach, not by a stored count (#8394): the migrations walk must
-#: read every tracked ``*.py`` under ``_MIGRATIONS_DIR`` (``_scan_non_vacuity``); the three
-#: named modules fail the read if missing. The former floor was re-pinned after six
+#: read every tracked ``*.py`` under ``_MIGRATIONS_DIR`` (``_scan_non_vacuity``). ``read_sources``
+#: skips an unreadable file, so a missing named module is caught by ``_live_routed_modules``,
+#: whose ``parse`` of every module fails closed (``test_pinned_routed_module_set_is_complete``).
+#: The former floor was re-pinned after six
 #: deletion waves (120, 56, 55, 54, 53, 33).
 
 #: Every file carrying an allowlisted site; the line-drift test runs per file.
