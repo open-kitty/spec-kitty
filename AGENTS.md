@@ -16,6 +16,10 @@ in proportion to the risk of the work; it is available guidance, not a gate.
 Without web access, read it in a clone of open-kitty/open-packs at `71814e0`,
 under `packs/foundation/procedures/`.
 
+When you escalate a decision, follow the escalation step of Open Packs' foundation tactic
+[`autonomous-operation-protocol`](https://github.com/open-kitty/open-packs/blob/9e754b158e816c3f21d59826dfa74ecc48af4667/packs/foundation/tactics/autonomous-operation-protocol.tactic.yaml)
+(problem first; open-kitty/open-packs#491).
+
 ## ⚠️ CRITICAL: Load the Project Charter First
 
 **Every LLM agent working in this repository MUST read the project charter at [`.kittify/charter/charter.md`](.kittify/charter/charter.md) at the start of a session, before planning or making changes.**
