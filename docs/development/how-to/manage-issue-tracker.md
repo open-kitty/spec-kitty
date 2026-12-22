@@ -172,7 +172,7 @@ right: **what kind of thing it is** (native type) and **how urgent it is**
 (priority). They are set independently and mean different things. A third,
 independent axis — **which code domain it lives in** — is carried by the
 `domain:*` labels; assign it from
-[Domain labels](#domain-labels-which-code-domain-the-work-routes-to) rather
+[Domain labels](#domain-labels--which-code-domain-the-work-routes-to) rather
 than guessing a surface, since that section keys each label to the enforced
 Modularity SSOT.
 
