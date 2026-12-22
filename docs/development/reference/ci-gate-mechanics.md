@@ -3,7 +3,7 @@ title: 'CI and Architectural Gate Mechanics'
 description: 'What trips each spec-kitty CI gate — marker gates, the architectural battery, docs-freshness registration, and accept-to-consolidate close-out — with symptom and repro.'
 doc_status: active
 kind: Reference
-updated: '2026-12-17T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 audience:
 - profile: internal/maintainer
   guidance_text: Written for the Maintainer reader.
@@ -276,8 +276,8 @@ for these is `PYTHONPATH=src -o addopts=""` so collection matches CI.
   outside `src/kernel/clock.py` fails. Import from `kernel.clock` instead.
 - **Clock import-ban** (`tests/architectural/test_clock_import_ban.py`, distinct
   from the call-ban): a raw `import datetime` / `from datetime import ...`
-  anywhere outside `src/kernel/clock.py` fails. Import from `kernel.clock`, or
-  add an exemption line under `tests/architectural/_exemptions/`.
+  anywhere outside `src/kernel/clock.py` fails. Import from `kernel.clock`
+  instead; the gate has no exemption list.
 - **Environment-fragile absolute counts:** integration jobs run
   `uv sync --frozen --all-extras`, which installs and imports more optional
   dependencies than a local checkout. An absolute module-count or import-count
