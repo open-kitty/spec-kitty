@@ -3363,6 +3363,7 @@ pages:
     - {slug: "amendment-2026-11-12-history-from-before-the-mission-is-not-mission-work-7560", text: "Amendment 2026-11-12: history from before the Mission is not Mission work (#7560)", level: 2}
     - {slug: "amendment-2026-11-25-the-squash-forecast-does-not-re-judge-the-mission-branch-commit-by-commit-7854-7855", text: "Amendment 2026-11-25: the squash forecast does not re-judge the Mission branch commit by commit (#7854, #7855)", level: 2}
     - {slug: "amendment-2026-11-26-the-reviewed-merge-trust-model-and-fail-closed-merge-probes-7630-5604", text: "Amendment 2026-11-26: the reviewed-merge trust model and fail-closed merge probes (#7630, #5604)", level: 2}
+    - {slug: "amendment-2026-12-22-the-squash-landing-keeps-the-target-s-changes-7862", text: "Amendment 2026-12-22: the squash landing keeps the target's changes (#7862)", level: 2}
   - path: "docs/adr/3.x/2026-09-29-1-requirement-id-grammar-single-authority.md"
     title: "ADR: one requirement-ID grammar, one authority"
     divio_type: "none"
@@ -4386,6 +4387,7 @@ pages:
     - {slug: "amendment-2026-11-18-7726-the-bulk-edit-review-gate-reads-the-review-range", text: "Amendment 2026-11-18 (#7726): the bulk-edit review gate reads the review range", level: 2}
     - {slug: "amendment-2026-11-22-7759-a-bookkeeping-only-planning-range-is-withheld", text: "Amendment 2026-11-22 (#7759): a bookkeeping-only planning range is withheld", level: 2}
     - {slug: "amendment-2026-11-26-5604-the-review-range-lists-merge-resolutions", text: "Amendment 2026-11-26 (#5604): the review range lists merge resolutions", level: 2}
+    - {slug: "amendment-2026-12-22-8392-a-self-heal-refusal-opens-the-claim-s-window-at-the-pre-resolution-base", text: "Amendment 2026-12-22 (#8392): a self-heal refusal opens the claim's window at the pre-resolution base", level: 2}
     - {slug: "references", text: "References", level: 2}
   - path: "docs/adr/4.x/2026-12-15-1-distribution-moves-from-pypi-to-github-releases.md"
     title: "ADR: distribution moves from PyPI to GitHub Releases and a Pages simple index"
@@ -4397,6 +4399,7 @@ pages:
     - {slug: "consequences", text: "Consequences", level: 2}
     - {slug: "amendment-2026-12-17-the-index-also-serves-spec-kitty-events", text: "Amendment 2026-12-17: the index also serves spec-kitty-events", level: 2}
     - {slug: "amendment-2026-12-17-b-the-index-also-serves-the-charter-client", text: "Amendment 2026-12-17 (b): the index also serves the Charter client", level: 2}
+    - {slug: "amendment-2026-12-22-the-charter-extra-is-installed-with-uv-only", text: "Amendment 2026-12-22: the `charter` extra is installed with uv only", level: 2}
     - {slug: "amendment-2026-12-19-a-release-carries-no-companion-wheel", text: "Amendment 2026-12-19: a release carries no companion wheel", level: 2}
   - path: "docs/adr/4.x/2026-12-17-1-the-tracker-integration-is-retired.md"
     title: "ADR: the tracker integration is retired"
@@ -4764,6 +4767,7 @@ pages:
     - {slug: "command-internals", text: "Command Internals", level: 2}
     - {slug: "coordination-routed-missions-where-writes-land", text: "Coordination-routed Missions: where writes land", level: 2}
     - {slug: "spec-kitty-consolidate-exit-codes-and-refusal-codes", text: "`spec-kitty consolidate`: exit codes and refusal codes", level: 2}
+    - {slug: "spec-kitty-archive-create-the-record-s-mission-id", text: "`spec-kitty archive create`: the record's `mission_id`", level: 2}
     - {slug: "spec-kitty-archive-reclaim-reclaim-an-archived-mission-s-coordination-triple", text: "`spec-kitty archive reclaim`: reclaim an archived Mission's coordination triple", level: 2}
     - {slug: "schema-references", text: "Schema references", level: 2}
     - {slug: "spec-kitty-accept", text: "spec-kitty accept", level: 2}
@@ -11966,6 +11970,8 @@ pages:
     - {slug: "shared-dependencies", text: "Shared Dependencies", level: 3}
     - {slug: "running-tests", text: "Running Tests", level: 2}
     - {slug: "quick-start", text: "Quick Start", level: 3}
+    - {slug: "when-a-gate-fails-after-you-delete-or-rename-a-file", text: "When a gate fails after you delete or rename a file", level: 3}
+    - {slug: "adding-keeping-or-retiring-a-gate", text: "Adding, keeping or retiring a gate", level: 3}
     - {slug: "testing-unreleased-main-or-a-pull-request", text: "Testing Unreleased Main or a Pull Request", level: 3}
     - {slug: "test-isolation", text: "Test Isolation", level: 3}
     - {slug: "troubleshooting-version-issues", text: "Troubleshooting Version Issues", level: 3}
@@ -12177,7 +12183,7 @@ pages:
   - path: "docs/development/how-to/manage-issue-tracker.md"
     title: "Managing the Issue Tracker"
     divio_type: "how-to"
-    abstract: "Conventions for the Spec Kitty issue tracker: epics vs meta-trackers, sub-issue parenting, dependencies, triage, and the label taxonomy."
+    abstract: "Conventions for the Spec Kitty issue tracker: sub-issue parenting, dependencies, triage, functional milestones, and the label taxonomy."
     anchors:
     - {slug: "functional-epics-versus-meta-trackers", text: "Functional epics versus meta-trackers", level: 2}
     - {slug: "parent-and-child-are-native-sub-issue-links", text: "Parent and child are native sub-issue links", level: 2}
@@ -12192,7 +12198,7 @@ pages:
     - {slug: "a-p0-bug-should-carry-a-failing-reproduction-test", text: "A P0 bug should carry a failing reproduction test", level: 3}
     - {slug: "what-good-first-issue-means-here", text: "What \"good first issue\" means here", level: 3}
     - {slug: "running-a-triage-pass-over-a-batch-of-issues", text: "Running a triage pass over a batch of issues", level: 3}
-    - {slug: "milestones-and-release-cycles", text: "Milestones and release cycles", level: 2}
+    - {slug: "milestones-are-functional", text: "Milestones are functional", level: 2}
     - {slug: "label-taxonomy", text: "Label taxonomy", level: 2}
     - {slug: "classification-labels-what-kind-of-work-it-is", text: "Classification labels — what *kind of work* it is", level: 3}
     - {slug: "domain-labels-which-code-domain-the-work-routes-to", text: "Domain labels — *which code domain* the work routes to", level: 3}
@@ -12202,7 +12208,7 @@ pages:
     - {slug: "provenance-labels-who-surfaced-it", text: "Provenance labels — who surfaced it", level: 3}
     - {slug: "pr-workflow-labels-for-pull-requests-not-issues", text: "PR-workflow labels — for pull requests, not issues", level: 3}
     - {slug: "lifecycle-community-labels", text: "Lifecycle & community labels", level: 3}
-    - {slug: "grouping-labels-documented-above", text: "Grouping labels (documented above)", level: 3}
+    - {slug: "legacy-grouping-labels", text: "Legacy grouping labels", level: 3}
     - {slug: "issue-workflow-state-labels", text: "Issue workflow-state labels", level: 2}
     - {slug: "see-also", text: "See also", level: 2}
   - path: "docs/development/how-to/pr-landing.md"
@@ -12306,9 +12312,9 @@ pages:
     - {slug: "what-not-to-do", text: "What not to do", level: 2}
     - {slug: "residuals", text: "Residuals", level: 2}
   - path: "docs/development/inline-meta-read-allowlist-baseline-deviation.md"
-    title: "Deviation: inline-meta-read allow-list governed without a count baseline"
+    title: "Deviation (superseded): inline-meta-read allow-list was governed without a count baseline"
     divio_type: "explanation"
-    abstract: "Why the inline-meta-read allow-list is governed by equality + shrink-only controls rather than a _baselines.yaml count baseline (C-006 deviation; #3240)."
+    abstract: "Why the inline-meta-read allow-list was governed by equality + shrink-only controls, not a _baselines.yaml count baseline (#3240); both were retired in #8399."
     anchors:
     - {slug: "summary", text: "Summary", level: 2}
     - {slug: "what-a-baselines-yaml-a-baseline-gives-you", text: "What a `_baselines.yaml` §(a) baseline gives you", level: 2}
@@ -14581,6 +14587,7 @@ pages:
     anchors:
     - {slug: "why-this-happens", text: "Why this happens", level: 2}
     - {slug: "lead-with-the-shipped-fix", text: "Lead with the shipped fix", level: 2}
+    - {slug: "a-plain-directory-where-the-worktree-belongs-a-husk", text: "A plain directory where the worktree belongs (a husk)", level: 2}
     - {slug: "if-you-don-t-want-coordination-for-this-mission", text: "If you don't want coordination for this mission", level: 2}
     - {slug: "related", text: "Related", level: 2}
   - path: "docs/operations/cutover-flip-linked-worktree.md"
