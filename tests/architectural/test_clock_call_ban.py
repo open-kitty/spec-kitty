@@ -44,6 +44,7 @@ from tests._support.wall_clock_assertions import (
     find_wall_clock_call_violations,
 )
 from tests.architectural import _clock_gate_scan as scan
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 
 pytestmark = [pytest.mark.architectural]
 
@@ -65,13 +66,11 @@ def collect_call_ban_violations(paths: Iterable[Path]) -> list[CallSite]:
     return sorted(violations, key=lambda item: (item[0], item[1].line))
 
 
-def test_scanned_file_floor_is_met() -> None:
-    """NOTE-3: a detector silently scanning zero files must go red, not green."""
+def test_scan_reaches_every_tracked_file() -> None:
+    """A detector that silently skips files must go red: the scan is compared with git, not a count (#8394)."""
     scanned = scan.iter_python_files()
-
-    assert len(scanned) > scan.MIN_SCANNED_FILES, (
-        f"only {len(scanned)} files scanned under {[str(r) for r in scan.SCAN_ROOTS]} -- the call-ban gate would otherwise pass vacuously."
-    )
+    gaps = [gap for root in scan.SCAN_ROOTS for gap in scan_coverage_shortfall(scanned, root)]
+    assert not gaps, f"the scan missed tracked files: {gaps}"
 
 
 def test_no_banned_wall_clock_call_outside_the_door() -> None:

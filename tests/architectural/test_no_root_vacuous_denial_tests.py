@@ -19,6 +19,7 @@ from typing import NamedTuple
 import pytest
 
 from tests.architectural import _root_vacuous_denial_scan as scan
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 
 pytestmark = [pytest.mark.architectural]
 
@@ -79,11 +80,10 @@ def _findings_in(tmp_path: Path, source: str) -> list[tuple[str, str]]:
     return [(qualname, kind) for _path, qualname, kind in _findings_for_file(module, "test_planted.py")]
 
 
-def test_scanned_file_floor_is_met() -> None:
-    """A detector that silently scans zero files must go red, not green."""
-    scanned = scan.iter_python_files()
-
-    assert len(scanned) > scan.MIN_SCANNED_FILES, f"only {len(scanned)} files scanned under {scan.SCAN_ROOT}; the gate would pass vacuously."
+def test_scan_reaches_every_tracked_file() -> None:
+    """A detector that silently skips files must go red: the scan is compared with git, not a count (#8394)."""
+    gaps = scan_coverage_shortfall(scan.iter_python_files(), scan.SCAN_ROOT, excluded=lambda path: scan.relpath(path) in scan.EXCLUDED)
+    assert not gaps, f"the scan missed tracked files under {scan.SCAN_ROOT}: {gaps}"
 
 
 def test_no_new_root_vacuous_denial_test() -> None:

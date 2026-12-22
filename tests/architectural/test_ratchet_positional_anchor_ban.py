@@ -100,6 +100,7 @@ from __future__ import annotations
 
 import ast
 import re
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Sequence
@@ -116,6 +117,7 @@ from specify_cli.contracts.anchoring import (
 )
 from tests.architectural._ast_scan import parse_source, read_source
 from tests.architectural._content_identity import partition_findings
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 
 # FR-006: `fast` marks this sub-second gate for the fast tier; `architectural`
 # is retained as the gate's home marker. Dual-marking adds a home.
@@ -880,10 +882,12 @@ _POSITIONAL_ANCHOR_EXEMPTIONS: frozenset[tuple[str, str, str, str]] = frozenset(
 
 
 def test_architectural_python_universe_is_nonempty() -> None:
-    """Anti-vacuity: the walker actually scans a non-trivial file set."""
-    files = _iter_architectural_python_files()
-    # Concrete floor (NFR-002): 263 on the planning base; WP07 retires one.
-    assert len(files) >= 262, f"only {len(files)} tests/architectural/**/*.py files discovered — the walker may be mis-scoped (the guard would pass vacuously)"
+    """Anti-vacuity: the walker reads every tracked ``tests/architectural/**/*.py`` but itself.
+
+    Compared with git rather than a file count (#8394), so deleting a gate moves no number.
+    """
+    gaps = scan_coverage_shortfall(_iter_architectural_python_files(), _ARCH_ROOT, excluded=lambda path: path == _GUARD_FILE)
+    assert not gaps, f"the walker missed tracked files (the guard would pass vacuously): {gaps}"
 
 
 def _os_detect_entry_lines_inspected() -> int:
@@ -893,12 +897,17 @@ def _os_detect_entry_lines_inspected() -> int:
 
 
 def test_architectural_text_universe_meets_floor() -> None:
-    """Anti-vacuity (#5085 NFR-002): the text walker reaches the exemption files,
-    and the text arm inspects real os-detect entry lines. Proven by named files,
-    not a file count, so retiring an exemption file moves no number (#8394)."""
-    names = {path.name for path in _iter_architectural_text_files()}
-    anchors = {"root_vacuous_denial.txt", "os-detect-ban-sanctioned-raw.txt"}
-    assert anchors <= names, f"the text walker missed {sorted(anchors - names)}"
+    """Anti-vacuity (#5085 NFR-002): the text walker reads every tracked exemption text file,
+    and the text arm inspects real os-detect entry lines. Compared with git, not a count (#8394)."""
+    listed = subprocess.run(
+        ["git", "-C", str(_REPO_ROOT), "ls-files", "-z", "--", _ARCH_ROOT.relative_to(_REPO_ROOT).as_posix()],
+        check=True,
+        capture_output=True,
+    ).stdout
+    tracked = {(_REPO_ROOT / raw.decode("utf-8")).resolve() for raw in listed.split(b"\0") if raw.endswith(b".txt")}
+    assert tracked, "git tracks no tests/architectural text file; the walker's root is wrong"
+    missed = sorted(tracked - {path.resolve() for path in _iter_architectural_text_files()})
+    assert not missed, f"the text walker missed tracked files: {missed}"
     assert _os_detect_entry_lines_inspected() > 0, "no os-detect exemption entry line inspected"
 
 

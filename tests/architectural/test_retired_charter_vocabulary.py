@@ -223,30 +223,6 @@ _INDEX_PAGE = re.compile(r'^  - path: "([^"]+)"$')
 _ALLOWLIST: frozenset[tuple[str, str]] = frozenset()
 _C004_NAMES: tuple[str, ...] = ("doctrine-daphne", "DIRECTIVE_039")
 
-#: Scanned-file floor (SC-003). ``FR018_FLOOR`` = 2459 is the literal WP01 recorded at the
-#: mission base ``fcf7a82710d2424a231c2f7b23f490ffde8bd9ab``
-#: (``tests/acceptance/charter_pack_cutover/_requirements.py``); never derived from
-#: :func:`living_paths`. The mission deleted 67 of those files, measured at WP25 with
-#: ``git diff --name-only --no-renames --diff-filter=D fcf7a827..HEAD`` filtered to the
-#: living surfaces (renames count as deletions; their new paths are scanned).
-#: 2459 - 67 = 2392.
-#: #6164 removed the frozen hosted/sync/drain surfaces (src packages + their test
-#: suites tests/auth, tests/zeitgeist_client, tests/live_work, …); re-floored to the
-#: new measured living-surface count.
-#: #6451 moved the authored source of ``packs/built-in/`` and ``packs/internal/`` to
-#: ``spec-kitty-open-packs``: the trees are synced at a pinned commit and no longer
-#: tracked here, so they leave this tracked-file scope; their vocabulary is the authoring
-#: repository's concern. Re-floored to the measured count on the #6451 branch (1825).
-#: core-consumes-only-01MA3P9W deleted the governance package (src/charter, its ring and
-#: their tests, FR-001) and the glossary pipeline (round 7); re-floored to the measured
-#: living-surface count on its lane (1531). Its closeout deleted the four packaged Mission Type
-#: configurations (src/specify_cli/missions/*/mission.yaml, C-004 / FR-014): 1531 - 4 = 1527.
-#: The pre-PR review folds deleted Core's experimental-type label modules and the
-#: software-dev template-marker plan check (Operator answer, 21 December 2026); re-floored
-#: to the measured count (1525). They then retired the 53 scaffold templates without a Core
-#: consumer and one test file of them (1525 - 53 = 1472, the measured count).
-_FILE_FLOOR = 1472
-
 
 @dataclass(frozen=True)
 class Finding:
@@ -393,7 +369,8 @@ def scan(repo: Path, paths: Sequence[str] | Iterable[str]) -> Iterator[Finding]:
 
 def test_living_surfaces_carry_no_retired_charter_vocabulary() -> None:
     paths = list(living_paths(_REPO_ROOT))
-    assert len(paths) >= _FILE_FLOOR, f"scanned {len(paths)} files < floor {_FILE_FLOOR}: the scope shrank"
+    # Non-vacuity: the paths come from ``git ls-files``, and every required root must
+    # contribute. The former file-count floor was re-pinned after each deletion (#8394).
     empty_roots = [root for root in _REQUIRED_ROOTS if not any(_under(p, (root,)) for p in paths)]
     assert empty_roots == [], f"living roots that contributed no file: {empty_roots}"
     findings = [str(f) for f in scan(_REPO_ROOT, paths)]

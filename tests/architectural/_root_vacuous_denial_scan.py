@@ -46,11 +46,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCAN_ROOT = REPO_ROOT / "tests"
 
-#: A detector that silently scans zero files must go red, not pass vacuously.
-#: ``tests/`` holds several thousand ``.py`` files; the floor stays well below
-#: that so file churn never flakes the gate.
-MIN_SCANNED_FILES = 1000
-
 #: The helper module and this gate name the patterns they guard against.
 EXCLUDED = frozenset(
     {

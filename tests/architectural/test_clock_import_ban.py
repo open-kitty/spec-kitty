@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 
 from tests.architectural import _clock_gate_scan as scan
+from tests.architectural._scan_non_vacuity import scan_coverage_shortfall
 
 pytestmark = [pytest.mark.architectural]
 
@@ -55,14 +56,11 @@ def collect_import_ban_violations(paths: Iterable[Path]) -> list[tuple[Path, int
     return sorted(violations, key=lambda item: (str(item[0]), item[1]))
 
 
-def test_scanned_file_floor_is_met() -> None:
-    """NOTE-3: a detector silently scanning zero files must go red, not green."""
+def test_scan_reaches_every_tracked_file() -> None:
+    """A detector that silently skips files must go red: the scan is compared with git, not a count (#8394)."""
     scanned = scan.iter_python_files()
-
-    assert len(scanned) > scan.MIN_SCANNED_FILES, (
-        f"only {len(scanned)} files scanned under {[str(r) for r in scan.SCAN_ROOTS]} -- "
-        "the import-ban gate would otherwise pass vacuously."
-    )
+    gaps = [gap for root in scan.SCAN_ROOTS for gap in scan_coverage_shortfall(scanned, root)]
+    assert not gaps, f"the scan missed tracked files: {gaps}"
 
 
 def test_no_raw_datetime_import_outside_the_door() -> None:
