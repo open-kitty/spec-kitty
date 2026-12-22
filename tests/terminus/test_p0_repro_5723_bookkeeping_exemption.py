@@ -18,10 +18,9 @@ two-lane, fully approved fixture of #5668 (:mod:`tests.terminus.post_approval_su
 for the lanes and coordination topologies. The oracle is the outcome: the late file
 must not land on the target under an exit 0. The test does not prescribe the refusal code.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only in
-the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/terminus/test_p0_repro_5723_bookkeeping_exemption.py -q``.
-The fix PR removes the marker.
+It was marked ``p0_repro`` (ADR 2026-07-17-1) while #5723 was open. The fix anchors the
+bookkeeping predicate at the repository-root Mission directory and the ``.kittify/`` files the
+tool writes, and removed the marker, so it now runs per PR as an ordinary guard.
 """
 
 from __future__ import annotations
@@ -46,7 +45,6 @@ def _late_path(kind: str, slug: str) -> str:
     return ".kittify/charter/charter.md"
 
 
-@pytest.mark.p0_repro(issue=5723)
 @pytest.mark.parametrize("kind", [_LOOK_ALIKE, _KITTIFY])
 @pytest.mark.parametrize("topology", ["lanes", "coord"])
 def test_unreviewed_content_at_a_bookkeeping_looking_path_does_not_land(tmp_path: Path, topology: Topology, kind: str) -> None:

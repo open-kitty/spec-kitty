@@ -65,17 +65,22 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
 
     A path counts as bookkeeping only when it is anchored to:
 
-    * a ``kitty-specs/<slug>/`` segment sequence where ``<slug>`` is THIS
-      claim's own *mission_slug* — covers the mission's own ``meta.json``,
+    * the repository-root ``kitty-specs/<slug>/`` directory, where ``<slug>`` is
+      THIS claim's own *mission_slug* — covers the mission's own ``meta.json``,
       ``status.events.jsonl``, issue-matrix, ``traces/``, ``decisions/``,
-      retrospective, tasks, and plan artifacts, wherever that segment
-      sequence occurs in the path (the repo-root ``kitty-specs/<slug>/…`` a
-      merge commit lands directly, AND a coordination-topology worktree's
-      nested copy alike);
+      retrospective, tasks, and plan artifacts. Anchored at the root (#5723):
+      a commit path is repository-relative, so the Mission's own directory is
+      always ``kitty-specs/<slug>/…`` there, under every topology (a
+      coordination worktree's nested copy is a checkout path, never a path in a
+      commit). A look-alike such as ``src/kitty-specs/<slug>/evil.py`` is content;
     * *planning_prefix* as an exact prefix (belt-and-suspenders for a
       hand-built claim that sets the prefix without a ``mission_slug``);
-    * a repo-ROOT ``.kittify/`` prefix — encoding-provenance,
-      mission-state-audit, and other toolchain-owned state;
+    * a repo-ROOT ``.kittify/`` file that spec-kitty itself writes, as the one
+      self-bookkeeping authority names it
+      (:func:`~specify_cli.coordination.coherence.is_self_bookkeeping_churn`:
+      encoding provenance, the mission-state audit, derived status views,
+      dossier snapshots, the legacy ``meta.json``). Any other ``.kittify/`` file,
+      such as ``.kittify/config.yaml`` or a governance file, is content (#5723);
     * a repo-ROOT ``kitty-ops/<ULID>.jsonl`` Op-record orphan or
       ``kitty-ops/lifecycle/<ULID>.json`` lifecycle record (:data:`_KITTY_OPS_ROOT_RECORD`, #7346);
     * for a bare-slug coordination claim only (a NESTED *planning_prefix*), the
@@ -98,34 +103,36 @@ def _is_bookkeeping(path: str, mission_slug: str | None, planning_prefix: str | 
     normalized = path.rstrip("/")
     if mission_slug:
         parts = normalized.split("/")
-        try:
-            specs_index = parts.index(KITTY_SPECS_DIR)
-        except ValueError:
-            specs_index = -1
-        # ``kitty-specs`` segment immediately followed by THIS mission's own
-        # slug, wherever it occurs in the path (not just at a literal prefix
-        # match). Mission-scoped, never a bare basename: a product path can
-        # never satisfy this unless it is literally nested under the
-        # mission's own planning directory. Anchoring on the SEGMENT SEQUENCE
-        # (not *planning_prefix* alone) closes a real mismatch: under
-        # coordination topology *planning_prefix* is derived from the
-        # STATUS_STATE placement's ``feature_dir`` (the coord WORKTREE's
-        # nested copy, e.g. ``.worktrees/<slug>-<mid8>-coord/kitty-specs/
-        # <slug>``), while the commits this axis scans land the mission's
-        # bookkeeping directly at the repo-root ``kitty-specs/<slug>/`` — the
-        # two paths never share a common prefix, so relying on
-        # *planning_prefix* alone silently stopped recognizing the
-        # mission's own ``status.json`` / ``status.events.jsonl`` / etc. as
-        # bookkeeping once the whole-tree churn classifier was dropped.
-        if specs_index != -1 and specs_index + 1 < len(parts) and parts[specs_index + 1] == mission_slug:
+        # The repository-root ``kitty-specs/<slug>`` directory, never the segment pair
+        # wherever it occurs (#5723: ``src/kitty-specs/<slug>/evil.py`` passed as
+        # bookkeeping). The root anchor alone also covers coordination topology: under it
+        # *planning_prefix* is the coordination WORKTREE's nested copy (e.g.
+        # ``.worktrees/<slug>-<mid8>-coord/kitty-specs/<slug>``), which no commit path
+        # starts with, while the commits this axis scans carry the Mission's bookkeeping at
+        # the repository-root ``kitty-specs/<slug>/``.
+        if len(parts) >= 2 and parts[0] == KITTY_SPECS_DIR and parts[1] == mission_slug:
             return True
     if planning_prefix and (normalized == planning_prefix or normalized.startswith(planning_prefix + "/")):
         return True
-    if normalized == KITTIFY_DIR or normalized.startswith(KITTIFY_DIR + "/"):
+    if normalized.startswith(KITTIFY_DIR + "/") and _is_tool_written_kittify_file(normalized):
         return True
     if _is_nested_alias_coordination_file(normalized, mission_slug, planning_prefix):
         return True
     return bool(_KITTY_OPS_ROOT_RECORD.fullmatch(normalized))
+
+
+def _is_tool_written_kittify_file(path: str) -> bool:
+    """True when the repository-root ``.kittify/`` *path* is a file spec-kitty itself writes (#5723).
+
+    Defers to the one self-bookkeeping authority,
+    :func:`~specify_cli.coordination.coherence.is_self_bookkeeping_churn`, so the gate keeps no
+    second list. The caller has already anchored *path* at the repository root.
+    """
+    # Function-local: this module imports nothing from the coordination package at its top.
+    from specify_cli.coordination.coherence import is_self_bookkeeping_churn
+
+    tool_written: bool = is_self_bookkeeping_churn(path)
+    return tool_written
 
 
 def _is_nested_alias_coordination_file(path: str, mission_slug: str | None, planning_prefix: str | None) -> bool:
