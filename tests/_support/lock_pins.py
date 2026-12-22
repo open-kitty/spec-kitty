@@ -1,9 +1,22 @@
-"""``uv.lock``-derived install pins for test venvs (#6666)."""
+"""Install inputs for test venvs: ``uv.lock`` pins (#6666) and the project's declared indexes."""
 
 from __future__ import annotations
 
 import tomllib
 from pathlib import Path
+
+
+def project_index_urls(pyproject_path: Path) -> list[str]:
+    """The ``[[tool.uv.index]]`` URLs ``pyproject.toml`` declares, in declaration order.
+
+    ``uv`` resolves from these, but ``pip`` never reads them, so a ``pip install`` of the project must
+    pass each one as ``--extra-index-url``. Without the core release index, ``spec-kitty-events`` (served
+    only there since 12.0.0) cannot resolve and the pinned test venv fails to install.
+    """
+    if not pyproject_path.is_file():
+        return []
+    indexes = tomllib.loads(pyproject_path.read_text(encoding="utf-8")).get("tool", {}).get("uv", {}).get("index", [])
+    return [str(index["url"]) for index in indexes if index.get("url")]
 
 
 def lock_pin_constraints(lock_path: Path) -> list[str]:

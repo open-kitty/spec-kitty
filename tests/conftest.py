@@ -23,7 +23,7 @@ import pytest
 import yaml
 
 from tests._support.import_origin import assert_checkout_source
-from tests._support.lock_pins import lock_pin_constraints
+from tests._support.lock_pins import lock_pin_constraints, project_index_urls
 from tests._support.on_import import run_when_imported
 
 from kernel.clock import now_utc
@@ -751,6 +751,7 @@ def _test_venv_environment_hash(project_root: Path, source_version: str) -> str:
     )
     payload = json.dumps(
         {
+            "index_urls": project_index_urls(project_root / "pyproject.toml"),
             "lock_hash": lock_hash,
             "platform": sys.platform,
             "python": list(sys.version_info[:2]),
@@ -1119,6 +1120,9 @@ def _create_test_venv(venv_dir: Path, source_version: str) -> None:
         constraints = venv_dir / "uv-lock-constraints.txt"
         constraints.write_text("\n".join(pins) + "\n", encoding="utf-8")
         install += ["-c", str(constraints)]
+    # pip does not read [[tool.uv.index]]; without the release index the pins cannot resolve.
+    for url in project_index_urls(REPO_ROOT / "pyproject.toml"):
+        install += ["--extra-index-url", url]
     try:
         subprocess.run(install, check=True)
     except subprocess.CalledProcessError as exc:

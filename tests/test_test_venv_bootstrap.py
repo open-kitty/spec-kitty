@@ -13,7 +13,7 @@ import pytest
 
 from kernel.clock import now_utc
 from tests import conftest as root_conftest
-from tests._support.lock_pins import lock_pin_constraints
+from tests._support.lock_pins import lock_pin_constraints, project_index_urls
 
 
 pytestmark = pytest.mark.fast
@@ -575,3 +575,42 @@ source = { editable = "." }
 def test_lock_pin_constraints_cover_the_repo_events_pin() -> None:
     pins = lock_pin_constraints(root_conftest.REPO_ROOT / "uv.lock")
     assert any(pin.startswith("spec-kitty-events==") for pin in pins)
+
+
+def test_project_index_urls_reads_declared_indexes_in_order(tmp_path: Path) -> None:
+    """pip does not read [[tool.uv.index]], so the test venv install passes these as --extra-index-url."""
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        """[project]
+name = "demo"
+
+[[tool.uv.index]]
+name = "first"
+url = "https://first.example/simple/"
+
+[[tool.uv.index]]
+name = "second"
+url = "https://second.example/simple/"
+""",
+        encoding="utf-8",
+    )
+    assert project_index_urls(pyproject) == ["https://first.example/simple/", "https://second.example/simple/"]
+    assert project_index_urls(tmp_path / "absent.toml") == []
+
+
+def test_test_venv_install_reaches_the_release_index_serving_the_events_pin() -> None:
+    """The pinned spec-kitty-events is served only by the release index, so the install must name it."""
+    urls = project_index_urls(root_conftest.REPO_ROOT / "pyproject.toml")
+    assert "https://open-kitty.github.io/spec-kitty/simple/" in urls
+
+
+def test_environment_hash_changes_when_the_declared_indexes_change(tmp_path: Path) -> None:
+    """A venv cached from an install without the index (the offline fallback) must not be reused."""
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[project]\nname = "demo"\n', encoding="utf-8")
+    without_index = root_conftest._test_venv_environment_hash(tmp_path, _SOURCE_VERSION)
+    pyproject.write_text(
+        '[project]\nname = "demo"\n\n[[tool.uv.index]]\nname = "r"\nurl = "https://r.example/simple/"\n',
+        encoding="utf-8",
+    )
+    assert root_conftest._test_venv_environment_hash(tmp_path, _SOURCE_VERSION) != without_index
