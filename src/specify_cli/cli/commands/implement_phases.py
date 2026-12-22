@@ -528,7 +528,7 @@ def _report_hook_backup(result: LaneWorkspaceResult) -> None:
     if result.hook_backup_path is None:
         return
     console.print(
-        f"[yellow]⚠ Existing .git/hooks/pre-commit was not spec-kitty-managed; backed up to {result.hook_backup_path} before installing the commit guard.[/yellow]"
+        f"[yellow]⚠ The existing pre-commit hook was not spec-kitty-managed; backed up to {result.hook_backup_path} before installing the commit guard.[/yellow]"
     )
 
 
