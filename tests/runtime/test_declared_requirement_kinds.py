@@ -243,3 +243,21 @@ def test_setup_plan_judges_substance_as_check_prerequisites_does(
     if blocked:
         assert outcome is not None
         assert "(FR)" in str(outcome.payload["blocked_reason"])
+
+
+def test_research_rows_count_only_under_the_research_requirements_heading(tmp_path: Path) -> None:
+    """The research section rule (main's): its gated rows are list items under "Research Requirements"."""
+    mission_dir = _mission(tmp_path, None, "research")
+    record_mission_type(mission_dir, "research")
+    scope = (
+        "# Research\n\n## Research Question & Scope\n\n**Primary Research Question**: How do teams assess evidence?\n\n"
+        "**Scope**:\n- **In Scope**: Evidence assessment across three teams\n\n"
+    )
+    rows = "- **DR-001**: Interview ten teams.\n- **AR-001**: Synthesize interview patterns.\n- **QR-001**: Cite every claim.\n"
+    spec = mission_dir / "spec.md"
+    spec.write_text(scope + "## Research Requirements\n\n" + rows, encoding="utf-8")
+    assert is_substantive(spec, "spec", mission_type="research")
+    spec.write_text(scope + "## Notes\n\n" + rows, encoding="utf-8")
+    assert not is_substantive(spec, "spec", mission_type="research")
+    spec.write_text(scope + "## Research Requirements\n\n" + rows.replace("Cite every claim.", "Cite [the evidence]."), encoding="utf-8")
+    assert not is_substantive(spec, "spec", mission_type="research")

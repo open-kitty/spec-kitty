@@ -31,9 +31,9 @@ def test_contract_version_response_reports_the_current_contract_version() -> Non
     assert result.exit_code == 0, result.output
     envelope = json.loads(result.output.strip().split("\n")[0])
     assert envelope["success"] is True
-    # 2.1.0 (#8389): the tasks verb's pass-through ``parsed_spec_ids`` groups IDs by declared coverage.
-    assert envelope["data"]["api_version"] == "2.1.0"
-    assert envelope["contract_version"] == "2.1.0"
+    # 3.0.0 (#8389): the tasks verb's pass-through ``parsed_spec_ids`` loses its functional/... fields.
+    assert envelope["data"]["api_version"] == "3.0.0"
+    assert envelope["contract_version"] == "3.0.0"
 
 
 def test_min_provider_version_unchanged() -> None:

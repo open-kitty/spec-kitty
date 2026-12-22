@@ -180,6 +180,33 @@ def _has_research_question_and_scope(body: str) -> bool:
     return True
 
 
+def _has_research_requirement_rows(body: str, kinds: RequirementKinds, required: frozenset[str], template_rows: frozenset[str]) -> bool:
+    """One populated row of every gated kind, as a list item under the exact "Research Requirements" heading.
+
+    The research spec's own requirement-section rule (transitional, keyed on the
+    type id like :func:`_has_research_question_and_scope`): a row elsewhere, a row
+    whose description keeps a ``[placeholder]``, or a row left as the recorded spec
+    template wrote it does not count. Which kinds it needs is the declared rule
+    every type shares (:attr:`RequirementKinds.substantive_kinds`).
+    """
+    requirements = _extract_section_body(body, "Research Requirements")
+    if requirements is None:
+        return not required
+    found: set[str] = set()
+    list_item = grammar.declared_list_item(kinds.prefixes)
+    for line in grammar.blank_html_comments(requirements).splitlines():
+        match = list_item.match(line)
+        if match is None or grammar.is_compound_tail(line, match.end(1)):
+            continue
+        requirement_id = grammar.parse(match.group(1), prefixes=kinds.prefixes)
+        if requirement_id is None or requirement_id.is_foreign:
+            continue
+        description = line[match.end(1) :].lstrip("* :\t-")
+        if description and "[" not in description and _is_substantive_text(description) and line.strip() not in template_rows:
+            found.add(requirement_id.kind)
+    return required <= found
+
+
 def _extract_requirement_bullet_description(line: str, kinds: RequirementKinds) -> str | None:
     """Return a bullet description when ``line`` is a declared list item of a declared kind."""
     match = grammar.declared_list_item(kinds.prefixes).match(line)
@@ -376,12 +403,55 @@ def is_substantive(
     # Transitional: the research spec's "Research Question & Scope" section rule
     # is chosen by the Mission Type id. Which requirement rows a spec needs comes
     # from the declaration, never from the id (#8389, ADR-0092 decision 7).
-    if mission_type == "research" and not _has_research_question_and_scope(body):
-        return False
     required = kinds.substantive_kinds
+    template_rows = _recorded_spec_template_rows(mission_dir, kinds) if required else frozenset()
+    if mission_type == "research":
+        return _has_research_question_and_scope(body) and _has_research_requirement_rows(body, kinds, required, template_rows)
     if not required:
         return True
-    return _has_substantive_row_of_each(body, kinds, required, _recorded_spec_template_rows(mission_dir, kinds))
+    return _has_substantive_row_of_each(body, kinds, required, template_rows)
+
+
+#: Why a Mission's spec gate cannot run (#8446): it records no definition, its recorded definition
+#: predates ``requirement_kinds``, or its type requires a substantive spec yet gates no kind.
+GAP_NO_DEFINITION = "no_definition"
+GAP_KINDS_NOT_RECORDED = "requirement_kinds_not_recorded"
+GAP_TYPE_GATES_NO_KIND = "type_gates_no_kind"
+
+
+def requirement_kinds_gap(mission_dir: Path) -> str | None:
+    """Why the spec gate cannot judge this Mission, or ``None`` when it can (Operator ruling 2026-12-22, #8446).
+
+    * :data:`GAP_NO_DEFINITION`: the Mission records no Mission Type definition;
+    * :data:`GAP_KINDS_NOT_RECORDED`: its recorded definition requires a substantive spec
+      but carries no ``requirement_kinds`` key (recorded before Charter rc.7 / Open Packs
+      v0.3.0); ``mission-type record --amend-requirement-kinds`` can supply them;
+    * :data:`GAP_TYPE_GATES_NO_KIND`: the definition declares its kinds, requires a
+      substantive spec, and gates none; only the type itself (its pack) can fix that.
+
+    A type that does not require a substantive spec has no gap, whatever it declares.
+
+    Raises:
+        MissionDefinitionError: the recorded definition cannot be read.
+    """
+    definition = frozen_definition(mission_dir)
+    if definition is None:
+        return GAP_NO_DEFINITION
+    if not definition.requires_substantive_spec or RequirementKinds.of(definition).substantive_kinds:
+        return None
+    return GAP_TYPE_GATES_NO_KIND if definition.requirement_kinds_declared else GAP_KINDS_NOT_RECORDED
+
+
+def spec_meets_its_requirement(spec_file: Path, *, mission_type: str, mission_dir: Path | None = None) -> bool:
+    """The one spec-readiness predicate ``setup-plan`` and ``check-prerequisites`` share.
+
+    False when :func:`requirement_kinds_gap` names a gap; otherwise the spec must be
+    substantive only where the recorded definition requires it.
+    """
+    mission_dir = spec_file.parent if mission_dir is None else mission_dir
+    if requirement_kinds_gap(mission_dir) is not None:
+        return False
+    return not requires_substantive_spec(mission_dir) or is_substantive(spec_file, "spec", mission_type=mission_type, mission_dir=mission_dir)
 
 
 def requires_substantive_spec(mission_dir: Path) -> bool:
@@ -488,6 +558,9 @@ __all__ = [
     "describe_plan_gap",
     "is_committed",
     "is_pristine_scaffold",
+    "GAP_KINDS_NOT_RECORDED",
+    "GAP_NO_DEFINITION",
     "is_substantive",
-    "requires_substantive_spec",
+    "requirement_kinds_gap",
+    "spec_meets_its_requirement",
 ]

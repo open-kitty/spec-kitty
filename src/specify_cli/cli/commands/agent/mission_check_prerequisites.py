@@ -341,7 +341,7 @@ def _build_resume_probe_payload(repo_root: Path, handle: str) -> dict[str, objec
     """Return a structured resume result without misclassifying valid history."""
     from specify_cli.core.paths import get_main_repo_root
     from specify_cli.lanes.branch_naming import mid8_from_slug
-    from specify_cli.missions._substantive import is_committed, is_substantive
+    from specify_cli.missions._substantive import is_committed, spec_meets_its_requirement
 
     candidates = _matching_resume_probe_dirs(repo_root, handle)
     if not candidates:
@@ -436,17 +436,8 @@ def _build_resume_probe_payload(repo_root: Path, handle: str) -> dict[str, objec
         "result": "success",
         "resume_state": "found",
         **identity_payload,
-        "spec_committed_and_substantive": (
-            spec_is_committed and (not _requires_substantive_spec(feature_dir) or is_substantive(spec_file, "spec", mission_type=mission_type))
-        ),
+        "spec_committed_and_substantive": (spec_is_committed and spec_meets_its_requirement(spec_file, mission_type=mission_type, mission_dir=feature_dir)),
     }
-
-
-def _requires_substantive_spec(mission_dir: Path) -> bool:
-    """The ``requires_substantive_spec`` capability (the one predicate ``setup-plan`` shares)."""
-    from specify_cli.missions._substantive import requires_substantive_spec
-
-    return requires_substantive_spec(mission_dir)
 
 
 def _emit_resume_probe_payload(payload: dict[str, object], *, json_output: bool) -> None:

@@ -86,6 +86,11 @@ PROJECT_ROOT_NOT_FOUND_MESSAGE = f"{PROJECT_ROOT_NOT_FOUND}. Run from within spe
 #: the same ID twice (#5674).
 SPEC_REQUIREMENT_IDS_INVALID = "SPEC_REQUIREMENT_IDS_INVALID"
 SPEC_REQUIREMENT_IDS_INVALID_MESSAGE = "spec.md declares requirement IDs that are malformed or declared more than once"
+#: #8446 (Operator ruling 2026-12-22): setup-plan refuses a Mission whose spec gate cannot run -- it
+#: records no Mission Type definition, or its definition requires a substantive spec but gates no
+#: requirement kind (recorded before Charter rc.7 / Open Packs v0.3.0, or a type that gates none).
+REQUIREMENT_KINDS_NOT_RECORDED = "REQUIREMENT_KINDS_NOT_RECORDED"
+_DEFINITION_PLACEHOLDER = "<path to a Mission Type definition from Open Packs v0.3.0 or later>"
 
 
 # ---------------------------------------------------------------------------
@@ -416,18 +421,24 @@ def _evaluate_spec_gate(
     # never reaches here: ``_find_feature_directory`` raises
     # ``CoordinationBranchDeleted`` (a ``StatusReadPathNotFound``) above,
     # caught as ``ActionContextError`` → ``Exit(1)``.
-    from specify_cli.missions._substantive import is_committed, is_substantive, requires_substantive_spec
+    from specify_cli.missions._substantive import is_committed, requirement_kinds_gap, spec_meets_its_requirement
+
+    mission_type = get_mission_type(feature_dir)
+    # The recorded definition sits beside the READ-resolved spec (the PRIMARY planning surface),
+    # never on a coordination husk.
+    definition_home = spec_file.parent
+    gap = requirement_kinds_gap(definition_home)
+    if gap is not None:
+        return _requirement_kinds_gap_refusal(gap, feature_dir, mission_slug, mission_type, repo_root)
 
     _commit_diagnostics: list[str] = []
     spec_is_committed = is_committed(spec_file, repo_root, diagnostics=_commit_diagnostics)
-    mission_type = get_mission_type(feature_dir)
-    # The same predicate ``check-prerequisites`` applies: the substance check runs only for a
-    # Mission Type whose recorded definition declares ``requires_substantive_spec``.
-    spec_is_substantive = not requires_substantive_spec(feature_dir) or is_substantive(spec_file, "spec", mission_type=mission_type)
+    # The one predicate ``check-prerequisites`` applies too (``_substantive.spec_meets_its_requirement``).
+    spec_is_substantive = spec_meets_its_requirement(spec_file, mission_type=mission_type, mission_dir=definition_home)
     if spec_is_committed and spec_is_substantive:
         return _evaluate_requirement_id_gate(spec_file, feature_dir, mission_slug)
 
-    blocked_reason = _spec_gate_blocked_reason(mission_type, RequirementKinds.for_mission(feature_dir))
+    blocked_reason = _spec_gate_blocked_reason(mission_type, RequirementKinds.for_mission(definition_home))
     payload = {
         "result": "blocked",
         "phase_complete": False,
@@ -451,6 +462,62 @@ def _evaluate_spec_gate(
         SetupPlanLocalOutcome(rendered_payload, 0, "blocked"),
         f"[yellow]Blocked:[/yellow] {blocked_reason}",
     )
+
+
+def _definition_source_hint(repo_root: Path, mission_type: str) -> str:
+    """The project's supplied definition of ``mission_type`` when it is there, else a placeholder to fill in."""
+    from runtime.next.mission_definition import SUPPLIED_DEFINITIONS_DIR
+
+    supplied = repo_root / SUPPLIED_DEFINITIONS_DIR / mission_type
+    return supplied.relative_to(repo_root).as_posix() if mission_type and supplied.is_dir() else _DEFINITION_PLACEHOLDER
+
+
+def _requirement_kinds_gap_remediation(gap: str, mission_slug: str, mission_type: str, repo_root: Path) -> tuple[str, list[str]]:
+    """Why the spec gate cannot run (#8446), and the way forward as runnable commands."""
+    from specify_cli.missions._substantive import GAP_KINDS_NOT_RECORDED, GAP_NO_DEFINITION
+
+    source = _definition_source_hint(repo_root, mission_type)
+    if gap == GAP_NO_DEFINITION:
+        return (
+            f"Mission {mission_slug!r} records no Mission Type definition, so it has no requirement kinds and its spec cannot be judged.",
+            [f"spec-kitty mission-type record {mission_slug} {source}", f"{SETUP_PLAN_COMMAND_NAME} --mission {mission_slug} --json"],
+        )
+    if gap == GAP_KINDS_NOT_RECORDED:
+        return (
+            f"Mission {mission_slug!r} recorded its {mission_type or 'Mission Type'} definition before requirement kinds existed "
+            "(Charter rc.7 / Open Packs v0.3.0): the type requires a substantive spec, but the record declares no requirement kind.",
+            [
+                f"spec-kitty mission-type record {mission_slug} {source} --amend-requirement-kinds",
+                f"{SETUP_PLAN_COMMAND_NAME} --mission {mission_slug} --json",
+            ],
+        )
+    return (
+        f"Mission Type {mission_type or '(unknown)'!r} requires a substantive spec but declares no gated requirement kind, "
+        "so no spec can satisfy it. The type itself must declare a gated kind: fix its definition in its pack and supply it "
+        "again; amending this Mission cannot help.",
+        [],
+    )
+
+
+def _requirement_kinds_gap_refusal(gap: str, feature_dir: Path, mission_slug: str, mission_type: str, repo_root: Path) -> tuple[SetupPlanLocalOutcome, str]:
+    """The ``REQUIREMENT_KINDS_NOT_RECORDED`` refusal (#8446, Operator ruling 2026-12-22)."""
+    from rich.markup import escape
+
+    reason, commands = _requirement_kinds_gap_remediation(gap, mission_slug, mission_type, repo_root)
+    payload: dict[str, object] = {
+        "result": "error",
+        "phase_complete": False,
+        "error_code": REQUIREMENT_KINDS_NOT_RECORDED,
+        "error": reason,
+        "requirement_kinds_gap": gap,
+        "mission_slug": mission_slug,
+        "mission_dir": str(feature_dir.resolve()),
+        "feature_dir": str(feature_dir.resolve()),  # legacy alias of mission_dir (#5206)
+        "remediation": commands,
+    }
+    lines = [f"[red]Error ({REQUIREMENT_KINDS_NOT_RECORDED}):[/red] {escape(reason)}"]
+    lines += [f"  {escape(command)}" for command in commands]
+    return SetupPlanLocalOutcome(payload, 1, "error"), "\n".join(lines)
 
 
 _SPEC_GATE_BLOCKED_LEAD = "spec.md must be committed AND substantive before setup-plan can run. "
