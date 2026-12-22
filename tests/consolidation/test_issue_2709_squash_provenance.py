@@ -80,7 +80,7 @@ def _make_meta_valid(feature_dir: Path) -> None:
     same values are written on both branches so these keys do NOT contribute to
     the divergence -- only the acceptance/VCS fields diverge.
     """
-    meta = mission_metadata.load_meta(feature_dir) or {}
+    meta = mission_metadata.load_meta(feature_dir, on_malformed="raise") or {}
     meta.setdefault("slug", MISSION_SLUG)
     meta.setdefault("friendly_name", "Coord Topology 1772")
     meta.setdefault("created_at", "2025-12-01T00:00:00+00:00")

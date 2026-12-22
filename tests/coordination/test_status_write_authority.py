@@ -77,7 +77,7 @@ def test_fallback_commits_status_to_coord_worktree(tmp_path: Path, monkeypatch: 
     # status_transition's internal routing) — use the canonical reader rather
     # than reaching through the module under test, which no longer imports
     # load_meta at module scope after FR-007 routing to load_meta_fail_closed.
-    coord_branch = load_meta(feature_dir)["coordination_branch"]
+    coord_branch = load_meta(feature_dir, on_malformed="raise")["coordination_branch"]
 
     request = _claim_request(feature_dir, repo_root, mission_slug)
     identity = st._identity_for_request(request)

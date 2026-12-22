@@ -145,7 +145,7 @@ def _record_e1_consolidation(
     mission_number: int,
 ) -> None:
     record_baseline_merge_commit(feature_dir, baseline_commit, mission_id=mission_id)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     meta["mission_number"] = mission_number
     write_meta(feature_dir, meta, validate=False)

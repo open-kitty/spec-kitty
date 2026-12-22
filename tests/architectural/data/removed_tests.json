@@ -13949,6 +13949,46 @@
       "subject": "charter activate / charter deactivate / charter list (the governance package, removed in Core 4.0.0)",
       "reason": "Found by the Op A sweep of nightly-only suites (weekly performance lane): it timed charter write commands over a charter list read floor, and all three commands left with the governance package (core-consumes-only-01MA3P9W). Its limit, CHARTER_WRITE_RATIO_LIMIT in tests/_perf_helpers.py, is removed with it. Retired at the dispatcher's settlement of the Op A decisions, 22 December 2026.",
       "work_package": "Core stabilisation Op A"
+    },
+    {
+      "file": "tests/architectural/test_lifted_root_meta_fail_closed_census.py",
+      "test": "whole module, with tests/architectural/_load_meta_census.py (the counted per-function ledger of load_meta call sites)",
+      "kind": "retired",
+      "subject": "every load_meta call site is accounted for and states its malformed-meta policy",
+      "reason": "Operation Shattered Glass batch 8 (#8399). The guarantee kept: a reader of a corrupt meta.json either stops with a named error or deliberately treats it as absent; an unstated choice must not run. load_meta's on_malformed is now a required argument, so an unstated choice fails at the call (TypeError, and mypy) instead of in a counted ledger. Withdrawn: a central list justifying every silent reader. It was never complete (the 51 load_meta_or_empty sites were never in it); the choice is now visible at each call site. The behavioural contract (real readers against corrupt and non-object meta.json) stays in tests/specify_cli/test_meta_fail_closed_full_census_contract.py::test_routed_reader_fails_closed.",
+      "work_package": "Shattered Glass batch 8"
+    },
+    {
+      "file": "tests/specify_cli/test_meta_fail_closed_full_census_contract.py",
+      "test": "test_wp09_owned_files_retain_only_silent_sites",
+      "kind": "retired",
+      "subject": "WP09-owned files hold only silent-by-contract load_meta sites",
+      "reason": "Operation Shattered Glass batch 8 (#8399). A projection of the retired load_meta census onto a past work package's file list; it read the ledger's categories, which no longer exist. The fail-closed behaviour of those subsystems' readers stays verified by test_routed_reader_fails_closed in the same module.",
+      "work_package": "Shattered Glass batch 8"
+    },
+    {
+      "file": "tests/architectural/test_status_events_writes_gate.py",
+      "test": "test_lock_composition_census, test_lock_census_scanner_sees_both_call_shapes, test_writes_gate_counts_ledgered_sites",
+      "kind": "retired",
+      "subject": "the set of modules taking the Mission status lock is exactly a 35-module census; ledgered event-log writers are counted",
+      "reason": "Operation Shattered Glass batch 8 (#8399). The event-log integrity guarantee stays: nothing but the store and two named writers (the sparse-checkout hydrate, an exclusive create that cannot clobber; the locked legacy rebuild) writes status.events.jsonl, now named by module, kind, path and open mode with no count (test_writes_gate_names_writers_by_mode shows an append beside the exclusive create is reported). Withdrawn: the lock-composition census. Taking the Mission write lock is the safe door every writer is told to use; the census failed modules for adopting it, while a new writer behind the lock is still reported by this gate or the status/_unsafe door gate.",
+      "work_package": "Shattered Glass batch 8"
+    },
+    {
+      "file": "tests/architectural/test_scanner_parse_fail_closed.py",
+      "test": "test_every_allowed_swallow_carries_a_rationale",
+      "kind": "retired",
+      "subject": "every row of the (empty) allowed-swallow ledger carries a rationale",
+      "reason": "Operation Shattered Glass batch 8 (#8399). The ledger was empty, so the test checked nothing. The gate stays and is zero-tolerance: no scanner may swallow a SyntaxError; its scan is now compared with git's tracked files instead of a 2500-file floor.",
+      "work_package": "Shattered Glass batch 8"
+    },
+    {
+      "file": "tests/architectural/test_no_manual_global_state_mutation.py",
+      "test": "whole module, with tests/architectural/_global_state_scan.py and tests/architectural/global_state_allowlist/S1-S8.yaml",
+      "kind": "retired",
+      "subject": "no test mutates process-global state (cwd, sys.path, sys.modules, os.environ, sys.argv) by hand",
+      "reason": "Operation Shattered Glass batch 8 (#8399), Operator ruling of 22 Dec. #5118 converted 471 hand-made mutations to pytest's scoped tools (monkeypatch, contextlib.chdir, mock.patch.dict); the scan, 8 YAML shards (42 of their 135 owned paths no longer existed) and 6 counted exemptions guarded against recurrence. Withdrawn: the mechanical check. The convention (use pytest's scoped tools) and review carry it; a recurrence would surface as order-dependent failures. No shared restore fixture was added: it would mask production code that changes process state. sys.modules patching keeps its own gate (test_no_sys_modules_patch_dict).",
+      "work_package": "Shattered Glass batch 8"
     }
   ]
 }

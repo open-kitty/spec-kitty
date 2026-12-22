@@ -34,7 +34,7 @@ def classify_meta_json(mission_dir: Path) -> list[MissionFinding]:
 
     findings: list[MissionFinding] = []
 
-    # post-#2091 canonical reader: load_meta's on_malformed="raise" (default)
+    # post-#2091 canonical reader: load_meta's on_malformed="raise"
     # wraps BOTH a JSON decode error and a non-object top level as ValueError,
     # FR-007: fail-closed reader routing. Malformed meta surfaces typed
     # MissionMetaReadError instead of raw ValueError. Examine cause to distinguish

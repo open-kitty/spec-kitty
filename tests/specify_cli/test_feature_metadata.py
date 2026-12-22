@@ -69,25 +69,25 @@ class TestLoadMeta:
     def test_load_valid(self, tmp_path: Path) -> None:
         meta = _minimal_meta()
         _write_meta_file(tmp_path, meta)
-        result = load_meta(tmp_path)
+        result = load_meta(tmp_path, on_malformed="raise")
         assert result == meta
 
     def test_load_missing_returns_none(self, tmp_path: Path) -> None:
-        result = load_meta(tmp_path)
+        result = load_meta(tmp_path, on_malformed="raise")
         assert result is None
 
     def test_load_malformed_json_raises_valueerror(self, tmp_path: Path) -> None:
         meta_path = tmp_path / "meta.json"
         meta_path.write_text("{invalid json", encoding="utf-8")
         with pytest.raises(ValueError, match="Malformed JSON"):
-            load_meta(tmp_path)
+            load_meta(tmp_path, on_malformed="raise")
 
     def test_load_meta_non_dict_json(self, tmp_path: Path) -> None:
         """Regression: load_meta() must reject non-dict JSON (e.g. arrays)."""
         meta_path = tmp_path / "meta.json"
         meta_path.write_text("[]", encoding="utf-8")
         with pytest.raises(ValueError, match="Expected JSON object.*got list"):
-            load_meta(tmp_path)
+            load_meta(tmp_path, on_malformed="raise")
 
 
 # ===================================================================
@@ -370,7 +370,7 @@ class TestRecordAcceptance:
         assert result2["accepted_by"] == "agent2"
 
         # Also verify on disk
-        on_disk = load_meta(tmp_path)
+        on_disk = load_meta(tmp_path, on_malformed="raise")
         assert on_disk is not None
         assert "accepted_from_commit" not in on_disk
         assert "accept_commit" not in on_disk
@@ -452,7 +452,7 @@ class TestSetTargetBranch:
         _write_meta_file(tmp_path, _minimal_meta())
         set_target_branch(tmp_path, "release/1.0")
 
-        reloaded = load_meta(tmp_path)
+        reloaded = load_meta(tmp_path, on_malformed="raise")
         assert reloaded is not None
         assert reloaded["target_branch"] == "release/1.0"
 
@@ -475,7 +475,7 @@ class TestUnknownFieldPreservation:
         meta["extra_config"] = {"nested": True}
         write_meta(tmp_path, meta)
 
-        loaded = load_meta(tmp_path)
+        loaded = load_meta(tmp_path, on_malformed="raise")
         assert loaded is not None
         assert loaded["custom_field"] == "hello"
         assert loaded["extra_config"] == {"nested": True}
@@ -490,7 +490,7 @@ class TestUnknownFieldPreservation:
         assert result["custom_plugin_data"] == [1, 2, 3]
 
         # Also verify on disk
-        on_disk = load_meta(tmp_path)
+        on_disk = load_meta(tmp_path, on_malformed="raise")
         assert on_disk is not None
         assert on_disk["custom_plugin_data"] == [1, 2, 3]
 
@@ -527,7 +527,7 @@ class TestUnicodeHandling:
         meta["friendly_name"] = "Feature with emojis and accents: cafe"
         write_meta(tmp_path, meta)
 
-        loaded = load_meta(tmp_path)
+        loaded = load_meta(tmp_path, on_malformed="raise")
         assert loaded is not None
         assert loaded["friendly_name"] == "Feature with emojis and accents: cafe"
 
@@ -578,7 +578,7 @@ class TestVcsLockStandardFormat:
 
         set_vcs_lock(tmp_path, vcs_type="git", locked_at="2026-03-18T12:00:00+00:00")
 
-        data = load_meta(tmp_path)
+        data = load_meta(tmp_path, on_malformed="raise")
         assert data is not None
         assert data["custom_field"] == "should survive"
         assert data["mission_number"] == "051"

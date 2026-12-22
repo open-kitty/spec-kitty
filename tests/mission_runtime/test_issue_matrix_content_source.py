@@ -167,7 +167,7 @@ def _build_post_consolidation_coord_mission(repo: Path, *, mid8: str) -> tuple[s
     _git(repo, "branch", coordination_branch, target_branch)
 
     record_baseline_merge_commit(feature_dir, scaffold_sha, mission_id=mission_id)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     write_meta(feature_dir, meta, validate=False)
     _git(repo, "add", ".")

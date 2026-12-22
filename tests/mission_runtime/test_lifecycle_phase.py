@@ -141,7 +141,7 @@ def _consolidate_e1(
     signal a genuine ``spec-kitty merge`` consolidation produces."""
     record_baseline_merge_commit(feature_dir, baseline_commit, mission_id=mission_id)
     if mission_number is not None:
-        meta = load_meta(feature_dir)
+        meta = load_meta(feature_dir, on_malformed="raise")
         assert meta is not None
         meta["mission_number"] = mission_number
         write_meta(feature_dir, meta, validate=False)
@@ -283,7 +283,7 @@ def test_c003_target_ref_absent_without_terminal_completion_is_pre_consolidation
     )
     # A synthetic baseline_merge_commit with NO mission_number and NO status
     # event log at all — no terminal-completion evidence of any kind.
-    meta = load_meta(feature_dir) or {}
+    meta = load_meta(feature_dir, on_malformed="raise") or {}
     meta["baseline_merge_commit"] = _git(repo, "rev-parse", "HEAD").stdout.strip()
     write_meta(feature_dir, meta, validate=False)
     _git(repo, "add", ".")

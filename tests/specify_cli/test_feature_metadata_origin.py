@@ -125,7 +125,7 @@ class TestSetOriginTicketOverwrite:
         assert result["origin_ticket"]["title"] == "Implement dark mode"
 
         # Verify on disk too
-        on_disk = load_meta(tmp_path)
+        on_disk = load_meta(tmp_path, on_malformed="raise")
         assert on_disk is not None
         assert on_disk["origin_ticket"] == new_origin
 

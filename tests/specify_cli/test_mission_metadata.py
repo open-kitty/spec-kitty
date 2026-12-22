@@ -89,7 +89,7 @@ def _seed_bom_prefixed(feature_dir: Path) -> dict[str, Any]:
 
 def test_load_meta_reads_valid_object(tmp_path: Path) -> None:
     meta = _seed_valid(tmp_path)
-    assert load_meta(tmp_path) == meta
+    assert load_meta(tmp_path, on_malformed="raise") == meta
 
 
 # ===================================================================
@@ -97,9 +97,16 @@ def test_load_meta_reads_valid_object(tmp_path: Path) -> None:
 # ===================================================================
 
 
+def test_the_malformed_policy_has_no_default(tmp_path: Path) -> None:
+    """A caller must say what a corrupt meta.json means for it; an unstated choice does not run."""
+    _seed_malformed(tmp_path)
+    with pytest.raises(TypeError, match="on_malformed"):
+        load_meta(tmp_path)  # type: ignore[call-arg]  # the omission under test
+
+
 def test_contract_a_missing_returns_none(tmp_path: Path) -> None:
-    # allow_missing default True, on_malformed default "raise"
-    assert load_meta(tmp_path) is None
+    # allow_missing default True
+    assert load_meta(tmp_path, on_malformed="raise") is None
 
 
 def test_contract_a_malformed_raises(tmp_path: Path) -> None:
@@ -107,13 +114,13 @@ def test_contract_a_malformed_raises(tmp_path: Path) -> None:
     # must NOT be absorbed to None -- it raises.
     _seed_malformed(tmp_path)
     with pytest.raises(ValueError, match="Malformed JSON"):
-        load_meta(tmp_path)
+        load_meta(tmp_path, on_malformed="raise")
 
 
 def test_contract_a_non_object_top_level_raises(tmp_path: Path) -> None:
     (tmp_path / META_FILENAME).write_text("[1, 2, 3]", encoding="utf-8")
     with pytest.raises(ValueError, match="Expected JSON object"):
-        load_meta(tmp_path)
+        load_meta(tmp_path, on_malformed="raise")
 
 
 def test_contract_a_non_utf8_bytes_raise_malformed_value_error(tmp_path: Path) -> None:
@@ -129,7 +136,7 @@ def test_contract_a_non_utf8_bytes_raise_malformed_value_error(tmp_path: Path) -
     """
     (tmp_path / META_FILENAME).write_bytes(b"\xff\xfe\x00\x01garbage")
     with pytest.raises(ValueError, match="Malformed JSON") as excinfo:
-        load_meta(tmp_path)
+        load_meta(tmp_path, on_malformed="raise")
     assert not isinstance(excinfo.value, UnicodeDecodeError)
 
 
@@ -141,7 +148,7 @@ def test_contract_a_bom_prefixed_file_loads(tmp_path: Path) -> None:
     historical ``ValueError("Unexpected UTF-8 BOM")``.
     """
     meta = _seed_bom_prefixed(tmp_path)
-    assert load_meta(tmp_path) == meta
+    assert load_meta(tmp_path, on_malformed="raise") == meta
 
 
 def test_contract_a_bom_prefixed_file_loads_on_malformed_none(tmp_path: Path) -> None:
@@ -176,7 +183,7 @@ def test_contract_a_bom_prefixed_and_plain_decode_identically(tmp_path: Path) ->
     (bom_dir / META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig")
     (plain_dir / META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     for mission_dir in (bom_dir, plain_dir):
-        assert load_meta(mission_dir) == meta
+        assert load_meta(mission_dir, on_malformed="raise") == meta
         assert load_meta(mission_dir, on_malformed="none") == meta
         assert parse_meta_file(mission_dir / META_FILENAME) == meta
 
@@ -199,7 +206,7 @@ def test_load_mission_id_reads_bom_prefixed_meta(tmp_path: Path) -> None:
 
 def test_contract_b_missing_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
-        load_meta(tmp_path, allow_missing=False)
+        load_meta(tmp_path, allow_missing=False, on_malformed="raise")
 
 
 def test_contract_b_strict_adapter_missing_raises(tmp_path: Path) -> None:
@@ -295,8 +302,8 @@ def test_on_malformed_none_malformed_returns_none(tmp_path: Path) -> None:
 
 def test_valid_object_identical_across_contracts(tmp_path: Path) -> None:
     meta = _seed_valid(tmp_path)
-    assert load_meta(tmp_path) == meta
-    assert load_meta(tmp_path, allow_missing=False) == meta
+    assert load_meta(tmp_path, on_malformed="raise") == meta
+    assert load_meta(tmp_path, allow_missing=False, on_malformed="raise") == meta
     assert load_meta(tmp_path, on_malformed="empty") == meta
     assert load_meta(tmp_path, on_malformed="none") == meta
     assert load_meta_strict(tmp_path) == meta
@@ -339,9 +346,9 @@ def test_restore_meta_text_overwrites_a_different_on_disk_write(tmp_path: Path) 
     mutated = dict(meta)
     mutated["target_branch"] = "some-other-branch"
     write_meta(tmp_path, mutated)
-    assert load_meta(tmp_path)["target_branch"] == "some-other-branch"
+    assert load_meta(tmp_path, on_malformed="raise")["target_branch"] == "some-other-branch"
 
     restore_meta_text(tmp_path, original_text)
 
     assert (tmp_path / META_FILENAME).read_text(encoding="utf-8") == original_text
-    assert load_meta(tmp_path) == meta
+    assert load_meta(tmp_path, on_malformed="raise") == meta

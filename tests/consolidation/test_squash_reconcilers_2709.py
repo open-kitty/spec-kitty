@@ -157,7 +157,7 @@ def test_write_meta_validate_false_never_drops_unknown_key(tmp_path: Path) -> No
     """
     meta = {"mission_slug": "m", "accepted_at": "T2", "some_future_key": {"nested": 1}}
     write_meta(tmp_path, meta, validate=False)
-    reloaded = load_meta(tmp_path)
+    reloaded = load_meta(tmp_path, on_malformed="raise")
     assert reloaded is not None
     assert reloaded["some_future_key"] == {"nested": 1}
     assert reloaded["accepted_at"] == "T2"

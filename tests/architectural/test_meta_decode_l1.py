@@ -140,4 +140,4 @@ def test_load_meta_reads_a_bom_prefixed_meta_json(tmp_path: Path) -> None:
     """#7445: the canonical reader tolerates a UTF-8 BOM by default (an editor-saved ``meta.json``)."""
     (tmp_path / "meta.json").write_bytes(b"\xef\xbb\xbf" + b'{"mission_slug": "bom-mission"}')
 
-    assert load_meta(tmp_path) == {"mission_slug": "bom-mission"}
+    assert load_meta(tmp_path, on_malformed="raise") == {"mission_slug": "bom-mission"}

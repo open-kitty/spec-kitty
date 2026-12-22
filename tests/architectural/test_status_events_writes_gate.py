@@ -14,9 +14,10 @@ anywhere else:
   -- the atomic-rename landing step IS the durable write, so a destination
   that is the event log counts.
 
-The out-of-store sites that legitimately exist are ledgered in
-``ALLOWED_OUT_OF_STORE_WRITE_SITES`` with a per-key site COUNT, so a second
-write of an already-ledgered shape in the same module is reported (WP07).
+The two out-of-store writers that legitimately exist are named in
+``ALLOWED_OUT_OF_STORE_WRITE_SITES`` by (module, kind, path expression, open
+mode), without a count (#8399): a write of the same path in a different mode,
+such as an unlocked append beside the exclusive create, is reported.
 
 Path resolution is static and best-effort. Resolved shapes: string
 constants; f-strings; ``Path(...) / "status.events.jsonl"``; ``feature_dir /
@@ -35,10 +36,10 @@ dynamic event-log writers that rule cannot name are pinned in
 Positive census (section 2): the scanner must find the store's own writes;
 a scan that matches zero writers anywhere is itself a failure.
 
-Lock-composition census (R14): every module with a ``feature_status_lock(``
-call site is pinned in ``EXPECTED_LOCK_COMPOSITION_SITES``. A new
-lock-plus-append composition anywhere else is a new writer shell and fails
-with a pointer to ``contracts/emit-pipeline.md`` section 2.
+The lock-composition census (R14) that enumerated every module taking the
+Mission write lock was withdrawn (#8399): taking the lock is the safe door
+every writer is told to use, and a new writer behind it is still a write this
+gate (or the ``status/_unsafe`` door gate) reports.
 
 Non-vacuity floor (section 3): synthetic sources for every write shape and
 every path-resolution rule are fed to the SAME scanner and must each
@@ -48,11 +49,9 @@ report exactly one event-log write.
 from __future__ import annotations
 
 import ast
-from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
 
 import pytest
 
@@ -72,38 +71,24 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src"
 
 
-#: Resolved event-log writes outside ``store.py`` that exist today, each with
-#: the number of sites the ledger covers. Keyed on (module, kind, path
-#: expression) -- line numbers move, expressions do not -- and COUNTED, so a
-#: second write of the same shape in an allowed module is a new site the
-#: gate reports, not a free ride on the ledger (WP03 review finding, closed
-#: in WP07). Shrink-only (``test_allowed_out_of_store_sites_are_live`` drops
-#: stale or under-counted entries): each entry says why the site is not an
-#: FSM append bypass.
-ALLOWED_OUT_OF_STORE_WRITE_SITES: Mapping[tuple[str, str, str], int] = MappingProxyType(
+#: The out-of-store event-log writers, by (module, kind, path expression, open
+#: mode). No count (#8399): each entry names a distinct operation the store has
+#: no primitive for, and the mode is part of the name, so an append beside an
+#: exclusive create is a different site. A second exclusive create of the same
+#: path in the same module is not reported; it cannot clobber an existing log.
+#: Each entry must still be live (``test_allowed_out_of_store_sites_are_live``).
+ALLOWED_OUT_OF_STORE_WRITE_SITES: frozenset[tuple[str, str, str, str]] = frozenset(
     {
-        # (The two rollback truncates of ``coordination.transaction`` and
-        # ``coordination.status_transition`` left this ledger in
-        # concurrent-mission-writers WP01 (#5819): both roll back through the
-        # Mission write primitive, ``status.mission_write``, below.)
-        # Checkout materializations (not appends): write bytes git already
-        # holds for the log into a worktree so materialize() can read them
-        # (sparse-checkout hydration from the index). mission-writer-followups
-        # WP08 (#5883) changed this create-if-missing from ``write_text`` to an
-        # exclusive ``open(events_path, "x")`` so a concurrent writer's log is
-        # never clobbered (the mission-write-discipline gate's non-clobber rule);
-        # the key's kind is now ``open``.
-        ("specify_cli.lanes.auto_rebase", "open", "events_path"): 1,
+        # Sparse-checkout hydration (#5883): a lane checkout carries no status
+        # files, so the bytes git already holds for the log are written into the
+        # worktree for materialize() to read. Exclusive create: a concurrent
+        # writer's log is never clobbered.
+        ("specify_cli.lanes.auto_rebase", "open", "events_path", "x"),
         # Legacy whole-log rebuild migration (writer census family 9, WP07):
-        # rewrites a reconciled log atomically (tmp + ``os.replace``) with
-        # the read -> reconcile -> rewrite under ONE acquisition of the
-        # mission status lock keyed on the mission directory name, so a
-        # concurrent locked append waits and lands after the rewrite. Not an
-        # append, so not a store primitive; the rename shape stays here.
-        ("specify_cli.migration.rebuild_state", "os.replace", "str(events_file)"): 1,
-        # ``specify_cli.decisions.emit`` (family 8) left this ledger in WP07:
-        # its raw ``open("a")`` became ``append_raw_rows_atomic`` under L1
-        # behind ``status/_unsafe`` (see ``test_status_unsafe_allowlist.py``).
+        # read -> reconcile -> rewrite under ONE acquisition of the Mission
+        # status lock, landed atomically (tmp + ``os.replace``), so a concurrent
+        # locked append waits and lands after the rewrite.
+        ("specify_cli.migration.rebuild_state", "os.replace", "str(events_file)", "replace"),
     }
 )
 
@@ -138,155 +123,16 @@ KNOWN_DYNAMIC_EVENT_LOG_WRITE_SITES: frozenset[tuple[str, str, str]] = frozenset
     }
 )
 
-#: Modules with a ``feature_status_lock(`` call site (R14 census). Built
-#: from the tree at the WP03 landing; each line says what the shell is.
-EXPECTED_LOCK_COMPOSITION_SITES: frozenset[str] = frozenset(
-    {
-        # concurrent-mission-writers WP01 (#5819): the Mission write primitive
-        # (``mission_write_lock``) is the one door non-status writers take.
-        "specify_cli.status.mission_write",
-        # mission-writer-followups WP02 (#5883): every ``meta.json`` read-modify-write
-        # (``locked_update_meta``, the setters, the CAS ``restore_meta_text``) takes the
-        # Mission write lock; it appends no event-log row.
-        "specify_cli.mission_metadata",
-        # mission-writer-followups WP03 (#5883): the remaining ``meta.json`` read-modify-writes
-        # (documentation state and the migrations) hold the Mission write
-        # lock around a whole-file replace; none appends an event-log row.
-        "specify_cli.migration.backfill_identity",
-        "specify_cli.migration.mission_state",
-        "specify_cli.migration.runtime_state_cutover",
-        # mission-writer-followups WP04 (#5883): the work-package frontmatter, finalize and matrix
-        # writers hold the Mission write lock around their read-modify-write
-        # (``locked_update_frontmatter``, the finalize flush and write-scope restore,
-        # map-requirements, the issue-matrix scaffold and ``validate-tasks`` repair);
-        # none appends an event-log row.
-        "specify_cli.frontmatter",
-        "specify_cli.cli.commands.agent.tasks_map_requirements",
-        "specify_cli.cli.commands.agent.mission_finalize_bootstrap",
-        "specify_cli.cli.commands.agent.mission_finalize_commit",
-        "specify_cli.tasks.issue_matrix",
-        "specify_cli.task_metadata_validation",
-        # concurrent-mission-writers WP03 (#5468, #5796): ``implement`` holds the
-        # Mission write lock from the claim emit through the claim commit, and
-        # ``ensure_vcs_locked`` runs its meta.json read-modify-write under it.
-        "specify_cli.cli.commands.implement_phases",
-        "specify_cli.lanes.implement_support",
-        # concurrent-mission-writers WP04 (#5467): tracer-append holds the
-        # Mission write lock across read -> merge -> write -> commit.
-        "specify_cli.retrospective.tracer_writer",
-        # Family 1 flat shell + batch door + emit_inner_state_changed.
-        "specify_cli.status.emit",
-        # Family 2 lifecycle appender (_lifecycle_write_lock).
-        "specify_cli.status.lifecycle_events",
-        # Family 3 BookkeepingTransaction (lock held for the txn lifetime).
-        "specify_cli.coordination.transaction",
-        # Coord fallback: L1 (``mission_write_lock``) covers snapshot, emit,
-        # commit and rollback.
-        "specify_cli.coordination.status_transition",
-        # Family 5 retro_status_lock helper (family 4 composes through it).
-        "specify_cli.retrospective.lifecycle_events",
-        # Family 6 verdict-provenance backfill (one-shot migration).
-        "specify_cli.migration.verdict_provenance_backfill",
-        # Family 7 runtime-state backfill (one-shot migration).
-        "specify_cli.migration.backfill_runtime_state",
-        # Family 8 decision-point rows (WP07 census addendum): one L1 take
-        # around ``append_raw_rows_atomic`` + the Lamport readback.
-        "specify_cli.decisions.emit",
-        # Family 9 legacy whole-log rebuild (WP07 census addendum): one L1
-        # take around the read -> reconcile -> ``os.replace`` rewrite.
-        "specify_cli.migration.rebuild_state",
-        # Work-package lifecycle helpers (WP01 lock-key audit section 4).
-        "specify_cli.status.work_package_lifecycle",
-        # Verdict-save-queue scopes: bounded L1 takes (lock rule a).
-        "specify_cli.review.cycle",
-        # CLI command shells that hold L1 around a status commit.
-        "specify_cli.cli.commands.agent.status",
-        "specify_cli.cli.commands.agent.workflow_executor",
-        "specify_cli.cli.commands.agent.tasks_mark_status",
-        "specify_cli.cli.commands.agent.tasks_move_task_executor",
-        # accept-fails-closed-01M3HS4V (#4887): the #4858 locked re-read +
-        # single-row splice + write-and-commit critical section moved OUT of
-        # ``acceptance_verdict`` into the ONE shared seam, ``acceptance.
-        # matrix.locked_reread_splice_and_write`` -- every acceptance-matrix
-        # writer (the verdict command AND the accept gate's pre-stamp guard)
-        # now composes through it instead of each holding L1 privately.
-        "specify_cli.acceptance.matrix",
-        # #4884: issue-verdict holds L1 around the same locked re-read +
-        # single-row splice + write-and-commit critical section, mirroring
-        # #4858 for the issue-matrix twin of the lost-update race.
-        "specify_cli.cli.commands.agent.issue_verdict",
-        # coord-artifact-single-home-01M3V4BE WP07 (WP03 regression; ruling
-        # recorded at traces/design-decisions.md entry
-        # design-decisions-71f124fc4627): the single write-location
-        # accessor's one-time
-        # coordination seed (``coord_seed._seed_coord_surface``) composes
-        # ``feature_status_lock`` around a byte-level CARRY of events the
-        # root checkout already persisted onto the coordination branch
-        # (contracts/seed.md) -- it is not a transition emitter and never
-        # calls ``prepare_transition``/``validate_transition``. Routing it
-        # through either of the two emit-pipeline shells above would
-        # re-validate and re-stamp (new event_id/Lamport) every carried row,
-        # which breaks the event-id identity the seed's own fork/prefix
-        # check depends on (the merged root and coordination streams must
-        # agree on event_id, not merely on content). The lock composition
-        # here guards the SAME critical section (merge, write, commit) the
-        # two shells guard for a live transition; it is a third, narrower
-        # family (one-time administrative replay), not a third transition
-        # emitter.
-        "specify_cli.coordination.coord_seed",
-        # #5641 landing fold: ``finalize-tasks``' status-surface guard holds L1
-        # across its status-write window (``StatusSurfaceGuard.recording``) so
-        # no other process's status write for the Mission lands inside the
-        # range the failure restore would move the branch back over. It
-        # appends nothing itself: the writers inside the window re-enter the
-        # lock; this is a holder, not a fourth emit shell.
-        "specify_cli.cli.commands.agent.finalize_status_surface",
-        # mission-writer-followups WP08 (#5883): the consolidation bookkeeping
-        # projection's coord->target status-log read-modify-write now runs under
-        # the Mission write lock (``mission_write_lock``), fixing the unlocked
-        # RMW. It composes the lock but is not a store append shell: the merged
-        # bytes are written through the projection's own whole-file replace
-        # (already pinned in EXPECTED_UNRESOLVED_EVENT_NAMED_WRITE_SITES), not an
-        # event-log append primitive.
-        "specify_cli.consolidation.bookkeeping_projection",
-        # mission-writer-followups WP15 (#5883): the Mission-creation birth write
-        # (``_write_create_meta``) holds the Mission write lock
-        # (``mission_write_lock(feature_dir, fallback_to_dir_name=True)`` because
-        # ``meta.json`` does not exist yet) around the initial meta + documentation
-        # -state write; it appends no event-log row.
-        "specify_cli.core.mission_creation_meta",
-    }
-)
-
 
 @dataclass(frozen=True)
 class TreeScan:
     events_writes: tuple[WriteSite, ...]
     unresolved_writes: tuple[WriteSite, ...]
-    lock_composition_modules: frozenset[str]
-
-
-#: Call names that compose the Mission status lock (``mission_write_lock`` is a thin
-#: delegate of ``feature_status_lock``; both count as a lock composition site).
-LOCK_COMPOSITION_CALLS: frozenset[str] = frozenset({"feature_status_lock", "mission_write_lock"})
-
-
-def has_lock_call_site(tree: ast.AST) -> bool:
-    """True when ``tree`` calls ``feature_status_lock(`` or ``mission_write_lock(``, bare or as an attribute."""
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        func = node.func
-        name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
-        if name in LOCK_COMPOSITION_CALLS:
-            return True
-    return False
 
 
 def scan_src_tree(src_source_tree: Mapping[Path, SourceFile]) -> TreeScan:
     events_writes: list[WriteSite] = []
     unresolved: list[WriteSite] = []
-    lock_modules: set[str] = set()
     for path, entry in src_source_tree.items():
         module = module_name_for(path)
         tree = entry.tree
@@ -294,33 +140,21 @@ def scan_src_tree(src_source_tree: Mapping[Path, SourceFile]) -> TreeScan:
         sites = scan_write_sites(module, tree)
         events_writes.extend(site for site in sites if site.targets_events_log)
         unresolved.extend(site for site in sites if site.path_text is None)
-        if module != "specify_cli.status.locking" and has_lock_call_site(tree):
-            lock_modules.add(module)
-    return TreeScan(tuple(events_writes), tuple(unresolved), frozenset(lock_modules))
+    return TreeScan(tuple(events_writes), tuple(unresolved))
 
 
-def out_of_store_site_counts(events_writes: Iterable[WriteSite]) -> Counter[tuple[str, str, str]]:
-    """How many event-log write sites each (module, kind, path_expr) key carries outside the store."""
-    return Counter(site.key for site in events_writes if site.module != STORE_MODULE)
+def _allowed_name(site: WriteSite) -> tuple[str, str, str, str]:
+    return (*site.key, site.mode)
 
 
 def out_of_store_violations(events_writes: Iterable[WriteSite]) -> list[WriteSite]:
-    """Every out-of-store site whose key is absent from the ledger or carries more sites than it allows.
-
-    An over-counted key reports ALL of its sites (the ledger is line-number
-    independent, so no single site is "the extra one"); the failure message
-    carries the allowed/found counts.
-    """
-    sites = list(events_writes)
-    found = out_of_store_site_counts(sites)
-    over = {key for key, count in found.items() if count > ALLOWED_OUT_OF_STORE_WRITE_SITES.get(key, 0)}
-    return [site for site in sites if site.key in over]
+    """Every out-of-store event-log write that is not one of the named writers (mode included)."""
+    return [site for site in events_writes if site.module != STORE_MODULE and _allowed_name(site) not in ALLOWED_OUT_OF_STORE_WRITE_SITES]
 
 
-def ledger_shortfall(events_writes: Iterable[WriteSite]) -> dict[tuple[str, str, str], tuple[int, int]]:
-    """Ledger keys with fewer live sites than allowed: ``{key: (allowed, found)}`` (stale or under-counted)."""
-    found = out_of_store_site_counts(events_writes)
-    return {key: (allowed, found[key]) for key, allowed in ALLOWED_OUT_OF_STORE_WRITE_SITES.items() if found[key] < allowed}
+def stale_allowed_sites(events_writes: Iterable[WriteSite]) -> frozenset[tuple[str, str, str, str]]:
+    """Named writers no longer found on the tree."""
+    return ALLOWED_OUT_OF_STORE_WRITE_SITES - {_allowed_name(site) for site in events_writes}
 
 
 # ---------------------------------------------------------------------------
@@ -334,16 +168,11 @@ def tree_scan(src_source_tree: Mapping[Path, SourceFile]) -> TreeScan:
 
 
 def test_no_out_of_store_writes(tree_scan: TreeScan) -> None:
-    """Every resolved write of a status.events.jsonl path lives in store.py (or the ledger)."""
+    """Every resolved write of a status.events.jsonl path lives in store.py or is a named writer."""
     violations = out_of_store_violations(tree_scan.events_writes)
-    found = out_of_store_site_counts(tree_scan.events_writes)
     assert not violations, (
         "status.events.jsonl is written outside specify_cli.status.store:\n"
-        + "\n".join(
-            f"  {site.module}:{site.lineno} {site.kind}({site.path_expr}, {site.mode!r})"
-            f" [ledger allows {ALLOWED_OUT_OF_STORE_WRITE_SITES.get(site.key, 0)}, found {found[site.key]}]"
-            for site in violations
-        )
+        + "\n".join(f"  {site.module}:{site.lineno} {site.kind}({site.path_expr}, {site.mode!r})" for site in violations)
         + "\n\nRoute the write through the status FSM (emit_status_transition / BookkeepingTransaction); "
         "raw appends go through store.py behind status/_unsafe.py (FR-010/FR-011)."
     )
@@ -356,14 +185,13 @@ def test_store_writes_are_found(tree_scan: TreeScan) -> None:
     # The store's only write to the event log is the atomic rename in append_raw_rows_atomic
     # (``os.replace(tmp, path)``); the plain in-place append door was deleted (#6614).
     assert {(site.kind, site.mode) for site in store_sites} == {("os.replace", "replace")}, store_sites
-    assert {site.module for site in tree_scan.events_writes if site.key not in ALLOWED_OUT_OF_STORE_WRITE_SITES} == {STORE_MODULE}
+    assert {site.module for site in tree_scan.events_writes if _allowed_name(site) not in ALLOWED_OUT_OF_STORE_WRITE_SITES} == {STORE_MODULE}
 
 
 def test_allowed_out_of_store_sites_are_live(tree_scan: TreeScan) -> None:
-    """A ledger entry with fewer live sites than it allows is stale and must shrink (shrink-only)."""
-    shortfall = ledger_shortfall(tree_scan.events_writes)
-    assert not shortfall, f"stale or over-counted ALLOWED_OUT_OF_STORE_WRITE_SITES entries {{key: (allowed, found)}}: {shortfall}"
-    assert all(allowed >= 1 for allowed in ALLOWED_OUT_OF_STORE_WRITE_SITES.values())
+    """A named writer that is no longer on the tree must be removed from the list."""
+    stale = stale_allowed_sites(tree_scan.events_writes)
+    assert not stale, f"ALLOWED_OUT_OF_STORE_WRITE_SITES names writers no longer found: {sorted(stale)}"
 
 
 def test_unresolved_write_paths_are_pinned(tree_scan: TreeScan) -> None:
@@ -382,20 +210,6 @@ def test_unresolved_write_paths_are_pinned(tree_scan: TreeScan) -> None:
     )
     missing = KNOWN_DYNAMIC_EVENT_LOG_WRITE_SITES - unresolved
     assert not missing, f"known dynamic event-log writers no longer found unresolved: {sorted(missing)}"
-
-
-def test_lock_composition_census(tree_scan: TreeScan) -> None:
-    """R14: the set of modules composing ``feature_status_lock(`` is exactly the census."""
-    found = tree_scan.lock_composition_modules
-    assert found, "no feature_status_lock( call site found anywhere -- the census scan is vacuous"
-    assert found == EXPECTED_LOCK_COMPOSITION_SITES, (
-        "feature_status_lock composition sites changed.\n"
-        f"  new: {sorted(found - EXPECTED_LOCK_COMPOSITION_SITES)}\n"
-        f"  gone: {sorted(EXPECTED_LOCK_COMPOSITION_SITES - found)}\n"
-        "A new lock + append composition is a new writer shell: route through the two shells in "
-        "kitty-specs/fsm-write-path-integrity-01M1TZV6/contracts/emit-pipeline.md section 2, or "
-        "update the census here AND design-notes/WP03-gates.md with the justification."
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -462,38 +276,34 @@ def test_writes_gate_is_not_vacuous(case: str, source: str, kind: str, tree_scan
     assert tree_scan.events_writes, "real-tree scan matched zero writers"
 
 
-#: One allowed write shape per ledger kind, as a function template: ``{name}``
-#: lets the floor duplicate the SAME site shape (same key) under a second
-#: function in the SAME module, which is exactly what a per-key count must catch.
-_LEDGERED_SHAPES: tuple[tuple[str, str, tuple[str, str, str]], ...] = (
+#: One named writer per kind, as source: ``mode`` lets the floor plant the SAME
+#: path under a different open mode in the SAME module, which the name must catch.
+_NAMED_SHAPES: tuple[tuple[str, str, str, tuple[str, str, str, str]], ...] = (
     (
         "open-exclusive-checkout-materialization",
-        'def {name}(d):\n    events_path = d / "status.events.jsonl"\n    with open(events_path, "x", encoding="utf-8") as handle:\n        handle.write("")\n',
-        ("specify_cli.lanes.auto_rebase", "open", "events_path"),
+        'def one(d):\n    events_path = d / "status.events.jsonl"\n    with open(events_path, "{mode}", encoding="utf-8") as handle:\n        handle.write("")\n',
+        "a",
+        ("specify_cli.lanes.auto_rebase", "open", "events_path", "x"),
     ),
     (
         "os-replace-rewrite",
-        'import os\ndef {name}(d, tmp):\n    events_file = d / "status.events.jsonl"\n    os.replace(str(tmp), str(events_file))\n',
-        ("specify_cli.migration.rebuild_state", "os.replace", "str(events_file)"),
+        'import os\ndef one(d, tmp):\n    events_file = d / "status.events.jsonl"\n    os.{mode}(str(tmp), str(events_file))\n',
+        "rename",
+        ("specify_cli.migration.rebuild_state", "os.replace", "str(events_file)", "replace"),
     ),
 )
 
 
-@pytest.mark.parametrize(("case", "template", "key"), _LEDGERED_SHAPES, ids=[case for case, _, _ in _LEDGERED_SHAPES])
-def test_writes_gate_counts_ledgered_sites(case: str, template: str, key: tuple[str, str, str]) -> None:
-    """A second identical write shape in an allowed module is reported; the single ledgered one is not."""
-    module = key[0]
-    assert ALLOWED_OUT_OF_STORE_WRITE_SITES[key] == 1
-    single = scan_write_sites_from_source(module, template.format(name="one"))
-    assert [site.key for site in single if site.targets_events_log] == [key], f"{case}: template does not produce the ledger key"
-    assert out_of_store_violations(single) == []
-    doubled = scan_write_sites_from_source(module, template.format(name="one") + template.format(name="two"))
-    hits = [site for site in doubled if site.targets_events_log]
-    assert out_of_store_site_counts(hits)[key] == 2
-    violations = out_of_store_violations(hits)
-    assert violations == hits, f"{case}: a duplicated allowed write shape slipped through on the ledger key"
-    assert key not in ledger_shortfall(hits)
-    assert ledger_shortfall(single[:0]) == dict.fromkeys(ALLOWED_OUT_OF_STORE_WRITE_SITES, (1, 0)), "an empty scan must report every ledger key short"
+@pytest.mark.parametrize(("case", "template", "other", "name"), _NAMED_SHAPES, ids=[case for case, _, _, _ in _NAMED_SHAPES])
+def test_writes_gate_names_writers_by_mode(case: str, template: str, other: str, name: tuple[str, str, str, str]) -> None:
+    """The named writer passes; the same path written another way in the same module is reported."""
+    module, _kind, _expr, mode = name
+    allowed = [site for site in scan_write_sites_from_source(module, template.format(mode=mode)) if site.targets_events_log]
+    assert [_allowed_name(site) for site in allowed] == [name], f"{case}: template does not produce the named writer"
+    assert out_of_store_violations(allowed) == []
+    planted = [site for site in scan_write_sites_from_source(module, template.format(mode=other)) if site.targets_events_log]
+    assert planted and out_of_store_violations(planted) == planted, f"{case}: a write of another mode slipped through on the name"
+    assert stale_allowed_sites([]) == ALLOWED_OUT_OF_STORE_WRITE_SITES, "an empty scan must report every named writer stale"
 
 
 def test_writes_gate_ignores_reads_and_other_files() -> None:
@@ -516,15 +326,6 @@ def test_writes_gate_reports_unresolved_paths_instead_of_passing() -> None:
     disagreeing = 'def w(p):\n    p.write_text("")\ndef a(d):\n    w(d / "status.events.jsonl")\ndef b(d):\n    w(d / "status.json")\n'
     sites = scan_write_sites_from_source("specify_cli.synthetic.dynamic", disagreeing)
     assert len(sites) == 1 and sites[0].path_text is None and not sites[0].targets_events_log
-
-
-def test_lock_census_scanner_sees_both_call_shapes() -> None:
-    """Bare and attribute ``feature_status_lock(`` calls are both census hits."""
-    assert has_lock_call_site(ast.parse("with feature_status_lock(root, name):\n    pass\n"))
-    assert has_lock_call_site(ast.parse("with _tasks.feature_status_lock(root, name):\n    pass\n"))
-    assert has_lock_call_site(ast.parse("with mission_write_lock(feature_dir):\n    pass\n"))
-    assert has_lock_call_site(ast.parse("with _mw.mission_write_lock(feature_dir):\n    pass\n"))
-    assert not has_lock_call_site(ast.parse("lock = feature_status_lock\nfeature_status_lock_path(root, name)\n"))
 
 
 # ---------------------------------------------------------------------------

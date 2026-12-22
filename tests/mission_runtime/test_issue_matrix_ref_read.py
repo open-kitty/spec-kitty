@@ -137,7 +137,7 @@ def _consolidate_e1(
     baseline_commit: str,
 ) -> None:
     record_baseline_merge_commit(feature_dir, baseline_commit, mission_id=mission_id)
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     write_meta(feature_dir, meta, validate=False)
     _git(repo, "add", ".")
@@ -292,7 +292,7 @@ def _build_published_coord_mission(
         mission_id=mission_id,
         baseline_commit=scaffold_sha,
     )
-    meta = load_meta(feature_dir)
+    meta = load_meta(feature_dir, on_malformed="raise")
     assert meta is not None
     meta["mission_number"] = 401
     write_meta(feature_dir, meta, validate=False)
