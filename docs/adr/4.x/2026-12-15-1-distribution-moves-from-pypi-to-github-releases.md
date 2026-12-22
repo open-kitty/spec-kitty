@@ -134,6 +134,21 @@ PyPI and nothing installs packages at run time.
   deploy or a manual dispatch of `docs-pages.yml`. The integrity and shadowing notes of the
   amendment above apply to the client as they do to Events.
 
+## Amendment 2026-12-22: the `charter` extra is installed with uv only
+
+Decision 5 and the `pip --extra-index-url` consequence rest on names the maintainers control on
+PyPI. `openkitty-charter-client` is not one of them: it has never been published to PyPI and no one
+holds the name there, and OpenKitty publishes nothing to PyPI any more, so reserving it is not the
+remedy. pip and pipx have no index priority: with `--extra-index-url`, an upload of that name and
+version to PyPI competes with the release index's wheel, and pip prefers a wheel tagged more
+specifically for the interpreter. So the documented routes for `spec-kitty-cli[charter]` are uv
+only, which takes each package from the first index that lists it: `uv tool install --index <url>`,
+and `uv pip install --index <url>` for an existing virtual environment (#8386). `release.yml` checks
+exactly those two (`check_exact_install.py --installer uv` and `--installer uv-pip`), on the built
+wheel and again from the index, and no longer checks a pip route for the extra. The CLI's own pip
+and pipx routes, whose names the maintainers control, are unchanged. The rest of this record is
+unchanged.
+
 ## Amendment 2026-12-19: a release carries no companion wheel
 
 The `spec-kitty-services` companion is retired ([ADR 2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-19). From the next release on, a GitHub Release carries the CLI wheel and sdist, `SHA256SUMS.txt` and the SBOM, and the release workflow builds, uploads and checks no companion file. The index keeps serving the companion wheels already published (4.0.0rc9), so `scripts/release/build_simple_index.py` still lists `spec-kitty-services` among this repository's projects. How service artefacts should reach consumers is tracked as a release blocker in #8363. The rest of this record is unchanged.

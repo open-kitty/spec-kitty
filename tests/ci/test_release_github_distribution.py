@@ -150,7 +150,7 @@ def test_installability_is_verified_through_the_index_after_it_is_redeployed(job
     assert '--extra-index-url "${RELEASE_INDEX_URL}"' in run
 
 
-def _assert_charter_extra_checked_by_pip_and_by_uv(job: dict[str, Any]) -> None:
+def _assert_charter_extra_checked_by_uv_tool_and_by_uv_pip(job: dict[str, Any]) -> None:
     steps = job["steps"]
     runs = [str(step.get("run", "")) for step in steps]
     with_extra = [
@@ -158,20 +158,24 @@ def _assert_charter_extra_checked_by_pip_and_by_uv(job: dict[str, Any]) -> None:
     ]
     # Spec Kitty reports CHARTER_CLIENT_MISSING when the client does not import, so installed is not enough.
     assert all("--import-module openkitty_charter_client" in runs[i] for i in with_extra)
-    by_uv = [i for i in with_extra if "--installer uv" in runs[i]]
-    assert len(with_extra) - len(by_uv) == 1
-    assert len(by_uv) == 1
-    # The uv it runs is the pinned one, set up before the check.
+    by_uv_tool = [i for i in with_extra if re.search(r"--installer uv(\s|\\|$)", runs[i])]
+    by_uv_pip = [i for i in with_extra if "--installer uv-pip" in runs[i]]
+    assert len(by_uv_tool) == 1
+    assert len(by_uv_pip) == 1
+    # #8386: pip's --extra-index-url merges PyPI with the release index at equal priority, and
+    # openkitty-charter-client has no owner on PyPI, so no charter-extra check may install with pip.
+    assert len(with_extra) == 2, "a charter-extra check installs with pip"
+    # The uv it runs is the pinned one, set up before the checks.
     pinned = [
         i for i, step in enumerate(steps) if re.fullmatch(r"astral-sh/setup-uv@[0-9a-f]{40}", str(step.get("uses", ""))) and (step.get("with") or {}).get("version")
     ]
-    assert pinned and pinned[-1] < by_uv[0]
+    assert pinned and pinned[-1] < min(with_extra)
 
 
-def test_the_charter_extra_is_verified_through_the_index_by_pip_and_by_uv(jobs: dict[str, Any]) -> None:
+def test_the_charter_extra_is_verified_through_the_index_by_uv_tool_and_by_uv_pip(jobs: dict[str, Any]) -> None:
     # A2 (#8363): the governed journey's consumer installs spec-kitty-cli[charter] from the release index.
     (verifier,) = [n for n, j in jobs.items() if "check_exact_install.py" in _step_runs(j) and "--from-index" in _step_runs(j)]
-    _assert_charter_extra_checked_by_pip_and_by_uv(jobs[verifier])
+    _assert_charter_extra_checked_by_uv_tool_and_by_uv_pip(jobs[verifier])
 
 
 def test_the_charter_extra_is_verified_on_the_built_wheel_before_publication(jobs: dict[str, Any]) -> None:
@@ -180,7 +184,7 @@ def test_the_charter_extra_is_verified_on_the_built_wheel_before_publication(job
     (publisher,) = _release_jobs(jobs)
     assert builder in _ancestors(jobs, publisher)
     assert "--from-index" not in _step_runs(jobs[builder])
-    _assert_charter_extra_checked_by_pip_and_by_uv(jobs[builder])
+    _assert_charter_extra_checked_by_uv_tool_and_by_uv_pip(jobs[builder])
 
 
 def test_every_copy_of_the_index_url_equals_the_cli_constant() -> None:

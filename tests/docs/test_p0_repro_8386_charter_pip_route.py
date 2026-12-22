@@ -1,4 +1,4 @@
-"""Red-first reproduction of OPEN P0 #8386: the documented pip route for the ``charter`` extra can resolve a squatted PyPI package.
+"""Guard for P0 #8386 (fixed): no documented pip route for the ``charter`` extra can resolve a squatted PyPI package.
 
 Core's ``charter`` extra requires ``openkitty-charter-client``, a name served only
 by Core's release index (``https://open-kitty.github.io/spec-kitty/simple/``). The
@@ -15,10 +15,9 @@ The oracle reads the user-facing install documentation (``README.md`` and
 extra may reach the release index through ``--extra-index-url``. It names the
 exposed route; it does not prescribe which safe route replaces it.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/docs/test_p0_repro_8386_charter_pip_route.py -q``.
-The fix PR removes the marker.
+It was the red-first reproduction of #8386 and runs per PR since the fix, which documents
+the extra with uv only (``uv tool install`` and ``uv pip install``, ADR 2026-12-15-1
+Amendment 2026-12-22).
 """
 
 from __future__ import annotations
@@ -48,14 +47,13 @@ def _exposed_routes() -> list[str]:
     return hits
 
 
-@pytest.mark.p0_repro(issue=8386)
 def test_documented_pip_route_for_the_charter_extra_cannot_fall_back_to_pypi() -> None:
     assert _DOCUMENTED[0].is_file() and len(_DOCUMENTED) > 1, "fixture: README.md and docs/guides/ are present"
 
     exposed = _exposed_routes()
 
     assert not exposed, (
-        "P0 #8386: these documented pip/pipx routes install the `charter` extra (openkitty-charter-client, a name "
+        "#8386: these documented pip/pipx routes install the `charter` extra (openkitty-charter-client, a name "
         "with no owner on PyPI) with `--extra-index-url`, which merges PyPI with the release index at equal priority, "
         "so a squatted PyPI upload of the same name and version could be installed:\n" + "\n".join(exposed)
     )
