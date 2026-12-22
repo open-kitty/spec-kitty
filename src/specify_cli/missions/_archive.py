@@ -46,6 +46,7 @@ from specify_cli.acceptance.matrix import (
     DEFERRED_TO_CONSOLIDATION,
     read_acceptance_matrix,
 )
+from mission_runtime import MissionArtifactKind, placement_seam
 from specify_cli.mission_metadata import resolve_mission_identity
 from specify_cli.status import materialize_snapshot
 
@@ -71,6 +72,12 @@ CANCELED_DISPOSITION = "canceled"
 # every ArchivedMission an explicitly-legacy snapshot (AM-3): records are only
 # ever appended and read, never rewritten.
 ARCHIVE_REGISTRY_RELPATH = Path(".kittify") / "archive" / "archived-missions.jsonl"
+
+
+#: #7734: the refusal code when the Mission's ``meta.json`` carries no ``mission_id``. Every reader
+#: of the registry (:func:`is_mission_archived`, ``archive reclaim``) looks a record up by that
+#: ULID, so a record keyed by anything else could never be found.
+MISSION_ID_UNRECORDED = "MISSION_ID_UNRECORDED"
 
 
 class MissionArchiveRefused(Exception):
@@ -343,8 +350,7 @@ def archive_mission(
         invariants, terminal_state=terminal_state
     )
 
-    identity = resolve_mission_identity(feature_dir)
-    mission_id = identity.mission_id or identity.mission_slug
+    mission_id = _recorded_mission_id(project_root, feature_dir)
     record = ArchivedMission(
         mission_id=mission_id,
         archived_by=archived_by.strip(),
@@ -355,3 +361,29 @@ def archive_mission(
     )
     append_archive_record(project_root, record)
     return ArchiveOutcome(record=record, cleared_deferrals=cleared)
+
+
+def _recorded_mission_id(project_root: Path, feature_dir: Path) -> str:
+    """The ``mission_id`` the Mission's ``meta.json`` records: the key every registry reader looks up (#7734).
+
+    ``meta.json`` is a PRIMARY-partition artifact, read through the placement seam like
+    ``archive reclaim`` reads it. *feature_dir* is the status read directory, which for a
+    coordination Mission is its coordination worktree: that copy carries no ``meta.json``, so
+    reading the identity there found no ``mission_id`` and the slug was recorded instead, a record
+    no reader could find. A Mission whose ``meta.json`` records no ``mission_id`` is refused, with
+    the backfill as its remedy, rather than archived under another key.
+
+    Raises:
+        MissionArchiveRefused: ``MISSION_ID_UNRECORDED`` when no ``mission_id`` is recorded.
+    """
+    meta_dir: Path = placement_seam(project_root, feature_dir.name).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    identity = resolve_mission_identity(meta_dir)
+    # Annotated local re-narrows the field (the narrow-file mypy override skips ``mission_metadata``).
+    mission_id: str | None = identity.mission_id
+    if not mission_id:
+        raise MissionArchiveRefused(
+            MISSION_ID_UNRECORDED,
+            f"{meta_dir / 'meta.json'} records no mission_id, so the archive record could not be found by any reader; "
+            "mint one with `spec-kitty migrate backfill-identity`, then re-run.",
+        )
+    return mission_id
