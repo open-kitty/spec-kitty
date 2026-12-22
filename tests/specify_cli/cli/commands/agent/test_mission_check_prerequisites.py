@@ -509,8 +509,13 @@ def test_resume_probe_substantive_gate_builtin_controls(tmp_path: Path, mission_
 
 
 def test_resume_probe_custom_type_requiring_substantive_spec_fails_thin_spec(tmp_path: Path) -> None:
-    """FR-005: a custom type whose recorded definition declares requires_substantive_spec is gated by the capability."""
+    """FR-005: a custom type whose recorded definition declares requires_substantive_spec is gated by the capability.
+
+    The type declares qa's v0.3.0 requirement kinds (FR gated): the substance rule asks for one
+    populated row of each gated kind (Charter ADR-0092 decision 7), which the thin spec lacks.
+    """
     from tests._support.mission_definition import write_definition
+    from tests._support.requirement_kinds import QA_KINDS, with_requirement_kinds
 
     repo = tmp_path / "repo"
     repo.mkdir()
@@ -518,6 +523,7 @@ def test_resume_probe_custom_type_requiring_substantive_spec_fails_thin_spec(tmp
     definition = write_definition(tmp_path / "definitions" / "qa", "qa", ("specify", "implement", "review"))
     type_file = definition / "qa.mission-type.yaml"
     type_file.write_text(type_file.read_text(encoding="utf-8") + "requires_substantive_spec: true\n", encoding="utf-8")
+    with_requirement_kinds(definition, QA_KINDS)
     record_mission_type(feature_dir, "qa", source=definition)
     _commit_scaffold(repo, feature_dir, _THIN_SPEC)
 
