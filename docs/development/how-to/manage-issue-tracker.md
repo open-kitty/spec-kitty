@@ -356,8 +356,11 @@ milestone.
 
 ## Label taxonomy
 
-Core, Charter, Open Packs, Events and Wayfinder share one label taxonomy; `from:*` labels are Core-only.
-The taxonomy covers labels only: Charter keeps its own milestone model.
+Core, Charter, Open Packs, Events and Wayfinder share one label taxonomy; `from:*` labels are Core-only
+(Operator ruling of 22 December 2026, recorded on
+[#8404](https://github.com/open-kitty/spec-kitty/pull/8404#issuecomment-7958630500)).
+The taxonomy covers labels only: Charter keeps its own milestone model, and the parenting
+rule above still names the three trackers it was set for.
 This guide states Core's convention for each label (Op record `01MACX3X`).
 
 Two orthogonal axes carry the load and are documented above: the **native type**
