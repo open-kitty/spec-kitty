@@ -1,4 +1,4 @@
-"""Red-first reproduction of OPEN P0 #5465: the acceptance-matrix merge driver keeps an old verdict for a changed command.
+"""Guard for P0 #5465 (fixed): the acceptance-matrix merge driver never keeps an old verdict for a changed command.
 
 A negative-invariant row's ``result`` and ``evidence`` belong to the
 ``verification_command`` that produced them. When two clones edit the same row
@@ -8,12 +8,12 @@ clone B rewrites its ``verification_command`` to the real pattern (``pending``)
 old one. Either the merged row goes back to ``pending`` or the merge stops with
 a conflict, as the driver already does when one verdict field diverges (#4880).
 
-On ``main`` the registered ``merge-driver-acceptance-matrix`` merges the row one
+Before the fix the registered ``merge-driver-acceptance-matrix`` merged the row one
 field at a time (``consolidation/drivers.py``): the command changed only on B so
-B wins, the result and evidence changed only on A so A wins. ``git pull`` exits 0
-and the committed matrix records ``confirmed_absent`` / ``grep found zero
+B won, the result and evidence changed only on A so A won. ``git pull`` exited 0
+and the committed matrix recorded ``confirmed_absent`` / ``grep found zero
 matches`` for ``TODO_HACK``, a pattern that is in ``src/``. Because accept keeps
-a stored result (#5464), that row then passes acceptance; fixing #5464 alone
+a stored result (#5464), that row then passed acceptance; fixing #5464 alone
 would still leave the blended row in history.
 
 The test drives the real CLI for every edit (``spec-kitty init`` registers the
@@ -22,10 +22,9 @@ real ``git pull`` between two clones. The registered driver command is repointed
 to this source tree's CLI so an older installed ``spec-kitty`` on ``PATH`` cannot
 stand in for it.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only
-in the nightly ``p0-repro`` job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_5465_matrix_driver_stale_verdict.py -q``.
-The fix PR removes the marker.
+It was the red-first reproduction of #5465 and runs per PR since the fix: the driver
+takes a row's judgement whole from the side whose definition the merged row carries,
+and leaves it ``pending`` when neither side judged that definition.
 """
 
 from __future__ import annotations
@@ -160,7 +159,6 @@ def _pin_driver_to_source_cli(repo: Path, env: dict[str, str]) -> None:
     _git(repo, "config", "--local", _DRIVER_KEY, registered.replace("spec-kitty", source_cli, 1), env=env)
 
 
-@pytest.mark.p0_repro(issue=5465)
 def test_merged_invariant_row_never_pairs_a_new_command_with_an_old_verdict(
     tmp_path: Path, run_cli: RunCli, isolated_env: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -190,7 +188,7 @@ def test_merged_invariant_row_never_pairs_a_new_command_with_an_old_verdict(
     present = _git(clone_a, "grep", "-n", _REAL_PATTERN, "HEAD", "--", "src", check=False).stdout.strip()
     assert present, f"fixture: {_REAL_PATTERN} is under src/"
     assert not (row.get("verification_command") == _REAL_PATTERN and row.get("result") == "confirmed_absent"), (
-        f"P0 #5465: git pull exited 0 and the acceptance-matrix driver merged NI-001 into "
+        f"#5465: git pull exited 0 and the acceptance-matrix driver merged NI-001 into "
         f"verification_command={row.get('verification_command')!r} with result={row.get('result')!r} "
         f"(evidence {row.get('evidence')!r}), a verdict recorded for {_PLACEHOLDER!r}, although {_REAL_PATTERN} "
         f"is under src/ ({present}). A verdict must not survive a change of the command it judged."
