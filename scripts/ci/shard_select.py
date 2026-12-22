@@ -116,6 +116,8 @@ _FAST_PART: Final = "fast"
 _NO_TIMINGS_REASON: Final = "no timings for this key \N{EM DASH} uniform weights"
 _LEGACY_REASON: Final = "legacy positional durations cannot be matched to node ids \N{EM DASH} recapture to record node ids; uniform weights"
 _CONFTEST: Final = "conftest.py"
+#: Share of a file-duration table that may name no live test file before the table is judged stale.
+MAX_STALE_KEY_FRACTION: Final = 0.10
 
 
 def _least_loaded(loads: Sequence[float]) -> int:
@@ -333,6 +335,20 @@ def resolve_file_weights(files: Sequence[str], file_durations: Mapping[str, floa
     if missing or stale:
         reason = f"{len(missing)} files without a timing get the median {fill:g}s; {len(stale)} stale timing keys"
     return WeightResolution(weights, missing, stale, reason)
+
+
+def stale_key_problems(timings: Mapping[str, float], base_files: Sequence[str]) -> list[str]:
+    """Timing keys that name no live test file, tolerated up to :data:`MAX_STALE_KEY_FRACTION`.
+
+    A key for a deleted file weighs nothing in a plan, so a few must not red a PR (#8399);
+    past the cap the table no longer describes the tree, and a mass rename cannot hide.
+    """
+    base = set(base_files)
+    stale = sorted(key for key in timings if key not in base)
+    if len(stale) > MAX_STALE_KEY_FRACTION * len(timings):
+        share = f"{len(stale)} of {len(timings)} timing keys name no base file (> {MAX_STALE_KEY_FRACTION:.0%})"
+        return [f"{share}: {stale[:5]} ... -- refresh the table"]
+    return []
 
 
 def _is_norecurse_dir(name: str) -> bool:

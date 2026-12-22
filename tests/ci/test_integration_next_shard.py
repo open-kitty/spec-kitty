@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ci import integration_next_shard as shard
+from scripts.ci.shard_select import enumerate_base_files, stale_key_problems
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -47,20 +48,33 @@ def test_load_file_durations_tolerates_a_missing_or_malformed_table(tmp_path: Pa
     assert shard.load_file_durations(path) == {}
 
 
+def _live_files() -> tuple[str, ...]:
+    return tuple(enumerate_base_files(shard.ROOTS, root=_REPO_ROOT))
+
+
 def test_the_committed_timings_cover_the_live_tree() -> None:
     durations = shard.load_file_durations()
-    from scripts.ci.shard_select import enumerate_base_files
-
-    files = set(enumerate_base_files(shard.ROOTS, root=_REPO_ROOT))
-    # A key for a deleted file plans nothing, so deleting a test file needs no edit to
-    # the timings table (#8399); only a table that no longer covers the tree is stale.
+    files = set(_live_files())
     assert len(files - set(durations)) <= len(files) // 10, (
         "the committed timings no longer cover the tree; recapture with capture_shard_timings.py --suite integration_next"
     )
 
 
+def test_the_committed_timings_name_few_deleted_files() -> None:
+    """A key for a deleted file plans nothing, so a few are tolerated (#8399); a mass of them means a stale table."""
+    assert stale_key_problems(shard.load_file_durations(), _live_files()) == []
+
+
+def test_control_a_mass_of_deleted_files_is_reported() -> None:
+    live = [f"tests/integration/test_{i}.py" for i in range(10)]
+    durations = dict.fromkeys(live, 1.0)
+    assert stale_key_problems(durations, live[:9]) == []
+    assert stale_key_problems(durations, live[:8]) != []
+
+
 def test_the_heaviest_files_are_spread_over_distinct_shards() -> None:
-    durations = shard.load_file_durations()
+    live = set(_live_files())
+    durations = {path: seconds for path, seconds in shard.load_file_durations().items() if path in live}
     heaviest = sorted(durations, key=durations.__getitem__, reverse=True)[: shard.SHARD_COUNT]
     parts = shard.plan_shards(sorted(durations), durations, shard.SHARD_COUNT).parts
     owners = {next(key for key, owned in parts.items() if file in owned) for file in heaviest}
