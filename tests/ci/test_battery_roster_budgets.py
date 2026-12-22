@@ -27,6 +27,7 @@ import yaml
 
 from scripts.ci import shard_select
 from scripts.ci.battery_roster_budgets import budget_rule
+from scripts.ci.shard_select import stale_key_problems
 from scripts.ci.battery_partition_plugin import BatterySpec, load_battery_spec, load_battery_timings
 
 pytestmark = pytest.mark.fast
@@ -37,7 +38,6 @@ _TIMINGS: Final = _REPO_ROOT / ".github" / "ci-shard-timings.json"
 _PROVENANCE_TABLE: Final = "battery_capture_provenance"
 _REQUIRED_PROVENANCE: Final = ("producer", "captured_at", "selection", "workers", "files_measured")
 _MAX_LEG_SKEW: Final = 0.20  # same ceiling the module skew gate uses
-_MAX_STALE_KEY_FRACTION: Final = 0.10
 _MAX_UNTIMED_BASE_FRACTION: Final = 0.10
 
 # Battery timing-table drift vs the live test corpus is a maintenance-cadence
@@ -110,15 +110,6 @@ def leg_balance_problems(loads: Mapping[str, float]) -> list[str]:
     skew = leg_skew(loads)
     if skew > _MAX_LEG_SKEW:
         return [f"predicted leg loads {dict(loads)} skew {skew:.1%} > {_MAX_LEG_SKEW:.0%} (FR-004)"]
-    return []
-
-
-def stale_key_problems(timings: Mapping[str, float], base_files: Sequence[str]) -> list[str]:
-    """Keys that name no base file; tolerated up to a tenth of the table so a mass rename cannot hide."""
-    base = set(base_files)
-    stale = sorted(key for key in timings if key not in base)
-    if len(stale) > _MAX_STALE_KEY_FRACTION * len(timings):
-        return [f"{len(stale)} of {len(timings)} timing keys name no base file (> {_MAX_STALE_KEY_FRACTION:.0%}): {stale[:5]} ... -- refresh the table"]
     return []
 
 

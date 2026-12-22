@@ -53,8 +53,10 @@ def test_every_tracked_src_file_is_routed_or_allowlisted() -> None:
 def test_allowlist_entries_are_unrouted_and_reasoned() -> None:
     """An entry may not cover a routed file, and must say why run-all is intended.
 
-    An entry that matches no tracked file is not checked: it exempts nothing, so
-    deleting a module must not require an edit here (#8399).
+    An entry that matches no tracked file is not checked, so deleting a module
+    needs no edit here (#8399). Such an entry is not inert: a file added later
+    under its glob is accepted as unrouted without a decision (run-all still
+    runs it; only the prompt to route it is lost).
     """
     files = _tracked_src_files()
     unrouted = set(unrouted_src_paths(files, load_router()))
