@@ -48,10 +48,11 @@ Three words are used precisely here:
   [How to connect a project to a Charter service](../governance/connect-to-a-charter-service.md).
   A project without that file is ungoverned, which is an ordinary, supported arrangement: Missions run, and
   `spec-kitty charter context` says that no provider is established.
-- **This release reads Charter `service-v0.1.0-rc.7`** (contract `0.2.0-rc.7`; technical evidence, not a qualification), with the client
-  `openkitty-charter-client` 0.2.0rc7 that the `charter` extra installs. It reads only that exact contract
-  version: a Charter `service-v0.1.0-rc.6` service (contract `0.2.0-rc.6`), or any other version, is refused
-  with `CHARTER_CONTRACT_MISMATCH`. A project running an rc.6 service upgrades it to `service-v0.1.0-rc.7`.
+- **This release reads Charter `service-v0.1.0-rc.8`** (contract `0.2.0-rc.8`, Charter's interim release candidate; technical evidence, not a qualification),
+  with the client `openkitty-charter-client` 0.2.0rc8 that the `charter` extra installs. It reads only that exact
+  contract version: a Charter `service-v0.1.0-rc.7` service (contract `0.2.0-rc.7`), or any other version, is
+  refused with `CHARTER_CONTRACT_MISMATCH`. A project running an earlier service upgrades it to
+  `service-v0.1.0-rc.8`.
 - **Files the earlier governance machinery wrote are no longer read.** They stay on disk unchanged.
 
 ---

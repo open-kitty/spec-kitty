@@ -38,7 +38,7 @@ and `SHA256SUMS` all live in that repository.
   `spec-kitty service fetch --all` does not fetch it (ADR 2026-10-29-1 D-6).
 - `charter-service.source.yaml`: the Charter service from spec-kitty-charter
   `service-v0.1.0-rc.8`, a jar only (Java 25). It records and verifies the Charter release
-  core's Charter journey is qualified with (Operator ruling, 2026-12-20). The CLI never
+  core's Charter journey runs against (Operator ruling, 2026-12-20). The CLI never
   launches, fetches or requires it (`charter-service` is not launchable, so
   `spec-kitty service fetch --all` skips it); a governed project runs its own Charter service
   (`docs/guides/how-to/governance/connect-to-a-charter-service.md`).
