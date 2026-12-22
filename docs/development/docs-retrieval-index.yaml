@@ -3406,7 +3406,7 @@ pages:
   - path: "docs/adr/4.x/2026-09-30-1-allowlist-ratchets-are-priced-debt.md"
     title: "ADR: allowlist ratchets are priced debt"
     divio_type: "none"
-    abstract: "Accepted: an allowlist costs CI on every run and keeps a known defect alive, so each entry has an owner and an ending condition; a defect-class gate closes with no allowlist."
+    abstract: "Superseded by charter Standing Order 5 and the Allowlist Policy: allowlist ratchets were priced debt, each entry owned with an ending condition."
     anchors:
     - {slug: "context-and-problem-statement", text: "Context and Problem Statement", level: 2}
     - {slug: "decision-drivers", text: "Decision Drivers", level: 2}
@@ -11970,7 +11970,7 @@ pages:
     - {slug: "shared-dependencies", text: "Shared Dependencies", level: 3}
     - {slug: "running-tests", text: "Running Tests", level: 2}
     - {slug: "quick-start", text: "Quick Start", level: 3}
-    - {slug: "when-a-gate-fails-after-you-delete-or-rename-a-file", text: "When a gate fails after you delete or rename a file", level: 3}
+    - {slug: "when-you-delete-or-rename-a-file-a-gate-exempts", text: "When you delete or rename a file a gate exempts", level: 3}
     - {slug: "adding-keeping-or-retiring-a-gate", text: "Adding, keeping or retiring a gate", level: 3}
     - {slug: "testing-unreleased-main-or-a-pull-request", text: "Testing Unreleased Main or a Pull Request", level: 3}
     - {slug: "test-isolation", text: "Test Isolation", level: 3}
