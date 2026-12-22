@@ -177,10 +177,11 @@ def status_only_excluded_prefixes(mission_slug: str) -> tuple[str, ...]:
     """The path prefixes that never count as implementation work: the one evidence / for_review exclusion list (#6715).
 
     The for_review gate and the evidence axis (``consolidation.wp_evidence``) both read it. It is
-    deliberately narrower than the consolidation gate's bookkeeping definition
-    (``consolidation.reconciliation._is_bookkeeping``: ``.kittify/`` and any ``kitty-specs/<slug>/``
-    segment), which judges a different question (what a squash landing may carry unattributed),
-    so author-written Mission content still counts here.
+    deliberately different from the consolidation gate's bookkeeping definition
+    (``consolidation.reconciliation._is_bookkeeping``: the repository-root ``kitty-specs/<slug>/``
+    directory and the ``.kittify/`` files spec-kitty itself writes, #5723), which judges a different
+    question (what a landing may carry unattributed), so author-written Mission content still counts
+    here, and no ``.kittify/`` file counts as implementation work.
     """
     return tuple(template.format(slug=mission_slug) for template in _STATUS_ONLY_PREFIX_TEMPLATES) + (_KITTIFY_PREFIX,)
 
