@@ -17,7 +17,8 @@ from typing import Any
 
 import pytest
 
-from specify_cli.consolidation.drivers import reconcile_acceptance_matrix_documents
+from specify_cli.acceptance.matrix import SCAFFOLD_TODO_MARKER
+from specify_cli.consolidation.drivers import RowMatrixMergeError, reconcile_acceptance_matrix_documents
 
 pytestmark = [pytest.mark.unit]
 
@@ -76,7 +77,8 @@ def test_a_verdict_for_the_old_command_does_not_survive_a_new_command(judged_on:
 
 
 def test_each_side_judging_its_own_definition_keeps_the_judgement_of_the_merged_one() -> None:
-    # Before #5465 the two results diverged on both sides and the merge refused; the old command's verdict is moot.
+    # Only one side redefined the check, so the merged definition is that side's and so is the judgement; the
+    # old command's verdict is moot. (Both sides redefining it differently refuses, below.)
     base = _invariant(_OLD)
     ours = _invariant(_OLD, judged="confirmed_absent")
     theirs = _invariant(_NEW, judged="still_present")
@@ -129,3 +131,77 @@ def test_a_criterion_verdict_does_not_survive_a_reauthored_criterion() -> None:
     assert row["description"] == "login works with SSO"
     assert row["pass_fail"] == "pending"
     assert row.get("evidence") is None and row.get("verified_by") is None
+
+
+# --- Review of #8444 (opposed lens, 22 Dec) ---------------------------------------------------
+
+
+@pytest.mark.parametrize("ours_wins_tie", [True, False])
+def test_both_sides_redefining_one_field_differently_and_judging_refuses(ours_wins_tie: bool) -> None:
+    # #4880 kept: neither redefinition outranks the other, so neither judgement may land on the merged row.
+    base = _invariant(_OLD)
+    weak = _invariant("WEAK", judged="confirmed_absent")
+    strict = _invariant("STRICT", judged="still_present")
+    ours, theirs = (weak, strict) if ours_wins_tie else (strict, weak)
+
+    with pytest.raises(RowMatrixMergeError, match="NI-001"):
+        _merged_invariant(base, ours, theirs)
+
+
+def test_both_sides_redefining_one_field_differently_with_one_judged_refuses() -> None:
+    base = _invariant(_OLD)
+    ours = _invariant("WEAK", judged="confirmed_absent")
+    theirs = _invariant("STRICT")
+
+    with pytest.raises(RowMatrixMergeError, match="verification_command"):
+        _merged_invariant(base, ours, theirs)
+
+
+def test_both_sides_redefining_one_field_differently_with_nothing_judged_keeps_the_target_pending() -> None:
+    # Nothing judged, nothing to misattribute: the target-authoritative tie rule (#2804) is unchanged.
+    row = _merged_invariant(_invariant(_OLD), _invariant("WEAK"), _invariant("STRICT"))
+
+    assert (row["verification_command"], row["result"]) == ("WEAK", "pending")
+
+
+def test_two_differently_reauthored_criteria_with_verdicts_refuse() -> None:
+    def criterion(description: str, pass_fail: str) -> dict[str, Any]:
+        return {"criterion_id": "AC-001", "description": description, "proof_type": "automated_test", "pass_fail": pass_fail, "evidence": "e"}
+
+    base = {"criterion_id": "AC-001", "description": "login works", "proof_type": "automated_test", "pass_fail": "pending"}
+
+    with pytest.raises(RowMatrixMergeError, match="AC-001"):
+        reconcile_acceptance_matrix_documents(
+            _doc(criteria=[base]), _doc(criteria=[criterion("login works with SSO", "pass")]), _doc(criteria=[criterion("login works offline", "fail")])
+        )
+
+
+def test_a_deferral_reason_does_not_survive_a_reauthored_criterion() -> None:
+    base = {"criterion_id": "AC-001", "description": "login works", "proof_type": "automated_test", "pass_fail": "pending"}
+    ours = {**base, "pass_fail": "deferred", "deferral_reason": "needs the SSO tenant", "deferral_follow_up": "#9999"}
+    theirs = {**base, "description": "login works with SSO"}
+
+    merged = reconcile_acceptance_matrix_documents(_doc(criteria=[base]), _doc(criteria=[ours]), _doc(criteria=[theirs]))
+    (row,) = merged["criteria"]
+
+    assert row["pass_fail"] == "pending"
+    assert "deferral_reason" not in row and "deferral_follow_up" not in row
+
+
+@pytest.mark.parametrize("authored_on", ["ours", "theirs"])
+def test_an_authored_criterion_supersedes_a_scaffold_row_added_on_both_sides(authored_on: str) -> None:
+    # The #2804 shape: no base row; one side still has the scaffold's seeded description.
+    scaffold = {
+        "criterion_id": "AC-001",
+        "description": "Verify AC-001 is satisfied",
+        "proof_type": "automated_test",
+        "pass_fail": "pending",
+        "notes": SCAFFOLD_TODO_MARKER,
+    }
+    authored = {**scaffold, "description": "login works end to end", "pass_fail": "pass", "evidence": "tests/test_login.py"}
+    ours, theirs = (authored, scaffold) if authored_on == "ours" else (scaffold, authored)
+
+    merged = reconcile_acceptance_matrix_documents(_doc(), _doc(criteria=[ours]), _doc(criteria=[theirs]))
+    (row,) = merged["criteria"]
+
+    assert (row["description"], row["pass_fail"], row["evidence"]) == ("login works end to end", "pass", "tests/test_login.py")

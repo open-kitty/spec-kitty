@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
@@ -104,6 +104,25 @@ AUTO_DERIVABLE_PROOF_TYPES: frozenset[str] = frozenset({"code_review"})
 # operator reading the matrix can tell a gate-derived row apart from one a
 # reviewer hand-verified through ``agent mission acceptance-verdict``.
 _AUTO_DERIVED_NOTE = "Auto-derived from WP review evidence (IC-04 gate-side capture, FR-008)."
+
+
+def scaffold_criterion_description(req_id: str) -> str:
+    """The ``description`` ``scaffold_acceptance_matrix`` seeds for requirement ``req_id``."""
+    return f"Verify {req_id} is satisfied"
+
+
+def is_scaffold_criterion_definition(row: Mapping[str, Any]) -> bool:
+    """True iff a criterion row's ``description`` is still one the scaffold wrote, not one an author did.
+
+    Either kind ``scaffold_acceptance_matrix`` writes: the empty placeholder's
+    :data:`SCAFFOLD_TODO_MARKER` or a seeded row's
+    :func:`scaffold_criterion_description`. Unlike :func:`_is_empty_scaffold` (the
+    accept gate's C-003 rule, empty placeholder only) this answers whether the
+    criterion's definition was ever authored; the acceptance-matrix merge driver
+    lets an authored definition supersede a scaffold one (#5465).
+    """
+    description = row.get("description")
+    return description == SCAFFOLD_TODO_MARKER or description == scaffold_criterion_description(str(row.get("criterion_id", "")))
 
 
 def _is_empty_scaffold(criterion: AcceptanceCriterion) -> bool:
@@ -683,6 +702,8 @@ class RowOwnershipSpec:
     pending_value: str
     definition_attrs: tuple[str, ...]
     judgement_attrs: tuple[str, ...]
+    #: True for a row whose definition a tool wrote and no author has yet; an authored definition supersedes it.
+    placeholder_definition: Callable[[Mapping[str, Any]], bool] | None = None
 
 
 # spec.md "Row ownership rule (FR-003)": a criterion's judgement-defining
@@ -693,7 +714,8 @@ CRITERION_OWNERSHIP = RowOwnershipSpec(
     result_attr="pass_fail",
     pending_value="pending",
     definition_attrs=("proof_type", "description"),
-    judgement_attrs=("pass_fail", "evidence", "verified_by", "verified_at"),
+    judgement_attrs=("pass_fail", "evidence", "verified_by", "verified_at", DEFERRAL_REASON_KEY, DEFERRAL_FOLLOW_UP_KEY),
+    placeholder_definition=is_scaffold_criterion_definition,
 )
 
 # spec.md "Row ownership rule (FR-003)": a negative invariant's
@@ -970,7 +992,7 @@ def _scaffold_acceptance_matrix_locked(
         criteria.append(
             AcceptanceCriterion(
                 criterion_id=req_id,
-                description=f"Verify {req_id} is satisfied",
+                description=scaffold_criterion_description(req_id),
                 proof_type="automated_test",
                 pass_fail="pending",  # noqa: S106
                 notes=SCAFFOLD_TODO_MARKER,
