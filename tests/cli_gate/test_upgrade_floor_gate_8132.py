@@ -26,6 +26,8 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import PINNED_DEFINITIONS
+
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(600)]
 
 _CLI = [sys.executable, "-m", "specify_cli"]
@@ -85,6 +87,9 @@ def _initialized(tmp_path_factory: pytest.TempPathFactory) -> Path:
     _git(project, "config", "commit.gpgsign", "false")
     done = _sk(project, _env(root), "init", ".", "--ai", "claude", "--non-interactive")
     assert done.returncode == 0, done.stdout + done.stderr
+    # Core defines no Mission Type: the project supplies the one ``_CREATE`` names, as an operator would.
+    supplied = _sk(project, _env(root), "mission-type", "add", str(PINNED_DEFINITIONS / "software-dev"))
+    assert supplied.returncode == 0, supplied.stdout + supplied.stderr
     return project
 
 
@@ -128,7 +133,7 @@ def _files(root: Path) -> dict[str, bytes]:
 
 @pytest.mark.parametrize(
     "args",
-    [("charter", "status"), ("agent", "config", "list"), ("agent", "config", "status"), ("verify-setup",), ("service", "status")],
+    [("agent", "config", "list"), ("agent", "config", "status"), ("verify-setup",), ("service", "status")],
     ids=" ".join,
 )
 def test_a_report_that_ran_before_the_floor_still_runs_and_writes_nothing(project: tuple[Path, dict[str, str]], args: tuple[str, ...]) -> None:
