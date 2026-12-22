@@ -3,7 +3,7 @@ title: Upgrade a project to Spec Kitty 4.0
 description: Supply the Mission Types a project runs, upgrade a project that has unfinished Missions, and re-author governance and template overrides that Spec Kitty 4.0 no longer reads.
 doc_status: active
 kind: How-To
-updated: '2026-12-21T00:00:00Z'
+updated: '2026-12-22T00:00:00Z'
 related:
 - guides/how-to/installation/upgrade-project
 - guides/how-to/installation/install-and-upgrade
@@ -21,7 +21,7 @@ existing project:
 1. [Supply the Mission Types the project runs](#1-supply-the-mission-types-the-project-runs).
 2. [Upgrade a project that has unfinished Missions](#2-upgrade-a-project-that-has-unfinished-missions).
 3. [Re-author governance and template overrides](#3-re-author-governance-and-template-overrides).
-4. [Recover governance files a release candidate overwrote](#4-recover-governance-files-a-release-candidate-overwrote).
+4. [Check material that earlier releases may have damaged](#4-check-material-that-earlier-releases-may-have-damaged).
 
 The full list of removed commands and ended capabilities is in the release notes
 ([changelog](../../../changelog/CHANGELOG.md)).
@@ -326,29 +326,80 @@ These are known gaps outside Spec Kitty, each tracked where it belongs:
 
 ---
 
-## 4. Recover governance files a release candidate overwrote
+## 4. Check material that earlier releases may have damaged
 
-Some 4.0 release-candidate tools could overwrite governance files a team had authored, such as
-`.kittify/charter/charter.md`. The 4.0 upgrade does not write any of these files, but if one no longer holds
-what your team wrote, recover the earlier content:
+Some commands and upgrade steps of earlier releases could delete or overwrite material a team had authored,
+usually without a backup. Spec Kitty 4.0 no longer has these mechanisms or guards them, but that does not
+repair damage done before you upgraded, and 4.0 does not look for it. If your project ran one of the releases
+below, check the material listed and recover what you need (see [Recover the content](#recover-the-content)).
+The list is what has been traced so far (tracked under #4915); it is not exhaustive. A release range names
+the repository tags that carry the code.
 
-1. Find the commits that changed the file:
+**Before you upgrade through 3.2.7.** A project older than 3.2.7 is upgraded in two hops, through 3.2.7
+([the upgrade floor](../../../migrations/upgrade-floor.md)). That first hop runs 3.2.7's own upgrade, which
+still carries the template sweep and the constitution rename below, with no backup. Commit everything, or copy
+`.kittify/` and any customized agent files somewhere safe, before you start.
+
+### Files under `.kittify/`
+
+- **Customized templates, missions, scripts and command templates were deleted** as "superseded" by the
+  template sweep (`spec-kitty migrate`, and the 2.0.6 upgrade step), with no backup: releases 2.0.7 to
+  4.0.0rc4 (#4961). Check `.kittify/templates/`, `.kittify/missions/`, `.kittify/scripts/` and
+  `.kittify/command-templates/`.
+- **An override was replaced.** The same sweep moved a legacy copy onto an existing file under
+  `.kittify/overrides/` and reported it as kept: releases 2.0.0 to 4.0.0rc7 (#5450).
+- **Not every override is yours.** The sweep also moved shipped files into `.kittify/overrides/` (#6548). A
+  file the 4.0 upgrade lists under `overrides_no_longer_read` may be such a stale shipped copy rather than
+  something your team wrote.
+- **Constitution files were deleted.** The 3.1.1 charter rename deleted `.kittify/constitution/` files it had
+  reported as "Skipped": releases 3.1.0a2 to 4.0.0rc4 (#4862).
+- **Directories were deleted by `init`.** `spec-kitty init` on a project without `.kittify/config.yaml`
+  deleted `.kittify/missions/`, `memory/`, `command-templates/` and `templates/`: before 4.0.0rc5 (#4759,
+  #4861, #4931).
+- **Scripts were deleted by name.** Retirement migrations removed files by name, for example
+  `.kittify/scripts/bash/*.sh`, whoever wrote them: before 4.0.0rc5 (#4859).
+
+### Governance files the earlier machinery wrote
+
+These matter in 4.0 only as input to re-authoring (section 3).
+
+- **Interview answers were replaced** when the charter interview was re-run (`answers.yaml`, #4909).
+- **An artifact made with `charter new` was overwritten** by `charter synthesize` when the names matched, with
+  no conflict reported (#5452, #7292).
+- **Curated labels in `graph.yaml` were lost** (#7828, #7911).
+- **A cp1252-encoded `charter.md` was rewritten with the wrong code page** by
+  `spec-kitty migrate charter-encoding --yes`: before 4.0.0rc5 (#4962).
+- **Choices were reverted rather than files damaged:** an explicit empty selection was expanded to the
+  defaults (until 3.1.3); a deactivation did not persist (until the 4.0.0rc8 ledger; #8243); and the
+  4.0.0rc6 pack cutover reset an explicit `activated_<kind>: []`, with only a warning.
+
+### Agent files and material outside the project
+
+- **Agent commands and skills were deleted:** `agent config remove` and `sync` deleted `.claude/commands/**`
+  (before 4.0.0rc5; #4907, #2691); a retirement migration deleted a user's
+  `.claude/skills/spec-kitty.advise/` (#4859); and the 3.2.5 `.gitignore` backfill untracked a team's
+  `.agents/skills/**`, whose deletion 4.0.0rc6 then committed (fixed in 4.0.0rc7, #5964).
+- **An edited `.claude/agents/<profile>.md` was overwritten** by `spec-kitty doctor tool-surfaces --fix`
+  (reported on 4.0.0rc5, #5677).
+- **An organization pack clone outside the project was deleted or hard-reset** by `charter fetch`: before
+  4.0.0rc5 (#4960, #4989). Recover it from its own remote.
+
+### Recover the content
+
+1. Find the commits that changed a file, show its earlier content, and restore the version you want:
 
    ```bash
-   git log --follow --oneline -- .kittify/charter/charter.md
+   git log --follow --oneline -- <path>
+   git show <commit>:<path>
+   git restore --source=<commit> -- <path>
    ```
 
-2. Show the content at a commit before the overwrite, and restore it if it is the version you want:
+2. From 4.0.0rc5, a guarded removal archived the files it removed to `.kittify/.backup-<UTC timestamp>/`; look
+   there if such a directory exists. `.kittify/backups/` holds copies from one 4.0.0rc8 retirement step only.
+3. Before 4.0.0rc5, none of these steps made a backup. A file that was never committed cannot be recovered from
+   Spec Kitty.
 
-   ```bash
-   git show <commit>:.kittify/charter/charter.md
-   git restore --source=<commit> -- .kittify/charter/charter.md
-   ```
-
-3. If the file was never committed, look in `.kittify/backups/`, where present: some earlier upgrades saved
-   copies there before changing files.
-
-Recovered content is input to re-authoring (section 3); Spec Kitty 4.0 does not read it.
+Recovered governance content is input to re-authoring (section 3); Spec Kitty 4.0 does not read it.
 
 ---
 
