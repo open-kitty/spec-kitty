@@ -34,9 +34,7 @@ def _make_mission(tmp_path: Path, *, slug: str = _MISSION_SLUG) -> Path:
     """Create ``kitty-specs/<slug>/`` with a resolvable ``meta.json``."""
     feature_dir = tmp_path / "kitty-specs" / slug
     feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_id": _MISSION_ID, "mission_slug": slug}), encoding="utf-8"
-    )
+    (feature_dir / "meta.json").write_text(json.dumps({"mission_id": _MISSION_ID, "mission_slug": slug}), encoding="utf-8")
     return feature_dir
 
 
@@ -123,9 +121,7 @@ def _read_json(path: Path) -> dict[str, object]:
 
 
 class TestDoIssueVerdictSetsVerdict:
-    def test_creates_a_new_row_when_none_existed(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_creates_a_new_row_when_none_existed(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         feature_dir = _make_mission(tmp_path)
@@ -154,9 +150,7 @@ class TestDoIssueVerdictSetsVerdict:
         assert row["wp"] == "WP01"
         assert len(write_artifact_fake.calls) == 1
 
-    def test_updates_an_existing_row_preserving_other_fields(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_updates_an_existing_row_preserving_other_fields(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         feature_dir = _make_mission(tmp_path)
@@ -198,9 +192,7 @@ class TestDoIssueVerdictSetsVerdict:
         # --wp omitted on this call -> preserves the prior value.
         assert row["wp"] == "WP03"
 
-    def test_bare_digits_issue_ref_is_normalized_with_hash_prefix(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_bare_digits_issue_ref_is_normalized_with_hash_prefix(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         _make_mission(tmp_path)
@@ -215,9 +207,7 @@ class TestDoIssueVerdictSetsVerdict:
 
         assert result["row_or_entry_ref"] == "#1726"
 
-    def test_preserves_unrelated_rows_including_scaffold_placeholder(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_preserves_unrelated_rows_including_scaffold_placeholder(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         """Regression: the raw-rows reader must NOT drop a placeholder row.
 
         ``load_issue_matrix`` (the validated/filtered reader) silently
@@ -263,9 +253,7 @@ class TestDoIssueVerdictSetsVerdict:
 
 
 class TestIdempotence:
-    def test_rerun_with_identical_inputs_is_a_noop(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_rerun_with_identical_inputs_is_a_noop(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         _make_mission(tmp_path)
@@ -287,18 +275,12 @@ class TestIdempotence:
         assert second["ok"] is True
         assert len(write_artifact_fake.calls) == 2
 
-    def test_rerun_with_a_different_verdict_commits_again(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_rerun_with_a_different_verdict_commits_again(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         _make_mission(tmp_path)
-        do_issue_verdict(
-            mission=_MISSION_SLUG, issue="#1726", verdict="in-mission", actor="claude", repo_root=tmp_path
-        )
-        second = do_issue_verdict(
-            mission=_MISSION_SLUG, issue="#1726", verdict="fixed", actor="claude", repo_root=tmp_path
-        )
+        do_issue_verdict(mission=_MISSION_SLUG, issue="#1726", verdict="in-mission", actor="claude", repo_root=tmp_path)
+        second = do_issue_verdict(mission=_MISSION_SLUG, issue="#1726", verdict="fixed", actor="claude", repo_root=tmp_path)
 
         assert second["status"] == "committed"
 
@@ -309,9 +291,7 @@ class TestIdempotence:
 
 
 class TestMigrateOnWrite:
-    def test_legacy_markdown_mission_migrates_on_first_write(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_legacy_markdown_mission_migrates_on_first_write(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         feature_dir = _make_mission(tmp_path)
@@ -341,33 +321,23 @@ class TestMigrateOnWrite:
         # migrate-on-write commits once, the verdict mutation commits again.
         assert len(write_artifact_fake.calls) == 2
 
-    def test_no_migration_flag_when_json_already_present(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_no_migration_flag_when_json_already_present(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         feature_dir = _make_mission(tmp_path)
-        (feature_dir / "issue-matrix.json").write_text(
-            json.dumps({"schema_version": 1, "rows": {}}), encoding="utf-8"
-        )
+        (feature_dir / "issue-matrix.json").write_text(json.dumps({"schema_version": 1, "rows": {}}), encoding="utf-8")
 
-        result = do_issue_verdict(
-            mission=_MISSION_SLUG, issue="#1", verdict="fixed", actor="claude", repo_root=tmp_path
-        )
+        result = do_issue_verdict(mission=_MISSION_SLUG, issue="#1", verdict="fixed", actor="claude", repo_root=tmp_path)
 
         assert result["migrated"] is False
         assert len(write_artifact_fake.calls) == 1
 
-    def test_no_migration_when_neither_artifact_present(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_no_migration_when_neither_artifact_present(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         _make_mission(tmp_path)
 
-        result = do_issue_verdict(
-            mission=_MISSION_SLUG, issue="#1", verdict="fixed", actor="claude", repo_root=tmp_path
-        )
+        result = do_issue_verdict(mission=_MISSION_SLUG, issue="#1", verdict="fixed", actor="claude", repo_root=tmp_path)
 
         assert result["migrated"] is False
 
@@ -404,9 +374,7 @@ class TestCoordAwareReadSurface:
         matrix_dir = tmp_path / "coord-worktree" / _MISSION_SLUG
         matrix_dir.mkdir(parents=True)
         (matrix_dir / "issue-matrix.json").write_text(
-            json.dumps(
-                {"schema_version": 1, "rows": {"#1": {"verdict": "fixed", "evidence_ref": "already done"}}}
-            ),
+            json.dumps({"schema_version": 1, "rows": {"#1": {"verdict": "fixed", "evidence_ref": "already done"}}}),
             encoding="utf-8",
         )
 
@@ -424,9 +392,7 @@ class TestCoordAwareReadSurface:
         # placement_seam`` as LOCAL (call-time) imports, so the patch above
         # reaches both.
 
-        result = issue_verdict.do_issue_verdict(
-            mission=_MISSION_SLUG, issue="#99", verdict="fixed", actor="claude", repo_root=tmp_path
-        )
+        result = issue_verdict.do_issue_verdict(mission=_MISSION_SLUG, issue="#99", verdict="fixed", actor="claude", repo_root=tmp_path)
 
         assert result["ok"] is True
         # WP10 (single-home rule): the write lands IN PLACE at the resolved
@@ -470,25 +436,19 @@ class TestValidationErrors:
         _make_mission(tmp_path)
 
         with pytest.raises(IssueVerdictError) as exc_info:
-            do_issue_verdict(
-                mission=_MISSION_SLUG, issue="#1726", verdict="fixed", actor="   ", repo_root=tmp_path
-            )
+            do_issue_verdict(mission=_MISSION_SLUG, issue="#1726", verdict="fixed", actor="   ", repo_root=tmp_path)
         assert exc_info.value.code == "empty_actor"
 
     @pytest.mark.parametrize(
         "verdict",
         ["fixed", "verified-already-fixed", "deferred-with-followup", "in-mission"],
     )
-    def test_every_closed_set_member_is_accepted(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake, verdict: str
-    ) -> None:
+    def test_every_closed_set_member_is_accepted(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake, verdict: str) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         _make_mission(tmp_path)
 
-        result = do_issue_verdict(
-            mission=_MISSION_SLUG, issue="#1", verdict=verdict, actor="claude", repo_root=tmp_path
-        )
+        result = do_issue_verdict(mission=_MISSION_SLUG, issue="#1", verdict=verdict, actor="claude", repo_root=tmp_path)
 
         assert result["ok"] is True
 
@@ -540,9 +500,7 @@ class TestCliWiring:
 
 
 class TestIssueTitle:
-    def test_title_is_stamped_on_a_new_row(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_title_is_stamped_on_a_new_row(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         feature_dir = _make_mission(tmp_path)
@@ -559,9 +517,7 @@ class TestIssueTitle:
         row = _read_json(feature_dir / "issue-matrix.json")["rows"]["#7348"]
         assert row["title"] == "agent issue-verdict cannot set issue titles"
 
-    def test_title_replaces_an_existing_placeholder_title(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_title_replaces_an_existing_placeholder_title(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         feature_dir = _make_mission(tmp_path)
@@ -575,16 +531,12 @@ class TestIssueTitle:
             encoding="utf-8",
         )
 
-        do_issue_verdict(
-            mission=_MISSION_SLUG, issue="#7348", verdict="fixed", actor="claude", title="Real title", repo_root=tmp_path
-        )
+        do_issue_verdict(mission=_MISSION_SLUG, issue="#7348", verdict="fixed", actor="claude", title="Real title", repo_root=tmp_path)
 
         row = _read_json(feature_dir / "issue-matrix.json")["rows"]["#7348"]
         assert row["title"] == "Real title"
 
-    def test_omitted_title_preserves_the_existing_one(
-        self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_omitted_title_preserves_the_existing_one(self, tmp_path: Path, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from specify_cli.cli.commands.agent.issue_verdict import do_issue_verdict
 
         feature_dir = _make_mission(tmp_path)
@@ -603,14 +555,10 @@ class TestIssueTitle:
         _make_mission(tmp_path)
 
         with pytest.raises(IssueVerdictError) as exc_info:
-            do_issue_verdict(
-                mission=_MISSION_SLUG, issue="#7348", verdict="fixed", actor="claude", title="   ", repo_root=tmp_path
-            )
+            do_issue_verdict(mission=_MISSION_SLUG, issue="#7348", verdict="fixed", actor="claude", title="   ", repo_root=tmp_path)
         assert exc_info.value.code == "empty_title"
 
-    def test_cli_threads_title(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_artifact_fake: _StatefulWriteArtifactFake
-    ) -> None:
+    def test_cli_threads_title(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, write_artifact_fake: _StatefulWriteArtifactFake) -> None:
         from typer.testing import CliRunner
 
         from specify_cli.cli.commands.agent import app as agent_app

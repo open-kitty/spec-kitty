@@ -5,6 +5,7 @@ its old import path; it marks itself with ``__deprecated__ = True``. No module
 under ``src/`` may carry that marker: move the callers and delete the old path
 instead. Rules: ``docs/migrations/migration-and-shim-rules.md``.
 """
+
 from __future__ import annotations
 
 import ast
@@ -34,17 +35,9 @@ def _scan_deprecated_modules(src_root: Path) -> set[str]:
 
 def _is_deprecated_assignment(node: ast.AST) -> bool:
     if isinstance(node, ast.Assign):
-        return any(
-            isinstance(t, ast.Name) and t.id == "__deprecated__"
-            for t in node.targets
-        ) and isinstance(node.value, ast.Constant) and node.value.value is True
+        return any(isinstance(t, ast.Name) and t.id == "__deprecated__" for t in node.targets) and isinstance(node.value, ast.Constant) and node.value.value is True
     if isinstance(node, ast.AnnAssign):
-        return (
-            isinstance(node.target, ast.Name)
-            and node.target.id == "__deprecated__"
-            and isinstance(node.value, ast.Constant)
-            and node.value.value is True
-        )
+        return isinstance(node.target, ast.Name) and node.target.id == "__deprecated__" and isinstance(node.value, ast.Constant) and node.value.value is True
     return False
 
 
@@ -58,8 +51,7 @@ class TestShimScanner:
         assert not deprecated_modules, (
             "Compatibility shims are not allowed; see "
             "docs/migrations/migration-and-shim-rules.md. "
-            "Found __deprecated__ = True modules:\n"
-            + "\n".join(f"  {p}" for p in sorted(deprecated_modules))
+            "Found __deprecated__ = True modules:\n" + "\n".join(f"  {p}" for p in sorted(deprecated_modules))
         )
 
     def test_scanner_detects_simple_assignment(self, tmp_path: Path) -> None:

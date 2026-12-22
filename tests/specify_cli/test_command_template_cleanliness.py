@@ -43,19 +43,13 @@ def _active_codebase_files() -> list[Path]:
         if path.is_file():
             files.append(path)
             continue
-        files.extend(
-            candidate
-            for candidate in path.rglob("*")
-            if candidate.is_file() and "__pycache__" not in candidate.parts and candidate.suffix != ".pyc"
-        )
+        files.extend(candidate for candidate in path.rglob("*") if candidate.is_file() and "__pycache__" not in candidate.parts and candidate.suffix != ".pyc")
     return files
 
 
 def test_no_user_specific_home_literal_in_active_codebase() -> None:
     """The active codebase must never ship a forbidden user-specific home path."""
     offenders = [
-        path.relative_to(_REPO_ROOT).as_posix()
-        for path in _active_codebase_files()
-        if _FORBIDDEN_HOME_LITERAL in path.read_text(encoding="utf-8", errors="ignore")
+        path.relative_to(_REPO_ROOT).as_posix() for path in _active_codebase_files() if _FORBIDDEN_HOME_LITERAL in path.read_text(encoding="utf-8", errors="ignore")
     ]
     assert offenders == [], "Found forbidden user-specific home path literal in active codebase files: " + ", ".join(offenders)

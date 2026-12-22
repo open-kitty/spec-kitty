@@ -158,9 +158,7 @@ def _refuse_foreign_hook_outside_repository_hooks_dir(repo_root: Path, hooks_dir
     except subprocess.CalledProcessError as exc:
         raise HooksDirUnavailableError(f"git could not name the git directory of {repo_root}: {exc}") from exc
     if not own:
-        raise HooksDirUnavailableError(
-            f"{hook_path} is not spec-kitty-managed and core.hooksPath may be shared with other repositories, so it is left untouched"
-        )
+        raise HooksDirUnavailableError(f"{hook_path} is not spec-kitty-managed and core.hooksPath may be shared with other repositories, so it is left untouched")
 
 
 def install(repo_root: Path) -> HookInstallRecord:
@@ -199,10 +197,7 @@ def install(repo_root: Path) -> HookInstallRecord:
     """
     interpreter = Path(os.path.abspath(sys.executable))
     if not interpreter.is_file():
-        raise RuntimeError(
-            f"Cannot install pre-commit hook: sys.executable={sys.executable!r} "
-            f"(absolute: {interpreter}) does not exist."
-        )
+        raise RuntimeError(f"Cannot install pre-commit hook: sys.executable={sys.executable!r} (absolute: {interpreter}) does not exist.")
 
     installed_at = now_utc_seconds()
     rendered = HOOK_TEMPLATE.format(

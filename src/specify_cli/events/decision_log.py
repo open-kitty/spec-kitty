@@ -79,14 +79,10 @@ class DecisionGitLog:
     def emit_next_step_issued(self, payload: NextStepIssuedPayload) -> None:
         self._inner.emit_next_step_issued(payload)
 
-    def emit_next_step_auto_completed(
-        self, payload: NextStepAutoCompletedPayload
-    ) -> None:
+    def emit_next_step_auto_completed(self, payload: NextStepAutoCompletedPayload) -> None:
         self._inner.emit_next_step_auto_completed(payload)
 
-    def emit_mission_run_completed(
-        self, payload: MissionRunCompletedPayload
-    ) -> None:
+    def emit_mission_run_completed(self, payload: MissionRunCompletedPayload) -> None:
         self._inner.emit_mission_run_completed(payload)
 
     def seed_from_snapshot(self, snapshot: Any) -> None:

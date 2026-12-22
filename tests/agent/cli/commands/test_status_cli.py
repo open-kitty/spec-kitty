@@ -155,7 +155,7 @@ class TestEmitCommand:
     def test_emit_wp_argument_forms(self, tmp_path: Path, feature_dir: Path, wp_args: list[str], expected_error: str | None) -> None:
         _seed_planned(feature_dir)
         patches = _patch_detection(tmp_path)
-        with (patches["locate_project_root"], patches["get_main_repo_root"], patches["status_fan_out"]):
+        with patches["locate_project_root"], patches["get_main_repo_root"], patches["status_fan_out"]:
             result = runner.invoke(
                 app,
                 ["emit", *wp_args, "--to", "claimed", "--actor", "test-agent", "--mission", "034-test-feature"],
@@ -174,7 +174,6 @@ class TestEmitCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             result = runner.invoke(
@@ -205,7 +204,6 @@ class TestEmitCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             result = runner.invoke(
@@ -233,7 +231,6 @@ class TestEmitCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             result = runner.invoke(
@@ -287,7 +284,6 @@ class TestEmitCommand:
             with (
                 patches["locate_project_root"],
                 patches["get_main_repo_root"],
-
                 patches["status_fan_out"],
             ):
                 r = runner.invoke(
@@ -319,7 +315,6 @@ class TestEmitCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             result = runner.invoke(
@@ -352,7 +347,6 @@ class TestEmitCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             result = runner.invoke(
@@ -380,7 +374,6 @@ class TestEmitCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             result = runner.invoke(
@@ -410,7 +403,6 @@ class TestEmitCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             result = runner.invoke(
@@ -447,7 +439,6 @@ class TestMaterializeCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
         ):
             result = runner.invoke(
                 app,
@@ -472,7 +463,6 @@ class TestMaterializeCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
         ):
             result = runner.invoke(
                 app,
@@ -506,14 +496,14 @@ class TestMaterializeCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patch("builtins.__import__", side_effect=raising_import),
         ):
             result = runner.invoke(
                 app,
                 [
                     "materialize",
-                    "--mission", "034-test-feature",
+                    "--mission",
+                    "034-test-feature",
                 ],
             )
 
@@ -526,7 +516,6 @@ class TestMaterializeCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
         ):
             result = runner.invoke(
                 app,
@@ -546,7 +535,6 @@ class TestMaterializeCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
         ):
             result = runner.invoke(
                 app,
@@ -616,7 +604,6 @@ class TestMaterializeCommand:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
         ):
             result = runner.invoke(
                 app,
@@ -653,7 +640,6 @@ class TestEmitThenMaterialize:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
             patches["status_fan_out"],
         ):
             emit_result = runner.invoke(
@@ -676,7 +662,6 @@ class TestEmitThenMaterialize:
         with (
             patches["locate_project_root"],
             patches["get_main_repo_root"],
-
         ):
             mat_result = runner.invoke(
                 app,

@@ -166,9 +166,7 @@ def test_execution_context_carries_single_derived_mid8() -> None:
     """A real MissionExecutionContext holds ``identity.mid8`` derived once; consumers read it."""
     from mission_runtime.context import IdentityFragment, MissionExecutionContext
 
-    identity = IdentityFragment.derive(
-        mission_id=_FULL_MISSION_ID, mission_slug="rider-mission-01KV7SFD"
-    )
+    identity = IdentityFragment.derive(mission_id=_FULL_MISSION_ID, mission_slug="rider-mission-01KV7SFD")
     ctx = MissionExecutionContext(
         action="implement",
         mission_slug="rider-mission-01KV7SFD",

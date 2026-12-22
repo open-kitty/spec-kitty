@@ -73,8 +73,7 @@ def test_no_raw_datetime_import_outside_the_door() -> None:
 
     assert violations == [], (
         "Raw stdlib `datetime` imports are banned outside src/kernel/clock.py "
-        "(the single door, FR-012(a)). Import from kernel.clock instead.\nViolations:\n"
-        + "\n".join(f"  {scan.relpath(p)}:{lineno}" for p, lineno in violations)
+        "(the single door, FR-012(a)). Import from kernel.clock instead.\nViolations:\n" + "\n".join(f"  {scan.relpath(p)}:{lineno}" for p, lineno in violations)
     )
 
 

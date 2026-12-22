@@ -63,9 +63,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 _SEEDED_PLANNING_SHA = "deadbeef000deadbeef000deadbeef000deadbeef"
 
 
-def test_ownership_only_amendment_preserves_established_lanes_and_provenance(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_ownership_only_amendment_preserves_established_lanes_and_provenance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The workspace is not a git repository, and an unreadable lane-tip listing now refuses
     # instead of reading as "no tips": stand in the listing of a repository that recorded none.
     monkeypatch.setattr("specify_cli.lanes.lane_tip.recorded_tip_branches", lambda _root: frozenset())
@@ -75,9 +73,7 @@ def test_ownership_only_amendment_preserves_established_lanes_and_provenance(
 
     patches = _common_patches(tmp_path, mission_slug)
     patches[f"{MODULE}._find_feature_directory"] = MagicMock(return_value=feature_dir)
-    patches[f"{MODULE}.bootstrap_canonical_state"] = MagicMock(
-        return_value=_make_bootstrap_result()
-    )
+    patches[f"{MODULE}.bootstrap_canonical_state"] = MagicMock(return_value=_make_bootstrap_result())
 
     # Run 1: materialize the established topology (WP01 and WP02 own disjoint
     # files → two independent lanes).
@@ -86,8 +82,7 @@ def test_ownership_only_amendment_preserves_established_lanes_and_provenance(
     assert established is not None
     baseline_topology = {lane.lane_id: sorted(lane.wp_ids) for lane in established.lanes}
     assert sorted(baseline_topology.values()) == [["WP01"], ["WP02"]], (
-        "sanity: two disjoint WPs must materialize two independent single-WP "
-        f"lanes; got {baseline_topology}"
+        f"sanity: two disjoint WPs must materialize two independent single-WP lanes; got {baseline_topology}"
     )
 
     # Stand in a recorded planning provenance SHA (finalize cannot capture one in a

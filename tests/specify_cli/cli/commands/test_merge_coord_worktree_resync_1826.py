@@ -153,9 +153,7 @@ def _write_meta(feature_dir: Path) -> None:
         "purpose_tldr": "coord-worktree resync regression (#1826)",
         "purpose_context": "unattended merge must survive >1 ref advance",
     }
-    (feature_dir / "meta.json").write_text(
-        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def _write_manifest(feature_dir: Path) -> LanesManifest:
@@ -304,22 +302,14 @@ def _merge_external_mocks():
         "run_check": patch("specify_cli.consolidation.phase_finalize.run_check"),
         "sparse": patch("specify_cli.consolidation.executor.require_no_sparse_checkout"),
         "preflight": patch("specify_cli.cli.commands.consolidate._enforce_git_preflight"),
-        "review_consistency": patch(
-            "specify_cli.consolidation.executor._enforce_review_artifact_consistency"
-        ),
-        "status_history": patch(
-            "specify_cli.consolidation.phase_claim._enforce_canonical_status_history"
-        ),
+        "review_consistency": patch("specify_cli.consolidation.executor._enforce_review_artifact_consistency"),
+        "status_history": patch("specify_cli.consolidation.phase_claim._enforce_canonical_status_history"),
         "hollow": patch("specify_cli.consolidation.phase_claim._warn_or_confirm_hollow_reviews"),
         "baseline_record": patch(
             "specify_cli.consolidation.phase_bookkeeping._record_baseline_merge_commit",
         ),
-        "baseline_assert": patch(
-            "specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"
-        ),
-        "done_on_target": patch(
-            "specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"
-        ),
+        "baseline_assert": patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
+        "done_on_target": patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
         "safe_commit": patch_executor_family("commit_merge_bookkeeping"),
         "refresh_primary": patch_executor_family("_refresh_primary_checkout_after_merge"),
         # Post-merge working-tree invariant fires on test-only files; the merge
@@ -356,10 +346,7 @@ def _merge_external_mocks():
             paths = kwargs.get("paths", ())
             assert isinstance(paths, tuple)
             offending = [str(path) for path in paths if ".worktrees" in Path(path).parts]
-            assert offending == [], (
-                "final target bookkeeping safe_commit must not stage "
-                f"coordination-worktree paths: {offending!r}"
-            )
+            assert offending == [], f"final target bookkeeping safe_commit must not stage coordination-worktree paths: {offending!r}"
             result = MagicMock()
             result.sha = "0" * 40
             return result
@@ -415,29 +402,19 @@ def test_merge_with_coord_worktree_completes_unattended(tmp_path: Path) -> None:
 
     # Both lanes' code reached the target branch.
     for relpath in _LANE_FILES.values():
-        assert _file_on_branch(tmp_path, "main", relpath), (
-            f"lane code {relpath} did not reach the target branch"
-        )
+        assert _file_on_branch(tmp_path, "main", relpath), f"lane code {relpath} did not reach the target branch"
 
     # AC-B2 (end state): the coordination worktree is CONSISTENT — HEAD equals
     # the branch tip and the working tree is clean.
     coord_wt = _coord_worktree(tmp_path)
     assert coord_wt.exists(), "fixture invariant: coord worktree retained"
     assert _rev_parse(coord_wt, "HEAD") == _rev_parse(tmp_path, COORD_BRANCH), (
-        "#1826 regression: coordination worktree HEAD is behind its own "
-        "checked-out branch after the merge pipeline's ref advances"
+        "#1826 regression: coordination worktree HEAD is behind its own checked-out branch after the merge pipeline's ref advances"
     )
-    assert _porcelain(coord_wt) == "", (
-        "#1826 regression: coordination worktree is not clean after merge — "
-        f"phantom divergence remains:\n{_porcelain(coord_wt)}"
-    )
+    assert _porcelain(coord_wt) == "", f"#1826 regression: coordination worktree is not clean after merge — phantom divergence remains:\n{_porcelain(coord_wt)}"
 
     # The bake (third update-ref site) really ran: mission_number landed.
-    baked = json.loads(
-        _git(
-            tmp_path, "show", f"main:kitty-specs/{MISSION_SLUG}/meta.json"
-        ).stdout
-    )
+    baked = json.loads(_git(tmp_path, "show", f"main:kitty-specs/{MISSION_SLUG}/meta.json").stdout)
     assert baked["mission_number"] == 1, "mission-number baking did not land on target"
 
 
@@ -483,9 +460,9 @@ def _assert_rerun_reaches_done(repo: Path) -> None:
         assert _file_on_branch(repo, "main", relpath), f"lane code {relpath} did not reach the target branch"
     coord_committed = _git(repo, "show", f"{COORD_BRANCH}:kitty-specs/{MISSION_SLUG}/status.events.jsonl").stdout
     for wp_id in _WP_IDS:
-        assert any(
-            json.loads(line).get("wp_id") == wp_id and json.loads(line).get("to_lane") == "done" for line in coord_committed.splitlines() if line.strip()
-        ), f"{wp_id} must reach done on the coordination branch after the re-run"
+        assert any(json.loads(line).get("wp_id") == wp_id and json.loads(line).get("to_lane") == "done" for line in coord_committed.splitlines() if line.strip()), (
+            f"{wp_id} must reach done on the coordination branch after the re-run"
+        )
 
 
 def test_final_bookkeeping_commit_failure_rolls_back_to_the_snapshot_and_resumes(
@@ -563,18 +540,14 @@ def test_dirty_coord_worktree_refuses_loudly_and_preserves_data(tmp_path: Path) 
     from specify_cli.consolidation.state import load_state
 
     resumable = load_state(tmp_path)
-    assert resumable is not None and resumable.mission_slug == MISSION_SLUG, (
-        "dirty-worktree refusal must leave the merge state resumable"
-    )
+    assert resumable is not None and resumable.mission_slug == MISSION_SLUG, "dirty-worktree refusal must leave the merge state resumable"
 
     # Operator cleans the worktree; the resumed merge completes.
     _git(coord_wt, "checkout", "--", f"kitty-specs/{MISSION_SLUG}/notes.md")
     with _merge_external_mocks():
         _run_merge(tmp_path)
     for relpath in _LANE_FILES.values():
-        assert _file_on_branch(tmp_path, "main", relpath), (
-            f"resumed merge did not integrate lane code {relpath}"
-        )
+        assert _file_on_branch(tmp_path, "main", relpath), f"resumed merge did not integrate lane code {relpath}"
 
 
 # ---------------------------------------------------------------------------
@@ -643,12 +616,8 @@ def test_advance_branch_ref_dirty_worktree_refuses_with_structured_error(
 
     # NFR-002: nothing was reset — the ref did not advance and the dirty
     # bytes are untouched.
-    assert _rev_parse(tmp_path, branch) == old_sha, (
-        "refusal must leave the ref un-advanced (atomic refusal)"
-    )
-    assert (wt / "README.md").read_text(encoding="utf-8") == (
-        "local uncommitted evidence\n"
-    )
+    assert _rev_parse(tmp_path, branch) == old_sha, "refusal must leave the ref un-advanced (atomic refusal)"
+    assert (wt / "README.md").read_text(encoding="utf-8") == ("local uncommitted evidence\n")
 
 
 def test_advance_branch_ref_untracked_files_do_not_block_or_vanish(
@@ -663,9 +632,7 @@ def test_advance_branch_ref_untracked_files_do_not_block_or_vanish(
     advance_branch_ref(tmp_path, branch, new_sha)
 
     assert _rev_parse(wt, "HEAD") == new_sha
-    assert untracked.read_text(encoding="utf-8") == "scratch\n", (
-        "untracked content must survive the resync"
-    )
+    assert untracked.read_text(encoding="utf-8") == "scratch\n", "untracked content must survive the resync"
 
 
 def test_advance_branch_ref_obstructing_untracked_file_refuses_before_reset(
@@ -682,12 +649,8 @@ def test_advance_branch_ref_obstructing_untracked_file_refuses_before_reset(
     with pytest.raises(RefAdvanceDirtyWorktreeError) as excinfo:
         advance_branch_ref(tmp_path, branch, new_sha)
 
-    assert _rev_parse(tmp_path, branch) == old_sha, (
-        "refusal must leave the ref un-advanced"
-    )
-    assert obstruction.read_text(encoding="utf-8") == (
-        "operator evidence must survive\n"
-    )
+    assert _rev_parse(tmp_path, branch) == old_sha, "refusal must leave the ref un-advanced"
+    assert obstruction.read_text(encoding="utf-8") == ("operator evidence must survive\n")
     assert any("advanced.txt" in entry for entry in excinfo.value.dirty_entries)
     assert "would be overwritten" in str(excinfo.value)
 
@@ -714,9 +677,7 @@ def _setup_branch_with_dossier_snapshot_drift(
     wt.parent.mkdir(parents=True, exist_ok=True)
     _git(repo, "worktree", "add", str(wt), branch)
 
-    snapshot_rel = Path(
-        "kitty-specs/some-mission/.kittify/dossiers/some-mission/snapshot-latest.json"
-    )
+    snapshot_rel = Path("kitty-specs/some-mission/.kittify/dossiers/some-mission/snapshot-latest.json")
     (wt / snapshot_rel).parent.mkdir(parents=True, exist_ok=True)
     (wt / snapshot_rel).write_text('{"v": 1}\n', encoding="utf-8")
     _git(wt, "add", str(snapshot_rel))
@@ -746,16 +707,12 @@ def test_advance_branch_ref_dossier_snapshot_drift_blocks_without_residue_exempt
     production callers omit it (they all inject
     ``is_toolchain_generated_churn`` -- see the GREEN test below)."""
     _init_git_repo(tmp_path)
-    branch, wt, new_sha, snapshot_rel = _setup_branch_with_dossier_snapshot_drift(
-        tmp_path
-    )
+    branch, wt, new_sha, snapshot_rel = _setup_branch_with_dossier_snapshot_drift(tmp_path)
 
     with pytest.raises(RefAdvanceDirtyWorktreeError) as excinfo:
         advance_branch_ref(tmp_path, branch, new_sha)
 
-    assert any(
-        snapshot_rel.name in entry for entry in excinfo.value.dirty_entries
-    )
+    assert any(snapshot_rel.name in entry for entry in excinfo.value.dirty_entries)
 
 
 def test_advance_branch_ref_dossier_snapshot_drift_does_not_block_with_residue_exemption(
@@ -772,9 +729,7 @@ def test_advance_branch_ref_dossier_snapshot_drift_does_not_block_with_residue_e
     from specify_cli.coordination.coherence import is_toolchain_generated_churn
 
     _init_git_repo(tmp_path)
-    branch, wt, new_sha, snapshot_rel = _setup_branch_with_dossier_snapshot_drift(
-        tmp_path
-    )
+    branch, wt, new_sha, snapshot_rel = _setup_branch_with_dossier_snapshot_drift(tmp_path)
 
     advance_branch_ref(tmp_path, branch, new_sha, context=residue_when(is_toolchain_generated_churn))
 

@@ -13,6 +13,7 @@ import pytest
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
 
+
 class TestBranchDetection:
     def test_lane_branch(self):
         assert is_implementation_branch("kitty/mission-057-feat-lane-a") is True
@@ -201,8 +202,7 @@ class TestOwnershipEnforcement:
                 context_source="canonical_status",
                 diagnostic_code="ACTIVE_WP_CONTEXT_AMBIGUOUS",
                 diagnostic_message=(
-                    "ACTIVE_WP_CONTEXT_AMBIGUOUS: Cannot prove active WP for branch "
-                    "kitty/mission-057-feat-lane-a; lane_id=lane-a; active candidates: WP01, WP04"
+                    "ACTIVE_WP_CONTEXT_AMBIGUOUS: Cannot prove active WP for branch kitty/mission-057-feat-lane-a; lane_id=lane-a; active candidates: WP01, WP04"
                 ),
             ),
         )
@@ -228,9 +228,7 @@ class TestOwnershipEnforcement:
         )
 
         assert result.allowed is False
-        assert result.violations == [
-            "ACTIVE_WP_OWNERSHIP_MISSING: active_wp=WP04 has no owned_files; lane_id=lane-a; context_source=canonical_status"
-        ]
+        assert result.violations == ["ACTIVE_WP_OWNERSHIP_MISSING: active_wp=WP04 has no owned_files; lane_id=lane-a; context_source=canonical_status"]
 
 
 class TestHookInstaller:

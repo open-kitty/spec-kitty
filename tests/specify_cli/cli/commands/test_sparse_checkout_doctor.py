@@ -133,9 +133,7 @@ class _ScanReport:
     worktrees: list[_Worktree] = field(default_factory=list)
 
 
-def test_run_sparse_checkout_clean(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_run_sparse_checkout_clean(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(sc, "locate_project_root", lambda: tmp_path)
     import specify_cli.git.sparse_checkout as scan_mod
 
@@ -145,9 +143,7 @@ def test_run_sparse_checkout_clean(
     assert exc.value.exit_code == 0
 
 
-def test_run_sparse_checkout_detection_exits_1(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_run_sparse_checkout_detection_exits_1(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(sc, "locate_project_root", lambda: tmp_path)
     import specify_cli.git.sparse_checkout as scan_mod
 
@@ -161,9 +157,7 @@ def test_run_sparse_checkout_detection_exits_1(
     assert exc.value.exit_code == 1
 
 
-def test_run_sparse_checkout_ci_refusal(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_run_sparse_checkout_ci_refusal(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(sc, "locate_project_root", lambda: tmp_path)
     import specify_cli.git.sparse_checkout as scan_mod
 
@@ -195,9 +189,7 @@ def test_sparse_checkout_doctor_does_not_import_doctor() -> None:
     assert set(relative) <= {"_doctor_shared"}
 
 
-def test_run_sparse_checkout_fix_scans_after_the_lane_exclusion_fix(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_run_sparse_checkout_fix_scans_after_the_lane_exclusion_fix(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """#7276: the scan reads each lane as --fix's exclusion step left it, never as it was.
 
     A scan taken first would hand the remediation a stale verdict and let it

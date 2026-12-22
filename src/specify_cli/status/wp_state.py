@@ -289,11 +289,7 @@ class WPState(ABC):
         # A ``migration:`` actor reconstructs state rather than acting (the #5446
         # precedent in ``transition_pipeline._refuse_unnoted_review_exit``), so it is
         # exempt; the validator still reports such a row, as it does for legacy rows.
-        if (
-            requires_review_ref(self.lane, target)
-            and not has_review_ref(ctx.review_ref)
-            and not is_migration_actor(ctx.actor)
-        ):
+        if requires_review_ref(self.lane, target) and not has_review_ref(ctx.review_ref) and not is_migration_actor(ctx.actor):
             return False, review_ref_required_message(self.lane, target)
 
         if ctx.force:
@@ -712,11 +708,7 @@ def _check_in_review_approval(ctx: TransitionInputs) -> tuple[bool, str | None]:
     if ctx.evidence is not None:
         return _check_reviewer_approval(ctx)
     review_result = ctx.review_result
-    if (
-        getattr(review_result, "reviewer", None)
-        and getattr(review_result, "verdict", None) == "approved"
-        and getattr(review_result, "reference", None)
-    ):
+    if getattr(review_result, "reviewer", None) and getattr(review_result, "verdict", None) == "approved" and getattr(review_result, "reference", None):
         return True, None
     return False, _REVIEWER_APPROVAL_REQUIRED
 

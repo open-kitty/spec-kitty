@@ -4,6 +4,7 @@ Kernel runtime state resolves through the shared runtime root: on
 Windows it lives under the platformdirs LocalAppData base
 (``%LOCALAPPDATA%\\spec-kitty``) and honors ``SPEC_KITTY_HOME`` when set.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -41,9 +42,7 @@ def test_runtime_root_base_is_absolute() -> None:
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin", "win32"])
-def test_spec_kitty_home_sets_runtime_base_on_all_platforms(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str
-) -> None:
+def test_spec_kitty_home_sets_runtime_base_on_all_platforms(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str) -> None:
     """A non-empty SPEC_KITTY_HOME is the unified base on every platform."""
     from specify_cli.paths import get_runtime_root, windows_paths
 
@@ -59,9 +58,7 @@ def test_spec_kitty_home_sets_runtime_base_on_all_platforms(
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
-def test_empty_spec_kitty_home_falls_through_to_posix_default(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str
-) -> None:
+def test_empty_spec_kitty_home_falls_through_to_posix_default(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str) -> None:
     """An empty SPEC_KITTY_HOME is falsy ⇒ POSIX ``~/.spec-kitty`` default."""
     from specify_cli.paths import get_runtime_root, windows_paths
 

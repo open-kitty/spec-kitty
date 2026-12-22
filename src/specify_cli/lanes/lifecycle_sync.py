@@ -42,10 +42,7 @@ class LaneAutoRebaseSyncError(RuntimeError):
 
     @property
     def message(self) -> str:
-        return (
-            f"{self.error_code}: auto-rebase refused for {self.lane_id}: "
-            f"{self.halt_reason}"
-        )
+        return f"{self.error_code}: auto-rebase refused for {self.lane_id}: {self.halt_reason}"
 
     def to_dict(self) -> dict[str, str | None]:
         return {
@@ -102,9 +99,7 @@ def sync_lane_after_coordination_commit(
     # post-coordination lane auto-rebase. Self-resolve the read by its real kind
     # so it lands on PRIMARY regardless of topology; the callers' STATUS legs (the
     # append-only event log) stay coord-aware untouched (C-001).
-    lanes_read_dir = placement_seam(repo_root, mission_slug).read_dir(
-        MissionArtifactKind.LANE_STATE
-    )
+    lanes_read_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.LANE_STATE)
     try:
         lanes_manifest = read_lanes_json(lanes_read_dir)
     except CorruptLanesError as exc:
@@ -136,9 +131,7 @@ def sync_lane_after_coordination_commit(
     # sync point must never diverge on this decision. No candidate probing,
     # no HEAD fallback (C-004) — ``lanes_manifest.mission_slug`` (PD-2) is
     # the same value as ``mission_slug`` for every real caller.
-    worktree_path, lane_branch = predict_lane_worktree(
-        repo_root, lanes_manifest.mission_slug, lane.lane_id
-    )
+    worktree_path, lane_branch = predict_lane_worktree(repo_root, lanes_manifest.mission_slug, lane.lane_id)
     coordination_head = _git_stdout(repo_root, "rev-parse", coordination_branch)
     if not (worktree_path / ".git").exists():
         # WP09 (FR-021, FR-040): the recreate goes through the one lane-checkout

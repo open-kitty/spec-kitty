@@ -147,18 +147,14 @@ def _qualname_for_line(qualname_map: dict[tuple[int, int], str], lineno: int) ->
     performs) pays for a single AST parse rather than one parse per candidate
     line (GAP-2 — build the qualname map ONCE per file).
     """
-    candidates = [
-        (end - start, qn) for (start, end), qn in qualname_map.items() if start <= lineno <= end
-    ]
+    candidates = [(end - start, qn) for (start, end), qn in qualname_map.items() if start <= lineno <= end]
     if not candidates:
         return "<module>"
     _, qn = min(candidates)
     return qn
 
 
-def _candidate_lines(
-    source: str, qualname: str, token_substring: str, *, display: str = "<descriptor source>"
-) -> list[int]:
+def _candidate_lines(source: str, qualname: str, token_substring: str, *, display: str = "<descriptor source>") -> list[int]:
     """Return line numbers (1-based, file order) inside ``qualname`` whose
     normalized token line contains ``token_substring``.
 
@@ -171,11 +167,7 @@ def _candidate_lines(
     tree = parse_source(source, display=display)
     qualname_map = build_qualname_map(tree)
     tokens = code_tokens_by_line(source)
-    return [
-        lineno
-        for lineno in sorted(tokens)
-        if token_substring in tokens[lineno] and _qualname_for_line(qualname_map, lineno) == qualname
-    ]
+    return [lineno for lineno in sorted(tokens) if token_substring in tokens[lineno] and _qualname_for_line(qualname_map, lineno) == qualname]
 
 
 def _assert_exactly_one(candidates: list[int], descriptor: ContentDescriptor) -> None:
@@ -199,8 +191,7 @@ def _assert_exactly_one(candidates: list[int], descriptor: ContentDescriptor) ->
         return
     if not (0 <= descriptor.occurrence < len(candidates)):
         raise DescriptorResolutionError(
-            f"descriptor {descriptor!r} occurrence={descriptor.occurrence} is out of "
-            f"range for {len(candidates)} candidate(s) at lines {candidates!r}."
+            f"descriptor {descriptor!r} occurrence={descriptor.occurrence} is out of range for {len(candidates)} candidate(s) at lines {candidates!r}."
         )
 
 
@@ -225,18 +216,14 @@ def resolve_descriptor(source: str, descriptor: ContentDescriptor) -> CompositeK
     (with no ``occurrence``) >1 — never silently picks the first (D-1). See
     ``descriptor-resolver.md`` for the full contract.
     """
-    candidates = _candidate_lines(
-        source, descriptor.qualname, descriptor.token_substring, display=descriptor.rel_path
-    )
+    candidates = _candidate_lines(source, descriptor.qualname, descriptor.token_substring, display=descriptor.rel_path)
     _assert_exactly_one(candidates, descriptor)
     lineno = candidates[_select_occurrence(candidates, descriptor.occurrence)]
     qualname, token_line = composite_key(source, lineno)
     return (descriptor.rel_path, qualname, token_line)
 
 
-def descriptor_still_live(
-    source: str, descriptor: ContentDescriptor, seeded_key: CompositeKey
-) -> bool:
+def descriptor_still_live(source: str, descriptor: ContentDescriptor, seeded_key: CompositeKey) -> bool:
     """``True`` iff ``descriptor`` resolves to exactly one finding equal to ``seeded_key``.
 
     Exactly-one AND key-equal — never "≥1 finding matches" (the D-1 bite hole: a
@@ -264,7 +251,5 @@ def assert_descriptor_unique_within_qualname(source: str, descriptor: ContentDes
     Equivalent to calling :func:`resolve_descriptor` and discarding the result,
     but named for its standalone import-time-assertion purpose.
     """
-    candidates = _candidate_lines(
-        source, descriptor.qualname, descriptor.token_substring, display=descriptor.rel_path
-    )
+    candidates = _candidate_lines(source, descriptor.qualname, descriptor.token_substring, display=descriptor.rel_path)
     _assert_exactly_one(candidates, descriptor)

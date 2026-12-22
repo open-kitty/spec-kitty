@@ -321,9 +321,7 @@ def commit_workflow_change(
     # ``safe_commit`` fallback below even for a genuine coord-topology mission.
     # Anchor this read on the primary surface via the same kind-aware seam
     # every other identity read in this module already uses.
-    primary_meta_dir = w._resolve_workflow_read_dir(
-        repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.PRIMARY_METADATA
-    )
+    primary_meta_dir = w._resolve_workflow_read_dir(repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.PRIMARY_METADATA)
     coord_branch, mission_id, mid8 = w._load_coord_branch_meta(primary_meta_dir)
     rollback_ctx = _CommitFailureContext(rollback_point=rollback_point, repo_root=repo_root)
     # T017: the seam-resolved STATUS_STATE placement. The MECHANISM choice
@@ -333,9 +331,7 @@ def commit_workflow_change(
     # the seam's ref-only CommitTarget does not carry. But the legacy leaf's
     # DESTINATION ref is threaded from this ONE resolution rather than the
     # raw, un-seam-resolved ``target_branch`` parameter (C-001).
-    placement = w._resolve_workflow_placement(
-        repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.STATUS_STATE
-    )
+    placement = w._resolve_workflow_placement(repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.STATUS_STATE)
     if placement.ref != target_branch:
         # Diagnostic only (never authoritative): the seam is the single
         # placement authority (C-001); ``target_branch`` is whatever ref the
@@ -344,8 +340,7 @@ def commit_workflow_change(
         # canonical target). A divergence here is exactly the ad hoc-vs-seam
         # drift this mission exists to surface.
         logger.debug(
-            "_commit_workflow_change: seam-resolved STATUS_STATE placement %r "
-            "diverges from the caller-supplied target_branch %r for mission %r",
+            "_commit_workflow_change: seam-resolved STATUS_STATE placement %r diverges from the caller-supplied target_branch %r for mission %r",
             placement.ref,
             target_branch,
             mission_slug,
@@ -468,9 +463,7 @@ def enter_checkout_claim_lock(stack: ExitStack, main_repo_root: Path, mission_sl
         stack.enter_context(write_checkout_claim_lock(main_repo_root))
 
 
-def warn_shared_workspace_writers(
-    main_repo_root: Path, mission_slug: str, wp_id: str, workspace: ResolvedWorkspace, agent: str | None
-) -> list[str]:
+def warn_shared_workspace_writers(main_repo_root: Path, mission_slug: str, wp_id: str, workspace: ResolvedWorkspace, agent: str | None) -> list[str]:
     """Print the advisory #5099 warning for every other actor writing in *workspace*; return the lines.
 
     Advisory only: the commands have no JSON mode, so the lines are human output. An
@@ -618,10 +611,7 @@ def ensure_workspace_materialized(
     # Single resolution path: re-stat the already-resolved workspace; do NOT
     # re-resolve via a second authority.
     if not workspace.exists:
-        print(
-            f"Error: implement completed but the workspace at {workspace.worktree_path} "
-            f"for {wp_id} was not materialized."
-        )
+        print(f"Error: implement completed but the workspace at {workspace.worktree_path} for {wp_id} was not materialized.")
         raise typer.Exit(1)
 
 
@@ -703,9 +693,7 @@ def write_prompt_to_file(
 # ---------------------------------------------------------------------------
 
 
-def implement_sparse_checkout_preflight(
-    repo_root: Path, mission_slug: str, agent: str | None, allow_sparse_checkout: bool
-) -> None:
+def implement_sparse_checkout_preflight(repo_root: Path, mission_slug: str, agent: str | None, allow_sparse_checkout: bool) -> None:
     """WP05/T021 FR-007: sparse-checkout preflight, run before any worktree
     creation or state change. Raises ``typer.Exit(1)`` on refusal.
 
@@ -727,9 +715,7 @@ def implement_sparse_checkout_preflight(
         # WP05/FR-004: routed through the kind-aware seam instead — PRIMARY_METADATA
         # is a PRIMARY-partition kind, so it short-circuits to PRIMARY before any
         # coord probe and never lands on that husk.
-        identity = resolve_mission_identity(
-            placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-        )
+        identity = resolve_mission_identity(placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA))
         mission_id_for_preflight = identity.mission_id
     except Exception:  # noqa: BLE001 — meta.json may not exist for legacy missions
         mission_id_for_preflight = None
@@ -764,9 +750,7 @@ def implement_locate_wp(repo_root: Path, mission_slug: str, normalized_wp_id: st
         raise typer.Exit(1) from e
 
 
-def implement_check_dependency_gate(
-    main_repo_root: Path, mission_slug: str, normalized_wp_id: str, wp_meta: WPMetadata
-) -> None:
+def implement_check_dependency_gate(main_repo_root: Path, mission_slug: str, normalized_wp_id: str, wp_meta: WPMetadata) -> None:
     """Gate the not-yet-started claim transition on dependency readiness.
 
     Re-invoking implement on a WP that is already
@@ -783,9 +767,7 @@ def implement_check_dependency_gate(
     w = _wf()
     dependency_feature_dir = w._canonical_status_feature_dir(main_repo_root, mission_slug)
     dependency_snapshot = dep_reduce_events(dep_read_events(dependency_feature_dir))
-    dependency_lanes = {
-        wp_id: state.get("lane", Lane.PLANNED) for wp_id, state in dependency_snapshot.work_packages.items()
-    }
+    dependency_lanes = {wp_id: state.get("lane", Lane.PLANNED) for wp_id, state in dependency_snapshot.work_packages.items()}
     if normalized_wp_id not in dependency_snapshot.work_packages:
         print(f"Error: {missing_canonical_status_message(normalized_wp_id, mission_slug)}")
         raise typer.Exit(1)
@@ -812,8 +794,7 @@ def implement_check_dependency_gate(
     if not readiness.satisfied:
         blocked = ", ".join(readiness.unsatisfied)
         print(
-            f"Error: dependencies_not_satisfied: {normalized_wp_id} depends on {blocked}; "
-            "all dependencies must be approved or done before implementation can start"
+            f"Error: dependencies_not_satisfied: {normalized_wp_id} depends on {blocked}; all dependencies must be approved or done before implementation can start"
         )
         raise typer.Exit(1)
 
@@ -836,9 +817,7 @@ def implement_resolve_feedback_and_gate(
     # artifact both live under tasks/<wp_slug>/, reused later at the
     # fix-mode and baseline-commit sites) — routes through the kind-aware
     # seam instead of the kind-blind coord husk (NFR-001 / Directive-041).
-    feature_dir = w._resolve_workflow_read_dir(
-        repo_root=main_repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK
-    )
+    feature_dir = w._resolve_workflow_read_dir(repo_root=main_repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
     has_feedback, review_feedback_ref, review_feedback_file, review_feedback_source = resolve_review_feedback_context(
         feature_dir=feature_dir,
         wp_id=normalized_wp_id,
@@ -950,18 +929,10 @@ def _implement_start_claim(
     operational_context = build_operational_context_for_claim(
         wp_id=normalized_wp_id,
         actor=actor,
-        active_model=(
-            resolved_binding.model
-            if resolved_binding is not None and resolved_binding.model is not None
-            else wp_agent_assignment.model
-        ),
+        active_model=(resolved_binding.model if resolved_binding is not None and resolved_binding.model is not None else wp_agent_assignment.model),
         active_role=wp_agent_assignment.role or actor,
         current_activity="implement",
-        active_profile=(
-            resolved_binding.agent_profile
-            if resolved_binding is not None
-            else None
-        ),
+        active_profile=(resolved_binding.agent_profile if resolved_binding is not None else None),
     )
     operational_context.require_active_role()
 
@@ -1628,7 +1599,9 @@ def capture_and_commit_baseline(
                 # refusal (FR-008).
                 if owned is not None:
                     baseline_placement = placement_seam(
-                        main_repo_root, mission_slug, owned=owned,
+                        main_repo_root,
+                        mission_slug,
+                        owned=owned,
                     ).write_target(MissionArtifactKind.WORK_PACKAGE_TASK)
                 else:
                     baseline_placement = w._resolve_workflow_placement(
@@ -1657,8 +1630,7 @@ def capture_and_commit_baseline(
                 # swallows bracketed words nor raises MarkupError on it.
                 if not quiet:
                     console.print(
-                        f"[yellow]Warning: baseline artifact was not committed "
-                        f"({escape(str(bl_commit_exc))}); a later move to for_review may block on it.[/yellow]"
+                        f"[yellow]Warning: baseline artifact was not committed ({escape(str(bl_commit_exc))}); a later move to for_review may block on it.[/yellow]"
                     )
     except Exception as bl_err:
         logger.warning("Baseline capture error: %s", bl_err)
@@ -1946,9 +1918,7 @@ def _refuse_review_of_unmigrated_single_branch(main_repo_root: Path, mission_slu
         raise typer.Exit(1) from exc
 
 
-def review_resolve_wp_and_lane_gate(
-    repo_root: Path, main_repo_root: Path, mission_slug: str, normalized_wp_id: str
-) -> ReviewLaneContext:
+def review_resolve_wp_and_lane_gate(repo_root: Path, main_repo_root: Path, mission_slug: str, normalized_wp_id: str) -> ReviewLaneContext:
     """Load the WP and enforce the "must be for_review (or review-claimed)" gate."""
     from specify_cli.cli.commands.agent.workflow_cores import event_is_review_claim
     from specify_cli.status import get_wp_lane as rv_get_wp_lane
@@ -1979,9 +1949,7 @@ def review_resolve_wp_and_lane_gate(
     # checkout the mission does not own (canonically another mission's lane
     # worktree). write_intent gates the checkout-identity refusal; the pure read
     # vehicles leave it False so reads are never falsely refused.
-    review_workspace = _wf().resolve_workspace_for_wp(
-        main_repo_root, mission_slug, normalized_wp_id, write_intent=True
-    )
+    review_workspace = _wf().resolve_workspace_for_wp(main_repo_root, mission_slug, normalized_wp_id, write_intent=True)
     status_execution_mode = review_workspace.status_execution_mode
     _refuse_review_of_unmigrated_single_branch(main_repo_root, mission_slug)
     latest_event = None
@@ -2191,9 +2159,7 @@ def review_compute_dependents_warning(repo_root: Path, mission_slug: str, normal
     # WP04 / T018 / FR-002: build_dependency_graph reads tasks/ (PRIMARY-partition)
     # → route through the planning seam.  Status-event reads stay on the coord-aware
     # resolver (C-001) so dependents' lane comes from the authoritative event log.
-    review_planning_dir = placement_seam(repo_root, mission_slug).read_dir(
-        MissionArtifactKind.WORK_PACKAGE_TASK
-    )
+    review_planning_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
     graph = build_dependency_graph(review_planning_dir)
     dependents = get_dependents(normalized_wp_id, graph)
     if not dependents:
@@ -2269,9 +2235,7 @@ def review_cited_requirements(
     return cited
 
 
-def _review_context_line(
-    *, workspace_path: Path, review_ctx: dict[str, object], cited: tuple[CitedRequirement, ...], branch: str | None
-) -> list[str]:
+def _review_context_line(*, workspace_path: Path, review_ctx: dict[str, object], cited: tuple[CitedRequirement, ...], branch: str | None) -> list[str]:
     """The "GIT REVIEW CONTEXT" frame around the shared review-context block (render site 2, FR-012).
 
     The block is :func:`render_review_context` of the range resolved once for this review, the
@@ -2316,9 +2280,7 @@ def _review_baseline_context_lines(*, main_repo_root: Path, mission_slug: str, w
     # WORK_PACKAGE_TASK (tasks/<wp_slug>/) is a PRIMARY-partition kind —
     # routed via the kind-aware seam instead of the kind-blind coord husk
     # (NFR-001 / Directive-041).
-    rv_feature_dir = w._resolve_workflow_read_dir(
-        repo_root=main_repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK
-    )
+    rv_feature_dir = w._resolve_workflow_read_dir(repo_root=main_repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK)
     try:
         from specify_cli.review.baseline import BaselineTestResult
 
@@ -2326,9 +2288,7 @@ def _review_baseline_context_lines(*, main_repo_root: Path, mission_slug: str, w
         rv_baseline = BaselineTestResult.load(rv_baseline_path)
         if rv_baseline is not None and rv_baseline.failed > 0:
             lines.append("─── BASELINE TEST CONTEXT " + "─" * 54)
-            lines.append(
-                f"**{rv_baseline.failed} test failure(s) existed BEFORE this WP** (base: {rv_baseline.base_branch} @ {rv_baseline.base_commit[:7]}):"
-            )
+            lines.append(f"**{rv_baseline.failed} test failure(s) existed BEFORE this WP** (base: {rv_baseline.base_branch} @ {rv_baseline.base_commit[:7]}):")
             lines.append("")
             lines.append("| Test | Error | File |")
             lines.append("|------|-------|------|")
@@ -2408,13 +2368,9 @@ def render_review_completion_commands(
     vocabulary -- a rejection is ``--to planned --review-feedback-file``.
     """
     agent_suffix = f" --agent {reviewer_identity}"
-    approve_command = (
-        f"spec-kitty agent tasks move-task {normalized_wp_id} --to approved "
-        f'--mission {mission_slug}{agent_suffix} --note "{approve_note}"'
-    )
+    approve_command = f'spec-kitty agent tasks move-task {normalized_wp_id} --to approved --mission {mission_slug}{agent_suffix} --note "{approve_note}"'
     reject_command = (
-        f"spec-kitty agent tasks move-task {normalized_wp_id} --to planned "
-        f"--review-feedback-file {review_feedback_path} --mission {mission_slug}{agent_suffix}"
+        f"spec-kitty agent tasks move-task {normalized_wp_id} --to planned --review-feedback-file {review_feedback_path} --mission {mission_slug}{agent_suffix}"
     )
     return approve_command, reject_command
 
@@ -2480,9 +2436,7 @@ def build_review_prompt_lines(
     wp_slug = wp.path.stem
     lines.extend(_review_baseline_context_lines(main_repo_root=main_repo_root, mission_slug=mission_slug, wp_slug=wp_slug))
 
-    reviewer_identity = resolve_review_completion_reviewer(
-        main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id
-    )
+    reviewer_identity = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
     approve_command, reject_command = render_review_completion_commands(
         normalized_wp_id=normalized_wp_id,
         mission_slug=mission_slug,
@@ -2594,9 +2548,7 @@ def review_finalize_and_print(
     # through the kind-aware seam — PRIMARY_METADATA is a PRIMARY-partition
     # kind, so it short-circuits to PRIMARY before any coord probe and never
     # lands on that husk.
-    mission_identity = resolve_mission_identity(
-        placement_seam(main_repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-    )
+    mission_identity = resolve_mission_identity(placement_seam(main_repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA))
     review_metadata = build_review_prompt_metadata(
         repo_root=main_repo_root,
         mission_id=mission_identity.mission_id,
@@ -2652,9 +2604,7 @@ def _review_print_finalize_summary(
     print()
     print("▶▶▶ NEXT STEP: Read the full prompt file now:")
     print(f"    cat {prompt_file}")
-    reviewer_identity = resolve_review_completion_reviewer(
-        main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id
-    )
+    reviewer_identity = resolve_review_completion_reviewer(main_repo_root=main_repo_root, mission_slug=mission_slug, normalized_wp_id=normalized_wp_id)
     approve_command, reject_command = render_review_completion_commands(
         normalized_wp_id=normalized_wp_id,
         mission_slug=mission_slug,

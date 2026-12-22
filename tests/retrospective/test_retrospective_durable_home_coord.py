@@ -56,9 +56,7 @@ COORD_BRANCH = f"kitty/mission-{SLUG_WITH_MID8}"
 
 
 def _git(repo_root: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-C", str(repo_root), *args], check=True, capture_output=True, text=True
-    )
+    subprocess.run(["git", "-C", str(repo_root), *args], check=True, capture_output=True, text=True)
 
 
 def _init_repo(repo_root: Path) -> None:
@@ -149,8 +147,7 @@ def test_durable_home_authority_lands_primary_not_coord(tmp_path: Path) -> None:
 
     # The keystone assertion (NFR-002): the home is NOT the coord husk.
     assert ".worktrees" not in resolved.parts, (
-        f"Retrospective home {resolved} re-homed into the coord worktree — the "
-        "#1771 coord-leak. The durable home must be the PRIMARY kitty-specs dir."
+        f"Retrospective home {resolved} re-homed into the coord worktree — the #1771 coord-leak. The durable home must be the PRIMARY kitty-specs dir."
     )
     assert resolved.resolve() == primary_dir.resolve()
     assert resolved.resolve() != coord_mission_dir.resolve()
@@ -169,9 +166,7 @@ def test_write_record_lands_in_durable_primary_home(tmp_path: Path) -> None:
     written = write_record(record, repo_root=tmp_path)
 
     assert written.exists()
-    assert ".worktrees" not in written.parts, (
-        f"write_record wrote the record under {written} — a coord-husk leak (#1771)."
-    )
+    assert ".worktrees" not in written.parts, f"write_record wrote the record under {written} — a coord-husk leak (#1771)."
     assert written.resolve() == (primary_dir / "retrospective.yaml").resolve()
 
 
@@ -184,6 +179,7 @@ def test_flattened_mission_home_is_byte_identical(tmp_path: Path) -> None:
     """A flattened mission resolves the SAME PRIMARY home as the old resolver."""
     _init_repo(tmp_path)
     from mission_runtime import MissionTopology
+
     meta: dict[str, object] = {
         "mission_id": MISSION_ID,
         "mid8": MID8,
@@ -220,6 +216,4 @@ def test_legacy_record_path_back_compat_read_untouched(tmp_path: Path) -> None:
 
     # The tracked durable home does NOT exist → the reader falls back to legacy.
     resolved = resolve_existing_record_path(tmp_path, SLUG_WITH_MID8, MISSION_ID)
-    assert resolved.resolve() == legacy.resolve(), (
-        "Back-compat read regressed: a pre-#1771 legacy record is no longer found."
-    )
+    assert resolved.resolve() == legacy.resolve(), "Back-compat read regressed: a pre-#1771 legacy record is no longer found."

@@ -23,6 +23,7 @@ matrix's ``coord-empty/slug-mid8`` PRIMARY cell. ``ActionContextError`` translat
 (PR #1850 M6) is still exercised by the genuine fail-closed paths (e.g. the DELETED
 coord-branch carve-out) elsewhere; coord-EMPTY is Option-B primary, not a refusal.
 """
+
 from __future__ import annotations
 
 import json
@@ -63,9 +64,7 @@ def repo(tmp_path: Path) -> Path:
     _git(r, "config", "user.name", "Test")
     _git(r, "config", "commit.gpgsign", "false")
     (r / ".kittify").mkdir()
-    (r / ".kittify" / "config.yaml").write_text(
-        "agents:\n  available:\n    - claude\n", encoding="utf-8"
-    )
+    (r / ".kittify" / "config.yaml").write_text("agents:\n  available:\n    - claude\n", encoding="utf-8")
     return r
 
 
@@ -106,9 +105,7 @@ def _build_mission(repo: Path, *, dirname: str) -> Path:
         "computed_at": "2026-07-12T00:00:00+00:00",
         "computed_from": "dependency_graph+ownership",
     }
-    (feature_dir / "lanes.json").write_text(
-        json.dumps(lanes_manifest), encoding="utf-8"
-    )
+    (feature_dir / "lanes.json").write_text(json.dumps(lanes_manifest), encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "fixture")
     return feature_dir
@@ -132,9 +129,7 @@ def _assert_option_b_warning(caplog: pytest.LogCaptureFixture) -> None:
     assert not any(r.name == _SURFACE_LOGGER and r.levelno == logging.WARNING for r in caplog.records)
 
 
-def test_action_context_canonical_dirname_resolves_primary_with_warning(
-    repo: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_action_context_canonical_dirname_resolves_primary_with_warning(repo: Path, caplog: pytest.LogCaptureFixture) -> None:
     """``<slug>-<mid8>`` coord-empty folds onto Option B primary+warning (post-WP06).
 
     WP06's read-path boundary absorption (T015) classifies the absent ``topology``
@@ -148,17 +143,13 @@ def test_action_context_canonical_dirname_resolves_primary_with_warning(
     _materialize_coord_root_without_mission_dir(repo, _CANONICAL_DIRNAME)
 
     with caplog.at_level(logging.WARNING, logger=_SURFACE_LOGGER):
-        context = resolve_action_context(
-            repo, action="status", feature=_CANONICAL_DIRNAME
-        )
+        context = resolve_action_context(repo, action="status", feature=_CANONICAL_DIRNAME)
 
     assert context.feature_dir == str(repo / "kitty-specs" / _CANONICAL_DIRNAME)
     _assert_option_b_warning(caplog)
 
 
-def test_action_context_backfilled_dirname_resolves_primary_with_warning(
-    repo: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_action_context_backfilled_dirname_resolves_primary_with_warning(repo: Path, caplog: pytest.LogCaptureFixture) -> None:
     """WP04 Option B: bare-dir coord-empty resolves PRIMARY + loud warning.
 
     The backfilled bare dirname travels status-surface resolution, where Option B
@@ -170,17 +161,13 @@ def test_action_context_backfilled_dirname_resolves_primary_with_warning(
     _materialize_coord_root_without_mission_dir(repo, _BACKFILLED_DIRNAME)
 
     with caplog.at_level(logging.WARNING, logger=_SURFACE_LOGGER):
-        context = resolve_action_context(
-            repo, action="status", feature=_BACKFILLED_DIRNAME
-        )
+        context = resolve_action_context(repo, action="status", feature=_BACKFILLED_DIRNAME)
 
     assert context.feature_dir == str(repo / "kitty-specs" / _BACKFILLED_DIRNAME)
     _assert_option_b_warning(caplog)
 
 
-def test_placement_only_canonical_dirname_resolves_with_warning(
-    repo: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_placement_only_canonical_dirname_resolves_with_warning(repo: Path, caplog: pytest.LogCaptureFixture) -> None:
     """``<slug>-<mid8>`` coord-empty placement folds onto Option B (post-WP06).
 
     The shared placement fragment builder travels the same status-surface resolution;
@@ -191,17 +178,13 @@ def test_placement_only_canonical_dirname_resolves_with_warning(
     _materialize_coord_root_without_mission_dir(repo, _CANONICAL_DIRNAME)
 
     with caplog.at_level(logging.WARNING, logger=_SURFACE_LOGGER):
-        placement = resolve_placement_only(
-            repo, _CANONICAL_DIRNAME, kind=MissionArtifactKind.STATUS_STATE
-        )
+        placement = resolve_placement_only(repo, _CANONICAL_DIRNAME, kind=MissionArtifactKind.STATUS_STATE)
 
     assert placement is not None
     _assert_option_b_warning(caplog)
 
 
-def test_placement_only_backfilled_dirname_resolves_with_warning(
-    repo: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+def test_placement_only_backfilled_dirname_resolves_with_warning(repo: Path, caplog: pytest.LogCaptureFixture) -> None:
     """WP04 Option B: bare-dir coord-empty placement resolves (no refusal) + warns.
 
     The shared placement fragment builder travels the same status-surface
@@ -212,9 +195,7 @@ def test_placement_only_backfilled_dirname_resolves_with_warning(
     _materialize_coord_root_without_mission_dir(repo, _BACKFILLED_DIRNAME)
 
     with caplog.at_level(logging.WARNING, logger=_SURFACE_LOGGER):
-        placement = resolve_placement_only(
-            repo, _BACKFILLED_DIRNAME, kind=MissionArtifactKind.STATUS_STATE
-        )
+        placement = resolve_placement_only(repo, _BACKFILLED_DIRNAME, kind=MissionArtifactKind.STATUS_STATE)
 
     assert placement is not None
     _assert_option_b_warning(caplog)

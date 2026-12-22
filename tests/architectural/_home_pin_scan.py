@@ -313,9 +313,7 @@ def module_level_bindings(tree: ast.Module) -> dict[str, ast.expr]:
 def _binding_pairs(node: ast.AST) -> list[tuple[str, ast.expr]]:
     """``(name, value)`` pairs a single node binds, for the three binding statements modelled."""
     if isinstance(node, ast.Assign):
-        return [
-            (target.id, node.value) for target in node.targets if isinstance(target, ast.Name)
-        ]
+        return [(target.id, node.value) for target in node.targets if isinstance(target, ast.Name)]
     if isinstance(node, ast.AnnAssign) and node.value is not None:
         return [(node.target.id, node.value)] if isinstance(node.target, ast.Name) else []
     if isinstance(node, ast.withitem) and isinstance(node.optional_vars, ast.Name):
@@ -348,9 +346,7 @@ def _resolve(node: ast.AST, bindings: Mapping[str, ast.AST], seen: frozenset[str
     return None
 
 
-def _resolve_name(
-    node: ast.Name, bindings: Mapping[str, ast.AST], seen: frozenset[str]
-) -> str | None:
+def _resolve_name(node: ast.Name, bindings: Mapping[str, ast.AST], seen: frozenset[str]) -> str | None:
     if node.id in OWNER_PARAM_NAMES:
         return TMP_PATH
     bound = bindings.get(node.id)
@@ -359,9 +355,7 @@ def _resolve_name(
     return _resolve(bound, bindings, seen | {node.id})
 
 
-def _resolve_joined(
-    node: ast.JoinedStr, bindings: Mapping[str, ast.AST], seen: frozenset[str]
-) -> str | None:
+def _resolve_joined(node: ast.JoinedStr, bindings: Mapping[str, ast.AST], seen: frozenset[str]) -> str | None:
     parts: list[str] = []
     for value in node.values:
         if isinstance(value, ast.Constant) and isinstance(value.value, str):
@@ -376,9 +370,7 @@ def _resolve_joined(
     return "".join(parts)
 
 
-def _resolve_call(
-    node: ast.Call, bindings: Mapping[str, ast.AST], seen: frozenset[str]
-) -> str | None:
+def _resolve_call(node: ast.Call, bindings: Mapping[str, ast.AST], seen: frozenset[str]) -> str | None:
     callee = _callee_name(node.func)
     if callee is None:
         return None
@@ -405,9 +397,7 @@ def _is_os_path(node: ast.expr) -> bool:
     return isinstance(node, ast.Name) and node.id == "path"
 
 
-def _resolve_binop(
-    node: ast.BinOp, bindings: Mapping[str, ast.AST], seen: frozenset[str]
-) -> str | None:
+def _resolve_binop(node: ast.BinOp, bindings: Mapping[str, ast.AST], seen: frozenset[str]) -> str | None:
     left = _resolve(node.left, bindings, seen)
     if left is None:
         return None
@@ -521,10 +511,7 @@ class Attribution:
 def def_chain(tree: ast.Module, lineno: int) -> tuple[FunctionNode, ...]:
     """The enclosing ``def``/``async def`` chain containing ``lineno``, **outermost first**."""
     enclosing = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.lineno <= lineno <= (node.end_lineno or node.lineno)
+        node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.lineno <= lineno <= (node.end_lineno or node.lineno)
     ]
     return tuple(sorted(enclosing, key=lambda node: node.lineno))
 
@@ -686,8 +673,7 @@ def discover(root: Path, *, prefilter: bool = True) -> set[Member]:
     than silently deduplicating.
     """
     keyed: list[tuple[MemberKey, _SiteRecord]] = [
-        (member_key(record.relpath, record.source, record.site.lineno), record)
-        for record in _scan_records(root, prefilter)
+        (member_key(record.relpath, record.source, record.site.lineno), record) for record in _scan_records(root, prefilter)
     ]
     _assert_exactly_one(keyed)
     return {
@@ -743,9 +729,7 @@ def _assert_exactly_one(keyed: Sequence[tuple[MemberKey, _SiteRecord]]) -> None:
     )
 
 
-def bindings_for_site(
-    tree: ast.Module, site: WriteSite, module_bindings: Mapping[str, ast.expr]
-) -> dict[str, ast.expr]:
+def bindings_for_site(tree: ast.Module, site: WriteSite, module_bindings: Mapping[str, ast.expr]) -> dict[str, ast.expr]:
     """Module-level bindings overlaid with the site's own outermost enclosing ``def`` scope.
 
     **One assembler, used by both consumers.** ``discover`` and the inert-registry matchers need

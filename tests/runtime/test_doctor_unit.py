@@ -41,9 +41,7 @@ class TestDoctorCheck:
         assert check.severity == "info"
 
     def test_failed_check(self) -> None:
-        check = DoctorCheck(
-            name="failing", passed=False, message="Bad", severity="error"
-        )
+        check = DoctorCheck(name="failing", passed=False, message="Bad", severity="error")
         assert check.passed is False
         assert check.severity == "error"
 
@@ -110,9 +108,7 @@ class TestCheckStaleLegacyAssets:
         (kittify / "templates").mkdir(parents=True)
         (kittify / "templates" / "spec.md").write_text("stale")
         (kittify / "missions" / "software-dev").mkdir(parents=True)
-        (kittify / "missions" / "software-dev" / "mission.yaml").write_text(
-            "stale"
-        )
+        (kittify / "missions" / "software-dev" / "mission.yaml").write_text("stale")
         (kittify / "scripts").mkdir(parents=True)
         (kittify / "scripts" / "build.sh").write_text("stale")
 

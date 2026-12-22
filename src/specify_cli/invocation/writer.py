@@ -242,9 +242,7 @@ class InvocationWriter:
         candidate = self._dir / f"{validated_id}.jsonl"
         ensure_within_any(candidate, roots=[self._dir])
         if candidate.is_symlink():
-            raise ValueError(
-                f"Invocation record must not be a symbolic link: {candidate}"
-            )
+            raise ValueError(f"Invocation record must not be a symbolic link: {candidate}")
         return candidate
 
     def _append_validated(
@@ -349,9 +347,7 @@ class InvocationWriter:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
                     f.write(record.to_jsonl_line() + "\n")
         except FileExistsError:
-            raise InvocationWriteError(
-                f"ULID collision on {path} — retry with a new invocation_id"
-            )
+            raise InvocationWriteError(f"ULID collision on {path} — retry with a new invocation_id")
         except OSError as e:
             raise InvocationWriteError(f"Failed to write invocation record: {e}") from e
         self._append_to_index(record)
@@ -412,6 +408,4 @@ class InvocationWriter:
         except (InvocationError, InvocationWriteError):
             raise
         except OSError as e:
-            raise InvocationWriteError(
-                f"Failed to append correlation event: {e}"
-            ) from e
+            raise InvocationWriteError(f"Failed to append correlation event: {e}") from e

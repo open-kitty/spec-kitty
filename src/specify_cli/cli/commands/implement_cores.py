@@ -93,7 +93,6 @@ def _is_hashable_planning_path(repo_root: Path, repo_rel_path: str) -> bool:
     return candidate.is_file() and not candidate.is_symlink()
 
 
-
 @runtime_checkable
 class GitPort(Protocol):
     """Minimal git read surface the staging/diff decision cores depend on."""
@@ -505,9 +504,7 @@ def _is_runtime_frontmatter_only_wp_diff(
     if committed_tail != working_tail:
         return False
     changed_keys = {
-        key
-        for key in set(committed_front) | set(working_front)
-        if committed_front.get(key, _MISSING_META_VALUE) != working_front.get(key, _MISSING_META_VALUE)
+        key for key in set(committed_front) | set(working_front) if committed_front.get(key, _MISSING_META_VALUE) != working_front.get(key, _MISSING_META_VALUE)
     }
     if _ALLOCATOR_STAMP_FIELD in changed_keys and _ALLOCATOR_STAMP_ANCHOR not in changed_keys:
         return False
@@ -633,9 +630,7 @@ def _is_self_write_only_diff(
     if committed_blob is None:
         return False
     working_front, working_body, working_padding = _parse_wp_frontmatter(working_text)
-    committed_front, committed_body, committed_padding = _parse_wp_frontmatter(
-        committed_blob.decode("utf-8", errors="replace")
-    )
+    committed_front, committed_body, committed_padding = _parse_wp_frontmatter(committed_blob.decode("utf-8", errors="replace"))
     return _is_runtime_frontmatter_only_wp_diff(
         committed_front,
         working_front,
@@ -777,9 +772,7 @@ def resolve_planning_artifact_staging(
         return PlanningArtifactStagingPlan(structural=structural, files_to_commit=[], status_paths_to_commit=[])
 
     untracked_legacy_event_log_paths = {
-        entry.path
-        for entry in entries
-        if entry.xy == "??" and _is_coord_legacy_mission_event_log(entry.path, coord_branch_for_filter)
+        entry.path for entry in entries if entry.xy == "??" and _is_coord_legacy_mission_event_log(entry.path, coord_branch_for_filter)
     }
 
     def _self_write(repo_rel: str) -> bool:

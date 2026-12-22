@@ -89,12 +89,8 @@ def test_init_is_idempotent_for_schema_stamp(
     """
     app, _console = cli_app
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(
-        init_module, "get_local_repo_root", lambda override_path=None: None
-    )
-    monkeypatch.setattr(
-        init_module, "copy_specify_base_from_package", _fake_copy_package
-    )
+    monkeypatch.setattr(init_module, "get_local_repo_root", lambda override_path=None: None)
+    monkeypatch.setattr(init_module, "copy_specify_base_from_package", _fake_copy_package)
 
     result = _run(app, ["init", "--ai", "claude", "--non-interactive"])
     assert result.exit_code == 0, getattr(result, "output", "")

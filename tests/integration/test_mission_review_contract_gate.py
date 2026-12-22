@@ -1,4 +1,5 @@
 """Integration: mission review fails a done work package whose latest review verdict is a rejection."""
+
 from __future__ import annotations
 
 import subprocess
@@ -60,10 +61,7 @@ def test_mission_review_fails_when_done_wp_latest_review_artifact_is_rejected(
         review_result=ReviewResult(
             reviewer="reviewer-renata",
             verdict="changes_requested",
-            reference=(
-                "review-cycle://release-320-workflow-reliability-01KQKV85/"
-                "WP01-regression-harness/review-cycle-1.md"
-            ),
+            reference=("review-cycle://release-320-workflow-reliability-01KQKV85/WP01-regression-harness/review-cycle-1.md"),
         ),
     )
     artifact_dir = mission.tasks_dir / "WP01-regression-harness"
@@ -88,8 +86,5 @@ def test_mission_review_fails_when_done_wp_latest_review_artifact_is_rejected(
     assert "rejected_review_artifact" in report_text
     assert "diagnostic_code=`REJECTED_REVIEW_ARTIFACT_CONFLICT`" in report_text
     assert "branch_or_work_package=`WP01`" in report_text
-    assert (
-        "violated_invariant="
-        "`terminal_wp_latest_review_artifact_must_not_be_rejected`"
-    ) in report_text
+    assert ("violated_invariant=`terminal_wp_latest_review_artifact_must_not_be_rejected`") in report_text
     assert "remediation=`Run another review cycle" in report_text

@@ -85,9 +85,7 @@ _PROTECTED_FLOW_ALLOWLISTS: dict[str, frozenset[str]] = {
 
 
 def _iter_src_python_files(repo_root: Path = _REPO_ROOT) -> list[Path]:
-    return sorted(
-        p for p in (repo_root / "src").rglob("*.py") if "__pycache__" not in p.parts
-    )
+    return sorted(p for p in (repo_root / "src").rglob("*.py") if "__pycache__" not in p.parts)
 
 
 def _rel(path: Path, repo_root: Path = _REPO_ROOT) -> str:
@@ -98,11 +96,7 @@ def _members_referenced_in_tree(tree: ast.AST) -> set[str]:
     """Return the ``GuardCapability.<MEMBER>`` attribute names used in ``tree``."""
     members: set[str] = set()
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Name)
-            and node.value.id == "GuardCapability"
-        ):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == "GuardCapability":
             members.add(node.attr)
     return members
 
@@ -131,9 +125,7 @@ def _build_capability_facts(source_tree: Mapping[Path, object]) -> _CapabilityFa
     and stale-allowlist assertion. It never accepts a mutable scratch root: the
     mutation control keeps using :func:`_unexpected_protected_flow_sites`.
     """
-    paths_by_member: dict[str, set[str]] = {
-        member: set() for member in _PROTECTED_FLOW_ALLOWLISTS
-    }
+    paths_by_member: dict[str, set[str]] = {member: set() for member in _PROTECTED_FLOW_ALLOWLISTS}
     for path in sorted(source_tree):
         if "__pycache__" in path.parts:
             continue
@@ -141,30 +133,21 @@ def _build_capability_facts(source_tree: Mapping[Path, object]) -> _CapabilityFa
         for member in _members_referenced_in_tree(tree):
             if member in paths_by_member:
                 paths_by_member[member].add(_rel(path))
-    return _CapabilityFacts(
-        MappingProxyType(
-            {member: frozenset(paths) for member, paths in paths_by_member.items()}
-        )
-    )
+    return _CapabilityFacts(MappingProxyType({member: frozenset(paths) for member, paths in paths_by_member.items()}))
 
 
-def _unexpected_protected_flow_sites_from_facts(
-    facts: _CapabilityFacts, member: str, allowlist: frozenset[str]
-) -> set[str]:
+def _unexpected_protected_flow_sites_from_facts(facts: _CapabilityFacts, member: str, allowlist: frozenset[str]) -> set[str]:
     """Live capability sites outside *allowlist*, from the immutable facts."""
     return set(facts.paths_by_member.get(member, frozenset())) - allowlist
 
 
-def _stale_allowlist_entries_from_facts(
-    facts: _CapabilityFacts, member: str, allowlist: frozenset[str]
-) -> set[str]:
+def _stale_allowlist_entries_from_facts(facts: _CapabilityFacts, member: str, allowlist: frozenset[str]) -> set[str]:
     """Allowlist entries with no live site, from the immutable facts."""
     live = facts.paths_by_member.get(member, frozenset())
     return {
         entry
         for entry in allowlist
-        if entry not in live
-        and entry != _ENUM_HOME  # the enum home may reference members only via the policy set
+        if entry not in live and entry != _ENUM_HOME  # the enum home may reference members only via the policy set
     }
 
 
@@ -176,15 +159,9 @@ def live_capability_facts(
     return _build_capability_facts(src_source_tree)
 
 
-def _unexpected_protected_flow_sites(
-    repo_root: Path, member: str, allowlist: frozenset[str]
-) -> set[str]:
+def _unexpected_protected_flow_sites(repo_root: Path, member: str, allowlist: frozenset[str]) -> set[str]:
     """Run the live protected-flow enforcement oracle for one capability."""
-    actual = {
-        _rel(path, repo_root)
-        for path in _iter_src_python_files(repo_root)
-        if member in _guard_capability_members_referenced(path)
-    }
+    actual = {_rel(path, repo_root) for path in _iter_src_python_files(repo_root) if member in _guard_capability_members_referenced(path)}
     return actual - allowlist
 
 
@@ -192,20 +169,14 @@ def test_guard_capability_enforcement_has_two_sided_fault_bite(tmp_path: Path) -
     probe = tmp_path / "src" / "probe.py"
     probe.parent.mkdir()
     probe.write_text("capability = GuardCapability.STANDARD\n", encoding="utf-8")
-    assert _unexpected_protected_flow_sites(
-        tmp_path, "TEST_MODE", frozenset()
-    ) == set()
+    assert _unexpected_protected_flow_sites(tmp_path, "TEST_MODE", frozenset()) == set()
 
     probe.write_text("capability = GuardCapability.TEST_MODE\n", encoding="utf-8")
-    assert _unexpected_protected_flow_sites(
-        tmp_path, "TEST_MODE", frozenset()
-    ) == {"src/probe.py"}
+    assert _unexpected_protected_flow_sites(tmp_path, "TEST_MODE", frozenset()) == {"src/probe.py"}
 
 
 @pytest.mark.parametrize("member", sorted(_PROTECTED_FLOW_ALLOWLISTS))
-def test_protected_flow_capability_call_sites_are_allowlisted(
-    member: str, live_capability_facts: _CapabilityFacts
-) -> None:
+def test_protected_flow_capability_call_sites_are_allowlisted(member: str, live_capability_facts: _CapabilityFacts) -> None:
     """Each protected-flow GuardCapability member binds to its ONE flow.
 
     ``STANDARD`` is freely assertable (it grants nothing on protected refs);
@@ -215,9 +186,7 @@ def test_protected_flow_capability_call_sites_are_allowlisted(
     rationale comment naming the ONE flow it authorizes.
     """
     allowlist = _PROTECTED_FLOW_ALLOWLISTS[member]
-    unexpected = _unexpected_protected_flow_sites_from_facts(
-        live_capability_facts, member, allowlist
-    )
+    unexpected = _unexpected_protected_flow_sites_from_facts(live_capability_facts, member, allowlist)
     assert not unexpected, (
         f"GuardCapability.{member} is asserted outside its flow: "
         f"{sorted(unexpected)}. Each non-standard capability authorizes "
@@ -226,9 +195,7 @@ def test_protected_flow_capability_call_sites_are_allowlisted(
         "refused. PR #1850's guard-bypass regression is exactly this misuse."
     )
 
-    stale = _stale_allowlist_entries_from_facts(
-        live_capability_facts, member, allowlist
-    )
+    stale = _stale_allowlist_entries_from_facts(live_capability_facts, member, allowlist)
     if member in {"MERGE_BOOKKEEPING", "UPGRADE_BOOKKEEPING"}:
         assert not stale, (
             f"Allowlisted GuardCapability.{member} flow module(s) no longer "
@@ -240,9 +207,7 @@ def test_protected_flow_capability_call_sites_are_allowlisted(
 # --------------------------------------------------------------------------- #
 # Regression pins for the immutable-facts reuse (CI speed hardening).
 # --------------------------------------------------------------------------- #
-def test_live_capability_facts_are_reusable_without_scanning_disk(
-    live_capability_facts: _CapabilityFacts, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_live_capability_facts_are_reusable_without_scanning_disk(live_capability_facts: _CapabilityFacts, monkeypatch: pytest.MonkeyPatch) -> None:
     """The session facts replace per-test whole-tree reads and AST parses.
 
     RED before the reuse change: ``_CapabilityFacts`` and the facts-based
@@ -253,24 +218,11 @@ def test_live_capability_facts_are_reusable_without_scanning_disk(
     """
 
     def _unexpected_disk_access(*args: object, **kwargs: object) -> None:
-        raise AssertionError(
-            "live capability facts must come from the immutable source-tree "
-            "fixture, not a fresh disk scan"
-        )
+        raise AssertionError("live capability facts must come from the immutable source-tree fixture, not a fresh disk scan")
 
     monkeypatch.setattr(Path, "read_text", _unexpected_disk_access)
     monkeypatch.setattr(Path, "rglob", _unexpected_disk_access)
 
     for member, allowlist in _PROTECTED_FLOW_ALLOWLISTS.items():
-        assert (
-            _unexpected_protected_flow_sites_from_facts(
-                live_capability_facts, member, allowlist
-            )
-            == set()
-        )
-        assert (
-            _stale_allowlist_entries_from_facts(
-                live_capability_facts, member, allowlist
-            )
-            == set()
-        )
+        assert _unexpected_protected_flow_sites_from_facts(live_capability_facts, member, allowlist) == set()
+        assert _stale_allowlist_entries_from_facts(live_capability_facts, member, allowlist) == set()

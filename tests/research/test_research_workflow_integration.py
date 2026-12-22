@@ -58,6 +58,7 @@ def test_full_research_workflow_via_cli(tmp_path: Path, run_cli) -> None:
     assert result.returncode == 0
     assert "research" in result.stdout.lower()
 
+
 def test_deliverables_path_in_meta_json(tmp_path: Path) -> None:
     """meta.json should correctly store and retrieve deliverables_path."""
     import json
@@ -70,15 +71,12 @@ def test_deliverables_path_in_meta_json(tmp_path: Path) -> None:
 
     # Write meta.json with deliverables_path
     meta_file = feature_dir / "meta.json"
-    meta_file.write_text(
-        json.dumps(
-            {"mission": "research", "slug": "001-market-research", "deliverables_path": "docs/research/market-study/"}
-        )
-    )
+    meta_file.write_text(json.dumps({"mission": "research", "slug": "001-market-research", "deliverables_path": "docs/research/market-study/"}))
 
     # Verify retrieval
     result = get_deliverables_path(feature_dir)
     assert result == "docs/research/market-study/"
+
 
 def test_deliverables_path_not_in_kitty_specs(tmp_path: Path) -> None:
     """deliverables_path must NOT be inside kitty-specs/."""
@@ -92,6 +90,7 @@ def test_deliverables_path_not_in_kitty_specs(tmp_path: Path) -> None:
     # Should accept proper paths
     is_valid, error = validate_deliverables_path("docs/research/001-test/")
     assert is_valid
+
 
 def test_research_deliverables_separate_from_planning(tmp_path: Path) -> None:
     """Research deliverables should be separate from planning artifacts."""
@@ -111,9 +110,7 @@ def test_research_deliverables_separate_from_planning(tmp_path: Path) -> None:
 
     # Create meta.json with deliverables path
     meta_file = feature_dir / "meta.json"
-    meta_file.write_text(
-        json.dumps({"mission_type": "research", "deliverables_path": "docs/research/001-research/"})
-    )
+    meta_file.write_text(json.dumps({"mission_type": "research", "deliverables_path": "docs/research/001-research/"}))
 
     # Verify separation
     assert get_mission_type(feature_dir) == "research"
@@ -126,6 +123,7 @@ def test_research_deliverables_separate_from_planning(tmp_path: Path) -> None:
 
     # Deliverables path is NOT in kitty-specs
     assert not deliverables.startswith("kitty-specs")
+
 
 def test_default_deliverables_path_generation(tmp_path: Path) -> None:
     """Should generate default deliverables path when not specified."""

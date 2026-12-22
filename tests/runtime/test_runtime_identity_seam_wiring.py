@@ -20,9 +20,7 @@ from runtime.next import runtime_bridge_identity as identity
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-def test_resolve_coordination_branch_reads_meta_through_the_seams_primary_dir(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_resolve_coordination_branch_reads_meta_through_the_seams_primary_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Patching ``runtime_bridge_identity._primary_runtime_feature_dir`` steers
     ``_resolve_coordination_branch`` (its meta read anchors on that function)."""
     feature_dir = tmp_path / "kitty-specs" / "my-mission-01KWDABC"
@@ -45,9 +43,7 @@ def test_resolve_coordination_branch_reads_meta_through_the_seams_primary_dir(
     assert branch == "kitty/mission-my-mission-01KWDABC-lane-a"
 
 
-def test_resolve_mission_ulid_reads_meta_through_the_seams_primary_dir(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_resolve_mission_ulid_reads_meta_through_the_seams_primary_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Same owner patch point, for ``_resolve_mission_ulid``."""
     feature_dir = tmp_path / "kitty-specs" / "my-mission-01KWDABC"
     feature_dir.mkdir(parents=True)

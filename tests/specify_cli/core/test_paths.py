@@ -33,9 +33,7 @@ def _init_git_repo(root: Path) -> None:
     (root / ".git").mkdir(parents=True, exist_ok=True)
 
 
-def test_env_root_authoritative_without_kittify(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_env_root_authoritative_without_kittify(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#1965: an existing ``SPECIFY_REPO_ROOT`` with no ``.kittify/`` is honoured.
 
     Determinism here comes from the resolver: even when the *current* checkout
@@ -62,9 +60,7 @@ def test_env_root_authoritative_without_kittify(
     assert resolved != ambient.resolve()
 
 
-def test_env_root_ignored_when_path_missing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_env_root_ignored_when_path_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A non-existent ``SPECIFY_REPO_ROOT`` still falls through."""
     ambient = tmp_path / "ambient-checkout"
     (ambient / ".kittify").mkdir(parents=True)
@@ -78,9 +74,7 @@ def test_env_root_ignored_when_path_missing(
     assert resolved == ambient.resolve()
 
 
-def test_env_root_ignored_when_path_is_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_env_root_ignored_when_path_is_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A file-valued ``SPECIFY_REPO_ROOT`` is not accepted as a project root."""
     ambient = tmp_path / "ambient-checkout"
     (ambient / ".kittify").mkdir(parents=True)
@@ -95,9 +89,7 @@ def test_env_root_ignored_when_path_is_file(
     assert resolved == ambient.resolve()
 
 
-def test_c003_real_kittify_resolves_same_with_and_without_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_c003_real_kittify_resolves_same_with_and_without_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """C-003: a real ``.kittify/`` project resolves identically with/without env.
 
     Honouring ``SPECIFY_REPO_ROOT`` must not change resolution for projects that
@@ -174,9 +166,7 @@ def test_a_project_at_the_ceiling_itself_is_still_found(tmp_path: Path, monkeypa
     assert locate_project_root(start=sandbox) == ceiling.resolve()
 
 
-def test_both_walks_stop_at_a_ceiling_holding_a_non_worktree_git_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_both_walks_stop_at_a_ceiling_holding_a_non_worktree_git_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A submodule-style ``.git`` file at the ceiling must not let a walk climb past it.
 
     ``resolve_canonical_root`` keeps walking past a non-worktree pointer without

@@ -38,13 +38,9 @@ def test_spec_commit_unprotected(tmp_path: Path) -> None:
     artifact = tmp_path / "spec.md"
     artifact.write_text("# Spec\n", encoding="utf-8")
 
-    unprotected_policy = ProtectionPolicy(
-        protected_branches=frozenset(), operator_hatch_active=False
-    )
+    unprotected_policy = ProtectionPolicy(protected_branches=frozenset(), operator_hatch_active=False)
 
-    fake_result = CommitRouterResult(
-        status="committed", placement_ref="main", commit_hash="abc1234"
-    )
+    fake_result = CommitRouterResult(status="committed", placement_ref="main", commit_hash="abc1234")
 
     app = _make_app()
     runner = CliRunner()
@@ -77,9 +73,7 @@ def test_spec_commit_protected_calls_commit_for_mission(tmp_path: Path) -> None:
     artifact = tmp_path / "spec.md"
     artifact.write_text("# Spec\n", encoding="utf-8")
 
-    protected_policy = ProtectionPolicy(
-        protected_branches=frozenset({"main"}), operator_hatch_active=False
-    )
+    protected_policy = ProtectionPolicy(protected_branches=frozenset({"main"}), operator_hatch_active=False)
 
     coord_result = CommitRouterResult(
         status="committed",
@@ -164,9 +158,7 @@ def test_spec_commit_slug_derived_from_path(tmp_path: Path) -> None:
     artifact.write_text("# Spec\n", encoding="utf-8")
 
     policy = ProtectionPolicy(protected_branches=frozenset(), operator_hatch_active=False)
-    committed_result = CommitRouterResult(
-        status="committed", placement_ref="main", commit_hash="abc123"
-    )
+    committed_result = CommitRouterResult(status="committed", placement_ref="main", commit_hash="abc123")
 
     captured_slug: list[str] = []
 
@@ -239,9 +231,7 @@ def test_spec_commit_json_output(tmp_path: Path) -> None:
     artifact.write_text("# Spec\n", encoding="utf-8")
 
     policy = ProtectionPolicy(protected_branches=frozenset(), operator_hatch_active=False)
-    committed_result = CommitRouterResult(
-        status="committed", placement_ref="main", commit_hash="abc123"
-    )
+    committed_result = CommitRouterResult(status="committed", placement_ref="main", commit_hash="abc123")
 
     app = _make_app()
     runner = CliRunner()
@@ -416,9 +406,7 @@ class TestExtractedHelpers:
         assert "kitty-specs/m/traces/approach.md: skipped" in out
         assert COORD_RECORD_IN_ROOT_CHECKOUT in out
 
-    def test_committed_legacy_status_with_a_refused_coordination_surface_is_not_success(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
+    def test_committed_legacy_status_with_a_refused_coordination_surface_is_not_success(self, capsys: pytest.CaptureFixture[str]) -> None:
         """B1 (review cycle 2, reviewer-renata finding): the #5513 masking shape.
 
         A mixed batch whose CALLER-partition (primary) group genuinely
@@ -647,9 +635,7 @@ class TestArgumentFates:
 
         fates = _argument_fates([repo_root / "kitty-specs/m/other.md"], result, repo_root)
 
-        assert fates == [
-            {"path": "kitty-specs/m/other.md", "fate": "refused", "surface": None, "reason": PATH_UNROUTABLE}
-        ]
+        assert fates == [{"path": "kitty-specs/m/other.md", "fate": "refused", "surface": None, "reason": PATH_UNROUTABLE}]
 
     def test_matches_a_mission_relative_suffix_against_a_worktree_nested_committed_path(self) -> None:
         """A COORD-kind commit records its OWNING (worktree-nested) path; the caller's own root-checkout
@@ -884,10 +870,9 @@ def test_spec_commit_names_every_argument_fate(tmp_path: Path) -> None:
     from tests._factories.coord_mission import make_coord_mission
 
     coord = make_coord_mission(tmp_path, MissionTopology.COORD, materialized=True, slug="wp13-fate")
-    assert (
-        probe_coord_state(coord.repo_root, coord.mission_dir_name, coord.mid8, coordination_branch=coord.coordination_branch)
-        is CoordState.MATERIALIZED
-    ), "precondition: the coordination surface must be MATERIALIZED before dirtying (R-M4)"
+    assert probe_coord_state(coord.repo_root, coord.mission_dir_name, coord.mid8, coordination_branch=coord.coordination_branch) is CoordState.MATERIALIZED, (
+        "precondition: the coordination surface must be MATERIALIZED before dirtying (R-M4)"
+    )
 
     # A dirty spec.md (PRIMARY, root checkout).
     spec = coord.root_mission_dir / "spec.md"

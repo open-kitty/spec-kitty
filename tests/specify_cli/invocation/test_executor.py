@@ -70,9 +70,7 @@ class TestInvokeRecordsOnly:
 
     def test_the_record_names_no_model(self, tmp_path: Path) -> None:
         """#7013: the committed record names no AI model."""
-        payload = ProfileInvocationExecutor(tmp_path).invoke(
-            "implement WP01", profile_hint=_STATED_PROFILE, mission_id="01KTK5JBD69FQ8XVRFV1J630MJ", wp_id="WP01"
-        )
+        payload = ProfileInvocationExecutor(tmp_path).invoke("implement WP01", profile_hint=_STATED_PROFILE, mission_id="01KTK5JBD69FQ8XVRFV1J630MJ", wp_id="WP01")
         record = json.loads((tmp_path / EVENTS_DIR / f"{payload.invocation_id}.jsonl").read_text(encoding="utf-8").splitlines()[0])
         assert "model_id" not in record
         assert record["mission_id"] == "01KTK5JBD69FQ8XVRFV1J630MJ" and record["wp_id"] == "WP01"
@@ -81,9 +79,12 @@ class TestInvokeRecordsOnly:
 class TestInvokeWriteFailureRaises:
     def test_invoke_propagates_invocation_write_error(self, tmp_path: Path) -> None:
         _setup_fixture_profiles(tmp_path)
-        with nullcontext(), patch(
-            "specify_cli.invocation.executor.InvocationWriter.write_started",
-            side_effect=InvocationWriteError("disk full"),
+        with (
+            nullcontext(),
+            patch(
+                "specify_cli.invocation.executor.InvocationWriter.write_started",
+                side_effect=InvocationWriteError("disk full"),
+            ),
         ):
             executor = ProfileInvocationExecutor(tmp_path)
             with pytest.raises(InvocationWriteError):
@@ -106,22 +107,26 @@ def _init_git_repo(path: Path, *, track_ops: bool = False) -> None:
     subprocess.run(["git", "init", "-b", "main", str(path)], check=True, capture_output=True)
     subprocess.run(
         ["git", "-C", str(path), "config", "user.email", "test@example.com"],
-        check=True, capture_output=True,
+        check=True,
+        capture_output=True,
     )
     subprocess.run(
         ["git", "-C", str(path), "config", "user.name", "Test"],
-        check=True, capture_output=True,
+        check=True,
+        capture_output=True,
     )
     # Create an initial commit so HEAD exists (required for git add + commit).
     readme = path / "README.md"
     readme.write_text("test repo\n", encoding="utf-8")
     subprocess.run(
         ["git", "-C", str(path), "add", "README.md"],
-        check=True, capture_output=True,
+        check=True,
+        capture_output=True,
     )
     subprocess.run(
         ["git", "-C", str(path), "commit", "--no-verify", "-m", "init"],
-        check=True, capture_output=True,
+        check=True,
+        capture_output=True,
     )
     if track_ops:
         track_op_record_on_current_branch(path)
@@ -135,9 +140,7 @@ def _init_git_repo(path: Path, *, track_ops: bool = False) -> None:
 class TestAutoCommitOnCompleteInvocation:
     """T-003: commit appears in git log after complete_invocation()."""
 
-    def test_commit_appears_after_complete_invocation(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_commit_appears_after_complete_invocation(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("SPEC_KITTY_TEST_MODE", raising=False)
         _init_git_repo(tmp_path, track_ops=True)
         checkout_issue_branch(tmp_path)
@@ -150,7 +153,9 @@ class TestAutoCommitOnCompleteInvocation:
 
         result = subprocess.run(
             ["git", "-C", str(tmp_path), "log", "--oneline"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         log_lines = result.stdout.strip().splitlines()
         # At least 2 commits: init + op commit
@@ -158,9 +163,7 @@ class TestAutoCommitOnCompleteInvocation:
         # Most recent commit should mention the op
         assert "op(" in log_lines[0]
 
-    def test_op_file_restorable_after_git_clean(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_op_file_restorable_after_git_clean(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """T-004: op file is in git and can be restored after deletion."""
         monkeypatch.delenv("SPEC_KITTY_TEST_MODE", raising=False)
         _init_git_repo(tmp_path, track_ops=True)
@@ -180,9 +183,9 @@ class TestAutoCommitOnCompleteInvocation:
         assert not op_file.exists()
 
         subprocess.run(
-            ["git", "-C", str(tmp_path), "checkout", "HEAD", "--",
-             f"{EVENTS_DIR}/{payload.invocation_id}.jsonl"],
-            check=True, capture_output=True,
+            ["git", "-C", str(tmp_path), "checkout", "HEAD", "--", f"{EVENTS_DIR}/{payload.invocation_id}.jsonl"],
+            check=True,
+            capture_output=True,
         )
         assert op_file.exists()
 
@@ -213,9 +216,7 @@ class TestAutoCommitOnCompleteInvocation:
 
         assert call_kwargs["capability"] is GuardCapability.STANDARD
 
-    def test_complete_invocation_refused_on_protected_branch_without_hatch(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_complete_invocation_refused_on_protected_branch_without_hatch(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Env-clean op-record close on a protected branch: no commit, no crash.
 
         ``STANDARD`` authorizes no protected-branch flow, so the auto-commit is
@@ -243,21 +244,23 @@ class TestAutoCommitOnCompleteInvocation:
         # The close succeeded and the Op record is on disk...
         assert (tmp_path / EVENTS_DIR / f"{payload.invocation_id}.jsonl").exists()
         # ...but nothing landed on the protected branch (init + seeded record only).
-        log_lines = subprocess.run(
-            ["git", "-C", str(tmp_path), "log", "--oneline"],
-            capture_output=True, text=True, check=True,
-        ).stdout.strip().splitlines()
-        assert len(log_lines) == 2, (
-            f"op-record commit landed on a protected branch: {log_lines}"
+        log_lines = (
+            subprocess.run(
+                ["git", "-C", str(tmp_path), "log", "--oneline"],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            .stdout.strip()
+            .splitlines()
         )
+        assert len(log_lines) == 2, f"op-record commit landed on a protected branch: {log_lines}"
         outcome = executor.last_op_commit
         assert outcome is not None
         assert outcome.refusal == "protected branch 'main'"
         assert "SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS" not in (outcome.refusal or "")
 
-    def test_complete_invocation_on_issue_branch_preserves_unrelated_staging(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_complete_invocation_on_issue_branch_preserves_unrelated_staging(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("SPEC_KITTY_TEST_MODE", raising=False)
         _init_git_repo(tmp_path, track_ops=True)
         checkout_issue_branch(tmp_path)
@@ -293,9 +296,7 @@ class TestAutoCommitOnCompleteInvocation:
         ).stdout.splitlines()
         assert "unrelated.txt" in staged_files
 
-    def test_completed_commit_excludes_ops_index_and_orphan_metadata(
-        self, tmp_path: Path
-    ) -> None:
+    def test_completed_commit_excludes_ops_index_and_orphan_metadata(self, tmp_path: Path) -> None:
         _init_git_repo(tmp_path, track_ops=True)
         subprocess.run(
             ["git", "-C", str(tmp_path), "checkout", "-b", "ops-work"],
@@ -333,7 +334,9 @@ class TestAutoCommitOnCompleteInvocation:
 
         result = subprocess.run(
             ["git", "-C", str(tmp_path), "log", "--oneline"],
-            capture_output=True, text=True, check=True,
+            capture_output=True,
+            text=True,
+            check=True,
         )
         log_lines = result.stdout.strip().splitlines()
         # Only the init commit should be present
@@ -373,9 +376,7 @@ class TestAutoCommitOnCompleteInvocation:
         assert data["mission_id"] == "01KTB49KJKRJ71YR8KERVDMHHA"
         assert data["wp_id"] == "WP01"
 
-    def test_commit_failure_does_not_raise(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_commit_failure_does_not_raise(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         """Best-effort: git failure must not block the invocation response."""
         import logging
 
@@ -402,9 +403,7 @@ class TestAutoCommitOnCompleteInvocation:
 
 
 def _git_out(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True
-    ).stdout.strip()
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def _open_op(executor: ProfileInvocationExecutor) -> str:
@@ -494,9 +493,7 @@ class TestOpCommitSkip:
         assert executor.last_op_commit.skipped is None
         assert int(_git_out(tmp_path, "rev-list", "--count", "HEAD")) == int(before) + 1
         assert _git_out(tmp_path, "log", "-1", "--format=%s").startswith("op(")
-        assert _git_out(tmp_path, "show", "--name-only", "--format=", "HEAD").splitlines() == [
-            f"{EVENTS_DIR}/{invocation_id}.jsonl"
-        ]
+        assert _git_out(tmp_path, "show", "--name-only", "--format=", "HEAD").splitlines() == [f"{EVENTS_DIR}/{invocation_id}.jsonl"]
 
     def test_probe_error_skips_without_raising(self, tmp_path: Path) -> None:
         from specify_cli.invocation.op_commit_policy import OpCommitProbeError
@@ -549,9 +546,7 @@ class TestOpCommitSkip:
         # kernel.git.runner; the executor's branch probes are not counted.
         from kernel.git import runner as kernel_runner
 
-        spy_module = types.SimpleNamespace(
-            run=spy, SubprocessError=subprocess.SubprocessError, TimeoutExpired=subprocess.TimeoutExpired
-        )
+        spy_module = types.SimpleNamespace(run=spy, SubprocessError=subprocess.SubprocessError, TimeoutExpired=subprocess.TimeoutExpired)
         with (
             patch.object(executor, "op_write_refusal", return_value=None),
             patch.object(op_commit_policy, "subprocess", spy_module),

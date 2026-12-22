@@ -18,6 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # Helper Functions
 # ============================================================================
 
+
 def init_test_repo(tmp_path: Path) -> Path:
     """Initialize test git repository (minimal setup for testing)."""
     repo = tmp_path / "repo"
@@ -44,21 +45,17 @@ def init_test_repo(tmp_path: Path) -> Path:
 
     # Create minimal config
     import yaml
+
     config = {
         "vcs": {"type": "git"},
         "agents": {
             "available": ["claude"],
-        }
+        },
     }
     (kittify / "config.yaml").write_text(yaml.dump(config))
 
     # Create minimal metadata
-    metadata = {
-        "spec_kitty": {
-            "version": "0.13.8",
-            "initialized_at": "2026-01-29T00:00:00Z"
-        }
-    }
+    metadata = {"spec_kitty": {"version": "0.13.8", "initialized_at": "2026-01-29T00:00:00Z"}}
     (kittify / "metadata.yaml").write_text(yaml.dump(metadata))
 
     # Create initial commit
@@ -73,9 +70,11 @@ def init_test_repo(tmp_path: Path) -> Path:
 
     return repo
 
+
 # ============================================================================
 # Tests for Explicit Metadata Fields
 # ============================================================================
+
 
 def test_get_feature_target_branch_reads_explicit_value(tmp_path):
     """Test that get_feature_target_branch reads the explicit value.
@@ -110,6 +109,7 @@ def test_get_feature_target_branch_reads_explicit_value(tmp_path):
     # Should return explicit value, not default
     assert target == "custom-branch", "Should read explicit target_branch value"
 
+
 def test_legacy_features_still_work_with_default(tmp_path):
     """Test backward compatibility for features created before this fix.
 
@@ -141,6 +141,7 @@ def test_legacy_features_still_work_with_default(tmp_path):
     target = get_feature_target_branch(repo, mission_slug)
 
     assert target == "main", "Legacy features should default to 'main'"
+
 
 def test_explicit_fields_prevent_ambiguity(tmp_path):
     """Test that explicit fields make behavior predictable.
@@ -184,6 +185,7 @@ def test_explicit_fields_prevent_ambiguity(tmp_path):
 
     assert meta_007["target_branch"] == "main", "Visible in metadata"
     assert meta_008["target_branch"] == "2.x", "Visible in metadata"
+
 
 def test_comparison_implicit_vs_explicit(tmp_path):
     """Test demonstrating the difference between implicit and explicit defaults.

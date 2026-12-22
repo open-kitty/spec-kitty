@@ -176,10 +176,7 @@ _WAIVER_GUIDANCE_LINES: tuple[str, ...] = (
 
 #: The mission artifact whose absence the #5298 ``contracts: none`` waiver can declare.
 _CONTRACTS_ARTIFACT_NAME = "contracts"
-_CONTRACTS_WAIVER_ALTERNATIVE = (
-    '  - or, if this Mission defines no interfaces, declare "contracts": "none" with a '
-    '"contracts_rationale" in its meta.json'
-)
+_CONTRACTS_WAIVER_ALTERNATIVE = '  - or, if this Mission defines no interfaces, declare "contracts": "none" with a "contracts_rationale" in its meta.json'
 
 
 def suggest_directory_creation(missing_paths: Iterable[str]) -> list[str]:
@@ -247,9 +244,7 @@ def artifact_tokens_for_mission(mission: RecordedMission) -> set[str]:
     return {normalize_path_token(name) for name in (*required, *optional)}
 
 
-def _remap_declared_paths(
-    declared: dict[str, str], path_overrides: dict[str, str] | None
-) -> dict[str, str]:
+def _remap_declared_paths(declared: dict[str, str], path_overrides: dict[str, str] | None) -> dict[str, str]:
     """Apply a remap-only project ``path_conventions`` override to declared paths (C-008 / C-010).
 
     Only keys the mission already declares are remapped; an override for a key the mission does not
@@ -456,10 +451,7 @@ def validate_mission_paths(
     mission_paths = dict(mission.config.paths or {})
     safe_overrides = _drop_overrides_colliding_with_artifacts(path_overrides, mission_paths, artifact_tokens)
     declared = _remap_declared_paths(mission_paths, safe_overrides)
-    required_paths = {
-        key: _prefix_required_path(path_prefix, relative_path)
-        for key, relative_path in declared.items()
-    }
+    required_paths = {key: _prefix_required_path(path_prefix, relative_path) for key, relative_path in declared.items()}
     result = PathValidationResult(
         mission_name=mission.name,
         required_paths=required_paths,

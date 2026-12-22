@@ -78,8 +78,7 @@ def test_seam_file_exists_and_calls_the_primitive() -> None:
     """The seam file exists and is the one place that calls the primitive."""
     assert _SEAM_FILE.exists(), f"teardown seam missing at {_SEAM_FILE}"
     assert _TEARDOWN_CALL.search(_SEAM_FILE.read_text(encoding="utf-8")), (
-        "the seam file must invoke CoordinationWorkspace.teardown( — it is the "
-        "single production home for the destroy primitive"
+        "the seam file must invoke CoordinationWorkspace.teardown( — it is the single production home for the destroy primitive"
     )
 
 

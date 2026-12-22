@@ -25,6 +25,7 @@ from specify_cli.state.contract import (
     StateSurface,
 )
 from specify_cli.state.doctor import StateRootsReport, check_state_roots
+
 # The tests and helpers shared with this suite's always-on lift live once, in
 # ``tests/architectural/_lifted_state.py`` (#5015); importing a test is what makes pytest collect it here.
 from tests.architectural._lifted_state import test_reported_root_matches_runtime_root_with_env as test_reported_root_matches_runtime_root_with_env
@@ -35,9 +36,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 def _sync_config_present(report: StateRootsReport) -> bool:
     """Return whether the ``sync_config`` surface was reported present."""
-    return next(
-        s.present for s in report.surfaces if s.surface.name == "sync_config"
-    )
+    return next(s.present for s in report.surfaces if s.surface.name == "sync_config")
 
 
 def test_global_sync_surface_resolves_under_env_root(tmp_path, monkeypatch):

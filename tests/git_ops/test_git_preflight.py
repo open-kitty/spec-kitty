@@ -16,6 +16,7 @@ from specify_cli.core.git_preflight import (
 
 pytestmark = pytest.mark.git_repo
 
+
 def _init_git_repo(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init"], cwd=path, check=True, capture_output=True)
@@ -56,8 +57,7 @@ class _FakeCmdResult:
     [
         ("fatal: detected dubious ownership in repository at '/srv/checkout'", True),
         (
-            "fatal: unsafe repository ('/srv/checkout' is owned by someone else)\n"
-            "to add an exception for this directory, call: safe.directory",
+            "fatal: unsafe repository ('/srv/checkout' is owned by someone else)\nto add an exception for this directory, call: safe.directory",
             True,
         ),
         ("fatal: not a git repository (or any of the parent directories): .git", False),

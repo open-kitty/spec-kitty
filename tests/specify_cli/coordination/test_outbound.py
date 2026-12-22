@@ -48,7 +48,11 @@ FEATURE_DIRNAME = f"{MISSION_SLUG}-{MID8}"
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+        ["git", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -131,9 +135,7 @@ def test_fanout_emits_after_commit_success(repo: Path, mock_fanout_sink: Any) ->
 
     # After the context manager exits successfully, the sink should
     # have received exactly one call.
-    assert mock_fanout_sink.call_count == 1, (
-        f"expected 1 fan-out emission; got {mock_fanout_sink.call_count}"
-    )
+    assert mock_fanout_sink.call_count == 1, f"expected 1 fan-out emission; got {mock_fanout_sink.call_count}"
     assert mock_fanout_sink.last_kwargs["metadata"].causation_id == event.event_id
     assert mock_fanout_sink.last_kwargs["wp_id"] == event.wp_id
     assert mock_fanout_sink.last_kwargs["from_lane"] == str(event.from_lane)
@@ -141,7 +143,8 @@ def test_fanout_emits_after_commit_success(repo: Path, mock_fanout_sink: Any) ->
 
 
 def test_fanout_emission_preserves_mission_slug_and_repo_root(
-    repo: Path, mock_fanout_sink: Any,
+    repo: Path,
+    mock_fanout_sink: Any,
 ) -> None:
     """The deferred call routes through the canonical WPStatusChanged kwargs."""
     _write_modern_meta(repo)
@@ -218,6 +221,5 @@ def test_fanout_does_not_emit_on_commit_failure(
 
     # Critical assertion: no fan-out emission for a rolled-back commit.
     assert mock_fanout_sink.call_count == 0, (
-        f"NFR-009 violated: fan-out sink received {mock_fanout_sink.call_count} "
-        f"emission(s) after a forced commit failure; expected 0"
+        f"NFR-009 violated: fan-out sink received {mock_fanout_sink.call_count} emission(s) after a forced commit failure; expected 0"
     )

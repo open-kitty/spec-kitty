@@ -38,7 +38,6 @@ runner = CliRunner()
 # would otherwise prepend non-JSON text and corrupt ``json.loads``.
 
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -447,11 +446,8 @@ class TestNextCommandKnownBlockedMissions:
         decision = decide_next("test-agent", "043-plan-feature", "success", repo_root)
         assert decision.kind in (DecisionKind.step, DecisionKind.blocked)
         if decision.kind == DecisionKind.step:
-            assert decision.prompt_file, (
-                "kind='step' must carry a real prompt_file (C1)"
-            )
+            assert decision.prompt_file, "kind='step' must carry a real prompt_file (C1)"
         assert decision.action is not None
-
 
     def test_missing_canonical_status_during_wp_iteration_returns_structured_decision(self, tmp_path: Path) -> None:
         repo_root = _scaffold_project(tmp_path)
@@ -539,7 +535,6 @@ class TestNextCommandCLI:
         assert "stale runtime notice" not in result.output
         data = json.loads(result.stdout)
         assert data["mission_slug"] == "042-test-feature"
-
 
     def test_invalid_result_flag(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Invalid --result value causes exit code 1."""

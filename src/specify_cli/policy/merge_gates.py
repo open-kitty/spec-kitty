@@ -63,11 +63,7 @@ class MergeGateEvaluation:
 
     @property
     def warnings(self) -> list[str]:
-        return [
-            f"{g.gate_name}: {g.details}"
-            for g in self.gates
-            if g.verdict == GateVerdict.FAIL and not g.blocking
-        ]
+        return [f"{g.gate_name}: {g.details}" for g in self.gates if g.verdict == GateVerdict.FAIL and not g.blocking]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -116,11 +112,7 @@ def evaluate_merge_gates(
     )
     identity = resolve_mission_identity(feature_dir)
     evaluation.mission_slug = identity.mission_slug
-    evaluation.mission_number = (
-        str(identity.mission_number)
-        if identity.mission_number is not None
-        else None
-    )
+    evaluation.mission_number = str(identity.mission_number) if identity.mission_number is not None else None
     evaluation.mission_type = identity.mission_type
 
     if not policy.enabled or policy.mode == "off":
@@ -129,34 +121,24 @@ def evaluate_merge_gates(
     is_blocking = policy.mode == "block"
 
     if policy.require_review_approval:
-        evaluation.gates.append(
-            _evaluate_evidence_gate(feature_dir, wp_ids, is_blocking)
-        )
+        evaluation.gates.append(_evaluate_evidence_gate(feature_dir, wp_ids, is_blocking))
 
     if policy.require_risk_check:
-        evaluation.gates.append(
-            _evaluate_risk_gate(feature_dir, is_blocking, repo_root, mission_slug)
-        )
+        evaluation.gates.append(_evaluate_risk_gate(feature_dir, is_blocking, repo_root, mission_slug))
 
     if policy.require_deps_complete:
-        evaluation.gates.append(
-            _evaluate_dependency_gate(
-                feature_dir, wp_ids, is_blocking, repo_root, mission_slug
-            )
-        )
+        evaluation.gates.append(_evaluate_dependency_gate(feature_dir, wp_ids, is_blocking, repo_root, mission_slug))
 
-    evaluation.gates.append(
-        _evaluate_issue_matrix_completeness_gate(repo_root, mission_slug, is_blocking)
-    )
-    evaluation.gates.append(
-        _evaluate_issue_matrix_verdict_terminality_gate(repo_root, mission_slug, is_blocking)
-    )
+    evaluation.gates.append(_evaluate_issue_matrix_completeness_gate(repo_root, mission_slug, is_blocking))
+    evaluation.gates.append(_evaluate_issue_matrix_verdict_terminality_gate(repo_root, mission_slug, is_blocking))
 
     return evaluation
 
 
 def _evaluate_evidence_gate(
-    feature_dir: Path, wp_ids: list[str], is_blocking: bool,
+    feature_dir: Path,
+    wp_ids: list[str],
+    is_blocking: bool,
 ) -> GateResult:
     """Report (informationally) whether every WP is at an acceptable mission ending.
 
@@ -226,7 +208,10 @@ def _evaluate_evidence_gate(
 
 
 def _evaluate_risk_gate(
-    feature_dir: Path, is_blocking: bool, repo_root: Path, mission_slug: str,
+    feature_dir: Path,
+    is_blocking: bool,
+    repo_root: Path,
+    mission_slug: str,
 ) -> GateResult:
     """Check that parallelization risk score is below threshold.
 
@@ -245,9 +230,7 @@ def _evaluate_risk_gate(
         from specify_cli.policy.config import load_policy_config
         from specify_cli.policy.risk_scorer import compute_risk_report
 
-        lane_state_dir = placement_seam(repo_root, mission_slug).read_dir(
-            MissionArtifactKind.LANE_STATE
-        )
+        lane_state_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.LANE_STATE)
         lanes_manifest = read_lanes_json(lane_state_dir)
         if lanes_manifest is None:
             return GateResult(
@@ -266,10 +249,7 @@ def _evaluate_risk_gate(
             return GateResult(
                 gate_name="risk",
                 verdict=GateVerdict.FAIL,
-                details=(
-                    f"Risk score {report.overall_score:.2f} exceeds "
-                    f"threshold {report.threshold:.2f}"
-                ),
+                details=(f"Risk score {report.overall_score:.2f} exceeds threshold {report.threshold:.2f}"),
                 blocking=is_blocking,
             )
         return GateResult(
@@ -288,8 +268,11 @@ def _evaluate_risk_gate(
 
 
 def _evaluate_dependency_gate(
-    feature_dir: Path, wp_ids: list[str], is_blocking: bool,
-    repo_root: Path, mission_slug: str,
+    feature_dir: Path,
+    wp_ids: list[str],
+    is_blocking: bool,
+    repo_root: Path,
+    mission_slug: str,
 ) -> GateResult:
     """Check that all WP dependencies are in done lane.
 
@@ -309,9 +292,7 @@ def _evaluate_dependency_gate(
         from specify_cli.status import reduce
         from specify_cli.status import read_events
 
-        work_package_task_dir = placement_seam(repo_root, mission_slug).read_dir(
-            MissionArtifactKind.WORK_PACKAGE_TASK
-        )
+        work_package_task_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
         graph = build_dependency_graph(work_package_task_dir)
         # Merge gate evaluation must remain read-only. Writing status.json here
         # dirties the repo and can block repeated merge attempts. STATUS_STATE
@@ -383,7 +364,9 @@ def _load_issue_matrix_rows(coord_matrix_source: Path | str) -> list[IssueMatrix
 
 
 def _evaluate_issue_matrix_completeness_gate(
-    repo_root: Path, mission_slug: str, is_blocking: bool,
+    repo_root: Path,
+    mission_slug: str,
+    is_blocking: bool,
 ) -> GateResult:
     """Check that every GATING discovered issue reference has an issue-matrix row.
 
@@ -448,9 +431,7 @@ def _evaluate_issue_matrix_completeness_gate(
         # post-consolidation ref-content read, which raises
         # ``IssueMatrixRefReadError`` when neither exists, e.g. a
         # freshly-scaffolded coord mission with no matrix at all).
-        primary_discovery_dir = resolve_artifact_surface(
-            repo_root, mission_slug, MissionArtifactKind.PRIMARY_METADATA
-        ).path
+        primary_discovery_dir = resolve_artifact_surface(repo_root, mission_slug, MissionArtifactKind.PRIMARY_METADATA).path
 
         referenced_issues = gating_issue_numbers(primary_discovery_dir)
         if not referenced_issues:
@@ -461,9 +442,7 @@ def _evaluate_issue_matrix_completeness_gate(
                 blocking=False,
             )
 
-        primary_discovery_dir, coord_matrix_source = resolve_issue_matrix_partition(
-            repo_root, mission_slug
-        )
+        primary_discovery_dir, coord_matrix_source = resolve_issue_matrix_partition(repo_root, mission_slug)
 
         matrix_issues = {row.issue for row in _load_issue_matrix_rows(coord_matrix_source)}
         missing_issues = sorted(referenced_issues - matrix_issues)
@@ -472,10 +451,7 @@ def _evaluate_issue_matrix_completeness_gate(
             return GateResult(
                 gate_name=_GATE_NAME_ISSUE_MATRIX_COMPLETENESS,
                 verdict=GateVerdict.FAIL,
-                details=(
-                    "Issue-matrix is missing rows for referenced issue(s): "
-                    f"{', '.join(missing_issues)}"
-                ),
+                details=(f"Issue-matrix is missing rows for referenced issue(s): {', '.join(missing_issues)}"),
                 blocking=is_blocking,
             )
         return GateResult(
@@ -520,7 +496,9 @@ def _terminality_pass(details: str) -> GateResult:
 
 
 def _evaluate_issue_matrix_verdict_terminality_gate(
-    repo_root: Path, mission_slug: str, is_blocking: bool,
+    repo_root: Path,
+    mission_slug: str,
+    is_blocking: bool,
 ) -> GateResult:
     """Enforce the ``in-mission``/``unknown`` -> ``done`` terminal-verdict rule.
 
@@ -587,15 +565,11 @@ def _evaluate_issue_matrix_verdict_terminality_gate(
         # the blocker as an absent matrix, so the blocker alone decides what
         # it means (nothing to enforce with zero gating references, "matrix
         # required" with some). Every other read error stays fail closed.
-        primary_discovery_dir = resolve_artifact_surface(
-            repo_root, mission_slug, MissionArtifactKind.PRIMARY_METADATA
-        ).path
+        primary_discovery_dir = resolve_artifact_surface(repo_root, mission_slug, MissionArtifactKind.PRIMARY_METADATA).path
 
         coord_matrix_source: Path | str
         try:
-            primary_discovery_dir, coord_matrix_source = resolve_issue_matrix_partition(
-                repo_root, mission_slug
-            )
+            primary_discovery_dir, coord_matrix_source = resolve_issue_matrix_partition(repo_root, mission_slug)
         except IssueMatrixRefReadError as exc:
             if exc.code != IssueMatrixRefReadError.NOT_AUTHORED:
                 raise

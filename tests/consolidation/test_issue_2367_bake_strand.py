@@ -167,9 +167,7 @@ def _write_meta(feature_dir: Path) -> None:
         "purpose_tldr": "#2367-B bake-mid-write-set strand regression",
         "purpose_context": "an aborted multi-WP coord write-set must roll back atomically",
     }
-    (feature_dir / "meta.json").write_text(
-        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    (feature_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def _write_manifest(feature_dir: Path) -> None:
@@ -202,14 +200,7 @@ def _write_wp_file(feature_dir: Path, wp_id: str) -> None:
     """Seed WP markdown with approved-review frontmatter so the real
     ``approved -> done`` transition fires during merge bookkeeping."""
     (feature_dir / "tasks" / f"{wp_id}-work.md").write_text(
-        "---\n"
-        f"work_package_id: {wp_id}\n"
-        f"title: {wp_id} work\n"
-        "agent: implementer-bot\n"
-        "review_status: approved\n"
-        "reviewed_by: reviewer-renata\n"
-        "---\n"
-        f"# {wp_id}\n",
+        f"---\nwork_package_id: {wp_id}\ntitle: {wp_id} work\nagent: implementer-bot\nreview_status: approved\nreviewed_by: reviewer-renata\n---\n# {wp_id}\n",
         encoding="utf-8",
     )
 
@@ -312,9 +303,7 @@ def _bake_failure_on_second_wp() -> Iterator[list[str]]:
     real_mark = done_bookkeeping._mark_wp_merged_done
     calls: list[str] = []
 
-    def fake_mark(
-        repo_root: Path, mission_slug: str, wp_id: str, target_branch: str
-    ) -> None:
+    def fake_mark(repo_root: Path, mission_slug: str, wp_id: str, target_branch: str) -> None:
         calls.append(wp_id)
         if wp_id == COHERENT_WP:
             raise RuntimeError(_INJECTED_BAKE_FAILURE)
@@ -353,8 +342,7 @@ def _run_bake_failing_merge(repo: Path) -> tuple[BaseException, list[str]]:
         except BaseException as exc:  # noqa: BLE001 — the act under test raises by design
             return exc, calls
     raise AssertionError(
-        "precondition: the injected bake-mid-write-set failure did not propagate — "
-        "the merge unexpectedly succeeded, so the #2367-B rollback path never ran."
+        "precondition: the injected bake-mid-write-set failure did not propagate — the merge unexpectedly succeeded, so the #2367-B rollback path never ran."
     )
 
 
@@ -467,9 +455,7 @@ def test_bake_mid_write_set_failure_is_restored_by_the_rollback_door(tmp_path: P
     at_phase_exit: dict[str, object] = {}
 
     def observe() -> None:
-        at_phase_exit["stranded"] = _durable_done_wps_on_coordination_ref(
-            repo_root=repo, mission_slug=MISSION_SLUG, candidate_wps=[STRANDED_WP, COHERENT_WP]
-        )
+        at_phase_exit["stranded"] = _durable_done_wps_on_coordination_ref(repo_root=repo, mission_slug=MISSION_SLUG, candidate_wps=[STRANDED_WP, COHERENT_WP])
         at_phase_exit["working"] = _lane_on(_working_coord_events(repo), STRANDED_WP)
         at_phase_exit["marker"] = marker_wps(repo)
 

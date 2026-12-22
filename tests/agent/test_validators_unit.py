@@ -18,6 +18,7 @@ from specify_cli.validators.paths import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
+
 class _MissionStub:
     """Minimal mission-like object for path validator tests."""
 
@@ -77,9 +78,7 @@ def test_validate_paths_research_prefix_keeps_mkdir_hint(tmp_path: Path) -> None
     result = validate_mission_paths(mission, tmp_path, strict=False, path_prefix="docs/research/001")
 
     assert result.remappable_missing_keys == []
-    assert any(
-        "mkdir -p docs/research/001/src/ docs/research/001/data/" in line for line in result.suggestions
-    )
+    assert any("mkdir -p docs/research/001/src/ docs/research/001/data/" in line for line in result.suggestions)
 
 
 def test_validate_paths_strict_mode_raises(tmp_path: Path) -> None:
@@ -98,9 +97,7 @@ def test_override_remaps_workspace_to_apps(tmp_path: Path) -> None:
     (tmp_path / "apps").mkdir()
     mission = _MissionStub("Software Dev Kitty", {"workspace": "src/", "tests": "apps/"})
 
-    result = validate_mission_paths(
-        mission, tmp_path, strict=False, path_overrides={"workspace": "apps/", "tests": "apps/"}
-    )
+    result = validate_mission_paths(mission, tmp_path, strict=False, path_overrides={"workspace": "apps/", "tests": "apps/"})
 
     assert result.is_valid
     assert "apps/" in result.existing_paths
@@ -123,9 +120,7 @@ def test_override_only_remaps_declared_keys(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     mission = _MissionStub("Software Dev Kitty", {"workspace": "src/"})
 
-    result = validate_mission_paths(
-        mission, tmp_path, strict=False, path_overrides={"workspace": "src/", "data": "datadir/"}
-    )
+    result = validate_mission_paths(mission, tmp_path, strict=False, path_overrides={"workspace": "src/", "data": "datadir/"})
 
     assert result.is_valid
     assert result.missing_paths == []
@@ -148,9 +143,7 @@ def test_mission_artifact_path_resolves_against_feature_dir(tmp_path: Path) -> N
         optional_artifacts=("contracts/",),
     )
 
-    result = validate_mission_paths(
-        mission, repo_root, strict=False, feature_dir=feature_dir
-    )
+    result = validate_mission_paths(mission, repo_root, strict=False, feature_dir=feature_dir)
 
     assert result.is_valid, result.warnings
     assert set(result.existing_paths) == {"src/", "contracts/"}
@@ -204,9 +197,7 @@ def test_non_artifact_path_stays_repo_root_even_with_feature_dir(tmp_path: Path)
 
     mission = _MissionStub("Software Dev Kitty", {"tests": "tests/"})
 
-    result = validate_mission_paths(
-        mission, repo_root, strict=False, feature_dir=feature_dir
-    )
+    result = validate_mission_paths(mission, repo_root, strict=False, feature_dir=feature_dir)
 
     # tests/ is not a mission artifact → repo-root resolution; present there → valid.
     assert result.is_valid
@@ -235,9 +226,7 @@ def test_missing_artifact_tagged_path_reports_resolved_feature_relative_location
         optional_artifacts=("contracts/",),
     )
 
-    result = validate_mission_paths(
-        mission, project_root, strict=False, feature_dir=feature_dir
-    )
+    result = validate_mission_paths(mission, project_root, strict=False, feature_dir=feature_dir)
 
     resolved = "kitty-specs/some-slug/contracts/"
     bare_token = "contracts/"
@@ -275,9 +264,7 @@ def test_missing_build_path_stays_project_root_relative_unchanged(
 
     mission = _MissionStub("Software Dev Kitty", {"tests": "tests/"})
 
-    result = validate_mission_paths(
-        mission, project_root, strict=False, feature_dir=feature_dir
-    )
+    result = validate_mission_paths(mission, project_root, strict=False, feature_dir=feature_dir)
 
     expected = "tests/"  # unchanged pre-WP1 value for this branch/fixture
 
@@ -564,9 +551,7 @@ def test_waived_artifact_path_is_not_required(tmp_path: Path) -> None:
         optional_artifacts=("contracts/",),
     )
 
-    result = validate_mission_paths(
-        mission, repo_root, strict=False, feature_dir=feature_dir, waived_artifact_tokens=frozenset({"contracts"})
-    )
+    result = validate_mission_paths(mission, repo_root, strict=False, feature_dir=feature_dir, waived_artifact_tokens=frozenset({"contracts"}))
 
     assert result.is_valid, result.warnings
     assert result.existing_paths == ["src/"]
@@ -581,9 +566,7 @@ def test_a_build_path_is_never_waived(tmp_path: Path) -> None:
     feature_dir.mkdir(parents=True)
     mission = _MissionStub("Software Dev Kitty", {"tests": "tests/"}, optional_artifacts=("contracts/",))
 
-    result = validate_mission_paths(
-        mission, repo_root, strict=False, feature_dir=feature_dir, waived_artifact_tokens=frozenset({"tests"})
-    )
+    result = validate_mission_paths(mission, repo_root, strict=False, feature_dir=feature_dir, waived_artifact_tokens=frozenset({"tests"}))
 
     assert result.missing_paths == ["tests/"]
 

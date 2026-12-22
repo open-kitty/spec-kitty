@@ -368,9 +368,7 @@ class TestRebaselineErrorBranches:
         assert outcome.changed is False
         assert snapshot_path.read_text(encoding="utf-8") == before  # not rewritten
 
-    def test_reindex_failure_is_error_and_does_not_write(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_reindex_failure_is_error_and_does_not_write(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         import specify_cli.dossier.rebaseline as rb
         from specify_cli.dossier.rebaseline import rebaseline_snapshot_file
 
@@ -391,9 +389,7 @@ class TestRebaselineErrorBranches:
         assert outcome.changed is False
         assert snapshot_path.read_text(encoding="utf-8") == before  # not rewritten
 
-    def test_rebaseline_skips_one_mission_on_malformed_manifest(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_rebaseline_skips_one_mission_on_malformed_manifest(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """WP01 (FR-016, AS5): one bad mission must not abort the backlog sweep.
 
         Exercises rebaseline.py's own ``except Exception`` ("one bad mission must
@@ -501,5 +497,3 @@ def _org_manifest_data(manifest_version: str) -> dict:
 def _snapshot_artifact_keys(snapshot_path: Path) -> set[str]:
     data = json.loads(snapshot_path.read_text(encoding="utf-8"))
     return {a["artifact_key"] for a in data["artifact_summaries"]}
-
-

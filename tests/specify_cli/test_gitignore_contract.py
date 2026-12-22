@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
 # The tests and helpers shared with this suite's always-on lift live once, in
 # ``tests/architectural/_lifted_root_gitignore_contract.py`` (#5015); importing a test is what makes pytest collect it here.
 from tests.architectural._lifted_root_gitignore_contract import test_repo_gitignore_covers_local_runtime as test_repo_gitignore_covers_local_runtime

@@ -90,6 +90,7 @@ CLI_COMMAND_CALLS: dict[str, str] = {
     "tasks-finalize": "spec-kitty agent mission finalize-tasks {args}",
 }
 
+
 class CommandRegistryInconsistent(RuntimeError):
     """The command tables below disagree with each other: a programming error in this module."""
 
@@ -154,5 +155,3 @@ def is_cli_driven(skill_name: str) -> bool:
         True when the skill appears in :data:`CLI_DRIVEN_COMMANDS`.
     """
     return skill_name in CLI_DRIVEN_COMMANDS
-
-

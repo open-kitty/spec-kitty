@@ -72,10 +72,7 @@ def test_init_git_repo_first_commit_sha_is_clock_independent(tmp_path: Path) -> 
     _init_git_repo(first)
     time.sleep(1.1)
     _init_git_repo(second)
-    heads = [
-        subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout
-        for repo in (first, second)
-    ]
+    heads = [subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout for repo in (first, second)]
     assert heads[0] == heads[1]
 
 
@@ -86,9 +83,7 @@ def _linked_worktree(repo: Path, checkout: Path) -> Path:
 
 
 def _read_meta_bytes(repo_root: Path, mission_slug_prefix: str) -> bytes:
-    matches = [
-        p for p in (repo_root / "kitty-specs").iterdir() if p.name.startswith(f"{mission_slug_prefix}-")
-    ]
+    matches = [p for p in (repo_root / "kitty-specs").iterdir() if p.name.startswith(f"{mission_slug_prefix}-")]
     assert len(matches) == 1, f"expected exactly one mission dir, found {matches}"
     return (matches[0] / "meta.json").read_bytes()
 
@@ -111,10 +106,7 @@ def test_make_mission_meta_is_byte_identical_to_direct_core_call(tmp_path: Path)
 
     friendly_name = "Parity Mission"
     purpose_tldr = "Deliver parity mission cleanly for the team."
-    purpose_context = (
-        "This mission delivers parity mission so product and engineering "
-        "can move forward with a clear outcome and shared understanding."
-    )
+    purpose_context = "This mission delivers parity mission so product and engineering can move forward with a clear outcome and shared understanding."
 
     make_mission(
         factory_repo,
@@ -167,9 +159,7 @@ def test_make_mission_applies_explicit_overrides_on_production_shaped_meta(tmp_p
     assert "coordination_branch" not in result.meta
 
 
-def test_create_mission_core_worktree_guard_default_still_blocks(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_create_mission_core_worktree_guard_default_still_blocks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """T038 behaviour-preservation proof: the new ``allow_worktree_context``
     seam defaults to ``False``, so the pre-existing interactive/CLI guard
     against scaffolding a mission from inside a worktree is unchanged for
@@ -196,9 +186,7 @@ def test_create_mission_core_worktree_guard_default_still_blocks(
         )
 
 
-def test_create_mission_core_worktree_guard_bypass_is_behaviour_preserving(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_create_mission_core_worktree_guard_bypass_is_behaviour_preserving(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The opt-in bypass unblocks mission creation from a worktree-shaped cwd
     while every other guard and the resulting schema stay unchanged --
     proving the new entrypoint is behaviour-preserving (NFR-003), not a new

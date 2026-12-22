@@ -259,9 +259,7 @@ def test_malformed_path_conventions_renders_as_acceptance_error(
     """
 
     def _raise_malformed(*_args: object, **_kwargs: object) -> object:
-        raise PathConventionsConfigError(
-            "project.path_conventions.workspace must not be empty or blank."
-        )
+        raise PathConventionsConfigError("project.path_conventions.workspace must not be empty or blank.")
 
     monkeypatch.setattr(accept_cmd, "collect_feature_summary", _raise_malformed)
     with pytest.raises(AcceptanceError, match="path_conventions"):
@@ -295,9 +293,7 @@ def _run_accept(*, normalize_encoding: bool, monkeypatch: pytest.MonkeyPatch) ->
     )
 
 
-def test_normalize_encoding_repairs_artifact_with_flag(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_normalize_encoding_repairs_artifact_with_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """T006 (red-first wiring): the flag repairs the artifact and proceeds.
 
     Non-vacuous: reverting the T005 wiring (the repair branch) makes the
@@ -329,9 +325,7 @@ def test_normalize_encoding_repairs_artifact_with_flag(
     assert "Normalized" in output
 
 
-def test_default_off_leaves_bytes_untouched(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_default_off_leaves_bytes_untouched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """T007 (regression pin): without the flag the artifact bytes are untouched.
 
     Pins the pre-existing default: ``accept`` performs no encoding rewrite. Reds
@@ -353,9 +347,7 @@ def test_default_off_leaves_bytes_untouched(
     assert plan_path.read_bytes() == _CP1252_PLAN_TEXT.encode("cp1252")
 
 
-def test_without_flag_clean_exit_referencing_flag(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_without_flag_clean_exit_referencing_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """T008 (regression pin): without the flag, exit 1 referencing the flag.
 
     Pins the pre-existing ``ArtifactEncodingError`` surface so a later change
@@ -392,9 +384,7 @@ def _corrupt_plan_sparse_signal(feature_dir: Path) -> Path:
     return plan_path
 
 
-def test_normalize_encoding_refuses_ambiguous_and_points_to_validate_encoding(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_normalize_encoding_refuses_ambiguous_and_points_to_validate_encoding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A sparse-signal artifact --normalize-encoding cannot disambiguate is
     refused (exit 1), untouched, with a message pointing at ``validate-encoding
     --fix`` -- never re-suggesting the flag that already refused, and never a
@@ -601,9 +591,7 @@ def _create_accept_ready_feature_for_commit(repo_root: Path) -> Path:
     return feature_dir
 
 
-def test_normalize_encoding_real_commit_mode_ignores_own_backup(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_normalize_encoding_real_commit_mode_ignores_own_backup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """FOLD A (#4962 review, MAJOR/blocking): a REAL (non-``--diagnose``)
     ``accept`` must not self-block on the untracked ``.bak`` sibling its OWN
     ``--normalize-encoding`` repair just wrote.

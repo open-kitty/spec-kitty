@@ -33,9 +33,7 @@ pytestmark = pytest.mark.fast
 class TestRuntimeRootSpecKittyHomeParity:
     """get_runtime_root().base honors SPEC_KITTY_HOME exactly like get_kittify_home."""
 
-    def test_runtime_root_base_matches_env(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    def test_runtime_root_base_matches_env(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """A non-empty SPEC_KITTY_HOME becomes get_runtime_root().base verbatim."""
         from specify_cli.paths import get_runtime_root
 
@@ -43,9 +41,7 @@ class TestRuntimeRootSpecKittyHomeParity:
         monkeypatch.setenv("SPEC_KITTY_HOME", custom)
         assert get_runtime_root().base == Path(custom)
 
-    def test_runtime_root_and_kittify_home_agree_under_env(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
+    def test_runtime_root_and_kittify_home_agree_under_env(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         """Under SPEC_KITTY_HOME both helpers resolve to the same path."""
         from specify_cli.paths import get_runtime_root
 
@@ -53,9 +49,7 @@ class TestRuntimeRootSpecKittyHomeParity:
         monkeypatch.setenv("SPEC_KITTY_HOME", custom)
         assert get_runtime_root().base == get_kittify_home()
 
-    def test_empty_env_falls_through_for_runtime_root(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_empty_env_falls_through_for_runtime_root(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Empty SPEC_KITTY_HOME is falsy ⇒ POSIX ``~/.spec-kitty`` default."""
         from specify_cli.paths import get_runtime_root, windows_paths
 

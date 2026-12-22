@@ -63,10 +63,7 @@ class HuskReport:
             "worktrees_dir": self.worktrees_dir,
             "healthy": self.healthy,
             "registration_error": self.registration_error,
-            "husks": [
-                {"path": entry.path, "registered": entry.registered}
-                for entry in self.husks
-            ],
+            "husks": [{"path": entry.path, "registered": entry.registered} for entry in self.husks],
         }
 
 
@@ -120,9 +117,7 @@ def registered_worktree_paths(repo_root: Path) -> RegisteredWorktreePaths:
         entries = worktree_entries(repo_root)
     except GitCommandError as exc:
         detail = exc.stderr.strip() or f"exit {exc.returncode}"
-        return RegisteredWorktreePaths(
-            error=f"git worktree list --porcelain failed: {detail}"
-        )
+        return RegisteredWorktreePaths(error=f"git worktree list --porcelain failed: {detail}")
     registered: set[Path] = set()
     for entry in entries:
         # ``.strip()`` keeps the pre-parser behaviour byte for byte.
@@ -155,9 +150,7 @@ def scan_workspace_husks(repo_root: Path) -> HuskReport:
         husks.append(
             HuskEntry(
                 path=str(entry.relative_to(repo_root)),
-                registered=None
-                if registered.error is not None
-                else entry.resolve() in registered.paths,
+                registered=None if registered.error is not None else entry.resolve() in registered.paths,
             )
         )
     return HuskReport(

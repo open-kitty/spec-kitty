@@ -181,26 +181,6 @@ def test_mission_key_for_run_ref_prefers_mission_key_then_default() -> None:
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # ---------------------------------------------------------------------------
 # 2b-org. Org tier -- Walk A wiring site 1 + Walk B (WP04, FR-008/FR-009,
 # mission up-org-template-fsm-01M06F9K). Fixture layout mirrors WP03's
@@ -215,11 +195,7 @@ def _write_org_pack_config(repo_root: Path, *, pack_name: str, local_path: Path)
     config_dir = repo_root / ".kittify"
     config_dir.mkdir(parents=True, exist_ok=True)
     (config_dir / "config.yaml").write_text(
-        "charter_packs:\n"
-        "  org:\n"
-        "    packs:\n"
-        f"      - name: {pack_name}\n"
-        f"        local_path: {local_path}\n",
+        f"charter_packs:\n  org:\n    packs:\n      - name: {pack_name}\n        local_path: {local_path}\n",
         encoding="utf-8",
     )
 
@@ -228,34 +204,9 @@ def _write_runtime_mission_yaml(path: Path, *, key: str) -> None:
     """Write a minimal, schema-valid runtime mission.yaml at ``path``."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
-        "mission:\n"
-        f"  key: {key}\n"
-        f"  name: {key.title()}\n"
-        '  version: "1.0.0"\n'
-        "steps:\n"
-        "  - id: discover\n"
-        "    title: Discover\n"
-        "    prompt: Run discovery.\n",
+        f'mission:\n  key: {key}\n  name: {key.title()}\n  version: "1.0.0"\nsteps:\n  - id: discover\n    title: Discover\n    prompt: Run discovery.\n',
         encoding="utf-8",
     )
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -273,24 +224,12 @@ def _write_runtime_mission_yaml(path: Path, *, key: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
 # ---------------------------------------------------------------------------
 # 2d. Walk B de-silencing (WP06, FR-010/FR-011, IC-06, mission
 # up-org-template-fsm-01M06F9K). Named diagnostics for a load failure
 # (T031/T032) and a non-built-in tier shipping both sidecar files
 # (T033/T034/T035), replacing what was previously total silence.
 # ---------------------------------------------------------------------------
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -327,9 +266,7 @@ def test_existing_run_ref_builds_ref_when_state_file_present(tmp_path: Path, mon
     monkeypatch.setattr(
         io_seam,
         "load_feature_runs",
-        lambda path: {
-            "042-mission": {"run_id": "r1", "run_dir": str(run_dir), "mission_key": "software-dev"}
-        },
+        lambda path: {"042-mission": {"run_id": "r1", "run_dir": str(run_dir), "mission_key": "software-dev"}},
     )
     ref = io_seam._existing_run_ref("042-mission", tmp_path, "software-dev")
     assert ref is not None
@@ -337,9 +274,7 @@ def test_existing_run_ref_builds_ref_when_state_file_present(tmp_path: Path, mon
     assert ref.mission_key == "software-dev"
 
 
-def test_get_or_start_run_returns_existing_ref_without_starting_new_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_get_or_start_run_returns_existing_ref_without_starting_new_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """get_or_start_run must not call start_mission_run when a valid existing
     run is on record (mirrors the pre-extraction inline behavior)."""
     run_dir = tmp_path / "runs" / "r1"
@@ -348,9 +283,7 @@ def test_get_or_start_run_returns_existing_ref_without_starting_new_run(
     monkeypatch.setattr(
         io_seam,
         "load_feature_runs",
-        lambda path: {
-            "042-mission": {"run_id": "r1", "run_dir": str(run_dir), "mission_key": "software-dev"}
-        },
+        lambda path: {"042-mission": {"run_id": "r1", "run_dir": str(run_dir), "mission_key": "software-dev"}},
     )
 
     def _should_not_start(**_kwargs: Any) -> Any:
@@ -379,16 +312,6 @@ def test_resolve_run_dir_for_mission_returns_recorded_path(tmp_path: Path, monke
         lambda path: {"042-mission": {"run_dir": str(tmp_path / "runs" / "r1")}},
     )
     assert io_seam._resolve_run_dir_for_mission(tmp_path, "042-mission") == tmp_path / "runs" / "r1"
-
-
-
-
-
-
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -434,10 +357,7 @@ def test_gather_artifact_presence_reads_file_presence(tmp_path: Path, monkeypatc
     (tmp_path / "plan.md").write_text("# Plan\n", encoding="utf-8")
     (tmp_path / "wps.yaml").write_text("work_packages: []\n", encoding="utf-8")
 
-    snapshot = io_seam.gather_artifact_presence(
-        tmp_path, mission_family="software-dev", step_id="tasks-outline"
-
-    )
+    snapshot = io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="tasks-outline")
     assert snapshot.present_artifacts == {"spec.md", "plan.md", "wps.yaml"}
     assert snapshot.blocking_artifact_names == {"wps.yaml"}
     assert snapshot.mission_family == "software-dev"
@@ -450,10 +370,7 @@ def test_gather_artifact_presence_reads_file_presence(tmp_path: Path, monkeypatc
     # lists it, yet the guard still requires it: presence must be gathered
     # anyway, or the guard reports a file that is on disk as missing (#2642).
     monkeypatch.setattr(io_seam, "_presence_filenames_for", lambda *_a, **_k: frozenset({"spec.md", "plan.md"}))
-    overridden = io_seam.gather_artifact_presence(
-        tmp_path, mission_family="software-dev", step_id="tasks-outline"
-
-    )
+    overridden = io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="tasks-outline")
     assert "wps.yaml" in overridden.present_artifacts
     # ...and the same holds for the finalize side's generated tasks.md.
     (tmp_path / "tasks.md").write_text("# Tasks\n", encoding="utf-8")
@@ -461,9 +378,7 @@ def test_gather_artifact_presence_reads_file_presence(tmp_path: Path, monkeypatc
     assert {"wps.yaml", "tasks.md"} <= finalize.present_artifacts
 
 
-def test_gather_artifact_presence_reads_research_md_presence(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_gather_artifact_presence_reads_research_md_presence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Disk-backed revert-discipline pin (T001 step 4 / T004): exercises the
     real ``gather_artifact_presence`` function (not a hand-constructed
     ``ArtifactPresenceSnapshot``), so a revert of "research.md" from
@@ -478,9 +393,7 @@ def test_gather_artifact_presence_reads_research_md_presence(
     assert "research.md" in snapshot.present_artifacts
 
 
-def test_gather_artifact_presence_reads_wp_lane_and_dependencies(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_gather_artifact_presence_reads_wp_lane_and_dependencies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _stub_guard_helpers(monkeypatch, has_raw_dependencies_field=False)
     monkeypatch.setattr(io_seam, "get_wp_lane", lambda feature_dir, wp_id: "for_review")
 
@@ -488,10 +401,7 @@ def test_gather_artifact_presence_reads_wp_lane_and_dependencies(
     tasks_dir.mkdir()
     (tasks_dir / "WP01-writeside.md").write_text("# WP01\n", encoding="utf-8")
 
-    snapshot = io_seam.gather_artifact_presence(
-        tmp_path, mission_family="software-dev", step_id="implement", legacy_step_id="tasks_finalize"
-
-    )
+    snapshot = io_seam.gather_artifact_presence(tmp_path, mission_family="software-dev", step_id="implement", legacy_step_id="tasks_finalize")
     assert "tasks_wp_files" in snapshot.present_artifacts
     assert snapshot.status_facts["tasks_dir_is_dir"] is True
     assert snapshot.status_facts["wp_ids"] == ("WP01",)
@@ -538,13 +448,7 @@ def test_gather_artifact_presence_never_decides_only_gathers(tmp_path: Path, mon
 # ---------------------------------------------------------------------------
 
 
-
-
-
-
-def test_existing_run_ref_observes_a_patch_on_load_feature_runs_and_build_run_ref(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_existing_run_ref_observes_a_patch_on_load_feature_runs_and_build_run_ref(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run_dir = tmp_path / "runs" / "r1"
     run_dir.mkdir(parents=True)
     (run_dir / "state.json").write_text("{}", encoding="utf-8")
@@ -573,14 +477,6 @@ def test_existing_run_ref_observes_a_patch_on_load_feature_runs_and_build_run_re
     assert ref is not None
 
 
-
-
-
-
 # ---------------------------------------------------------------------------
 # WP06 (FR-018, B8): the built-in tier is the pack's missions directory
 # ---------------------------------------------------------------------------
-
-
-
-

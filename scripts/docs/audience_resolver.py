@@ -197,11 +197,7 @@ def resolve_audiences_diff_scoped(
     newly dangling references.
     """
     docs_root_rel = _repo_relative(docs_root, repo_root)
-    pages = [
-        repo_root / rel
-        for rel in sorted(changed_files)
-        if rel.startswith(f"{docs_root_rel}/") and rel.endswith(".md") and (repo_root / rel).is_file()
-    ]
+    pages = [repo_root / rel for rel in sorted(changed_files) if rel.startswith(f"{docs_root_rel}/") and rel.endswith(".md") and (repo_root / rel).is_file()]
     return _check_pages(pages, docs_root, repo_root)
 
 
@@ -222,9 +218,7 @@ def _check_pages(pages: list[Path], docs_root: Path, repo_root: Path) -> Audienc
     return AudienceReport(checked_count=checked_count, dangling_references=dangling, malformed_entries=malformed)
 
 
-def _audiences_in_file(
-    md_path: Path, from_rel: str, docs_root: Path
-) -> tuple[int, list[DanglingReference], list[MalformedAudience]]:
+def _audiences_in_file(md_path: Path, from_rel: str, docs_root: Path) -> tuple[int, list[DanglingReference], list[MalformedAudience]]:
     """Check every ``audience:`` entry of one page: ``(examined, dangling, malformed)``."""
     try:
         raw = parse_frontmatter(md_path.read_text(encoding="utf-8")).get("audience")
@@ -284,11 +278,7 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the resolver CLI parser."""
     parser = argparse.ArgumentParser(
         prog=_GATE_NAME,
-        description=(
-            "Validate docs/ frontmatter 'audience:' profile lists against the "
-            "persona catalog. Report-only (exit 0) unless "
-            "--strict is passed."
-        ),
+        description=("Validate docs/ frontmatter 'audience:' profile lists against the persona catalog. Report-only (exit 0) unless --strict is passed."),
     )
     parser.add_argument(
         "--docs-root",
@@ -357,8 +347,7 @@ def _emit(report: AudienceReport, *, as_json: bool) -> None:
         return
 
     sys.stdout.write(
-        f"{_GATE_NAME}: checked {report.checked_count} audience value(s); "
-        f"{len(report.dangling_references)} dangling, {len(report.malformed_entries)} malformed.\n"
+        f"{_GATE_NAME}: checked {report.checked_count} audience value(s); {len(report.dangling_references)} dangling, {len(report.malformed_entries)} malformed.\n"
     )
     for ref in report.dangling_references:
         sys.stdout.write(f"  DANGLING {ref.from_path} -> {ref.to_path}\n")

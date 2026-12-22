@@ -51,6 +51,7 @@ common dirs that do not sit at ``<working tree>/.git`` (submodules). Exceptions 
 (``lru_cache`` re-runs after a raise), so a not-a-repo path that later becomes a
 repo resolves correctly on the next call.
 """
+
 from __future__ import annotations
 
 import subprocess

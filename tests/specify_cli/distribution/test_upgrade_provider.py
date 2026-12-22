@@ -9,14 +9,12 @@ import pytest
 from specify_cli.compat.provider import FakeLatestVersionProvider
 from specify_cli.distribution.simple_index import SimpleIndexProvider
 from specify_cli.distribution.upgrade_provider import (
-
     PROVIDER_SELECT_ENV_VAR,
     clear_upgrade_provider_cache,
     resolve_upgrade_provider,
 )
 
 pytestmark = pytest.mark.fast
-
 
 
 class _FakeEntryPoint:

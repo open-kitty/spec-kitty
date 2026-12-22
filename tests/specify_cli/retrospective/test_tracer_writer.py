@@ -67,13 +67,14 @@ def _policy() -> object:
 
 class TestAttributionGuard:
     @pytest.mark.parametrize("actor", ["", "   ", "\t\n"])
-    def test_blank_actor_raises_and_never_reaches_write_artifact(
-        self, tmp_path: Path, actor: str
-    ) -> None:
-        with patch(
-            "specify_cli.retrospective.tracer_writer.write_artifact",
-            side_effect=AssertionError("write_artifact must not be called on a blank actor"),
-        ), pytest.raises(TracerAttributionError):
+    def test_blank_actor_raises_and_never_reaches_write_artifact(self, tmp_path: Path, actor: str) -> None:
+        with (
+            patch(
+                "specify_cli.retrospective.tracer_writer.write_artifact",
+                side_effect=AssertionError("write_artifact must not be called on a blank actor"),
+            ),
+            pytest.raises(TracerAttributionError),
+        ):
             append_tracer_finding(
                 repo_root=tmp_path,
                 mission_slug=_MISSION_SLUG,
@@ -162,47 +163,31 @@ class TestEntryMergeLogic:
 
 
 class TestLedgerM16ReadCallSite:
-    def test_read_current_content_resolves_via_tracer_file_kind_only(
-        self, tmp_path: Path
-    ) -> None:
+    def test_read_current_content_resolves_via_tracer_file_kind_only(self, tmp_path: Path) -> None:
         seen_kinds: list[MissionArtifactKind] = []
 
         def _fake_read_dir(kind: MissionArtifactKind) -> Path:
             seen_kinds.append(kind)
             if kind is MissionArtifactKind.RETROSPECTIVE:
-                raise AssertionError(
-                    "must never resolve RETROSPECTIVE from the tracer read call site"
-                )
+                raise AssertionError("must never resolve RETROSPECTIVE from the tracer read call site")
             return tmp_path
 
         with patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor:
             seam_ctor.return_value = MagicMock(read_dir=_fake_read_dir)
-            content = tracer_writer._read_current_coord_content(
-                tmp_path, _MISSION_SLUG, "tooling-friction.md"
-            )
+            content = tracer_writer._read_current_coord_content(tmp_path, _MISSION_SLUG, "tooling-friction.md")
 
         assert content == ""  # no file at tmp_path/traces/tooling-friction.md
         assert seen_kinds == [MissionArtifactKind.TRACER_FILE]
 
-    def test_unroutable_read_degrades_to_empty_base_not_a_raise(
-        self, tmp_path: Path
-    ) -> None:
+    def test_unroutable_read_degrades_to_empty_base_not_a_raise(self, tmp_path: Path) -> None:
         """A read-side resolution failure (no coord surface yet) degrades to an
         empty base -- the WRITE side's own FR-011 probe (inside
         ``write_artifact``) is the canonical authority for reporting an
         unroutable target; this read helper must not pre-empt it with its own
         raise."""
         with patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor:
-            seam_ctor.return_value = MagicMock(
-                read_dir=MagicMock(
-                    side_effect=ActionContextError(
-                        "MISSION_CONTEXT_UNRESOLVED", "mission does not resolve"
-                    )
-                )
-            )
-            content = tracer_writer._read_current_coord_content(
-                tmp_path, _MISSION_SLUG, "tooling-friction.md"
-            )
+            seam_ctor.return_value = MagicMock(read_dir=MagicMock(side_effect=ActionContextError("MISSION_CONTEXT_UNRESOLVED", "mission does not resolve")))
+            content = tracer_writer._read_current_coord_content(tmp_path, _MISSION_SLUG, "tooling-friction.md")
         assert content == ""
 
 
@@ -231,39 +216,25 @@ class TestFailClosedOnUnmaterializedCoordRead:
     undecodable byte on an EXISTING file is likewise a refusal, not "no
     content"."""
 
-    def test_unmaterialized_coord_raise_propagates_not_swallowed_to_empty(
-        self, tmp_path: Path
-    ) -> None:
+    def test_unmaterialized_coord_raise_propagates_not_swallowed_to_empty(self, tmp_path: Path) -> None:
         exc = _unmaterialized_error(_MISSION_SLUG, tmp_path)
-        with patch(
-            "specify_cli.retrospective.tracer_writer.placement_seam"
-        ) as seam_ctor:
+        with patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor:
             seam_ctor.return_value = MagicMock(read_dir=MagicMock(side_effect=exc))
             with pytest.raises(CoordinationWorktreeUnmaterialized):
-                tracer_writer._read_current_coord_content(
-                    tmp_path, _MISSION_SLUG, "tooling-friction.md"
-                )
+                tracer_writer._read_current_coord_content(tmp_path, _MISSION_SLUG, "tooling-friction.md")
 
     def test_undecodable_existing_file_refuses_not_empty(self, tmp_path: Path) -> None:
         """Corruption is not "no content" (AC-T2): an existing traces file with
         an undecodable byte must raise, never silently degrade to ``""``."""
         traces_dir = tmp_path / "traces"
         traces_dir.mkdir()
-        (traces_dir / "tooling-friction.md").write_bytes(
-            b"# Tracer\n\n\xff\xfe not valid utf-8\n"
-        )
-        with patch(
-            "specify_cli.retrospective.tracer_writer.placement_seam"
-        ) as seam_ctor:
+        (traces_dir / "tooling-friction.md").write_bytes(b"# Tracer\n\n\xff\xfe not valid utf-8\n")
+        with patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor:
             seam_ctor.return_value = MagicMock(read_dir=MagicMock(return_value=tmp_path))
             with pytest.raises(UnicodeDecodeError):
-                tracer_writer._read_current_coord_content(
-                    tmp_path, _MISSION_SLUG, "tooling-friction.md"
-                )
+                tracer_writer._read_current_coord_content(tmp_path, _MISSION_SLUG, "tooling-friction.md")
 
-    def test_append_tracer_finding_fails_closed_never_calls_write_artifact(
-        self, tmp_path: Path
-    ) -> None:
+    def test_append_tracer_finding_fails_closed_never_calls_write_artifact(self, tmp_path: Path) -> None:
         """The propagated raise must stop ``append_tracer_finding`` BEFORE it
         ever commits (i.e. before staging/committing a from-scratch-header
         clobber) -- and must leave no local staging residue behind either.
@@ -285,9 +256,7 @@ class TestFailClosedOnUnmaterializedCoordRead:
             return stage()  # propagates the read's exception, mirroring the real contract
 
         with (
-            patch(
-                "specify_cli.retrospective.tracer_writer.placement_seam"
-            ) as seam_ctor,
+            patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor,
             patch(
                 "specify_cli.retrospective.tracer_writer.write_artifact",
                 side_effect=_fake_write_artifact,
@@ -306,47 +275,30 @@ class TestFailClosedOnUnmaterializedCoordRead:
                     actor="claude",
                     policy=_policy(),
                 )
-        staged = (
-            tmp_path / "kitty-specs" / _MISSION_SLUG / "traces" / "tooling-friction.md"
-        )
-        assert not staged.exists(), (
-            "a fail-closed read must never materialize the local staging file"
-        )
+        staged = tmp_path / "kitty-specs" / _MISSION_SLUG / "traces" / "tooling-friction.md"
+        assert not staged.exists(), "a fail-closed read must never materialize the local staging file"
 
-    def test_resolved_absent_file_still_returns_empty_first_write_regression(
-        self, tmp_path: Path
-    ) -> None:
+    def test_resolved_absent_file_still_returns_empty_first_write_regression(self, tmp_path: Path) -> None:
         """T008 regression: a resolved-but-absent file (legitimate first
         append) must still degrade to ``""`` -- the narrowed catch must not
         overcorrect into refusing a genuine first write."""
-        with patch(
-            "specify_cli.retrospective.tracer_writer.placement_seam"
-        ) as seam_ctor:
+        with patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor:
             seam_ctor.return_value = MagicMock(read_dir=MagicMock(return_value=tmp_path))
-            content = tracer_writer._read_current_coord_content(
-                tmp_path, _MISSION_SLUG, "tooling-friction.md"
-            )
+            content = tracer_writer._read_current_coord_content(tmp_path, _MISSION_SLUG, "tooling-friction.md")
         assert content == ""
 
-    def test_resolved_present_file_returns_its_content_regression(
-        self, tmp_path: Path
-    ) -> None:
+    def test_resolved_present_file_returns_its_content_regression(self, tmp_path: Path) -> None:
         """T008 regression: a materialised coord surface with a present file
         still returns its real content (normal-append path unaffected)."""
         traces_dir = tmp_path / "traces"
         traces_dir.mkdir()
         (traces_dir / "tooling-friction.md").write_text(
-            "# Tracer: tooling-friction\n\n---\n\n"
-            "2026-01-01 · claude · a pre-existing finding\n",
+            "# Tracer: tooling-friction\n\n---\n\n2026-01-01 · claude · a pre-existing finding\n",
             encoding="utf-8",
         )
-        with patch(
-            "specify_cli.retrospective.tracer_writer.placement_seam"
-        ) as seam_ctor:
+        with patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor:
             seam_ctor.return_value = MagicMock(read_dir=MagicMock(return_value=tmp_path))
-            content = tracer_writer._read_current_coord_content(
-                tmp_path, _MISSION_SLUG, "tooling-friction.md"
-            )
+            content = tracer_writer._read_current_coord_content(tmp_path, _MISSION_SLUG, "tooling-friction.md")
         assert "a pre-existing finding" in content
 
 
@@ -356,9 +308,7 @@ class TestFailClosedOnUnmaterializedCoordRead:
 
 
 class TestRoutesThroughWriteSeamHelper:
-    def test_calls_write_artifact_with_tracer_file_kind_and_staged_local_path(
-        self, tmp_path: Path
-    ) -> None:
+    def test_calls_write_artifact_with_tracer_file_kind_and_staged_local_path(self, tmp_path: Path) -> None:
         captured: dict[str, object] = {}
 
         def _fake_write_artifact(**kwargs: object) -> WriteSeamResult:
@@ -372,9 +322,7 @@ class TestRoutesThroughWriteSeamHelper:
 
         write_dir_location = MagicMock(path=tmp_path / "kitty-specs" / _MISSION_SLUG)
         with (
-            patch(
-                "specify_cli.retrospective.tracer_writer.placement_seam"
-            ) as seam_ctor,
+            patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor,
             patch(
                 "specify_cli.retrospective.tracer_writer.write_artifact",
                 side_effect=_fake_write_artifact,
@@ -406,22 +354,14 @@ class TestRoutesThroughWriteSeamHelper:
         # probe-before-stage locus, so it invokes the captured thunk
         # directly to verify what it WOULD materialize (mirroring what
         # write_artifact does internally after a successful probe).
-        assert "files" not in captured, (
-            "tracer_writer must pass stage=, not the historical files= contract"
-        )
+        assert "files" not in captured, "tracer_writer must pass stage=, not the historical files= contract"
         stage = captured["stage"]
         assert callable(stage)
         files = stage()
         assert isinstance(files, tuple) and len(files) == 1
         staged_path = files[0]
         assert isinstance(staged_path, Path)
-        assert staged_path == (
-            tmp_path
-            / "kitty-specs"
-            / _MISSION_SLUG
-            / "traces"
-            / "design-decisions.md"
-        )
+        assert staged_path == (tmp_path / "kitty-specs" / _MISSION_SLUG / "traces" / "design-decisions.md")
         assert staged_path.exists(), "invoking the thunk must materialize the local file on disk"
         assert "Chose X over Y because Z." in staged_path.read_text(encoding="utf-8")
         # WP10 (T055 step 2, single-home rule): the write now lands IN PLACE
@@ -483,9 +423,7 @@ class TestRoutesThroughWriteSeamHelper:
             diagnostic="refused: unroutable target",
         )
         with (
-            patch(
-                "specify_cli.retrospective.tracer_writer.placement_seam"
-            ) as seam_ctor,
+            patch("specify_cli.retrospective.tracer_writer.placement_seam") as seam_ctor,
             patch(
                 "specify_cli.retrospective.tracer_writer.write_artifact",
                 return_value=expected,

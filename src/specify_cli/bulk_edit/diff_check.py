@@ -161,9 +161,7 @@ _PATH_RULES: list[tuple[str, list[str]]] = [
 ]
 
 
-_COMPILED_RULES: list[tuple[str, list[re.Pattern[str]]]] = [
-    (category, [re.compile(p) for p in patterns]) for category, patterns in _PATH_RULES
-]
+_COMPILED_RULES: list[tuple[str, list[re.Pattern[str]]]] = [(category, [re.compile(p) for p in patterns]) for category, patterns in _PATH_RULES]
 
 
 def classify_path(path: str) -> str | None:
@@ -315,11 +313,7 @@ def _field_path_pins_for(path: str, omap: OccurrenceMap) -> tuple[str, ...]:
     each declared as its own ``exceptions[]`` entry).
     """
     posix = Path(path).as_posix()
-    pins = {
-        fpe.field_path
-        for fpe in omap.field_path_exceptions
-        if _glob_match(posix, fpe.path)
-    }
+    pins = {fpe.field_path for fpe in omap.field_path_exceptions if _glob_match(posix, fpe.path)}
     return tuple(sorted(pins))
 
 
@@ -330,13 +324,7 @@ def _fnmatch_recursive(path: str, pattern: str) -> bool:
     #   ``*``  -> ``[^/]*``
     #   ``?``  -> ``[^/]``
     placeholder = "\x00DOUBLESTAR\x00"
-    regex = (
-        pattern.replace("**", placeholder)
-        .replace(".", r"\.")
-        .replace("*", "[^/]*")
-        .replace("?", "[^/]")
-        .replace(placeholder, ".*")
-    )
+    regex = pattern.replace("**", placeholder).replace(".", r"\.").replace("*", "[^/]*").replace("?", "[^/]").replace(placeholder, ".*")
     return re.fullmatch(regex, path) is not None
 
 
@@ -405,24 +393,62 @@ def _is_review_lifecycle_basename(basename: str) -> bool:
 # therefore a serialized-key occurrence, so they keep blocking as
 # unclassified unless a reviewer names them in the map. Fonts, images, audio,
 # video and compiled objects cannot.
-_OPAQUE_SUFFIXES: frozenset[str] = frozenset({
-    # Webfonts
-    ".woff", ".woff2", ".ttf", ".otf", ".eot",
-    # Raster assets. Not ``.svg``: it is XML text and can carry ids and classes.
-    ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".avif",
-    # Audio and video
-    ".mp3", ".wav", ".ogg", ".flac", ".mp4", ".webm", ".mov",
-    # Compiled objects
-    ".so", ".dylib", ".dll", ".wasm", ".pyc", ".pyo", ".class", ".jar",
-})
+_OPAQUE_SUFFIXES: frozenset[str] = frozenset(
+    {
+        # Webfonts
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".otf",
+        ".eot",
+        # Raster assets. Not ``.svg``: it is XML text and can carry ids and classes.
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".bmp",
+        ".ico",
+        ".webp",
+        ".avif",
+        # Audio and video
+        ".mp3",
+        ".wav",
+        ".ogg",
+        ".flac",
+        ".mp4",
+        ".webm",
+        ".mov",
+        # Compiled objects
+        ".so",
+        ".dylib",
+        ".dll",
+        ".wasm",
+        ".pyc",
+        ".pyo",
+        ".class",
+        ".jar",
+    }
+)
 
 # Generated lockfiles, by exact basename. ``.lock`` alone is too broad to
 # match on suffix (``*.lock`` is also used for ad-hoc mutex files).
-_LOCKFILE_BASENAMES: frozenset[str] = frozenset({
-    "Gemfile.lock", "poetry.lock", "uv.lock", "Pipfile.lock",
-    "yarn.lock", "pnpm-lock.yaml", "package-lock.json", "bun.lockb",
-    "Cargo.lock", "composer.lock", "go.sum", "mix.lock", "flake.lock",
-})
+_LOCKFILE_BASENAMES: frozenset[str] = frozenset(
+    {
+        "Gemfile.lock",
+        "poetry.lock",
+        "uv.lock",
+        "Pipfile.lock",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "package-lock.json",
+        "bun.lockb",
+        "Cargo.lock",
+        "composer.lock",
+        "go.sum",
+        "mix.lock",
+        "flake.lock",
+    }
+)
 
 # Empty-directory markers. Zero bytes by construction.
 _PLACEHOLDER_BASENAMES: frozenset[str] = frozenset({".keep", ".gitkeep"})
@@ -462,18 +488,12 @@ def _non_occurrence_reason(path: str, status: str | None = None) -> str | None:
     if basename in _PLACEHOLDER_BASENAMES:
         return "empty-directory marker (zero bytes, no occurrences)"
     if status == "A" and basename in _LOCKFILE_BASENAMES:
-        return (
-            f"'{basename}' is a generated dependency lockfile — resolver "
-            "output, regenerated rather than edited"
-        )
+        return f"'{basename}' is a generated dependency lockfile — resolver output, regenerated rather than edited"
     # ``.tar.gz`` and friends: any opaque component in the suffix chain is
     # enough, so ``typst-x86_64.tar.xz`` is recognised.
     for suffix in p.suffixes:
         if suffix.lower() in _OPAQUE_SUFFIXES:
-            return (
-                f"opaque binary payload ('{suffix}') — carries no reviewable "
-                "textual occurrence"
-            )
+            return f"opaque binary payload ('{suffix}') — carries no reviewable textual occurrence"
     return None
 
 
@@ -502,9 +522,7 @@ def _own_bookkeeping_exemption(path: str, feature_dir_rel: str | None) -> FileAs
         return None
     basename = Path(posix).name
     mission_slug = Path(feature_dir_rel).name or None
-    if not is_toolchain_generated_churn(
-        path, mission_slug=mission_slug
-    ) and not _is_review_lifecycle_basename(basename):
+    if not is_toolchain_generated_churn(path, mission_slug=mission_slug) and not _is_review_lifecycle_basename(basename):
         return None
     return FileAssessment(
         path=path,
@@ -512,10 +530,7 @@ def _own_bookkeeping_exemption(path: str, feature_dir_rel: str | None) -> FileAs
         source="runtime-state",
         action=None,
         violation=False,
-        reason=(
-            f"'{basename}' is the mission's own runtime-state bookkeeping file "
-            "(FR-007 allowlist) — exempt from occurrence classification."
-        ),
+        reason=(f"'{basename}' is the mission's own runtime-state bookkeeping file (FR-007 allowlist) — exempt from occurrence classification."),
     )
 
 
@@ -529,11 +544,11 @@ class FileAssessment:
     """Per-file classification and verdict."""
 
     path: str
-    category: str | None           # None => unclassified
-    source: str                    # "path-heuristic" | "exception" | "move" | "structural-target" | "runtime-state"
-    action: str | None             # None => no action defined in map
-    violation: bool                # True when this file blocks approval
-    reason: str                    # Human-readable rationale
+    category: str | None  # None => unclassified
+    source: str  # "path-heuristic" | "exception" | "move" | "structural-target" | "runtime-state"
+    action: str | None  # None => no action defined in map
+    violation: bool  # True when this file blocks approval
+    reason: str  # Human-readable rationale
     field_path_pins: tuple[str, ...] = ()  # WP02: fields pinned do_not_change
 
 
@@ -630,10 +645,7 @@ def _classify_file(
             source="added",
             action=None,
             violation=False,
-            reason=(
-                "File is CREATED by this diff — it has no pre-existing "
-                "occurrence for the map to protect"
-            ),
+            reason=("File is CREATED by this diff — it has no pre-existing occurrence for the map to protect"),
         )
 
     # 1) Exceptions take precedence over path heuristics.
@@ -732,10 +744,7 @@ def _classify_file(
             source="path-heuristic",
             action=None,
             violation=True,
-            reason=(
-                f"File classified as '{category}' but that category is not "
-                "present in the occurrence map (FR-008)."
-            ),
+            reason=(f"File classified as '{category}' but that category is not present in the occurrence map (FR-008)."),
         )
 
     action = category_entry.get("action")
@@ -759,9 +768,7 @@ def _classify_file(
         source="path-heuristic",
         action=action,
         violation=False,
-        reason=(
-            f"Category '{category}' action '{action}' permits modification."
-        ),
+        reason=(f"Category '{category}' action '{action}' permits modification."),
     )
 
 
@@ -786,19 +793,12 @@ def check_diff_compliance(
     The function is pure — no I/O — so it can be unit-tested directly.
     """
     statuses = statuses or {}
-    assessments = [
-        assess_file(p, omap, feature_dir_rel, statuses.get(p)) for p in changed_files
-    ]
+    assessments = [assess_file(p, omap, feature_dir_rel, statuses.get(p)) for p in changed_files]
     violations = [a for a in assessments if a.violation]
     errors = [f"{a.path}: {a.reason}" for a in violations]
 
-    manual_review_files = [
-        a for a in assessments if a.action == "manual_review"
-    ]
-    warnings = [
-        f"{a.path}: category '{a.category}' requires manual_review — document justification"
-        for a in manual_review_files
-    ]
+    manual_review_files = [a for a in assessments if a.action == "manual_review"]
+    warnings = [f"{a.path}: category '{a.category}' requires manual_review — document justification" for a in manual_review_files]
     warnings.extend(_field_path_pin_warnings(assessments))
     warnings.extend(_structural_target_warnings(assessments))
     warnings.extend(_created_file_warnings(assessments))
@@ -823,8 +823,7 @@ def _field_path_pin_warnings(assessments: list[FileAssessment]) -> list[str]:
     unchanged, so the warning names them too.
     """
     return [
-        f"{a.path}: field-path exception pins {', '.join(a.field_path_pins)} "
-        "as do_not_change — verify only those fields were left untouched"
+        f"{a.path}: field-path exception pins {', '.join(a.field_path_pins)} as do_not_change — verify only those fields were left untouched"
         for a in assessments
         if a.field_path_pins
     ]
@@ -839,9 +838,7 @@ def _created_file_warnings(assessments: list[FileAssessment]) -> list[str]:
     occurrence decisions say nothing about any of them.
     """
     return [
-        f"{a.path}: created by this diff — exempt from occurrence "
-        "classification (no pre-existing occurrence); review the new file "
-        "on its merits"
+        f"{a.path}: created by this diff — exempt from occurrence classification (no pre-existing occurrence); review the new file on its merits"
         for a in assessments
         if a.source == "added"
     ]
@@ -849,11 +846,7 @@ def _created_file_warnings(assessments: list[FileAssessment]) -> list[str]:
 
 def _non_occurrence_warnings(assessments: list[FileAssessment]) -> list[str]:
     """Name every file exempted as incapable of carrying an occurrence."""
-    return [
-        f"{a.path}: {a.reason} — exempt from occurrence classification"
-        for a in assessments
-        if a.source == "non-occurrence"
-    ]
+    return [f"{a.path}: {a.reason} — exempt from occurrence classification" for a in assessments if a.source == "non-occurrence"]
 
 
 def _structural_target_warnings(assessments: list[FileAssessment]) -> list[str]:
@@ -867,9 +860,7 @@ def _structural_target_warnings(assessments: list[FileAssessment]) -> list[str]:
     same warnings list a human actually reads.
     """
     return [
-        f"{a.path}: structural-target exemption applied ({a.reason}) — "
-        "do_not_change bypass; verify this is a genuine structural edit, "
-        "not a bulk-occurrence change"
+        f"{a.path}: structural-target exemption applied ({a.reason}) — do_not_change bypass; verify this is a genuine structural edit, not a bulk-occurrence change"
         for a in assessments
         if a.source == "structural-target"
     ]

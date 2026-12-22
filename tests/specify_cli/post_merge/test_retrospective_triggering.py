@@ -117,9 +117,7 @@ class TestRunRetrospectivePostcondition:
         with (
             _patch_resolver(feature_dir),
             _patch_invoke(side_effect=RuntimeError("simulated generator failure")),
-            patch(
-                "specify_cli.post_merge.retrospective_terminus._emit_capture_failed"
-            ) as mock_emit,
+            patch("specify_cli.post_merge.retrospective_terminus._emit_capture_failed") as mock_emit,
         ):
             # Must NOT raise — fail-open contract.
             run_retrospective_postcondition(
@@ -138,9 +136,7 @@ class TestRunRetrospectivePostcondition:
         with (
             _patch_resolver(feature_dir),
             _patch_invoke(side_effect=boom),
-            patch(
-                "specify_cli.post_merge.retrospective_terminus._emit_capture_failed"
-            ) as mock_emit,
+            patch("specify_cli.post_merge.retrospective_terminus._emit_capture_failed") as mock_emit,
         ):
             run_retrospective_postcondition(
                 mission_slug=MISSION_SLUG,
@@ -156,9 +152,7 @@ class TestRunRetrospectivePostcondition:
         """T032: _invoke_capture calls _run_retrospective_learning_capture (no duplicate impl)."""
         feature_dir = _make_feature_dir(tmp_path)
 
-        with patch(
-            "runtime.next.runtime_bridge_retrospective._run_retrospective_learning_capture"
-        ) as mock_bridge:
+        with patch("runtime.next.runtime_bridge_retrospective._run_retrospective_learning_capture") as mock_bridge:
             from specify_cli.post_merge.retrospective_terminus import _invoke_capture
 
             _invoke_capture(
@@ -195,9 +189,7 @@ class TestRunRetrospectivePostcondition:
         feature_dir = tmp_path / "kitty-specs" / MISSION_SLUG
         feature_dir.mkdir(parents=True)
         # meta.json without mission_id (pre-083 style)
-        (feature_dir / "meta.json").write_text(
-            json.dumps({"mission_slug": MISSION_SLUG}), encoding="utf-8"
-        )
+        (feature_dir / "meta.json").write_text(json.dumps({"mission_slug": MISSION_SLUG}), encoding="utf-8")
 
         with _patch_resolver(feature_dir), _patch_invoke() as mock_invoke:
             run_retrospective_postcondition(
@@ -268,9 +260,7 @@ def _porcelain(root: Path) -> str:
 class TestRetrospectiveCommit:
     """The captured retrospective + its event-log append are committed (FR-016)."""
 
-    def test_captured_retrospective_is_committed(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_captured_retrospective_is_committed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Success path: retrospective.yaml + status.events.jsonl are committed →
         the working tree is clean after the postcondition (no dirty append)."""
         monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
@@ -282,9 +272,7 @@ class TestRetrospectiveCommit:
 
         def _fake_capture(**_kwargs: Any) -> None:
             (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-            (feature_dir / "status.events.jsonl").write_text(
-                '{"event": "RetrospectiveCaptured"}\n', encoding="utf-8"
-            )
+            (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         with _patch_resolver(feature_dir), _patch_invoke(side_effect=_fake_capture):
             run_retrospective_postcondition(mission_slug=MISSION_SLUG, repo_root=tmp_path)
@@ -298,9 +286,7 @@ class TestRetrospectiveCommit:
         last_msg = _git(tmp_path, "log", "-1", "--format=%s").stdout.strip()
         assert "capture mission retrospective" in last_msg
 
-    def test_capture_failed_event_is_committed(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_capture_failed_event_is_committed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Failure path: the capture_failed event append is also committed — the
         durable event log is never left dirty even when capture fails."""
         monkeypatch.setenv("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "1")
@@ -310,9 +296,7 @@ class TestRetrospectiveCommit:
         _git(tmp_path, "commit", "-m", "seed mission dir")
 
         def _emit(**_kwargs: Any) -> None:
-            (feature_dir / "status.events.jsonl").write_text(
-                '{"event": "retrospective.capture_failed"}\n', encoding="utf-8"
-            )
+            (feature_dir / "status.events.jsonl").write_text('{"event": "retrospective.capture_failed"}\n', encoding="utf-8")
 
         with (
             _patch_resolver(feature_dir),
@@ -332,14 +316,10 @@ class TestRetrospectiveCommit:
         (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
 
         # Must not raise even though tmp_path is not a git worktree.
-        _commit_captured_retrospective(
-            mission_slug=MISSION_SLUG, feature_dir=feature_dir, repo_root=tmp_path
-        )
+        _commit_captured_retrospective(mission_slug=MISSION_SLUG, feature_dir=feature_dir, repo_root=tmp_path)
         assert (feature_dir / "retrospective.yaml").exists()
 
-    def test_detached_head_reports_and_skips(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_detached_head_reports_and_skips(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
         """Detached HEAD: the destination is resolved through the placement port
         (mission_slug -> target_branch), which is CWD-invariant and does NOT
         depend on the checked-out HEAD (coord-write-placement-closure-01KYCF83
@@ -359,9 +339,7 @@ class TestRetrospectiveCommit:
         import logging
 
         with caplog.at_level(logging.WARNING):
-            _commit_captured_retrospective(
-                mission_slug=MISSION_SLUG, feature_dir=feature_dir, repo_root=tmp_path
-            )
+            _commit_captured_retrospective(mission_slug=MISSION_SLUG, feature_dir=feature_dir, repo_root=tmp_path)
 
         assert any("could NOT be committed" in rec.message for rec in caplog.records)
         # File remains uncommitted (skipped), but the operator was told.
@@ -403,9 +381,7 @@ class TestRetrospectiveCommit:
 
         def _fake_capture(**_kwargs: Any) -> None:
             (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-            (feature_dir / "status.events.jsonl").write_text(
-                '{"event": "RetrospectiveCaptured"}\n', encoding="utf-8"
-            )
+            (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         extra: dict[str, Any] = {} if provenance_kind is None else {"provenance_kind": provenance_kind}
         with (
@@ -487,34 +463,24 @@ class TestRetrospectiveCommit:
         assert joined.index(backfill) < joined.index(rerun), joined
         self._assert_no_recipe_that_can_be_refused(joined)
 
-    def test_mission_with_only_a_mid8_still_gets_the_plain_rerun(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_mission_with_only_a_mid8_still_gets_the_plain_rerun(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
         """``mission close`` derives the mid8 from ``mid8`` too, so that is an identity."""
-        joined, _ = self._failed_commit_warning(
-            tmp_path, monkeypatch, caplog, meta_updates={"mission_id": None, "mid8": "01HXYZ00"}
-        )
+        joined, _ = self._failed_commit_warning(tmp_path, monkeypatch, caplog, meta_updates={"mission_id": None, "mid8": "01HXYZ00"})
 
         assert f"`spec-kitty mission close --mission {MISSION_SLUG}`" in joined, joined
         assert "no recorded identity" not in joined, joined
         assert "backfill-identity" not in joined, joined
 
-    def test_discard_leg_points_at_the_discard_rerun(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_discard_leg_points_at_the_discard_rerun(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
         """An abandoned mission cannot be closed without ``--discard`` (it was never
         merged), so the abandoned-provenance leg names the discard re-run."""
-        joined, _ = self._failed_commit_warning(
-            tmp_path, monkeypatch, caplog, provenance_kind="runtime_abandoned"
-        )
+        joined, _ = self._failed_commit_warning(tmp_path, monkeypatch, caplog, provenance_kind="runtime_abandoned")
 
         assert f"`spec-kitty mission close --mission {MISSION_SLUG} --discard --force`" in joined, joined
         assert "project root" in joined, joined
         self._assert_no_recipe_that_can_be_refused(joined)
 
-    def test_idempotency_heals_a_previously_failed_commit(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_idempotency_heals_a_previously_failed_commit(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Re-running after a FAILED commit re-commits the leftover dirt (#2280).
 
         First run: capture writes the artifacts but the commit fails (fail-open →
@@ -530,9 +496,7 @@ class TestRetrospectiveCommit:
 
         def _fake_capture(**_kwargs: Any) -> None:
             (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-            (feature_dir / "status.events.jsonl").write_text(
-                '{"event": "RetrospectiveCaptured"}\n', encoding="utf-8"
-            )
+            (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         from specify_cli.git.bookkeeping_commit import commit_merge_bookkeeping as _real_commit
 
@@ -563,9 +527,7 @@ class TestRetrospectiveCommit:
         final_count = int(_git(tmp_path, "rev-list", "--count", "HEAD").stdout.strip())
         assert final_count - base_count == 1, "exactly one retrospective commit must land"
 
-    def test_symlinked_repo_root_does_not_raise(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_symlinked_repo_root_does_not_raise(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """F1: a symlinked repo_root must not raise out of the fail-open boundary.
 
         When the resolved feature_dir sits outside the LEXICAL symlink repo_root,
@@ -587,13 +549,9 @@ class TestRetrospectiveCommit:
             encoding="utf-8",
         )
         (feature_dir / "retrospective.yaml").write_text("schema_version: 1\n", encoding="utf-8")
-        (feature_dir / "status.events.jsonl").write_text(
-            '{"event": "RetrospectiveCaptured"}\n', encoding="utf-8"
-        )
+        (feature_dir / "status.events.jsonl").write_text('{"event": "RetrospectiveCaptured"}\n', encoding="utf-8")
 
         # Must NOT raise (ValueError would abort merge/close). The artifacts are
         # never lost regardless of whether the commit lands.
-        _commit_captured_retrospective(
-            mission_slug=MISSION_SLUG, feature_dir=feature_dir, repo_root=link
-        )
+        _commit_captured_retrospective(mission_slug=MISSION_SLUG, feature_dir=feature_dir, repo_root=link)
         assert (feature_dir / "retrospective.yaml").exists()

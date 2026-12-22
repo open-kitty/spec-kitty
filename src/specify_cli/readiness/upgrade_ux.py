@@ -66,9 +66,7 @@ _CADENCE_SECONDS: dict[str | None, tuple[str, int]] = {
 }
 
 
-def advance_snooze(
-    current: str | None, *, now: datetime
-) -> tuple[str, datetime]:
+def advance_snooze(current: str | None, *, now: datetime) -> tuple[str, datetime]:
     """Advance the cadence ladder one step.
 
     The mapping is::
@@ -165,9 +163,7 @@ def needs_reset(
     return record_remote_version != current_latest
 
 
-def is_currently_snoozed(
-    *, snoozed_until: datetime | None, now: datetime
-) -> bool:
+def is_currently_snoozed(*, snoozed_until: datetime | None, now: datetime) -> bool:
     """Return True iff the prompt should be suppressed by an active snooze."""
     if snoozed_until is None:
         return False

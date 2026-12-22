@@ -57,7 +57,8 @@ def _flat(text: str) -> str:
 def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
     result = subprocess.run(
         ["git", "merge-base", "--is-ancestor", ancestor, descendant],
-        cwd=repo, capture_output=True,
+        cwd=repo,
+        capture_output=True,
     )
     return result.returncode == 0
 
@@ -103,14 +104,16 @@ def _make_manifest(
         mission_id=MISSION_ID,
         mission_branch=mission_branch,
         target_branch="main",
-        lanes=[ExecutionLane(
-            lane_id=lane_id,
-            wp_ids=(WP_ID,),
-            write_scope=(),
-            predicted_surfaces=(),
-            depends_on_lanes=depends_on_lanes,
-            parallel_group=0,
-        )],
+        lanes=[
+            ExecutionLane(
+                lane_id=lane_id,
+                wp_ids=(WP_ID,),
+                write_scope=(),
+                predicted_surfaces=(),
+                depends_on_lanes=depends_on_lanes,
+                parallel_group=0,
+            )
+        ],
         computed_at=now_utc_iso(),
         computed_from="test",
         planning_commit_sha=planning_commit_sha,
@@ -144,9 +147,7 @@ def coord_repo_with_divergent_base(tmp_path: Path) -> Path:
     _write_meta(feature_dir, mission_slug=MISSION_SLUG, coordination_branch=COORD_BRANCH)
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir()
-    (tasks_dir / f"{WP_ID}-task.md").write_text(
-        f"---\nwork_package_id: {WP_ID}\ndependencies: []\n---\n# {WP_ID}\n"
-    )
+    (tasks_dir / f"{WP_ID}-task.md").write_text(f"---\nwork_package_id: {WP_ID}\ndependencies: []\n---\n# {WP_ID}\n")
     seed_event = {
         "actor": "finalize-tasks",
         "at": "2026-08-21T10:00:00.000000+00:00",
@@ -164,7 +165,8 @@ def coord_repo_with_divergent_base(tmp_path: Path) -> Path:
         "wp_id": WP_ID,
     }
     (feature_dir / "status.events.jsonl").write_text(
-        json.dumps(seed_event, sort_keys=True) + "\n", encoding="utf-8",
+        json.dumps(seed_event, sort_keys=True) + "\n",
+        encoding="utf-8",
     )
     (repo / "README.md").write_text("seed\n")
 
@@ -203,7 +205,9 @@ def coord_mission_with_divergent_base(tmp_path: Path) -> Path:
     """
     repo = init_repo(tmp_path / "repo", branch="main")
     build_mission(
-        repo, MISSION_SLUG, MISSION_ID,
+        repo,
+        MISSION_SLUG,
+        MISSION_ID,
         topology="lanes_with_coord",
         wps={WP_ID: ("code_change", [])},
         target="main",
@@ -293,7 +297,8 @@ class TestAC1SeamLevelRedFirst:
     """AC-1 / FR-001 / FR-002 / C-003: base threads through the real seam."""
 
     def test_explicit_base_replaces_coord_parent_on_no_dep_lane(
-        self, coord_mission_with_divergent_base: Path,
+        self,
+        coord_mission_with_divergent_base: Path,
     ) -> None:
         repo = coord_mission_with_divergent_base
         feature_dir = repo / "kitty-specs" / MISSION_SLUG
@@ -304,21 +309,15 @@ class TestAC1SeamLevelRedFirst:
         # degraded-to-legacy fixture.
         assert json.loads((feature_dir / "meta.json").read_text())["coordination_branch"] == COORD_BRANCH
         u_sha = git_out(repo, "rev-parse", COORD_BRANCH)
-        assert not _is_ancestor(repo, EXPLICIT_BASE_BRANCH, "main"), (
-            "sanity: explicit-base must not already be reachable from main"
-        )
+        assert not _is_ancestor(repo, EXPLICIT_BASE_BRANCH, "main"), "sanity: explicit-base must not already be reachable from main"
 
         result = _run_implement_for_real(repo, base=EXPLICIT_BASE_BRANCH)
 
         assert result.exit_code == 0, result.output
         lane_branch = f"kitty/mission-{MISSION_SLUG}-lane-a"
-        assert _is_ancestor(repo, EXPLICIT_BASE_BRANCH, lane_branch), (
-            f"lane {lane_branch} must descend from the supplied --base "
-            f"{EXPLICIT_BASE_BRANCH!r} (FR-001)"
-        )
+        assert _is_ancestor(repo, EXPLICIT_BASE_BRANCH, lane_branch), f"lane {lane_branch} must descend from the supplied --base {EXPLICIT_BASE_BRANCH!r} (FR-001)"
         assert not _is_ancestor(repo, u_sha, lane_branch), (
-            "lane must NOT inherit ancestry reachable only through "
-            "coordination_branch (FR-002) -- the #3571 unrelated-work leak"
+            "lane must NOT inherit ancestry reachable only through coordination_branch (FR-002) -- the #3571 unrelated-work leak"
         )
 
 
@@ -366,11 +365,15 @@ def test_nfr003_base_composes_with_recorded_planning_commit(tmp_path: Path) -> N
     git_out(repo, "branch", "-D", "planning-tmp")
 
     manifest = _make_manifest(
-        mission_branch=f"kitty/mission-{MISSION_SLUG}", planning_commit_sha=planning_sha,
+        mission_branch=f"kitty/mission-{MISSION_SLUG}",
+        planning_commit_sha=planning_sha,
     )
     worktree_path, branch = allocate_lane_worktree(
-        repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID,
-        lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+        repo_root=repo,
+        mission_slug=MISSION_SLUG,
+        wp_id=WP_ID,
+        lanes_manifest=manifest,
+        base=EXPLICIT_BASE_BRANCH,
     )
 
     assert worktree_path.exists()
@@ -431,15 +434,14 @@ def test_fr011_fresh_divergent_base_lane_with_planning_commit_is_not_reuse(
     git_out(repo, "branch", "-D", "planning-tmp")
 
     manifest = _make_manifest(
-        mission_branch=f"kitty/mission-{MISSION_SLUG}", planning_commit_sha=planning_sha,
+        mission_branch=f"kitty/mission-{MISSION_SLUG}",
+        planning_commit_sha=planning_sha,
     )
 
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir()
     wp_file = tasks_dir / f"{WP_ID}-task.md"
-    wp_file.write_text(
-        f"---\nwork_package_id: {WP_ID}\ndependencies: []\n---\n# {WP_ID}\n"
-    )
+    wp_file.write_text(f"---\nwork_package_id: {WP_ID}\ndependencies: []\n---\n# {WP_ID}\n")
 
     resolved = ResolvedWorkspace(
         mission_slug=MISSION_SLUG,
@@ -524,13 +526,17 @@ def test_fr010_detached_base_fails_loud_pre_create_no_residual(tmp_path: Path) -
     git_out(repo, "branch", "-D", "planning-tmp")
 
     manifest = _make_manifest(
-        mission_branch=f"kitty/mission-{MISSION_SLUG}", planning_commit_sha=planning_sha,
+        mission_branch=f"kitty/mission-{MISSION_SLUG}",
+        planning_commit_sha=planning_sha,
     )
 
     with pytest.raises(UnhonorableBaseError) as exc_info:
         allocate_lane_worktree(
-            repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID,
-            lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+            repo_root=repo,
+            mission_slug=MISSION_SLUG,
+            wp_id=WP_ID,
+            lanes_manifest=manifest,
+            base=EXPLICIT_BASE_BRANCH,
         )
     assert exc_info.value.route == "detached_base"
     assert exc_info.value.base == EXPLICIT_BASE_BRANCH
@@ -540,7 +546,8 @@ def test_fr010_detached_base_fails_loud_pre_create_no_residual(tmp_path: Path) -
     assert not worktree_path.exists(), "no residual worktree after a pre-create fail-loud"
     result = subprocess.run(
         ["git", "rev-parse", "--verify", lane_branch],
-        cwd=repo, capture_output=True,
+        cwd=repo,
+        capture_output=True,
     )
     assert result.returncode != 0, "no residual branch after a pre-create fail-loud"
 
@@ -548,8 +555,11 @@ def test_fr010_detached_base_fails_loud_pre_create_no_residual(tmp_path: Path) -
     # proves nothing was half-created that would wedge a retry.
     with pytest.raises(UnhonorableBaseError) as retry_exc_info:
         allocate_lane_worktree(
-            repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID,
-            lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+            repo_root=repo,
+            mission_slug=MISSION_SLUG,
+            wp_id=WP_ID,
+            lanes_manifest=manifest,
+            base=EXPLICIT_BASE_BRANCH,
         )
     assert retry_exc_info.value.route == "detached_base"
 
@@ -566,8 +576,11 @@ def test_ac2_legacy_base_threads_through_allocator(legacy_repo: Path) -> None:
         mission_branch=LEGACY_MISSION_BRANCH,
     )
     worktree_path, branch = allocate_lane_worktree(
-        repo_root=repo, mission_slug=LEGACY_MISSION_SLUG, wp_id=WP_ID,
-        lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+        repo_root=repo,
+        mission_slug=LEGACY_MISSION_SLUG,
+        wp_id=WP_ID,
+        lanes_manifest=manifest,
+        base=EXPLICIT_BASE_BRANCH,
     )
     assert worktree_path.exists()
     assert _is_ancestor(repo, EXPLICIT_BASE_BRANCH, branch)
@@ -581,14 +594,17 @@ def test_ac2_legacy_base_none_reproduces_prior_behavior(legacy_repo: Path) -> No
         mission_branch=LEGACY_MISSION_BRANCH,
     )
     worktree_path, branch = allocate_lane_worktree(
-        repo_root=repo, mission_slug=LEGACY_MISSION_SLUG, wp_id=WP_ID,
+        repo_root=repo,
+        mission_slug=LEGACY_MISSION_SLUG,
+        wp_id=WP_ID,
         lanes_manifest=manifest,
     )
     assert worktree_path.exists()
     # No base supplied -> parents on the mission_branch field, as before.
     result = subprocess.run(
         ["git", "rev-parse", "--verify", LEGACY_MISSION_BRANCH],
-        cwd=repo, capture_output=True,
+        cwd=repo,
+        capture_output=True,
     )
     assert result.returncode == 0
     assert _is_ancestor(repo, LEGACY_MISSION_BRANCH, branch)
@@ -608,13 +624,19 @@ class TestAC3FailLoud:
 
         # First allocation succeeds (no base) -- creates the lane worktree.
         allocate_lane_worktree(
-            repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID, lanes_manifest=manifest,
+            repo_root=repo,
+            mission_slug=MISSION_SLUG,
+            wp_id=WP_ID,
+            lanes_manifest=manifest,
         )
 
         with pytest.raises(UnhonorableBaseError) as exc_info:
             allocate_lane_worktree(
-                repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID,
-                lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+                repo_root=repo,
+                mission_slug=MISSION_SLUG,
+                wp_id=WP_ID,
+                lanes_manifest=manifest,
+                base=EXPLICIT_BASE_BRANCH,
             )
         assert exc_info.value.route == "reuse"
         assert exc_info.value.wp_id == WP_ID
@@ -627,7 +649,10 @@ class TestAC3FailLoud:
         manifest = _make_manifest(mission_branch=f"kitty/mission-{MISSION_SLUG}")
 
         worktree_path, _branch = allocate_lane_worktree(
-            repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID, lanes_manifest=manifest,
+            repo_root=repo,
+            mission_slug=MISSION_SLUG,
+            wp_id=WP_ID,
+            lanes_manifest=manifest,
         )
         # Simulate a crash: worktree directory gone, branch survives.
         import shutil
@@ -637,8 +662,11 @@ class TestAC3FailLoud:
 
         with pytest.raises(UnhonorableBaseError) as exc_info:
             allocate_lane_worktree(
-                repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID,
-                lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+                repo_root=repo,
+                mission_slug=MISSION_SLUG,
+                wp_id=WP_ID,
+                lanes_manifest=manifest,
+                base=EXPLICIT_BASE_BRANCH,
             )
         assert exc_info.value.route == "crash_recovery"
 
@@ -652,8 +680,11 @@ class TestAC3FailLoud:
         )
         with pytest.raises(UnhonorableBaseError) as exc_info:
             allocate_lane_worktree(
-                repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID,
-                lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+                repo_root=repo,
+                mission_slug=MISSION_SLUG,
+                wp_id=WP_ID,
+                lanes_manifest=manifest,
+                base=EXPLICIT_BASE_BRANCH,
             )
         assert exc_info.value.route == "dependency_lane"
 
@@ -663,8 +694,11 @@ class TestAC3FailLoud:
         repo = coord_repo_with_divergent_base
         manifest = _make_manifest(mission_branch=f"kitty/mission-{MISSION_SLUG}")
         worktree_path, branch = allocate_lane_worktree(
-            repo_root=repo, mission_slug=MISSION_SLUG, wp_id=WP_ID,
-            lanes_manifest=manifest, base=EXPLICIT_BASE_BRANCH,
+            repo_root=repo,
+            mission_slug=MISSION_SLUG,
+            wp_id=WP_ID,
+            lanes_manifest=manifest,
+            base=EXPLICIT_BASE_BRANCH,
         )
         assert worktree_path.exists()
         assert _is_ancestor(repo, EXPLICIT_BASE_BRANCH, branch)
@@ -699,9 +733,7 @@ class TestAC4SuccessLineBothDirections:
 
         assert result.exit_code == 0, result.output
         captured = result.output.splitlines()
-        assert any(_SUCCESS_PREFIX in line and EXPLICIT_BASE_BRANCH in line for line in captured), (
-            f"expected the success line in captured output: {captured!r}"
-        )
+        assert any(_SUCCESS_PREFIX in line and EXPLICIT_BASE_BRANCH in line for line in captured), f"expected the success line in captured output: {captured!r}"
 
     def test_absent_on_base_none(self, coord_mission_with_divergent_base: Path) -> None:
         result = _run_implement_for_real(coord_mission_with_divergent_base, base=None)
@@ -711,9 +743,7 @@ class TestAC4SuccessLineBothDirections:
         assert result.exit_code == 0, result.output
         captured = result.output.splitlines()
         assert captured, "positive control failed: nothing was captured at all"
-        assert not any(_SUCCESS_PREFIX in line for line in captured), (
-            f"success line must not print when base=None: {captured!r}"
-        )
+        assert not any(_SUCCESS_PREFIX in line for line in captured), f"success line must not print when base=None: {captured!r}"
 
     def test_absent_on_error_path(self, coord_mission_with_divergent_base: Path) -> None:
         from specify_cli.lanes.worktree_allocator import UnhonorableBaseError
@@ -734,9 +764,7 @@ class TestAC4SuccessLineBothDirections:
         assert result.exit_code == 1, result.output
         refusal = UnhonorableBaseError(route="reuse", wp_id=WP_ID, base=EXPLICIT_BASE_BRANCH)
         assert str(refusal) in _flat(result.output)
-        assert not any(_SUCCESS_PREFIX in line for line in result.output.splitlines()), (
-            f"success line must not print on a fail-loud error path: {result.output!r}"
-        )
+        assert not any(_SUCCESS_PREFIX in line for line in result.output.splitlines()), f"success line must not print on a fail-loud error path: {result.output!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -750,7 +778,9 @@ def test_fr007_planning_lane_base_ignored_with_warning(tmp_path: Path) -> None:
     repo = init_repo(tmp_path / "repo", branch="main")
     mission_slug = "lane-base-honoring-planning"
     build_mission(
-        repo, mission_slug, MISSION_ID,
+        repo,
+        mission_slug,
+        MISSION_ID,
         wps={"WP01": ("planning_artifact", [])},
         target="main",
         layout=((PLANNING_LANE_ID, ("WP01",), ()),),
@@ -759,9 +789,7 @@ def test_fr007_planning_lane_base_ignored_with_warning(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     captured = result.output.splitlines()
-    assert any("ignored" in line and "--base" in line for line in captured), (
-        f"expected the FR-007 'ignored' warning: {captured!r}"
-    )
+    assert any("ignored" in line and "--base" in line for line in captured), f"expected the FR-007 'ignored' warning: {captured!r}"
     assert not any(_SUCCESS_PREFIX in line for line in captured)
     # No lane worktree was allocated for the planning lane.
     assert not (repo / ".worktrees" / f"{mission_slug}-{PLANNING_LANE_ID}").exists()
@@ -787,7 +815,8 @@ def test_nfr004_orchestrator_envelope_carries_unhonorable_base_error_code(tmp_pa
         patch("specify_cli.lanes.worktree_allocator.allocate_lane_worktree", side_effect=_fake_allocate),
         patch.object(_common, "_emit", side_effect=lambda env: captured_envelopes.append(env)),
         patch.object(
-            wp_lifecycle, "_lane_assignment_or_legacy",
+            wp_lifecycle,
+            "_lane_assignment_or_legacy",
             return_value=(
                 _make_manifest(mission_branch=f"kitty/mission-{MISSION_SLUG}"),
                 _make_manifest(mission_branch=f"kitty/mission-{MISSION_SLUG}").lanes[0],
@@ -796,7 +825,11 @@ def test_nfr004_orchestrator_envelope_carries_unhonorable_base_error_code(tmp_pa
         pytest.raises(typer.Exit),
     ):
         wp_lifecycle._resolve_start_workspace(
-            "implement-start", tmp_path, MISSION_SLUG, tmp_path / "kitty-specs" / MISSION_SLUG, WP_ID,
+            "implement-start",
+            tmp_path,
+            MISSION_SLUG,
+            tmp_path / "kitty-specs" / MISSION_SLUG,
+            WP_ID,
         )
 
     assert captured_envelopes, "expected the failure envelope to be emitted"

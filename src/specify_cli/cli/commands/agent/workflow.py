@@ -371,10 +371,7 @@ def _planning_lane_window(repo_root: Path, mission_dir_name: str, branch: str, m
     excludes = bookkeeping_pathspecs(mission_dir_name)
     count = _count_commits(repo_root, base, head, excludes)
     if count is None:
-        return (
-            f"{prefix} the commits of {base[:12]}..{head[:12]} on {branch!r} could not be listed. "
-            "Check that the repository is readable, then retry."
-        )
+        return f"{prefix} the commits of {base[:12]}..{head[:12]} on {branch!r} could not be listed. Check that the repository is readable, then retry."
     if count == 0:
         return (
             f"{BULK_EDIT_REVIEW_RANGE_EMPTY}: the bulk-edit review gate has nothing to judge for {wp_id}: "
@@ -389,7 +386,10 @@ def _commit_of(repo_root: Path, ref: str) -> str | None:
     """*ref* as a commit SHA, ``None`` when it does not resolve."""
     result = subprocess.run(
         ["git", "-C", str(repo_root), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
-        capture_output=True, text=True, check=False, timeout=30,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
     )
     if result.returncode != 0:
         return None
@@ -399,7 +399,9 @@ def _commit_of(repo_root: Path, ref: str) -> str | None:
 def _is_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
     result = subprocess.run(
         ["git", "-C", str(repo_root), "merge-base", "--is-ancestor", ancestor, descendant],
-        capture_output=True, check=False, timeout=30,
+        capture_output=True,
+        check=False,
+        timeout=30,
     )
     return result.returncode == 0
 
@@ -408,7 +410,10 @@ def _count_commits(repo_root: Path, base: str, head: str, excludes: tuple[str, .
     """Commits in ``base..head`` that touch a path outside *excludes*; ``None`` on a git failure."""
     result = subprocess.run(
         ["git", "-C", str(repo_root), "rev-list", "--count", f"{base}..{head}", "--", ".", *excludes],
-        capture_output=True, text=True, check=False, timeout=30,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
     )
     if result.returncode != 0:
         return None
@@ -422,8 +427,7 @@ def _unjudged_commit_notes(review_range: WpReviewRange, wp_id: str, mission_slug
     to_review = resubmit_command(wp_id, mission_slug)
     if "moved-past" in (review_range.listing_gap or "").split(", "):
         return (
-            f"could not count the commits past {wp_id}'s submitted tip; the gate judged the submitted range only. "
-            f"Re-submit to judge later commits: {to_review}",
+            f"could not count the commits past {wp_id}'s submitted tip; the gate judged the submitted range only. Re-submit to judge later commits: {to_review}",
         )
     if review_range.moved_past:
         return (
@@ -465,13 +469,9 @@ def _render_diff_check_warnings(result: DiffCheckResult, console: Console) -> No
 
     console.print("[yellow]Bulk-edit diff notes[/] (non-blocking):")
     _print_paths(console, "need manual review", review, limit=None)
-    _print_paths(
-        console, "structural-target exemptions (do_not_change bypass)", bypass, limit=None
-    )
+    _print_paths(console, "structural-target exemptions (do_not_change bypass)", bypass, limit=None)
     for source, label in _INFO_KINDS:
-        paths = sorted(
-            a.path for a in passing if a.source == source and a.path not in needs_attention
-        )
+        paths = sorted(a.path for a in passing if a.source == source and a.path not in needs_attention)
         _print_paths(console, label, paths, limit=_WARNING_LIST_LIMIT)
 
     # Field-scoped exception pins are per-FIELD, not per-path, so they carry
@@ -520,18 +520,19 @@ def _record_receipt(
     """
     if outcome == "committed" and not sha:
         logger.warning(
-            "_record_receipt: committed receipt for %r (wp_id=%r) carries no "
-            "commit sha -- every committed receipt must name a real commit (FR-013)",
+            "_record_receipt: committed receipt for %r (wp_id=%r) carries no commit sha -- every committed receipt must name a real commit (FR-013)",
             destination_ref,
             wp_id,
         )
-    _WORKFLOW_COMMIT_RECEIPTS.append({
-        "destination_ref": destination_ref,
-        "message": message,
-        "outcome": outcome,  # "committed" or "refused"
-        "sha": sha,
-        "wp_id": wp_id,
-    })
+    _WORKFLOW_COMMIT_RECEIPTS.append(
+        {
+            "destination_ref": destination_ref,
+            "message": message,
+            "outcome": outcome,  # "committed" or "refused"
+            "sha": sha,
+            "wp_id": wp_id,
+        }
+    )
 
 
 def _mark_receipt_refused(*, commit_sha: str) -> None:
@@ -584,9 +585,7 @@ def _transaction_path_for(
     try:
         relative_path = source_path.relative_to(repo_root.resolve())
     except ValueError as exc:
-        raise ValueError(
-            f"Refusing to mirror path outside repo/worktree scope: {source_path}"
-        ) from exc
+        raise ValueError(f"Refusing to mirror path outside repo/worktree scope: {source_path}") from exc
     return worktree_root / relative_path
 
 
@@ -609,11 +608,7 @@ def _load_coord_branch_meta(feature_dir: Path) -> tuple[str | None, str | None, 
     mid = meta.get("mission_id") or None
     # Route the mission_id truncation through the canonical resolver (FR-001);
     # the isinstance/>= 8 guard keeps the ``else None`` fallback byte-identical.
-    mid8 = meta.get("mid8") or (
-        resolve_mid8(feature_dir.name, mission_id=mid)
-        if isinstance(mid, str) and len(mid) >= 8
-        else None
-    )
+    mid8 = meta.get("mid8") or (resolve_mid8(feature_dir.name, mission_id=mid) if isinstance(mid, str) and len(mid) >= 8 else None)
     return (coord, mid, mid8)
 
 
@@ -649,9 +644,7 @@ def _merge_event_log_bytes(existing: bytes, incoming: bytes) -> bytes:
     return merge_append_preserving_coordination_event_log_bytes(existing, incoming)
 
 
-def _partition_paths_by_primary_kind(
-    paths: list[Path], *, mission_slug: str
-) -> tuple[list[Path], list[Path]]:
+def _partition_paths_by_primary_kind(paths: list[Path], *, mission_slug: str) -> tuple[list[Path], list[Path]]:
     """Split staged paths into (primary_bound, coord_bound) by artifact kind.
 
     coord-staging-partition (#4905): a PRIMARY-partition path (``WORK_
@@ -750,9 +743,7 @@ def _commit_primary_partition_group(
         BookkeepingTransaction,
     )
 
-    primary_ref = _resolve_workflow_placement(
-        repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK
-    ).ref
+    primary_ref = _resolve_workflow_placement(repo_root=repo_root, mission_slug=mission_slug, kind=MissionArtifactKind.WORK_PACKAGE_TASK).ref
 
     try:
         with BookkeepingTransaction.acquire(
@@ -768,10 +759,7 @@ def _commit_primary_partition_group(
             receipt = txn.commit_idempotent(message)
     except BookkeepingPolicyRefused as policy_exc:
         _record_receipt(primary_ref, message, "refused", wp_id=wp_id)
-        print(
-            f"Error: Bookkeeping policy refused {operation}: "
-            f"{policy_exc.verdict.error_code}: {policy_exc.verdict.message}"
-        )
+        print(f"Error: Bookkeeping policy refused {operation}: {policy_exc.verdict.error_code}: {policy_exc.verdict.message}")
         raise typer.Exit(1) from policy_exc
 
     _record_receipt(primary_ref, message, "committed", sha=receipt.commit_sha, wp_id=wp_id)
@@ -849,10 +837,7 @@ def _commit_via_coordination_transaction(
             "refused",
             wp_id=wp_id,
         )
-        print(
-            f"Error: Bookkeeping policy refused {operation}: "
-            f"{policy_exc.verdict.error_code}: {policy_exc.verdict.message}"
-        )
+        print(f"Error: Bookkeeping policy refused {operation}: {policy_exc.verdict.error_code}: {policy_exc.verdict.message}")
         raise typer.Exit(1) from policy_exc
 
     _record_receipt(
@@ -917,23 +902,14 @@ def _revert_coordination_commit(receipt: CommitReceipt) -> None:
         check=False,
     )
     if head_result.returncode != 0:
-        raise RuntimeError(
-            "could not inspect coordination worktree HEAD before rollback: "
-            f"{(head_result.stderr or head_result.stdout).strip()}"
-        )
+        raise RuntimeError(f"could not inspect coordination worktree HEAD before rollback: {(head_result.stderr or head_result.stdout).strip()}")
     if head_result.stdout.strip() != receipt.commit_sha:
-        raise RuntimeError(
-            "refusing to rollback lifecycle commit because coordination branch "
-            f"advanced from {receipt.commit_sha} to {head_result.stdout.strip()}"
-        )
+        raise RuntimeError(f"refusing to rollback lifecycle commit because coordination branch advanced from {receipt.commit_sha} to {head_result.stdout.strip()}")
 
     # env=None: the rollback inherits the caller's environment, as it always has.
     revert_result = run_committing_op(Path(receipt.worktree_root), "revert", ["--no-edit", receipt.commit_sha], env=None)
     if revert_result.returncode != 0:
-        raise RuntimeError(
-            "failed to rollback lifecycle coordination commit after lane sync "
-            f"refusal: {(revert_result.stderr or revert_result.stdout).strip()}"
-        )
+        raise RuntimeError(f"failed to rollback lifecycle coordination commit after lane sync refusal: {(revert_result.stderr or revert_result.stdout).strip()}")
 
 
 def _workflow_placement_seam(repo_root: Path, mission_slug: str) -> PlacementSeam:
@@ -955,9 +931,7 @@ def _workflow_placement_seam(repo_root: Path, mission_slug: str) -> PlacementSea
     return placement_seam(repo_root, mission_slug)
 
 
-def _resolve_workflow_placement(
-    *, repo_root: Path, mission_slug: str, kind: MissionArtifactKind
-) -> CommitTarget:
+def _resolve_workflow_placement(*, repo_root: Path, mission_slug: str, kind: MissionArtifactKind) -> CommitTarget:
     """Resolve the write :class:`CommitTarget` for ``kind`` via the placement seam.
 
     The SINGLE choke point every workflow.py lifecycle/status write site
@@ -974,9 +948,7 @@ def _resolve_workflow_placement(
     return _workflow_placement_seam(repo_root, mission_slug).write_target(kind)
 
 
-def _resolve_workflow_read_dir(
-    *, repo_root: Path, mission_slug: str, kind: MissionArtifactKind
-) -> Path:
+def _resolve_workflow_read_dir(*, repo_root: Path, mission_slug: str, kind: MissionArtifactKind) -> Path:
     """Resolve the read directory for ``kind`` via the placement seam (IC-04/T017).
 
     The sibling READ-side choke point to :func:`_resolve_workflow_placement`:
@@ -1063,9 +1035,7 @@ def _paths_tracked_at_commit(porcelain_root: Path, sha: str, paths: list[Path]) 
     return True
 
 
-def _already_present_receipt_sha(
-    *, porcelain_root: Path, target_branch: str, paths: list[Path]
-) -> str | None:
+def _already_present_receipt_sha(*, porcelain_root: Path, target_branch: str, paths: list[Path]) -> str | None:
     """Resolve the VERIFIED commit that already carries *paths* on *target_branch*.
 
     WP19/T104 (FR-013/US6, D17). **Cycle-2 correction (reviewer B1):** the
@@ -1175,9 +1145,7 @@ def _commit_via_legacy_safe_commit(
             target_branch,
             message,
             "committed",
-            sha=_already_present_receipt_sha(
-                porcelain_root=commit_root, target_branch=target_branch, paths=paths
-            ),
+            sha=_already_present_receipt_sha(porcelain_root=commit_root, target_branch=target_branch, paths=paths),
             wp_id=wp_id,
         )
         return
@@ -1250,6 +1218,7 @@ def _print_commit_summary(*, command_name: str, json_output: bool = False) -> No
         return
     if json_output:
         import json as _json
+
         print(_json.dumps({"commits": list(_WORKFLOW_COMMIT_RECEIPTS)}))
         return
     print(f"[{command_name}] Commits recorded:")
@@ -1257,9 +1226,7 @@ def _print_commit_summary(*, command_name: str, json_output: bool = False) -> No
         glyph = "[ok]" if receipt.get("outcome") == "committed" else "[refused]"
         sha = receipt.get("sha")
         short_sha = str(sha)[:_SHORT_SHA_LEN] if sha else _NO_SHA_PLACEHOLDER
-        print(
-            f"  - {receipt['destination_ref']}  {short_sha}  {receipt['message']}  {glyph}"
-        )
+        print(f"  - {receipt['destination_ref']}  {short_sha}  {receipt['message']}  {glyph}")
 
 
 app = typer.Typer(name="action", help="Mission action commands that display prompts and instructions for agents", no_args_is_help=True)
@@ -1397,8 +1364,6 @@ def _find_mission_slug(
     return raw_handle
 
 
-
-
 def _preview_claimable_wp_for_mission(repo_root: Path, mission_slug: str):
     """Return the shared claimable preview for *mission_slug*, if tasks exist.
 
@@ -1430,8 +1395,6 @@ def _preview_claimable_wp_for_mission(repo_root: Path, mission_slug: str):
         kind=MissionArtifactKind.STATUS_STATE,
     )
     return preview_claimable_wp(planning_dir, status_dir=status_dir)
-
-
 
 
 def _analysis_report_gate_dir(main_repo_root: Path, mission_slug: str) -> Path:
@@ -1491,17 +1454,11 @@ def _require_current_analysis_report(feature_dir: Path, repo_root: Path, mission
             "          rather than via record-analysis. The implement gate requires the persisted\n"
             "          outer-wrapper format (artifact_type: spec-kitty.analysis-report)."
         )
-        print(
-            "  Recovery: spec-kitty agent mission record-analysis "
-            f"--mission {mission_slug} --input-file {analysis_freshness.path}"
-        )
+        print(f"  Recovery: spec-kitty agent mission record-analysis --mission {mission_slug} --input-file {analysis_freshness.path}")
     elif analysis_freshness.missing:
         print(f"  Missing: {analysis_freshness.path}")
         print("  Run step 1: /spec-kitty.analyze")
-        print(
-            "  Run step 2: spec-kitty agent mission record-analysis "
-            f"--mission {mission_slug} --input-file -"
-        )
+        print(f"  Run step 2: spec-kitty agent mission record-analysis --mission {mission_slug} --input-file -")
     elif analysis_freshness.mismatches:
         print(f"  Reason: {analysis_freshness.reason}")
         print("  Stale inputs:")
@@ -1559,21 +1516,14 @@ def _read_op_started_event(invocation_id: str, repo_root: Path) -> OpStartedEven
             raise ValueError(f"Op record is empty for invocation_id={invocation_id!r}")
         event = parse_op_event(json.loads(lines[0]))
         if not isinstance(event, OpStartedEvent):
-            raise ValueError(
-                f"First Op record is not a started event for invocation_id={invocation_id!r}"
-            )
+            raise ValueError(f"First Op record is not a started event for invocation_id={invocation_id!r}")
         if event.invocation_id != invocation_id:
-            raise ValueError(
-                "Op record invocation_id "
-                f"{event.invocation_id!r} does not match requested {invocation_id!r}"
-            )
+            raise ValueError(f"Op record invocation_id {event.invocation_id!r} does not match requested {invocation_id!r}")
         return event
     except ValueError:
         raise
     except Exception as exc:
-        raise ValueError(
-            f"Could not read Op record for invocation_id={invocation_id!r}: {exc}"
-        ) from exc
+        raise ValueError(f"Could not read Op record for invocation_id={invocation_id!r}: {exc}") from exc
 
 
 def _validate_op_claim_correlation(
@@ -1588,20 +1538,11 @@ def _validate_op_claim_correlation(
     recorded_wp_id = getattr(event, "wp_id", None)
     recorded_action = getattr(event, "action", None)
     if mission_id is None or recorded_mission_id != mission_id:
-        raise ValueError(
-            "Dispatch Op mission identity does not match claim target: "
-            f"recorded={recorded_mission_id!r}, target={mission_id!r}"
-        )
+        raise ValueError(f"Dispatch Op mission identity does not match claim target: recorded={recorded_mission_id!r}, target={mission_id!r}")
     if wp_id is None or recorded_wp_id != wp_id:
-        raise ValueError(
-            "Dispatch Op work package does not match claim target: "
-            f"recorded={recorded_wp_id!r}, target={wp_id!r}"
-        )
+        raise ValueError(f"Dispatch Op work package does not match claim target: recorded={recorded_wp_id!r}, target={wp_id!r}")
     if action is None or recorded_action != action:
-        raise ValueError(
-            "Dispatch Op action does not match claim target: "
-            f"recorded={recorded_action!r}, target={action!r}"
-        )
+        raise ValueError(f"Dispatch Op action does not match claim target: recorded={recorded_action!r}, target={action!r}")
 
 
 def _resolve_dispatch_binding(
@@ -1644,10 +1585,7 @@ def _resolve_dispatch_binding(
         )
         op_profile = event.profile_id
         if profile is not None and profile != op_profile:
-            raise ValueError(
-                "Dispatch Op profile does not match --profile: "
-                f"recorded={op_profile!r}, supplied={profile!r}"
-            )
+            raise ValueError(f"Dispatch Op profile does not match --profile: recorded={op_profile!r}, supplied={profile!r}")
         if model is not None:
             # #7013: the Op record no longer carries a model identifier, so there
             # is no durable dispatch evidence to assert a --model against.
@@ -1655,16 +1593,11 @@ def _resolve_dispatch_binding(
             # into a fabricated resolved actual; the claim records explicit
             # absence instead (ResolvedBinding.to_delta / RESOLVED_MODEL_ABSENT).
             raise ValueError(
-                "--model cannot be recorded as a resolved actual: the correlated "
-                f"dispatch Op {invocation_id} no longer carries a model (see #7013). "
-                "Omit --model."
+                f"--model cannot be recorded as a resolved actual: the correlated dispatch Op {invocation_id} no longer carries a model (see #7013). Omit --model."
             )
         resolved_profile = op_profile
     elif model is not None:
-        raise ValueError(
-            "--model cannot be recorded as resolved actual without correlated "
-            "durable dispatch evidence; pass --invocation-id"
-        )
+        raise ValueError("--model cannot be recorded as resolved actual without correlated durable dispatch evidence; pass --invocation-id")
     return ResolvedBinding(
         agent_profile=resolved_profile,
         # No profile is resolved without a provider (R-7), so no version is known.
@@ -1731,8 +1664,7 @@ def implement(
         typer.Option(
             "--agent",
             help=(
-                "Agent name (required for auto-move to in_progress). With --force, name the agent that "
-                "will implement: it is recorded as the implementer of record."
+                "Agent name (required for auto-move to in_progress). With --force, name the agent that will implement: it is recorded as the implementer of record."
             ),
         ),
     ] = None,
@@ -1743,10 +1675,7 @@ def implement(
         bool,
         typer.Option(
             "--force",
-            help=(
-                "Operator override: take a WP out of for_review, in_review or approved. Requires --note. "
-                "Refused for a WP in any other lane."
-            ),
+            help=("Operator override: take a WP out of for_review, in_review or approved. Requires --note. Refused for a WP in any other lane."),
         ),
     ] = False,
     note: Annotated[
@@ -1757,11 +1686,7 @@ def implement(
         bool,
         typer.Option(
             "--allow-sparse-checkout",
-            help=(
-                "Proceed even if legacy sparse-checkout state is detected. "
-                "Use of this override is logged. Does not bypass the commit-time "
-                "data-loss backstop."
-            ),
+            help=("Proceed even if legacy sparse-checkout state is detected. Use of this override is logged. Does not bypass the commit-time data-loss backstop."),
         ),
     ] = False,
     acknowledge_not_bulk_edit: Annotated[
@@ -1917,11 +1842,7 @@ def implement(
             profile=profile,
             invocation_id=invocation_id,
             repo_root=main_repo_root,
-            mission_id=(
-                _mission_id_for_claim(main_repo_root, mission_slug)
-                if invocation_id is not None
-                else None
-            ),
+            mission_id=(_mission_id_for_claim(main_repo_root, mission_slug) if invocation_id is not None else None),
             wp_id=normalized_wp_id,
             action="implement",
         )
@@ -2024,17 +1945,12 @@ def implement(
         # structured ANCESTRY_NOT_ESTABLISHED envelope (exit 1 with the error
         # code rendered), never as a raw traceback out of ``implement``.
         try:
-            ancestry = resolve_claim_ancestry_gate(
-                main_repo_root, mission_slug, status_feature_dir, normalized_wp_id, workspace_path
-            )
+            ancestry = resolve_claim_ancestry_gate(main_repo_root, mission_slug, status_feature_dir, normalized_wp_id, workspace_path)
         except (AncestryNotEstablishedError, ExecutionModeDriftError) as exc:
             print(f"Error: {exc.error_code}: {exc}")
             raise typer.Exit(1) from exc
         if not ancestry.ok:
-            print(
-                f"Error: cannot claim {normalized_wp_id}: ancestry could not be "
-                f"established after self-heal for: {', '.join(ancestry.missing_refs)}"
-            )
+            print(f"Error: cannot claim {normalized_wp_id}: ancestry could not be established after self-heal for: {', '.join(ancestry.missing_refs)}")
             raise typer.Exit(1)
         if ancestry.code_lanes_deferred_to is not None:
             from specify_cli.workspace.context import MISSION_BRANCH_CHECKOUT_KIND
@@ -2375,9 +2291,7 @@ def _review_checkout_ref(workspace: ResolvedWorkspace, main_repo_root: Path, sta
     return start_point or "HEAD"
 
 
-def _review_lock_refusal_message(
-    workspace: ResolvedWorkspace, main_repo_root: Path, start_point: str | None, *, claimed: bool = False
-) -> str | None:
+def _review_lock_refusal_message(workspace: ResolvedWorkspace, main_repo_root: Path, start_point: str | None, *, claimed: bool = False) -> str | None:
     """``REVIEW_LOCK_COMMITTED`` / ``REVIEW_LOCK_UNREADABLE`` refusal text for the lock this review would acquire, or ``None`` (#6386).
 
     A husk is skipped: it holds no checkout to read, and its own refusal names it.
@@ -2780,11 +2694,7 @@ def review(
             profile=profile,
             invocation_id=invocation_id,
             repo_root=main_repo_root,
-            mission_id=(
-                _mission_id_for_claim(main_repo_root, mission_slug)
-                if invocation_id is not None
-                else None
-            ),
+            mission_id=(_mission_id_for_claim(main_repo_root, mission_slug) if invocation_id is not None else None),
             wp_id=normalized_wp_id,
             action="review",
         )
@@ -2859,9 +2769,7 @@ def review(
         try:
             # #5194: number across every surface a reader consults, like the allocator.
             # No owned checkout to pass: review() refuses --owned-checkout up front (_refuse_owned_action).
-            review_feedback_path = next_review_feedback_source_path(
-                sub_artifact_dir, _review_cycle_read_candidate_dirs(main_repo_root, mission_slug, wp_slug)
-            )
+            review_feedback_path = next_review_feedback_source_path(sub_artifact_dir, _review_cycle_read_candidate_dirs(main_repo_root, mission_slug, wp_slug))
         except ValueError as cycle_err:
             print(
                 "Error: cannot determine the next review-cycle number for "

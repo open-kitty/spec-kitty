@@ -62,9 +62,7 @@ def _get_mission_id(repo_root: Path, mission_slug: str) -> str | None:
     NFR-002) instead of the kind-blind ``resolve_planning_read_dir`` —
     behavior-neutral since PRIMARY_METADATA is PRIMARY-partition.
     """
-    feature_dir = placement_seam(repo_root, mission_slug).read_dir(
-        MissionArtifactKind.PRIMARY_METADATA
-    )
+    feature_dir = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
     with contextlib.suppress(Exception):
         data = load_meta_or_empty(feature_dir)
         return data.get("mission_id") or None
@@ -108,10 +106,7 @@ def run_plan_interview(
 
     interactive = is_interactive()
     if not interactive:
-        console.print(
-            "[dim]Non-interactive: taking defaults for the plan interview "
-            "(no prompts; questions recorded as deferred).[/dim]"
-        )
+        console.print("[dim]Non-interactive: taking defaults for the plan interview (no prompts; questions recorded as deferred).[/dim]")
 
     from specify_cli.decisions import service as _dm_service
     from specify_cli.decisions.models import OriginFlow as _DmOriginFlow
@@ -144,10 +139,7 @@ def run_plan_interview(
             current_decision_id = dm_response.decision_id
 
         # Build hint line
-        hint_line = (
-            "[enter]=accept default | [text]=type answer"
-            " | [d]efer | [!cancel]"
-        )
+        hint_line = "[enter]=accept default | [text]=type answer | [d]efer | [!cancel]"
         # #2876: the hint's bracketed keys are literal text, not Rich markup.
         # Unescaped, Rich eats [enter]/[text]/[d] as style tags and the
         # operator sees "=accept default | =type answer | efer | [!cancel]".

@@ -69,9 +69,7 @@ def _legacy_record_with_gap() -> GenRetrospectiveRecord:
     return base
 
 
-def _seed_and_invoke_update(
-    tmp_path: Path, *, emit_captured_replacement: MagicMock | None
-) -> tuple[Path, Result]:
+def _seed_and_invoke_update(tmp_path: Path, *, emit_captured_replacement: MagicMock | None) -> tuple[Path, Result]:
     """Seed an on-disk has_findings+1-gap record, then invoke `create --update`.
 
     ``emit_captured_replacement=None`` runs the REAL emitter (appending to the
@@ -91,15 +89,11 @@ def _seed_and_invoke_update(
     _write_kitty_meta(feature_dir, MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED)
     _write_status_events_all_done(feature_dir, MISSION_SLUG_COMPLETED)
 
-    record_path = write_gen_record(
-        _legacy_record_with_gap(), mode="overwrite", repo_root=repo_root
-    )
+    record_path = write_gen_record(_legacy_record_with_gap(), mode="overwrite", repo_root=repo_root)
     assert record_path.exists(), "sanity: existing record seeded on disk"
 
     generated = _make_minimal_gen_record(findings_status="ran_no_findings")
-    resolved = _build_resolved_mission(
-        MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, feature_dir
-    )
+    resolved = _build_resolved_mission(MISSION_ID_COMPLETED, MISSION_SLUG_COMPLETED, feature_dir)
 
     emit_patch = nullcontext() if emit_captured_replacement is None else patch(f"{_RETRO_MODULE}.emit_captured", emit_captured_replacement)
     with (
@@ -125,9 +119,7 @@ def test_update_result_and_event_agree_with_persisted_record(tmp_path: Path) -> 
     Pins the fix: reported findings_status/gap-count == on-disk values, not
     the pre-merge ran_no_findings/zero-gaps that the generator produced.
     """
-    record_path, result = _seed_and_invoke_update(
-        tmp_path, emit_captured_replacement=MagicMock(return_value=None)
-    )
+    record_path, result = _seed_and_invoke_update(tmp_path, emit_captured_replacement=MagicMock(return_value=None))
 
     assert result.exit_code == 0, result.output
     reported = json.loads(result.output)
@@ -141,12 +133,10 @@ def test_update_result_and_event_agree_with_persisted_record(tmp_path: Path) -> 
     assert on_disk_gap_count == 1
 
     assert reported["findings_status"] == on_disk_status, (
-        "reported findings_status must match the persisted record; "
-        f"reported={reported['findings_status']!r} on_disk={on_disk_status!r}"
+        f"reported findings_status must match the persisted record; reported={reported['findings_status']!r} on_disk={on_disk_status!r}"
     )
     assert reported.get("counts", {}).get("gaps") == on_disk_gap_count, (
-        "reported gap count must match the persisted record; "
-        f"reported={reported.get('counts', {}).get('gaps')} on_disk={on_disk_gap_count}"
+        f"reported gap count must match the persisted record; reported={reported.get('counts', {}).get('gaps')} on_disk={on_disk_gap_count}"
     )
 
 

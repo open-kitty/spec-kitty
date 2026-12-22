@@ -61,7 +61,7 @@ class MissionRunRef(BaseModel):
     mission_key: str
     # NEW — back-references to the concrete Mission (FR-026/FR-027)
     # Optional for backward-compat: existing runs without these fields load with None defaults.
-    mission_id: str | None = None    # canonical ULID from meta.json
+    mission_id: str | None = None  # canonical ULID from meta.json
     mission_slug: str | None = None  # human-readable slug
 
 
@@ -124,9 +124,7 @@ def _freeze_template(run_dir: Path, template: MissionTemplate, template_path: st
     if source_path.exists() and source_path.is_file():
         yaml_bytes = source_path.read_bytes()
     else:
-        yaml_bytes = yaml.dump(
-            template.model_dump(), default_flow_style=False, sort_keys=True
-        ).encode("utf-8")
+        yaml_bytes = yaml.dump(template.model_dump(), default_flow_style=False, sort_keys=True).encode("utf-8")
 
     frozen_path = run_dir / "mission_template_frozen.yaml"
     frozen_path.write_bytes(yaml_bytes)
@@ -149,8 +147,8 @@ def start_mission_run(
     policy_snapshot: MissionPolicySnapshot,
     run_store: Path | None = None,
     emitter: RuntimeEventEmitter | None = None,
-    mission_slug: str | None = None,   # FR-028/FR-029: back-ref to concrete mission
-    mission_id: str | None = None,     # FR-028/FR-029: canonical ULID from meta.json
+    mission_slug: str | None = None,  # FR-028/FR-029: back-ref to concrete mission
+    mission_id: str | None = None,  # FR-028/FR-029: canonical ULID from meta.json
 ) -> MissionRunRef:
     """Start and persist a new mission run of ``template``, freezing it into the run.
 
@@ -182,9 +180,7 @@ def start_mission_run(
         mission_slug=mission_slug,
     )
     _write_snapshot(run_dir, snapshot)
-    actor = RuntimeActorIdentity(
-        actor_id="system", actor_type="service", provider=None, model=None, tool=None
-    )
+    actor = RuntimeActorIdentity(actor_id="system", actor_type="service", provider=None, model=None, tool=None)
     payload = MissionRunStartedPayload(run_id=run_id, mission_type=template.mission.key, actor=actor)
     _append_event(run_dir, MISSION_RUN_STARTED, payload.model_dump(mode="json"))
     emitter.emit_mission_run_started(payload)
@@ -494,11 +490,7 @@ def validate_binding(value: Any, context_type: ContextType) -> tuple[bool, str |
     return (True, None)
 
 
-def _validate_rule(
-    value: Any,
-    rule_name: str,
-    rule_value: Any
-) -> tuple[bool, str | None]:
+def _validate_rule(value: Any, rule_name: str, rule_value: Any) -> tuple[bool, str | None]:
     """Validate a single rule.
 
     Args:
@@ -561,5 +553,4 @@ def _validate_rule(
         return (True, None)
 
     else:
-        return (False, f"Unknown validation rule '{rule_name}': "
-                f"supported rules are artifact_exists, path_exists, slug_format")
+        return (False, f"Unknown validation rule '{rule_name}': supported rules are artifact_exists, path_exists, slug_format")

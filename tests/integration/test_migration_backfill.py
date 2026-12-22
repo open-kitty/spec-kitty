@@ -149,9 +149,7 @@ def test_strip_then_backfill_round_trips_to_pre_strip_parity(tmp_path: Path) -> 
 
     assert seeded_snapshot == post_strip_snapshot
     assert post_strip_snapshot["agent"] == pre_strip_legacy.agent
-    assert post_strip_snapshot["subtasks"] == {
-        sid: str(status) for sid, status in pre_strip_legacy.subtasks.items()
-    }
+    assert post_strip_snapshot["subtasks"] == {sid: str(status) for sid, status in pre_strip_legacy.subtasks.items()}
 
 
 def test_repo_walker_backfills_every_mission(tmp_path: Path) -> None:
@@ -192,8 +190,6 @@ def test_accept_stamp_preserves_terminal_lane(
     assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == "done"
 
 
-
-
 def test_migrate_cli_single_then_corpus_preserves_terminal_lanes(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -227,7 +223,4 @@ def test_migrate_cli_single_then_corpus_preserves_terminal_lanes(
     assert single_result.exit_code == 0, single_result.stdout
     assert corpus_result.exit_code == 0, corpus_result.stdout
     for feature_dir in (single, corpus):
-        assert (
-            materialize_snapshot(feature_dir).work_packages["WP01"]["lane"]
-            == "done"
-        )
+        assert materialize_snapshot(feature_dir).work_packages["WP01"]["lane"] == "done"

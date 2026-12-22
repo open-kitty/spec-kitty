@@ -40,9 +40,7 @@ def test_collect_hollow_review_warnings_reads_force_count_and_self_approval(tmp_
     assert "WP03" not in warnings
 
 
-def test_warn_or_confirm_hollow_reviews_assume_yes_does_not_prompt(
-    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_warn_or_confirm_hollow_reviews_assume_yes_does_not_prompt(tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
     """``--yes`` skips the confirm prompt even at an interactive terminal.
 
     The terminal is forced interactive and the prompt would decline, so the
@@ -72,9 +70,7 @@ def test_warn_or_confirm_hollow_reviews_assume_yes_does_not_prompt(
     assert prompts == []
 
 
-def test_warn_or_confirm_hollow_reviews_non_interactive_env_does_not_prompt(
-    tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_warn_or_confirm_hollow_reviews_non_interactive_env_does_not_prompt(tmp_path: Path, capsys, monkeypatch: pytest.MonkeyPatch) -> None:
     """#2912: with SPEC_KITTY_NON_INTERACTIVE set the hollow-review gate
     auto-proceeds without a confirm prompt even without --yes. Before routing
     through is_interactive(), the bare ``sys.stdin.isatty()`` check would prompt
@@ -217,9 +213,7 @@ def _loop_event(event_id: str, actor: str, from_lane: str, to_lane: str, *, revi
 def _write_loop(feature_dir: Path, steps: list[tuple[str, str, str]], *, force_count: int = 4) -> None:
     """status.json plus an event log of ``(actor, from, to)`` steps; the third arg may carry ``@ref``."""
     feature_dir.mkdir(parents=True)
-    (feature_dir / "status.json").write_text(
-        json.dumps({"work_packages": {"WP01": {"force_count": force_count}}}), encoding="utf-8"
-    )
+    (feature_dir / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": force_count}}}), encoding="utf-8")
     events = []
     for n, (actor, src, dst) in enumerate(steps):
         to_lane, _, ref = dst.partition("@")
@@ -281,10 +275,7 @@ def _write_dict_loop(feature_dir: Path, implementer: object, reviewer: object) -
     feature_dir.mkdir(parents=True)
     (feature_dir / "status.json").write_text(json.dumps({"work_packages": {"WP01": {"force_count": 3}}}), encoding="utf-8")
     lanes = [("planned", "claimed"), ("claimed", "in_progress"), ("in_progress", "for_review"), ("for_review", "in_review")]
-    events = [
-        {"event_id": f"e{n}", "wp_id": "WP01", "actor": implementer, "from_lane": a, "to_lane": b}
-        for n, (a, b) in enumerate(lanes)
-    ]
+    events = [{"event_id": f"e{n}", "wp_id": "WP01", "actor": implementer, "from_lane": a, "to_lane": b} for n, (a, b) in enumerate(lanes)]
     events.append({"event_id": "e9", "wp_id": "WP01", "actor": reviewer, "from_lane": "in_review", "to_lane": "approved"})
     (feature_dir / "status.events.jsonl").write_text("\n".join(json.dumps(e) for e in events) + "\n", encoding="utf-8")
 

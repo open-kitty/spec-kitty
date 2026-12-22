@@ -43,11 +43,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # A real, already-committed, schema-clean legacy map (C-OMAP-1 proof must be
 # against a committed map, not a fixture — see the WP prompt's binding note).
-_LEGACY_MAP_DIR = (
-    _REPO_ROOT
-    / "kitty-specs"
-    / "charter-ownership-consolidation-and-neutrality-hardening-01KPD880"
-)
+_LEGACY_MAP_DIR = _REPO_ROOT / "kitty-specs" / "charter-ownership-consolidation-and-neutrality-hardening-01KPD880"
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -182,25 +178,17 @@ class TestFieldPathExceptionLoading:
             )
         ]
 
-    def test_whole_file_exceptions_are_not_parsed_as_field_path(
-        self, tmp_path: Path
-    ) -> None:
-        data = _map_data(
-            [{"path": "**/migrations/*.py", "action": "do_not_change"}]
-        )
+    def test_whole_file_exceptions_are_not_parsed_as_field_path(self, tmp_path: Path) -> None:
+        data = _map_data([{"path": "**/migrations/*.py", "action": "do_not_change"}])
         _write(tmp_path, data)
         omap = load_occurrence_map(tmp_path)
         assert omap is not None
 
         assert omap.field_path_exceptions == []
         # Legacy whole-file exception is still present in the raw list.
-        assert omap.exceptions == [
-            {"path": "**/migrations/*.py", "action": "do_not_change"}
-        ]
+        assert omap.exceptions == [{"path": "**/migrations/*.py", "action": "do_not_change"}]
 
-    def test_absent_exceptions_block_yields_no_field_path_exceptions(
-        self, tmp_path: Path
-    ) -> None:
+    def test_absent_exceptions_block_yields_no_field_path_exceptions(self, tmp_path: Path) -> None:
         data = _map_data(None)
         del data["exceptions"]
         _write(tmp_path, data)
@@ -208,9 +196,7 @@ class TestFieldPathExceptionLoading:
         assert omap is not None
         assert omap.field_path_exceptions == []
 
-    def test_validate_occurrence_map_accepts_valid_field_path_exception(
-        self, tmp_path: Path
-    ) -> None:
+    def test_validate_occurrence_map_accepts_valid_field_path_exception(self, tmp_path: Path) -> None:
         data = _map_data(
             [
                 {
@@ -227,9 +213,7 @@ class TestFieldPathExceptionLoading:
         result = validate_occurrence_map(omap)
         assert result.valid, result.errors
 
-    def test_validate_occurrence_map_flags_blank_field_path(
-        self, tmp_path: Path
-    ) -> None:
+    def test_validate_occurrence_map_flags_blank_field_path(self, tmp_path: Path) -> None:
         data = _map_data([{"path": "x.yaml", "field_path": "   ", "action": "do_not_change"}])
         _write(tmp_path, data)
         omap = load_occurrence_map(tmp_path)
@@ -239,9 +223,7 @@ class TestFieldPathExceptionLoading:
         assert not result.valid
         assert any("field_path" in e for e in result.errors)
 
-    def test_check_admissibility_still_requires_all_standard_categories(
-        self, tmp_path: Path
-    ) -> None:
+    def test_check_admissibility_still_requires_all_standard_categories(self, tmp_path: Path) -> None:
         """WP01 binding constraint: standard-category totality must survive
         the extension unchanged, even when field-path exceptions are present.
         """
@@ -341,11 +323,7 @@ class TestDiffCheckHonoursFieldPathExceptions:
         """Regression: a NON-field-scoped exception must still behave exactly
         as before — full-file override, not merely a pin.
         """
-        omap = _make_map(
-            exceptions=[
-                {"path": "**/migrations/*.py", "action": "do_not_change"}
-            ]
-        )
+        omap = _make_map(exceptions=[{"path": "**/migrations/*.py", "action": "do_not_change"}])
 
         assessment = assess_file("src/app/migrations/0001_init.py", omap)
 
@@ -367,7 +345,4 @@ class TestDiffCheckHonoursFieldPathExceptions:
         result = check_diff_compliance(["profiles/a.agent.yaml"], omap)
 
         assert result.passed is True
-        assert any(
-            "directive-references" in w and "profiles/a.agent.yaml" in w
-            for w in result.warnings
-        ), result.warnings
+        assert any("directive-references" in w and "profiles/a.agent.yaml" in w for w in result.warnings), result.warnings

@@ -35,6 +35,7 @@ from runtime.next._internal_runtime.schema import (
 )
 from runtime.next.decision import DecisionKind
 
+
 def _resolve_next_step(
     template: MissionTemplate,
     snapshot: MissionRunSnapshot,

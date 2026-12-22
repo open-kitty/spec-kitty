@@ -14,7 +14,6 @@ from specify_cli.mission import get_mission_type
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
-
 # =============================================================================
 # Per-Feature Mission Tests (T004, T005)
 # =============================================================================

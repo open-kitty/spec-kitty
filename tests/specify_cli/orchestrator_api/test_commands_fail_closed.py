@@ -7,6 +7,7 @@ fail-closed unit tests) was deleted with its last caller. What remains pinned
 here is the command's *current* structured-envelope contract: a failed emit
 still returns ``_fail(...)``'s JSON error, never a bare traceback.
 """
+
 from __future__ import annotations
 
 import json
@@ -43,12 +44,9 @@ def _seed_mission(tmp_path: Path) -> tuple[Path, Path]:
         "mission_type": "software-dev",
         "status_phase": 2,
     }
-    (primary / "meta.json").write_text(
-        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    (primary / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     (tasks_dir / "WP01.md").write_text(
-        "---\nwork_package_id: WP01\ntitle: Example\ndependencies: []\n---\n\n"
-        "## Activity Log\n\n- seed\n",
+        "---\nwork_package_id: WP01\ntitle: Example\ndependencies: []\n---\n\n## Activity Log\n\n- seed\n",
         encoding="utf-8",
     )
     return repo_root, primary
@@ -252,9 +250,7 @@ def _seed_wp05_mission(tmp_path: Path) -> tuple[Path, Path]:
         "target_branch": "main",
         "status_phase": 2,
     }
-    (mission_dir / "meta.json").write_text(
-        json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    (mission_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return repo_root, mission_dir
 
 
@@ -432,5 +428,3 @@ def test_resolve_decision_nonexistent_decision_id_is_structured_not_bare(
     envelope = json.loads(result.output.strip().split("\n")[0])
     assert envelope["success"] is False
     assert envelope["error_code"] == "DECISION_NOT_FOUND"
-
-

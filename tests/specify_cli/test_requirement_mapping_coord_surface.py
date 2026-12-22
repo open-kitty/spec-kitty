@@ -214,9 +214,7 @@ def test_map_resolves_primary_planning_surface_on_coord_topology(
 # --- T034: FR-005 predicate routing at the review-currency decision site ------
 
 
-def _stub_placement(
-    monkeypatch: pytest.MonkeyPatch, *, coord: bool
-) -> CommitTarget:
+def _stub_placement(monkeypatch: pytest.MonkeyPatch, *, coord: bool) -> CommitTarget:
     """Stub the ref-only placement + the STORED topology the routing decision reads.
 
     FR-001b: ``_review_currency_check_branch`` decides coord-vs-primary from the
@@ -230,9 +228,7 @@ def _stub_placement(
     # ``kind=STATUS_STATE`` (the coord-base read), so the stub must accept ``kind``
     # — a positional-only lambda raises TypeError, gets swallowed by the helper's
     # except arm, and silently falls back to ``target_branch`` (the stale-stub trap).
-    monkeypatch.setattr(
-        tasks_mod, "resolve_placement_only", lambda _root, _slug, *, kind: placement
-    )
+    monkeypatch.setattr(tasks_mod, "resolve_placement_only", lambda _root, _slug, *, kind: placement)
     monkeypatch.setattr(tasks_mod, "resolve_topology", lambda _root, _slug: topology)
     return placement
 

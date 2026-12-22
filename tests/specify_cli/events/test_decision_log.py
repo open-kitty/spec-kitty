@@ -28,6 +28,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _make_log(
     tmp_path: Path,
     *,
@@ -48,6 +49,7 @@ def _make_log(
 # ---------------------------------------------------------------------------
 # T011-G: Delegation — other events reach inner emitter
 # ---------------------------------------------------------------------------
+
 
 class TestDelegation:
     def _make_tracking_inner(self) -> MagicMock:
@@ -82,7 +84,6 @@ class TestDelegation:
         log.emit_mission_run_completed(payload)
         inner.emit_mission_run_completed.assert_called_once_with(payload)
 
-
     def test_seed_from_snapshot_delegates_to_inner(self, tmp_path: Path) -> None:
         """F6 (dead-port-disposition-01M1VRA2): the composition advancement
         helper seeds whichever emitter it is handed; the wrap forwards that
@@ -106,6 +107,7 @@ class TestDelegation:
 # T011-H: decisions_file path is correct
 # ---------------------------------------------------------------------------
 
+
 class TestDecisionsFilePath:
     def test_decisions_file_under_kitty_specs(self, tmp_path: Path) -> None:
         log = _make_log(tmp_path, mission_slug="some-mission-01KT11")
@@ -128,19 +130,20 @@ class TestMissionSlugTraversalGuard:
     these tests to fail because no ValueError would be raised.
     """
 
-    @pytest.mark.parametrize("bad_slug", [
-        "../escaped",
-        "../../etc/passwd",
-        "foo/bar",
-        "foo\\bar",
-        ".hidden",
-        "a..b",
-        "",
-        "   ",
-    ])
-    def test_traversal_slug_rejected_at_construction(
-        self, tmp_path: Path, bad_slug: str
-    ) -> None:
+    @pytest.mark.parametrize(
+        "bad_slug",
+        [
+            "../escaped",
+            "../../etc/passwd",
+            "foo/bar",
+            "foo\\bar",
+            ".hidden",
+            "a..b",
+            "",
+            "   ",
+        ],
+    )
+    def test_traversal_slug_rejected_at_construction(self, tmp_path: Path, bad_slug: str) -> None:
         """A traversal mission_slug must raise ValueError, no file created."""
         with pytest.raises(ValueError):
             DecisionGitLog(

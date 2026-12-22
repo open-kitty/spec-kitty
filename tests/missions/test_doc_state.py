@@ -37,19 +37,23 @@ def _write_meta(path, extra=None):
     meta_file.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
     return meta_file
 
+
 # Test state reading
 def test_read_documentation_state(tmp_path):
     """Test reading state from meta.json."""
-    meta_file = _write_meta(tmp_path, extra={
-        "documentation_state": {
-            "iteration_mode": "gap_filling",
-            "divio_types_selected": ["tutorial"],
-            "generators_configured": [],
-            "target_audience": "end-users",
-            "last_audit_date": "2026-01-12T00:00:00Z",
-            "coverage_percentage": 0.5,
-        }
-    })
+    meta_file = _write_meta(
+        tmp_path,
+        extra={
+            "documentation_state": {
+                "iteration_mode": "gap_filling",
+                "divio_types_selected": ["tutorial"],
+                "generators_configured": [],
+                "target_audience": "end-users",
+                "last_audit_date": "2026-01-12T00:00:00Z",
+                "coverage_percentage": 0.5,
+            }
+        },
+    )
 
     state = read_documentation_state(meta_file)
     assert state is not None
@@ -75,9 +79,7 @@ def test_set_generators_configured(tmp_path):
 
     with open(meta_file) as f:
         meta = json.load(f)
-    assert frozenset(
-        g["name"] for g in meta["documentation_state"]["generators_configured"]
-    ) == frozenset({"sphinx"})
+    assert frozenset(g["name"] for g in meta["documentation_state"]["generators_configured"]) == frozenset({"sphinx"})
 
 
 def test_set_audit_metadata(tmp_path):
@@ -103,9 +105,7 @@ def test_invalid_generator_config_rejected(tmp_path):
 
     # Invalid generator name
     with pytest.raises(ValueError, match="Invalid generator name"):
-        set_generators_configured(meta_file, [
-            {"name": "invalid", "language": "python", "config_path": "docs/conf.py"}
-        ])
+        set_generators_configured(meta_file, [{"name": "invalid", "language": "python", "config_path": "docs/conf.py"}])
 
 
 def test_invalid_coverage_percentage_rejected(tmp_path):

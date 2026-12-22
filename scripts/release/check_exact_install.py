@@ -46,18 +46,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--extra-index-url",
         help=(
-            "Optional pip --extra-index-url, in both modes: the release index, which also "
-            "serves spec-kitty-events (other dependencies still resolve from PyPI)."
+            "Optional pip --extra-index-url, in both modes: the release index, which also serves spec-kitty-events (other dependencies still resolve from PyPI)."
         ),
     )
     parser.add_argument(
         "--extra",
         action="append",
         default=[],
-        help=(
-            "Install the package with this extra, and check that the installed package declares it "
-            "and that its requirements are installed. May be repeated."
-        ),
+        help=("Install the package with this extra, and check that the installed package declares it and that its requirements are installed. May be repeated."),
     )
     parser.add_argument(
         "--import-module",
@@ -100,10 +96,7 @@ def parse_args() -> argparse.Namespace:
         "--console-arg",
         action="append",
         default=None,
-        help=(
-            "Argument passed to --console-script. May be repeated. Defaults to "
-            "--version when --console-script is set."
-        ),
+        help=("Argument passed to --console-script. May be repeated. Defaults to --version when --console-script is set."),
     )
     return parser.parse_args()
 
@@ -113,28 +106,17 @@ def package_prefix(package_name: str) -> str:
 
 
 def locate_wheel(dist_dir: Path, package_name: str) -> Path:
-    wheels = sorted(
-        wheel
-        for wheel in dist_dir.glob("*.whl")
-        if wheel.name.startswith(package_prefix(package_name))
-    )
+    wheels = sorted(wheel for wheel in dist_dir.glob("*.whl") if wheel.name.startswith(package_prefix(package_name)))
     if not wheels:
-        raise SystemExit(
-            f"No wheel found for {package_name!r} in distribution directory {dist_dir}"
-        )
+        raise SystemExit(f"No wheel found for {package_name!r} in distribution directory {dist_dir}")
     if len(wheels) > 1:
-        raise SystemExit(
-            f"Expected exactly one wheel for {package_name!r}, found: "
-            + ", ".join(wheel.name for wheel in wheels)
-        )
+        raise SystemExit(f"Expected exactly one wheel for {package_name!r}, found: " + ", ".join(wheel.name for wheel in wheels))
     return wheels[0]
 
 
 def read_wheel_metadata(wheel_path: Path) -> email.message.Message:
     with zipfile.ZipFile(wheel_path) as zf:
-        metadata_files = [
-            name for name in zf.namelist() if name.endswith(".dist-info/METADATA")
-        ]
+        metadata_files = [name for name in zf.namelist() if name.endswith(".dist-info/METADATA")]
         if not metadata_files:
             raise SystemExit(f"No METADATA file found in wheel {wheel_path}")
         payload = zf.read(metadata_files[0]).decode("utf-8", errors="replace")
@@ -150,9 +132,7 @@ def console_script_path(scripts_dir: Path, script_name: str) -> Path:
     return scripts_dir / f"{script_name}{suffix}"
 
 
-def run(
-    cmd: Sequence[str], *, env: dict[str, str] | None = None
-) -> subprocess.CompletedProcess[str]:
+def run(cmd: Sequence[str], *, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         list(cmd),
         text=True,
@@ -164,11 +144,7 @@ def run(
 def require_success(result: subprocess.CompletedProcess[str], label: str) -> None:
     if result.returncode == 0:
         return
-    raise SystemExit(
-        f"{label} failed with exit code {result.returncode}\n"
-        f"stdout:\n{result.stdout}\n"
-        f"stderr:\n{result.stderr}"
-    )
+    raise SystemExit(f"{label} failed with exit code {result.returncode}\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}")
 
 
 #: Run in the installed environment's interpreter (isolated, ``-I``): which of the requested extras
@@ -334,20 +310,14 @@ def main() -> int:
             [
                 str(python_bin),
                 "-c",
-                (
-                    "from importlib.metadata import version; "
-                    f"print(version({args.package!r}))"
-                ),
+                (f"from importlib.metadata import version; print(version({args.package!r}))"),
             ]
         )
         require_success(verify, "installed version verification")
 
         installed_version = verify.stdout.strip()
         if installed_version != expected_version:
-            raise SystemExit(
-                f"Installed version mismatch for {args.package}: "
-                f"expected {expected_version}, got {installed_version}"
-            )
+            raise SystemExit(f"Installed version mismatch for {args.package}: expected {expected_version}, got {installed_version}")
 
         check_extras(python_bin, args.package, args.extra)
         check_imports(python_bin, args.import_module)
@@ -380,10 +350,7 @@ def main() -> int:
             print(f"- imports: {', '.join(args.import_module)}")
         print(f"- version: {installed_version}")
         if args.console_script:
-            print(
-                "- console-smoke: "
-                + " ".join([args.console_script, *(console_args or [])])
-            )
+            print("- console-smoke: " + " ".join([args.console_script, *(console_args or [])]))
         if requires_dist:
             print("- requires-dist:")
             for requirement in requires_dist:

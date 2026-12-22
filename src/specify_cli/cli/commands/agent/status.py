@@ -82,9 +82,7 @@ def _find_mission_slug(
     raw_handle = explicit_mission.strip()
     if repo_root is not None:
         try:
-            legacy_dir = placement_seam(get_main_repo_root(repo_root), raw_handle).read_dir(
-                MissionArtifactKind.PRIMARY_METADATA
-            )
+            legacy_dir = placement_seam(get_main_repo_root(repo_root), raw_handle).read_dir(MissionArtifactKind.PRIMARY_METADATA)
         except MissionSelectorAmbiguous as exc:
             # Same shape as tasks_shared._find_mission_slug (#241): this
             # read-path resolver family raises BEFORE resolve_mission_handle
@@ -112,9 +110,7 @@ def _find_mission_slug(
         # C6 (WP05): the bare-modern-slug resolution is the ONE shared seam in
         # ``missions._read_path_resolver`` — the CLI consumes it rather than keeping
         # a byte-for-byte glob clone (NFR-004 single-definition).
-        if resolved_bare := resolve_bare_modern_mission_dir_name(
-            get_main_repo_root(repo_root), raw_handle
-        ):
+        if resolved_bare := resolve_bare_modern_mission_dir_name(get_main_repo_root(repo_root), raw_handle):
             return resolved_bare
         try:
             resolved = resolve_mission_handle(raw_handle, repo_root, json_mode=json_output)
@@ -319,9 +315,7 @@ def _enforce_emit_for_review_gate(
     if resolve_lane_alias(to) != Lane.FOR_REVIEW:
         return
 
-    decision: GateDecision = evaluate_for_review_gate(
-        main_repo_root, mission_slug, wp_id, force=force
-    )
+    decision: GateDecision = evaluate_for_review_gate(main_repo_root, mission_slug, wp_id, force=force)
     if not decision.passed:
         _output_error(
             json_output,
@@ -380,10 +374,7 @@ def emit(
         str,
         typer.Option(
             "--actor",
-            help=(
-                "Who is making this transition (a 'migration:'-prefixed identity is refused: "
-                "reconstruction seeds are written in-process by migrations only)"
-            ),
+            help=("Who is making this transition (a 'migration:'-prefixed identity is refused: reconstruction seeds are written in-process by migrations only)"),
         ),
     ] = ...,
     mission: Annotated[
@@ -391,7 +382,6 @@ def emit(
         typer.Option("--mission", help="Mission slug (required in multi-mission repos)"),
     ] = None,
     wp: Annotated[str | None, typer.Option("--wp", help="Work package ID (alternative to positional ID)")] = None,
-
     force: Annotated[bool, typer.Option("--force", help="Force transition bypassing guards")] = False,
     reason: Annotated[str | None, typer.Option("--reason", help="Reason for forced transition (required with --force out of in_review or approved)")] = None,
     evidence_json: Annotated[str | None, typer.Option("--evidence-json", help="JSON string with done evidence")] = None,
@@ -471,8 +461,7 @@ def emit(
                 example = '{"review": {"reviewer": "alice", "verdict": "approved", "reference": "PR#1"}}'
                 _output_error(
                     json_output,
-                    f"Invalid JSON in --evidence-json: {exc}\n"
-                    f"Expected valid JSON object, e.g.: '{example}'",
+                    f"Invalid JSON in --evidence-json: {exc}\nExpected valid JSON object, e.g.: '{example}'",
                 )
                 raise typer.Exit(1)
 
@@ -501,26 +490,28 @@ def emit(
         # FR-004: the MissionStatus aggregate is the sole write entry point.
         # ms.transition() validates and delegates to the transactional path,
         # so this is behavior-preserving relative to the prior direct call.
-        event = ms.transition(TransitionRequest(
-            feature_dir=feature_dir,
-            mission_slug=mission_slug,
-            wp_id=wp_id,
-            to_lane=to,
-            actor=_emit_actor(ms, wp_id, to, actor, records_review_verdict=review_result is not None),
-            force=force,
-            reason=reason,
-            evidence=evidence,
-            review_ref=review_ref,
-            review_result=review_result,
-            workspace_context=workspace_context,
-            subtasks_complete=subtasks_complete,
-            implementation_evidence_present=implementation_evidence_present,
-            execution_mode=execution_mode,
-            repo_root=main_repo_root,
-            # #5781: a claim records the claiming agent through the one claim-sidecar
-            # builder, like every other claim path; emit has no live shell to stamp.
-            policy_metadata=claim_policy_metadata(None, actor) if resolve_lane_alias(to) == Lane.CLAIMED else None,
-        ))
+        event = ms.transition(
+            TransitionRequest(
+                feature_dir=feature_dir,
+                mission_slug=mission_slug,
+                wp_id=wp_id,
+                to_lane=to,
+                actor=_emit_actor(ms, wp_id, to, actor, records_review_verdict=review_result is not None),
+                force=force,
+                reason=reason,
+                evidence=evidence,
+                review_ref=review_ref,
+                review_result=review_result,
+                workspace_context=workspace_context,
+                subtasks_complete=subtasks_complete,
+                implementation_evidence_present=implementation_evidence_present,
+                execution_mode=execution_mode,
+                repo_root=main_repo_root,
+                # #5781: a claim records the claiming agent through the one claim-sidecar
+                # builder, like every other claim path; emit has no live shell to stamp.
+                policy_metadata=claim_policy_metadata(None, actor) if resolve_lane_alias(to) == Lane.CLAIMED else None,
+            )
+        )
 
         # T032 (#5115 review cycle 2, Issue 2): this for_review transition
         # does not always auto-commit (unlike move-task), so under a foreign
@@ -582,9 +573,7 @@ def emit(
         _output_result(
             json_output,
             result,
-            f"[green]OK[/green] {event.wp_id}: "
-            f"{event.from_lane} -> {event.to_lane} "
-            f"(event: {event.event_id[:12]}...)",
+            f"[green]OK[/green] {event.wp_id}: {event.from_lane} -> {event.to_lane} (event: {event.event_id[:12]}...)",
         )
 
     except typer.Exit:
@@ -593,6 +582,7 @@ def emit(
         # Check if it's a TransitionError (imported lazily above)
         try:
             from specify_cli.status import TransitionError
+
             if isinstance(exc, TransitionError):
                 _output_error(json_output, str(exc))
                 raise typer.Exit(1)
@@ -606,7 +596,6 @@ def emit(
 @app.command()
 def materialize(
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug (required in multi-mission repos)")] = None,
-
     json_output: Annotated[bool, typer.Option("--json", help="Machine-readable JSON output")] = False,
 ) -> None:
     """Rebuild status.json from the canonical event log.
@@ -671,10 +660,7 @@ def materialize(
             wp_count = len(snapshot.work_packages)
             event_count = snapshot.event_count
 
-            console.print(
-                f"[green]Materialized[/green] {mission_slug}: "
-                f"{event_count} events -> {wp_count} WPs"
-            )
+            console.print(f"[green]Materialized[/green] {mission_slug}: {event_count} events -> {wp_count} WPs")
 
             # Lane distribution
             lane_parts = []
@@ -702,12 +688,9 @@ def doctor(
         str | None,
         typer.Option("--mission", help="Mission slug"),
     ] = None,
-
     stale_claimed: Annotated[
         int,
-        typer.Option(
-            "--stale-claimed-days", help="Threshold for stale claims (days)"
-        ),
+        typer.Option("--stale-claimed-days", help="Threshold for stale claims (days)"),
     ] = 7,
     stale_in_progress: Annotated[
         int,
@@ -752,9 +735,7 @@ def doctor(
         )
     except FileNotFoundError as e:
         if json_output:
-            console.print_json(
-                json.dumps({"error": str(e), "healthy": False})
-            )
+            console.print_json(json.dumps({"error": str(e), "healthy": False}))
         else:
             console.print(f"[red]Error:[/red] {e}")
         raise typer.Exit(1)
@@ -814,9 +795,7 @@ def doctor(
             table.add_column("Message")
             table.add_column("Action")
             for f in result.findings:
-                severity_style = (
-                    "red" if f.severity == "error" else "yellow"
-                )
+                severity_style = "red" if f.severity == "error" else "yellow"
                 table.add_row(
                     f"[{severity_style}]{f.severity}[/{severity_style}]",
                     str(f.category),
@@ -840,7 +819,6 @@ def lifecycle(
         str | None,
         typer.Option("--mission", help="Mission slug"),
     ] = None,
-
     json_output: Annotated[
         bool,
         typer.Option("--json", help="Machine-readable JSON output"),
@@ -911,7 +889,6 @@ def migrate(
         str | None,
         typer.Option("--mission", help="Single mission slug to migrate"),
     ] = None,
-
     _all_features: Annotated[
         bool,
         typer.Option("--all", help="Migrate all features in kitty-specs/"),
@@ -1031,7 +1008,6 @@ def validate(
         str | None,
         typer.Option("--mission", help="Mission slug (required in multi-mission repos)"),
     ] = None,
-
     json_output: Annotated[
         bool,
         typer.Option("--json", help="Machine-readable JSON output"),
@@ -1090,9 +1066,7 @@ def validate(
                 )
             )
         else:
-            console.print(
-                f"[green]Status Validation: {mission_slug}[/green]"
-            )
+            console.print(f"[green]Status Validation: {mission_slug}[/green]")
             console.print("No events to validate.")
             console.print("[green]Result: PASS[/green]")
         raise typer.Exit(0)
@@ -1111,9 +1085,7 @@ def validate(
             )
         )
     else:
-        console.print(
-            f"\n[bold]Status Validation: {mission_slug}[/bold]"
-        )
+        console.print(f"\n[bold]Status Validation: {mission_slug}[/bold]")
         console.print("-" * 50)
 
         if result.errors:
@@ -1128,9 +1100,7 @@ def validate(
 
         if result.passed:
             if result.warnings:
-                console.print(
-                    f"\n[green]Result: PASS[/green] ({len(result.warnings)} warning(s))"
-                )
+                console.print(f"\n[green]Result: PASS[/green] ({len(result.warnings)} warning(s))")
             else:
                 console.print("\n[green]Result: PASS[/green]")
         else:
@@ -1150,7 +1120,6 @@ def reconcile(
         str | None,
         typer.Option("--mission", help="Mission slug (required in multi-mission repos)"),
     ] = None,
-
     _dry_run: Annotated[
         bool,
         typer.Option("--dry-run/--apply", help="Preview vs persist reconciliation events"),

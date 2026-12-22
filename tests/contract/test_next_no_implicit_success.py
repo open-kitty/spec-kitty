@@ -25,8 +25,6 @@ def _skip_root_project_schema_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("specify_cli.locate_project_root", lambda: None)
 
 
-
-
 def _make_query_decision(mission_state: str = "specify"):
     from runtime.next.decision import Decision, DecisionKind
 
@@ -62,9 +60,7 @@ class TestBareNextDoesNotAdvance:
                 "runtime.next.runtime_bridge.query_current_state",
                 return_value=decision,
             ) as mock_query,
-            patch(
-                "specify_cli.cli.commands.next_cmd.decide_next"
-            ) as mock_decide,
+            patch("specify_cli.cli.commands.next_cmd.decide_next") as mock_decide,
         ):
             result = runner.invoke(
                 cli_app,
@@ -93,9 +89,7 @@ class TestBareNextDoesNotAdvance:
                 "runtime.next.runtime_bridge.query_current_state",
                 return_value=decision,
             ),
-            patch(
-                "specify_cli.cli.commands.next_cmd._emit_mission_next_invoked"
-            ) as mock_emit,
+            patch("specify_cli.cli.commands.next_cmd._emit_mission_next_invoked") as mock_emit,
         ):
             runner.invoke(cli_app, ["next", "--mission", "fixture-mission", "--json"])
 
@@ -161,12 +155,8 @@ class TestBareNextDoesNotAdvance:
                 "specify_cli.cli.commands.next_cmd.decide_next",
                 return_value=decision,
             ) as mock_decide,
-            patch(
-                "specify_cli.cli.commands.next_cmd._emit_mission_next_invoked"
-            ),
-            patch(
-                "runtime.next.runtime_bridge.query_current_state"
-            ) as mock_query,
+            patch("specify_cli.cli.commands.next_cmd._emit_mission_next_invoked"),
+            patch("runtime.next.runtime_bridge.query_current_state") as mock_query,
         ):
             runner.invoke(
                 cli_app,

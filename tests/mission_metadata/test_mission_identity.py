@@ -7,6 +7,7 @@ import pytest
 from ulid import ULID
 
 from specify_cli.mission_metadata import MissionIdentity
+
 # The tests and helpers shared with this suite's always-on lift live once, in
 # ``tests/architectural/_lifted_mission_metadata.py`` (#5015); importing a test is what makes pytest collect it here.
 from tests.architectural._lifted_mission_metadata import test_resolve_mission_identity_includes_mission_id as test_resolve_mission_identity_includes_mission_id

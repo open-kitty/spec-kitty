@@ -118,8 +118,7 @@ def run_retrospective_postcondition(
         # re-commits any leftover dirty append instead of leaving the durable
         # event log dirty forever. Capture itself is the only no-op here.
         logger.debug(
-            "retrospective.yaml already exists for mission %s — skipping capture; "
-            "healing any uncommitted retrospective append",
+            "retrospective.yaml already exists for mission %s — skipping capture; healing any uncommitted retrospective append",
             mission_slug,
         )
     else:
@@ -400,9 +399,7 @@ def _commit_captured_retrospective(
         return sha
     except Exception as exc:  # noqa: BLE001 — fail-open: report but never abort merge/close
         logger.warning(
-            "retrospective for mission %s was captured but could NOT be committed: %s. "
-            "These files have uncommitted changes: %s. "
-            "From the project root (%s), %s",
+            "retrospective for mission %s was captured but could NOT be committed: %s. These files have uncommitted changes: %s. From the project root (%s), %s",
             mission_slug,
             exc,
             " ".join(str(p) for p in paths),
@@ -440,10 +437,7 @@ def _emit_capture_failed(
             repo_root=repo_root,
             failure_category=_classify,
             failure_message=f"post-merge retrospective capture: {exc!s}",
-            remediation_hint=(
-                "Run `spec-kitty retrospect create --mission <slug>` "
-                "to retry retrospective capture after merge."
-            ),
+            remediation_hint=("Run `spec-kitty retrospect create --mission <slug>` to retry retrospective capture after merge."),
             policy_source={"source": "merge_postcondition"},
             attempted_provenance_kind="runtime_post_completion",
             missing_artifacts=None,

@@ -113,9 +113,7 @@ def _grep_bare_analyze_command() -> list[str]:
     if result.returncode == 1:
         return []
     if result.returncode != 0:
-        raise RuntimeError(
-            f"git grep failed: exit={result.returncode} stderr={result.stderr!r}"
-        )
+        raise RuntimeError(f"git grep failed: exit={result.returncode} stderr={result.stderr!r}")
     return [line for line in result.stdout.splitlines() if not _line_is_excluded(line)]
 
 
@@ -139,8 +137,6 @@ def test_no_bare_spec_kitty_analyze_cli_reference_in_canonical_surfaces() -> Non
         )
 
 
-
-
 @pytest.mark.parametrize("agent_key", _SKILL_RENDER_AGENTS)
 def test_rendered_skill_snapshot_names_record_analysis(agent_key: str) -> None:
     """The actual generated SKILL.md agents receive agrees with the source.
@@ -159,14 +155,8 @@ def test_rendered_skill_snapshot_names_record_analysis(agent_key: str) -> None:
     template = root / _CANONICAL_PROMPT
     assert template.exists(), f"analyze command shell missing: {template}"
     text = render(template, agent_key, FIXTURE_SKILL_RENDER_VERSION).to_skill_md()
-    assert _CANONICAL_COMMAND in text, (
-        f"rendered {agent_key} analyze SKILL.md must direct users to "
-        f"`spec-kitty {_CANONICAL_COMMAND}`."
-    )
-    assert not _BARE_ANALYZE_COMMAND_RE.search(text), (
-        f"rendered {agent_key} analyze SKILL.md must not advertise a bare "
-        "`spec-kitty analyze` CLI invocation."
-    )
+    assert _CANONICAL_COMMAND in text, f"rendered {agent_key} analyze SKILL.md must direct users to `spec-kitty {_CANONICAL_COMMAND}`."
+    assert not _BARE_ANALYZE_COMMAND_RE.search(text), f"rendered {agent_key} analyze SKILL.md must not advertise a bare `spec-kitty analyze` CLI invocation."
 
 
 def test_top_level_analyze_command_does_not_exist_on_real_cli() -> None:

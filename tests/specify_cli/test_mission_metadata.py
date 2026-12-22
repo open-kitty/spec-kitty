@@ -78,9 +78,7 @@ def _seed_bom_prefixed(feature_dir: Path) -> dict[str, Any]:
     leaves a leading U+FEFF that ``json.loads`` rejects (#7445).
     """
     meta = _valid_meta()
-    (feature_dir / META_FILENAME).write_text(
-        json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig"
-    )
+    (feature_dir / META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig")
     return meta
 
 
@@ -175,12 +173,8 @@ def test_contract_a_bom_prefixed_and_plain_decode_identically(tmp_path: Path) ->
     plain_dir = tmp_path / "without-bom"
     bom_dir.mkdir()
     plain_dir.mkdir()
-    (bom_dir / META_FILENAME).write_text(
-        json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig"
-    )
-    (plain_dir / META_FILENAME).write_text(
-        json.dumps(meta, ensure_ascii=False), encoding="utf-8"
-    )
+    (bom_dir / META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig")
+    (plain_dir / META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     for mission_dir in (bom_dir, plain_dir):
         assert load_meta(mission_dir) == meta
         assert load_meta(mission_dir, on_malformed="none") == meta
@@ -228,9 +222,7 @@ def test_contract_b_bom_tolerant_decode(tmp_path: Path) -> None:
     """
     meta = _valid_meta()
 
-    (tmp_path / META_FILENAME).write_text(
-        json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig"
-    )
+    (tmp_path / META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig")
     assert load_meta_strict(tmp_path) == meta
 
 
@@ -243,9 +235,7 @@ def test_contract_b_bom_intolerant_when_disabled(tmp_path: Path) -> None:
     """
     meta = _valid_meta()
 
-    (tmp_path / META_FILENAME).write_text(
-        json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig"
-    )
+    (tmp_path / META_FILENAME).write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8-sig")
     assert load_meta_strict(tmp_path, bom_tolerant=False) == {}
 
 
