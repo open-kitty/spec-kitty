@@ -149,3 +149,18 @@ The Operator's ruling of 21 Dec on Saving Grace's J1 ("Land on rc.6, then adopt 
 - Core records the declared requirement kinds but does not yet act on them. #8389 consumes them.
 
 The rc.6 runs above used the harness as it was then, kept as `journey-rc6.py` and `run_released_journey-rc6.sh` (git history has each earlier version).
+
+### Re-run on merged main `b77c2d8e` (#8406 landed as `c0f726d5`), 2026-12-22 06:03 UTC: 18/18. **Technical evidence for rc.7 only.**
+
+The Operator decided on 21 Dec (#8410) that the qualifying Charter release is the RC that carries spec-kitty-charter#773, paired with Open Packs v0.3.0, and that packs placed under the configuration root do not count as the registration journey. **This run does not qualify Core 4.0.0.** It shows that the merged code behaves on rc.7 as the run at `aaf17e6f` did.
+
+**Why re-run:** the landing pass changed `src`. An empty `requirement_kinds` is now left out of the record, and the key sits after the steps, so the provenance digest of the recorded software-dev definition differs from the earlier run.
+
+**Setup:** the same as the run at `aaf17e6f`:
+- Core: a wheel built from `b77c2d8e`, installed with client 0.2.0rc7 from the release index.
+- Service: the released `service-v0.1.0-rc.7` jar.
+- Packs: Open Packs v0.3.0, **copied** into the configuration root.
+- The ungoverned project supplied a Mission Type with `mission-type add`.
+- Temurin 25.0.5, linux-x64.
+
+Log: `journey-run-20261222T060303Z-main-b77c2d8e-client-rc7-service-rc7.log`.
