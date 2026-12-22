@@ -41,9 +41,9 @@ You need:
 2. **The id of that activation**, for example `my-project`.
 3. **A file holding the service's token**, readable only by you.
 
-This journey is qualified with Charter `service-v0.1.0-rc.7`, which serves contract `0.2.0-rc.7`, with packs
+The technical evidence for this journey was gathered with Charter `service-v0.1.0-rc.7`, which serves contract `0.2.0-rc.7`, with packs
 from Open Packs v0.3.0. That is the contract of the client this Spec Kitty installs, `openkitty-charter-client`
-0.2.0rc7. It was qualified on linux-x64 with Java 25 (Eclipse Temurin). Other platforms are not yet qualified.
+0.2.0rc7. That evidence comes from linux-x64 with Java 25 (Eclipse Temurin); there is none yet for other platforms. It is technical evidence, not a qualification of the journey.
 Spec Kitty reads only that exact contract version: a service on any other contract version is refused with
 `CHARTER_CONTRACT_MISMATCH`.
 
@@ -173,7 +173,7 @@ comes first.
 | `CHARTER_NOT_CONFIGURED` | `SPEC_KITTY_CHARTER_URL` is not set, or the token file cannot be read. | Set the variables (step 2). |
 | `CHARTER_POINTER_UNREADABLE` | `charter-service.json` is not valid JSON, lacks `activation_id` or `revision`, or names an unknown `on_unavailable`. | Fix the file (step 3). |
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |
-| `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release is qualified on: the contract version must match the installed client's exactly, prerelease included (this release: contract `0.2.0-rc.7`, Charter `service-v0.1.0-rc.7`; a service on any other contract, `0.2.0-rc.6` included, is refused). |
+| `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release reads: the contract version must match the installed client's exactly, prerelease included (this release: contract `0.2.0-rc.7`, Charter `service-v0.1.0-rc.7`; a service on any other contract, `0.2.0-rc.6` included, is refused). |
 | `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
 | `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. | Choose a Mission Type the activation adopts, or adopt it in Charter. |
 | `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |
