@@ -16,6 +16,13 @@ implement lane itself requires committing.
 
 Idempotent: re-running against an already-current hook re-writes the same
 effective hook (only the ``# Installed:`` timestamp comment differs).
+
+It writes where git reads hooks, under the rule ``implement`` uses
+(:func:`specify_cli.policy.hooks_dir.installable_hooks_dir`, #5756): not
+always ``.git/hooks``. Where that rule refuses (a global or in-tree
+``core.hooksPath``, a foreign hook in a ``core.hooksPath`` directory) it
+raises ``RuntimeError`` with the reason. It also records the project root the
+hook guards, so it repairs a guard whose recorded root went stale.
 """
 
 from __future__ import annotations

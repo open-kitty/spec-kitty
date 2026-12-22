@@ -30,7 +30,7 @@ from kernel.clock import now_utc_seconds
 from pathlib import Path
 
 from specify_cli.asset_preservation.backup import backup_before_overwrite
-from specify_cli.policy.hooks_dir import installable_hooks_dir
+from specify_cli.policy.hooks_dir import installable_hooks_dir, is_repository_hooks_dir
 
 #: The install-agnostic fallback entrypoint (issue #254). Whatever install
 #: method (pipx, uv tool install, ...) put a working ``spec-kitty`` on PATH,
@@ -141,6 +141,28 @@ def _backup_foreign_hook_if_present(hook_path: Path) -> Path | None:
     return backup_before_overwrite(hook_path)
 
 
+def _refuse_foreign_hook_outside_repository_hooks_dir(repo_root: Path, hooks_dir: Path) -> None:
+    """Refuse to replace a foreign ``pre-commit`` in a ``core.hooksPath`` directory.
+
+    Backup-and-replace (#4895) is for the repository's own ``.git/hooks``. A
+    ``core.hooksPath`` directory may be shared by several repositories, so a
+    foreign hook there may be another repository's, and replacing it would
+    silently take that hook from it. The lane-tip recorder leaves such a hook
+    alone too.
+    """
+    hook_path = hooks_dir / "pre-commit"
+    if not (hook_path.exists() or hook_path.is_symlink()) or _is_spec_kitty_hook(hook_path):
+        return
+    try:
+        own = is_repository_hooks_dir(repo_root, hooks_dir)
+    except subprocess.CalledProcessError as exc:
+        raise HooksDirUnavailableError(f"git could not name the git directory of {repo_root}: {exc}") from exc
+    if not own:
+        raise HooksDirUnavailableError(
+            f"{hook_path} is not spec-kitty-managed and core.hooksPath may be shared with other repositories, so it is left untouched"
+        )
+
+
 def install(repo_root: Path) -> HookInstallRecord:
     """Install pre-commit hook into a repository, pinning the absolute interpreter.
 
@@ -200,6 +222,7 @@ def install(repo_root: Path) -> HookInstallRecord:
         raise HooksDirUnavailableError(f"git could not name the hooks directory of {repo_root}: {detail}") from exc
     if hooks_dir is None:
         raise HooksDirUnavailableError(reason)
+    _refuse_foreign_hook_outside_repository_hooks_dir(repo_root, hooks_dir)
     # The repository supplies its git directory; only its hooks directory may be created.
     hooks_dir.mkdir(exist_ok=True)
     hook_path = hooks_dir / "pre-commit"

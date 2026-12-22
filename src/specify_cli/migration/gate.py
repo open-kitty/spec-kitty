@@ -156,7 +156,7 @@ def check_schema_version(
 
 
 #: ``migrate`` subcommands that write no tracked project state and no event log in any form.
-#: ``ledger`` only reports. ``repin-hooks`` rewrites this clone's ``.git/hooks`` alone: it is the
+#: ``ledger`` only reports. ``repin-hooks`` rewrites only this clone's pre-commit hook (where git reads hooks): it is the
 #: repair for a moved interpreter, which reinstalling the CLI on the route through the floor
 #: causes. Judge a new subcommand by that condition, not by its name.
 _MIGRATE_NO_PROJECT_WRITE: frozenset[str] = frozenset({"ledger", "repin-hooks"})
