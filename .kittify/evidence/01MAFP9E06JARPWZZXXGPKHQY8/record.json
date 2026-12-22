@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAFP9E06JARPWZZXXGPKHQY8",
+  "completed_at": "2026-12-22T21:24:41.862168+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "PR #8473 (CI green, 25 passed)"
+}
