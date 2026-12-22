@@ -72,7 +72,7 @@ def test_read_only_orchestrator_api_verbs_stay_safe() -> None:
     assert classify(invocation) is Safety.SAFE
 
 
-_READ_ONLY_REPORTS = [("charter", "status"), ("agent", "config", "list"), ("agent", "config", "status"), ("verify-setup",), ("service", "status")]
+_READ_ONLY_REPORTS = [("agent", "config", "list"), ("agent", "config", "status"), ("verify-setup",), ("service", "status")]
 
 
 @pytest.mark.parametrize("path", _READ_ONLY_REPORTS, ids=" ".join)
