@@ -36,7 +36,7 @@ import re
 import shlex
 import subprocess
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 import typer
@@ -684,16 +684,39 @@ def _status_event_ids(text: str) -> list[str]:
     return ids
 
 
+_STATUS_EVENTS_FILE = "status.events.jsonl"
+
+
+def _husk_status_log(repo_root: Path, husk: Path, mission_slug: str) -> PurePosixPath | None:
+    """The Mission's status log path relative to the husk, from the single Mission surface resolver (#5764).
+
+    ``candidate_feature_dir_for_mission`` names a coordination Mission's directory inside its
+    coordination worktree path, which is where the husk sits; the log is that directory's
+    ``status.events.jsonl``. The same relative path names it in the kept copy and on the
+    coordination branch. ``None`` when the resolver places the Mission outside the husk.
+    """
+    from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
+
+    try:
+        mission_dir = candidate_feature_dir_for_mission(repo_root, mission_slug)
+        relative = mission_dir.resolve().relative_to(husk.resolve())
+    except (ValueError, OSError, RuntimeError):
+        return None
+    return PurePosixPath(relative.as_posix()) / _STATUS_EVENTS_FILE
+
+
 def _husk_events_off_branch(repo_root: Path, husk: Path, coord_branch: str, mission_slug: str) -> list[str]:
     """The event ids in the husk's status log that the coordination branch's log does not hold (#5764)."""
-    log = husk / KITTY_SPECS_DIR / mission_slug / "status.events.jsonl"
+    log = _husk_status_log(repo_root, husk, mission_slug)
+    if log is None:
+        return []
     try:
-        husk_ids = _status_event_ids(log.read_text(encoding="utf-8"))
+        husk_ids = _status_event_ids((husk / log).read_text(encoding="utf-8"))
     except OSError:
         return []
     try:
         branch_text = subprocess.check_output(
-            ["git", "-C", str(repo_root), "show", f"{coord_branch}:{KITTY_SPECS_DIR}/{mission_slug}/status.events.jsonl"],
+            ["git", "-C", str(repo_root), "show", f"{coord_branch}:{log}"],
             text=True,
             stderr=subprocess.DEVNULL,
         )
@@ -705,7 +728,7 @@ def _husk_events_off_branch(repo_root: Path, husk: Path, coord_branch: str, miss
 
 def _is_registered_checkout(repo_root: Path, worktree: Path) -> bool:
     """True when *worktree* has a ``.git`` entry and ``git worktree list`` registers it (#5764)."""
-    from specify_cli.status.doctor_husks import registered_worktree_paths
+    from specify_cli.status import registered_worktree_paths
 
     if not (worktree / ".git").exists():
         return False
@@ -726,7 +749,7 @@ def _coord_worktree_husk_finding(
     so and ``--fix`` leaves the husk in place (``extra["fixable"]`` is ``False``).
     """
     from specify_cli.coordination.surface_resolver import _coord_branch_exists
-    from specify_cli.status.doctor_husks import registered_worktree_paths
+    from specify_cli.status import registered_worktree_paths
 
     if (worktree / ".git").exists():
         return None
@@ -2067,7 +2090,7 @@ def _fix_one_husk(repo_root: Path, f: DoctorFinding, mission_slug: str, husk: Pa
     if off_branch:
         console.print(
             f"[yellow]Not on the coordination branch:[/yellow] {len(off_branch)} status event(s) from the husk "
-            f"({', '.join(off_branch)}); see {keep / KITTY_SPECS_DIR / mission_slug / 'status.events.jsonl'} and re-record them."
+            f"({', '.join(off_branch)}); see the husk's status log under {keep} and re-record them."
         )
     return None
 
