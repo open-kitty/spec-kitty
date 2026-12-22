@@ -60,20 +60,12 @@ Express the parent/child relationship as a **native GitHub sub-issue link**, not
 as a `## Children` checklist in the parent's body. Body checklists duplicate the
 relationship and silently drift out of sync.
 
-Create a link (REST — `sub_issue_id` is the child's numeric **database** id, not
-its issue number):
+Use the REST endpoints: agent sessions cannot call GraphQL. `sub_issue_id` is the
+child's numeric **database** id (`.id`), not its issue number.
 
 ```bash
 CID=$(gh api repos/OWNER/REPO/issues/<CHILD> --jq .id)
-gh api --method POST repos/OWNER/REPO/issues/<PARENT>/sub_issues -F sub_issue_id="$CID"
-```
-
-Or via GraphQL (node ids, not numbers):
-
-```bash
-PID=$(gh api repos/OWNER/REPO/issues/<PARENT> --jq .node_id)
-CID=$(gh api repos/OWNER/REPO/issues/<CHILD> --jq .node_id)
-gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' -f p="$PID" -f c="$CID"
+gh api -X POST repos/OWNER/REPO/issues/<PARENT>/sub_issues -F sub_issue_id="$CID"
 ```
 
 List a parent's children with `gh api repos/OWNER/REPO/issues/<PARENT>/sub_issues`.
@@ -83,8 +75,8 @@ link attempt returns HTTP 422. To **reparent**, remove the old link first, then
 add the new one:
 
 ```bash
-gh api graphql -f query='mutation($p:ID!,$c:ID!){removeSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' -f p="$OLD_PARENT_NODE" -f c="$CHILD_NODE"
-gh api graphql -f query='mutation($p:ID!,$c:ID!){addSubIssue(input:{issueId:$p,subIssueId:$c}){issue{number}}}' -f p="$NEW_PARENT_NODE" -f c="$CHILD_NODE"
+gh api -X DELETE repos/OWNER/REPO/issues/<OLD_PARENT>/sub_issue -F sub_issue_id="$CID"
+gh api -X POST repos/OWNER/REPO/issues/<NEW_PARENT>/sub_issues -F sub_issue_id="$CID"
 ```
 
 ## Execution order is blocked_by, not prose
@@ -94,11 +86,8 @@ children**, not as a `#A → #B → #C` sequence in the epic body. An epic body
 should carry no ordering prose that a tool cannot read.
 
 ```bash
-# REST — issue_id is the BLOCKING issue's numeric database id
+# issue_id is the BLOCKING issue's numeric database id
 gh api --method POST repos/OWNER/REPO/issues/<BLOCKED>/dependencies/blocked_by -F issue_id=<BLOCKER_DB_ID>
-
-# GraphQL — issueId is the BLOCKED issue's node id
-gh api graphql -f query='mutation($b:ID!,$k:ID!){addBlockedBy(input:{issueId:$b,blockingIssueId:$k}){issue{number}}}' -f b="$BLOCKED_NODE" -f k="$BLOCKER_NODE"
 ```
 
 For a strangler sequence of children, wire each step `blocked_by` its
@@ -166,8 +155,8 @@ to pack content, goes to the owning repository from the start.
 A triage pass that finds a misfiled issue applies the same rule. If the issue can be
 moved, recreate it in the owning repository with a `Moved from open-kitty/spec-kitty#N`
 header, its full body and a summary of its comments. Then close the original as
-`not_planned` with a link forward. (GitHub's native transfer is GraphQL-only and
-needs both repositories in one organisation; recreating works everywhere.) While a
+`not_planned` with a link forward. (Recreate because GitHub's native transfer is
+GraphQL-only, which agent sessions cannot use.) While a
 move is pending, mark the issue with the `home:*` label of its right home
 (`home:core`, `home:charter`, `home:open-packs`, `home:events` or `home:wayfinder`),
 and remove the label once it has moved. `home:core` means the right home is
@@ -190,7 +179,7 @@ Modularity SSOT.
 ### Native type is the kind carrier
 
 Set the GitHub **native issue type** — `Task`, `Bug`, or `Feature` (the tokens
-are case-sensitive: `gh issue edit <N> --type Bug`). `Feature` here is GitHub's
+are case-sensitive: `gh api -X PATCH repos/OWNER/REPO/issues/<N> -f type=Bug`). `Feature` here is GitHub's
 native issue-type name, not Spec Kitty terminology; the domain object is always
 a Mission. The type is the *sole* kind
 carrier; the old `bug` label was retired repo-wide and must not be reintroduced.
