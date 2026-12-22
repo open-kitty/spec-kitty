@@ -241,9 +241,7 @@ def _stamped_policy_metadata(
     if effective_repo_root is None:
         return request_policy_metadata
     window_opening = resolved_lane in WINDOW_OPENING_LANES and not is_migration_actor(request.actor)
-    reading = lane_head_reader(
-        repo_root=effective_repo_root, mission_slug=mission_slug, wp_id=request.wp_id, owned=request.owned, window_opening=window_opening
-    )
+    reading = lane_head_reader(repo_root=effective_repo_root, mission_slug=mission_slug, wp_id=request.wp_id, owned=request.owned, window_opening=window_opening)
     added: dict[str, Any] = {}
     if reading.sha:
         added[LANE_HEAD_KEY] = reading.sha
