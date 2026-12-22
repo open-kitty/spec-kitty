@@ -13942,6 +13942,13 @@
       "subject": "the built-in pack sync step of scripts/dev/cloud-session-setup.sh",
       "reason": "#8431. Saving Grace (core-consumes-only-01MA3P9W, 76775a11) removed the pack sync from the cloud setup script: Core holds no packs/built-in tree and no pin. Both tests drove only that step. test_failed_pack_sync_fails_the_script is retargeted, not retired: as test_failed_dependency_sync_fails_the_script it checks that a failed uv sync, a still-mandatory step, fails the script before the editable install.",
       "work_package": "Core stabilisation Op A (#8431)"
+    },
+    {
+      "file": "tests/performance/test_charter_write_repo_scale_timing.py",
+      "kind": "retired",
+      "subject": "charter activate / charter deactivate / charter list (the governance package, removed in Core 4.0.0)",
+      "reason": "Found by the Op A sweep of nightly-only suites (weekly performance lane): it timed charter write commands over a charter list read floor, and all three commands left with the governance package (core-consumes-only-01MA3P9W). Its limit, CHARTER_WRITE_RATIO_LIMIT in tests/_perf_helpers.py, is removed with it. Retired at the dispatcher's settlement of the Op A decisions, 22 December 2026.",
+      "work_package": "Core stabilisation Op A"
     }
   ]
 }
