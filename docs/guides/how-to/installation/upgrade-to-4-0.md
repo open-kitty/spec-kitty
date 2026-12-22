@@ -338,7 +338,7 @@ the repository tags that carry the code.
 **Before you upgrade through 3.2.7.** A project older than 3.2.7 is upgraded in two hops, through 3.2.7
 ([the upgrade floor](../../../migrations/upgrade-floor.md)). That first hop runs 3.2.7's own upgrade, which
 still carries the template sweep and the constitution rename below, with no backup. Commit everything, or copy
-`.kittify/` and any customized agent files somewhere safe, before you start.
+`.kittify/` and any customized agent files somewhere safe, before you start (#8461).
 
 ### Files under `.kittify/`
 
@@ -396,8 +396,9 @@ These matter in 4.0 only as input to re-authoring (section 3).
 
 2. From 4.0.0rc5, a guarded removal archived the files it removed to `.kittify/.backup-<UTC timestamp>/`; look
    there if such a directory exists. `.kittify/backups/` holds copies from one 4.0.0rc8 retirement step only.
-3. Before 4.0.0rc5, none of these steps made a backup. A file that was never committed cannot be recovered from
-   Spec Kitty.
+3. If you copied `.kittify/` (or other files) before an upgrade, restore from that copy.
+4. Before 4.0.0rc5, none of these steps made a backup. A file that was never committed or copied cannot be
+   recovered from Spec Kitty.
 
 Recovered governance content is input to re-authoring (section 3); Spec Kitty 4.0 does not read it.
 
