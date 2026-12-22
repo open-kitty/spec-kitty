@@ -1,4 +1,4 @@
-"""Red-first reproduction of OPEN P0 #8392: consolidate refuses the resolution commit ``implement`` asked for.
+"""Regression guard for P0 #8392 (fixed): consolidate refused the resolution commit ``implement`` asked for.
 
 When ``implement``'s dependency self-heal cannot merge a dependency lane into a new dependent lane, it refuses
 and says to "merge <dependency> into lane <lane> manually, resolve the conflicts, commit, then re-run the
@@ -21,14 +21,14 @@ are approved by an independent reviewer. WP03 (``lane-c``) depends on both:
    by an independent reviewer. The criteria are recorded and ``accept`` passes.
 4. ``consolidate --dry-run`` runs (the issue's command; it moves nothing).
 
-Oracle: the run must not refuse that resolution commit with ``LANE_MOVED_AFTER_APPROVAL``. The Operator's
-ruling on the issue (21 Dec 2026) is to open the claiming work package's review window at the pre-resolution
-base, so its review covers the commit. The test asserts only the outcome.
+Oracle: the run must not refuse that resolution commit with ``LANE_MOVED_AFTER_APPROVAL``, and the forecast
+must pass (no other axis may refuse the reviewed resolution instead). The Operator's ruling on the issue
+(21 Dec 2026) is to open the claiming work package's review window at the pre-resolution base, so its review
+covers the commit; the fix records that base when the self-heal refuses (``status.claim_base_ref``). The test
+asserts only the outcome.
 
-Marked ``p0_repro`` (ADR 2026-07-17-1): held out of every per-PR lane and run only in the nightly ``p0-repro``
-job. Run it locally with
-``SPEC_KITTY_RUN_P0_REPRO=1 uv run --frozen pytest tests/integration/test_p0_repro_8392_self_heal_resolution_commit.py -q``.
-The fix PR removes the marker.
+The red-first reproduction carried ``p0_repro(issue=8392)`` (ADR 2026-07-17-1); the fix removed the marker, so
+it now runs per PR as an ordinary guard.
 """
 
 from __future__ import annotations
@@ -179,7 +179,6 @@ def _follow_the_self_heal_instruction(repo: Path, checkout: Path) -> str:
     return _commit_all(checkout, "fix(WP03): re-measure caps on the merged dependency tree")
 
 
-@pytest.mark.p0_repro(issue=8392)
 def test_resolution_commit_the_self_heal_asked_for_is_not_refused_at_consolidate(tmp_path: Path, run_cli: RunCli) -> None:
     repo = tmp_path / "repo"
     slug = _create_mission(repo, run_cli)
@@ -235,4 +234,8 @@ def test_resolution_commit_the_self_heal_asked_for_is_not_refused_at_consolidate
         f"P0 #8392: WP03's first claim asked for a manual resolution commit; after following it ({resolution[:7]}), "
         f"re-running the claim, an independent review, an approval and accept, consolidate refuses that commit with "
         f"{_LANE_MOVED_AFTER_APPROVAL} and offers no recovery that keeps it.\nconsolidate --dry-run (rc={forecast.returncode}):\n{text[-2500:]}"
+    )
+    assert forecast.returncode == 0, (
+        f"P0 #8392: the reviewed resolution commit ({resolution[:7]}) must land, but the consolidate forecast refused.\n"
+        f"consolidate --dry-run (rc={forecast.returncode}):\n{text[-2500:]}"
     )

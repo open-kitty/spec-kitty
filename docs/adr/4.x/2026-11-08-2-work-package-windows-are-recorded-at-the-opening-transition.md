@@ -796,6 +796,33 @@ the reviewer every merge commit of the window.
 history, the labeled lines, the cannot-show and unlisted lines, the attribute pin and note) and
 `tests/review/test_wp_range_git_calls.py` (the git-call budget).
 
+## Amendment 2026-12-22 (#8392): a self-heal refusal opens the claim's window at the pre-resolution base
+
+**Status:** Accepted (Operator ruling on #8392, 21 Dec 2026: option (a), "open the claiming WP's
+review window at the pre-resolution base").
+
+**What changes.** When `implement`'s dependency self-heal refuses with
+`DEPENDENCY_LANE_MERGE_CONFLICT`, it asks the operator to merge, resolve and commit by hand, then
+re-run the claim. Before this amendment the re-run claim opened the window at the lane head after
+that resolution, so the resolution commit sat before every window and `consolidate` refused it
+(`LANE_MOVED_AFTER_APPROVAL`) with no recovery that kept it. Now the self-heal records the lane's
+pre-merge head as the claiming work package's pre-resolution base, in the clone-local ref
+`refs/spec-kitty/claim-base/<lane branch>/<WP>` (`status.claim_base_ref`, written by
+`lanes/worktree_allocator._record_claim_base`; an earlier record on the same history is kept). The
+lane-head reading reports it (`LaneHeadReading.claim_base_sha`) when it is a strict ancestor of the
+lane head, and a window-opening move writes it as `wp_window.open_sha` (`lane_head` stays the real
+head). The work package's review range therefore covers the resolution, and so do tier 2 of the
+approval bound and the lane's own base for authorship and the mixed-lane closed world
+(`wp_attribution.first_governed_open_stamp` reads the recorded window open first, falling back to
+`lane_head`).
+
+**What does not change.** On every other window-opening event `open_sha` and `lane_head` come from
+the same reading and are equal, so every other Mission's verdicts are unchanged. The record is
+keyed by work package: it never widens another work package's window on the same lane. A record
+the lane no longer reaches (a rebuilt lane), or any git failure reading it, is ignored and the
+window opens at the lane head as before. No attestation is added; the resolution is covered by the
+work package's own review, as the ruling requires.
+
 ## References
 
 - Contract: `kitty-specs/consolidation-window-provenance-01M6Y84D/contracts/status-event-wp-window.md`.
