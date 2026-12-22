@@ -221,4 +221,4 @@ def _entry(
     )
 
 
-__all__ = ["RevertedTargetChange", "claim_reverted_target_changes", "reverted_target_changes"]
+__all__ = ["RevertedTargetChange", "claim_reverted_target_changes"]
