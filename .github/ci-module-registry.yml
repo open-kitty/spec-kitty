@@ -1220,7 +1220,6 @@ special_tiers:
       # by tests/ci/test_battery_roster_budgets.py (committed numbers only, never wall-clock).
       roster:                   # {path, budget_seconds, reason}
       - {path: tests/architectural/test_inline_meta_read_gate.py, budget_seconds: 50, reason: "red 8x in the 2026-09-30 census window"}
-      - {path: tests/architectural/test_ruff_format_exclude_ratchet.py, budget_seconds: 10, reason: "red 5x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_untrusted_path_containment.py, budget_seconds: 48, reason: "red 4x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_finalize_refresh_pin_authority.py, budget_seconds: 10, reason: "red 4x in the 2026-09-30 census window"}
       - {path: tests/architectural/test_no_manual_global_state_mutation.py, budget_seconds: 27, reason: "red 3x in the 2026-09-30 census window"}

@@ -55,7 +55,7 @@ Two rules from the ADRs bound step 4:
 3. Prove it can fail: put the defect the test guards back in the source, run the scenario, and see it go red, and only it. Then restore the source. The runner's test task never resolves UP-TO-DATE, so a re-run after a change under `src/` really runs against a freshly built wheel.
 4. Delete the test, or the test function, in the same pull request.
 5. Add a row to `tests/scenarios/absorption-ledger.json`: `retired` (file, or `file::Class::test`), `replaced_by` (the `feature::scenario name`, or a surviving pytest node id), `issue`, and a `note` that says what changed in the arrange and what is not covered.
-6. Remove what pointed at the deleted file: the `[tool.ruff.format].exclude` list in `pyproject.toml`, `ruff.toml` per-file ignores, `tests/architectural/global_state_allowlist/*.yaml`.
+6. Remove what pointed at the deleted file: `ruff.toml` per-file ignores and `tests/architectural/global_state_allowlist/*.yaml`.
 
 `tests/architectural/test_scenario_contract.py` fails the pull request if a retired test still exists, a replacement is missing or not gating, or a file of the 2026-10-15 baseline disappeared without a whole-file row.
 

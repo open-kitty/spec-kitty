@@ -24,10 +24,10 @@ lint: ## Run ruff linter
 format-check: ## Run ruff formatter check on the whole repo (issue #473's gate)
 	uv run --frozen ruff format --check .
 
-# Per-file check that honors the [tool.ruff.format].exclude ratchet (#5301):
-# an explicitly-passed path is checked even when excluded, unless
-# --force-exclude is given. Usage: make format-check-files FILES="a.py b.py"
-format-check-files: ## Run ruff formatter check on explicit paths, honoring the format-exclude ratchet
+# Per-file formatter check. --force-exclude keeps ruff's configured excludes
+# (ruff.toml extend-exclude) for explicitly-passed paths (#5301).
+# Usage: make format-check-files FILES="a.py b.py"
+format-check-files: ## Run ruff formatter check on explicit paths
 	uv run --frozen ruff format --check --force-exclude $(FILES)
 
 docs-lint: ## Spell-check docs (typos + scoped US spelling), check the changelog [Unreleased] style and gate new retired-surface mentions

@@ -1,13 +1,12 @@
 extend = "pyproject.toml"
 
-# Governed immutable research artifacts: per-mission scratch/evidence scripts
-# checked in under kitty-specs/<mission>/research/ for audit-trail purposes
-# (e.g. kitty-specs/isolated-home-pin-guard-r1a-01KZNMA3/research/
-# spec_kitty_home_pin_evidence/{clf.py,step3.py}). They are not runtime or
-# test code, are not meant to be edited after the fact, and were never held
-# to repo lint conventions. Exclude the whole research/ subtree rather than
-# per-file-ignores so future mission research directories don't reopen this.
-extend-exclude = ["kitty-specs/*/research/**"]
+# kitty-specs/ is the frozen Mission archive: its preexisting files must stay
+# byte-identical (tests/architectural/test_archive_root_byte_identical.py), so
+# neither the linter nor the formatter touches any file under it. Scripts kept
+# there for the audit trail are not runtime or test code and were never held
+# to repo lint or format conventions. One rule that follows the archive
+# freeze, not a per-file list (#8399).
+extend-exclude = ["kitty-specs/**"]
 
 # Generated Ruff baseline for the legacy lint debt present on origin/main as of 2026-05-01.
 # Keep new files under the existing Ruff rule set while allowing cleanup to happen file-by-file.

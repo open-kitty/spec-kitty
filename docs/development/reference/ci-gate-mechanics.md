@@ -381,28 +381,6 @@ the name. No body hash is stored
 
 Never weaken the gate to get past it.
 
-### The `ruff format` exclude ratchet has a twin
-
-`[tool.ruff.format].exclude` in `pyproject.toml` is a large
-formatter-debt allowlist (that is why a whole-repo `ruff format --check .` passes
-on `main` — excluded files are skipped). Two checks guard it:
-
-- the always-on `ruff (lint + format)` job of `ci-router.yml` runs
-  `ruff format --check .` over the whole repo.
-- `tests/architectural/test_ruff_format_exclude_ratchet.py` — asserts every
-  exclude entry names a live file and **still genuinely reformats**. It pins no
-  entry count; a new entry is judged in review.
-
-Two changes trip the ratchet, and both are caught only at the integration/merge
-gate, not by a per-WP subset run:
-
-1. You run `ruff format` on an excluded file (making it clean) → its entry no
-   longer reformats → red.
-2. You delete an excluded file's source → its entry names a missing file → red.
-
-Fix both by **removing** the now-dead entries. Remove entries only for files your branch actually
-formats or deletes.
-
 ### A scanner that swallows a parse failure reds the parse fail-closed gate
 
 `tests/architectural/test_scanner_parse_fail_closed.py` scans every module under
