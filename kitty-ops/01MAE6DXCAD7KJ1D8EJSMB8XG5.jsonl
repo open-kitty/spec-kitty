@@ -1,0 +1,4 @@
+{"event": "started", "invocation_id": "01MAE6DXCAD7KJ1D8EJSMB8XG5", "profile_id": "python-pedro", "action": "generate", "request_text": "Write a red-first p0_repro reproduction test (no fix) for open P0 #7734: archive create records the mission slug as mission_id", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "2499e2325a282356", "governance_context_available": true, "started_at": "2026-12-22T06:18:45.681338+00:00"}
+{"event": "completed", "invocation_id": "01MAE6DXCAD7KJ1D8EJSMB8XG5", "completed_at": "2026-12-22T06:21:01.259903+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "artifact_link", "invocation_id": "01MAE6DXCAD7KJ1D8EJSMB8XG5", "at": "2026-12-22T06:21:01.261663+00:00", "kind": "artifact", "ref": "tests/integration/test_p0_repro_7734_archive_records_slug_as_mission_id.py"}
+{"event": "commit_link", "invocation_id": "01MAE6DXCAD7KJ1D8EJSMB8XG5", "at": "2026-12-22T06:21:01.262414+00:00", "sha": "a23421a1"}
