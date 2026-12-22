@@ -358,6 +358,23 @@ than advisory.
   `agent mission create` records the definition in the Mission
   (`kitty-specs/<mission>/mission-type/`), and every later step reads that copy; changing
   the supplied definition afterwards does not change a Mission already created.
+- **Definition-driven execution is the intended architecture, not yet the current one.**
+  Core is to execute the definitions it is supplied, invoking only what a definition
+  declares. Operation Clockwork and Operation Crossroads found that it does not yet: Core
+  executes the supplied step list, prompts and file checks, but still selects behaviour by
+  step name (a step named `implement` turns on work packages; other step names carry
+  built-in checks), keeps the Work Package lifecycle fixed in code, and refuses a
+  definition that names a lifecycle. Such incumbent specialisations, including the
+  `software-dev` step ids, the `research` and `documentation` special cases, and the
+  transitional limitations listed in `docs/guides/how-to/installation/upgrade-to-4-0.md`,
+  describe the current implementation; they are not architectural requirements. Intent
+  and evidence are in Wayfinder (`open-kitty/wayfinder`):
+  `docs/architecture/domain/operational-coordination.md` (Definition-driven execution),
+  the Architect's ruling of 22 December 2026
+  (`docs/context/architect-ruling-2026-12-22-lifecycle-outcomes-and-executable-capabilities.md`,
+  curated with the Crossroads findings in Wayfinder #137),
+  `docs/architecture/observed-implementation.md`, and the Crossroads record
+  (`docs/research/operation-crossroads-2026-12/README.md`, Wayfinder #136).
 - **Change definitions upstream.** Mission Type definitions and their step prompts and
   templates are changed in Open Packs or through the project's Charter provider. Core's own
   command shells, operating skills and scaffold templates live in
