@@ -16,21 +16,16 @@ The fix anchors the exemption depth-exact —
 real dirt again, while Spec Kitty's own mission ``meta.json`` (including under
 a monorepo subdirectory) stays exempt.
 
-Harness: the real-git ``_run_lane_based_consolidation`` Layer-2 pattern from
+Harness: the real ``_run_lane_based_consolidation`` over real git, as in
 ``tests/integration/test_merge_primary_checkout_safety.py`` /
-``test_merge_lane_worktree_safety.py`` (real git, only out-of-git side effects
-mocked; the dirty-tree preflight and the worktree-removal chokepoint are
-deliberately NOT mocked).
+``test_merge_lane_worktree_safety.py``; nothing is mocked (#5749).
 """
 
 from __future__ import annotations
 
-import contextlib
 import json
 import subprocess
-from collections.abc import Iterator
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 import typer
@@ -47,7 +42,6 @@ from specify_cli.lanes.branch_naming import lane_branch_name, worktree_path
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.consolidation.config import MergeStrategy
-from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 
@@ -257,61 +251,16 @@ def _add_lane_worktree(tmp_path: Path, slug: str, lane_branch: str) -> Path:
     return wt_path
 
 
-@contextlib.contextmanager
-def _real_merge_external_mocks(repo_root: Path) -> Iterator[None]:
-    """Mock only the side effects that touch state OUTSIDE git.
-
-    Mirrors the Layer-2 harness in ``test_merge_primary_checkout_safety.py`` /
-    ``test_merge_lane_worktree_safety.py``. The dirty-tree preflight
-    (``_pre_mutation_safety_preflight``) and the worktree-removal chokepoint
-    are deliberately NOT mocked -- they are exactly what #4933 is pinning.
-    """
-    patches = [
-        patch("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done"),
-        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_reached_done"),
-        patch_executor_family("commit_merge_bookkeeping"),
-        patch("specify_cli.post_merge.stale_assertions.run_check"),
-        patch("specify_cli.consolidation.phase_finalize.run_check"),
-        patch("specify_cli.consolidation.executor.require_no_sparse_checkout"),
-        patch("specify_cli.cli.commands.consolidate._enforce_git_preflight"),
-        patch("specify_cli.policy.merge_gates.evaluate_merge_gates"),
-        patch("specify_cli.policy.config.load_policy_config"),
-        patch(
-            "specify_cli.consolidation.phase_advance._bake_mission_number_into_mission_branch",
-            return_value=None,
-        ),
-        patch(
-            "specify_cli.consolidation.phase_bookkeeping._classify_porcelain_lines",
-            return_value=([], 0),
-        ),
-    ]
-    with contextlib.ExitStack() as stack:
-        ms = [stack.enter_context(p) for p in patches]
-        gate_eval = MagicMock()
-        gate_eval.overall_pass = True
-        gate_eval.gates = []
-        ms[7].return_value = gate_eval
-        policy = MagicMock()
-        policy.merge_gates = []
-        ms[8].return_value = policy
-        stale_report = MagicMock()
-        stale_report.findings = []
-        ms[3].return_value = stale_report
-        ms[4].return_value = stale_report
-        yield
-
-
 def _invoke_merge(tmp_path: Path, slug: str, *, remove_worktree: bool = False, delete_branch: bool = False) -> None:
-    with _real_merge_external_mocks(tmp_path):
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=slug,
-            push=False,
-            delete_branch=delete_branch,
-            remove_worktree=remove_worktree,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=tmp_path,
+        mission_slug=slug,
+        push=False,
+        delete_branch=delete_branch,
+        remove_worktree=remove_worktree,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
 
 
 class TestPrimaryCheckoutUserMetaJsonSafety:

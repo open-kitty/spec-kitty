@@ -56,7 +56,6 @@ from tests.specify_cli.test_specify_topology_flag import (
     _git,
     _init_project,
     _read_meta,
-    _real_merge_external_mocks,
 )
 from tests.consolidation.approval_stamps import restamp_log_at_lane_tips
 from specify_cli.consolidation import phase_bookkeeping
@@ -413,16 +412,15 @@ def _run_real_merge(repo: Path, slug: str) -> None:
     # allocation or claim stub is needed around it. The Mission is accepted
     # first, as ``consolidate`` requires (#8241).
     record_fixture_acceptance(repo, slug)
-    with _real_merge_external_mocks(repo):
-        _run_lane_based_consolidation(
-            repo_root=repo,
-            mission_slug=slug,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=repo,
+        mission_slug=slug,
+        push=False,
+        delete_branch=False,
+        remove_worktree=False,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
 
 
 @pytest.mark.parametrize(

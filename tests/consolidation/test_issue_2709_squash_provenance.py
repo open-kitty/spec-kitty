@@ -51,7 +51,6 @@ from tests.specify_cli.cli.commands.test_merge_coord_topology_1772 import (
     _git,
     _init_git_repo,
     _materialize_coord_worktree,
-    _real_merge_external_mocks,
 )
 
 pytestmark = [
@@ -194,16 +193,15 @@ def test_squash_merge_preserves_target_newer_meta_provenance(
     # worktree is on `main`, not `COORD_BRANCH`, so the worktree add below
     # will not collide with an existing checkout.
     _materialize_coord_worktree(tmp_path)
-    with _real_merge_external_mocks():
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=MISSION_SLUG,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=tmp_path,
+        mission_slug=MISSION_SLUG,
+        push=False,
+        delete_branch=False,
+        remove_worktree=False,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
 
     merged_meta = json.loads(_git(tmp_path, "show", f"main:kitty-specs/{MISSION_SLUG}/meta.json").stdout)
 
@@ -291,16 +289,15 @@ def test_squash_merge_preserves_target_newer_trace_section(
     # worktree is on `main`, not `COORD_BRANCH`, so the worktree add below
     # will not collide with an existing checkout.
     _materialize_coord_worktree(tmp_path)
-    with _real_merge_external_mocks():
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=MISSION_SLUG,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=tmp_path,
+        mission_slug=MISSION_SLUG,
+        push=False,
+        delete_branch=False,
+        remove_worktree=False,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
 
     merged_trace = _git(tmp_path, "show", f"main:{TRACE_RELPATH}").stdout
     assert TARGET_TRACE_MARKER in merged_trace, (

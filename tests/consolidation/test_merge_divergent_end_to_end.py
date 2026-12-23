@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import contextlib
 import subprocess
-from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
@@ -38,10 +37,6 @@ from specify_cli.consolidation.config import MergeStrategy
 from specify_cli.consolidation.state import ConsolidationState, save_state
 from specify_cli.workspace.context import WorkspaceContext, load_context, save_context
 
-from tests.integration.test_merge_lane_planning_data_loss import (
-    _real_merge_external_mocks,
-)
-
 from ._divergent_shapes import (
     DIVERGENT_SHAPE_BUILDERS,
     DivergentMission,
@@ -52,36 +47,6 @@ from ._divergent_shapes import (
 )
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox, pytest.mark.slow]
-
-
-@contextlib.contextmanager
-def _real_merge_mocks_for_divergent_shapes(repo_root: Path) -> Iterator[dict[str, object]]:
-    """:func:`_real_merge_external_mocks` plus two additions specific to this
-    file's fixtures.
-
-    :mod:`tests.consolidation._divergent_shapes` builds a status-only mission (no WP
-    prompt files) and always records a ``mission_id`` (the divergence input
-    under test), which activates the ``mission_id``-gated non-vacuous branch of
-    both post-commit durability invariants:
-    :func:`specify_cli.consolidation.done_bookkeeping._assert_merged_wps_done_on_target`
-    and :func:`specify_cli.consolidation.baseline.assert_baseline_merge_commit_on_target`.
-    With ``_mark_wp_merged_done``/``commit_merge_bookkeeping`` mocked out (the
-    same genuine external side effects the reference real-merge tests do not
-    drive), neither invariant has anything to find and would refuse a merge
-    whose SC-001 concern — every approved lane's commit reachable from the
-    target, no traceback, no reconciliation refusal — is otherwise satisfied.
-    These two extra patches keep the done-bookkeeping / baseline-review-mode
-    concerns (owned by other WPs' status-model and baseline work) out of
-    SC-001's scope without weakening the real ``consolidate_lane_into_mission``
-    / ``integrate_mission_into_target`` / ``_merge_branch_into`` merge
-    machinery under test.
-    """
-    with (
-        _real_merge_external_mocks(repo_root) as mocks,
-        patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
-        patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-    ):
-        yield mocks
 
 
 # --------------------------------------------------------------------------- #
@@ -129,36 +94,9 @@ def _is_ancestor(repo: Path, ancestor: str, descendant: str) -> bool:
 def _write_wp_task_files(mission: DivergentMission) -> None:
     """Write a minimal WP prompt file for every non-planning WP.
 
-    Neither ``_mark_wp_merged_done`` nor ``_assert_merged_wps_done_on_target``
-    is exercised on the path this file drives — both are mocked in
-    :func:`_real_merge_mocks_for_divergent_shapes` (documented there). Writing
-    these files is NOT what keeps that mocked path green; it is required
-    because this file was probed against the fully REAL done-bookkeeping path
-    (nothing mocked but gates/policy/sparse/preflight/stale-check/porcelain)
-    to confirm neither failure mode it produces is a naming defect:
-
-    - WITHOUT a task file: ``_mark_wp_merged_done`` resolves
-      ``tasks/<wp_id>*.md`` on the PRIMARY checkout before it will synthesize
-      done evidence; finding none, it warns and silently skips the WP, which
-      then fails ``_assert_merged_wps_done_on_target`` as "WP01=approved"
-      (never reached done).
-    - WITH a task file carrying an ``agent:`` field (as a real WP prompt
-      always does): the frontmatter triggers a
-      ``migration:backfill_runtime_state`` planned->claimed event, appended
-      AFTER the merge's own ``done`` event, which then fails the same
-      assertion as "WP01=claimed" (the backfill event reads as the WP's
-      latest lane).
-
-    Both failures are recorded under the CREATED branch names (never a
-    Mission-identity-keyed name) -- so neither is the #5108 defect this WP
-    fixes. That is why this file mocks the two done-bookkeeping/baseline
-    assertions instead of chasing either failure mode: SC-001/SC-002 are
-    about lane-naming reachability and orphan cleanup, not the done/baseline
-    bookkeeping owned by other WPs' status-model and baseline work. The
-    fixture itself builds status-only missions (no WP prompt files); this
-    consumer-side write is retained only so a future removal of one of the
-    two mocks reproduces a documented, understood failure rather than a
-    surprising one.
+    The fixture builds status-only missions; the real done recording this
+    file runs (#5749: nothing is mocked) resolves ``tasks/<wp_id>*.md`` on the
+    repository root checkout before it records a work package as done.
     """
     tasks_dir = mission.feature_dir / "tasks"
     tasks_dir.mkdir(parents=True, exist_ok=True)
@@ -224,15 +162,8 @@ def _checkout_target(mission: DivergentMission) -> None:
     _git(mission.repo_root, "checkout", mission.manifest.target_branch)
 
 
-@contextlib.contextmanager
-def _run_real_merge(mission: DivergentMission, **overrides: object) -> Iterator[dict[str, object]]:
-    """Drive the real merge entry point over *mission*, real git only.
-
-    Mocks only the same non-git side effects
-    :func:`tests.integration.test_merge_lane_planning_data_loss._real_merge_external_mocks`
-    stubs for its own real-git merge class — never ``consolidate_lane_into_mission``,
-    ``integrate_mission_into_target``, or ``_merge_branch_into``.
-    """
+def _run_real_merge(mission: DivergentMission, **overrides: object) -> None:
+    """Drive the real merge entry point over *mission*. Nothing is mocked."""
     _ensure_mission_branch_ref(mission)
     _checkout_target(mission)
     kwargs: dict[str, object] = {
@@ -243,13 +174,11 @@ def _run_real_merge(mission: DivergentMission, **overrides: object) -> Iterator[
         "allow_sparse_checkout": True,
     }
     kwargs.update(overrides)
-    with _real_merge_mocks_for_divergent_shapes(mission.repo_root) as mocks:
-        _run_lane_based_consolidation(
-            repo_root=mission.repo_root,
-            mission_slug=mission.slug,
-            **kwargs,
-        )
-        yield mocks
+    _run_lane_based_consolidation(
+        repo_root=mission.repo_root,
+        mission_slug=mission.slug,
+        **kwargs,
+    )
 
 
 def _created_lane_branches_and_worktrees(
@@ -416,8 +345,7 @@ def test_divergent_shape_merges_end_to_end(shape_name: str, tmp_path: Path, caps
     mission = DIVERGENT_SHAPE_BUILDERS[shape_name](tmp_path)
     lane_blobs = _capture_lane_blobs(mission)
 
-    with _run_real_merge(mission):
-        pass
+    _run_real_merge(mission)
 
     output = capsys.readouterr()
     combined = output.out + output.err
@@ -436,8 +364,7 @@ def test_divergent_shape_merge_orphans_and_retention_default(shape_name: str, tm
     workspace_names = _seed_workspace_contexts(mission)
     _assert_workspace_contexts_present(mission, workspace_names)
 
-    with _run_real_merge(mission):
-        pass
+    _run_real_merge(mission)
 
     _assert_no_orphans(mission, workspace_names)
 
@@ -458,8 +385,7 @@ def test_backfilled_legacy_canceled_lane_survivor_still_merges(tmp_path: Path) -
     canceled_branch = mission.lanes["lane-b"][1]
     canceled_tip = _git(mission.repo_root, "rev-parse", canceled_branch).stdout.strip()
 
-    with _run_real_merge(mission):
-        pass
+    _run_real_merge(mission)
 
     _assert_all_lane_commits_reachable(mission, lane_blobs)
     _assert_no_orphans(mission, workspace_names, kept_lanes=frozenset({"lane-b"}))
@@ -476,8 +402,7 @@ def test_mismatched_mid8_retention_keeps_exactly_created_names(tmp_path: Path) -
     workspace_names = _seed_workspace_contexts(mission)
     _assert_workspace_contexts_present(mission, workspace_names)
 
-    with _run_real_merge(mission, delete_branch=False, remove_worktree=False):
-        pass
+    _run_real_merge(mission, delete_branch=False, remove_worktree=False)
 
     for branch in branches:
         assert _branch_exists(mission.repo_root, branch), f"retained lane branch {branch!r} was deleted despite --keep-branch"
@@ -508,8 +433,8 @@ def test_resume_reuses_persisted_cleanup_before_execution(tmp_path: Path) -> Non
         mission.repo_root,
     )
 
-    with patch("specify_cli.consolidation.executor._run_lane_based_consolidation_locked") as execute, _run_real_merge(mission):
-        pass
+    with patch("specify_cli.consolidation.executor._run_lane_based_consolidation_locked") as execute:
+        _run_real_merge(mission)
 
     assert execute.call_args.kwargs["delete_branch"] is False
     assert execute.call_args.kwargs["remove_worktree"] is True
@@ -566,7 +491,7 @@ def test_resume_with_old_form_tip_record_refuses(tmp_path: Path, capsys: pytest.
     assert identity_form != created_branch
     _persist_old_form_state(mission, lane_tips={identity_form: _sha(mission.repo_root, created_branch)})
 
-    with _real_merge_mocks_for_divergent_shapes(mission.repo_root), pytest.raises(typer.Exit) as exc:
+    with pytest.raises(typer.Exit) as exc:
         _run_lane_based_consolidation(
             repo_root=mission.repo_root,
             mission_slug=mission.slug,
@@ -588,16 +513,15 @@ def test_resume_with_old_form_tip_record_refuses(tmp_path: Path, capsys: pytest.
     from specify_cli.consolidation.state import clear_state
 
     clear_state(mission.repo_root, mission.mission_id)
-    with _real_merge_mocks_for_divergent_shapes(mission.repo_root):
-        _run_lane_based_consolidation(
-            repo_root=mission.repo_root,
-            mission_slug=mission.slug,
-            push=False,
-            delete_branch=None,
-            remove_worktree=None,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=mission.repo_root,
+        mission_slug=mission.slug,
+        push=False,
+        delete_branch=None,
+        remove_worktree=None,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
     _assert_all_lane_commits_reachable(mission, lane_blobs)
 
 
@@ -635,7 +559,7 @@ def test_resume_canceled_only_not_refused(tmp_path: Path, capsys: pytest.Capture
     _checkout_target(mission)
     _persist_old_form_state(mission, lane_tips={})
 
-    with _real_merge_mocks_for_divergent_shapes(mission.repo_root), contextlib.suppress(typer.Exit):
+    with contextlib.suppress(typer.Exit):
         _run_lane_based_consolidation(
             repo_root=mission.repo_root,
             mission_slug=mission.slug,
@@ -672,7 +596,7 @@ def test_resume_planning_only_not_refused(tmp_path: Path, capsys: pytest.Capture
     _checkout_target(mission)
     _persist_old_form_state(mission, lane_tips={})
 
-    with _real_merge_mocks_for_divergent_shapes(mission.repo_root), contextlib.suppress(typer.Exit):
+    with contextlib.suppress(typer.Exit):
         _run_lane_based_consolidation(
             repo_root=mission.repo_root,
             mission_slug=mission.slug,
