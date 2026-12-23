@@ -28,6 +28,8 @@ _TIMEOUT = 300
 #: A first run supplies the Mission Type it uses (WP06 of core-consumes-only-01MA3P9W:
 #: no Mission Type is defined by default), here the pinned Open Packs software-dev.
 _SUPPLY = ("--mission-type", str(PINNED_DEFINITIONS / "software-dev"))
+#: Names the Mission Type ``_SUPPLY`` supplied: ``specify`` chooses none (MISSION_TYPE_NOT_CHOSEN).
+_TYPE = ("--mission-type", "software-dev")
 
 
 def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -134,7 +136,7 @@ def test_documented_getting_started_path_succeeds(project: Path) -> None:
     """
     _git(project, "checkout", "-b", "my-first-mission")
 
-    result = _cli(project, "specify", "Build a tiny command-line task list app with add, complete, and delete actions.")
+    result = _cli(project, "specify", "Build a tiny command-line task list app with add, complete, and delete actions.", *_TYPE)
 
     assert result.returncode == 0, f"the documented path failed:\n{result.stdout}\n{result.stderr}"
     missions = _missions(project)
@@ -148,7 +150,7 @@ def test_documented_getting_started_path_succeeds(project: Path) -> None:
 def test_plan_runs_on_the_mission_the_tutorial_creates(project: Path) -> None:
     """The next documented command also works — the mission is usable, not just present."""
     _git(project, "checkout", "-b", "my-first-mission")
-    assert _cli(project, "specify", "Build a tiny command-line task list app.").returncode == 0
+    assert _cli(project, "specify", "Build a tiny command-line task list app.", *_TYPE).returncode == 0
 
     mission = _missions(project)[0]
     # The agent's specify workflow authors and commits the specification after
@@ -188,7 +190,7 @@ def test_plan_runs_on_the_mission_the_tutorial_creates(project: Path) -> None:
 
 def test_specify_on_main_discloses_uncommitted_scaffold(project: Path) -> None:
     """Main's supported protected-branch path succeeds and names pending files."""
-    result = _cli(project, "specify", "task-list", "--json")
+    result = _cli(project, "specify", "task-list", "--json", *_TYPE)
     assert result.returncode == 0, _unwrapped(result)
     payload = json.loads(result.stdout)
     missions = _missions(project)
@@ -213,7 +215,7 @@ def test_specify_on_main_human_output_reports_meta_truthfully(project: Path) -> 
     branch and commits meta.json there, so the claim names that branch, main
     itself gets no commit, and the empty spec.md stays untracked.
     """
-    result = _cli(project, "specify", "task-list")
+    result = _cli(project, "specify", "task-list", *_TYPE)
     assert result.returncode == 0, _unwrapped(result)
     output = _unwrapped(result)
     branch = _git(project, "branch", "--show-current").stdout.strip()
@@ -232,7 +234,7 @@ def test_specify_on_feature_branch_human_output_reports_meta_committed(project: 
     """#4608 counterpart: on a non-protected branch the commit really lands,
     so the "Meta committed to" line stays and is true."""
     _git(project, "checkout", "-b", "my-first-mission")
-    result = _cli(project, "specify", "task-list")
+    result = _cli(project, "specify", "task-list", *_TYPE)
     assert result.returncode == 0, _unwrapped(result)
     output = _unwrapped(result)
     # Since #7282 create mints a Mission topic branch on every target and commits
@@ -271,7 +273,7 @@ def test_protected_branch_notice_names_existing_artifacts(project: Path) -> None
     "protected" reason. Create now commits it on a Mission topic branch, so the
     only pending artifact is the empty spec.md, owned by ``/spec-kitty.specify``.
     """
-    result = _cli(project, "specify", "task-list", "--json")
+    result = _cli(project, "specify", "task-list", "--json", *_TYPE)
     assert result.returncode == 0, _unwrapped(result)
     payload = json.loads(result.stdout)
     pending = payload["uncommitted_artifacts"]
@@ -300,11 +302,11 @@ def test_unborn_head_refuses_before_writing_anything(tmp_path: Path) -> None:
     _git(repo, "config", "user.name", "Test")
     # ``--no-commit``: since #7612 ``init`` would otherwise make the root commit,
     # and the unborn HEAD this test is about would be gone (#7741).
-    assert _cli(repo, "init", ".", "--ai", "claude", "--no-commit").returncode == 0
+    assert _cli(repo, "init", ".", "--ai", "claude", "--no-commit", *_SUPPLY).returncode == 0
     heads = list((repo / ".git" / "refs" / "heads").glob("*")) if (repo / ".git" / "refs" / "heads").exists() else []
     assert heads == [], f"fixture invalid: the repo already has a branch ({heads})"
 
-    result = _cli(repo, "specify", "task-list")
+    result = _cli(repo, "specify", "task-list", *_TYPE)
 
     assert result.returncode != 0, "expected a non-zero exit on an unborn HEAD"
     combined = _unwrapped(result)
@@ -328,7 +330,7 @@ def test_unborn_head_error_names_a_remedy_that_works(tmp_path: Path) -> None:
     heads = list((repo / ".git" / "refs" / "heads").glob("*")) if (repo / ".git" / "refs" / "heads").exists() else []
     assert heads == [], f"fixture invalid: the repo already has a branch ({heads})"
 
-    blocked = _cli(repo, "specify", "task-list")
+    blocked = _cli(repo, "specify", "task-list", *_TYPE)
     # The remedy must commit what ``init`` wrote: an empty commit leaves those
     # files untracked, and the Mission-branch switch (#7282) refuses a dirty checkout.
     assert "git add -- . && git commit -m 'Initial commit'" in _unwrapped(blocked)
@@ -336,7 +338,7 @@ def test_unborn_head_error_names_a_remedy_that_works(tmp_path: Path) -> None:
     _git(repo, "add", "-A")
     _git(repo, "commit", "-m", "Initial commit")
     _git(repo, "checkout", "-b", "my-first-mission")
-    retried = _cli(repo, "specify", "task-list")
+    retried = _cli(repo, "specify", "task-list", *_TYPE)
 
     assert retried.returncode == 0, f"the prescribed remedy did not unblock the user:\n{retried.stdout}\n{retried.stderr}"
     assert len(_missions(repo)) == 1

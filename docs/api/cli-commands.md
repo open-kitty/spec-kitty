@@ -3711,7 +3711,7 @@ _Inspect mission types for this project._
 
  Record a follow-up commit or PR against a mission (FR-001).
 
- Exactly one of ``--commit <40-hex>`` / ``--pr <int>`` must be supplied.
+ Exactly one of ``--commit <commit id>`` / ``--pr <int>`` must be supplied.
  Appends a ``FollowUpRecorded`` lifecycle event attributed to ``mission_id``.
  Fail-closed (#1926): only valid once the mission has reached completion
  (merged, or all WPs terminal) — a follow-up against a not-yet-completed
@@ -3724,7 +3724,8 @@ _Inspect mission types for this project._
 │                         [required]                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --commit          <str>  40-hex commit SHA of the follow-up.                 │
+│ --commit          <str>  Full commit id of the follow-up (40 hex, or 64 hex  │
+│                          in a SHA-256 repository).                           │
 │ --pr              <int>  Pull-request number of the follow-up.               │
 │ --json                   Emit a JSON envelope instead of a rich panel.       │
 │ --help    -h             Show this message and exit.                         │
@@ -4048,7 +4049,7 @@ _Inspect mission types for this project._
 
  Record a follow-up commit or PR against a mission (FR-001).
 
- Exactly one of ``--commit <40-hex>`` / ``--pr <int>`` must be supplied.
+ Exactly one of ``--commit <commit id>`` / ``--pr <int>`` must be supplied.
  Appends a ``FollowUpRecorded`` lifecycle event attributed to ``mission_id``.
  Fail-closed (#1926): only valid once the mission has reached completion
  (merged, or all WPs terminal) — a follow-up against a not-yet-completed
@@ -4061,7 +4062,8 @@ _Inspect mission types for this project._
 │                         [required]                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --commit          <str>  40-hex commit SHA of the follow-up.                 │
+│ --commit          <str>  Full commit id of the follow-up (40 hex, or 64 hex  │
+│                          in a SHA-256 repository).                           │
 │ --pr              <int>  Pull-request number of the follow-up.               │
 │ --json                   Emit a JSON envelope instead of a rich panel.       │
 │ --help    -h             Show this message and exit.                         │
@@ -5511,7 +5513,8 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
  branch for every topology. On an unprotected or flattened primary the commit
  is direct. On a PROTECTED primary the commit is refused (there is no fallback
  surface); recover by either creating/checking out a non-protected feature
- branch ('spec-kitty agent mission create --start-branch <topic-branch>') or
+ branch ('spec-kitty agent mission create <slug> --mission-type <id>
+ --start-branch <topic-branch>') or
  setting SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS=1 to commit on the current
  branch.
 

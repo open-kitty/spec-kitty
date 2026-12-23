@@ -48,7 +48,7 @@ RESIDUE_REMEDY_NO_META = (
     "`git restore <path>/meta.json`; when the deletion was committed, find it with "
     "`git log --diff-filter=D --format=%h -1 -- <path>/meta.json` and run "
     "`git checkout <sha>~1 -- <path>/meta.json`. If its meta.json was never committed, re-create the Mission "
-    "with `spec-kitty agent mission create` and move its spec.md into the new folder."
+    "with `spec-kitty agent mission create <slug> --mission-type <id>` and move its spec.md into the new folder."
 )
 RESIDUE_REMEDY_UNTRACKED_IDLESS_META = (
     "A meta.json without a mission_id that git does not track (nor the spec.md), so Mission selection does not "
@@ -61,7 +61,7 @@ RESIDUE_REMEDY_CORRUPT_META = (
     "deleted, restore it with `git checkout HEAD -- <path>/meta.json`. If a commit removed it, find that commit "
     "with `git log --diff-filter=D --format=%h -1 -- <path>/meta.json` and restore it with "
     "`git checkout <sha>~1 -- <path>/meta.json`. Otherwise re-create the Mission with "
-    "`spec-kitty agent mission create` and move its content in."
+    "`spec-kitty agent mission create <slug> --mission-type <id>` and move its content in."
 )
 #: ``residue_reason`` -> remedy, in report order (``status.RESIDUE_REASONS``).
 RESIDUE_REMEDIES: dict[str, str] = {

@@ -353,7 +353,8 @@ uv run spec-kitty charter synthesize
 uv run spec-kitty charter status --json
 
 # 7. Start working — governance context loads automatically
-uv run spec-kitty specify "Build user authentication module"
+# (<id> is one of the Mission Types this project supplies: `spec-kitty mission-type list`)
+uv run spec-kitty specify --mission-type <id> "Build user authentication module"
 ```
 
 Later, after updating your charter, edit `.kittify/charter/charter.yaml` directly (its

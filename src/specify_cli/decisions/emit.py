@@ -127,7 +127,9 @@ def recorded_mission_type(repo_root: Path, mission_slug: str, *, owned: OwnedChe
             message=(
                 f"Mission {mission_slug!r} records no Mission Type in its meta.json, so its decision events "
                 "cannot name one, and Spec Kitty does not assume one. Nothing was written. A Mission that still "
-                "carries the legacy `mission` field gets it from `spec-kitty migrate backfill-mission-type`."
+                "carries the legacy `mission` field gets it from `spec-kitty migrate backfill-mission-type`. Otherwise record "
+                "the definition it was planned under with `spec-kitty mission-type record <mission> <definition>`, then "
+                "run `spec-kitty doctor mission-state --fix`, which takes the Mission Type from that record."
             ),
         )
     return mission_type

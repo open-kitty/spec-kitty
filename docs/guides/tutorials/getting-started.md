@@ -69,11 +69,14 @@ instructions and troubleshooting.
 
 ## Step 2: Initialize a Project
 
-Create a new project directory with the agent you plan to use, then put it under
-git:
+Create a new project directory with the agent you plan to use and the Mission Type
+it will run, then put it under git. Spec Kitty bundles no Mission Type: take a
+definition from [Open Packs](https://github.com/open-kitty/open-packs) and name it
+with `--mission-type`. This tutorial uses `software-dev`:
 
 ```bash
-spec-kitty init my-spec-project --ai claude
+git clone https://github.com/open-kitty/open-packs ~/open-packs
+spec-kitty init my-spec-project --ai claude --mission-type ~/open-packs/packs/foundation/missions/software-dev
 cd my-spec-project
 git init -b main
 git add -A && git commit -m "Initial commit"
@@ -109,8 +112,9 @@ OK Created .kittify/ scaffold
 >and just make a working branch before continuing.
 
 >[!TIP]
->Use `spec-kitty init . --ai claude` to initialize the current folder instead of
->creating a new one. The git requirement above applies either way.
+>Use `spec-kitty init . --ai claude --mission-type <path>` to initialize the current folder instead of
+>creating a new one. The git requirement above applies either way. Supply more
+>Mission Types later with `spec-kitty mission-type add <path>`.
 
 ## Step 3: Create Your First Specification
 
@@ -123,6 +127,12 @@ In your agent:
 ```
 
 You'll be asked a discovery interview. Answer each question until the command completes.
+
+The agent lists the Mission Types the project supplies (`spec-kitty mission-type list`)
+and creates the mission with the one that fits, here `software-dev`, the type you
+supplied in Step 2. From a terminal, the same step is
+`spec-kitty specify --mission-type software-dev "<description>"`; Spec Kitty chooses
+no type for you.
 
 Expected results:
 

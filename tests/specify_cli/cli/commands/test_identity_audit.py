@@ -188,7 +188,7 @@ def test_no_meta_remedy_restores_with_a_windows_safe_parent_ref() -> None:
     assert "`git restore <path>/meta.json`" in text
     assert "`git log --diff-filter=D --format=%h -1 -- <path>/meta.json`" in text
     assert "`git checkout <sha>~1 -- <path>/meta.json`" in text and "^" not in text
-    assert "`spec-kitty agent mission create`" in text
+    assert "`spec-kitty agent mission create <slug> --mission-type <id>`" in text
 
 
 def test_untracked_idless_remedy_offers_commit_or_backfill() -> None:

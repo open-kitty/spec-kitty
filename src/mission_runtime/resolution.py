@@ -1919,7 +1919,7 @@ _UNRECORDED_FOLDER = (
     "no meta.json for it is in the repository root checkout or on any local or remote branch, "
     "so nothing records where its work belongs and the checked-out branch is not used as a guess. "
     "Run `spec-kitty doctor identity`: it lists a Mission folder without meta.json and how to restore the file, "
-    "or re-create the Mission with `spec-kitty agent mission create`. Then retry."
+    "or re-create the Mission with `spec-kitty agent mission create <slug> --mission-type <id>`. Then retry."
 )
 _UNRECORDED_HANDLE = (
     "the handle names no Mission folder in the repository root checkout and no local or remote branch records a Mission by it, "

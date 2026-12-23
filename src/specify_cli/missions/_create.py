@@ -112,7 +112,7 @@ class CoordinationBranchDiverged(RuntimeError):
         self.target_branch = target_branch
         self.next_step = next_step or (
             f"Either rebase '{coordination_branch}' onto '{target_branch}', "
-            f"or re-run mission create with --force-recreate-coordination-branch "
+            f"or re-run mission create (with its --mission-type <id>) and --force-recreate-coordination-branch "
             f"to reset the branch to the target."
         )
         super().__init__(f"Coordination branch '{coordination_branch}' has diverged from target '{target_branch}'. {self.next_step}")

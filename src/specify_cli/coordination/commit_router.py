@@ -495,7 +495,7 @@ def _resolve_group_placement(
                     f"finalize-tasks --target-branch override has nothing durable "
                     f"to attach to and would silently revert. Start a mission on "
                     f"a topic branch instead: 'spec-kitty agent mission create "
-                    f"{mission_slug} --start-branch <topic-branch>'."
+                    f"{mission_slug} --mission-type <id> --start-branch <topic-branch>'."
                 )
             else:
                 remedy = (

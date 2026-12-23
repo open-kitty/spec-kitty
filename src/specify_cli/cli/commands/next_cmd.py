@@ -710,9 +710,14 @@ _MAX_LISTED_MISSIONS = 10
 #: Shared re-run guidance for the ambiguous (>1) missing-handle outcome.
 _MISSING_HANDLE_RERUN_HINT = "Re-run with: spec-kitty next --mission <handle>"
 #: Human nudge for the zero-mission outcome.
-_NO_MISSIONS_NUDGE = "No missions found in this repository.\n  Next: run `spec-kitty specify` (or `/spec-kitty.specify`) to create one."
+_NO_MISSIONS_NUDGE = (
+    "No missions found in this repository.\n  Next: run `spec-kitty specify --mission-type <id>` (or `/spec-kitty.specify`) "
+    "to create one; `spec-kitty mission-type list` shows the Mission Types this project supplies."
+)
 #: Machine ``next_step`` for the zero-mission JSON envelope.
-_NO_MISSIONS_NEXT_STEP = "Run `spec-kitty specify` to create a mission."
+_NO_MISSIONS_NEXT_STEP = (
+    "Run `spec-kitty specify --mission-type <id>` to create a mission (`spec-kitty mission-type list` shows the Mission Types this project supplies)."
+)
 
 
 class MissingHandleDiscovery(Exception):
