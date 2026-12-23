@@ -178,6 +178,19 @@ def test_mission_events_driver_refuses_both_sides_advancing_one_run_and_unions_t
     assert _drive(tmp_path, [], ours_rows, other_run) == [*ours_rows, *other_run]
 
 
+def test_mission_events_driver_refuses_a_side_that_deleted_ancestor_rows(tmp_path: Path) -> None:
+    """The log is append-only, so a side without some of the ancestor's rows deleted them (for
+    instance one run's rows, removed to resolve PROGRESSION_HISTORY_MULTIPLE_RUNS). The union
+    would restore them silently, so the driver refuses and leaves the merge conflicted."""
+    started = _mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r")
+    other = _mission_row("MissionRunStarted", "2026-12-23T10:01:00Z", run_id="s")
+    invoked = _mission_row("MissionNextInvoked", "2026-12-23T10:02:00Z", agent="a")
+    for ours_lines, theirs_lines, side in (([started], [started, other, invoked], "ours"), ([started, other, invoked], [started], "theirs")):
+        with pytest.raises(MergeDriverError, match=f"{side} deleted 1 row"):
+            _drive(tmp_path, [started, other], ours_lines, theirs_lines)
+        assert (tmp_path / "A").read_text(encoding="utf-8").startswith("<<<<<<< ours\n")
+
+
 def _property_row(**entry: object) -> tuple[str, str, str]:
     line = json.dumps(entry, sort_keys=True)
     return (line, line, str(entry.get("timestamp") or ""))

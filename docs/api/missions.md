@@ -174,7 +174,10 @@ Mission (`mission_id`, `mission_slug`).
   added, interleaved by `timestamp` without reordering either side's own rows. The same holds when a Mission branch's log is merged into its target. A merged record
   that holds more than one `MissionRunStarted` for the Mission (two clones each started it) is
   refused with `PROGRESSION_HISTORY_MULTIPLE_RUNS`: one run is never chosen silently. Keep one
-  run's rows, commit the log, and remove `.kittify/runtime`. Concurrent advancing of one run is
+  run's rows, commit the log, and remove `.kittify/runtime`. Because the log is append-only, the
+  driver never restores rows one side deleted: a merge in which a side lacks rows of the common
+  ancestor (for instance the other run's, removed this way) is left conflicted, for you to keep
+  the side that is right. Concurrent advancing of one run is
   refused at the merge: when both sides added progression rows of the same run after their
   common ancestor, the driver leaves the merge conflicted (each side whole between markers)
   and names the run, whatever the clocks say, because an interleaving of two histories of one

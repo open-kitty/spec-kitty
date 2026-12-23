@@ -86,6 +86,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -1651,6 +1652,23 @@ def _advanced_runs(rows: list[tuple[str, str, str]], other: set[str]) -> set[str
     return runs
 
 
+def _refuse_deleted_rows(base: list[tuple[str, str, str]], side_rows: list[tuple[str, str, str]], side: str) -> None:
+    """Refuse a side that lacks rows of the common ancestor: the log is append-only.
+
+    A union would put the deleted rows back silently, so a deletion made on purpose (one run's
+    rows removed to resolve PROGRESSION_HISTORY_MULTIPLE_RUNS) would never stand.
+    """
+    held = Counter(row[1] for row in side_rows)
+    deleted = sum(max(0, count - held[canonical]) for canonical, count in Counter(row[1] for row in base).items())
+    if deleted:
+        raise _MissionEventsConflict(
+            f"mission-events.jsonl: {side} deleted {deleted} row(s) of the common ancestor; the log is append-only, so "
+            "the driver does not decide whether the deletion stands (the merge is left conflicted). Resolve it by hand: "
+            "keep the side whose rows are right (git checkout --ours or --theirs on it), check that it holds one run, "
+            "and commit the merge."
+        )
+
+
 def _refuse_concurrent_advance(left: list[tuple[str, str, str]], right: list[tuple[str, str, str]]) -> None:
     """Refuse when both sides added progression rows of one run after the common ancestor.
 
@@ -1683,8 +1701,9 @@ def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple
       (ties by canonical JSON) without reordering either side's own rows (one side's rows
       of an advance are causal: an issue before the decision it asks).
 
-    A row that both sides added is kept once. Nothing is dropped. Both sides having
-    advanced one run raises :class:`_MissionEventsConflict` (:func:`_refuse_concurrent_advance`);
+    A row that both sides added is kept once. Nothing is dropped. A side that deleted
+    ancestor rows (:func:`_refuse_deleted_rows`), and both sides having advanced one run
+    (:func:`_refuse_concurrent_advance`), raise :class:`_MissionEventsConflict`;
     whether a union is otherwise still one replayable run (two runs, for instance) is the
     reader's to refuse (``runtime.next.progression_record``).
     """
@@ -1696,6 +1715,8 @@ def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple
             seen.add(canonical)
             merged.append(line)
 
+    _refuse_deleted_rows(base, ours, "ours")
+    _refuse_deleted_rows(base, theirs, "theirs")
     for line, canonical, _timestamp in base:
         keep(line, canonical)
     base_keys = set(seen)
@@ -1738,7 +1759,7 @@ def run_mission_events_driver(base_path: str, ours_path: str, theirs_path: str) 
     The log is append-only (the Mission's ``MissionNextInvoked`` rows and its committed
     progression record), so both sides' rows are kept (:func:`_union_mission_event_rows`).
     A blob holding a line that is not a JSON object is refused, leaving git's conflict.
-    Sides the union refuses (both advanced one run) are written back to ``ours`` as one
+    Sides the union refuses (one deleted ancestor rows, or both advanced one run) are written back to ``ours`` as one
     conflict, each side whole between markers, so the log cannot be read past until it is
     resolved; the driver then exits non-zero.
     """
