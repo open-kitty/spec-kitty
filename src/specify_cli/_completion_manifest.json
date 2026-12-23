@@ -246,7 +246,7 @@
        "deprecated": false
       },
       "doctor": {
-       "help": "Run health checks for status hygiene and global runtime.\n\nDetects global runtime issues (missing runtime directory, version mismatch,\ncorrupted missions) and project-level issues (stale claims, orphan\nworkspaces, drift).\nExit code 0 = healthy, 1 = issues found.\n\nExamples:\n    spec-kitty agent status doctor\n    spec-kitty agent status doctor --mission 034-my-feature\n    spec-kitty agent status doctor --stale-claimed-days 3 --json",
+       "help": "Run health checks for status hygiene.\n\nDetects project-level issues (stale claims, orphan workspaces, drift).\nExit code 0 = healthy, 1 = issues found.\n\nExamples:\n    spec-kitty agent status doctor\n    spec-kitty agent status doctor --mission 034-my-feature\n    spec-kitty agent status doctor --stale-claimed-days 3 --json",
        "hidden": false,
        "deprecated": false
       },
