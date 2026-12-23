@@ -107,8 +107,6 @@ def test_real_manifest_passes_every_rule() -> None:
     assert check_monotonic(entries, version_of) == []
 
 
-
-
 @pytest.mark.parametrize("retired_id", _RETIRED_IDS)
 def test_a_retired_id_left_in_the_manifest_fails_the_gate(tmp_path: Path, retired_id: str) -> None:
     """FR-019 negative case: the real manifest plus one retired id has exactly that dangling entry."""
@@ -159,8 +157,6 @@ def test_planted_unannotated_tie_fails_the_gate() -> None:
     version_of = {"one": "1.0.0", "two": "1.0.0"}
     failures = check_monotonic(entries, version_of)
     assert any("unannotated tie" in f for f in failures)
-
-
 
 
 def test_planted_lead_block_runs_in_listed_order_ahead_of_versions() -> None:
