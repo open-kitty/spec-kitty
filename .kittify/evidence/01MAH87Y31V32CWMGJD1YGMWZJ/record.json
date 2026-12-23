@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAH87Y31V32CWMGJD1YGMWZJ",
+  "completed_at": "2026-12-23T12:17:43.262604+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "work/honest-witness/7760-evidence.md"
+}
