@@ -201,7 +201,7 @@ def test_an_event_that_takes_no_declared_transition_writes_nothing(tmp_path: Pat
 
 @pytest.mark.parametrize(
     ("transitions", "problem"),
-    [([{"to": "end", "event": "yes", "guard": [{"ref": "review-approved"}]}], "extra_forbidden")],
+    [([{"to": "end", "event": "yes", "guard": [{"ref": "review-approved"}]}], "extra_forbidden"), ([], "too_short")],
 )
 def test_a_frozen_template_whose_transitions_the_engine_cannot_take_is_refused(tmp_path: Path, transitions: list[Any], problem: str) -> None:
     """A hand-edited frozen template is refused, never run as if the transition were unguarded or implicit."""
