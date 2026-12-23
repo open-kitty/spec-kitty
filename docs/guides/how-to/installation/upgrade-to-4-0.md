@@ -186,8 +186,9 @@ message names the supply command.
   it was: the retried `next` records a second `DecisionInputAnswered` and leaves the `DecisionInputRequested`
   the crashed call recorded unanswered.
 - **A step is held only by what its definition declares.** `next` keeps a step until each blocking output its
-  recorded definition declares exists (a declared glob such as `docs/**/*.md` until one file matches it). No
-  check applies because of a step's name, except the work-package steps' own (`analyze`, `tasks` and its parts,
+  recorded definition declares exists (a declared glob such as `docs/**/*.md` until one file matches it). This
+  fails open: a step whose definition declares no blocking output advances on any successful result. No check
+  applies because of a step's name, except the work-package steps' own (`analyze`, `tasks` and its parts,
   `implement`, `review`), which Core still fixes in code. Earlier 4.0 candidates held steps named `specify`,
   `plan`, `gathering`, `output`, `generate` and others for fixed files, and `gathering` and `output` for
   `source_documented` and `publication_approved` events no command wrote.
