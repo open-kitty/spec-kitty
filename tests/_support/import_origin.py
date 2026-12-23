@@ -111,8 +111,9 @@ def interpreter_install(direct_url: str | None, checkout: Path, interpreter: str
         f"  checkout under test: {checkout}\n"
         f"Child processes the tests start (python -m specify_cli, spec-kitty) would get {source}'s install\n"
         "(its metadata and entry points), and its source wherever this checkout's PYTHONPATH export does not reach them.\n"
-        "Give the checkout under test its own environment and run with it:\n"
-        f"  cd {checkout} && uv sync --frozen --all-extras && .venv/bin/python -m pytest ...\n"
-        "or run through uv (uv run --frozen pytest ..., make test-fast), which uses that checkout's own .venv\n"
-        "once UV_PROJECT_ENVIRONMENT and VIRTUAL_ENV are unset (either one points uv back at the shared environment)."
+        "Give the checkout under test its own environment and run through uv, which puts its .venv/bin on PATH:\n"
+        f"  cd {checkout} && uv sync --frozen --all-extras && uv run --frozen pytest ...   (or make test-fast)\n"
+        "with UV_PROJECT_ENVIRONMENT and VIRTUAL_ENV unset (either one points uv back at the shared environment).\n"
+        "Running .venv/bin/python -m pytest directly uses that environment's interpreter but leaves .venv/bin off PATH,\n"
+        "so a child spec-kitty (the merge drivers) may resolve to another CLI on PATH."
     )

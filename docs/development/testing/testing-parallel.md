@@ -75,10 +75,13 @@ ERROR: this interpreter's spec-kitty-cli is an editable install of another check
   interpreter:         <root>/.venv/bin/python
   installed from:      <root>
   checkout under test: <root>/.worktrees/<mission>-lane-a
-Child processes the tests start (python -m specify_cli, spec-kitty) would run the source in <root>.
-Give the checkout under test its own environment and run with it:
-  cd <root>/.worktrees/<mission>-lane-a && uv sync --frozen --all-extras && .venv/bin/python -m pytest ...
-or run through uv (uv run --frozen pytest ..., make test-fast), which uses that checkout's own .venv.
+Child processes the tests start (python -m specify_cli, spec-kitty) would get <root>'s install
+(its metadata and entry points), and its source wherever this checkout's PYTHONPATH export does not reach them.
+Give the checkout under test its own environment and run through uv, which puts its .venv/bin on PATH:
+  cd <root>/.worktrees/<mission>-lane-a && uv sync --frozen --all-extras && uv run --frozen pytest ...   (or make test-fast)
+with UV_PROJECT_ENVIRONMENT and VIRTUAL_ENV unset (either one points uv back at the shared environment).
+Running .venv/bin/python -m pytest directly uses that environment's interpreter but leaves .venv/bin off PATH,
+so a child spec-kitty (the merge drivers) may resolve to another CLI on PATH.
 ```
 
 pytest exits 4 and no test runs. There is no opt-out. Two arrangements are not
