@@ -49,16 +49,6 @@ cd "${REPO_ROOT}" || { echo "FATAL: cannot cd to repo root ${REPO_ROOT}" >&2; ex
 # ---------------------------------------------------------------------------
 : "${PYTHON:=${REPO_ROOT}/.venv/bin/python}"
 if [[ ! -x "${PYTHON}" ]]; then
-  # Fall back to a venv one level up (the common layout when this script
-  # runs inside a `git worktree` that has no venv of its own — the worktree
-  # then borrows the main checkout's venv, and PYTHONPATH below is what
-  # keeps the *source* pinned to this tree rather than the live one).
-  ALT_PYTHON="$(cd -- "${REPO_ROOT}/.." >/dev/null 2>&1 && pwd)/spec-kitty/.venv/bin/python"
-  if [[ -x "${ALT_PYTHON}" ]]; then
-    PYTHON="${ALT_PYTHON}"
-  fi
-fi
-if [[ ! -x "${PYTHON}" ]]; then
   echo "FATAL: no usable interpreter at ${PYTHON}. This script requires the" >&2
   echo "repo's .venv (pytest 9.x with xdist/timeout/cov registered), never a" >&2
   echo "bare 'python3' — see standing-rules.md's interpreter clause." >&2
