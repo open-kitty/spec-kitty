@@ -743,58 +743,14 @@ def stale_goldens(repo_root: Path, generated: Mapping[Path, bytes]) -> list[Path
     return sorted(path for path in (repo_root / CONFORMANCE_DIR).glob(f"*/*/{GOLDEN_DIR}/*.json") if path not in expected)
 
 
-# INTERIM, until open-kitty/spec-kitty-events#375 lands at Events' next fixture release: a refusal golden is compared by the
-# refusal category the Mission Status contract guarantees, not by the Python class name. This mirrors Events' Java mapping
-# (``GoldenComparison.expectedCode``), the class name's only consumer. Core now raises the named ``MetaFileDecodeError``
-# (still a ``ValueError``) for malformed meta, where the pinned goldens record ``ValueError``. When #375 lands, the
-# comparison returns to plain bytes and this mapping goes. Every other document is compared byte for byte.
-REFUSAL_CATEGORY_OF: Mapping[str, str] = {
-    "StoreError": "LEDGER_UNPARSEABLE",
-    "DiaryError": "LEDGER_UNPARSEABLE",
-    "JSONDecodeError": "LEDGER_UNPARSEABLE",
-    "UnicodeDecodeError": "LEDGER_UNPARSEABLE",
-    "ValueError": "META_UNPARSEABLE",
-    "MissionMetaReadError": "META_UNPARSEABLE",
-    "MetaFileDecodeError": "META_UNPARSEABLE",
-    "ProjectionError": "PROJECTION_REFUSED",
-}
-
-
-def _refusal_of_document(content: bytes) -> Mapping[str, Any] | None:
-    """The ``refusal`` member when *content* is a refusal document (its only member), else ``None``."""
-    try:
-        document = json.loads(content)
-    except (ValueError, UnicodeDecodeError):
-        return None
-    if isinstance(document, dict) and set(document) == {"refusal"} and isinstance(document["refusal"], dict):
-        return document["refusal"]
-    return None
-
-
-def refusal_mismatch(committed: bytes, generated: bytes) -> str | None:
-    """Why two documents that differ in bytes do not agree, or ``None`` when both are refusals of one category and line.
-
-    An exception name outside ``REFUSAL_CATEGORY_OF`` never agrees: it names the unmapped class.
-    """
-    expected, actual = _refusal_of_document(committed), _refusal_of_document(generated)
-    if expected is None or actual is None:
-        return "differs"
-    unmapped = sorted({str(side.get("exception")) for side in (expected, actual)} - set(REFUSAL_CATEGORY_OF))
-    if unmapped:
-        return f"differs (no refusal category is mapped to {', '.join(unmapped)})"
-    if REFUSAL_CATEGORY_OF[expected["exception"]] != REFUSAL_CATEGORY_OF[actual["exception"]] or expected.get("line") != actual.get("line"):
-        return "differs"
-    return None
-
-
 def differences(repo_root: Path, generated: Mapping[Path, bytes]) -> list[str]:
     problems = []
     for relative, content in sorted(generated.items()):
         target = repo_root / relative
         if not target.is_file():
             problems.append(f"missing: {relative.as_posix()}")
-        elif (committed := target.read_bytes()) != content and (mismatch := refusal_mismatch(committed, content)) is not None:
-            problems.append(f"{mismatch}: {relative.as_posix()}")
+        elif target.read_bytes() != content:
+            problems.append(f"differs: {relative.as_posix()}")
     problems.extend(f"stale: {path.relative_to(repo_root).as_posix()}" for path in stale_goldens(repo_root, generated))
     return problems
 
