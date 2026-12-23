@@ -2,12 +2,11 @@
 
 The version window is RETIRED as the applied authority. Selection is now
 **ledger-diff**: a declared migration (in order-manifest order) is selected when
-its id is not recorded in the partition that is authoritative for it, OR when
-``reselect_when_recorded`` forces it (a ``runs_first`` migration whose
-``structural_detect`` reports the legacy state present). Ordering is the
+its id is not recorded in the partition that is authoritative for it (the
+``runs_first`` structural reselection is retired, ADR Amendment 2026-12-23). Ordering is the
 checked-in order manifest; ``Version(target_version)`` is demoted to a fallback
 for migrations absent from the manifest (the planted classes these tests
-register). ``runs_first`` no longer front-pulls — the manifest owns order, and
+register). Nothing front-pulls a migration — the manifest owns order, and
 its annotated runs-first lead block (the backfill, the charter bundle v2 upgrade,
 then the charter-pack cutover) leads by sitting at the top.
 
@@ -36,8 +35,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 #: The file a planted migration's content-driven ``detect()`` looks for.
 LEGACY_MARKER = "legacy-state.txt"
-#: The file a planted migration's ``structural_detect()`` looks for.
-STRUCTURAL_MARKER = "structural-state.txt"
 FIRST_ID = "planted_runs_first"
 #: The first entry of the real order manifest's runs-first lead block.
 BACKFILL_ID = "4.0.0rc8_backfill_migration_ledger"
@@ -65,7 +62,6 @@ def _planted(
     name: str,
     target: str,
     *,
-    first: bool = False,
     detected: bool = False,
     clone_local: bool = False,
 ) -> type[BaseMigration]:
@@ -75,14 +71,10 @@ def _planted(
         migration_id = name
         description = f"planted {name}"
         target_version = target
-        runs_first = first
         clone_local_effect = clone_local
 
         def detect(self, project_path: Path) -> bool:
             return detected or (project_path / LEGACY_MARKER).exists()
-
-        def structural_detect(self, project_path: Path) -> bool:
-            return (project_path / STRUCTURAL_MARKER).exists()
 
         def can_apply(self, project_path: Path) -> tuple[bool, str]:
             return True, ""
@@ -99,7 +91,7 @@ def _planted(
 def _register_abf(registry: type[MigrationRegistry], *, first_target: str = "9.9.9", detected: bool = False) -> None:
     registry.register(_planted("planted_a", "3.1.0", detected=detected))
     registry.register(_planted("planted_b", "3.2.0", detected=detected))
-    registry.register(_planted(FIRST_ID, first_target, first=True, detected=detected))
+    registry.register(_planted(FIRST_ID, first_target, detected=detected))
 
 
 def _ids(migrations: list[BaseMigration]) -> list[str]:
@@ -190,55 +182,6 @@ def test_get_applicable_version_stamp_is_irrelevant(registry: type[MigrationRegi
     assert _ids(registry.get_applicable("4.1.0", "4.1.0", project_path=project)) == ["planted_sub"]
 
 
-# --------------------------------------------------------------------------------------
-# runs_first reselection: structural_detect re-selects a LEDGER-recorded migration
-# --------------------------------------------------------------------------------------
-
-
-def test_runs_first_recorded_with_structural_state_is_reselected(registry: type[MigrationRegistry], tmp_path: Path) -> None:
-    _register_abf(registry, first_target="4.0.0")
-    project = _project(tmp_path, "4.1.0")
-    _record_in_ledger(project, _planted(FIRST_ID, "4.0.0", first=True)())
-    (project / STRUCTURAL_MARKER).write_text("legacy root", encoding="utf-8")
-
-    assert FIRST_ID in _ids(registry.get_applicable("4.1.0", "4.2.0", project_path=project))
-
-
-def test_runs_first_recorded_without_structural_state_is_not_reselected(registry: type[MigrationRegistry], tmp_path: Path) -> None:
-    _register_abf(registry, first_target="4.0.0")
-    project = _project(tmp_path, "4.1.0")
-    _record_in_ledger(project, _planted(FIRST_ID, "4.0.0", first=True)())
-    # A content-driven detect() alone must NOT reselect a recorded runs_first migration.
-    (project / LEGACY_MARKER).write_text("detect() alone is true", encoding="utf-8")
-
-    assert FIRST_ID not in _ids(registry.get_applicable("4.1.0", "4.2.0", project_path=project))
-
-
-def test_structural_detect_defaults_to_false_and_never_reselects_a_normal_migration(tmp_path: Path) -> None:
-    normal = _planted("planted_normal", "3.1.0")()
-    (tmp_path / STRUCTURAL_MARKER).write_text("x", encoding="utf-8")
-    assert BaseMigration.structural_detect(normal, tmp_path) is False
-    assert normal.reselect_when_recorded(tmp_path) is False
-
-
-def test_clone_local_no_longer_reselects_via_reselect_hook(tmp_path: Path) -> None:
-    """Regression pin for the C3 collapse: ``reselect_when_recorded`` no longer fires for a
-    clone-local migration (the per-clone PARTITION owns that now), only for runs_first+structural."""
-    clone_local = _planted("planted_cl", "3.1.0", detected=True, clone_local=True)()
-    assert clone_local.reselect_when_recorded(tmp_path) is False
-
-
-def test_second_runs_first_class_is_refused_naming_both(registry: type[MigrationRegistry]) -> None:
-    registry.register(_planted(FIRST_ID, "4.0.0", first=True))
-    second = _planted("planted_second_first", "4.0.0", first=True)
-
-    with pytest.raises(ValueError, match="at most one migration may run first") as excinfo:
-        registry.register(second)
-
-    assert "Planted_planted_runs_first" in str(excinfo.value)
-    assert "Planted_planted_second_first" in str(excinfo.value)
-    assert "planted_second_first" not in registry._migrations
-
 
 # --------------------------------------------------------------------------------------
 # Clone-local selection is the per-clone PARTITION's job (replaces #6233 machinery)
@@ -298,7 +241,7 @@ def test_clone_local_selected_in_manifest_order_not_front(registry: type[Migrati
     get_all (version-fallback) order among the selected set."""
     registry.register(_planted("planted_cl_sub", "0.13.1", clone_local=True, detected=True))
     registry.register(_planted("planted_window_mig", "4.1.0", detected=True))
-    registry.register(_planted(FIRST_ID, "4.0.0", first=True, detected=True))
+    registry.register(_planted(FIRST_ID, "4.0.0", detected=True))
     project = _project(tmp_path, "4.0.0rc7")  # empty ledger ⇒ all three pending
 
     # Version-fallback order: 0.13.1 < 4.0.0 < 4.1.0.
@@ -345,7 +288,7 @@ def test_runner_skips_tracked_recorded_migration(tmp_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------------------
-# Runner: a recorded runs_first migration re-applies on structural state
+# Runner: ledger-diff selection end to end
 # --------------------------------------------------------------------------------------
 
 
@@ -355,33 +298,8 @@ def _run(project: Path) -> tuple[list[str], list[str]]:
     return result.migrations_applied, result.migrations_skipped
 
 
-def test_runner_reapplies_recorded_runs_first_on_structural_state(registry: type[MigrationRegistry], tmp_path: Path) -> None:
-    _register_abf(registry, first_target="4.0.0")
-    project = _project(tmp_path, "4.1.0")
-    _record_in_ledger(project, _planted(FIRST_ID, "4.0.0", first=True)())
-    (project / STRUCTURAL_MARKER).write_text("legacy root", encoding="utf-8")
-    (project / LEGACY_MARKER).write_text("legacy", encoding="utf-8")
-
-    applied, _skipped = _run(project)
-
-    assert FIRST_ID in applied
-    assert (project / f"applied-{FIRST_ID}.txt").exists()
 
 
-def test_runner_does_not_reapply_recorded_runs_first_without_structural_state(registry: type[MigrationRegistry], tmp_path: Path) -> None:
-    """A recorded runs_first migration with no structural state is EXCLUDED at selection
-    (ledger-diff), so the runner never processes it -- not applied and not classified
-    "skipped" (that classification only happens for a migration the selection returned)."""
-    _register_abf(registry, first_target="4.2.0")
-    project = _project(tmp_path, "4.1.0")
-    _record_in_ledger(project, _planted(FIRST_ID, "4.2.0", first=True)())
-    (project / LEGACY_MARKER).write_text("legacy", encoding="utf-8")
-
-    applied, skipped = _run(project)
-
-    assert FIRST_ID not in applied
-    assert FIRST_ID not in skipped  # excluded at selection, never processed
-    assert not (project / f"applied-{FIRST_ID}.txt").exists()
 
 
 # --------------------------------------------------------------------------------------

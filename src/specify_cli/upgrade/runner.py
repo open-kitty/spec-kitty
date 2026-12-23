@@ -471,11 +471,8 @@ class MigrationRunner:
         """
         # Skip if the applicable ledger partition already records this migration
         # (ADR 2026-10-17-1 §3: the ledger, not metadata.yaml, is the applied
-        # authority) -- unless a runs_first migration's structural predicate says
-        # the project carries its old state again (a pulled metadata.yaml or a
-        # merge brought it back), which re-selects it. ``detect()`` below stays
-        # the pre-apply() idempotency guard only (C-003), never the skip
-        # authority. A drifted source never changes this: a recorded migration
+        # authority). ``detect()`` below stays the pre-apply() idempotency guard
+        # only (C-003), never the skip authority. A drifted source never changes this: a recorded migration
         # stays recorded whatever its content now hashes to (C-004).
         ledger = MigrationLedger(self.project_path)
         if skip_as_applied(ledger, migration, self.project_path):
@@ -602,8 +599,8 @@ class MigrationRunner:
         except NotInsideRepositoryError as exc:
             # An ``apply()`` that reaches the repo resolver may already have
             # written state, so this is a failure, never a skip (#6539). It is
-            # recorded below like any other failed apply (``runs_first`` records
-            # nothing), and the run stops with a non-zero exit.
+            # recorded below like any other failed apply, and the run stops with a
+            # non-zero exit.
             result = MigrationResult(
                 success=False,
                 errors=[f"Cannot apply {migration.migration_id}: it needs a git repository but {exc.path} is not inside one"],
@@ -630,11 +627,8 @@ class MigrationRunner:
                 "failed",
             )
 
-        # Record in metadata. A failed ``runs_first`` migration is not recorded:
-        # its refusal writes nothing (charter-pack cutover contract, collision
-        # preflight), only a ``success`` record ever settles it, and its
-        # content-driven ``detect()`` re-selects it on the next run anyway.
-        if not dry_run and (result.success or not migration.runs_first):
+        # Record in metadata.
+        if not dry_run:
             self._record_migration_result(
                 metadata,
                 self.project_path,
@@ -939,11 +933,9 @@ class MigrationRunner:
         substitute's record carries its ``superseded_by`` note, so its no-op
         ``skipped`` never reads as the shipped migration's own result (#6629).
 
-        A held ``success`` is never downgraded to ``skipped``. A migration that
-        :meth:`BaseMigration.reselect_when_recorded` re-selects can find nothing
-        to do — the successor retry of #6688 does exactly that on a repaired
-        project, and so does a ``runs_first`` reselection whose structural state
-        has gone. Recording ``skipped`` there would make the read view (last
+        A held ``success`` is never downgraded to ``skipped``. A re-selected
+        migration can find nothing to do — the successor retry of #6688 does
+        exactly that on a repaired project. Recording ``skipped`` there would make the read view (last
         record per id wins) claim the migration never ran, which is the one thing
         "never re-run something that genuinely completed" must not say.
 

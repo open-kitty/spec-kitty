@@ -55,7 +55,6 @@ _CARRIED_ATTRIBUTES = (
     "description",
     "target_version",
     "runs_on_worktrees",
-    "runs_first",
     "requires_git_repository",
     "clone_local_effect",
     "identity",
