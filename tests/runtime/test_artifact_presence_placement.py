@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from tests._support.mission_definition import record_mission_type
+from tests._support.mission_definition import pinned_with_outputs, record_mission_type
 from mission_runtime import MissionArtifactKind, placement_seam
 from runtime.next import runtime_bridge as bridge
 from runtime.next.runtime_bridge_io import gather_artifact_presence, presence_seam
@@ -29,7 +29,7 @@ def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
 
 
-def _mission(tmp_path: Path, topology: str = "coord") -> tuple[Path, Path, Path]:
+def _mission(tmp_path: Path, topology: str = "coord", *, definition: Path | None = None) -> tuple[Path, Path, Path]:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", PRIMARY_BRANCH)
@@ -50,7 +50,7 @@ def _mission(tmp_path: Path, topology: str = "coord") -> tuple[Path, Path, Path]
     if topology in {"coord", "lanes_with_coord"}:
         meta["coordination_branch"] = COORD_BRANCH
     (primary / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
-    record_mission_type(primary)
+    record_mission_type(primary, source=definition)
     _git(repo, "add", ".kittify", "kitty-specs")
     _git(repo, "commit", "-qm", "Seed mission identity")
     status = primary
@@ -122,6 +122,21 @@ def test_planning_tasks_and_coord_lifecycle_facts(tmp_path: Path) -> None:
     assert snapshot.status_facts["requirement_mapping_failures"]
     assert not (primary / "status.events.jsonl").exists()
     assert not (status / "tasks").exists()
+
+
+def test_declared_glob_is_read_in_its_kinds_home(tmp_path: Path) -> None:
+    """A declared glob is found where its kind lives, not only in the planning home.
+
+    ``traces/`` is a coordination kind: a tracer the definition declares as
+    ``traces/*.md`` exists only in the coordination home, and is present.
+    """
+    definition = pinned_with_outputs(tmp_path / "definition", "software-dev", ("traces/*.md",))
+    repo, primary, status = _mission(tmp_path, definition=definition)
+    (status / "traces").mkdir()
+    (status / "traces" / "WP01.md").write_text("# Trace\n", encoding="utf-8")
+    snapshot = gather_artifact_presence(primary, mission_family="software-dev", step_id="specify", seam=presence_seam(repo, MISSION_SLUG))
+    assert "traces/*.md" in snapshot.present_artifacts
+    assert not (primary / "traces").exists()
 
 
 def test_occurrence_guard_reads_primary_metadata(tmp_path: Path) -> None:
