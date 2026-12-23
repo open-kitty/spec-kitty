@@ -186,8 +186,6 @@ def test_vestigial_glob_rows_stay_earned() -> None:
     assert not unreasoned, f"VESTIGIAL_FILTER_GLOBS rows with an empty rationale: {unreasoned}"
 
 
-
-
 def test_no_live_workflow_reaches_the_suite_through_an_indirection() -> None:
     """NFR-007: a ``run:`` step reaching the suite via a make target IS a gate,
     and today no live workflow does.
@@ -249,8 +247,7 @@ def test_faultinjection_make_target_without_pytest_is_not_a_gate(tmp_path: Path)
     """Negative control: widened detection must not call every ``make`` a suite run.
 
     Without this twin, a resolver that flagged any ``make`` invocation would
-    pass the regression above while making ``discover_pytest_workflows``
-    meaningless.
+    pass the regression above while making the suite detection meaningless.
     """
     makefile = tmp_path / "Makefile"
     makefile.write_text(_RENAMED_TIER_MAKEFILE, encoding="utf-8")
@@ -526,8 +523,6 @@ def test_faultinjection_unbacked_critical_path_reds() -> None:
     cov = {"src/specify_cli/status", "src/kernel"}
     assert critical_path_backed_by("src/kernel/*", cov) == "src/kernel"
     assert critical_path_backed_by("src/orphaned_pkg/*", cov) is None
-
-
 
 
 def test_faultinjection_job_groups_mapping_drift_reds() -> None:

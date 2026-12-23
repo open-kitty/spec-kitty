@@ -428,9 +428,7 @@ path-literal guard (#6879) — add a **non-src** router group plus one job, not 
 
 - declare the group's globs in `tests/release/ci_retirement_scrub.json`
   **`non_src_router_groups`** and transcribe them verbatim into the filter block, `changes.outputs`
-  and the job's `if:`, plus a row in
-  `tests/architectural/test_no_duplicate_suite_execution.AUTHORIZED_PER_CHANGE_SUITE_JOBS` and the
-  `router-gate` `needs:` list;
+  and the job's `if:`, plus the `router-gate` `needs:` list;
 - spell the globs `**/`-prefixed (e.g. `**/specify_cli/status/**`). A `src/`-spelled glob makes the
   group *src-backed*, and every src-backed group must also be a module-registry row
   (`test_gate_selection_authority.py`), so the lane becomes a CI-matrix change;

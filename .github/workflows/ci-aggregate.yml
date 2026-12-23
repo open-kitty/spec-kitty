@@ -663,8 +663,7 @@ jobs:
   # conclusion. What this job buys is a seam a
   # test can assert `sonar-pr` is EXCLUDED from -- which is what makes the
   # workflow-run-conclusion half of the non-blocking guarantee assertable at
-  # all, the way tests/architectural/test_suite_jobs_gate_blocking.py's
-  # NON_BLOCKING_ALLOWLIST declares ci-quality.yml's non-blocking jobs.
+  # all.
   #
   # Modelled on ci-router.yml's `router-gate` (skipped-tolerant), NOT
   # ci-quality.yml's `quality-gate` (strict success): both siblings here are

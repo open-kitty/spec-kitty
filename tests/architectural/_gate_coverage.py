@@ -93,11 +93,9 @@ JobKey = tuple[str, str]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 
-# Every workflow that runs the suite, directly or through an indirection. The
-# set is kept in lockstep with what :func:`discover_pytest_workflows` finds on
-# disk — enforced by
-# ``test_workflow_coherence::test_pytest_workflow_set_equals_model_allowlist_live``,
-# which fails closed when a new suite-running workflow appears outside it.
+# The workflows whose suite-running jobs the lane and marker gates model. It is a
+# closed list by choice: a gate that must see every workflow on disk globs the
+# directory instead (``test_no_duplicate_suite_execution.suite_executing_jobs``).
 #
 # Mission ``sonar-per-pr-coverage-reuse`` WP03 grew this tuple by three, all of
 # them workflows that were ALREADY running the suite while the model reported
@@ -107,9 +105,9 @@ WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 #     (spec-kitty#3993) ran a full test tier through a make target. The model
 #     read only directly-anchored ``pytest`` commands, so a whole duplicate
 #     suite execution sat in the file, unseen. **WP06 then retired that job**
-#     (#4334) and the file left this tuple again: it now runs no suite, and a
-#     membership claim for a workflow with no gates would be an allowlist entry
-#     asserting something that is not there. The make-indirection resolution
+#     (#4334) and the file left this tuple again. Since #8457 it runs one test,
+#     the clean-install verification, which the lane and marker gates built on
+#     this tuple do not model. The make-indirection resolution
 #     below STAYS — it is what made the duplicate visible in the first place,
 #     and the next one will not announce itself either.
 #   * ``ci-router.yml`` / ``packs.yml`` — directly-anchored, but written as
@@ -1333,8 +1331,7 @@ def _splice_local_uses(data: dict[str, Any], workflows_dir: Path) -> dict[str, A
     each such caller job gains the called workflow's job steps, so every model
     consumer sees the caller as if it ran the delegate inline (its own
     ``if``/``needs``/name are preserved). The called reusable workflow is
-    therefore NOT an independent suite runner — it is excluded from
-    :func:`discover_pytest_workflows` and absent from :data:`WORKFLOW_FILES` —
+    therefore NOT an independent suite runner — it is absent from :data:`WORKFLOW_FILES` —
     which avoids double-counting its gate. One level is resolved (module
     workflows are single-purpose, non-nested — enforced below).
 
@@ -1465,10 +1462,6 @@ def is_src_cov_target(target: str) -> bool:
         return False
     top_level = path.split("/", 2)[1]
     return top_level in _TOP_LEVEL_SRC_PACKAGES
-
-
-
-
 
 
 def registered_markers(pytest_ini: Path | None = None) -> tuple[str, ...]:
