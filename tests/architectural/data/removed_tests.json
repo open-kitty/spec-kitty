@@ -14211,14 +14211,6 @@
       "work_package": "Honest Witness (#5749)"
     },
     {
-      "file": "tests/architectural/test_no_worktree_name_guess.py",
-      "test": "test_file_qualified_allowlist_rejects_cross_file_collision",
-      "kind": "retired",
-      "subject": "the allow-list of the lane-name gates is keyed by file, so a same-named site in another file is not exempt (#5344)",
-      "reason": "#5749, Operator ruling of 23 December 2026 (a #5344 row). True by construction: it asserted that a tuple built with the decoy's own path is not in a frozenset of registered paths, and never ran the gate's filter. With the file qualification dropped from that filter (`r3`, _new_leg_offenders in the same module) this test and the whole module stayed green (18 passed). Nothing holds file qualification now, and nothing did before; no test that stays is named.",
-      "work_package": "Honest Witness (#5749)"
-    },
-    {
       "file": "tests/specify_cli/cli/commands/test_upgrade_command.py",
       "test": "test_cli_json_no_banner_in_stdout",
       "kind": "retired",

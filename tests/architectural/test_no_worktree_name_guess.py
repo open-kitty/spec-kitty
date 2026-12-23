@@ -1660,6 +1660,33 @@ def test_def_use_allowlist_entries_match_live_offenders() -> None:
     _assert_allowlist_entries_are_live(_DEF_USE_ALLOWLIST_FILES, "def-use")
 
 
+def test_file_qualified_allowlist_rejects_cross_file_collision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Non-vacuity control for the file qualification of ``_NEW_LEG_ALLOWED``.
+
+    The same ``(qualname, token)`` offender is planted twice: at the path the
+    ``_COMPOSE_ALLOWLIST_FILES`` entry names, and in a decoy file elsewhere.
+    Run through the real ``_new_leg_offenders`` filter, the registered file is
+    exempted and the decoy is reported -- the cross-file collision an
+    un-qualified 2-tuple key would have exempted.
+    """
+    source = 'def _next_free_lane_id(x):\n    candidate = f"lane-{x}"\n    return candidate\n'
+    registered_rel = _COMPOSE_ALLOWLIST_FILES[("_next_free_lane_id", "candidate =")]
+    decoy_rel = "src/specify_cli/decoy.py"
+    paths = []
+    for rel in (registered_rel, decoy_rel):
+        path = tmp_path / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+        paths.append(path)
+    assert _scan_compose_file(paths[1]), "the decoy's own compose offender was not even detected"
+    monkeypatch.setitem(globals(), "_REPO_ROOT", tmp_path)
+    monkeypatch.setitem(globals(), "_iter_source_files", lambda: paths)
+
+    offenders = _new_leg_offenders(_scan_compose_file)
+
+    assert [line.split(":")[0].strip() for line in offenders] == [decoy_rel], offenders
+
+
 # ---------------------------------------------------------------------------
 # Non-vacuous self-test: every leg must go RED on an injected
 # evasion form of its own recurrence shape, and stay GREEN on a benign
