@@ -210,6 +210,28 @@ def test_interior_corrupt_line_raises_distinct_from_tear(tmp_path: Path) -> None
         poll_once(log_path, cursor)
 
 
+@pytest.mark.parametrize(
+    "log",
+    [
+        pytest.param(b'{"event": "one"}\n\n{"event": "two"}\n', id="mid-file"),
+        pytest.param(b'{"event": "one"}\n{"event": "two"}\n\n', id="last-line"),
+    ],
+)
+def test_blank_line_raises_wherever_it_sits(tmp_path: Path, log: bytes) -> None:
+    """A blank, ``\\n``-terminated line is corruption to the stream poller, mid-file or last.
+
+    The batch readers of ``store`` skip a blank line; ``poll_once`` does not. An
+    append only ever adds a whole row, so a terminated line holding nothing is
+    not an in-flight write: the poll raises ``json.JSONDecodeError`` and delivers
+    none of the rows around it, as for any other unparseable interior line.
+    """
+    log_path = tmp_path / "status.events.jsonl"
+    log_path.write_bytes(log)
+
+    with pytest.raises(json.JSONDecodeError):
+        poll_once(log_path, TailCursor(offset=0, content_invariant=EMPTY_DIGEST))
+
+
 @pytest.mark.parametrize("bad_line", [b"[1, 2]", b"42", b'"x"', b"true", b"null"])
 def test_interior_non_object_line_raises_store_error(tmp_path: Path, bad_line: bytes) -> None:
     """A valid-JSON but non-object interior line is corruption, not a tear.
