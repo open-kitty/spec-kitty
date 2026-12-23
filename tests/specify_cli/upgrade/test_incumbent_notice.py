@@ -29,9 +29,6 @@ pytestmark = [pytest.mark.git_repo]
 _FIXTURE = Path(__file__).resolve().parent / "fixtures" / "retirement" / "project-3.2.7.tgz"
 _OVERRIDE = ".kittify/overrides/missions/software-dev/templates/spec-template.md"
 _WORKFLOW = ".kittify/overrides/workflows/team-flow.yaml"
-_OLD_CATALOGUE = ".kittify/missions/software-dev/mission.yaml"
-#: A pre-#1771 retrospective record, which ``retrospect`` still reads: never listed.
-_OLD_RETROSPECTIVE = ".kittify/missions/01KQ0000000000000000000000/retrospective.yaml"
 _HEADING = "no longer consumed by Spec Kitty"
 
 
@@ -43,7 +40,7 @@ def _project(tmp_path: Path, *, keep_incumbent: bool = True) -> tuple[Path, dict
     with tarfile.open(_FIXTURE) as archive:
         archive.extractall(project, filter="data")
     if keep_incumbent:
-        for relative in (_OVERRIDE, _WORKFLOW, _OLD_CATALOGUE, _OLD_RETROSPECTIVE):
+        for relative in (_OVERRIDE, _WORKFLOW):
             (project / relative).parent.mkdir(parents=True, exist_ok=True)
             (project / relative).write_text("team-authored\n", encoding="utf-8")
     else:
@@ -62,15 +59,12 @@ def _project(tmp_path: Path, *, keep_incumbent: bool = True) -> tuple[Path, dict
 
 
 def _existing(project: Path) -> list[str]:
-    """The fixed list, filtered by existence on disk, then the old catalog's type directories (computed independently of the notice)."""
+    """The fixed list, filtered by existence on disk (computed independently of the notice)."""
     found = []
     for path in _INCUMBENT_GOVERNANCE_PATHS:
         target = project / path.rstrip("/")
         if target.is_dir() if path.endswith("/") else target.exists():
             found.append(path)
-    catalogue = project / ".kittify" / "missions"
-    if catalogue.is_dir():
-        found += [f".kittify/missions/{d.name}/" for d in sorted(catalogue.iterdir()) if (d / "mission.yaml").is_file()]
     return found
 
 
@@ -86,9 +80,7 @@ def _bytes_under(project: Path, roots: list[str]) -> dict[str, bytes]:
 def test_the_notice_lists_exactly_the_existing_paths_and_changes_nothing(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
     expected = _existing(project)
-    listed = {".kittify/charter/charter.md", ".kittify/charter-packs/", ".kittify/glossaries/", ".kittify/doctrine/", ".kittify/missions/software-dev/"}
-    assert listed <= set(expected), expected
-    assert not any(path.startswith(".kittify/missions/01KQ") for path in expected), "retrospective records are still read"
+    assert {".kittify/charter/charter.md", ".kittify/charter-packs/", ".kittify/glossaries/", ".kittify/doctrine/"} <= set(expected), expected
     watched = [*expected, ".kittify/overrides/"]
     before = _bytes_under(project, watched)
 

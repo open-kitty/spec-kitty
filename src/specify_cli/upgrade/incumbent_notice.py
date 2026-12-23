@@ -59,13 +59,6 @@ _INCUMBENT_GOVERNANCE_PATHS: tuple[str, ...] = (
     ".kittify/doctrine/",
 )
 
-#: The per-project Mission Type catalogue of releases before 4.0.0 (Afterimage R3): one
-#: ``.kittify/missions/<type>/`` directory per type, holding ``mission.yaml``. Nothing reads
-#: it now. Only those directories are listed: ``.kittify/missions/<mission_id>/`` also holds
-#: retrospective records written before #1771, which ``retrospect`` still reads.
-_OLD_CATALOGUE_ROOT = ".kittify/missions"
-_OLD_CATALOGUE_MARKER = "mission.yaml"
-
 #: How a Mission with no recorded definition gets one (FR-010).
 _RECORD_COMMAND = "spec-kitty mission-type record <mission> <definition>"
 
@@ -164,23 +157,12 @@ def collect_notice(project_path: Path, *, crosses_release: bool, include_generat
     from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import generated_copies_left
 
     return IncumbentNotice(
-        governance_paths=(
-            *(path for path in _INCUMBENT_GOVERNANCE_PATHS if _exists(project_path, path)),
-            *_old_catalogue_dirs(project_path),
-        ),
+        governance_paths=tuple(path for path in _INCUMBENT_GOVERNANCE_PATHS if _exists(project_path, path)),
         override_paths=_override_files(project_path),
         generated_copies=tuple(generated_copies_left(project_path)) if include_generated else (),
         release_notes=_RELEASE_NOTES if crosses_release else (),
         settled_unlanded_missions=survey_missions(project_path).settled_unlanded if crosses_release else (),
     )
-
-
-def _old_catalogue_dirs(project_path: Path) -> tuple[str, ...]:
-    """The pre-4.0 Mission Type directories under ``.kittify/missions/``, by existence of ``mission.yaml``."""
-    root = project_path / _OLD_CATALOGUE_ROOT
-    if not root.is_dir():
-        return ()
-    return tuple(f"{_OLD_CATALOGUE_ROOT}/{entry.name}/" for entry in sorted(root.iterdir()) if (entry / _OLD_CATALOGUE_MARKER).is_file())
 
 
 def _exists(project_path: Path, path: str) -> bool:

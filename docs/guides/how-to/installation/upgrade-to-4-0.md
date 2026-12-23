@@ -54,6 +54,8 @@ Three words are used precisely here:
   refused with `CHARTER_CONTRACT_MISMATCH`. A project running an earlier service upgrades it to
   `service-v0.1.0-rc.8`.
 - **Files the earlier governance machinery wrote are no longer read.** They stay on disk unchanged.
+- **Two diagnostics lost options and keys.** `spec-kitty verify-setup` no longer has `--check-files`, and its
+  output no longer has the `file_integrity` key; the `spec-kitty agent status doctor` JSON no longer has `global_runtime`.
 
 ---
 
@@ -262,10 +264,6 @@ The upgrade lists, by existence only, the files the earlier governance machinery
 - `.kittify/glossaries/`
 - the project doctrine layer directory under `.kittify/` that releases 3.2.7 to 4.0.0rc5 wrote
   (`charter new`, `charter synthesize`); the notice prints its path
-- each `.kittify/missions/<type>/` directory holding a `mission.yaml`: the per-project Mission Type catalog of
-  releases before 4.0.0. 4.0 reads Mission Types only from the definitions you supply (`.kittify/mission-types/`)
-  and from each Mission's recorded copy. Other directories under `.kittify/missions/` are not listed: they can
-  hold retrospective records from earlier releases, which `spec-kitty retrospect` still reads
 
 and every file under `.kittify/overrides/` except `workflows/` (which `spec-kitty workflow` still reads).
 
