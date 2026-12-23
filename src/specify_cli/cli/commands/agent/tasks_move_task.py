@@ -1574,9 +1574,9 @@ def _mt_require_independent_approval(st: _MoveTaskState) -> None:
     raise ActionContextError(
         code,
         f"{code}: {st.task_id} cannot be approved by its implementer ({implementer}): the approver ({approver}) is not a distinct "
-        "identity (same agent, and no model or profile recorded on both sides that differs). Have a distinct reviewer approve it "
-        "(another agent, model, or a reviewer in its own context under the review profile), passing its full "
-        "--agent <tool>:<model>:<profile>.",
+        "identity (same agent, and no model or profile recorded on both sides that differs). Have a reviewer with a different agent "
+        "approve it, or record the full --agent <tool>:<model>:<profile> of both implementer and reviewer, with a model or profile "
+        "that differs.",
     )
 
 
