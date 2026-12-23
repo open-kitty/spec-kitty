@@ -34,6 +34,7 @@ _HEAVY_MODULES = (
     "specify_cli.cli.commands.upgrade",
     "specify_cli.upgrade",
     "specify_cli.status.reducer",
+    "specify_cli.core",
 )
 
 
@@ -178,16 +179,27 @@ def _completion_env(tmp_path: Path, line: str, instruction: str = "complete_bash
 
 def test_completion_fast_path_avoids_heavy_imports(tmp_path: Path) -> None:
     # Proves the fast path generates candidates without constructing the full
-    # CLI — the structural guarantee behind the latency contract.
+    # CLI — the structural guarantee behind the latency contract. Goes through
+    # ``main()`` so the ``.kitty.env`` loader it runs first is covered too.
+    project = tmp_path / "project"
+    (project / ".kittify").mkdir(parents=True)
+    (project / ".kittify" / ".kitty.env").write_text("KITTY_ENV_PROBE=loaded\n", encoding="utf-8")
     script = (
         "import os, sys\n"
-        "from specify_cli.completion import maybe_run_completion\n"
-        "rc = maybe_run_completion(['spec-kitty'], os.environ)\n"
+        "import specify_cli\n"
+        "sys.argv = ['spec-kitty']\n"
+        "try:\n"
+        "    specify_cli.main()\n"
+        "    rc = None\n"
+        "except SystemExit as exc:\n"
+        "    rc = exc.code\n"
         f"heavy = [m for m in {_HEAVY_MODULES!r} if m in sys.modules]\n"
         "sys.stderr.write('RC=' + repr(rc) + ' HEAVY=' + repr(heavy))\n"
+        "sys.stderr.write(' PROBE=' + repr(os.environ.get('KITTY_ENV_PROBE')))\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", script],
+        cwd=project,
         env=_completion_env(tmp_path, "spec-kitty "),
         text=True,
         capture_output=True,
@@ -196,6 +208,7 @@ def test_completion_fast_path_avoids_heavy_imports(tmp_path: Path) -> None:
 
     assert "RC=0" in result.stderr, result.stderr
     assert "HEAVY=[]" in result.stderr, result.stderr
+    assert "PROBE='loaded'" in result.stderr, result.stderr
     assert "agent" in result.stdout.split()
 
 
