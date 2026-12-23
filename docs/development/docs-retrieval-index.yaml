@@ -2375,7 +2375,7 @@ pages:
   - path: "docs/adr/3.x/2026-07-17-1-red-main-is-honest-ci-is-release-authority.md"
     title: "Red main is honest signal; CI status is the release authority"
     divio_type: "none"
-    abstract: "A red mainline is honest signal and P0 reproductions may land red-first, but mainline CI status is the release authority: nothing ships on red, with no exceptions."
+    abstract: "A red mainline is honest signal and P0 reproductions may land red-first; CI is the release authority: nothing ships on red without the Operator's stated decision."
     anchors:
     - {slug: "context-and-problem-statement", text: "Context and Problem Statement", level: 2}
     - {slug: "decision-drivers", text: "Decision Drivers", level: 2}
@@ -2386,6 +2386,7 @@ pages:
     - {slug: "amendment-2026-10-04-the-red-lives-in-the-nightly-never-in-a-pr", text: "Amendment 2026-10-04 — the red lives in the nightly, never in a PR", level: 2}
     - {slug: "amendment-2026-11-18-the-performance-verdict-is-weekly-7704", text: "Amendment 2026-11-18 — the performance verdict is weekly (#7704)", level: 2}
     - {slug: "amendment-2026-12-16-a-canceled-run-is-not-a-verdict-8301", text: "Amendment 2026-12-16 — a canceled run is not a verdict (#8301)", level: 2}
+    - {slug: "amendment-2026-12-22-an-open-p0-at-release-time-is-the-operator-s-informed-decision", text: "Amendment 2026-12-22 — an open P0 at release time is the Operator's informed decision", level: 2}
   - path: "docs/adr/3.x/2026-07-18-1-charter-yaml-authoring-authority-and-extractor-retirement.md"
     title: "ADR: charter.yaml is the authoritative structured source; charter.md is a curated companion; retire the prose→triad extractor"
     divio_type: "none"
@@ -5074,6 +5075,8 @@ pages:
     - {slug: "where-a-definition-comes-from", text: "Where a definition comes from", level: 2}
     - {slug: "how-a-mission-records-its-definition", text: "How a Mission records its definition", level: 2}
     - {slug: "definition-layout", text: "Definition layout", level: 2}
+    - {slug: "step-transitions", text: "Step transitions", level: 2}
+    - {slug: "requirement-kinds", text: "Requirement kinds", level: 2}
     - {slug: "refusal-codes", text: "Refusal codes", level: 2}
     - {slug: "removed-in-4-0-0", text: "Removed in 4.0.0", level: 2}
     - {slug: "authoring-custom-workflows", text: "Authoring Custom Workflows", level: 2}
@@ -12357,7 +12360,6 @@ pages:
     - {slug: "fast-roster-shard-legs-and-the-partition-proof", text: "Fast roster, shard legs, and the partition proof", level: 3}
     - {slug: "skip-if-green-on-ready-for-review", text: "Skip-if-green on ready-for-review", level: 3}
     - {slug: "moving-or-renaming-a-symbol-that-is-dead-symbol-allowlisted", text: "Moving or renaming a symbol that is dead-symbol allowlisted", level: 3}
-    - {slug: "the-ruff-format-exclude-ratchet-has-a-twin", text: "The `ruff format` exclude ratchet has a twin", level: 3}
     - {slug: "a-scanner-that-swallows-a-parse-failure-reds-the-parse-fail-closed-gate", text: "A scanner that swallows a parse failure reds the parse fail-closed gate", level: 3}
     - {slug: "router-path-filters-are-the-tail-of-a-guarded-ssot-chain", text: "Router path filters are the tail of a guarded SSOT chain", level: 3}
     - {slug: "an-extra-narrow-lane-for-an-out-of-matrix-test", text: "An extra narrow lane for an out-of-matrix test", level: 3}
@@ -12663,6 +12665,7 @@ pages:
     abstract: "How to run the Spec Kitty test suite in parallel locally and in CI: the one correct command, why it is shaped that way, and reproducing the coverage-neutrality gates."
     anchors:
     - {slug: "the-local-command", text: "The local command", level: 2}
+    - {slug: "one-environment-per-checkout", text: "One environment per checkout", level: 2}
     - {slug: "why-dist-loadfile-never-bare-dist-load", text: "Why `--dist loadfile` (never bare `--dist load`)", level: 2}
     - {slug: "per-worker-home-isolation-the-master-enabler", text: "Per-worker HOME isolation (the master enabler)", level: 2}
     - {slug: "per-run-pytest-temp-root", text: "Per-run pytest temp root", level: 2}
@@ -13542,7 +13545,11 @@ pages:
     - {slug: "re-author-what-still-applies", text: "Re-author what still applies", level: 3}
     - {slug: "how-agents-get-governance", text: "How agents get governance", level: 3}
     - {slug: "limitations-in-other-domains", text: "Limitations in other domains", level: 3}
-    - {slug: "4-recover-governance-files-a-release-candidate-overwrote", text: "4. Recover governance files a release candidate overwrote", level: 2}
+    - {slug: "4-check-material-that-earlier-releases-may-have-damaged", text: "4. Check material that earlier releases may have damaged", level: 2}
+    - {slug: "files-under-kittify", text: "Files under `.kittify/`", level: 3}
+    - {slug: "governance-files-the-earlier-machinery-wrote", text: "Governance files the earlier machinery wrote", level: 3}
+    - {slug: "agent-files-and-material-outside-the-project", text: "Agent files and material outside the project", level: 3}
+    - {slug: "recover-the-content", text: "Recover the content", level: 3}
     - {slug: "see-also", text: "See also", level: 2}
   - path: "docs/guides/how-to/missions/README.md"
     title: "Run a Mission"
