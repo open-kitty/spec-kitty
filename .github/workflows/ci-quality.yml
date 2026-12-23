@@ -106,6 +106,8 @@ jobs:
       # The verification is the test (#8457): it installs the wheel built above, alone, into a
       # fresh venv, asserts spec-kitty-runtime is absent and not imported, and requires
       # `spec-kitty next` to exit 0 with the fixture Mission's state. No second oracle here.
+      # It covers the code path of `next` from the wheel, not package data: a wheel that drops
+      # package data still passes.
       - name: Verify the built wheel in a clean venv
         if: needs.build-wheel.outputs.build-required != 'false'
         shell: bash
