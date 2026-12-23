@@ -2,10 +2,11 @@
 
 Core 4.0.0 no longer reads the files the deleted governance machinery wrote or read
 (the *incumbent governance paths*), nor the template override tier (ruling (b), 20
-December 2026). The team re-authors that material as pack material for Charter to
-establish: reusable material as an Open Packs contribution, project-specific material
-as a project-local pack. Until a provider is established the project runs as an
-ordinary ungoverned consumer (ADR-0007 D-3).
+December 2026). Governance comes from an established Charter provider; until one is
+established the project runs as an ordinary ungoverned consumer (ADR-0007 D-3). The
+notice says what changed and where to read more; it prescribes no single remedy, since
+what a team does with this material depends on the project (Operator ruling on #8490,
+23 December 2026).
 
 Round-4 ruling (Operator, 18 December 2026): an informational migration notice, in
 human and ``--json`` output. It checks **existence only**: no content is read,
@@ -67,7 +68,7 @@ _OVERRIDES_ROOT = ".kittify/overrides"
 #: Override subtrees something still reads (``spec-kitty workflow`` stores project workflows here).
 _STILL_READ_OVERRIDES: frozenset[str] = frozenset({"workflows"})
 
-#: The re-authoring and Charter establishment route (WP11): the published page of
+#: Where to read more (WP11): the published page of
 #: ``docs/guides/how-to/installation/upgrade-to-4-0.md`` (docsite base ``/spec-kitty/``,
 #: ``site/astro.config.mjs``). A consumer project has no ``docs/`` tree, so the notice names the URL.
 #: The site publishes pages at directory URLs; ``.html`` routes exist only as redirect stubs for
@@ -81,12 +82,13 @@ _CAVEAT = (
 )
 
 #: Ruling (c): the loss users of custom Mission Types must hear about at the change itself;
-#: and the Mission Types Core no longer bundles (ADR-0007), with the supply route.
+#: and the Mission Types Core no longer bundles (ADR-0007), with where definitions come from.
 _RELEASE_NOTES: tuple[str, ...] = (
     "Mission Types are no longer bundled: Core defines none by default, and an existing "
-    "`mission_type_activations` list in .kittify/config.yaml is no longer read. Supply each definition with "
-    "`spec-kitty mission-type add <path>` (or `spec-kitty init --mission-type <path>`); until then "
-    "`spec-kitty agent mission create` refuses a Mission Type that is not supplied.",
+    "`mission_type_activations` list in .kittify/config.yaml is no longer read. A Mission is created only from "
+    "a definition supplied explicitly: by the project's Charter provider in governed use, or to Core directly "
+    "in standalone use (`spec-kitty mission-type add <path>` or `spec-kitty init --mission-type <path>`); "
+    f"`spec-kitty agent mission create` refuses a Mission Type no one supplies. See {_GUIDE}.",
     "Custom Mission Types: the runtime decision-input mechanism is withdrawn with no replacement. "
     "A definition declaring `requires_inputs`, `audit_steps` or `raci` is refused (MISSION_DEFINITION_UNSUPPORTED_FIELD), "
     "`next --answer` / `--decision-id` and "
@@ -115,9 +117,8 @@ class IncumbentNotice:
             lines.append("These files are kept unchanged but are no longer consumed by Spec Kitty:")
             lines.extend(f"  - {path}" for path in (*self.governance_paths, *self.override_paths))
             lines.append(
-                "Re-author what still applies as pack material for Charter to establish: reusable material as an "
-                "Open Packs contribution, project-specific material as a project-local pack. Without an established "
-                f"provider the project runs ungoverned. See {_GUIDE}."
+                "Governance now comes from an established Charter provider; without one the project runs ungoverned. "
+                f"What to do with this material depends on the project; see {_GUIDE}."
             )
             lines.append(_CAVEAT)
         if self.generated_copies:
