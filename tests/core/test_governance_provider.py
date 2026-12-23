@@ -277,3 +277,49 @@ def test_the_profile_read_reports_each_provider_situation(tmp_path: Path, monkey
     assert isinstance(served, gp.ProfileAnswered) and served.profile["role"] == "implementer"
     assert isinstance(absent, gp.ProviderRefused) and absent.code == "CHARTER_ARTIFACT_NOT_FOUND"
     assert double.profile_reads == ["pedro", "nobody"]
+
+
+_NOT_IN_FORCE = "CHARTER_MISSION_TYPE_NOT_IN_FORCE"
+
+
+@pytest.mark.parametrize("on_unavailable", ["refuse", "report"])
+def test_work_in_flight_continues_with_a_stated_gap_when_its_type_is_no_longer_in_force(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, on_unavailable: str
+) -> None:
+    """#8455, the Architect's ruling of 23 Dec 2026 ("Continue with a stated gap"): an operation on a
+    Mission that already exists continues under its recorded definition when the live activation no
+    longer puts its type in force. The operator is told, and so is the performer."""
+    _pointer(tmp_path, {**_VALID, "on_unavailable": on_unavailable})
+    monkeypatch.setattr(gp, "_ask", lambda state, **_: gp.ProviderRefused(state.activation, _NOT_IN_FORCE, "mission type 'research' is not in force"))
+
+    guidance = gp.preflight(tmp_path, mission_type="research", action="gathering", operation="spec-kitty next for m (step gathering)")
+
+    assert isinstance(guidance, gp.NotInForce)
+    notice = gp.gap_notice(guidance, "spec-kitty next for m (step gathering)")
+    assert notice is not None and _NOT_IN_FORCE in notice and "recorded definition" in notice
+    section = gp.render(guidance)
+    assert section is not None and "NOT IN FORCE" in section and "recorded at its creation" in section
+
+
+def test_creating_a_mission_of_a_type_not_in_force_still_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stated gap is for work in flight only: create keeps refusing the same answer."""
+    from specify_cli.core import charter_provider
+
+    _pointer(tmp_path, {**_VALID, "on_unavailable": "report"})
+    monkeypatch.setattr(
+        charter_provider,
+        "obtain_definition",
+        lambda state, mission_type, workdir: gp.ProviderRefused(state.activation, _NOT_IN_FORCE, "mission type 'research' is not in force"),
+    )
+
+    with pytest.raises(gp.GovernanceRefusal) as caught:
+        gp.provided_definition(tmp_path, "research", operation="agent mission create")
+
+    assert caught.value.error_code == _NOT_IN_FORCE
+
+
+def test_only_the_not_in_force_refusal_becomes_a_gap() -> None:
+    other = gp.ProviderRefused("proj", "CHARTER_ACTIVATION_NOT_FOUND", "no such activation")
+    assert gp.for_work_in_flight(other) is other
+    answered = gp.Answered("proj", "r1", "fp", "- D1")
+    assert gp.for_work_in_flight(answered) is answered
