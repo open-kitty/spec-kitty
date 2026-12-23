@@ -1260,7 +1260,8 @@ def isolated_env() -> dict[str, str]:
     """Create isolated environment blocking host spec-kitty installation.
 
     Ensures tests use source code exclusively via:
-    - PYTHONPATH set to source only (no inheritance)
+    - PYTHONPATH, inherited: the run lists this checkout's source first
+      (tests/_support/checkout_pythonpath.py)
     - SPEC_KITTY_CLI_VERSION from pyproject.toml
     - SPEC_KITTY_TEST_MODE=1 to enforce test behavior
     - SPEC_KITTY_TEMPLATE_ROOT to source templates
@@ -1271,13 +1272,10 @@ def isolated_env() -> dict[str, str]:
     from tests.test_isolation_helpers import get_venv_python  # noqa: F401 (side-effect: ensures venv exists)
 
     env = os.environ.copy()
-    env.pop("PYTHONPATH", None)
 
     with open(REPO_ROOT / "pyproject.toml", "rb") as f:
         source_version = tomllib.load(f)["project"]["version"]
 
-    src_path = REPO_ROOT / "src"
-    env["PYTHONPATH"] = str(src_path)
     env["SPEC_KITTY_CLI_VERSION"] = source_version
     env["SPEC_KITTY_TEST_MODE"] = "1"
     env["SPEC_KITTY_TEMPLATE_ROOT"] = str(REPO_ROOT)

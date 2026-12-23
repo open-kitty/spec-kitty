@@ -53,8 +53,9 @@ _SRC = _WORKTREE_ROOT / "src"
 # venv / editable install resolves those packages. ``pytest.ini``'s
 # ``pythonpath = src`` already puts this worktree's ``src`` on THIS process's
 # ``sys.path`` at the matching rootdir, so no manual insert is needed for
-# in-process imports here; ``_SRC`` itself is still needed below to build the
-# subprocess's ``PYTHONPATH``.
+# in-process imports here. A CLI subprocess inherits the run's ``PYTHONPATH``,
+# which lists this ``src`` first (``tests/_support/checkout_pythonpath.py``);
+# ``_SRC`` stays for the modules that import it.
 _MISSION_TYPE = "software-dev"
 _STATUS_EVENTS_FILENAME = "status.events.jsonl"
 
@@ -1478,7 +1479,6 @@ _HOME_TEMPLATE: Path | None = None
 
 def _cli_env(home: Path) -> dict[str, str]:
     process_env = os.environ.copy()
-    process_env["PYTHONPATH"] = str(_SRC)
     process_env["HOME"] = str(home)
     process_env["SPEC_KITTY_NO_UPGRADE_CHECK"] = "1"
     process_env.pop("VIRTUAL_ENV", None)
