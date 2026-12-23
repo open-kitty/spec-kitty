@@ -128,9 +128,10 @@ def mission_event_log_commit_refusal(repo_root: Path, mission_slug: str, log_pat
 def has_uncommitted_progression(log_path: Path, surface_root: Path) -> bool:
     """Whether ``log_path`` holds progression rows (the Events ``mission_next`` types) its checkout has not committed.
 
-    An earlier advance wrote them and its commit failed. A ``MissionNextInvoked`` row
-    alone does not count. An unreadable diff counts as pending: it is never read as
-    "nothing to commit".
+    An earlier advance wrote them and its commit failed. Compares the working file
+    with its committed copy (``HEAD:<path>``); a ``MissionNextInvoked`` row alone does
+    not count. A committed copy that cannot be read while the file exists counts every
+    row as pending: it is never read as "nothing to commit".
     """
     import subprocess
 
@@ -138,15 +139,15 @@ def has_uncommitted_progression(log_path: Path, surface_root: Path) -> bool:
 
     if not log_path.is_file():
         return False
-    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", "--", str(log_path)], cwd=surface_root, capture_output=True, text=True, check=False)
-    if tracked.returncode != 0:
-        added = log_path.read_text(encoding="utf-8").splitlines()
-    else:
-        diff = subprocess.run(["git", "diff", "HEAD", "--unified=0", "--", str(log_path)], cwd=surface_root, capture_output=True, text=True, check=False)
-        if diff.returncode != 0:
-            return True
-        added = [line[1:] for line in diff.stdout.splitlines() if line.startswith("+") and not line.startswith("+++")]
-    for line in added:
+    try:
+        relative = log_path.resolve().relative_to(surface_root.resolve()).as_posix()
+    except ValueError:
+        return True
+    shown = subprocess.run(["git", "show", f"HEAD:{relative}"], cwd=surface_root, capture_output=True, text=True, check=False)
+    committed = set(shown.stdout.splitlines()) if shown.returncode == 0 else set()
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        if line in committed:
+            continue
         try:
             row = json.loads(line)
         except json.JSONDecodeError:
