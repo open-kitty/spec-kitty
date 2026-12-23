@@ -14156,10 +14156,18 @@
     },
     {
       "file": "tests/consolidation/test_user_meta_json_dirty_4933.py",
-      "test": "test_dirty_user_meta_json_refuses_before_reset, test_dirty_user_meta_json_in_lane_worktree_refuses_before_removal",
+      "test": "TestPrimaryCheckoutUserMetaJsonSafety::test_dirty_user_meta_json_refuses_before_reset",
       "kind": "retired",
-      "subject": "a user's own meta.json is real dirt for the consolidation preflight (#4933)",
-      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/mission_runtime/test_self_bookkeeping_allowlist.py::TestSelfBookkeepingPredicate::test_user_meta_json_is_not_self_bookkeeping (4 cases) and ::test_user_meta_json_is_toolchain_churn_through_the_union_facade (unit, the predicate); with break `bf` planted (src/specify_cli/coordination/coherence.py:163: any file named meta.json is exempt again) these two and those five went red. Integrated evidence is traded for unit evidence. Knowingly withdrawn: a real consolidation in which the user's meta.json is the only dirty file, the shape in which #4933 destroyed the edit. test_two_dirty_user_files_are_aggregated_into_one_refusal in this file was kept and still fails under `bf`, but in its fixture a second dirty file keeps the refusal.",
+      "subject": "a user's own meta.json in the primary checkout is real dirt for the consolidation preflight (#4933)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/mission_runtime/test_self_bookkeeping_allowlist.py::TestSelfBookkeepingPredicate::test_user_meta_json_is_not_self_bookkeeping (4 cases) and ::test_user_meta_json_is_toolchain_churn_through_the_union_facade (unit, the predicate); with break `bf` planted (src/specify_cli/coordination/coherence.py:163: any file named meta.json is exempt again) this test and those five went red. Integrated evidence is traded for unit evidence. Knowingly withdrawn: a real consolidation in which the user's meta.json is the only dirty file in the primary checkout, the shape in which #4933 destroyed the edit. test_two_dirty_user_files_are_aggregated_into_one_refusal in this file was kept and still fails under `bf`, but in its fixture a second dirty file keeps the refusal.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/consolidation/test_user_meta_json_dirty_4933.py",
+      "test": "TestLaneWorktreeUserMetaJsonSafety::test_dirty_user_meta_json_in_lane_worktree_refuses_before_removal",
+      "kind": "retired",
+      "subject": "a user's own meta.json in a lane worktree refuses the removal before git worktree remove --force destroys it (#4933)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/integration/test_merge_lane_worktree_safety.py::TestLaneWorktreeSafety::test_dirty_lane_worktree_refuses_fail_closed_before_removal[user_meta_json] (kept; a real consolidation in which the user's tracked src/app/meta.json is the only dirty file in the lane worktree; the case was added in the landing pass); with a break planted in src/specify_cli/git/destructive_guard.py::assert_worktree_clean (any file named meta.json is disposable for the lane/coord guard only, error_code MERGE_UNSAFE_WORKTREE_DIRTY) that case went red, and every other remaining test stayed green under the same break.",
       "work_package": "Honest Witness (#5749)"
     },
     {
