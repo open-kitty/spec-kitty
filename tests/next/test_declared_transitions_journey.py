@@ -429,3 +429,42 @@ def test_a_clone_whose_cache_is_behind_the_committed_record_follows_the_record(m
     assert mission.advance()["step_id"] == "write-up"  # held by its blocking output, at the recorded position
     mission.produce("report.md")
     assert mission.advance()["step_id"] == "authorize"
+
+
+def test_the_record_overrides_the_cached_cursor_and_a_crashed_advance_is_not_completed_twice(mission: _Mission, tmp_path: Path) -> None:
+    """``state.json`` is a cache of the record's cursor, never an authority over it.
+
+    The crash window: an advance appended its rows to the record and the journal, then died
+    before writing ``state.json`` and before its commit. The next advance commits the
+    pending rows and continues from the record; it does not complete ``collect`` again.
+    Then a hand-edited cursor (a later position than the record's) is overridden. A fresh
+    clone of the result still replays."""
+    assert mission.advance()["step_id"] == "collect"
+    (run_dir,) = (mission.repo / ".kittify" / "runtime" / "runs").iterdir()
+    before = (run_dir / "state.json").read_text(encoding="utf-8")
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    assert mission.advance()["step_id"] == "assess"
+    # The crash: the cursor never moved past ``collect`` and the record's commit never happened.
+    (run_dir / "state.json").write_text(before, encoding="utf-8")
+    _git(mission.repo, "reset", "-q", "HEAD~1")
+    assert mission.query()["step_id"] == "assess", "a query answers from the record, not the stale cursor"
+    assert mission.advance("sufficient")["step_id"] == "write-up"
+    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    completed = [p["step_id"] for t, p in _progression(log) if t == "NextStepAutoCompleted"]
+    assert completed == ["collect", "assess"], "the crashed advance's step is completed once"
+
+    # A cursor edited to a later position than the record's is overridden by the record.
+    state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
+    state.update(issued_step_id="authorize", position="authorize", completed_steps=[*state["completed_steps"], "write-up"])
+    (run_dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
+    assert mission.query()["step_id"] == "write-up"
+    mission.produce("report.md")
+    assert mission.advance()["step_id"] == "authorize"
+    assert [p["step_id"] for t, p in _progression(log) if t == "NextStepAutoCompleted"] == ["collect", "assess", "write-up"]
+
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(clone))
+    assert _Mission(clone, mission.env, mission.slug).query()["step_id"] == "authorize"

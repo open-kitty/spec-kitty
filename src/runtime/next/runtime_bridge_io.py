@@ -72,7 +72,7 @@ from runtime.next._internal_runtime import (
     NullEmitter,
     RecordedHistoryDiverged,
     cache_against_record,
-    journal_rows,
+    defer_cache_to_record,
     restore_mission_run,
     run_started_row,
     start_mission_run,
@@ -633,7 +633,10 @@ def _record_run_started(run_ref: MissionRunRef, repo_root: Path, mission_slug: s
 
 
 def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None = None, *, surface: Any = None) -> bool:
-    """Whether the Mission's committed record holds this run's rows and more (read only; nothing is written).
+    """Whether this run's cache must be rebuilt from the Mission's committed record (read only; nothing is written).
+
+    True when the record holds this run's rows and more, or when the cache's cursor
+    (``state.json``) is not the one the record replays to: a query then answers from the record.
 
     Raises ``PROGRESSION_HISTORY_DIVERGED`` when cache and record disagree.
     """
@@ -642,42 +645,32 @@ def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root:
         return False
     if recorded[0][1].get("run_id") != run_ref.run_id:
         raise RecordedHistoryDiverged(f"The Mission's committed record carries run {recorded[0][1].get('run_id')}; this clone's cache holds run {run_ref.run_id}.")
-    return cache_against_record(journal_rows(Path(run_ref.run_dir)), recorded) == "record_ahead"
+    template, _template_path = _recorded_run_template(mission_slug, repo_root, owned)
+    return cache_against_record(Path(run_ref.run_dir), recorded, template) == "rebuild"
 
 
 def _cache_deferring_to_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None) -> MissionRunRef:
     """The local run, brought in line with the Mission's committed record, which is the authority.
 
     When the record holds this run's rows and more (another clone advanced and its
-    record was pulled), the cache is rebuilt from the record. When the cache holds
-    rows the record has not committed yet, they are the advance the caller commits
-    first. A cache and record that disagree raise ``PROGRESSION_HISTORY_DIVERGED``.
-    A Mission with no record (one started before the record existed) keeps its cache.
+    record was pulled, or an advance crashed after recording), or when ``state.json``'s
+    cursor is not the cursor the record replays to (an advance crashed before writing
+    it, or it was edited), the cache is rebuilt from the record
+    (:func:`~runtime.next._internal_runtime.engine.defer_cache_to_record`): a step the
+    record holds completed is never completed again. A cache and record that disagree
+    raise ``PROGRESSION_HISTORY_DIVERGED``. A Mission with no record (one started
+    before the record existed) keeps its cache.
     """
-    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=run_ref.mission_id, owned=owned)
-    if not recorded:
-        return run_ref
-    run_dir = Path(run_ref.run_dir)
-    cached = journal_rows(run_dir)
-    recorded_run = recorded[0][1].get("run_id")
-    if recorded_run != run_ref.run_id:
-        # Two histories of one Mission: this clone's run and the one the record carries.
-        raise RecordedHistoryDiverged(
-            f"The Mission's committed record carries run {recorded_run}; this clone's cache holds run {run_ref.run_id}. Nothing was advanced."
-        )
-    if cache_against_record(cached, recorded) != "record_ahead":
-        return run_ref
-    template, template_path = _recorded_run_template(mission_slug, repo_root, owned)
-    return restore_mission_run(
-        template,
-        template_path,
-        recorded,
-        policy_snapshot=MissionPolicySnapshot(),
-        run_store=run_dir.parent,
+    mission_id = _run_mission_id(mission_slug, repo_root, owned)
+    defer_cache_to_record(
+        run_ref,
+        lambda: _recorded_run_template(mission_slug, repo_root, owned),
+        lambda: _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned),
+        MissionPolicySnapshot(),
         mission_slug=mission_slug,
-        mission_id=run_ref.mission_id,
-        replace=True,
+        mission_id=mission_id,
     )
+    return run_ref
 
 
 def get_or_start_run(

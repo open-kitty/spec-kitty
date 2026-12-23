@@ -284,29 +284,79 @@ def journal_rows(run_dir: Path) -> list[tuple[str, dict[str, Any]]]:
     return rows
 
 
-def cache_against_record(cached: list[tuple[str, dict[str, Any]]], recorded: list[tuple[str, dict[str, Any]]]) -> Literal["same", "cache_ahead", "record_ahead"]:
-    """How a run's local cache stands against its committed record (both from ``MissionRunStarted`` on).
+#: The cursor fields a replay of the record determines; a cache whose ``state.json`` differs
+#: in any of them is not the record's run, whatever its journal says.
+_CURSOR_FIELDS: tuple[str, ...] = ("issued_step_id", "pending_decision_id", "completed_steps", "position", "blocked_reason")
 
-    ``record_ahead``: the record holds the cache's rows and more (another clone
-    advanced, and its record was pulled); the cache is rebuilt from the record.
-    ``cache_ahead``: the cache holds rows the record has not committed yet (an
-    advance whose commit failed); the caller commits them first. Anything else
-    raises :class:`RecordedHistoryDiverged`.
+
+def cache_against_record(
+    run_dir: Path,
+    recorded: list[tuple[str, dict[str, Any]]],
+    template: MissionTemplate,
+) -> Literal["same", "rebuild"]:
+    """How a run's local cache stands against its committed record (rows from ``MissionRunStarted`` on).
+
+    The record is the authority; the cache (journal and ``state.json``) only reflects it.
+
+    * ``same``: the journal holds exactly the recorded rows and ``state.json``'s cursor is
+      the cursor the record replays to.
+    * ``rebuild``: the cache can be rebuilt from the record. Either the journal is a strict
+      prefix of the record (another clone advanced and its record was pulled, or an advance
+      crashed after recording and before journaling), or the journal matches but
+      ``state.json`` does not hold the record's cursor (an advance crashed after journaling
+      and before writing it, or the file was edited). The cache never overrides the record.
+
+    A journal holding rows the record lacks is the cache's to commit first (``same``).
+    A journal that departs from the record raises :class:`RecordedHistoryDiverged`; a
+    record that does not replay raises :class:`RecordedHistoryError`.
     """
+    cached = journal_rows(run_dir)
     cache_keys = [_row_key(t, p) for t, p in cached]
     record_keys = [_row_key(t, p) for t, p in recorded]
-    if cache_keys == record_keys:
-        return "same"
-    if record_keys[: len(cache_keys)] == cache_keys:
-        return "record_ahead"
-    if cache_keys[: len(record_keys)] == record_keys:
-        return "cache_ahead"
-    raise RecordedHistoryDiverged(
-        "The run's local cache and the Mission's committed progression record disagree "
-        f"({len(cache_keys)} cached rows, {len(record_keys)} recorded, differing from row "
-        f"{next(i for i, (a, b) in enumerate(zip(cache_keys, record_keys, strict=False)) if a != b) + 1}); nothing was advanced. "
-        "Reconcile the record (mission-events.jsonl) by hand, then remove .kittify/runtime to rebuild the run from it."
+    if record_keys[: len(cache_keys)] != cache_keys:
+        if cache_keys[: len(record_keys)] == record_keys:
+            return "same"  # rows the record has not committed yet: the caller commits them first
+        raise RecordedHistoryDiverged(
+            "The run's local cache and the Mission's committed progression record disagree "
+            f"({len(cache_keys)} cached rows, {len(record_keys)} recorded, differing from row "
+            f"{next(i for i, (a, b) in enumerate(zip(cache_keys, record_keys, strict=False)) if a != b) + 1}); nothing was advanced. "
+            "Reconcile the record (mission-events.jsonl) by hand, then remove .kittify/runtime to rebuild the run from it."
+        )
+    if len(cache_keys) < len(record_keys):
+        return "rebuild"
+    try:
+        cursor = _read_snapshot(run_dir)
+    except (OSError, ValueError):
+        return "rebuild"  # an unreadable cursor is rebuilt from the record, which says where the run stands
+    replayed = recorded_cursor(template, recorded, mission_slug=cursor.mission_slug, mission_id=cursor.mission_id)
+    if any(getattr(cursor, name) != getattr(replayed, name) for name in _CURSOR_FIELDS):
+        return "rebuild"
+    return "same"
+
+
+def recorded_cursor(
+    template: MissionTemplate,
+    rows: list[tuple[str, dict[str, Any]]],
+    *,
+    template_path: str = "",
+    policy_snapshot: MissionPolicySnapshot | None = None,
+    mission_slug: str | None = None,
+    mission_id: str | None = None,
+) -> MissionRunSnapshot:
+    """The cursor the recorded ``rows`` (beginning with ``MissionRunStarted``) replay to (pure)."""
+    if not rows or rows[0][0] != MISSION_RUN_STARTED:
+        raise RecordedHistoryError("A recorded run history begins with MissionRunStarted.")
+    start = MissionRunSnapshot(
+        run_id=str(rows[0][1]["run_id"]),
+        mission_key=template.mission.key,
+        template_path=template_path,
+        template_hash="",
+        policy_snapshot=policy_snapshot or MissionPolicySnapshot(),
+        inputs={"mission_slug": mission_slug} if mission_slug else {},
+        mission_id=mission_id,
+        mission_slug=mission_slug,
     )
+    return replay_recorded_history(template, start, rows)
 
 
 def replay_recorded_history(template: MissionTemplate, snapshot: MissionRunSnapshot, rows: RecordedRows) -> MissionRunSnapshot:
@@ -348,12 +398,8 @@ def restore_mission_run(
     run_store: Path | None = None,
     mission_slug: str | None = None,
     mission_id: str | None = None,
-    *,
-    replace: bool = False,
 ) -> MissionRunRef:
     """Rebuild a run's clone-local cache from its recorded history (a fresh clone holding it).
-
-    ``replace`` rebuilds an existing cache of the same run whose record moved ahead of it.
 
     ``rows`` begin with the run's ``MissionRunStarted``; the run keeps that
     ``run_id``. Its journal holds the rows as recorded, and its cursor is their
@@ -368,11 +414,46 @@ def restore_mission_run(
     # Under the run's cursor lock, so two starts that both find no run cannot both replay
     # it, the slower overwriting an advance the faster one already made.
     with run_cursor_lock(run_dir):
-        if (run_dir / "state.json").is_file() and not replace:
+        if (run_dir / "state.json").is_file():
             # Already rebuilt (a concurrent start of the same Mission restored it first): the same run.
             return ref
         _rebuild_run(run_dir, template, template_path, rows, policy_snapshot, run_id, mission_slug, mission_id)
     return ref
+
+
+def defer_cache_to_record(
+    run_ref: MissionRunRef,
+    load_template: Callable[[], tuple[MissionTemplate, str]],
+    read_recorded: Callable[[], list[tuple[str, dict[str, Any]]]],
+    policy_snapshot: MissionPolicySnapshot,
+    *,
+    mission_slug: str | None,
+    mission_id: str | None,
+) -> None:
+    """Bring an existing run's cache in line with its committed record, which is the authority.
+
+    Under the run's cursor lock, so the record is read and compared against a cache no
+    advance is writing: ``read_recorded`` is called inside it. A record holding no run
+    leaves the cache as it is (a Mission started before the record existed), and its
+    template (``load_template``: the recorded definition and where it came from) is then
+    never read. A record of
+    another run raises :class:`RecordedHistoryDiverged`; otherwise the cache is rebuilt
+    whenever :func:`cache_against_record` says so.
+    """
+    run_dir = Path(run_ref.run_dir)
+    with run_cursor_lock(run_dir):
+        recorded = read_recorded()
+        if not recorded:
+            return
+        recorded_run = recorded[0][1].get("run_id")
+        if recorded_run != run_ref.run_id:
+            # Two histories of one Mission: this clone's run and the one the record carries.
+            raise RecordedHistoryDiverged(
+                f"The Mission's committed record carries run {recorded_run}; this clone's cache holds run {run_ref.run_id}. Nothing was advanced."
+            )
+        template, template_path = load_template()
+        if cache_against_record(run_dir, recorded, template) == "rebuild":
+            _rebuild_run(run_dir, template, template_path, recorded, policy_snapshot, run_ref.run_id, mission_slug, mission_id)
 
 
 def _rebuild_run(
@@ -385,17 +466,7 @@ def _rebuild_run(
     mission_slug: str | None,
     mission_id: str | None,
 ) -> None:
-    start = MissionRunSnapshot(
-        run_id=run_id,
-        mission_key=template.mission.key,
-        template_path=template_path,
-        template_hash="",
-        policy_snapshot=policy_snapshot,
-        inputs={"mission_slug": mission_slug} if mission_slug else {},
-        mission_id=mission_id,
-        mission_slug=mission_slug,
-    )
-    replayed = replay_recorded_history(template, start, rows)
+    replayed = recorded_cursor(template, rows, template_path=template_path, policy_snapshot=policy_snapshot, mission_slug=mission_slug, mission_id=mission_id)
     run_dir.mkdir(parents=True, exist_ok=True)
     journal = run_dir / "run.events.jsonl"
     if journal.exists():
