@@ -90,7 +90,7 @@ jobs:
         run: echo 'No package inputs changed; wheel and clean-install execution not needed.'
       - uses: actions/checkout@v4
         if: needs.build-wheel.outputs.build-required != 'false'
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
         if: needs.build-wheel.outputs.build-required != 'false'
         with:
           python-version: '3.13'
@@ -100,51 +100,18 @@ jobs:
         with:
           name: spec-kitty-cli-wheel
           path: dist/
-      - name: Create clean venv
+      - name: Install the locked test environment
         if: needs.build-wheel.outputs.build-required != 'false'
-        run: |
-          python -m venv "$RUNNER_TEMP/clean-venv"
-          "$RUNNER_TEMP/clean-venv/bin/pip" install --upgrade pip
-      - name: Install CLI from wheel
+        run: uv sync --frozen --all-extras
+      # The verification is the test (#8457): it installs the wheel built above, alone, into a
+      # fresh venv, asserts spec-kitty-runtime is absent and not imported, and requires
+      # `spec-kitty next` to exit 0 with the fixture Mission's state. No second oracle here.
+      - name: Verify the built wheel in a clean venv
         if: needs.build-wheel.outputs.build-required != 'false'
+        shell: bash
         run: |
-          # The release index serves spec-kitty-events (GitHub-released only since 12.0.0), as for users.
-          "$RUNNER_TEMP/clean-venv/bin/pip" install --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ dist/spec_kitty_cli-*.whl
-          "$RUNNER_TEMP/clean-venv/bin/pip" list
-      - name: Assert spec-kitty-runtime is not installed
-        if: needs.build-wheel.outputs.build-required != 'false'
-        run: |
-          if "$RUNNER_TEMP/clean-venv/bin/pip" show spec-kitty-runtime >/dev/null 2>&1; then
-            echo "::error::spec-kitty-runtime is installed; the clean-install contract regressed."
-            exit 1
-          fi
-      - name: Assert no runtime import side effect
-        if: needs.build-wheel.outputs.build-required != 'false'
-        run: |
-          "$RUNNER_TEMP/clean-venv/bin/python" -c "
-          import sys
-          import specify_cli
-          leaked = [name for name in sys.modules if 'spec_kitty_runtime' in name]
-          assert not leaked, f'spec_kitty_runtime imported: {leaked}'
-          "
-      - name: Run spec-kitty next against fixture mission
-        if: needs.build-wheel.outputs.build-required != 'false'
-        run: |
-          cp -r tests/fixtures/clean_install_fixture_mission "$RUNNER_TEMP/fixture"
-          cd "$RUNNER_TEMP/fixture"
-          git init -q
-          git -c user.email=ci@test -c user.name=ci add -A
-          git -c user.email=ci@test -c user.name=ci commit -q -m "fixture mission"
-          "$RUNNER_TEMP/clean-venv/bin/spec-kitty" next \
-            --agent claude \
-            --mission clean-install-fixture-01KQ22XX \
-            --json | tee "$RUNNER_TEMP/next.json"
-          "$RUNNER_TEMP/clean-venv/bin/python" -c "
-          import json
-          import pathlib
-          payload = json.loads(pathlib.Path('$RUNNER_TEMP/next.json').read_text())
-          assert isinstance(payload, dict), payload
-          "
+          wheel="$(ls "$PWD"/dist/spec_kitty_cli-*.whl)"
+          SPEC_KITTY_CLEAN_INSTALL_WHEEL="$wheel" uv run --frozen --no-sync pytest tests/integration/test_clean_install_next.py -m distribution -q -n0 -p no:cacheprovider
 
   quality-gate:
     name: Quality gate
