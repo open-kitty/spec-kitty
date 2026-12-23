@@ -21,9 +21,9 @@ from tests._support.mission_definition import supply_mission_types
 
 __all__ = ["Journey", "git", "start_default_mission"]
 
+#: The child inherits the run's ``PYTHONPATH``, which lists this checkout's ``src`` first
+#: (``tests/_support/checkout_pythonpath.py``): it never imports a stale install.
 _CLI = [sys.executable, "-m", "specify_cli"]
-#: The checkout under test: the child imports ``specify_cli`` from here, never a stale install.
-_SRC = Path(__file__).resolve().parents[2] / "src"
 #: Overrides a developer or CI shell may export; a journey that honoured them would prove less.
 _OVERRIDES = ("SPEC_KITTY_ALLOW_PROTECTED_BRANCH_COMMITS", "SPEC_KITTY_SKIP_PRE_REVIEW_GATE", "SPEC_KITTY_ORIGIN_CHECK")
 
@@ -41,7 +41,6 @@ def _isolated_env(home: Path) -> dict[str, str]:
         XDG_CONFIG_HOME=str(home / "xc"),
         XDG_CACHE_HOME=str(home / "xcache"),
         XDG_DATA_HOME=str(home / "xd"),
-        PYTHONPATH=os.pathsep.join(p for p in (str(_SRC), env.get("PYTHONPATH", "")) if p),
         SPEC_KITTY_NO_UPGRADE_CHECK="1",
         SPEC_KITTY_NON_INTERACTIVE="1",
         SPEC_KITTY_WORKTREE_REMOVAL_DELAY="0",

@@ -104,8 +104,8 @@ def run_cli_subprocess(project_path: Path, *args: str, check: bool = False) -> s
     """
     env = os.environ.copy()
 
-    # Force isolation
-    env["PYTHONPATH"] = str(REPO_ROOT / "src")
+    # Force isolation. PYTHONPATH is inherited: the run lists this checkout's source
+    # first (tests/_support/checkout_pythonpath.py).
     env["SPEC_KITTY_CLI_VERSION"] = get_source_version()
     env["SPEC_KITTY_TEMPLATE_ROOT"] = str(REPO_ROOT)
     env["SPEC_KITTY_TEST_MODE"] = "1"

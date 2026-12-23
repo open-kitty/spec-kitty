@@ -28,7 +28,7 @@ def test_lanes_fixture_resolves_lanes_topology_without_coordination_branch(tmp_p
 
 def test_lanes_fixture_consolidate_dry_run_exits_zero(tmp_path: Path) -> None:
     mission = build_lanes_mission(tmp_path)
-    # run_terminus runs `python -m specify_cli` with PYTHONPATH=<this worktree>/src (conftest._SRC).
+    # run_terminus runs `python -m specify_cli` with the run's PYTHONPATH, <this worktree>/src first.
     result = run_terminus(mission, ["consolidate", "--mission", mission.slug, "--dry-run"])
     assert result.returncode == 0, result.stdout + result.stderr
 
