@@ -64,7 +64,7 @@ def test_fail_preserves_message_alongside_structured_data(
     structured = {
         "provider_version": "1.0.0",
         "min_supported_provider_version": "2.0.0",
-        "api_version": "3.0.0",
+        "api_version": "3.1.0",
     }
 
     envelope = _capture_fail_envelope(

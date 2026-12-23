@@ -429,7 +429,10 @@ def implementer_release_target(lane: str | Lane) -> Lane | None:
 
 
 def independent_of_implementers(implementers: Sequence[str], approver: str | None) -> bool:
-    """True only when *approver* is provably independent of every implementer identity (#6715 R1, #7712).
+    """True only when *approver* is a distinct identity from every implementer (#6715 R1, #7712).
+
+    Distinct is not independent: a profile-only basis is self-stated (Afterimage Q3, see
+    :func:`weakest_review_separation`).
 
     *implementers* is :func:`implementer_identities`. No known implementer is independent of
     nothing, as :func:`~specify_cli.status.actor_identities_independent` treats an unknown identity.
