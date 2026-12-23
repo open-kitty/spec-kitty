@@ -23,7 +23,7 @@ from runtime.next.mission_definition import (
     frozen_definition,
     supplied_definition,
 )
-from specify_cli.core.governance_provider import NotEstablished, consult, render
+from specify_cli.core.governance_provider import NotEstablished, consult, for_work_in_flight, gap_record, render
 from specify_cli.decisions import service, store
 from specify_cli.decisions.models import DecisionStatus, OriginFlow
 
@@ -84,12 +84,24 @@ def _mission_home(repo_root: Path, mission_slug: str, kind: MissionArtifactKind)
     return placement_seam(repo_root, mission_slug).read_dir(kind)
 
 
-def _governance(repo_root: Path, mission_type: str, stage: str) -> dict[str, object]:
-    """What the governance provider gives for ``stage``; nothing local stands in for it."""
+def _governance(repo_root: Path, mission_type: str, stage: str, *, in_flight: bool) -> dict[str, object]:
+    """What the governance provider gives for ``stage``; nothing local stands in for it.
+
+    For a Mission that already exists (``in_flight``) the answer is read as ``next`` reads
+    it (:func:`for_work_in_flight`): a type the live activation no longer puts in force is
+    a stated gap, not a refusal (#8455). Before creation it stays the refusal creation
+    meets. ``governance_gap`` is present only when a gap applies.
+    """
     guidance = consult(repo_root, mission_type=mission_type, action=stage)
+    if in_flight:
+        guidance = for_work_in_flight(guidance)
     if isinstance(guidance, NotEstablished):
         return {"provider": "not_established", "text": None}
-    return {"provider": type(guidance).__name__, "text": render(guidance)}
+    governance: dict[str, object] = {"provider": type(guidance).__name__, "text": render(guidance)}
+    gap = gap_record(guidance)
+    if gap is not None:
+        governance["governance_gap"] = gap
+    return governance
 
 
 def _templates(definition: MissionDefinition) -> dict[str, dict[str, object]]:
@@ -154,7 +166,7 @@ def _semantic_context(repo_root: Path, mission_slug: str | None, stage: str, mis
         "action_sequence": [step.id for step in definition.steps],
         "templates": _templates(definition),
         "questions": questions,
-        "governance": _governance(repo_root, definition.id, stage),
+        "governance": _governance(repo_root, definition.id, stage, in_flight=mission_dir is not None),
         "required_artifacts": sorted(artifact.path_pattern for artifact in definition.expected_outputs),
         "definition_digest": definition.digest,
     }

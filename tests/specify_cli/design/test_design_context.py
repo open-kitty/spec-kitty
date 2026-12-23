@@ -190,6 +190,26 @@ def test_conflicting_answer_stays_native_terminal_conflict(project: Path) -> Non
     assert caught.value.details["reason"] == "DECISION_TERMINAL_CONFLICT"
 
 
+def test_a_type_no_longer_in_force_is_a_stated_gap_for_a_mission_in_flight_only(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#8455: design-context reads an existing Mission's governance as ``next`` does; before creation it stays a refusal."""
+    from tests.core.provider_double import ProviderDouble, establish, refuses
+
+    establish(project)
+    ProviderDouble(refuses("CHARTER_MISSION_TYPE_NOT_IN_FORCE", "mission type 'software-dev' is not in force")).install(monkeypatch)
+    module = context_module()
+
+    in_flight = module.build_design_context(project, "example", "specify")["governance"]
+    before_creation = module.build_design_context(project, None, "specify", "software-dev")["governance"]
+
+    assert in_flight["provider"] == "NotInForce" and "NOT IN FORCE" in in_flight["text"]
+    assert in_flight["governance_gap"] == {
+        "code": "CHARTER_MISSION_TYPE_NOT_IN_FORCE",
+        "activation": "proj",
+        "detail": "mission type 'software-dev' is not in force",
+    }
+    assert before_creation["provider"] == "ProviderRefused" and "governance_gap" not in before_creation
+
+
 def test_existing_mission_type_cannot_be_overridden(project: Path) -> None:
     module = context_module()
     with pytest.raises(module.DesignContextError) as caught:
