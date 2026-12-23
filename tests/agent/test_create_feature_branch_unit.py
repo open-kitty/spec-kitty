@@ -56,7 +56,7 @@ def _run_create_feature(
 ) -> tuple[Result, dict[str, object] | None]:
     """Invoke create on a real repository checked out on ``current_branch``; return (result, meta)."""
     _init_repo_on(repo, current_branch, also=also)
-    args = ["create", slug, "--json"] + (extra_args or [])
+    args = ["create", "--mission-type", "software-dev", slug, "--json"] + (extra_args or [])
     # The create's worktree guard reads the real process cwd: run from ``repo``.
     with (
         contextlib.chdir(repo),
@@ -186,7 +186,7 @@ def test_create_feature_rejects_worktree_context(tmp_path: Path, monkeypatch: py
     subprocess.run(["git", "worktree", "add", "-q", "--detach", str(linked)], cwd=repo, check=True)
     monkeypatch.chdir(linked)
     with patch(f"{_FEATURE_MODULE}.locate_project_root", return_value=repo):
-        result = runner.invoke(app, ["create", "test-feature", "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
     assert result.exit_code != 0
     assert "worktree" in result.output
@@ -202,7 +202,7 @@ def test_create_feature_rejects_detached_head(tmp_path: Path) -> None:
         contextlib.chdir(tmp_path),
         patch(f"{_FEATURE_MODULE}.locate_project_root", return_value=tmp_path),
     ):
-        result = runner.invoke(app, ["create", "test-feature", "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
     assert result.exit_code != 0
     assert "detached HEAD" in result.output
@@ -212,6 +212,6 @@ def test_create_feature_rejects_invalid_slug(tmp_path: Path) -> None:
     """create_feature exits non-zero for non-kebab-case slugs."""
     _setup_kittify(tmp_path)
     # Slug validation happens before any git checks, so no core patches needed
-    result = runner.invoke(app, ["create", "Invalid_Slug", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "Invalid_Slug", "--json"])
 
     assert result.exit_code != 0

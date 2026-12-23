@@ -78,7 +78,7 @@ def test_create_feature_on_2x_records_target_branch(tmp_path, monkeypatch):
     assert (repo / ".kittify" / "config.yaml").exists()
     # Act
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
     # Assert
     assert result.exit_code == 0, f"Command failed: {result.output}"
     slugs = _get_mission_slugs(repo)
@@ -106,7 +106,7 @@ def test_create_feature_on_2x_with_main_also_existing(tmp_path, monkeypatch):
     assert (repo / ".kittify" / "config.yaml").exists()
     # Act
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
     # Assert
     assert result.exit_code == 0, f"Command failed: {result.output}"
     slugs = _get_mission_slugs(repo)
@@ -135,7 +135,7 @@ def test_create_feature_on_main_records_target_branch(tmp_path, monkeypatch):
     assert (repo / ".kittify").exists()
     # Act
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
     # Assert
     assert result.exit_code == 0, f"Command failed: {result.output}"
     slugs = _get_mission_slugs(repo)
@@ -161,7 +161,7 @@ def test_create_feature_on_master_records_target_branch(tmp_path, monkeypatch):
     assert (repo / ".kittify").exists()
     # Act
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
     # Assert
     assert result.exit_code == 0, f"Command failed: {result.output}"
     slugs = _get_mission_slugs(repo)
@@ -184,7 +184,7 @@ def test_create_feature_on_custom_branch_records_target_branch(tmp_path, monkeyp
     assert (repo / ".kittify").exists()
     # Act
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
     # Assert
     assert result.exit_code == 0, f"Command failed: {result.output}"
     slugs = _get_mission_slugs(repo)
@@ -210,7 +210,7 @@ def test_create_feature_with_explicit_target_branch_flag(tmp_path, monkeypatch):
     monkeypatch.chdir(repo)
 
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json", "--target-branch", "2.x"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json", "--target-branch", "2.x"])
 
     assert result.exit_code == 0, f"Command failed: {result.output}"
     slugs = _get_mission_slugs(repo)
@@ -232,7 +232,7 @@ def test_create_feature_rejects_detached_head(tmp_path, monkeypatch):
     monkeypatch.chdir(repo)
 
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
     assert result.exit_code != 0
 
@@ -251,6 +251,6 @@ def test_create_feature_rejects_worktree(tmp_path, monkeypatch):
     monkeypatch.chdir(worktree)
 
     runner = CliRunner()
-    result = runner.invoke(app, ["create", "test-feature", "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
     assert result.exit_code != 0

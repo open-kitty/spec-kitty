@@ -59,8 +59,9 @@ class FeatureTopology:
     mission_slug: str
     target_branch: str
     mission_branch: str
+    # The Mission's recorded type ("" when it records none); never assumed (Afterimage R1).
+    mission_type: str
     mission_number: str = ""
-    mission_type: str = "software-dev"
     entries: list[WPTopologyEntry] = field(default_factory=list)
 
     @property

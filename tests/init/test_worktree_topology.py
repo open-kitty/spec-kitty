@@ -67,6 +67,7 @@ class TestWPTopologyEntry:
 class TestFeatureTopology:
     def test_has_stacking_when_lane_is_shared(self) -> None:
         topology = FeatureTopology(
+            mission_type="software-dev",
             mission_slug="002-feature",
             target_branch="main",
             mission_branch="kitty/mission-002-feature",
@@ -87,6 +88,7 @@ class TestFeatureTopology:
 class TestRenderTopologyJson:
     def test_json_markers_and_payload(self) -> None:
         topology = FeatureTopology(
+            mission_type="software-dev",
             mission_slug="002-feature",
             target_branch="main",
             mission_branch="kitty/mission-002-feature",
