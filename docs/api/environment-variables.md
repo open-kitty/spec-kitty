@@ -157,8 +157,10 @@ spec-kitty doctor channel
 
 Most `SPEC_KITTY_*` variables above can be set **once** in `.kitty.env` instead of a
 per-shell `export`. This is not a new mechanism per variable — it is a single, generic
-pre-import loader that seeds `os.environ` before any other `spec-kitty` module is imported,
-so every existing reader (all ~88 of them) sees the value with no code change.
+loader that seeds `os.environ` when the `spec-kitty` command starts, before any command runs,
+so every existing reader sees the value with no code change. Importing the `specify_cli`
+package from your own Python code does not read the file; call
+`specify_cli.bootstrap.load_operator_env_file()` if you want it.
 
 **Two tiers**, later overriding earlier:
 

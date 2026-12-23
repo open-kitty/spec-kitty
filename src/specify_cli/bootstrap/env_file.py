@@ -1,25 +1,20 @@
-"""Pre-import ``.kitty.env`` two-tier loader + the single ``config.yaml``
-``env_file`` pointer (FR-004/FR-004a/FR-005; ``contracts/kitty-env-loader.md``
-C-LDR-1..7).
+"""The ``.kitty.env`` two-tier loader + the single ``config.yaml`` ``env_file``
+pointer (FR-004/FR-004a/FR-005; ``contracts/kitty-env-loader.md``).
 
-Import-purity (C-LDR-6, arch-gated by
-``tests/architectural/test_bootstrap_import_purity.py``): this module's
-transitive import set is stdlib + :mod:`kernel` ONLY -- no
-``specify_cli.core`` import, even though that layer would otherwise be
-permitted by the WP task text. :mod:`specify_cli.core` is reached only
-through ``specify_cli.core.__init__``, which unconditionally imports a wide
-slice of the CLI (``typer``-adjacent config, git helpers, tool checkers --
-see ``specify_cli/core/__init__.py``). Importing ANY ``specify_cli.core.*``
-submodule -- including the nominally tiny ``specify_cli.core.env`` -- forces
-that whole package ``__init__`` to execute first, which is exactly the cost
-and ordering hazard this pre-import loader exists to avoid (NFR-001). This
-module needs no truthy-parsing grammar from ``core.env`` -- ``.kitty.env``
-values are seeded into ``os.environ`` verbatim; interpreting them as booleans
-is each downstream reader's own concern.
+``.kitty.env`` values are seeded into ``os.environ`` verbatim; interpreting them
+as booleans is each downstream reader's own concern.
 
-Call order (load-bearing): :func:`load_operator_env_file` is invoked as the
-very FIRST statements of ``specify_cli/__init__.py`` -- before any other
-spec-kitty submodule is imported (C-LDR-2). Merge order is likewise load-bearing: tiers are
+When it runs (#8197): :func:`load_operator_env_file` is called by the process entry
+points -- first in ``specify_cli.main`` (the ``spec-kitty`` script and
+``python -m specify_cli``), and by the ``-m`` entries that start without it
+(``policy.commit_guard_hook``, ``session_presence.upgrade_check``, ``completion``).
+Importing ``specify_cli`` does not call it, so a library import or a test harness
+never has its environment seeded. This replaces the earlier rule that it ran as
+the first statements of ``specify_cli/__init__.py`` (C-LDR-2); nothing in the
+package reads the environment while it is being imported, apart from ``typer``'s
+own ``TYPER_USE_RICH``, which therefore no longer takes a value from ``.kitty.env``.
+
+Merge order is load-bearing: tiers are
 merged ``{**home, **repo}`` FIRST, then exactly ONE ``os.environ.setdefault``
 pass over the merged result, giving precedence real-env > per-repo > home. A
 naive per-tier ``os.environ.setdefault`` loop (home pass, then a separate
@@ -252,9 +247,9 @@ def load_operator_env_file(
 ) -> None:
     """Seed the two-tier ``.kitty.env`` into ``environ`` (FR-004/FR-004a).
 
-    Must run as the FIRST statements of ``specify_cli/__init__.py`` -- see
-    the module docstring for why (C-LDR-2) and for the load-bearing
-    merge-then-setdefault order (C-LDR-1).
+    Called by the process entry points, not at package import -- see the module
+    docstring for when, and for the load-bearing merge-then-setdefault order
+    (C-LDR-1).
 
     Args:
         start: Where to begin the per-repo ancestor walk. Defaults to
