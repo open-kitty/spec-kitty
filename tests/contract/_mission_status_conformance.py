@@ -106,10 +106,6 @@ _LINE_OF_ERROR = re.compile(r"\bline (\d+)\b")
 _PAGE_SIZE = 50
 # Only the event store names a ledger line in its message; other messages (a JSON decoder's "line 1 column 2") are not ledger lines.
 _LINE_NUMBERED = frozenset({"StoreError", "DiaryError"})
-# The refusal categories a golden may record (spec row L7 guarantees one refusal outcome per malformed input, not a Python
-# class): ``refusal_of`` records the first class in the raised exception's MRO named here, so a named subclass such as
-# ``MetaFileDecodeError`` records as ``ValueError``. The single list; the conformance test reads it from here.
-REFUSAL_CATEGORIES = frozenset({"StoreError", "DiaryError", "UnicodeDecodeError", "ValueError", "JSONDecodeError", "MissionMetaReadError", "ProjectionError"})
 # How a fixture tree is turned into a project root; recorded in the manifest so the Java fixture factory follows the same steps.
 PROVISIONING_NOTES: Mapping[str, str] = {
     COORD_SOURCE: (
@@ -501,18 +497,9 @@ def resolved_class_of_case(case: Mapping[str, Any], date: str = DEFAULT_GIT_DATE
 # ---------------------------------------------------------------------------
 
 
-def refusal_category(error: BaseException) -> str:
-    """The first class in ``error``'s MRO named in ``REFUSAL_CATEGORIES``; an exception outside them records its own class name."""
-    return next((cls.__name__ for cls in type(error).__mro__ if cls.__name__ in REFUSAL_CATEGORIES), type(error).__name__)
-
-
 def refusal_of(error: BaseException) -> dict[str, Any]:
-    """What a refusal records: its refusal category (spec row L7) and the 1-based line when a line-numbered category's message names one.
-
-    The ``exception`` field is a category from ``REFUSAL_CATEGORIES``, not the concrete Python class: a named subclass of a
-    category records as that category, while an exception outside every category records its own name, so it turns a golden red.
-    """
-    name = refusal_category(error)
+    """What a refusal records: the exception class Python really raised and the 1-based line when its message names one."""
+    name = type(error).__name__
     found = _LINE_OF_ERROR.search(str(error)) if name in _LINE_NUMBERED else None
     return {"refusal": {"exception": name, "line": int(found.group(1)) if found else None}}
 
@@ -520,7 +507,7 @@ def refusal_of(error: BaseException) -> dict[str, Any]:
 def _guarded(build: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     try:
         return build()
-    except Exception as error:  # the golden records the refusal category (spec row L7), or the raw class name outside every category
+    except Exception as error:  # the golden records the exception class Python raised, whatever it is
         return refusal_of(error)
 
 
