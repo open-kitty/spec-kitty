@@ -3,7 +3,7 @@ title: Running the test suite in parallel
 description: 'How to run the Spec Kitty test suite in parallel locally and in CI: the one correct command, why it is shaped that way, and reproducing the coverage-neutrality gates.'
 doc_status: active
 kind: How-To
-updated: '2026-12-13T00:00:00Z'
+updated: '2026-12-23T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -45,6 +45,76 @@ make test-full    # everything, parallel + serial passes — CI's target, not PR
 each of the two parallel-unsafe families (`stress` and `timing`) its own
 dedicated serial pass — see [AGENTS.md](https://github.com/spec-kitty/spec-kitty/blob/main/AGENTS.md#commands) for the
 exact pass breakdown and the PR-validation test policy.
+
+## One environment per checkout
+
+Every checkout is tested with its own installed environment, as CI does. That
+holds for the repository root checkout, a second clone and a lane worktree under
+`.worktrees/` alike:
+
+```bash
+uv sync --frozen --all-extras          # in the checkout under test; about a second with a warm uv cache
+.venv/bin/python -m pytest <paths>     # that checkout's interpreter
+```
+
+`uv run --frozen pytest <paths>` and the make targets do the same: they use the
+`.venv` of the checkout they run in and create it when it is missing (without the
+`test` and `lint` extras, so prefer the explicit sync for anything beyond the fast
+tier).
+
+`pytest.ini`'s `pythonpath = src` makes the test process import the checkout's
+source whichever interpreter runs it. A child process a test starts
+(`python -m specify_cli`, `spec-kitty`) does not read `pytest.ini`: it runs the
+source the interpreter's install points at. A lane tested with the repository
+root checkout's `.venv` therefore passed on the root's source (#7760). The
+harness now refuses such a run before it collects anything
+(`tests/_support/import_origin.py`, called from `tests/conftest.py`):
+
+```text
+ERROR: this interpreter's spec-kitty-cli is an editable install of another checkout.
+  interpreter:         <root>/.venv/bin/python
+  installed from:      <root>
+  checkout under test: <root>/.worktrees/<mission>-lane-a
+Child processes the tests start (python -m specify_cli, spec-kitty) would run the source in <root>.
+Give the checkout under test its own environment and run with it:
+  cd <root>/.worktrees/<mission>-lane-a && uv sync --frozen --all-extras && .venv/bin/python -m pytest ...
+or run through uv (uv run --frozen pytest ..., make test-fast), which uses that checkout's own .venv.
+```
+
+pytest exits 4 and no test runs. There is no opt-out. Two arrangements are not
+refused:
+
+- mutmut's sandbox: mutmut copies the tree to `<checkout>/mutants` and runs
+  pytest there with the checkout's interpreter, so the install's directory is the
+  sandbox's parent ([run mutation tests](run-mutation-tests.md)).
+- an interpreter with no editable install record for `spec-kitty-cli` (a wheel,
+  no distribution, an unreadable record): nothing says it belongs to another
+  checkout, and nothing says it belongs to this one. That is uncertainty, not a
+  pass.
+
+Every run that is not refused says which state it is in, in one line of
+pytest's report header (not printed under `-q`):
+
+```text
+interpreter install: this checkout (editable)
+interpreter install: not established (not an editable install)
+```
+
+In mutmut's sandbox the first line reads `the checkout this mutmut sandbox was
+copied from (editable)`: a child process there runs that checkout's unmutated
+source, which is why subprocess tests carry the `non_sandbox` marker.
+
+The check establishes one thing, which checkout's source the interpreter's
+install points at. Two others are separate and it does not establish them:
+
+- Installed composition. An install of the right checkout can hold
+  dependencies, package metadata or entry points that differ from `uv.lock`
+  (a `.venv` synced before the lock changed). Check by hand:
+  `uv sync --frozen --all-extras --check` exits 0 when the environment is in
+  step; without `--check` it brings it in step.
+- Ownership of mutable resources. Runs in different checkouts still share the
+  pytest temp root, the uv and service caches and, between linked worktrees,
+  git state (config, refs, hooks, the object store).
 
 ## Why `--dist loadfile` (never bare `--dist load`)
 
@@ -454,6 +524,9 @@ This matters in a `git worktree`: the shared `.venv`'s
 `src` path, so a bare `pytest` run inside a worktree using that `.venv`
 silently imports the main checkout's live tree instead of the worktree's own
 source. The script's `PYTHONPATH` line exists specifically to defeat that.
+(That was the state when this reproducer was written. A run with another
+checkout's editable install is now refused at start, with or without `PYTHONPATH`; see
+[one environment per checkout](#one-environment-per-checkout).)
 
 The whole reproducer (one victim file, one process) completes in well under 2
 minutes (measured around 46-59s per file on this codebase's base commit,

@@ -348,6 +348,8 @@ ruff format --check .  # formatter gate — same whole-repo check CI runs (`make
 
 Both make targets set `PWHEADLESS=1` themselves and need the synced dev environment (`make dev-setup`: the `test` extras plus `pytest-xdist`, declared in the `dev` group so a plain `uv sync` has it too).
 
+**Every checkout is tested with its own installed environment** (operator ruling 2026-12-23, #7760), as CI does. In any checkout you run tests in, a lane worktree under `.worktrees/` and a second clone included, run `uv sync --frozen --all-extras` there (about a second with a warm uv cache) and use that checkout's `.venv/bin/python -m pytest ...`, or go through `uv run --frozen pytest ...` or the make targets, which use the checkout's own `.venv`. The harness refuses, before it collects anything, a run whose interpreter holds an editable install of another checkout (`tests/_support/import_origin.py`): `pytest.ini`'s `pythonpath = src` makes the test process import the checkout's source, but a child process (`python -m specify_cli`, `spec-kitty`) runs the source the interpreter's install points at. The refusal starts `ERROR: this interpreter's spec-kitty-cli is an editable install of another checkout.`, names the interpreter, the directory it was installed from and the checkout under test, prints the two commands above and exits 4. It has no opt-out; mutmut's sandbox (`<checkout>/mutants`, run with the checkout's interpreter) is not refused. The refusal establishes **source provenance** only. An interpreter with no editable install record (a wheel, no `spec-kitty-cli`, an unreadable record) is not refused and not verified: the report header (hidden under `-q`) reads `interpreter install: not established (<reason>)` instead of `interpreter install: this checkout (editable)`. **Installed composition** is not checked: an install of the right checkout can still hold dependencies, metadata or entry points that differ from `uv.lock`; check by hand with `uv sync --frozen --all-extras --check` (exit 0 means in step; without `--check` it brings the environment in step). **Shared mutable resources** (the pytest temp root, the uv and service caches, a shared `.venv`, the git state linked worktrees share) are not addressed by it either.
+
 ### Test policy — what you must run for a change
 
 - **`make test-fast`** is the shared baseline for ordinary changes. It runs the fast tier (`(fast or unit)`, with every slow tier deselected by marker) over the subsystem directories a blast radius typically covers: `tests/unit tests/status tests/cli tests/specify_cli/runtime`.
@@ -398,12 +400,18 @@ red that is **NOT your change**. Before treating a failure as yours, classify it
    reads the sync-disable vocabulary, #3980). These pass locally; they are config,
    not your diff.
 3. **Stale-install false reds** — code that shells out to `spec-kitty` (e.g. the
-   `merge-driver-*` commands) only fires after `pip install -e .`; a stale install reports
-   false reds until you reinstall.
+   `merge-driver-*` commands) runs the interpreter's installed copy. With the checkout's own
+   editable install (the norm, see Commands) that copy is the checkout's live source, and only
+   a change to entry points, dependencies or the version needs `uv sync --frozen --all-extras`
+   again. Another checkout's editable install no longer gives a false result: the harness
+   refuses that run at start. A non-editable install still runs its own snapshot; the report
+   header then reads `interpreter install: not established (...)`.
 4. **Stale-venv false reds** — a `ModuleNotFoundError` (or other import failure) for a
    package that *is* declared and pinned (`pyproject.toml` / `uv.lock`) usually means the
    local `.venv` was never (re)synced to that pin, not a real regression. Re-run
-   `uv sync --frozen --all-extras` and retry before recording the failure as pre-existing or
+   `uv sync --frozen --all-extras` in the checkout under test (each checkout has its own
+   `.venv`; the harness does not compare it with the lock, `uv sync --frozen --all-extras --check`
+   does) and retry before recording the failure as pre-existing or
    unrelated — a stale venv is indistinguishable from real breakage in raw pytest output
    (#648: a PR's `## Tests run` excluded a whole test file over exactly
    this; a clean `uv sync --frozen --all-extras` reproduced 1621/1621 passing, no exclusion

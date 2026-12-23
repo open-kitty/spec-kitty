@@ -3,7 +3,7 @@ title: Test-flakiness handling policy
 description: "Spec Kitty's suite-wide flaky-test policy: how to detect a flake, what is and isn't allowed (never retry-to-green), and the disposition of each known flake surface."
 doc_status: active
 kind: Explanation
-updated: '2026-11-08T00:00:00Z'
+updated: '2026-12-23T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -182,13 +182,20 @@ Six baseline-red categories that are **not yours to fix**:
    some CI jobs red while the same tests pass locally. These are configuration, not
    your diff.
 3. **Stale-install false reds.** Product code that shells out to `spec-kitty` (e.g. the
-   `merge-driver-meta`/`-traces` commands) only fires when an up-to-date `spec-kitty` is
-   installed. Between landing a change and `pip install -e .`, coverage/gate jobs report
-   false reds for lines that are actually exercised via subprocess.
+   `merge-driver-meta`/`-traces` commands) runs the interpreter's installed copy. With the
+   checkout's own editable install (the norm, see
+   [one environment per checkout](testing-parallel.md#one-environment-per-checkout)) that copy
+   is the checkout's live source, and only a change to entry points, dependencies or the
+   version needs `uv sync --frozen --all-extras` again. Another checkout's editable install no
+   longer gives a false result: the harness refuses that run at start. A non-editable install
+   still runs its own snapshot; the report header then reads
+   `interpreter install: not established (...)`.
 4. **Stale-venv false reds.** A `ModuleNotFoundError` (or other import failure) for a package
    that *is* declared and pinned (`pyproject.toml` / `uv.lock`) usually means the local
    `.venv` was never (re)synced to that pin, not a real regression. Run
-   `uv sync --frozen --all-extras` and retry the failing test before recording it as
+   `uv sync --frozen --all-extras` in the checkout under test (each checkout has its own
+   `.venv`; the harness does not compare it with the lock, `uv sync --frozen --all-extras --check`
+   does) and retry the failing test before recording it as
    pre-existing or unrelated — a stale venv is indistinguishable from real breakage in raw
    pytest output (#648: a PR's `## Tests run` section excluded a whole
    test file over exactly this `ModuleNotFoundError`, when a clean `uv sync --frozen
