@@ -362,17 +362,6 @@ def test_there_is_no_ignore_allowlist_or_known_differences_option(cc: ModuleType
     assert "known-differences" not in source and "allowlist" not in source.lower()
 
 
-# --- the refusal library function ------------------------------------------------------------------------------------------------
-
-
-def test_the_refusal_library_function_agrees_on_the_same_class_and_not_on_another(cc: ModuleType) -> None:
-    fake = {"ProjectionError": frozenset({"projection_refused"}), "StoreError": frozenset({"ledger_torn_tail", "ledger_unparseable"})}
-    assert cc.refusal_classes_agree({"refusal": {"exception": "StoreError", "line": 3}}, {"code": "ledger_torn_tail"}, fake)
-    assert not cc.refusal_classes_agree({"refusal": {"exception": "StoreError", "line": 3}}, {"code": "projection_refused"}, fake)
-    assert not cc.refusal_classes_agree({"refusal": {"exception": "Unmapped"}}, {"code": "projection_refused"}, fake)
-    assert cc.refusal_classes_agree({"refusal": {"exception": "ProjectionError"}}, {"code": "projection_refused"})
-
-
 # --- the entry point -----------------------------------------------------------------------------------------------------------
 
 

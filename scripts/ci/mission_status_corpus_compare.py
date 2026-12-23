@@ -35,7 +35,7 @@ import json
 import subprocess
 import sys
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -76,12 +76,6 @@ BYTES_FIELD = "<bytes>"
 _ITEMS_OPEN = b'{"items":['
 _FRAME_OPEN = b'],"pageInfo":'
 _FRAME_CLOSE = b"}\n"
-
-# Which Problem codes the service answers for an exception class the oracle raised; only the pairs the committed goldens evidence.
-REFUSAL_CODES: Mapping[str, frozenset[str]] = {
-    "ProjectionError": frozenset({"projection_refused"}),
-    "StoreError": frozenset({"ledger_torn_tail", "ledger_unparseable"}),
-}
 
 
 @dataclass(frozen=True)
@@ -243,14 +237,6 @@ def problem_code(reply: Reply) -> str:
         return "no_problem_body" if reply.status else "no_answer"
     code = body.get("code") if isinstance(body, dict) else None
     return code[:64] if isinstance(code, str) else "no_problem_code"
-
-
-def refusal_classes_agree(python_refusal: Mapping[str, Any], service_problem: Mapping[str, Any], table: Mapping[str, frozenset[str]] | None = None) -> bool:
-    """Library function only (the workflow never exercises it): does the Problem code belong to the exception class the oracle raised?"""
-    mapping = REFUSAL_CODES if table is None else table
-    refusal = python_refusal.get("refusal")
-    exception = refusal.get("exception") if isinstance(refusal, Mapping) else None
-    return isinstance(exception, str) and service_problem.get("code") in mapping.get(exception, frozenset())
 
 
 # ---------------------------------------------------------------------------
