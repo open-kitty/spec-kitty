@@ -37,7 +37,7 @@ from tests._support.quarantine import (
     quarantine_skip_mark,
 )
 from tests._support.repo_root_status_guard import register_repo_root_status_guard
-from tests._support.git_ceiling import harness_git_ceilings, install_git_ceilings
+from tests._support.git_ceiling import drop_inherited_git_redirects, harness_git_ceilings, install_git_ceilings
 from tests._support.run_basetemp import install_run_basetemp, mark_session_outcome
 from tests._support.temp_root import install_temp_root
 from tests._support.shared_build_artifacts import (
@@ -222,6 +222,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    # A run started by git in a linked worktree (`git bisect run`, `git rebase --exec`)
+    # inherits GIT_DIR, and then every fixture's git command acts on the enclosing
+    # repository instead of its own temporary one (#8469). First, before anything
+    # below can spawn git; see tests/_support/git_ceiling.py.
+    drop_inherited_git_redirects(os.environ)
+
     # Fail at startup, before collection, when pytest imports another
     # checkout's CLI source (see tests/_support/import_origin.py).
     import specify_cli

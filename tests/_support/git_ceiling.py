@@ -24,6 +24,16 @@ child given an environment built from scratch, a fixture that clears the
 ``GIT_*`` variables, or a directory made with ``tempfile`` outside basetemp
 does not get it; such a test sets the variable itself. A repository a test
 creates *inside* its own ``tmp_path`` is below the ceiling and is still found.
+
+A ceiling bounds discovery only, and git skips discovery when it is told where
+the repository is. In a linked worktree git exports ``GIT_DIR`` to the commands
+it runs (``git bisect run``, ``git rebase --exec``), so a test run started that
+way inherited it: every fixture ``git init`` re-initialised the *enclosing*
+repository, which set ``core.bare = true`` in its shared config, and the
+fixture's branches and commits landed in the developer's worktree (#8469).
+:func:`drop_inherited_git_redirects` removes those variables once, from the same
+``pytest_configure``, before anything spawns git. A test that sets one itself
+afterwards (``monkeypatch.setenv``, an explicit child environment) keeps it.
 """
 
 from __future__ import annotations
@@ -32,6 +42,8 @@ import os
 from collections.abc import Iterable, MutableMapping
 from pathlib import Path
 from typing import Any
+
+from kernel.git_anchor import GIT_REDIRECT_ENV
 
 #: The variable git (and ``specify_cli.core.paths``) reads for discovery ceilings.
 GIT_CEILING_ENV = "GIT_CEILING_DIRECTORIES"
@@ -71,3 +83,13 @@ def install_git_ceilings(dirs: Iterable[Path], environ: MutableMapping[str, str]
         listed.add(entry)
         value = f"{value}{os.pathsep}{entry}" if value else entry
     environ[GIT_CEILING_ENV] = value
+
+
+def drop_inherited_git_redirects(environ: MutableMapping[str, str]) -> None:
+    """Remove the variables that point git at a repository elsewhere from *environ* (#8469).
+
+    The set is the product's own (:data:`kernel.git_anchor.GIT_REDIRECT_ENV`). Called once at
+    harness start, so it clears only what the run inherited from its parent process.
+    """
+    for name in GIT_REDIRECT_ENV:
+        environ.pop(name, None)
