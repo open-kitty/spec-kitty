@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from runtime.next._internal_runtime.schema import load_mission_template_file
 from runtime.next._internal_runtime import (
@@ -196,6 +197,20 @@ def test_an_event_that_takes_no_declared_transition_writes_nothing(tmp_path: Pat
 
     assert refused.value.error_code == code
     assert _run_files(run_ref) == before
+
+
+@pytest.mark.parametrize(
+    ("transitions", "problem"),
+    [([{"to": "end", "event": "yes", "guard": [{"ref": "review-approved"}]}], "extra_forbidden")],
+)
+def test_a_frozen_template_whose_transitions_the_engine_cannot_take_is_refused(tmp_path: Path, transitions: list[Any], problem: str) -> None:
+    """A hand-edited frozen template is refused, never run as if the transition were unguarded or implicit."""
+    raw = {"mission": {"key": "edited", "name": "Edited", "version": "1.0.0"}, "steps": [{"id": "decide", "title": "Decide", "transitions": transitions}]}
+    yaml_path = tmp_path / "edited.yaml"
+    yaml_path.write_text(yaml.safe_dump(raw, sort_keys=True), encoding="utf-8")
+
+    with pytest.raises(ValidationError, match=problem):
+        load_mission_template_file(yaml_path)
 
 
 def test_a_declared_event_takes_its_transition_back_edges_included(tmp_path: Path) -> None:
