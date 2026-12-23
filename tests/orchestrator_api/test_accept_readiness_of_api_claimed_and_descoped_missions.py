@@ -292,6 +292,6 @@ def test_accept_mission_reports_a_review_distinct_only_by_self_stated_profile(tm
     assert payload["success"] is True, payload
     notes = payload["data"]["review_separation_notes"]
     assert bool(notes) is noted
-    assert [warning for warning in summary.warnings if "self-stated profile" in warning] == notes
+    assert [warning for warning in summary.warnings if "not independently verified" in warning] == notes
     if noted:
         assert notes == [line for line in notes if line.startswith("WP01: reviewed by claude:claude-opus:reviewer-renata")]

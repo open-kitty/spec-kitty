@@ -1182,7 +1182,7 @@ def _refuse_unevidenced_acceptance(cmd: str, main_repo_root: Path, mission_dir: 
 
 
 def _review_separation_notes(mission_dir: Path) -> list[str]:
-    """Contract 3.1.0 (Afterimage Q3): approvals whose reviewer is distinct only by self-stated profile.
+    """Contract 3.1.0 (Afterimage Q3): approvals whose reviewer is distinct only by self-declared profile.
 
     One line per such work package of the Mission's lanes (empty when there is none or no
     ``lanes.json``); the event log in *mission_dir* stays the record, this only reports it.

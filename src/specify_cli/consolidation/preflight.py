@@ -810,7 +810,7 @@ def _collect_hollow_review_warnings(feature_dir: Path, wp_ids: list[str]) -> Hol
 
 
 def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str]) -> list[str]:
-    """One line per approved work package whose reviewer is distinct only by self-stated profile (Afterimage Q3).
+    """One line per approved work package whose reviewer is distinct only by self-declared profile (Afterimage Q3).
 
     The reviewer is admitted (a subagent in its own context under the review profile is a distinct
     reviewer), but the recorded identities show only the same tool and model under another profile
@@ -824,8 +824,8 @@ def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str]) -> list[
         implementers = _implementer_identities(feature_dir, wp_id)
         if reviewer and weakest_review_separation(implementers, reviewer) == "profile":
             lines.append(
-                f"{wp_id}: reviewed by {reviewer}, distinct from its implementer ({', '.join(implementers)}) only by self-stated "
-                "profile (no tool or model recorded as different); a distinct reviewer, not shown independent."
+                f"{wp_id}: reviewed by {reviewer}, distinct from its implementer ({', '.join(implementers)}) only by its profile "
+                "(no tool or model recorded as different); the profile is self-declared, not independently verified."
             )
     return lines
 
@@ -838,7 +838,7 @@ def _warn_or_confirm_hollow_reviews(
 ) -> None:
     notes = profile_only_review_notes(feature_dir, wp_ids)
     if notes:
-        console.print("\nReviews distinct from the implementer only by self-stated profile:")
+        console.print("\nReviews distinct from the implementer only by a self-declared profile (not independently verified):")
         for line in notes:
             console.print(f"  {line}", soft_wrap=True)
     warnings = _collect_hollow_review_warnings(feature_dir, wp_ids)

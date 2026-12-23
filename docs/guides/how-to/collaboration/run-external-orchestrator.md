@@ -35,8 +35,8 @@ Spec Kitty requires the approver to be a distinct identity from the
 implementer of record (see `REVIEW_NOT_INDEPENDENT` in the
 [Orchestrator API Reference](../../../api/orchestrator-api.md)). That requirement is
 not relaxed for the external Orchestrator, and no attestation lifts it. A reviewer
-distinct only by its self-stated profile is admitted, and reported as distinct, not as
-independent.
+distinct only by its self-declared profile is admitted, and reported as distinct; its profile is self-declared, not
+independently verified.
 
 **What is historical and what is verified.** The workflow below records how the
 external Orchestrator was used with earlier Spec Kitty releases. It is kept for

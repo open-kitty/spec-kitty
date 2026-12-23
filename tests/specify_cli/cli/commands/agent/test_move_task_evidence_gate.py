@@ -638,7 +638,7 @@ def test_a_different_implementers_resubmission_still_completes_the_bare_claim(mo
     ],
 )
 def test_a_profile_only_reviewer_is_admitted_and_reported_as_such(implementer: list[str | None], approver: str, old_lane: Lane, noted: bool) -> None:
-    """Afterimage Q3: a reviewer distinct only by self-stated profile is admitted, and said to be no more than that.
+    """Afterimage Q3: a reviewer distinct only by self-declared profile is admitted, and said to be no more than that.
 
     The note is kept on the move's state and printed only once the move has succeeded.
     """
@@ -651,5 +651,5 @@ def test_a_profile_only_reviewer_is_admitted_and_reported_as_such(implementer: l
     assert (st.review_separation_note is not None) is noted
     if noted:
         assert st.review_separation_note is not None
-        assert "self-stated profile" in st.review_separation_note
-        assert "not as an independent review" in st.review_separation_note
+        assert "a distinct reviewer" in st.review_separation_note
+        assert "The profile is self-declared, not independently verified." in st.review_separation_note

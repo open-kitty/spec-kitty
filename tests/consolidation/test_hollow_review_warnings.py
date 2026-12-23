@@ -399,7 +399,7 @@ def test_a_verdict_seed_alone_never_confirms_an_independent_review(tmp_path: Pat
     ],
 )
 def test_consolidate_reports_a_review_distinct_only_by_self_stated_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reviewer: str, noted: bool) -> None:
-    """Afterimage Q3: such a review is named on the landing, as distinct and not shown independent."""
+    """Afterimage Q3: such a review is named on the landing: distinct, its profile self-declared, not independently verified."""
     from specify_cli.consolidation import preflight
 
     monkeypatch.setattr(preflight, "_implementer_identities", lambda _dir, _wp: ("claude:claude-opus:implementer-ivan",))
@@ -410,4 +410,4 @@ def test_consolidate_reports_a_review_distinct_only_by_self_stated_profile(tmp_p
     assert bool(notes) is noted
     if noted:
         assert notes[0].startswith("WP01: reviewed by claude:claude-opus:reviewer-renata")
-        assert "not shown independent" in notes[0]
+        assert "the profile is self-declared, not independently verified" in notes[0]

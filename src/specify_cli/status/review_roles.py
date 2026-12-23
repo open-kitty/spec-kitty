@@ -431,7 +431,7 @@ def implementer_release_target(lane: str | Lane) -> Lane | None:
 def independent_of_implementers(implementers: Sequence[str], approver: str | None) -> bool:
     """True only when *approver* is a distinct identity from every implementer (#6715 R1, #7712).
 
-    Distinct is not independent: a profile-only basis is self-stated (Afterimage Q3, see
+    A profile-only basis rests on a self-declared profile, not independently verified (Afterimage Q3, see
     :func:`weakest_review_separation`).
 
     *implementers* is :func:`implementer_identities`. No known implementer is independent of
@@ -445,7 +445,7 @@ def weakest_review_separation(implementers: Sequence[str], approver: str | None)
 
     ``None`` exactly when :func:`independent_of_implementers` is False. Otherwise the weakest of
     :func:`~specify_cli.status.review_separation` over *implementers*: an approval that differs
-    from one implementer only by its self-stated profile rests on ``"profile"``.
+    from one implementer only by its self-declared profile rests on ``"profile"``.
     """
     if not implementers:
         return None

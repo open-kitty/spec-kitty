@@ -88,7 +88,7 @@ def test_compact_identity_is_the_agent_form_of_the_full_identity(actor: object, 
     ],
 )
 def test_review_separation_names_what_the_identities_differ_in(left: str | None, right: str | None, basis: str | None) -> None:
-    """Afterimage Q3: the basis is reported; a profile-only basis is the self-stated profile name alone."""
+    """Afterimage Q3: the basis is reported; a profile-only basis is the self-declared profile name alone."""
     assert review_separation(left, right) == basis
     assert actor_identities_independent(left, right) is (basis is not None)
 
