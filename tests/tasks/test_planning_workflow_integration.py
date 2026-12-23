@@ -406,6 +406,8 @@ def test_check_prerequisites_works_in_main(test_project: Path, run_cli) -> None:
     """Test that check-prerequisites command works when run from main repo."""
     # Setup: create mission in-process
     feature_dir = create_mission_fast(test_project, "prereq-test")
+    # A Mission runs only from the definition recorded in it.
+    record_mission_type(feature_dir)
 
     # Run check-prerequisites from main repo
     result = run_cli(
