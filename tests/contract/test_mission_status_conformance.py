@@ -325,6 +325,37 @@ def test_every_generated_file_equals_the_committed_file_byte_for_byte(generated:
     assert gen.differences(FIXTURES_ROOT, generated) == []
 
 
+def _refusal(exception: str, line: int | None = None) -> bytes:
+    return gen.canonical_bytes({"refusal": {"exception": exception, "line": line}})
+
+
+def test_a_refusal_golden_agrees_with_a_refusal_of_the_same_category() -> None:
+    """Interim until open-kitty/spec-kitty-events#375: the named meta error refuses in the category the golden records."""
+    assert gen.refusal_mismatch(_refusal("ValueError"), _refusal("MetaFileDecodeError")) is None
+
+
+@pytest.mark.parametrize(
+    ("committed", "generated"),
+    [
+        pytest.param(_refusal("ValueError"), gen.canonical_bytes({"items": []}), id="served-where-the-golden-refuses"),
+        pytest.param(gen.canonical_bytes({"items": []}), _refusal("ValueError"), id="refused-where-the-golden-serves"),
+        pytest.param(_refusal("ValueError"), _refusal("StoreError"), id="another-refusal-category"),
+        pytest.param(_refusal("StoreError", 3), _refusal("StoreError", 4), id="another-ledger-line"),
+        pytest.param(_refusal("ValueError"), _refusal("RuntimeError"), id="an-unmapped-exception"),
+    ],
+)
+def test_a_refusal_golden_disagrees_with_anything_but_its_category(committed: bytes, generated: bytes) -> None:
+    assert gen.refusal_mismatch(committed, generated) is not None
+
+
+def test_an_unmapped_exception_is_named_in_the_difference(tmp_path: Path) -> None:
+    relative = Path("conformance") / "x" / "golden" / "missions.json"
+    (tmp_path / relative).parent.mkdir(parents=True)
+    (tmp_path / relative).write_bytes(_refusal("ValueError"))
+    problems = gen.differences(tmp_path, {relative: _refusal("RuntimeError")})
+    assert any("RuntimeError" in problem and relative.as_posix() in problem for problem in problems)
+
+
 def test_every_non_java_only_fixture_has_exactly_its_goldens(fixtures: list[gen.Fixture]) -> None:
     for fixture in fixtures:
         names = {path.name for path in (fixture.path / gen.GOLDEN_DIR).glob("*.json")} if (fixture.path / gen.GOLDEN_DIR).is_dir() else set()
