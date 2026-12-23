@@ -295,9 +295,7 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> tu
         if served.id != mission_type:
             # The Mission records the type it was asked for; a served definition of another
             # id would make meta.json and the duplicate check disagree (Afterimage R1).
-            raise MissionDefinitionIdMismatchError(
-                f"Charter served a definition of Mission Type {served.id!r} for {mission_type!r}. Nothing was written."
-            )
+            raise MissionDefinitionIdMismatchError(f"Charter served a definition of Mission Type {served.id!r} for {mission_type!r}. Nothing was written.")
         return served, provenance
     definition = supplied_definition(governance_root, mission_type)
     if definition is None:
