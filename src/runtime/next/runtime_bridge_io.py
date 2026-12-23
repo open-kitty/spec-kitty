@@ -618,8 +618,6 @@ def _start_new_run(
         policy_snapshot=MissionPolicySnapshot(),
         run_store=run_index.runs_root(repo_root),
         emitter=emitter or NullEmitter(),
-        mission_slug=mission_slug,
-        mission_id=mission_id,
     )
     return run_ref, False
 
@@ -629,8 +627,9 @@ def _record_run_started(run_ref: MissionRunRef, repo_root: Path, mission_slug: s
 
     Raises :class:`~runtime.next.progression_record.ProgressionRecordUnwritable` when it cannot be written.
     """
-    row = run_started_row(run_ref.run_id, run_ref.mission_key, mission_id=run_ref.mission_id, mission_slug=mission_slug)
-    _record.progression_recorder(repo_root, mission_slug, run_ref.mission_key, mission_id=run_ref.mission_id, owned=owned)([row])
+    mission_id = _run_mission_id(mission_slug, repo_root, owned)
+    row = run_started_row(run_ref.run_id, run_ref.mission_key, mission_id=mission_id, mission_slug=mission_slug)
+    _record.progression_recorder(repo_root, mission_slug, run_ref.mission_key, mission_id=mission_id, owned=owned)([row])
 
 
 def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None = None, *, surface: Any = None) -> bool:

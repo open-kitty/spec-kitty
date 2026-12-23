@@ -89,7 +89,16 @@ def _write(path: Path, text: str) -> Path:
 
 
 def _mission(repo: Path, slug: str, mission_id: str, *, merged: bool) -> Path:
-    meta: dict[str, object] = {"mission_id": mission_id, "mission_slug": slug, "slug": slug, "mission_type": "software-dev"}
+    # Recorded on main, as a real Mission there is: single_branch with --commit-to-target.
+    meta: dict[str, object] = {
+        "mission_id": mission_id,
+        "mission_slug": slug,
+        "slug": slug,
+        "mission_type": "software-dev",
+        "topology": "single_branch",
+        "target_branch": "main",
+        "commit_to_target": True,
+    }
     if merged:
         meta["merged_at"] = "2026-09-01T00:00:00+00:00"
     feature_dir = repo / "kitty-specs" / slug
@@ -101,7 +110,10 @@ def _mission(repo: Path, slug: str, mission_id: str, *, merged: bool) -> Path:
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     """A git-initialised project with one completed and one open Mission."""
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
+    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
+        subprocess.run(["git", "-C", str(tmp_path), *args], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "--allow-empty", "-m", "root"], check=True)
     done = _mission(tmp_path, DONE_SLUG, DONE_ID, merged=True)
     _mission(tmp_path, OPEN_SLUG, OPEN_ID, merged=False)
     _write(done / "status.events.jsonl", '{"event_id": "01X", "wp_id": "WP01"}\n')
