@@ -201,44 +201,6 @@ def test_record_exists_error_is_non_fatal(tmp_path: Path, monkeypatch: pytest.Mo
     assert captured_events, "RetrospectiveCaptured must be emitted even when write is skipped (RecordExistsError)"
 
 
-# ---------------------------------------------------------------------------
-# PolicyResolutionError path in _build_retrospective_facilitator_callback
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-def test_policy_resolution_error_is_re_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """PolicyResolutionError from resolve_policy is re-raised by the callback."""
-    from runtime.next.runtime_bridge_retrospective import _build_retrospective_facilitator_callback
-    from specify_cli.retrospective import policy as policy_mod
-    from specify_cli.retrospective.policy import PolicyResolutionError
-
-    mission_slug = "policy-error-test-01KQ"
-    feature_dir, mission_id = _scaffold_minimal_mission(tmp_path, mission_slug)
-
-    def _raise_policy_error(*args, **kwargs):
-        raise PolicyResolutionError(
-            source=".kittify/config.yaml",
-            reason="invalid_yaml",
-            detail="Simulated malformed config",
-        )
-
-    monkeypatch.setattr(policy_mod, "resolve_policy", _raise_policy_error)
-
-    callback = _build_retrospective_facilitator_callback(
-        mission_slug=mission_slug,
-        repo_root=tmp_path,
-        provenance_kind="runtime_post_completion",
-    )
-
-    with pytest.raises(PolicyResolutionError):
-        callback(
-            mission_id=mission_id,
-            feature_dir=feature_dir,
-            repo_root=tmp_path,
-        )
-
-
 @pytest.mark.unit
 def test_write_io_error_emits_failure_and_re_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Generic exception on write_gen_record: CaptureFailed emitted, exception re-raised."""

@@ -14408,6 +14408,30 @@
       "subject": "the order-manifest gate's fourth rule (at most one runs_first migration)",
       "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
       "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_policy_resolution_error_is_exception",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.PolicyResolutionError and the paths that caught it (retrospect create POLICY_RESOLUTION_ERROR, the runtime retrospective facilitator)",
+      "reason": "resolve_policy returns Core's default and reads no project file (Mission core-consumes-only R-11), so nothing raised PolicyResolutionError; the class, the facilitator's catch and retrospect create's POLICY_RESOLUTION_ERROR refusal were dead and are deleted (Afterimage R5 part 2, Q9 dead error path)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_resolver_does_not_raise_non_policy_resolution_errors",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.PolicyResolutionError and the paths that caught it (retrospect create POLICY_RESOLUTION_ERROR, the runtime retrospective facilitator)",
+      "reason": "resolve_policy returns Core's default and reads no project file (Mission core-consumes-only R-11), so nothing raised PolicyResolutionError; the class, the facilitator's catch and retrospect create's POLICY_RESOLUTION_ERROR refusal were dead and are deleted (Afterimage R5 part 2, Q9 dead error path)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_wp04_coverage_branches.py",
+      "test": "test_policy_resolution_error_is_re_raised",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.PolicyResolutionError and the paths that caught it (retrospect create POLICY_RESOLUTION_ERROR, the runtime retrospective facilitator)",
+      "reason": "resolve_policy returns Core's default and reads no project file (Mission core-consumes-only R-11), so nothing raised PolicyResolutionError; the class, the facilitator's catch and retrospect create's POLICY_RESOLUTION_ERROR refusal were dead and are deleted (Afterimage R5 part 2, Q9 dead error path)",
+      "work_package": "Afterimage R5 part 2"
     }
   ]
 }
