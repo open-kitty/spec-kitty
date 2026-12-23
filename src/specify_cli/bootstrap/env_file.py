@@ -10,9 +10,13 @@ points -- first in ``specify_cli.main`` (the ``spec-kitty`` script and
 (``policy.commit_guard_hook``, ``session_presence.upgrade_check``, ``completion``).
 Importing ``specify_cli`` does not call it, so a library import or a test harness
 never has its environment seeded. This replaces the earlier rule that it ran as
-the first statements of ``specify_cli/__init__.py`` (C-LDR-2); nothing in the
-package reads the environment while it is being imported, apart from ``typer``'s
-own ``TYPER_USE_RICH``, which therefore no longer takes a value from ``.kitty.env``.
+the first statements of ``specify_cli/__init__.py`` (C-LDR-2). On a plain
+``import specify_cli`` the only environment read is ``typer``'s own
+``TYPER_USE_RICH``, which therefore no longer takes a value from ``.kitty.env``.
+The ``-m`` entries ``policy.commit_guard_hook`` and ``session_presence.upgrade_check``
+also build Rich consoles while they are imported (``cli.console``), and those
+consoles read ``NO_COLOR``, ``FORCE_COLOR``, ``COLUMNS``, ``LINES`` and ``TTY_*``
+before the entry's load call.
 
 Merge order is load-bearing: tiers are
 merged ``{**home, **repo}`` FIRST, then exactly ONE ``os.environ.setdefault``
