@@ -67,7 +67,7 @@ def _write_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) 
     return placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path / _LOG_NAME
 
 
-def _read_log_text(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> str:
+def _read_log_text(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None, surface: Any = None) -> str:
     """The record's text at the Mission's one status read source (ADR 2026-11-06-2); ``""`` when absent.
 
     The door decides the source: a Mission directory in a checkout, or a committed ref
@@ -76,7 +76,8 @@ def _read_log_text(repo_root: Path, mission_slug: str, owned: OwnedCheckout | No
     from specify_cli.coordination import status_service
     from specify_cli.status import resolve_status_read
 
-    surface = resolve_status_read(repo_root, mission_slug, owned=owned)
+    if surface is None:
+        surface = resolve_status_read(repo_root, mission_slug, owned=owned)
     if surface.path is not None:
         log = surface.path / _LOG_NAME
         return log.read_text(encoding="utf-8") if log.is_file() else ""
@@ -147,6 +148,7 @@ def recorded_run_rows(
     mission_id: str | None,
     owned: OwnedCheckout | None = None,
     for_write: bool = False,
+    surface: Any = None,
 ) -> list[tuple[str, dict[str, Any]]]:
     """The recorded rows of the Mission's latest run, from its ``MissionRunStarted`` on; empty when none.
 
@@ -160,7 +162,8 @@ def recorded_run_rows(
     coordination worktree the way the record's own append would, so a run is
     never started beside a committed history it could not see. A read-only caller
     (a query) reads through the status read door, a checkout or a committed ref,
-    and answers "no history" when the door cannot answer, writing nothing.
+    and answers "no history" when the door cannot answer, writing nothing. A
+    caller that already holds the door's answer passes it as ``surface``.
     """
     if for_write:
         try:
@@ -169,7 +172,7 @@ def recorded_run_rows(
             text = ""
     else:
         try:
-            text = _read_log_text(repo_root, mission_slug, owned)
+            text = _read_log_text(repo_root, mission_slug, owned, surface)
         except Exception:  # noqa: BLE001 -- a read-only caller writes nothing; a door that cannot answer is "no history here"
             return []
     rows: list[tuple[str, dict[str, Any]]] = []
