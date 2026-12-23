@@ -202,5 +202,8 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
     )
     payload = json.loads(result.stdout)
     assert "error" not in payload, payload
+    # Error shapes without an "error" key say result=error. ``error_code`` alone is no error:
+    # a refusal to advance carries one too.
+    assert payload.get("result") != "error", payload
     assert payload.get("mission_slug") == "clean-install-fixture-01KQ22XX", payload
     assert payload.get("mission_state"), payload
