@@ -36,6 +36,7 @@ from specify_cli import app as cli_app
 from specify_cli.invocation.lifecycle import read_lifecycle_records
 from specify_cli.mission_v1.events import _read_events
 
+from tests.runtime._next_mission_scaffold import direct_on_main_meta
 from tests._factories import provision_test_charter
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -148,12 +149,7 @@ def _scaffold_project(tmp_path: Path, *, mission_slug: str, mission_type: str) -
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
-        json.dumps(
-            {
-                "mission_type": mission_type,
-                "mission_id": "01HSEAMTESTMISSIONULID0001",
-            }
-        ),
+        json.dumps(direct_on_main_meta(mission_type, mission_id="01HSEAMTESTMISSIONULID0001")),
         encoding="utf-8",
     )
     return repo_root
