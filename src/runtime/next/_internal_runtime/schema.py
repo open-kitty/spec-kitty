@@ -192,7 +192,11 @@ class PromptStep(BaseModel):
     )
     transitions: list[PromptTransition] | None = Field(
         default=None,
-        description="The transitions the step declares; None when it declares none (see effective_transitions).",
+        min_length=1,
+        description=(
+            "The transitions the step declares; None when it declares none (see effective_transitions). "
+            "An empty list is refused, as the definition loader refuses it, rather than read as the implicit transition."
+        ),
     )
 
 
