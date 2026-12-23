@@ -454,6 +454,8 @@ def _start_ephemeral_query_run(
     mission_slug: str,
     repo_root: Path,
     owned: OwnedCheckout | None = None,
+    *,
+    status_surface: Any = None,
 ) -> tuple[MissionRunRef, Path]:
     """Start a fresh query-only run outside the repository.
 
@@ -465,7 +467,8 @@ def _start_ephemeral_query_run(
 
     template, template_path = _recorded_run_template(mission_slug, repo_root, owned)
     mission_id = _run_mission_id(mission_slug, repo_root, owned)
-    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned)
+    # The caller's own status door answer, when it holds one, so a query reads the door once (#7310).
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned, surface=status_surface)
     run_store = Path(tempfile.mkdtemp(prefix="spec-kitty-query-run-"))
     try:
         if recorded:

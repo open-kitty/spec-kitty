@@ -430,7 +430,7 @@ def query_current_state(
     # #7310 FR-008: the status is read once, through the status read door, and every board
     # helper below reads that one value. An empty or unmaterialized coordination worktree
     # reads the committed coordination branch (#7507).
-    board = _query_read_board(repo_root, mission_slug, owned=owned)
+    board, status_surface = _query_read_board_and_surface(repo_root, mission_slug, owned=owned)
     task_error = _mapping._wp_task_surface_error(task_board_dir, None, mission_slug, board=board)
     if task_error is not None:
         # Query remains a read-only query decision, but an inconsistent task
@@ -464,7 +464,9 @@ def query_current_state(
     # The try/finally below guarantees the ephemeral run store is cleaned up
     # on every return path (success, raise, or early exit).
     try:
-        run_ref, ephemeral_run_store, snapshot, runtime_decision = _query_read_runtime_plan(run_ref, mission_slug, config_root, owned)
+        run_ref, ephemeral_run_store, snapshot, runtime_decision = _query_read_runtime_plan(
+            run_ref, mission_slug, config_root, owned, status_surface=status_surface
+        )
 
         # Query mode never persists the ephemeral run it bootstraps for a
         # not-yet-started mission. Returning that run's id in the JSON would
@@ -575,6 +577,11 @@ def _query_resolve_primary(
 
 
 def _query_read_board(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> BoardStatus:
+    """The query's board (see :func:`_query_read_board_and_surface`)."""
+    return _query_read_board_and_surface(repo_root, mission_slug, owned=owned)[0]
+
+
+def _query_read_board_and_surface(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> tuple[BoardStatus, Any]:
     """The query's one status read (#7310 FR-008): the door's surface, reduced once.
 
     A deleted coordination branch passes through as the typed read-path error
@@ -592,7 +599,7 @@ def _query_read_board(repo_root: Path, mission_slug: str, *, owned: OwnedCheckou
 
     try:
         surface = resolve_status_read(repo_root, mission_slug, owned=owned)
-        return board_status_from_surface(surface)
+        return board_status_from_surface(surface), surface
     except CoordinationBranchDeleted:
         raise
     except (StatusReadPathNotFound, FileNotFoundError) as exc:
@@ -614,6 +621,8 @@ def _query_read_runtime_plan(
     mission_slug: str,
     repo_root: Path,
     owned: OwnedCheckout | None = None,
+    *,
+    status_surface: Any = None,
 ) -> tuple[Any, Path | None, Any, Any]:
     """Campsite extraction (T058) of ``query_current_state``'s nested
     ephemeral-run-and-planner try/except. Returns
@@ -622,7 +631,7 @@ def _query_read_runtime_plan(
     ephemeral_run_store: Path | None = None
     try:
         if run_ref is None:
-            run_ref, ephemeral_run_store = _io_seam._start_ephemeral_query_run(mission_slug, repo_root, owned)
+            run_ref, ephemeral_run_store = _io_seam._start_ephemeral_query_run(mission_slug, repo_root, owned, status_surface=status_surface)
             snapshot = _engine_adapter._read_snapshot(Path(run_ref.run_dir))
             live_template_path = Path(run_ref.run_dir) / "mission_template_frozen.yaml"
         else:
