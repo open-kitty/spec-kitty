@@ -88,7 +88,7 @@ def test_unfinished_review_cannot_accept_an_empty_wp_set(tmp_path: Path) -> None
     _commit(root)
     summary = collect_feature_summary(root, slug, mutate_matrix=False)
     assert not summary.ok
-    assert any("runtime" in issue.lower() and "review" in issue for issue in summary.activity_issues)
+    assert any("has not reached its definition's end" in issue for issue in summary.activity_issues)
     # The non-WP path shares the WP path's summary tail: the open marker is fix-ordered.
     assert summary.needs_clarification == [str(mission_dir / "spec.md")]
     assert "Resolve open NEEDS CLARIFICATION markers." in summary.recommended_fix_order
@@ -143,14 +143,17 @@ def test_other_families_do_not_gain_empty_wp_acceptance(tmp_path: Path, family: 
         collect_feature_summary(root, "not-a-plan", mutate_matrix=False)
 
 
-def test_plan_without_indexed_runtime_cannot_accept(tmp_path: Path) -> None:
-    from specify_cli.acceptance import AcceptanceError
-
+def test_plan_without_indexed_runtime_is_judged_by_its_committed_record(tmp_path: Path) -> None:
+    """With no local run index, acceptance reads the Mission's committed progression record
+    (Architect ruling of 23 Dec 2026). This run was advanced by the engine directly, so the
+    record holds its start and none of its completions: it does not show the end, and the
+    Mission is not accepted."""
     root, _, slug = _plan(tmp_path)
     (root / ".kittify" / "runtime" / "feature-runs.json").unlink()
     _commit(root)
-    with pytest.raises(AcceptanceError, match="no tasks directory"):
-        collect_feature_summary(root, slug, mutate_matrix=False)
+    summary = collect_feature_summary(root, slug, mutate_matrix=False)
+    assert not summary.ok
+    assert any("has not reached its definition's end" in issue for issue in summary.activity_issues)
 
 
 def test_retyped_metadata_cannot_borrow_plan_runtime_acceptance(tmp_path: Path) -> None:

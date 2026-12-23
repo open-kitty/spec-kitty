@@ -67,7 +67,9 @@ def collect_non_wp_runtime_facts(
     try:
         facts = read_runtime_acceptance_facts(runtime_root, feature_dir.name)
     except (OSError, ValueError, RuntimeError) as exc:
-        raise AcceptanceError("Cannot read canonical mission runtime for acceptance; no state was changed") from exc
+        code = getattr(exc, "error_code", None)
+        detail = f" ({code}: {exc})" if code else ""
+        raise AcceptanceError(f"Cannot read canonical mission runtime for acceptance{detail}; no state was changed") from exc
     if facts is None or facts.wp_driven:
         return None
     wp_homes = {feature_dir, status_feature_dir, wp_tasks_dir}
@@ -76,19 +78,23 @@ def collect_non_wp_runtime_facts(
     if facts.mission_family != identity.mission_type:
         raise AcceptanceError("Mission type does not match its recorded runtime; acceptance refused")
 
+    # Fulfilment is the run reaching its definition's end through the transitions the
+    # definition declares, never a step of a particular name (#8454 A2): a type that
+    # ends on an authorised decision (Open Packs' research: authorize-publication ->
+    # end on approve) is fulfilled when that decision is taken. Steps a declared branch
+    # skipped are not owed.
     activity: list[str] = []
-    if "review" not in facts.step_ids:
-        activity.append("The recorded runtime declares no review step; acceptance refused")
-    incomplete = sorted(set(facts.step_ids) - set(facts.completed_step_ids))
-    if not facts.step_ids or incomplete or facts.issued_step_id or facts.blocked_reason:
-        activity.append("Non-WP runtime is not complete; remaining steps: " + (", ".join(incomplete) or "pending runtime result"))
+    if not facts.reached_end or facts.issued_step_id or facts.blocked_reason:
+        pending = facts.issued_step_id or facts.blocked_reason or "the definition's end is not reached"
+        activity.append(f"The Mission has not reached its definition's end ({pending}); acceptance refused")
     required: set[str] = set()
     missing: set[str] = set()
     missing_prefix = MISSING_ARTIFACT_MESSAGE.format(name="")
     # The presence check gets the Mission's placement seam (#7310 WP05, FR-010), so
     # classified artifacts resolve to their canonical home from the status directory.
     seam = presence_seam(repo_root, feature_dir.name, owned=owned)
-    for step_id in facts.step_ids:
+    # The blocking outputs owed are those of the steps the run completed.
+    for step_id in [step for step in facts.step_ids if step in set(facts.completed_step_ids)]:
         snapshot = gather_artifact_presence(status_feature_dir, mission_family=facts.mission_family, step_id=step_id, seam=seam)
         # The blocking artifacts are the ones the recorded definition declares (FR-003).
         required.update(snapshot.blocking_artifact_names or ())

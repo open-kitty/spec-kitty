@@ -195,6 +195,51 @@ Mission (`mission_id`, `mission_slug`).
   `MissionRunStarted`. Such a run continues from its local cache, but a fresh clone cannot
   recover it from the record and starts a new, recorded run.
 
+## Accepting and landing without work packages
+
+A Mission whose recorded definition iterates no work packages (no `implement` step, no
+`tasks/WP*.md`, no `lanes.json`) is accepted and landed on its own conditions, read from its
+record (Architect ruling of 23 December 2026):
+
+1. **Fulfilled.** `next` reached the definition's `end`, which a definition admits only through
+   the transitions it declares. A type whose end is an authorised decision (Open Packs'
+   decision-based research: `authorize-publication` on `approve`) is fulfilled only once that
+   decision is taken. `spec-kitty accept` refuses until then. It requires the blocking outputs of the
+   steps the run completed, not of steps a branch skipped, and no step of any particular name.
+2. **Accepted.** `spec-kitty accept` records `accepted_at` and the commit it accepted
+   (`accept_commit`) in `meta.json`.
+3. **Landed as accepted.** `spec-kitty consolidate --mission <slug>` merges the Mission branch
+   into its target and stamps `merged_at` / `merged_commit`. The target moves by
+   compare-and-swap, and the repository root checkout returns to the target. It refuses, changing nothing:
+
+   | Code | When |
+   |---|---|
+   | `UNDERTAKING_NOT_FULFILLED` | the record committed on the Mission branch does not reach `end` |
+   | `ACCEPTANCE_NOT_RECORDED` | no acceptance is recorded on the Mission branch |
+   | `ACCEPTED_CONTENT_CHANGED` | a commit after `accept_commit` changes anything but the Mission's `meta.json` and `mission-events.jsonl`; accept the Mission again |
+   | `LANDING_CONFLICT` | the Mission branch does not merge cleanly into the target |
+   | `ALREADY_LANDED` | the target records the landing, or already holds the Mission branch |
+   | `LANDING_NOTHING_TO_LAND` | the Mission was written on its target itself |
+   | `LANDING_CHECKOUT_DIRTY` | the repository root checkout is on the Mission branch with uncommitted changes |
+   | `LANDING_REFUSED` | the target could not be moved (it moved meanwhile, or a checkout of it is dirty) |
+
+   If the target moved but a checkout of it could not be brought up to date, `consolidate`
+   reports `LANDING_CHECKOUT_NOT_RESYNCED`: the landing is in place, and the message says so.
+   `consolidate --dry-run --json` checks every condition and changes nothing. The Mission
+   branch is kept.
+
+   `accept_commit` is read from the Mission's own `meta.json`, which the Mission branch carries.
+   Someone who can commit to that branch can therefore also rewrite the acceptance it records;
+   the landing proves the integrated content equals the content at the recorded commit, not who
+   recorded it. Who may accept is not verified either: the definition declares the authority, the
+   governance arrangement is to establish who may exercise it, and Core records the actor
+   (open-kitty/spec-kitty-charter#864).
+4. **Ended.** A landed Mission without work packages is terminal: `next` answers `done`,
+   `agent status lifecycle` reports it completed, and `mission close` and `archive create` accept it.
+
+A Mission with work packages never takes this route; it keeps the work-package pipeline and its
+approval bounds.
+
 ## Requirement kinds
 
 A Mission's requirement IDs are the kinds its definition declares under `requirement_kinds`

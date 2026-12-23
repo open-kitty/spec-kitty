@@ -520,12 +520,18 @@ def _dispatch_advancing_mode(
         # #5938: commit the row where it was written; the owned path commits its own changeset below.
         from specify_cli.mission_v1.events import commit_event_row
 
+        from specify_cli.mission_v1.events import end_of_run_paths
+
+        # Reaching the definition's end also writes the retrospective capture's files beside the
+        # record; they are committed with it, so the next command finds a clean checkout.
+        at_end = recorded and str(getattr(decision, "kind", "")) == "terminal"
         committed = commit_event_row(
             Path(str(repo_root)),
             mission_slug,
             event_row,
             warn=lambda message: print(f"Warning: {message}", file=sys.stderr),
             required=recorded,
+            extra_paths=end_of_run_paths(event_row.log_path, event_row.surface_root) if at_end else (),
         )
         if not committed:
             # The advance is recorded in the working copy of the Mission's progression

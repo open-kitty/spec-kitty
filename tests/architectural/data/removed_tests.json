@@ -14552,6 +14552,14 @@
       "subject": "the package-closure scan flags a self-importing package",
       "reason": "Retired by the Operator's ruling of 21 December 2026 (#2913, 'Remove the no-dead-modules architectural gate'), carried out in the landing of #8497 under his 24 December 2026 direction to retire ratchet gates rather than accommodate them. The gate was a two-way allowlist ratchet: every new auto-discovered migration, argv-launched entry point or shim had to be added to its allowlist, and an entry that gained a caller had to be removed. Removed with it: its allowlists (including the entry #8497 had added for m_4_0_0rc10_mission_events_merge_driver). Kept: test_no_dead_symbols.py still fails on a public name with no src caller, and test_migration_chain_integrity.py still runs auto_discover_migrations(), which raises on a migration that does not import.",
       "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/core/test_non_wp_runtime.py",
+      "test": "test_plan_without_indexed_runtime_cannot_accept",
+      "kind": "retired",
+      "subject": "a Mission without work packages whose local run index is missing falls back to the work-package acceptance path, which raises 'no tasks directory'",
+      "reason": "Crossroads II increment 4 (Architect ruling A of 23 Dec 2026: the committed mission-events.jsonl is the authority, the clone-local run a cache). With no local run, acceptance reads the committed record. The guarantee kept, that such a Mission is not accepted unless its record shows the definition's end, is asserted by test_plan_without_indexed_runtime_is_judged_by_its_committed_record in the same file and by tests/integration/test_undertaking_without_work_packages_journey.py.",
+      "work_package": "Crossroads II increment 4"
     }
   ]
 }

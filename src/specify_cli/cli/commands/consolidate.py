@@ -1346,6 +1346,33 @@ def run_consolidate(options: ConsolidateOptions) -> None:
         _run_consolidate_in_scope(options)
 
 
+def _lands_without_work_packages(repo_root: Path, mission_slug: str) -> bool:
+    from specify_cli.consolidation.undertaking_landing import lands_without_work_packages
+
+    return lands_without_work_packages(repo_root, mission_slug)
+
+
+def _land_undertaking_or_exit(repo_root: Path, mission_slug: str, target_branch: str, *, dry_run: bool, json_output: bool) -> None:
+    """Land a Mission whose definition iterates no work packages (Architect ruling C, 23 Dec 2026)."""
+    from specify_cli.consolidation.undertaking_landing import UndertakingLandingRefused, land_undertaking
+
+    try:
+        report = land_undertaking(repo_root, mission_slug, target_branch, dry_run=dry_run)
+    except UndertakingLandingRefused as exc:
+        if json_output:
+            print(json.dumps({"spec_kitty_version": cli_version(), "error": exc.message, "error_code": exc.code}))
+        else:
+            console.print(f"[red]Error:[/red] {exc.code}: {exc.message}")
+        raise typer.Exit(1) from exc
+    if json_output:
+        print(json.dumps({"spec_kitty_version": cli_version(), "dry_run": dry_run, "landing": report.to_dict()}))
+        return
+    verb = "Would land" if dry_run else "Landed"
+    console.print(f"[green]{verb}[/green] {mission_slug}: {report.mission_branch} -> {report.target_branch} (accepted at {report.accept_commit[:12]})")
+    for note in report.notes:
+        console.print(f"  {note}")
+
+
 def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
     """The body of :func:`run_consolidate`, run inside its git read cache scope."""
     strategy = options.strategy
@@ -1510,6 +1537,10 @@ def _run_consolidate_in_scope(options: ConsolidateOptions) -> None:
             remove_worktree=remove_worktree,
             json_output=json_output,
         )
+
+    if resolved_mission and _lands_without_work_packages(repo_root, resolved_mission):
+        _land_undertaking_or_exit(repo_root, resolved_mission, resolved_target_branch, dry_run=dry_run, json_output=json_output)
+        return
 
     if dry_run:
         # FR-012 / #5653: the notice decision is the pure
