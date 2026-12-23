@@ -110,7 +110,8 @@ def test_copy_specify_base_from_local_preserves_existing_missions_and_memory(tmp
 
     Core seeds no Mission Type any more (FR-003), so ``missions/`` is no longer
     copied over: operator missions are simply left in place, byte-for-byte.
-    ``memory/`` is still refreshed, with the operator's copy backed up first.
+    Since Afterimage R4 the checkout's own ``.kittify/memory/`` is not copied
+    either, so the operator's ``memory/`` is left in place, byte-for-byte.
     """
     repo_root = tmp_path / "repo"
     memory_src = repo_root / ".kittify" / "memory"
@@ -124,20 +125,12 @@ def test_copy_specify_base_from_local_preserves_existing_missions_and_memory(tmp
 
     manager.copy_specify_base_from_local(repo_root, project_path)
 
-    # Fresh memory landed.
-    assert (kittify_root / "memory" / "seed.txt").read_text(encoding="utf-8") == "seed"
+    # The checkout's memory is not exported into the project.
+    assert not (kittify_root / "memory" / "seed.txt").exists()
 
-    # Operator missions are untouched in place.
+    # Operator missions and memory are untouched in place.
     assert (kittify_root / "missions" / "my-custom-mission" / "mission.yaml").read_text(encoding="utf-8") == "name: my-custom-mission\n"
-
-    # Operator memory bytes survive under a reported backup dir.
-    backup_dirs = [p for p in kittify_root.iterdir() if p.is_dir() and p.name.startswith(".backup-")]
-    assert backup_dirs, "expected at least one .kittify/.backup-<ts>/ directory"
-    preserved_notes = None
-    for backup_dir in backup_dirs:
-        preserved_notes = preserved_notes or _find_backed_up_file(backup_dir, "memory", "my-notes.md")
-    assert preserved_notes is not None, "operator's memory notes were not preserved"
-    assert preserved_notes.read_text(encoding="utf-8") == "my precious project notes\n"
+    assert (kittify_root / "memory" / "my-notes.md").read_text(encoding="utf-8") == "my precious project notes\n"
 
 
 # ---------------------------------------------------------------------------

@@ -127,14 +127,8 @@ def copy_specify_base_from_local(repo_root: Path, project_path: Path) -> Templat
     specify_root.mkdir(parents=True, exist_ok=True)
     templates_created = False
 
-    # Copy from .kittify/memory/ for consistency with other .kittify paths
-    memory_src = repo_root / ".kittify" / "memory"
-    if memory_src.exists():
-        memory_dest = specify_root / "memory"
-        # FR-006: preserve any operator-authored memory/ instead of an
-        # unconditional rmtree -- back it up first (#4759).
-        back_up_operator_subtrees(specify_root, ["memory"])
-        shutil.copytree(memory_src, memory_dest)
+    # Afterimage R4: this repository's own .kittify/memory/ is not copied into the
+    # project; an operator's memory/ stays as it is.
 
     # Core's own scaffold templates (FR-018). No Mission Type is seeded: a
     # project supplies the definitions it runs explicitly (FR-003).
@@ -147,9 +141,6 @@ def copy_specify_base_from_local(repo_root: Path, project_path: Path) -> Templat
         back_up_operator_subtrees(specify_root, ["templates"])
         shutil.copytree(templates_src, templates_dest)
         templates_created = True
-        agents_template = templates_src / "AGENTS.md"
-        if agents_template.exists():
-            shutil.copy2(agents_template, specify_root / "AGENTS.md")
 
     # NOTE: Templates are copied temporarily for agent command generation
     # They will be cleaned up after all commands are generated (see init.py)
@@ -198,12 +189,6 @@ def copy_specify_base_from_package(project_path: Path) -> TemplateCopyResult:
     specify_root.mkdir(parents=True, exist_ok=True)
     templates_created = False
 
-    memory_resource = specify_data_root.joinpath("memory")
-    if _resource_exists(memory_resource):
-        # FR-006: preserve, never unconditionally rmtree, operator-authored
-        # memory/ (#4759).
-        copy_package_tree(memory_resource, specify_root / "memory", preserve_existing=True)
-
     # Core's own scaffold templates (FR-018). No Mission Type is seeded: a
     # project supplies the definitions it runs explicitly (FR-003).
     templates_resource = specify_data_root.joinpath("assets", "templates")
@@ -214,10 +199,6 @@ def copy_specify_base_from_package(project_path: Path) -> TemplateCopyResult:
         # templates/, mirroring the memory/ precedent above.
         copy_package_tree(templates_resource, templates_dest, preserve_existing=True)
         templates_created = True
-        agents_template = templates_resource.joinpath("AGENTS.md")
-        if _resource_exists(agents_template):
-            with agents_template.open("rb") as src, open(specify_root / "AGENTS.md", "wb") as dst:
-                shutil.copyfileobj(src, dst)
 
     return TemplateCopyResult(
         command_templates_dir=specify_root / "templates" / "command-templates",
@@ -236,7 +217,7 @@ def get_local_repo_root(override_path: str | None = None) -> Path | None:
     """
 
     def _is_template_root(path: Path) -> bool:
-        return (path / "src" / "specify_cli" / "assets" / "templates" / "AGENTS.md").is_file()
+        return (path / "src" / "specify_cli" / "assets" / "templates" / "claudeignore-template").is_file()
 
     # Check override path first (from --template-root flag)
     if override_path:

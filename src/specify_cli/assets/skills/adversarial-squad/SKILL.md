@@ -14,7 +14,7 @@ description: >-
 # Adversarial Squad Deployment (harness)
 
 The operational alias for the doctrine procedure `adversarial-squad-deployment`
-(`packs/built-in/procedures/adversarial-squad-deployment.procedure.yaml`), which is
+(published in Open Packs, `open-kitty/open-packs`), which is
 the single owner of when, who, and how to run a squad. This skill changes **no**
 mission type or guard; it is a technique the orchestrator opts into.
 

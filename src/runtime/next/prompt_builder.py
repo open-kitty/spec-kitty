@@ -149,7 +149,6 @@ def _build_wp_prompt(
     governance = _governance_context(governance_root, action=action, mission_type=mission_type)
     if governance is not None:
         lines.append(governance)
-    lines.append("Authority references: project glossary `docs/context/`; architecture ADRs `docs/adr/`.")
     lines.append("")
     lines.extend(_isolation_rule_lines(wp_id, action))
 

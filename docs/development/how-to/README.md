@@ -34,6 +34,7 @@ Spec Kitty. Each page is scoped to one job you can pick up and finish.
 - [How to sync and bump the built-in pack (retired)](sync-packs.md) — retired in 4.0.0: Core no longer pins or fetches a pack.
 - [Add an exemption to an architectural gate](add-architectural-gate-exemption.md) — exempt a site by content (descriptor or `CensusKey`), never by line number.
 - [Compress mission history](compress-mission-history.md) — the path-bucket recipe for compressing a noisy mission branch into a clean, reviewable history (not a default landing step).
+- [Run Spec Kitty's own release gates in a mission review](mission-review-release-gates.md) — the contract, architectural and cross-repository end-to-end gates a mission review of this repository runs, the Gate 3 exception path, and how to record them.
 
 ## See also
 
