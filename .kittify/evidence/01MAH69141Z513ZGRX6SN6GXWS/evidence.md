@@ -11,3 +11,13 @@ Planted breaks on the rebased tree (restored): rule returns True for everything 
 
 Withdrawn: detection that Core's Python and the service disagree on refuse-versus-serve for the same bytes, and same-bytes agreement on the line number, for all 34 refusal documents.
 Not established: whether every other refused fixture shape (the unparseable final line, the projection refusals) has a Core boundary test; they were not in the commissioned four.
+
+## Note added at landing (23 December 2026)
+
+This note was written during the #8489 landing pass, after the Op closed. The text above is as the Op left it.
+
+On "Not established: whether ... the unparseable final line ... [has] a Core boundary test":
+
+- `test_read_events_still_raises_on_invalid_json` (`tests/status/test_read_events_tolerates_decision_events.py`) already held part of it: `read_events` raises `StoreError` on an unparseable, unterminated line that is the only line of the ledger.
+- Commit 888979140 (its id before the landing rebase; "test(status): a cut-short, unparseable final ledger line is refused by the batch readers") added `test_corruption_unterminated_unparseable_final_line_is_refused_naming_its_line` to `tests/status/test_store.py`. It adds `read_event_stream` and a bad line after earlier rows. That commit was made at 10:51:41 UTC, after the Op closed at 10:46:57, so it is outside the Op. Its message says only the retired golden held this, which overstates it given the older test.
+- The projection refusals remain as stated above.
