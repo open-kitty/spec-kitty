@@ -125,8 +125,12 @@ def test_contract_a_non_object_top_level_raises(tmp_path: Path) -> None:
         load_meta(tmp_path, on_malformed="raise")
 
 
-@pytest.mark.parametrize("content", ["{not json", "[1, 2, 3]"], ids=["corrupt", "non_object"])
-def test_contract_a_raise_is_a_named_guarded_read_error(tmp_path: Path, content: str) -> None:
+@pytest.mark.parametrize(
+    "content",
+    [b"", b"{not json", b"\xff\xfe\x00garbage", b"[1, 2, 3]"],
+    ids=["empty", "corrupt", "non_utf8", "non_object"],
+)
+def test_contract_a_raise_is_a_named_guarded_read_error(tmp_path: Path, content: bytes) -> None:
     """The raise path is a named error the CLI renders, not a raw ``ValueError`` (#8399).
 
     A caller that does not wrap ``load_meta(..., on_malformed="raise")`` still
@@ -135,7 +139,7 @@ def test_contract_a_raise_is_a_named_guarded_read_error(tmp_path: Path, content:
     keep catching it.
     """
     meta_path = tmp_path / META_FILENAME
-    meta_path.write_text(content, encoding="utf-8")
+    meta_path.write_bytes(content)
     with pytest.raises(GuardedReadError) as excinfo:
         load_meta(tmp_path, on_malformed="raise")
     assert isinstance(excinfo.value, ValueError)

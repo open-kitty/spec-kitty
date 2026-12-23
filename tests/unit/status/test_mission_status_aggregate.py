@@ -344,6 +344,27 @@ class TestLoadCoordUnavailableFailsClosed:
         with pytest.raises(MissionMetadataUnavailable, match="Expected JSON object"):
             MissionStatus.load(repo_root=tmp_path, mission_slug=slug)
 
+    @pytest.mark.parametrize(
+        "content",
+        [b"", b"{not json", b"\xff\xfe\x00garbage", b"[1, 2, 3]"],
+        ids=["empty", "malformed-json", "non-utf8", "non-object"],
+    )
+    def test_every_unreadable_meta_shape_is_refused_not_served(self, tmp_path: Path, content: bytes) -> None:
+        """The read path refuses each malformed ``meta.json`` shape the Mission Status conformance corpus covers (#8399).
+
+        Held here, at the boundary a consumer reads, rather than through the Python class name a golden records.
+        """
+        slug = "unreadable-meta-mission"
+        mission_dir = _make_mission_dir(tmp_path, slug)
+        (mission_dir / "meta.json").write_bytes(content)
+        _write_events_file(mission_dir, [_make_event(slug, "WP01", "planned", "claimed")])
+
+        from specify_cli.status.aggregate import MissionMetadataUnavailable, MissionStatus
+
+        with pytest.raises(MissionMetadataUnavailable) as exc_info:
+            MissionStatus.load(repo_root=tmp_path, mission_slug=slug)
+        assert exc_info.value.mission_slug == slug
+
     def test_non_string_mission_id_fails_closed(self, tmp_path: Path) -> None:
         """Malformed mission_id cannot be laundered into a legacy read."""
         slug = "bad-mission-id-feature"
