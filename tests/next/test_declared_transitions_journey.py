@@ -511,7 +511,9 @@ def test_an_uncommitted_record_is_committed_before_the_next_advance_and_each_row
     _git(mission.repo, "commit", "-qm", "register")
     log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
     _hook(mission.repo, fails=True)
-    mission.advance(expect_rc=1)  # recorded in the working copy, not committed
+    uncommitted = mission.advance(expect_rc=1)  # recorded in the working copy, not committed
+    # The step is issued in the cache, and the JSON names why the advance is not durable.
+    assert (uncommitted["kind"], uncommitted["step_id"], uncommitted["error_code"]) == ("step", "assess", "PROGRESSION_RECORD_UNCOMMITTED"), uncommitted
     pending = _progression(log)
 
     refused = mission.advance("sufficient", expect_rc=1)
