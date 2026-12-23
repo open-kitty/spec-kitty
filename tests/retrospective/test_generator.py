@@ -1069,9 +1069,7 @@ class TestRiskClass:
         """
         risk_class, auto_applicable = _classify_risk("flag_not_helpful: some-directive")
         assert risk_class == "low"
-        assert auto_applicable is False, (
-            "auto_applicable should be False at generation time; the runtime sets it based on policy.permissions.apply_low_risk_changes"
-        )
+        assert auto_applicable is False, "auto_applicable should be False: no policy permits applying a proposal without a human"
 
     def test_classify_risk_with_no_colon_is_structural(self) -> None:
         """suggested_action without colon separator → structural (safe default)."""

@@ -1,7 +1,6 @@
 """RetrospectivePolicy: the retrospective policy Core applies.
 
 Public API:
-    RetrospectivePermissions — granular boolean permission flags
     RetrospectivePolicy      — top-level policy dataclass (schema_version=1 contract)
     default_policy()         — factory returning built-in defaults
     resolve_policy()         — Core's default plus env observation, returns (policy, source_map)
@@ -19,7 +18,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -38,31 +37,10 @@ _log = logging.getLogger(__name__)
 
 
 @dataclass
-class RetrospectivePermissions:
-    """Granular per-capability permission flags for the retrospective generator.
-
-    All flags default to safe, conservative values.  ``apply_structural_changes``
-    MUST remain ``False`` in the built-in default (C-005 invariant).  Operators
-    may explicitly opt in via ``.kittify/config.yaml``; the default factory never
-    sets it ``True``.
-    """
-
-    write_record: bool = True
-    inspect_mission_artifacts: bool = True
-    propose_glossary_changes: bool = True
-    propose_drg_changes: bool = True
-    propose_doctrine_changes: bool = True
-    apply_low_risk_changes: bool = False
-    apply_structural_changes: bool = False
-
-
-@dataclass
 class RetrospectivePolicy:
     """Resolved, runtime-effective retrospective policy.
 
-    Constructed by :func:`resolve_policy` or :func:`default_policy`.  Consumers
-    should treat the ``precedence`` field as metadata about *how* the policy was
-    resolved, not as a runtime directive (precedence logic lives in the resolver).
+    Constructed by :func:`resolve_policy` or :func:`default_policy`.
 
     Fields match ``contracts/retrospective-policy.schema.json`` field-for-field.
     """
@@ -73,8 +51,6 @@ class RetrospectivePolicy:
     write_record: bool = True
     generate_proposals: bool = True
     apply_proposals: Literal["require_human", "low_risk_auto"] = "require_human"
-    permissions: RetrospectivePermissions = field(default_factory=RetrospectivePermissions)
-    precedence: Literal["charter", "config"] | None = None
     generator: Literal["python"] = "python"
 
 
@@ -93,7 +69,6 @@ def default_policy() -> RetrospectivePolicy:
     - ``write_record=True``
     - ``generate_proposals=True``
     - ``apply_proposals="require_human"``
-    - ``permissions.apply_structural_changes=False`` (C-005 invariant)
     """
     return RetrospectivePolicy(
         enabled=True,
@@ -102,15 +77,6 @@ def default_policy() -> RetrospectivePolicy:
         write_record=True,
         generate_proposals=True,
         apply_proposals="require_human",
-        permissions=RetrospectivePermissions(
-            write_record=True,
-            inspect_mission_artifacts=True,
-            propose_glossary_changes=True,
-            propose_drg_changes=True,
-            propose_doctrine_changes=True,
-            apply_low_risk_changes=False,
-            apply_structural_changes=False,
-        ),
     )
 
 
@@ -123,14 +89,6 @@ def _default_source_map() -> dict[str, str]:
         "write_record": "<default>",
         "generate_proposals": "<default>",
         "apply_proposals": "<default>",
-        "permissions.write_record": "<default>",
-        "permissions.inspect_mission_artifacts": "<default>",
-        "permissions.propose_glossary_changes": "<default>",
-        "permissions.propose_drg_changes": "<default>",
-        "permissions.propose_doctrine_changes": "<default>",
-        "permissions.apply_low_risk_changes": "<default>",
-        "permissions.apply_structural_changes": "<default>",
-        "precedence": "<default>",
         "generator": "<default>",
     }
 

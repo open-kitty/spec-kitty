@@ -575,8 +575,8 @@ def _classify_risk(suggested_action: str) -> tuple[str, bool]:
 
     risk_class is "low" if the suggested_action starts with a LOW_RISK_PROPOSAL_KINDS
     marker (e.g. "flag_not_helpful: <term>"); otherwise "structural".
-    auto_applicable is always False at generation time — the runtime/CLI sets it
-    based on policy.permissions.apply_low_risk_changes at apply time.
+    auto_applicable is always False: no policy permits applying a proposal
+    without a human.
     """
     action_prefix = suggested_action.split(":")[0].strip().lower()
     if action_prefix in LOW_RISK_PROPOSAL_KINDS:
