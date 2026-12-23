@@ -743,12 +743,35 @@ def stale_goldens(repo_root: Path, generated: Mapping[Path, bytes]) -> list[Path
     return sorted(path for path in (repo_root / CONFORMANCE_DIR).glob(f"*/*/{GOLDEN_DIR}/*.json") if path not in expected)
 
 
+# Retired (#8399, Operator disposition of 23 Dec): for these refusal goldens Core no longer compares the Python class name
+# the oracle's own ``load_meta`` raised. That name is an artefact of the oracle, not a Mission Status guarantee: the
+# contract carries only the refusal. The guarantees are held at their boundaries instead: the read path refuses every
+# malformed meta.json shape (tests/unit/status/test_mission_status_aggregate.py,
+# ``test_every_unreadable_meta_shape_is_refused_not_served``), and the reader raises a named error the CLI renders at
+# exit 1 (tests/specify_cli/test_mission_metadata.py, ``test_contract_a_raise_is_a_named_guarded_read_error``; the hook:
+# tests/architectural/test_cli_error_surface_seam.py). Here both sides must still be refusals: a served document fails.
+META_REFUSAL_GOLDENS: frozenset[Path] = frozenset(
+    Path(CONFORMANCE_DIR) / "malformed-rows" / name / GOLDEN_DIR / MISSIONS_GOLDEN for name in ("empty-meta", "malformed-meta", "non-utf8-meta")
+)
+
+
+def _is_refusal(content: bytes) -> bool:
+    try:
+        document = json.loads(content)
+    except (ValueError, UnicodeDecodeError):
+        return False
+    return isinstance(document, dict) and set(document) == {"refusal"}
+
+
 def differences(repo_root: Path, generated: Mapping[Path, bytes]) -> list[str]:
     problems = []
     for relative, content in sorted(generated.items()):
         target = repo_root / relative
         if not target.is_file():
             problems.append(f"missing: {relative.as_posix()}")
+        elif relative in META_REFUSAL_GOLDENS:
+            if not (_is_refusal(target.read_bytes()) and _is_refusal(content)):
+                problems.append(f"differs: {relative.as_posix()}")
         elif target.read_bytes() != content:
             problems.append(f"differs: {relative.as_posix()}")
     problems.extend(f"stale: {path.relative_to(repo_root).as_posix()}" for path in stale_goldens(repo_root, generated))

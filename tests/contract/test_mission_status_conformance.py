@@ -70,9 +70,6 @@ REFUSAL_CLASS_OF_MALFORMED = {
     "missing-required-key": {"StoreError"},
     "unknown-lane": {"StoreError"},
     "unknown-kind": {"StoreError"},
-    "malformed-meta": {"ValueError"},
-    "empty-meta": {"ValueError"},
-    "non-utf8-meta": {"ValueError"},
     "invalid-utf8-ledger": {"UnicodeDecodeError"},
 }
 CANARY_PREFIX = "CANARY-NOT-A-SECRET-"
@@ -323,6 +320,17 @@ def test_a_head_text_that_disagrees_with_the_installed_head_turns_the_assertion_
 
 def test_every_generated_file_equals_the_committed_file_byte_for_byte(generated: dict[Path, bytes]) -> None:
     assert gen.differences(FIXTURES_ROOT, generated) == []
+
+
+def test_a_meta_refusal_golden_still_fails_when_the_oracle_serves_a_document(tmp_path: Path) -> None:
+    """The three malformed-meta goldens no longer compare a Python class name, but a served document still fails (#8399)."""
+    relative = sorted(gen.META_REFUSAL_GOLDENS)[0]
+    (tmp_path / relative).parent.mkdir(parents=True)
+    (tmp_path / relative).write_bytes(gen.canonical_bytes({"refusal": {"exception": "ValueError", "line": None}}))
+    refused = gen.canonical_bytes({"refusal": {"exception": "MetaFileDecodeError", "line": None}})
+    assert gen.differences(tmp_path, {relative: refused}) == []
+    served = gen.canonical_bytes({"items": []})
+    assert gen.differences(tmp_path, {relative: served}) == [f"differs: {relative.as_posix()}"]
 
 
 def test_every_non_java_only_fixture_has_exactly_its_goldens(fixtures: list[gen.Fixture]) -> None:

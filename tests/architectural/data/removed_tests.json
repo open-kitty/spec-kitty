@@ -13989,6 +13989,14 @@
       "subject": "no test mutates process-global state (cwd, sys.path, sys.modules, os.environ, sys.argv) by hand",
       "reason": "Operation Shattered Glass batch 8 (#8399), Operator ruling of 22 Dec. #5118 converted 471 hand-made mutations to pytest's scoped tools (monkeypatch, contextlib.chdir, mock.patch.dict); the scan, 8 YAML shards (42 of their 135 owned paths no longer existed) and 6 counted exemptions guarded against recurrence. Withdrawn: the mechanical check. The convention (use pytest's scoped tools) and review carry it; a recurrence would surface as order-dependent failures. No shared restore fixture was added: it would mask production code that changes process state. sys.modules patching keeps its own gate (test_no_sys_modules_patch_dict).",
       "work_package": "Shattered Glass batch 8"
+    },
+    {
+      "file": "tests/contract/_mission_status_conformance.py",
+      "test": "byte comparison of the Python class name in the malformed-meta refusal goldens (conformance/malformed-rows/{empty-meta,malformed-meta,non-utf8-meta}/golden/missions.json), and their REFUSAL_CLASS_OF_MALFORMED rows in test_mission_status_conformance.py",
+      "kind": "retired",
+      "subject": "the Python class the Mission Status oracle's own load_meta raised for malformed meta.json is \"ValueError\"",
+      "reason": "Operation Shattered Glass batch 8 (#8399), Operator disposition of 23 Dec: justified assurance, not reconciliation with historical assertions. The class name is an artefact of the test-side oracle, not a contract guarantee (the Mission Status contract carries only the refusal). Naming the error MetaFileDecodeError changed it. The guarantees are held at their boundaries: the read path refuses every malformed meta.json shape (tests/unit/status/test_mission_status_aggregate.py::test_every_unreadable_meta_shape_is_refused_not_served: empty, malformed JSON, non-UTF-8, non-object), and the reader raises a named GuardedReadError naming the file (tests/specify_cli/test_mission_metadata.py::test_contract_a_raise_is_a_named_guarded_read_error) that the CLI hook renders at exit 1 (tests/architectural/test_cli_error_surface_seam.py::test_error_hook_actually_intercepts_a_guarded_read_error). Core still requires both sides of those three goldens to be refusals (test_a_meta_refusal_golden_still_fails_when_the_oracle_serves_a_document). No class-name mapping, Events release or re-pin.",
+      "work_package": "Shattered Glass batch 8"
     }
   ]
 }
