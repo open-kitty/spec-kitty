@@ -14217,6 +14217,94 @@
       "subject": "`upgrade --cli --json` prints nothing in front of the JSON document (#5344)",
       "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/specify_cli/cli/commands/test_upgrade_command.py::test_cli_update_available_json_contract; with break `r4` planted (src/specify_cli/cli/commands/upgrade.py:264: the human text is printed in front of the JSON) it went red and this test stayed green, because this test gives the command no outdated CLI and so no text to leak. test_cli_json_output_valid_contract beside it stays.",
       "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_specify_guard_missing_and_present",
+      "kind": "retired",
+      "subject": "a step named specify waits for spec.md whatever its definition declares",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_plan_guard_missing_and_present",
+      "kind": "retired",
+      "subject": "a step named plan waits for plan.md whatever its definition declares",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_research_scoping_methodology_synthesis_single_artifact_checks",
+      "kind": "retired",
+      "subject": "steps named scoping, methodology and synthesis wait for spec.md, plan.md and findings.md",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_research_gathering_both_conditions_independently_appended",
+      "kind": "retired",
+      "subject": "a step named gathering waits for three source_documented rows in mission-events.jsonl",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_research_output_both_conditions_independently_appended",
+      "kind": "retired",
+      "subject": "a step named output waits for report.md and a gate_passed publication_approved row",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_documentation_single_artifact_checks",
+      "kind": "retired",
+      "subject": "steps named discover, audit, design, validate and publish wait for fixed files",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_documentation_generate_custom_message",
+      "kind": "retired",
+      "subject": "a step named generate waits for docs/**/*.md with its own message",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_plan_research_guard_absent_and_present",
+      "kind": "retired",
+      "subject": "a step named research waits for research.md",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_cores.py",
+      "test": "test_plan_guard_specify_and_plan_branches_direct_dispatch",
+      "kind": "retired",
+      "subject": "steps named specify and plan check their fixed files in the plan type",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_io.py",
+      "test": "test_gather_artifact_presence_carries_research_facts",
+      "kind": "retired",
+      "subject": "the presence snapshot carries source_documented_count and publication_approved",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/runtime/test_bridge_io.py",
+      "test": "test_gather_artifact_presence_carries_generated_docs_flag",
+      "kind": "retired",
+      "subject": "the presence snapshot carries has_generated_docs and a generated_docs tag",
+      "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
+      "work_package": "Crossroads II increment 2"
     }
   ]
 }

@@ -579,47 +579,6 @@ def _check_artifact_present(snapshot: _ArtifactPresenceSnapshotLike, tag: str) -
 
 
 # ---------------------------------------------------------------------------
-# Research and documentation steps (gathering, output, generate): the guards of
-# those steps, whichever definition declares them
-# ---------------------------------------------------------------------------
-
-
-def _evaluate_gathering_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """At least three documented sources. The source register itself is the blocking
-    output the recorded definition declares (``research/source-register.csv`` in the
-    pinned research definition), checked by the declared-outputs check at the path the
-    definition names; this guard no longer checks a fixed ``source-register.csv``, which
-    no recorded definition declares (WP07 review cycle 2)."""
-    if snapshot.status_facts["source_documented_count"] < 3:
-        return ["Insufficient sources documented (need >=3)"]
-    return []
-
-
-def _evaluate_output_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    failures = _check_artifact_present(snapshot, "report.md")
-    if not snapshot.status_facts["publication_approved"]:
-        failures.append("Publication approval gate not passed")
-    return failures
-
-
-def _evaluate_generate_docs_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-    """Block the "generate" -> next-step transition when no generated docs exist.
-
-    NOTE (#3542-C): this always blocks on a missing docs/**/*.md, regardless
-    of the `documentation` mission's `expected-artifacts.yaml` `generate`
-    entry, which marks that same path pattern `blocking: false`. That
-    `blocking` flag governs a different axis -- *dossier completeness*
-    scoring (ManifestRegistry / Indexer) -- not the *runtime step-transition
-    gate* implemented here. The two are allowed to disagree by design; do
-    not "fix" this guard (or the manifest) to match the other without
-    re-checking both call sites.
-    """
-    if snapshot.status_facts["has_generated_docs"]:
-        return []
-    return ["Required artifact missing: docs/**/*.md (no Markdown files found under docs/)"]
-
-
-# ---------------------------------------------------------------------------
 # The work-package-producing steps — shared by BOTH the CLI-guard vocabulary
 # (specify/plan/tasks_outline/tasks_packages/tasks_finalize/implement/review)
 # and the composed-action vocabulary (specify/plan/tasks[+legacy_step_id]/
@@ -776,13 +735,6 @@ def _evaluate_analyze_guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str
     return evaluate_analysis_currency(snapshot.status_facts.get(ANALYSIS_CURRENCY_FACT))
 
 
-def _artifact_guard(tag: str) -> Callable[[_ArtifactPresenceSnapshotLike], list[str]]:
-    def _guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
-        return _check_artifact_present(snapshot, tag)
-
-    return _guard
-
-
 def _cli_tasks_step(step_key: str) -> Callable[[_ArtifactPresenceSnapshotLike], list[str]]:
     def _guard(snapshot: _ArtifactPresenceSnapshotLike) -> list[str]:
         return _evaluate_cli_tasks_guard(step_key, snapshot)
@@ -790,31 +742,26 @@ def _cli_tasks_step(step_key: str) -> Callable[[_ArtifactPresenceSnapshotLike], 
     return _guard
 
 
-#: The step guards, keyed on the step id a recorded definition declares (FR-014,
-#: Operator ruling "Key guards on step ids"). A guard applies because the Mission's
-#: definition declares its step, never because of the Mission Type id: a new id
-#: that declares these steps gets exactly these guards. Keys are normalised by
-#: :func:`guard_step_key`. ``implement``/``review`` are not here: their
-#: work-package guard belongs to a definition that declares the work-package steps
-#: (``snapshot.wp_driven``), see :func:`evaluate_guards`.
+#: The guards of the work-package machinery, keyed on the step id (FR-014). Every
+#: other step is judged only by what its recorded definition declares: its blocking
+#: outputs (:func:`_declared_blocking_outputs_missing`) and the transitions it may
+#: take. The artifact-existence guards once keyed here on ``specify``, ``plan``,
+#: ``scoping``, ``gathering``, ``output``, ``generate`` and the like are gone: each
+#: duplicated an output Open Packs' definitions declare blocking, and applied to any
+#: definition that named a step so, whatever it declared. The ``gathering`` and
+#: ``output`` event checks are gone with them: no command ever wrote the
+#: ``source_documented`` or ``gate_passed`` rows they waited for (#8454 A1). A check a
+#: Mission Type needs is declared by its definition (the Architect's ruling of
+#: 22 December 2026: capabilities "are invoked by the applicable authored
+#: definition", never "implicitly applied, hard-coded Mission Type or step-specific
+#: governance"). What remains is the work-package machinery Core still fixes in code
+#: (``analyze``, ``tasks`` and its parts; ``implement``/``review`` below), a residual
+#: until a definition can declare it (#8447). Keys are normalised by
+#: :func:`guard_step_key`.
 STEP_GUARDS: Mapping[str, Callable[[_ArtifactPresenceSnapshotLike], list[str]]] = {
     ANALYZE_STEP_ID: _evaluate_analyze_guard,
-    "specify": _artifact_guard(SPEC_ARTIFACT),
-    "plan": _artifact_guard(PLAN_ARTIFACT),
-    "research": _artifact_guard("research.md"),
     "tasks": _evaluate_composed_tasks_guard,
     **{step_key: _cli_tasks_step(step_key) for step_key in _CLI_TASKS_STEP_IDS},
-    "scoping": _artifact_guard(SPEC_ARTIFACT),
-    "methodology": _artifact_guard(PLAN_ARTIFACT),
-    "gathering": _evaluate_gathering_guard,
-    "synthesis": _artifact_guard("findings.md"),
-    "output": _evaluate_output_guard,
-    "discover": _artifact_guard(SPEC_ARTIFACT),
-    "audit": _artifact_guard("gap-analysis.md"),
-    "design": _artifact_guard(PLAN_ARTIFACT),
-    "generate": _evaluate_generate_docs_guard,
-    "validate": _artifact_guard("audit-report.md"),
-    "publish": _artifact_guard("release.md"),
 }
 
 _WP_ITERATION_STEP_IDS = frozenset({"implement", "review"})
@@ -825,26 +772,13 @@ _TASKS_TERMINAL_CHECKS = frozenset({TASKS_ARTIFACT, _WP_FILES_PATTERN})
 #: Exactly the declared output patterns each step's own guard checks, so the declared
 #: blocking-outputs check reports nothing twice and skips nothing a guard does not check
 #: (WP07 review cycle 2). A guard that checks no file has no entry (``analyze``,
-#: ``gathering``, ``implement``/``review``); the composed ``tasks`` step depends on its
+#: ``implement``/``review``); the composed ``tasks`` step depends on its
 #: ``legacy_step_id`` (:func:`_covered_by_own_guard`).
 GUARD_COVERS: Mapping[str, frozenset[str]] = {
-    "specify": frozenset({SPEC_ARTIFACT}),
-    "plan": frozenset({PLAN_ARTIFACT}),
-    "research": frozenset({"research.md"}),
     "tasks": _TASKS_TERMINAL_CHECKS,
     "tasks_outline": frozenset({TASKS_INDEX_ARTIFACT}),
     "tasks_packages": frozenset({_WP_FILES_PATTERN}),
     "tasks_finalize": _TASKS_TERMINAL_CHECKS,
-    "scoping": frozenset({SPEC_ARTIFACT}),
-    "methodology": frozenset({PLAN_ARTIFACT}),
-    "synthesis": frozenset({"findings.md"}),
-    "output": frozenset({"report.md"}),
-    "discover": frozenset({SPEC_ARTIFACT}),
-    "audit": frozenset({"gap-analysis.md"}),
-    "design": frozenset({PLAN_ARTIFACT}),
-    "generate": frozenset({"docs/**/*.md"}),
-    "validate": frozenset({"audit-report.md"}),
-    "publish": frozenset({"release.md"}),
 }
 
 

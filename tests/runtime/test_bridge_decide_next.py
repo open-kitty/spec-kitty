@@ -615,6 +615,9 @@ def test_dependency_gate_uses_ctx_mission_type_when_feature_dir_has_no_meta(tmp_
     feature_dir = tmp_path / "coord-status" / "042-mission"
     feature_dir.mkdir(parents=True)
     ctx = dataclasses.replace(_make_ctx(tmp_path, current_step_id="specify"), feature_dir=feature_dir)
+    # The recorded definition declares spec.md a blocking output of specify: the step is
+    # held by that declaration, not by its name.
+    record_mission_type(feature_dir)
     assert rb.get_mission_type(ctx.feature_dir) == ""
     monkeypatch.setattr(decision_mapping, "_is_wp_iteration_step", lambda step: False)
     monkeypatch.setattr(rb, "_state_to_action", lambda step, slug, fd, root, **_kw: ("specify", None, None))
