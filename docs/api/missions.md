@@ -104,6 +104,10 @@ A step that declares no `transitions` goes to the next step in the list, and the
 - A success that names no event for a step left only on declared events is refused with
   `NEXT_EVENT_REQUIRED`; an event the step does not declare, or an event with another result, with
   `NEXT_EVENT_NOT_DECLARED`. Nothing is advanced, and the message lists the declared events.
+  `--event` without `--result` is refused with `NEXT_EVENT_RESULT_REQUIRED` (in the JSON envelope
+  under `--json`).
+- A run whose recorded position is not a step of its frozen template is `blocked` with
+  `NEXT_POSITION_NOT_A_STEP`.
 - A transition to `end` ends the run: `next` answers `terminal`. Reaching `end` is not acceptance.
 - The run's journal (`.kittify/runtime/runs/<run>/run.events.jsonl`) records each issued step's
   question as `DecisionInputRequested` and the event it was completed on as

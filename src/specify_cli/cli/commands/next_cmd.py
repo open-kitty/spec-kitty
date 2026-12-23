@@ -357,7 +357,7 @@ def next_step(
         # require agent identity.
         if result is None:
             if event is not None:
-                print("Error: --event names the event a completed step took; it needs --result success", file=sys.stderr)
+                _emit_event_without_result(json_output)
                 raise typer.Exit(1)
             _dispatch_query_mode(
                 agent,
@@ -1004,6 +1004,32 @@ def _emit_internal_resolution_error(exc: ValueError, json_output: bool) -> None:
         print(json.dumps(payload, indent=2))
     else:
         print(f"Error: {message}", file=sys.stderr)
+
+
+def _emit_event_without_result(json_output: bool) -> None:
+    """Refuse ``--event`` without ``--result`` (``NEXT_EVENT_RESULT_REQUIRED``); nothing is read or written.
+
+    An event names how a completed step was left, so it goes with ``--result success``.
+    The refusal is coded like the ``NEXT_EVENT_*`` refusals of the advance, in the
+    ``--json`` envelope when one is asked for.
+    """
+    code = "NEXT_EVENT_RESULT_REQUIRED"
+    message = "--event names the event a completed step was completed on; it needs --result success"
+    remediation = "spec-kitty next --agent <agent> --mission <mission> --result success --event <event>"
+    if json_output:
+        from specify_cli import __version__
+
+        payload: dict[str, object] = {
+            "result": "error",
+            "error_code": code,
+            "error": message,
+            "next_step": remediation,
+            "spec_kitty_version": __version__,
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"Error ({code}): {message}", file=sys.stderr)
+        print(f"  Next: {remediation}", file=sys.stderr)
 
 
 def _emit_meta_read_error(exc: MissionMetaReadError, json_output: bool) -> None:

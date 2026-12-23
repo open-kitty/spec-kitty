@@ -24,6 +24,7 @@ from runtime.next._internal_runtime import (
     start_mission_run,
 )
 from runtime.next._internal_runtime.engine import _read_snapshot, apply_result, commit_advance, existing_template_path, plan_advance
+from runtime.next._internal_runtime.planner import plan_next
 from runtime.next._internal_runtime.schema import MissionRunSnapshot, MissionRuntimeError
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
@@ -221,3 +222,13 @@ def test_a_declared_event_takes_its_transition_back_edges_included(tmp_path: Pat
     assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter(), event="yes").kind == "terminal"
     assert _read_snapshot(Path(run_ref.run_dir)).position == "end"
     assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter()).kind == "terminal"
+
+
+def test_a_position_that_is_no_step_of_the_frozen_template_is_a_coded_block(tmp_path: Path) -> None:
+    run_ref = _start_branching_run(tmp_path)
+    snapshot = _read_snapshot(Path(run_ref.run_dir)).model_copy(update={"position": "gone"})
+    template = load_mission_template_file(Path(run_ref.run_dir) / "mission_template_frozen.yaml")
+
+    decision = plan_next(snapshot, template, MissionPolicySnapshot())
+
+    assert (decision.kind, decision.error_code) == ("blocked", "NEXT_POSITION_NOT_A_STEP")

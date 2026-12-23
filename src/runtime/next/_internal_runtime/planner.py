@@ -82,6 +82,10 @@ def _check_template_drift(
     return None
 
 
+#: The ``error_code`` of a run whose position names no step of its frozen template.
+POSITION_NOT_A_STEP = "NEXT_POSITION_NOT_A_STEP"
+
+
 def plan_next(
     snapshot: MissionRunSnapshot,
     mission_template: MissionTemplate,
@@ -134,6 +138,7 @@ def plan_next(
                 run_id=snapshot.run_id,
                 mission_key=snapshot.mission_key,
                 reason=f"The run's position {snapshot.position!r} is not a step of its frozen template.",
+                error_code=POSITION_NOT_A_STEP,
             )
     else:
         step = _resolve_next_step(mission_template, snapshot)

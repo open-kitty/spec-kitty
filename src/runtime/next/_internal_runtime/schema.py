@@ -306,6 +306,8 @@ class NextDecision(BaseModel):
     prompt: str | None = None
     context: StepContextBundle | None = None
     reason: str | None = None
+    #: A stable code for a refusal the planner names (``blocked``); ``None`` otherwise.
+    error_code: str | None = None
 
 
 class MissionRunSnapshot(BaseModel):
