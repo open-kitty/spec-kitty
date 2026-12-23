@@ -33,8 +33,9 @@ def test_contract_version_response_reports_the_current_contract_version() -> Non
     envelope = json.loads(result.output.strip().split("\n")[0])
     assert envelope["success"] is True
     # 3.0.0 (#8389): the tasks verb's pass-through ``parsed_spec_ids`` loses its functional/... fields.
-    assert envelope["data"]["api_version"] == "3.0.0"
-    assert envelope["contract_version"] == "3.0.0"
+    # 3.1.0 (#8455): ``next`` adds the additive ``governance_gap`` field.
+    assert envelope["data"]["api_version"] == "3.1.0"
+    assert envelope["contract_version"] == "3.1.0"
 
 
 def test_min_provider_version_unchanged() -> None:
