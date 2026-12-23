@@ -69,7 +69,6 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         app,
         console=Console(file=io.StringIO(), force_terminal=False),
         show_banner=lambda: None,
-        activate_mission=lambda proj, mtype, mdisplay, _con: mdisplay,
         ensure_executable_scripts=lambda path, tracker=None: None,
     )
     with contextlib.chdir(tmp_path):

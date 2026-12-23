@@ -238,7 +238,6 @@ def test_init_installs_exactly_the_selected_agents(home: Path, tmp_path: Path, m
         app,
         console=Console(file=io.StringIO(), force_terminal=False),
         show_banner=lambda: None,
-        activate_mission=lambda proj, mtype, mdisplay, _con: mdisplay,
         ensure_executable_scripts=lambda path, tracker=None: None,
     )
     monkeypatch.chdir(tmp_path)

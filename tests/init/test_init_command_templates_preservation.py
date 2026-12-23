@@ -58,7 +58,6 @@ def _make_init_app() -> tuple[Typer, io.StringIO]:
         app,
         console=console,
         show_banner=lambda: None,
-        activate_mission=lambda _proj, _mtype, mdisplay, _con: mdisplay,
         ensure_executable_scripts=lambda _path, tracker=None: None,
     )
     return app, buffer

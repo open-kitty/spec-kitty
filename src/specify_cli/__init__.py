@@ -32,7 +32,6 @@ T = TypeVar("T")
 
 
 if TYPE_CHECKING:
-    from rich.console import Console
     from specify_cli.cli import StepTracker
 
 _APP: typer.Typer | None = None
@@ -48,29 +47,6 @@ def locate_project_root() -> Path | None:
     from specify_cli.core.project_resolver import locate_project_root as _locate_project_root
 
     return cast(Path | None, _locate_project_root())
-
-
-def activate_mission(project_path: Path, mission_type: str, mission_display: str, console: "Console") -> str:
-    """
-    DEPRECATED: No-op function for backwards compatibility.
-
-    As of v0.8.0, missions are selected per-feature during /spec-kitty.specify,
-    not at the project level during init. This function is kept for backwards
-    compatibility with existing init code but no longer sets an active mission.
-    """
-    # Just verify the mission directory exists
-    kittify_root = project_path / ".kittify"
-    missions_dir = kittify_root / "missions"
-    mission_path = missions_dir / mission_type
-
-    if mission_path.exists():
-        return f"{mission_display} (per-feature selection)"
-    else:
-        console.print(
-            f"[yellow]Note:[/yellow] Mission [cyan]{mission_display}[/cyan] templates will be available "
-            "when you run [cyan]/spec-kitty.specify[/cyan] in your coding agent."
-        )
-        return f"{mission_display} (templates pending)"
 
 
 def version_callback(value: bool) -> None:
@@ -225,7 +201,6 @@ def _build_app() -> typer.Typer:
             app,
             console=_get_console(),
             show_banner=_get_show_banner(),
-            activate_mission=activate_mission,
             ensure_executable_scripts=ensure_executable_scripts,
         )
     register_commands(app)
