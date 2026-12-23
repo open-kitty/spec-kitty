@@ -143,9 +143,6 @@ _PASSING_FACTS = {
     "requirement_mapping_failures": (),
     "bare_prose_requirement_failures": (),
     "occurrence_gate_failures": (),
-    "source_documented_count": 5,
-    "publication_approved": True,
-    "has_generated_docs": True,
 }
 
 
@@ -155,8 +152,6 @@ def _snapshot(step_id: str, *, legacy_step_id: str | None = None, absent: str | 
     facts = dict(_PASSING_FACTS)
     if absent == "tasks/WP*.md":
         present -= {"tasks_wp_files", absent}
-    elif absent == "docs/**/*.md":
-        facts["has_generated_docs"] = False
     elif absent is not None:
         present.discard(absent)
     return ArtifactPresenceSnapshot(
@@ -214,7 +209,7 @@ def test_research_gathering_passes_once_the_declared_source_register_exists(tmp_
 
     def _gathering() -> list[str]:
         snapshot = gather_artifact_presence(feature_dir, mission_family="research", step_id="gathering")
-        return evaluate_guards(dataclasses.replace(snapshot, status_facts={**snapshot.status_facts, "source_documented_count": 3}))
+        return evaluate_guards(snapshot)
 
     assert _gathering() == ["Required artifact missing: research/source-register.csv"]
     (feature_dir / "research").mkdir(exist_ok=True)

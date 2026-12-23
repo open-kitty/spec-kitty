@@ -324,29 +324,12 @@ def _stub_guard_helpers(
     *,
     requirement_mapping_failures: list[str] | None = None,
     occurrence_gate_failures: list[str] | None = None,
-    source_documented_count: int = 0,
-    publication_approved: bool = False,
     has_raw_dependencies_field: bool = True,
 ) -> None:
     """Stub the compat-tracked guard helpers ``gather_artifact_presence``
-    reaches via live lookup.
-
-    ``_has_generated_docs`` is deliberately NOT stubbed here: it is not part
-    of the WP02 compat guard's tracked inventory (nothing patches it in
-    production code). A dedicated frozen guard
-    (``test_reach_map_covers_the_full_grep_derived_inventory``) once grep-scanned
-    the whole tests tree for any ``monkeypatch.setattr`` binding on
-    ``runtime_bridge`` and failed if the bound name was not already a tracked
-    symbol; that guard was retired in #3285. Tests
-    that need ``has_generated_docs=True`` drive it with a real ``docs/*.md``
-    file instead (see ``test_gather_artifact_presence_carries_generated_docs_flag``).
-    """
-    from runtime.next import runtime_bridge_composition as composition_seam
-
+    reaches via live lookup."""
     monkeypatch.setattr(bridge_guards, "_check_requirement_mapping_ready", lambda feature_dir: requirement_mapping_failures or [])
     monkeypatch.setattr(bridge_guards, "_occurrence_gate_failures", lambda feature_dir: occurrence_gate_failures or [])
-    monkeypatch.setattr(composition_seam, "_count_source_documented_events", lambda feature_dir: source_documented_count)
-    monkeypatch.setattr(composition_seam, "_publication_approved", lambda feature_dir: publication_approved)
     monkeypatch.setattr(bridge_guards, "_has_raw_dependencies_field", lambda wp_file: has_raw_dependencies_field)
 
 
@@ -410,26 +393,18 @@ def test_gather_artifact_presence_reads_wp_lane_and_dependencies(tmp_path: Path,
     assert snapshot.legacy_step_id == "tasks_finalize"
 
 
-def test_gather_artifact_presence_carries_research_facts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _stub_guard_helpers(
-        monkeypatch,
-        source_documented_count=3,
-        publication_approved=True,
-    )
-    snapshot = io_seam.gather_artifact_presence(tmp_path, mission_family="research", step_id="output")
-    assert snapshot.status_facts["source_documented_count"] == 3
-    assert snapshot.status_facts["publication_approved"] is True
-
-
-def test_gather_artifact_presence_carries_generated_docs_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_declared_glob_output_is_present_once_it_matches_a_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A blocking output declared as a glob (Open Packs' documentation ``generate``:
+    ``docs/**/*.md``) is judged by the declared check: absent until a file matches."""
     _stub_guard_helpers(monkeypatch)
+    record_mission_type(tmp_path, "documentation")
+    monkeypatch.setattr(io_seam, "_presence_filenames_for", lambda *_a, **_k: frozenset({"docs/**/*.md"}))
+
+    assert "docs/**/*.md" not in io_seam.gather_artifact_presence(tmp_path, mission_family="documentation", step_id="generate").present_artifacts
     docs_dir = tmp_path / "docs" / "guides"
     docs_dir.mkdir(parents=True)
     (docs_dir / "getting-started.md").write_text("# Getting started\n", encoding="utf-8")
-
-    snapshot = io_seam.gather_artifact_presence(tmp_path, mission_family="documentation", step_id="generate")
-    assert "generated_docs" in snapshot.present_artifacts
-    assert snapshot.status_facts["has_generated_docs"] is True
+    assert "docs/**/*.md" in io_seam.gather_artifact_presence(tmp_path, mission_family="documentation", step_id="generate").present_artifacts
 
 
 def test_gather_artifact_presence_never_decides_only_gathers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

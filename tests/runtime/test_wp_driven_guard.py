@@ -30,20 +30,6 @@ _PLAN_STEPS = ("specify", "research", "plan", "review")
 _NOT_A_HANDLE = "status-home"
 
 
-def _guard(repo: Path, slug: str, family: str, action: str) -> list[str]:
-    from runtime.next.runtime_bridge import get_or_start_run
-    from runtime.next.runtime_bridge_composition import _check_composed_action_guard
-
-    run_ref = get_or_start_run(slug, repo, family)
-    return _check_composed_action_guard(
-        action,
-        repo / "kitty-specs" / slug,
-        mission=family,
-        repo_root=repo,
-        run_dir=Path(run_ref.run_dir),
-    )
-
-
 def _rename_away_from_the_handle(feature_dir: Path) -> Path:
     """Move the planning dir to a name that is not the mission slug."""
     renamed = feature_dir.with_name(_NOT_A_HANDLE)

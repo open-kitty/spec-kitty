@@ -169,15 +169,13 @@ message names the supply command.
 - **A Mission Type without work packages cannot yet be finished with Spec Kitty commands alone** (#8454). This
   covers Open Packs' `research`, `plan` and `documentation` and project-defined types like them. They start and run
   under `next`, but:
-  - `research` waits at `gathering` and `output` for `source_documented` and `publication_approved` events
-    that no command writes;
   - `spec-kitty accept` refuses a type with no step named `review` ("The recorded runtime declares no review
     step"), which includes `research` and `documentation`;
   - an accepted Mission of such a type has no route to an end: `consolidate` asks for `lanes.json`,
     `mission close` for a landing, and `archive` for a terminal state. Only `mission close --discard --force`
     ends it, by deleting its branch;
-  - a step named `implement` in such a type is never issued (`next` answers `blocked`, "No action mapped for WP
-    step 'implement'"), yet the run later records it as completed.
+  - a step named `implement` in such a type still turns on work packages; with none to iterate, `next` stays
+    `blocked` at it ("No action mapped for WP step 'implement'") and never records it as completed.
 - **Step transitions are executed; their guards are not.** A step's declared `transitions` (to a step or
   `end`, on an event) are followed, back-edges included, and `next --result success --event <event>` reports
   the event (see the [Mission Types reference](../../../api/missions.md#step-transitions)). For JSON consumers,
@@ -187,9 +185,12 @@ message names the supply command.
   journal rows are appended before its `state.json` is written, so a crash between the two leaves the run where
   it was: the retried `next` records a second `DecisionInputAnswered` and leaves the `DecisionInputRequested`
   the crashed call recorded unanswered.
-- **Steps named like a guarded step get its guard.** Guards are keyed on the step id, whatever Mission Type
-  declares the step. For example, a step named `validate` waits for `audit-report.md`, `publish` for
-  `release.md`, `audit` for `gap-analysis.md` and `design` for `plan.md`.
+- **A step is held only by what its definition declares.** `next` keeps a step until each blocking output its
+  recorded definition declares exists (a declared glob such as `docs/**/*.md` until one file matches it). No
+  check applies because of a step's name, except the work-package steps' own (`analyze`, `tasks` and its parts,
+  `implement`, `review`), which Core still fixes in code. Earlier 4.0 candidates held steps named `specify`,
+  `plan`, `gathering`, `output`, `generate` and others for fixed files, and `gathering` and `output` for
+  `source_documented` and `publication_approved` events no command wrote.
 
 ---
 

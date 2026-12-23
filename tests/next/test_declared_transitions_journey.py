@@ -77,12 +77,14 @@ steps:
 """
 
 
-def _supply(repo: Path) -> None:
-    directory = repo / ".kittify" / "mission-types" / _TYPE
+def _supply(repo: Path, type_id: str = _TYPE, definition: str = _DEFINITION) -> None:
+    directory = repo / ".kittify" / "mission-types" / type_id
     (directory / "steps").mkdir(parents=True)
-    (directory / f"{_TYPE}.mission-type.yaml").write_text(_DEFINITION, encoding="utf-8")
-    for step in ("collect", "assess", "write-up", "authorize"):
-        (directory / "steps" / f"{step}.prompt.md").write_text(f"# {step}\n\nDo the {step} step.\n", encoding="utf-8")
+    (directory / f"{type_id}.mission-type.yaml").write_text(definition, encoding="utf-8")
+    for line in definition.splitlines():
+        if line.strip().startswith("prompt_path: steps/"):
+            name = line.split("steps/", 1)[1].strip()
+            (directory / "steps" / name).write_text(f"# {name}\n\nDo this step.\n", encoding="utf-8")
 
 
 def _env(base: Path) -> dict[str, str]:
@@ -141,8 +143,7 @@ class _Mission:
         return [json.loads(line) for line in lines]
 
 
-@pytest.fixture
-def mission(tmp_path: Path) -> _Mission:
+def _create(tmp_path: Path, type_id: str = _TYPE, definition: str = _DEFINITION) -> _Mission:
     repo = tmp_path / "repo"
     repo.mkdir()
     env = _env(tmp_path)
@@ -154,15 +155,20 @@ def mission(tmp_path: Path) -> _Mission:
         ("commit", "-q", "--allow-empty", "-m", "root"),
     ):
         _git(repo, *args)
-    _supply(repo)
+    _supply(repo, type_id, definition)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "supply")
-    proc = _run(repo, env, "agent", "mission", "create", "evidence", "--mission-type", _TYPE, "--json")
+    proc = _run(repo, env, "agent", "mission", "create", "evidence", "--mission-type", type_id, "--json")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     slug = _json(proc.stdout)["mission_slug"]
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
     return _Mission(repo, env, slug)
+
+
+@pytest.fixture
+def mission(tmp_path: Path) -> _Mission:
+    return _create(tmp_path)
 
 
 def test_a_mission_follows_its_declared_transitions_to_end(mission: _Mission) -> None:
@@ -221,3 +227,89 @@ def test_an_event_needs_a_success_and_a_step_left_on_no_event_takes_none(mission
     refused = mission.advance("sufficient", expect_rc=1)
     assert refused["error_code"] == "NEXT_EVENT_NOT_DECLARED"
     assert mission.advance()["step_id"] == "assess"
+
+
+#: Open Packs' decision-based research draft keeps the step ids ``gathering`` and
+#: ``output``; Core used to hold them for ``source_documented`` / ``gate_passed`` rows
+#: no command writes (#8454 A1). Here they are judged only by what they declare.
+_GATHERING_OUTPUT = """\
+schema_version: '1.0'
+id: inquiry
+title: Inquiry
+steps:
+- id: gathering
+  title: Source gathering
+  prompt_path: steps/gathering.prompt.md
+  expected_output_artifacts:
+  - artifact_key: evidence.source-register
+    path_pattern: research/source-register.csv
+    blocking: true
+- id: assess-sources
+  title: Evidential sufficiency
+  role: reviewer
+  prompt_path: steps/assess-sources.prompt.md
+  transitions:
+  - to: output
+    event: sufficient
+  - to: gathering
+    event: gather_more
+- id: output
+  title: Publication output
+  prompt_path: steps/output.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.report.publication
+    path_pattern: report.md
+    blocking: true
+  transitions:
+  - to: end
+    event: approve
+"""
+
+
+def test_steps_named_gathering_and_output_need_no_hand_written_events(tmp_path: Path) -> None:
+    mission = _create(tmp_path, "inquiry", _GATHERING_OUTPUT)
+    assert mission.advance()["step_id"] == "gathering"
+    held = mission.advance()
+    assert held["step_id"] == "gathering"
+    assert held["guard_failures"] == ["Required artifact missing: research/source-register.csv"]
+    (mission.repo / "kitty-specs" / mission.slug / "research").mkdir(exist_ok=True)
+    mission.produce("research/source-register.csv")
+    assert mission.advance()["step_id"] == "assess-sources"
+    assert mission.advance("sufficient")["step_id"] == "output"
+    assert mission.advance("approve", expect_rc=0)["step_id"] == "output"  # report.md not yet written
+    mission.produce("report.md")
+    assert mission.advance("approve")["kind"] == "terminal"
+    assert not (mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl").exists() or all(
+        json.loads(line).get("type") not in ("source_documented", "gate_passed")
+        for line in (mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    )
+
+
+_IMPLEMENT_WITHOUT_WORK_PACKAGES = """\
+schema_version: '1.0'
+id: framing
+title: Framing
+steps:
+- id: frame
+  title: Frame
+  prompt_path: steps/frame.prompt.md
+- id: implement
+  title: Implement
+  prompt_path: steps/implement.prompt.md
+- id: conclude
+  title: Conclude
+  prompt_path: steps/conclude.prompt.md
+"""
+
+
+def test_a_work_package_step_with_no_work_package_is_never_recorded_completed(tmp_path: Path) -> None:
+    """#8454 A4: an ``implement`` step that hands out no action stays where it is."""
+    mission = _create(tmp_path, "framing", _IMPLEMENT_WITHOUT_WORK_PACKAGES)
+    assert mission.advance()["step_id"] == "frame"
+    first = mission.advance(expect_rc=1)
+    assert first["kind"] == "blocked"
+    again = mission.advance(expect_rc=1)
+    assert again["kind"] == "blocked" and again.get("step_id") != "conclude", again
+    completed = [row["payload"]["step_id"] for row in mission.journal() if row["event_type"] == "NextStepAutoCompleted"]
+    assert completed == ["frame"]

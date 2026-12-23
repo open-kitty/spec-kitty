@@ -46,7 +46,6 @@ A tracked-mission-to-run compatibility index currently lives at
 #   runtime_bridge_guards.py            guard facts + the WP-advance guard
 #   runtime_bridge_engine.py            sole home of _internal_runtime engine /
 #                                       planner private access (FR-013)
-#   runtime_bridge_composition.py       composition dispatch + composed guard
 #   runtime_bridge_io.py                narrow I/O ports (run index, template
 #                                       discovery, run lifecycle, fact port)
 #   runtime_bridge_identity.py          coord-branch / mission-ULID / feature-dir
@@ -318,16 +317,6 @@ def _check_cli_guards(
             wp_driven=snapshot.wp_driven or _declares_wp_iteration(feature_dir),
         )
     return _cores.evaluate_guards(snapshot)
-
-
-# ---------------------------------------------------------------------------
-# Composition dispatch (WP02 / mission software-dev-composition-rewrite-01KQ26CY)
-# ---------------------------------------------------------------------------
-#
-# The cluster lives in ``runtime_bridge_composition.py`` (#2531 WP08) — see
-# that module's docstring for the constraints (C-001/C-002/C-003/C-008) that
-# govern it. The bridge reaches it as ``_composition.<name>``; it keeps no
-# forwarder for any of the cluster's names (#2561).
 
 
 # Single-dispatch invariant (FR-001 / phase6-composition-stabilization-01KQ2JAS):
@@ -1398,7 +1387,14 @@ def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
     # WP iteration check: if we're on a WP step and WPs remain, don't advance runtime
     if ctx.result == "success" and current_step_id and _mapping._is_wp_iteration_step(current_step_id):
         try:
-            should_advance = _guards._should_advance_wp_step(current_step_id, feature_dir, repo_root=repo_root, mission_slug=mission_slug, owned=owned)
+            should_advance = _guards._should_advance_wp_step(
+                current_step_id,
+                feature_dir,
+                repo_root=repo_root,
+                mission_slug=mission_slug,
+                owned=owned,
+                iterates_work_packages=_declares_wp_iteration(feature_dir),
+            )
         except CanonicalStatusNotFoundError as exc:
             return _mapping._materialize_decision(
                 _cores.DecisionEnvelope(

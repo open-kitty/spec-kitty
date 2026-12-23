@@ -52,7 +52,6 @@ _MAPPING = "runtime_bridge_decision_mapping"
 _DECISION_LOG = "runtime_bridge_decision_log"
 _GUARDS = "runtime_bridge_guards"
 _ENGINE = "runtime_bridge_engine"
-_COMPOSITION = "runtime_bridge_composition"
 _IO = "runtime_bridge_io"
 _IDENTITY = "runtime_bridge_identity"
 _CORES = "runtime_bridge_cores"
@@ -72,9 +71,9 @@ _BRIDGE_ALL = {
 #: Module -> sibling modules it must never import, on top of the bridge itself,
 #: which no ``runtime_bridge_*`` module may import (contracts §4).
 _FORBIDDEN_IMPORTS: dict[str, frozenset[str]] = {
-    _MAPPING: frozenset({_QUERY, _ENGINE, _DECISION_LOG, _COMPOSITION, _GUARDS, _IO}),
+    _MAPPING: frozenset({_QUERY, _ENGINE, _DECISION_LOG, _GUARDS, _IO}),
     _DECISION_LOG: frozenset({_QUERY, _MAPPING, _ENGINE, _GUARDS}),
-    _GUARDS: frozenset({_IO, _COMPOSITION, _ENGINE, _QUERY, _DECISION_LOG}),
+    _GUARDS: frozenset({_IO, _ENGINE, _QUERY, _DECISION_LOG}),
     _ENGINE: frozenset({_QUERY}),
     _IO: frozenset({_DECISION_LOG, _QUERY}),
 }
@@ -141,7 +140,7 @@ def test_bridge_all_matches_public_contract() -> None:
 
 def test_seam_scan_is_non_vacuous() -> None:
     """Floor: the bridge-import scan covers every seam, old and new."""
-    assert {_MAPPING, _DECISION_LOG, _QUERY, _GUARDS, _ENGINE, _IO, _IDENTITY, _COMPOSITION} <= set(_SEAMS)
+    assert {_MAPPING, _DECISION_LOG, _QUERY, _GUARDS, _ENGINE, _IO, _IDENTITY} <= set(_SEAMS)
 
 
 def test_bridge_seam_map_names_every_seam() -> None:

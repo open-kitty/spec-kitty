@@ -42,10 +42,6 @@ This module never reads a name off ``runtime_bridge`` (#2560): the guard facts
 ``_occurrence_gate_failures``) are owned by ``runtime_bridge_guards`` and
 ``_resolve_runtime_feature_dir`` by ``runtime_bridge_identity``; both sit below
 this module and are imported at the top level.
-Names owned by ``runtime_bridge_composition`` (``_resolve_step_agent_profile``,
-``_count_source_documented_events``, ``_publication_approved``,
-``_has_generated_docs``) are looked up on the composition seam through a
-deferred import, because composition imports this module at top level.
 """
 
 from __future__ import annotations
@@ -836,6 +832,18 @@ def _build_operational_context_for_decision(
 # ---------------------------------------------------------------------------
 
 
+def _pattern_present(directory: Path, pattern: str) -> bool:
+    """Whether the declared ``pattern`` names a file under ``directory``.
+
+    A plain path is one file; a pattern with a glob character (``docs/**/*.md``,
+    ``tasks/WP*.md``) is present when it matches at least one file, so a step that
+    declares such an output blocking is held until one exists, as for any output.
+    """
+    if not any(char in pattern for char in "*?["):
+        return (directory / pattern).is_file()
+    return any(match.is_file() for match in directory.glob(pattern))
+
+
 def _presence_filenames_for(homes: _ArtifactPresenceHomes) -> frozenset[str]:
     """The artifact path patterns the Mission's recorded definition expects (FR-003).
 
@@ -1151,9 +1159,7 @@ def gather_artifact_presence(
     without touching disk again. The guard-helper calls below
     (``_check_requirement_mapping_ready``, ``_occurrence_gate_failures``,
     ``_has_raw_dependencies_field``) are owned by
-    ``runtime_bridge_guards`` (#2560); ``_count_source_documented_events``,
-    ``_publication_approved`` and ``_has_generated_docs`` are owned by
-    ``runtime_bridge_composition`` and looked up there (#2561).
+    ``runtime_bridge_guards`` (#2560).
 
     Presence is checked with ``Path.is_file()`` uniformly — the stricter of
     the two predicates the guards mix today (research/documentation branches
@@ -1180,7 +1186,6 @@ def gather_artifact_presence(
     mission than ``feature_dir`` is the caller's contract to keep; it is not
     cross-checked here.
     """
-    from runtime.next import runtime_bridge_composition as _composition  # noqa: PLC0415 — deferred; composition imports this module at top level
 
     homes = _ArtifactPresenceHomes(feature_dir, seam)
     present: set[str] = set()
@@ -1189,7 +1194,7 @@ def gather_artifact_presence(
     # existed would otherwise never gather it and deadlock the outline (#2642).
     guard_required = {TASKS_ARTIFACT, TASKS_INDEX_ARTIFACT}
     for tag in _presence_filenames_for(homes) | guard_required:
-        if (homes.read_dir(tag) / tag).is_file():
+        if _pattern_present(homes.read_dir(tag), tag):
             present.add(tag)
 
     planning_dir = homes.read_dir("spec.md")
@@ -1198,12 +1203,6 @@ def gather_artifact_presence(
     wp_files = sorted(tasks_dir.glob("WP*.md")) if tasks_dir_is_dir else []
     if wp_files:
         present.add("tasks_wp_files")
-
-    # WP18 (#2561): _has_generated_docs lives in runtime_bridge_composition and is
-    # reached directly on that seam; runtime_bridge carries no re-export of it.
-    has_generated_docs = bool(_composition._has_generated_docs(feature_dir))
-    if has_generated_docs:
-        present.add("generated_docs")
 
     wp_lane_raw: dict[str, str] = {}
     wp_dependencies_present: dict[str, bool] = {}
@@ -1246,9 +1245,6 @@ def gather_artifact_presence(
         "requirement_mapping_failures": tuple(_guards._check_requirement_mapping_ready(planning_dir)),
         "bare_prose_requirement_failures": tuple(_guards._check_bare_prose_requirements_ready(planning_dir)),
         "occurrence_gate_failures": tuple(_guards._occurrence_gate_failures(planning_dir)),
-        "source_documented_count": _composition._count_source_documented_events(feature_dir),
-        "publication_approved": bool(_composition._publication_approved(feature_dir)),
-        "has_generated_docs": has_generated_docs,
     }
     if step_id == ANALYZE_STEP_ID:
         # B5: the verdict is computed only for the analyze step (issued only when

@@ -478,9 +478,6 @@ def _snapshot(
         "requirement_mapping_failures": (),
         "bare_prose_requirement_failures": (),
         "occurrence_gate_failures": (),
-        "source_documented_count": 0,
-        "publication_approved": False,
-        "has_generated_docs": False,
     }
     if status_facts:
         base_status_facts.update(status_facts)
@@ -494,16 +491,6 @@ def _snapshot(
         wp_driven=wp_driven,
         blocking_artifact_names=blocking_artifact_names,
     )
-
-
-def test_specify_guard_missing_and_present() -> None:
-    assert cores.evaluate_guards(_snapshot(step_id="specify")) == ["Required artifact missing: spec.md"]
-    assert cores.evaluate_guards(_snapshot(present_artifacts=frozenset({"spec.md"}), step_id="specify")) == []
-
-
-def test_plan_guard_missing_and_present() -> None:
-    assert cores.evaluate_guards(_snapshot(step_id="plan")) == ["Required artifact missing: plan.md"]
-    assert cores.evaluate_guards(_snapshot(present_artifacts=frozenset({"plan.md"}), step_id="plan")) == []
 
 
 def test_cli_native_tasks_outline_requires_wps_yaml() -> None:
@@ -783,63 +770,31 @@ def test_cli_native_and_composed_tasks_vocabularies_converge_for_tasks_packages(
 
 
 # ---------------------------------------------------------------------------
-# 6. evaluate_guards — research steps
+# 6. Steps once guarded by name: judged by what the definition declares
 # ---------------------------------------------------------------------------
 
 
-def test_research_scoping_methodology_synthesis_single_artifact_checks() -> None:
-    assert cores.evaluate_guards(_snapshot(mission_family="research", step_id="scoping")) == ["Required artifact missing: spec.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="research", step_id="methodology")) == ["Required artifact missing: plan.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="research", step_id="synthesis")) == ["Required artifact missing: findings.md"]
+@pytest.mark.parametrize(
+    "step_id",
+    ["specify", "plan", "research", "scoping", "methodology", "gathering", "synthesis", "output", "discover", "audit", "design", "generate", "validate", "publish"],
+)
+def test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares(step_id: str) -> None:
+    """No check applies because of a step's name (the Architect's ruling of 22 Dec 2026).
 
-
-def test_research_gathering_both_conditions_independently_appended() -> None:
-    """The documented-source count (the guard) and the source register at the path the
-    definition declares (the declared-outputs check) are reported independently (WP07
-    review cycle 2: the register was checked as a fixed ``source-register.csv`` no
-    recorded definition declares)."""
-    declared = frozenset({"research/source-register.csv"})
-    snapshot = _snapshot(mission_family="research", step_id="gathering", blocking_artifact_names=declared)
-    assert cores.evaluate_guards(snapshot) == [
-        "Insufficient sources documented (need >=3)",
-        "Required artifact missing: research/source-register.csv",
-    ]
-    ready = _snapshot(
-        present_artifacts=declared,
-        status_facts={"source_documented_count": 3},
-        mission_family="research",
-        step_id="gathering",
-        blocking_artifact_names=declared,
-    )
-    assert cores.evaluate_guards(ready) == []
-
-
-def test_research_output_both_conditions_independently_appended() -> None:
-    snapshot = _snapshot(mission_family="research", step_id="output")
-    assert cores.evaluate_guards(snapshot) == [
-        "Required artifact missing: report.md",
-        "Publication approval gate not passed",
-    ]
+    A definition that declares nothing for the step sets no requirement, and nothing
+    waits for an event no command writes (#8454 A1: ``gathering``/``output``). A
+    definition that declares a blocking output is held until it exists: the negative
+    case that the declared check, not the name, now carries.
+    """
+    assert cores.evaluate_guards(_snapshot(step_id=step_id, blocking_artifact_names=frozenset())) == []
+    declared = frozenset({"deliverable.md"})
+    assert cores.evaluate_guards(_snapshot(step_id=step_id, blocking_artifact_names=declared)) == ["Required artifact missing: deliverable.md"]
+    assert cores.evaluate_guards(_snapshot(step_id=step_id, present_artifacts=declared, blocking_artifact_names=declared)) == []
 
 
 # ---------------------------------------------------------------------------
 # 7. evaluate_guards — documentation steps
 # ---------------------------------------------------------------------------
-
-
-def test_documentation_single_artifact_checks() -> None:
-    assert cores.evaluate_guards(_snapshot(mission_family="documentation", step_id="discover")) == ["Required artifact missing: spec.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="documentation", step_id="audit")) == ["Required artifact missing: gap-analysis.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="documentation", step_id="design")) == ["Required artifact missing: plan.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="documentation", step_id="validate")) == ["Required artifact missing: audit-report.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="documentation", step_id="publish")) == ["Required artifact missing: release.md"]
-
-
-def test_documentation_generate_custom_message() -> None:
-    snapshot = _snapshot(mission_family="documentation", step_id="generate")
-    assert cores.evaluate_guards(snapshot) == ["Required artifact missing: docs/**/*.md (no Markdown files found under docs/)"]
-    ready = _snapshot(status_facts={"has_generated_docs": True}, mission_family="documentation", step_id="generate")
-    assert cores.evaluate_guards(ready) == []
 
 
 def test_documentation_accept_is_terminal_noop() -> None:
@@ -857,29 +812,6 @@ def test_documentation_accept_is_terminal_noop() -> None:
 def test_plan_review_guard_target_shape() -> None:
     """``review`` of a definition without the work-package steps is not the WP-iteration guard (#3386)."""
     assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="review")) == []
-
-
-def test_plan_research_guard_absent_and_present() -> None:
-    """The ``research`` step checks ``research.md`` (TASKS-VERIFY-001)."""
-    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="research")) == ["Required artifact missing: research.md"]
-    assert (
-        cores.evaluate_guards(
-            _snapshot(
-                mission_family="plan",
-                step_id="research",
-                present_artifacts=frozenset({"research.md"}),
-            )
-        )
-        == []
-    )
-
-
-def test_plan_guard_specify_and_plan_branches_direct_dispatch() -> None:
-    """``specify`` and ``plan`` check their own artifacts, whichever definition declares them."""
-    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="specify")) == ["Required artifact missing: spec.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="specify", present_artifacts=frozenset({"spec.md"}))) == []
-    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="plan")) == ["Required artifact missing: plan.md"]
-    assert cores.evaluate_guards(_snapshot(mission_family="plan", step_id="plan", present_artifacts=frozenset({"plan.md"}))) == []
 
 
 # ---------------------------------------------------------------------------

@@ -50,8 +50,16 @@ def _should_advance_wp_step(
     repo_root: Path | None = None,
     mission_slug: str | None = None,
     owned: OwnedCheckout | None = None,
+    iterates_work_packages: bool = False,
 ) -> bool:
     """Check if all WPs are done for this phase, meaning we should advance.
+
+    ``iterates_work_packages``: the Mission's recorded definition declares the
+    work-package steps. Such a step with no work package to iterate is never
+    advanced (#8454 A4): its issue handed out no action, so a success would record
+    a step completed that no performer was given. A definition that does not
+    iterate work packages (a ``review`` step of a type without them) passes
+    through as before.
 
     For implement: all WPs must be handed off, accepted, done, or reach an
     acceptable ending (operator-canceled).
@@ -106,11 +114,11 @@ def _should_advance_wp_step(
         return False
 
     if not tasks_dir.is_dir():
-        return True  # no WPs to iterate over
+        return not iterates_work_packages  # no WPs to iterate over
 
     wp_files = sorted(tasks_dir.glob(_mapping.TASKS_GLOB))
     if not wp_files:
-        return True
+        return not iterates_work_packages
 
     from runtime.next import committed_authority
     from specify_cli.status_lanes import OPERATOR_REASON_SOURCE

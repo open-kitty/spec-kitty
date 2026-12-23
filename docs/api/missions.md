@@ -73,8 +73,9 @@ directory that the definition does not name are not read.
 What the executor needs from a type comes from what its definition declares, not from its id:
 a type that declares a step iterating work packages is code-producing (it gets the
 implementation-commit prerequisite and the pre-review gate); `requires_substantive_spec` is read
-from the definition. Step guards are keyed on the step id, so a step named like a guarded step
-gets that guard.
+from the definition. A step is held until each blocking output it declares exists (a glob until
+one file matches); no check applies because of a step's name, except those of the work-package steps
+(`analyze`, `tasks` and its parts, `implement`, `review`), which Core still fixes in code.
 
 ## Step transitions
 

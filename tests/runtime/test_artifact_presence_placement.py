@@ -115,17 +115,11 @@ def test_planning_tasks_and_coord_lifecycle_facts(tmp_path: Path) -> None:
             execution_mode="worktree",
         ),
     )
-    (status / "mission-events.jsonl").write_text(
-        '{"type":"source_documented"}\n{"type":"gate_passed","name":"publication_approved"}\n',
-        encoding="utf-8",
-    )
     snapshot = gather_artifact_presence(status, mission_family="software-dev", step_id="tasks_finalize", seam=presence_seam(repo, MISSION_SLUG))
     assert "tasks_wp_files" in snapshot.present_artifacts
     assert snapshot.status_facts["wp_lane_raw"] == {"WP01": Lane.FOR_REVIEW}
     assert snapshot.status_facts["wp_dependencies_present"] == {"WP01": True}
     assert snapshot.status_facts["requirement_mapping_failures"]
-    assert snapshot.status_facts["source_documented_count"] == 1
-    assert snapshot.status_facts["publication_approved"] is True
     assert not (primary / "status.events.jsonl").exists()
     assert not (status / "tasks").exists()
 
