@@ -257,9 +257,10 @@ def test_unreachable_primary_returns_decided_number_unbaked_and_surfaces_it(tmp_
     assert result == 1, "the computed mission_number must reach the executor's target-tree write, not be discarded"
     assert state.mission_number_baked is False, "the baked flag must not be set when nothing was actually persisted"
 
-    # The failure must be OBSERVABLE (a merge-summary line), never a silent skip.
-    joined = "\n".join(printed)
-    assert mission_slug in joined, "the merge-summary surfacing must name the affected mission"
-    assert "mission_number" in joined.lower() or "not" in joined.lower() or "unreachable" in joined.lower() or "warning" in joined.lower(), (
-        f"expected an observable unbaked-mission_number notice in the merge summary, got: {printed!r}"
+    # The failure must be OBSERVABLE (a merge-summary line), never a silent skip:
+    # one printed line names the mission and the number, and says it was not baked.
+    notice = [line for line in printed if mission_slug in line]
+    assert notice, "the merge-summary surfacing must name the affected mission"
+    assert any("mission_number=1" in line and "could NOT be baked" in line for line in notice), (
+        f"expected a merge-summary line that names the unbaked mission_number, got: {printed!r}"
     )

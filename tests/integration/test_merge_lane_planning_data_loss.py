@@ -8,21 +8,17 @@ This file holds two layers of regression pins:
    ``consolidate_lane_into_mission`` / ``integrate_mission_into_target`` so the merge plan
    can be inspected without a real on-disk merge.
 
-2. ``TestPlanningArtifactReachesTarget`` — the **load-bearing** assertion:
-   the planning-artifact file MUST be present on the target branch (``main``)
-   after ``_run_lane_based_consolidation`` returns. This layer drives the **real**
-   ``consolidate_lane_into_mission`` / ``integrate_mission_into_target`` / ``_merge_branch_into``
-   functions against a real on-disk git repository. Nothing is mocked: the
-   merge runs through real ``git merge``, and done recording, the bookkeeping
-   commit, the gates and the post-merge invariants run for real (#5749).
+2. ``TestPlanningArtifactReachesTarget`` — a planning-only Mission closes from
+   the target branch: ``_run_lane_based_consolidation`` runs against a real
+   on-disk git repository and its done bookkeeping reaches the target.
 
-   The negative case in the same class proves the documented design boundary
-   from research.md D4: planning artifacts that live on a phantom
-   ``kitty/mission-<slug>-lane-planning`` branch (instead of on the
-   ``planning_base_branch`` as the design requires) do **not** reach the
-   target branch.  This is by design — ``lane_branch_name("lane-planning",
-   planning_base_branch="main")`` returns ``"main"``, so the merge never
-   visits a separate planning lane branch.
+   The class's two code-lane cases were retired in #5749 (recorded in
+   ``tests/architectural/data/removed_tests.json``): lane code on the target is
+   held by ``tests/integration/test_6715_consolidate_lane_evidence.py`` and
+   ``tests/terminus/test_terminus_reconciliation_property.py``, and a
+   ``kitty/mission-<slug>-lane-planning`` branch never being consolidated by
+   ``tests/lanes/test_branch_naming_planning.py`` and
+   ``tests/terminus/test_planning_claim_never_lands_code_on_target.py``.
 """
 
 from __future__ import annotations
@@ -1026,103 +1022,6 @@ class TestPlanningArtifactReachesTarget:
     state outside git (status emit, dossier sync, SaaS emit, etc.).
     """
 
-    def test_planning_artifact_on_main_reaches_target_after_merge(self, tmp_path: Path) -> None:
-        """Design-correct case: planning artifact lives on planning_base (main).
-
-        Per research.md D4, planning_artifact WPs "execute in the canonical
-        repo with workspace_path: null" — so the artifact lives on the
-        planning_base branch (typically main) and ``lane_branch_name(
-        "lane-planning", planning_base_branch="main")`` returns ``"main"``
-        so that ``consolidate_lane_into_mission`` for ``lane-planning`` brings any
-        new commits from main into the mission branch (so the mission→main
-        merge sees them).
-
-        This test proves that:
-
-        1. A code commit on lane-a reaches main.
-        2. A planning-artifact commit committed on main BEFORE the merge
-           survives the merge and is still on main afterward.
-        """
-        slug = "real-merge-planning-design-correct"
-        _init_git_repo(tmp_path)
-
-        feature_dir = tmp_path / "kitty-specs" / slug
-        feature_dir.mkdir(parents=True)
-        (feature_dir / "tasks").mkdir(parents=True)
-        _write_meta(feature_dir, slug)
-
-        # Commit the lanes.json on main so it is visible to require_lanes_json.
-        _write_lanes_manifest(
-            feature_dir,
-            slug,
-            code_wp_ids=["WP01"],
-            planning_wp_ids=["WP02"],
-        )
-        # #4764/T007: _assert_mission_terminal_ready now hard-refuses a
-        # mission with a non-approved WP before any mutation. This test's
-        # intent is the planning-artifact data-loss check, not readiness, so
-        # seed both WPs approved via the real status-emit pipeline (mirrors
-        # the sibling real-merge tests below) to let the merge proceed.
-        for wp_id in ("WP01", "WP02"):
-            _write_wp_file(feature_dir, wp_id)
-            _seed_wp_approved(feature_dir, slug, wp_id)
-        _git(tmp_path, "add", ".")
-        _git(tmp_path, "commit", "-m", f"chore({slug}): bootstrap mission fixture")
-
-        # Commit a real planning artifact on main BEFORE the merge starts.
-        # Per D4, this is the design-correct location for planning artifacts.
-        planning_relpath = f"kitty-specs/{slug}/research/decision-A.md"
-        _commit_file(
-            tmp_path,
-            branch="main",
-            relpath=planning_relpath,
-            content="# Decision A\n\nPlanning artifact body.\n",
-            message=f"plan({slug}): commit planning artifact on planning_base",
-        )
-
-        # Create the mission branch from main.
-        mission_branch = f"kitty/mission-{slug}"
-        _git(tmp_path, "branch", mission_branch, "main")
-
-        # Create the lane-a branch from main and add a real code commit.
-        lane_a_branch = f"kitty/mission-{slug}-lane-a"
-        _git(tmp_path, "branch", lane_a_branch, "main")
-        code_relpath = "src/foo.py"
-        _commit_file(
-            tmp_path,
-            branch=lane_a_branch,
-            relpath=code_relpath,
-            content="def foo():\n    return 1\n",
-            message=f"feat({slug}): add foo function (WP01)",
-        )
-
-        # Return to main so the merge command does not run from a feature branch.
-        _git(tmp_path, "checkout", "main")
-        restamp_log_at_lane_tips(tmp_path, feature_dir)
-
-        # Drive the real merge. Nothing is mocked.
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=slug,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
-
-        # The actual data-loss check.  Both files must be on main after merge.
-        assert _file_on_branch(tmp_path, "main", code_relpath), (
-            f"FR-001 regression: code file {code_relpath} did not reach main after merge.  ``git ls-tree main -- {code_relpath}`` returned empty."
-        )
-        assert _file_on_branch(tmp_path, "main", planning_relpath), (
-            f"FR-001 regression (load-bearing): planning artifact "
-            f"{planning_relpath} was DROPPED from main during the merge.  "
-            f"It was committed to main before the merge, but it is not "
-            f"present on main afterward.  This is the silent-data-loss case "
-            f"FR-001 forbids."
-        )
-
     def test_planning_artifact_only_merge_does_not_require_mission_branch(self, tmp_path: Path) -> None:
         """All-planning research missions close from the target branch without a mission branch.
 
@@ -1292,105 +1191,6 @@ class TestPlanningArtifactReachesTarget:
         assert target_snapshot.work_packages["WP02"]["lane"] == Lane.DONE.value, "WP02 is not done on the target branch — the done event did not reach main."
         # The derived snapshot must accompany its source log on the target branch.
         _git(tmp_path, "show", f"main:kitty-specs/{slug}/status.json")
-
-    def test_planning_artifact_on_phantom_lane_branch_is_NOT_reached(self, tmp_path: Path) -> None:
-        """Design-boundary negative case (research.md D4).
-
-        Per ``lane_branch_name``, ``lane-planning`` resolves to the
-        ``planning_base_branch`` (typically ``main``), NOT to a separate
-        ``kitty/mission-<slug>-lane-planning`` branch.  Operators who
-        accidentally commit planning artifacts to such a phantom branch
-        will lose them at merge time — the merge never visits that branch.
-
-        This test pins that boundary as a known limitation: planning
-        artifacts MUST live on ``planning_base`` (main), not on a phantom
-        lane-planning branch.
-        """
-        slug = "real-merge-planning-phantom-branch"
-        _init_git_repo(tmp_path)
-
-        feature_dir = tmp_path / "kitty-specs" / slug
-        feature_dir.mkdir(parents=True)
-        (feature_dir / "tasks").mkdir(parents=True)
-        _write_meta(feature_dir, slug)
-
-        _write_lanes_manifest(
-            feature_dir,
-            slug,
-            code_wp_ids=["WP01"],
-            planning_wp_ids=["WP02"],
-        )
-        # #4764/T007: seed both WPs approved so the merge-ready precondition
-        # lets the merge proceed far enough to exercise the phantom-branch
-        # design-boundary check under test.
-        for wp_id in ("WP01", "WP02"):
-            _write_wp_file(feature_dir, wp_id)
-            _seed_wp_approved(feature_dir, slug, wp_id)
-        # #6715 (ruling R2): the planning WP's deliverable on main is author-written content; its
-        # own WP file is tool-written and never counts as evidence. The orphan on the phantom
-        # branch below is a different file, so the design-boundary assertion is unaffected.
-        (feature_dir / "plan.md").write_text("# Plan\n\nPlanning output on main.\n", encoding="utf-8")
-        _git(tmp_path, "add", ".")
-        _git(tmp_path, "commit", "-m", f"chore({slug}): bootstrap mission fixture")
-
-        # Mission branch from main.
-        mission_branch = f"kitty/mission-{slug}"
-        _git(tmp_path, "branch", mission_branch, "main")
-
-        # Code lane: real code commit.
-        lane_a_branch = f"kitty/mission-{slug}-lane-a"
-        _git(tmp_path, "branch", lane_a_branch, "main")
-        code_relpath = "src/foo.py"
-        _commit_file(
-            tmp_path,
-            branch=lane_a_branch,
-            relpath=code_relpath,
-            content="def foo():\n    return 1\n",
-            message=f"feat({slug}): add foo function (WP01)",
-        )
-
-        # PHANTOM lane-planning branch — this is the misuse case.
-        # The planning artifact lives ONLY here, not on main.
-        phantom_planning_branch = f"kitty/mission-{slug}-lane-planning"
-        _git(tmp_path, "branch", phantom_planning_branch, "main")
-        orphan_relpath = f"kitty-specs/{slug}/research/orphaned-decision.md"
-        _commit_file(
-            tmp_path,
-            branch=phantom_planning_branch,
-            relpath=orphan_relpath,
-            content="# Orphaned\n\nThis file lives on the phantom branch.\n",
-            message=f"plan({slug}): commit planning artifact on PHANTOM branch (anti-pattern)",
-        )
-
-        _git(tmp_path, "checkout", "main")
-        restamp_log_at_lane_tips(tmp_path, feature_dir)
-
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=slug,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
-
-        # Code file did reach main.
-        assert _file_on_branch(tmp_path, "main", code_relpath), "Sanity: code file from lane-a should still reach main."
-
-        # Phantom planning artifact did NOT reach main — by design.
-        # ``lane_branch_name("lane-planning", planning_base_branch="main")``
-        # returns ``"main"``, so the merge never visits the phantom branch.
-        # This is the documented design limitation we are pinning.
-        assert not _file_on_branch(tmp_path, "main", orphan_relpath), (
-            "Design-boundary regression: a planning artifact committed only "
-            f"on the phantom branch {phantom_planning_branch} unexpectedly "
-            f"reached main.  Per research.md D4, planning artifacts must "
-            f"live on planning_base (main), and the merge does not visit a "
-            f"separate ``kitty/mission-<slug>-lane-planning`` branch.  If "
-            f"this assertion starts failing, the design has changed and the "
-            f"D4 documentation must be updated."
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -1608,99 +1408,6 @@ class TestRetentionConstraintSurvivesCleanup:
             "decision must be resolved through resolve_merge_retention(), not "
             "an unconditional True."
         )
-
-    def test_explicit_delete_override_still_reachable(self, tmp_path: Path) -> None:
-        """Second assertion tier (added once enforcement lands, T005): an
-        EXPLICIT ``--delete-branch``/``--remove-worktree`` override still
-        deletes on the SAME retaining mission — proving the override path
-        stays reachable and this class does not just assert "merge never
-        deletes"."""
-        slug = f"retention-override-{_RETENTION_MID8}"
-        mission_branch = f"kitty/mission-{slug}"
-        _init_git_repo(tmp_path)
-
-        feature_dir = tmp_path / "kitty-specs" / slug
-        (feature_dir / "tasks").mkdir(parents=True)
-        _write_coord_retaining_meta(feature_dir, slug)
-        # Re-key the coord/mission branch marker to this slug's own branch.
-        meta_path = feature_dir / "meta.json"
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        meta["mission_slug"] = slug
-        meta["coordination_branch"] = mission_branch
-        meta["mission_branch"] = mission_branch
-        meta_path.write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        _write_lanes_manifest(
-            feature_dir,
-            slug,
-            code_wp_ids=["WP01"],
-            planning_wp_ids=[],
-            mission_branch=mission_branch,
-        )
-        # #4764/T007: seed WP01 approved so the merge-ready precondition lets
-        # the merge proceed to the explicit-override behavior under test.
-        _write_wp_file(feature_dir, "WP01")
-        _seed_wp_approved(feature_dir, slug, "WP01")
-        _git(tmp_path, "add", ".")
-        _git(tmp_path, "commit", "-m", f"chore({slug}): bootstrap coord retaining mission")
-
-        _git(tmp_path, "branch", mission_branch, "main")
-        # #4959: a declared-but-unmaterialized coord branch now fails closed;
-        # materialize it the way real coord writes do (42adce94 pattern).
-        from specify_cli.coordination.workspace import CoordinationWorkspace
-
-        _git(tmp_path, "worktree", "add", "-q", str(CoordinationWorkspace.worktree_path(tmp_path, slug, _RETENTION_MID8)), mission_branch)
-        lane_a_branch = f"kitty/mission-{slug}-lane-a"
-        _git(tmp_path, "branch", lane_a_branch, "main")
-        code_relpath = "src/retention_repro_override.py"
-        _commit_file(
-            tmp_path,
-            branch=lane_a_branch,
-            relpath=code_relpath,
-            content="def bar():\n    return 2\n",
-            message=f"feat({slug}): add bar function (WP01)",
-        )
-        _git(tmp_path, "checkout", "main")
-        restamp_log_at_lane_tips(tmp_path, feature_dir)
-        _restamp_coord_worktree(tmp_path, slug, feature_dir)
-
-        # The CREATED worktree — never a Mission-identity-keyed path.
-        # ``predict_lane_worktree`` is the
-        # same placement authority ``_created_lane_worktree`` (the executor's
-        # cleanup seam) routes through, so this always matches where cleanup
-        # actually looks.
-        from specify_cli.lanes.worktree_allocator import predict_lane_worktree
-
-        lane_worktree, _lane_branch = predict_lane_worktree(tmp_path, slug, "lane-a")
-        _git(tmp_path, "worktree", "add", str(lane_worktree), lane_a_branch)
-
-        result = _invoke_merge_cli(
-            tmp_path,
-            [
-                "--mission",
-                slug,
-                "--yes",
-                "--allow-sparse-checkout",
-                "--delete-branch",
-                "--remove-worktree",
-            ],
-        )
-
-        exit_code = getattr(result, "exit_code", None)
-        assert exit_code == 0, (
-            f"merge must succeed for this fixture (output: {getattr(result, 'output', None)!r}, exception: {getattr(result, 'exception', None)!r})"
-        )
-        assert not _branch_exists(tmp_path, mission_branch), (
-            "explicit --delete-branch must still delete the mission/coordination branch even though meta.json retains it -- the override path must stay reachable."
-        )
-        assert not _branch_exists(tmp_path, lane_a_branch), "explicit --delete-branch must still delete the lane branch."
-        assert not lane_worktree.exists(), (
-            "explicit --remove-worktree must still remove the lane worktree even though meta.json retains it -- the override path must stay reachable."
-        )
-        # FR-005/FR-006: an explicit CLI delete over a retaining policy must be
-        # recorded as an operator-visible override notice, never silent.
-        output = getattr(result, "output", "") or ""
-        assert "explicit delete overrode retention policy for branches" in output
-        assert "explicit delete overrode retention policy for worktrees" in output
 
     def test_malformed_retention_value_is_treated_as_retaining(self, tmp_path: Path) -> None:
         """#3131 INV-4/T011: a malformed (non-boolean) ``retain_branches`` /

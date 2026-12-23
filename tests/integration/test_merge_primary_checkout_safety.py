@@ -263,16 +263,3 @@ class TestPrimaryCheckoutOnTargetDirtySafety:
         assert MERGE_UNSAFE_PRIMARY_DIRTY in captured.out
         assert _git(tmp_path, "rev-parse", "HEAD").stdout.strip() == pre_head
         assert (tmp_path / _README).read_text() == "uncommitted tracked edit, resumed merge\n"
-
-
-class TestPrimaryCheckoutCleanParity:
-    """US1 AC3/NFR-002: the clean/on-target merge is unaffected by the guard."""
-
-    def test_clean_on_target_checkout_merge_completes_unchanged(self, tmp_path: Path) -> None:
-        slug = "test-primary-clean-parity"
-        _bootstrap_mission(tmp_path, slug)
-        _git(tmp_path, "checkout", "main")
-
-        _invoke_merge(tmp_path, slug)
-
-        assert (tmp_path / "src" / "foo.py").exists(), "Parity regression: the clean/on-target merge must complete exactly as before the guard was introduced."

@@ -13,7 +13,7 @@ checkout. A target-newer event the coord worktree lacks was therefore dropped, a
 the derived ``status.json`` went stale.
 
 This is a SEPARATE fix surface from the squash-merge repro
-(``test_issue_2709_squash_provenance.py``): the squash test exercises the
+(``test_squash_target_newer_provenance_regression_2709.py``): the squash test exercises the
 non-worktree fast path, so it never reaches the projection write. FR-005 requires
 the projection to union ``source ∪ original`` via ``merge_event_payloads`` and
 rematerialize ``status.json = reduce(union)``.

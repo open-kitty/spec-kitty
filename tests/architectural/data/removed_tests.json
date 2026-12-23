@@ -14089,6 +14089,126 @@
       "subject": "agent action implement without --incorporate prints, token for token after normalising paths, SHAs, ULIDs, timestamps and the claim PID, the stdout and stderr recorded before --incorporate existed (_GOLDEN_STDOUT, _GOLDEN_STDERR), and exits 0",
       "reason": "#8482, Operator direction for Honest Witness: an oracle is not repaired merely to keep a test. The golden compared the whole output of two runs; its SHA pattern required a digit, so an all-letter 7-character commit abbreviation was left unreplaced and the test failed on unrelated pull requests. Its guarantee was a statement about one finished Mission's diff (adding --incorporate changed nothing for a run without it). Each behaviour a consumer relies on was broken on purpose in a disposable clone and a named test other than the golden went red: exit 0 and no incorporation without the flag: test_implement_in_process_refusal_and_conflict_on_fix_prompt_path (same file); the claim and the resume refresh recorded on the status surface (the golden passed with either removed): tests/specify_cli/cli/commands/agent/test_implement_runtime_frontmatter_claim.py::TestImplementClaimPolicyMetadata::test_claim_transition_carries_shell_pid_and_agent_in_policy_metadata and ::TestResumeShellPidRefresh::test_resume_emits_innerstatechanged_refresh_without_touching_wp_file; the claim commit on the coordination branch: tests/specify_cli/cli/commands/agent/test_issue_2508.py::TestIssue2508IdentityReadAnchorsOnPrimary::test_claim_succeeds_through_coordination_transaction_despite_drifted_coord_husk and tests/integration/test_default_mission_implement_claim.py::test_implement_claims_every_wp_with_auto_commit; the printed workspace path: tests/specify_cli/workspace/test_planning_workspace.py::test_a_resumed_claim_resolves_to_and_prints_the_mission_branch_checkout and tests/integration/test_planning_evidence_window_e2e.py::test_planning_work_on_the_topic_branch_moves_into_review; the printed prompt path and the prompt file, the safe-commit branch and the mark-status command: tests/agent/test_workflow_review_lane_gate.py::test_implement_prompt_and_finalize_summary_name_lane_branch_in_to_branch; the commit receipts: the printed form by tests/specify_cli/cli/commands/agent/test_workflow.py::TestPrintCommitSummary::test_human_format_shows_committed_and_refused, and implement actually printing them by an assertion added to tests/agent/test_workflow_review_lane_gate.py::test_implement_prompt_and_finalize_summary_name_lane_branch_in_to_branch. Three behaviours had no other holder and are now asserted where they belong, each shown to fail under its break: the printed submit command (move-task <WP> --to for_review --mission <slug>) in test_implement_prompt_and_finalize_summary_name_lane_branch_in_to_branch; the reviewer's feedback file named in the prompt of a sent-back work package in test_implement_in_process_refusal_and_conflict_on_fix_prompt_path; the claim-time warning for a claim that records the tool alone in tests/integration/test_7159_implement_claim_profile.py::test_implementer_resubmission_refines_a_bare_claim. Knowingly withdrawn: the wording pin. No test now holds the wording or layout of implement's advisory output: the Branch and Claimed lines, the Lane workspace line and its lane id, the stdout line that repeats that review feedback exists, the NEXT STEP and pre-flight sentences, the exact wording of the identity warning in implement's stderr (tests/unit/status/test_review_roles_7712.py::test_profileless_claim_warning still pins the full text), that stderr carries nothing but that warning, the feedback block's Read it first: cat \"<file>\" instruction in the prompt implement writes (through implement only the feedback path is asserted; tests/agent/test_build_implement_prompt_lines.py still pins the instruction at the builder), and the byte equality of two runs.",
       "work_package": "Honest Witness (#8482)"
+    },
+    {
+      "file": "tests/integration/test_merge_lane_planning_data_loss.py",
+      "test": "test_planning_artifact_on_main_reaches_target_after_merge",
+      "kind": "retired",
+      "subject": "approved lane code is on the target after a clean consolidate (lanes topology, with a planning lane)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/integration/test_6715_consolidate_lane_evidence.py::test_real_work_with_independent_review_consolidates_clean (lanes and coord) and tests/terminus/test_terminus_reconciliation_property.py::test_terminus_reconciliation_property_clean_squash and ::test_terminus_reconciliation_property_clean_merge run real consolidations; with break `ba` planted (src/specify_cli/lanes/consolidation.py:401: a lane is reported consolidated, its commits are never merged) this test and all four went red. Its second assertion, that a planning artifact committed on the target before the run is still there afterwards, was not broken separately: in its fixture the file is on the target and on the mission branch before the run.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_merge_coord_topology_1772.py",
+      "test": "test_fresh_merge_integrates_lane_code",
+      "kind": "retired",
+      "subject": "approved lane code is on the target after a clean consolidate (coordination topology)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/integration/test_6715_consolidate_lane_evidence.py::test_real_work_with_independent_review_consolidates_clean (lanes and coord) and tests/terminus/test_terminus_reconciliation_property.py::test_terminus_reconciliation_property_clean_squash and ::test_terminus_reconciliation_property_clean_merge run real consolidations; with break `ba` planted (src/specify_cli/lanes/consolidation.py:401: a lane is reported consolidated, its commits are never merged) this test and all four went red.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/integration/test_merge_primary_checkout_safety.py",
+      "test": "test_clean_on_target_checkout_merge_completes_unchanged",
+      "kind": "retired",
+      "subject": "a clean repository root checkout on the target is not refused, and the lane code lands",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/integration/test_6715_consolidate_lane_evidence.py::test_real_work_with_independent_review_consolidates_clean (lanes and coord) and tests/terminus/test_terminus_reconciliation_property.py::test_terminus_reconciliation_property_clean_squash and ::test_terminus_reconciliation_property_clean_merge run real consolidations; with break `ba` planted (src/specify_cli/lanes/consolidation.py:401: a lane is reported consolidated, its commits are never merged) this test and all four went red.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/integration/test_merge_lane_planning_data_loss.py",
+      "test": "test_planning_artifact_on_phantom_lane_branch_is_NOT_reached",
+      "kind": "retired",
+      "subject": "a kitty/mission-<slug>-lane-planning branch is never consolidated",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/lanes/test_branch_naming_planning.py::TestLaneBranchNamePlanningLane (unit; 4 of its 5 cases) and tests/terminus/test_planning_claim_never_lands_code_on_target.py::test_planning_claim_does_not_merge_code_lanes_onto_target (a real consolidation). With breaks `bn2` and `bn3` planted together (src/specify_cli/lanes/branch_naming.py:618: the planning lane resolves to its own kitty/mission-<slug>-lane-planning name; src/specify_cli/consolidation/phase_advance.py:398: the lane loop no longer skips the planning lane) the orphan file landed on the target at exit 0, and this test and those five went red. With either break alone this test stayed green; the unit cases went red under `bn2` alone.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/integration/test_merge_lane_planning_data_loss.py",
+      "test": "test_explicit_delete_override_still_reachable",
+      "kind": "retired",
+      "subject": "an explicit --delete-branch / --remove-worktree beats a retaining meta.json",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/core/test_retention_resolver.py::test_c6_explicit_delete_over_retain_emits_override_notice and the C4-vs-retain rows of its contract tables (unit, the resolver); with break `bc3` planted (src/specify_cli/core/paths.py:1065: meta retention beats an explicit delete) this test and they went red. Integrated evidence is traded for unit evidence. That the flags reach the resolver is held by tests/consolidation/test_merge_divergent_end_to_end.py::test_mismatched_mid8_retention_keeps_exactly_created_names and tests/consolidation/test_lane_cleanup_kept_report.py::test_retained_by_policy_distinct_from_kept (red under `bc3w`, src/specify_cli/consolidation/executor.py:1210).",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/consolidation/test_merge_divergent_end_to_end.py",
+      "test": "test_resume_canceled_only_not_refused, test_resume_planning_only_not_refused",
+      "kind": "retired",
+      "subject": "the resume guard H5 exempts a canceled-only and a planning-only manifest (#5344)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/consolidation/test_executor_lane_naming.py::test_h5_noop_on_canceled_only_manifest and ::test_h5_noop_on_planning_only_manifest (direct calls of the resume guard); with break `bh2` planted (src/specify_cli/consolidation/phase_claim.py:415: the exemption is removed) these two and those two went red. These two wrapped the run in suppress(typer.Exit) and asserted only that one string was absent. Integrated evidence is traded for direct-call evidence.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/integration/test_merge_lane_worktree_safety.py",
+      "test": "test_untracked_only_lane_worktree_refuses_fail_closed_before_removal",
+      "kind": "retired",
+      "subject": "an untracked-only file in a removal-destined lane worktree is refused before any mutation (#4753 Finding A)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/consolidation/test_executor_lane_naming.py::test_preflight_refuses_dirty_created_lane_worktree (a direct call of the preflight, untracked file only); with break `b1u` planted (src/specify_cli/consolidation/entry_preflight.py:251: an untracked file no longer counts as dirt there) this test and it went red. Integrated evidence is traded for direct-call evidence. The entry point's side stays with test_dirty_lane_worktree_refuses_fail_closed_before_removal in this file, which was kept: it is the only remaining test that fails when the entry point stops telling the preflight that lane worktrees will be removed (`b1r`).",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/integration/test_merge_lane_worktree_safety.py",
+      "test": "test_clean_lane_worktree_removed_as_today",
+      "kind": "retired",
+      "subject": "a clean lane worktree is removed after the landing",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/consolidation/test_teardown_refusal_resume.py::test_clean_lane_worktree_is_removed (direct call of the cleanup) and tests/consolidation/test_merge_divergent_end_to_end.py::test_divergent_shape_merge_orphans_and_retention_default (4 real consolidations); with break `bd` planted (src/specify_cli/consolidation/lane_cleanup.py:334: no lane worktree or branch is ever removed) this test and all five went red.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/consolidation/test_user_meta_json_dirty_4933.py",
+      "test": "test_dirty_user_meta_json_refuses_before_reset, test_dirty_user_meta_json_in_lane_worktree_refuses_before_removal",
+      "kind": "retired",
+      "subject": "a user's own meta.json is real dirt for the consolidation preflight (#4933)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/mission_runtime/test_self_bookkeeping_allowlist.py::TestSelfBookkeepingPredicate::test_user_meta_json_is_not_self_bookkeeping (4 cases) and ::test_user_meta_json_is_toolchain_churn_through_the_union_facade (unit, the predicate); with break `bf` planted (src/specify_cli/coordination/coherence.py:163: any file named meta.json is exempt again) these two and those five went red. Integrated evidence is traded for unit evidence. Knowingly withdrawn: a real consolidation in which the user's meta.json is the only dirty file, the shape in which #4933 destroyed the edit. test_two_dirty_user_files_are_aggregated_into_one_refusal in this file was kept and still fails under `bf`, but in its fixture a second dirty file keeps the refusal.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/consolidation/test_user_meta_json_dirty_4933.py",
+      "test": "test_dirty_owned_mission_meta_json_still_proceeds, test_dirty_owned_mission_meta_json_in_worktree_still_proceeds",
+      "kind": "retired",
+      "subject": "the Mission's own dirty meta.json does not block a consolidation",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/mission_runtime/test_self_bookkeeping_allowlist.py::TestSelfBookkeepingPredicate::test_owned_meta_json_stays_self_bookkeeping (4 cases) and ::test_preflight_does_not_block_on_self_bookkeeping_churn (unit), and tests/integration/test_merge_lane_planning_data_loss.py::test_a_run_killed_inside_the_fold_gets_advice_that_leads_to_a_successful_consolidation (2 real consolidations); with break `bm` planted (src/specify_cli/coordination/coherence.py:166: the exemption is removed) these two and all seven went red.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/consolidation/test_issue_2709_squash_provenance.py",
+      "test": "test_squash_merge_preserves_target_newer_meta_provenance",
+      "kind": "retired",
+      "subject": "a squash keeps the target's newer acceptance and VCS provenance in meta.json (#2709)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/consolidation/test_squash_target_newer_provenance_regression_2709.py::test_squash_merge_preserves_target_newer_acceptance_provenance (a direct call of integrate_mission_into_target over real git); with break `bj` planted (src/specify_cli/consolidation/drivers.py:365: the target-authoritative keys are no longer kept) this test and it went red. Integrated evidence is traded for direct-call evidence. The module is deleted: both of its tests are retired.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/consolidation/test_issue_2709_squash_provenance.py",
+      "test": "test_squash_merge_preserves_target_newer_trace_section",
+      "kind": "retired",
+      "subject": "a squash keeps a section the target added to traces/*.md (#2709)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/consolidation/test_traces_driver_section_union_4894.py::test_traces_merge_preserves_both_sections_and_fences_4894 and ::test_merge_driver_traces_unions_independent_new_sections_from_base (the driver), and tests/terminus/test_repro_5038.py::test_5038_p2_genuine_projection_failure_still_refuses (a real consolidation); with break `bj2` planted (src/specify_cli/consolidation/drivers.py:773: the mission copy replaces the target's trace) this test and those three went red. That the driver is registered for the squash is held by tests/terminus/test_repro_5038.py (2 cases red under `bj3`, src/specify_cli/lanes/consolidation.py:109).",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_merge_coord_topology_1772.py",
+      "test": "test_retry_after_abort_integrates_lane_code_or_fails_loudly",
+      "kind": "retired",
+      "subject": "a retry after an abort never reports a zero-code landing as success (#1772 Bug 3, FR-037)",
+      "reason": "#5749, Operator ruling of 23 December 2026. Retired with no test named in its place: it held nothing. It never reached the lane-skip decision it names (src/specify_cli/consolidation/phase_advance.py:414-416): its hand-built resume record carries no reconciliation marker, so the run exits 1 at \"a pre-fix in-flight merge state was detected\" before the lane loop, and the test accepts any non-zero exit. With break `bl` planted at that decision (a lane whose work packages are all in completed_wps is skipped again, the #1772 Bug 3 shape) it stayed green. No test reaches that decision in that shape: a recording-only break at the same line (`bls`) recorded nothing over the 175 test files under tests/terminus, tests/consolidation, tests/integration, tests/specify_cli/cli/commands, tests/orchestrator_api, tests/migration and tests/lanes that mention completed_wps or resume (3314 cases), while its control (`bls0`) recorded ordinary consolidations. Not established: whether the tree-based skip condition is still needed, or whether the later resume guards make that shape unreachable. test_squash_applied_branch_is_integrated_by_tree_not_ancestry in the same module still holds the tree comparison the fix relies on.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/architectural/test_no_worktree_name_guess.py",
+      "test": "test_file_qualified_allowlist_rejects_cross_file_collision",
+      "kind": "retired",
+      "subject": "the allow-list of the lane-name gates is keyed by file, so a same-named site in another file is not exempt (#5344)",
+      "reason": "#5749, Operator ruling of 23 December 2026 (a #5344 row). True by construction: it asserted that a tuple built with the decoy's own path is not in a frozenset of registered paths, and never ran the gate's filter. With the file qualification dropped from that filter (`r3`, _new_leg_offenders in the same module) this test and the whole module stayed green (18 passed). Nothing holds file qualification now, and nothing did before; no test that stays is named.",
+      "work_package": "Honest Witness (#5749)"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_upgrade_command.py",
+      "test": "test_cli_json_no_banner_in_stdout",
+      "kind": "retired",
+      "subject": "`upgrade --cli --json` prints nothing in front of the JSON document (#5344)",
+      "reason": "#5749, Operator ruling of 23 December 2026: retired because a test that stays holds the guarantee. tests/specify_cli/cli/commands/test_upgrade_command.py::test_cli_update_available_json_contract; with break `r4` planted (src/specify_cli/cli/commands/upgrade.py:264: the human text is printed in front of the JSON) it went red and this test stayed green, because this test gives the command no outdated CLI and so no text to leak. test_cli_json_output_valid_contract beside it stays.",
+      "work_package": "Honest Witness (#5749)"
     }
   ]
 }
