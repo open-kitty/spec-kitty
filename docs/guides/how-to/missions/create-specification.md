@@ -30,7 +30,7 @@ In your agent:
 
 Run it from the repository root checkout. Planning artifacts are created in `kitty-specs/` on the mission's target branch, and no worktrees are created during specify. If you do not pass `--target-branch`, Spec Kitty uses the current branch.
 
-When you run the direct CLI form (`spec-kitty specify <description>`), it creates the mission scaffold and marks the result as scaffold-only. Fill `spec.md` with the complete specification before running `spec-kitty plan --mission <mission>`.
+When you run the direct CLI form (`spec-kitty specify --mission-type <id> <description>`, where `<id>` is one of the Mission Types the project supplies, listed by `spec-kitty mission-type list`; Spec Kitty chooses none for you), it creates the mission scaffold and marks the result as scaffold-only. Fill `spec.md` with the complete specification before running `spec-kitty plan --mission <mission>`.
 
 ## The Discovery Interview
 

@@ -65,7 +65,7 @@ def run_custom_mission(mission_key: str, mission_slug: str, repo_root: Path) -> 
         return _refusal(
             _MISSION_TYPE_CONFLICT_CODE,
             f"Mission {mission_slug!r} already has mission type {existing!r}; refusing to start a {mission_key!r} run on it. "
-            f"Create a separate Mission of type {mission_key!r} with `spec-kitty agent mission create`.",
+            f"Create a separate Mission of type {mission_key!r} with `spec-kitty agent mission create <slug> --mission-type {mission_key}`.",
             {**details, "existing_mission_type": existing},
         )
     try:
@@ -78,7 +78,8 @@ def run_custom_mission(mission_key: str, mission_slug: str, repo_root: Path) -> 
         return _refusal(
             _DEFINITION_NOT_FOUND_CODE,
             f"Mission {mission_slug!r} records no mission-type definition; it cannot be run. "
-            f"Supply {mission_key!r} in .kittify/mission-types/{mission_key}/ and create the Mission with `spec-kitty agent mission create`.",
+            f"Supply {mission_key!r} in .kittify/mission-types/{mission_key}/ and create the Mission with "
+            f"`spec-kitty agent mission create <slug> --mission-type {mission_key}`.",
             details,
         )
     if definition.id != mission_key:

@@ -534,7 +534,7 @@ def is_selectable_mission_dir(
 RESIDUE_NOTICE = (
     "not a Mission (residue directory {path}: no mission_id, and no spec.md or meta.json on disk or in git); "
     "left untouched. To make it a Mission, add a meta.json with a mission_id (for example, re-create it with "
-    "`spec-kitty agent mission create`), or remove the folder."
+    "`spec-kitty agent mission create <slug> --mission-type <id>`), or remove the folder."
 )
 _RESIDUE_NOTICE_HEAD, _, _RESIDUE_NOTICE_TAIL = RESIDUE_NOTICE.partition("{path}")
 _RESIDUE_NOTICE_RE = re.compile(re.escape(_RESIDUE_NOTICE_HEAD) + r"(?P<path>.+?)" + re.escape(_RESIDUE_NOTICE_TAIL))

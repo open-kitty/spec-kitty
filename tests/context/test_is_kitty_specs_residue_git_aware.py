@@ -222,7 +222,7 @@ def test_notice_names_the_git_aware_reason_and_the_remedy() -> None:
     text = residue_notice("kitty-specs/x")
     assert "kitty-specs/x" in text
     assert "no mission_id" in text and "on disk or in git" in text
-    assert "add a meta.json with a mission_id" in text and "`spec-kitty agent mission create`" in text
+    assert "add a meta.json with a mission_id" in text and "`spec-kitty agent mission create <slug> --mission-type <id>`" in text
     assert "remove the folder" in text
     assert "Add a spec.md" not in text  # #5875: a spec.md alone no longer makes a Mission
     assert RESIDUE_NOTICE.count("{path}") == 1

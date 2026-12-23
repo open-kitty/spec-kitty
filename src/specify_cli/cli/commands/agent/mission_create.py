@@ -807,7 +807,7 @@ def _print_meta_outcome(result: MissionCreationResult, mission_branch: str | Non
     )
     console.print(
         "   Planning artifacts must land on a topic branch, or land via the mission lane worktree "
-        "— switch to a topic branch first, or re-run 'agent mission create --start-branch <topic-branch>'."
+        "— switch to a topic branch first, or re-run 'agent mission create <slug> --mission-type <id> --start-branch <topic-branch>'."
     )
 
 
