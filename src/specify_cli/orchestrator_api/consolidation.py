@@ -1181,21 +1181,24 @@ def _refuse_unevidenced_acceptance(cmd: str, main_repo_root: Path, mission_dir: 
         _fail(cmd, "MISSION_NOT_READY", message, {**identity, "evidence_error_codes": report.codes})
 
 
-def _review_separation_notes(mission_dir: Path) -> list[str]:
-    """Contract 3.1.0 (Afterimage Q3): approvals whose reviewer is distinct only by self-declared profile.
+def _review_separation_notes(main_repo_root: Path, mission_dir: Path, mission_slug: str) -> list[str]:
+    """Contract 3.2.0 (Afterimage Q3): approvals whose reviewer is distinct only by self-declared profile.
 
     One line per such work package of the Mission's lanes (empty when there is none or no
-    ``lanes.json``); the event log in *mission_dir* stays the record, this only reports it.
+    ``lanes.json``). ``lanes.json`` is a PRIMARY-partition artifact, read off the planning surface
+    (on a coordination topology *mission_dir* is the coordination worktree, which has none); the
+    events are read from *mission_dir*, the status surface, which stays the record.
     """
     from specify_cli.consolidation.preflight import profile_only_review_notes
     from specify_cli.lanes.persistence import CorruptLanesError, read_lanes_json
 
     try:
-        manifest = read_lanes_json(mission_dir)
+        manifest = read_lanes_json(_planning_read_dir(main_repo_root, mission_slug))
     except (CorruptLanesError, OSError):
         return []  # a report only: the verbs' own gates judge lanes.json
     wp_ids = [wp for lane in manifest.lanes for wp in lane.wp_ids] if manifest is not None else []
-    return profile_only_review_notes(mission_dir, wp_ids)
+    notes: list[str] = profile_only_review_notes(mission_dir, wp_ids)
+    return notes
 
 
 def accept_mission(
@@ -1308,7 +1311,7 @@ def accept_mission(
         "merge_pending_wps": approved_wps,
         # 1.35.0 (#5818): WPs canceled with operator provenance, accepted as descoped.
         "canceled_wps": sorted(entry["wp_id"] for entry in summary.canceled_wps),
-        "review_separation_notes": _review_separation_notes(mission_dir),
+        "review_separation_notes": _review_separation_notes(main_repo_root, mission_dir, mission),
     }
     if origin.warnings:
         data["origin_warnings"] = origin.warnings
@@ -1381,6 +1384,8 @@ def consolidate_mission(
     )
     if origin.refusal_data is not None:
         _fail(cmd, "PREFLIGHT_FAILED", str(origin.refusal_message), origin.refusal_data)
+    # Read before the merge: a landing tears the coordination worktree (the status surface) down.
+    review_separation_notes = _review_separation_notes(main_repo_root, mission_dir, mission)
     try:
         # #3131 C-007/T010: unset (None) so the mission's meta.json retention
         # policy governs — this CLI has no --delete-branch/--remove-worktree
@@ -1425,7 +1430,7 @@ def consolidate_mission(
         "worktree_removed": False,
         # contract 1.25.0 (S5, FR-039a): one object per code lane, removed / kept / retained_by_policy.
         "lane_cleanup": lane_cleanup_report.to_json(main_repo_root),
-        "review_separation_notes": _review_separation_notes(mission_dir),
+        "review_separation_notes": review_separation_notes,
     }
     if origin.warnings:
         data["origin_warnings"] = origin.warnings

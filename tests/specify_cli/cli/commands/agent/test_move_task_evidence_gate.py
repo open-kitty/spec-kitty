@@ -295,9 +295,9 @@ def test_an_unforced_self_approval_refuses_review_not_independent(implementer: l
     assert refused.value.code == "REVIEW_NOT_INDEPENDENT"
     assert str(refused.value) == (
         "REVIEW_NOT_INDEPENDENT: WP02 cannot be approved by its implementer (claude::): the approver (claude::) is not a distinct "
-        "identity (same agent, and no model or profile recorded on both sides that differs). Have a distinct reviewer approve it "
-        "(another agent, model, or a reviewer in its own context under the review profile), passing its full "
-        "--agent <tool>:<model>:<profile>."
+        "identity (same agent, and no model or profile recorded on both sides that differs). Have a reviewer with a different agent "
+        "approve it, or record the full --agent <tool>:<model>:<profile> of both implementer and reviewer, with a model or profile "
+        "that differs."
     )
 
 

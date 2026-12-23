@@ -279,7 +279,7 @@ def test_an_api_claimed_wp_on_the_coordination_surface_passes_the_strict_gate(
     ],
 )
 def test_accept_mission_reports_a_review_distinct_only_by_self_stated_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reviewer: str, noted: bool) -> None:
-    """Afterimage Q3 (contract 3.1.0): accept names such a review, in the API data and the acceptance warnings."""
+    """Afterimage Q3 (contract 3.2.0): accept names such a review, in the API data and the acceptance warnings."""
     from specify_cli.consolidation import preflight
 
     repo_root, _feature_dir = _seed_mission(tmp_path, wp02_cancel=None)
@@ -295,3 +295,90 @@ def test_accept_mission_reports_a_review_distinct_only_by_self_stated_profile(tm
     assert [warning for warning in summary.warnings if "not independently verified" in warning] == notes
     if noted:
         assert notes == [line for line in notes if line.startswith("WP01: reviewed by claude:claude-opus:reviewer-renata")]
+
+
+def _profile_only_review_on_the_coordination_surface(ctx: CoordTopologyContext) -> None:
+    """WP01 implemented and approved by one tool and model under two self-declared profiles."""
+    implementer = {"tool": "claude", "role": "implementer", "profile": "implementer-ivan", "model": "claude-opus"}
+    reviewer = {"tool": "claude", "role": "reviewer", "profile": "reviewer-renata", "model": "claude-opus"}
+    review = {"reviewer": "claude", "verdict": "approved", "reference": "review-q3"}
+    ctx.status_events_path.write_text(
+        "".join(
+            [
+                _event_row(1, ctx.slug, "genesis", "planned", "finalize-tasks"),
+                _event_row(2, ctx.slug, "planned", "claimed", implementer),
+                _event_row(3, ctx.slug, "claimed", "in_progress", implementer),
+                _event_row(4, ctx.slug, "in_progress", "for_review", implementer),
+                _event_row(5, ctx.slug, "for_review", "in_review", reviewer),
+                _event_row(6, ctx.slug, "in_review", "approved", reviewer, review_result=review),
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+
+def _assert_profile_only_note(payload: dict[str, Any]) -> None:
+    assert payload["success"] is True, payload
+    notes = payload["data"]["review_separation_notes"]
+    assert len(notes) == 1, payload["data"]
+    assert notes[0].startswith("WP01: reviewed by claude:claude-opus:reviewer-renata"), notes
+    assert "not independently verified" in notes[0]
+
+
+def test_accept_mission_reports_a_profile_only_review_on_a_coordination_topology(
+    coord_topology_mission: CoordTopologyContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Afterimage Q3: ``lanes.json`` is on the planning surface, the events on the coordination one.
+
+    The readiness, evidence and stamping gates are stubbed: this test judges only where the
+    report reads ``lanes.json`` and the events from, not whether the Mission is acceptable.
+    """
+    from types import SimpleNamespace
+
+    from specify_cli.orchestrator_api import consolidation as api
+
+    ctx = coord_topology_mission
+    _profile_only_review_on_the_coordination_surface(ctx)
+    summary = SimpleNamespace(ok=True, lanes={"approved": ["WP01"]}, canceled_wps=[])
+    monkeypatch.setattr("specify_cli.acceptance.collect_feature_summary", lambda *_a, **_k: summary)
+    monkeypatch.setattr(api, "_refuse_unevidenced_acceptance", lambda *_a, **_k: None)
+    monkeypatch.setattr(api, "_stamp_mission_acceptance_or_fail", lambda *_a, **_k: "2026-12-23T00:00:00+00:00")
+    monkeypatch.setattr("specify_cli.orchestrator_api._common._get_main_repo_root", lambda: ctx.repo)
+
+    result = runner.invoke(app, ["accept-mission", "--mission", ctx.slug, "--actor", "orch"], catch_exceptions=False)
+
+    _assert_profile_only_note(json.loads(result.output))
+
+
+def test_consolidate_mission_reports_a_profile_only_review_on_a_coordination_topology(
+    coord_topology_mission: CoordTopologyContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Afterimage Q3: consolidate-mission carries the note, read before the landing tears the coordination worktree down.
+
+    The merge preflight and the lane merge are stubbed; the stubbed merge removes the
+    coordination Mission directory, as a landing's teardown does.
+    """
+    import shutil
+    from types import SimpleNamespace
+
+    from specify_cli.consolidation.lane_cleanup import LaneCleanupReport
+    from specify_cli.orchestrator_api import consolidation as api
+    from tests._meta_write_support import ACCEPTED_META_FIELDS
+
+    ctx = coord_topology_mission
+    _profile_only_review_on_the_coordination_surface(ctx)
+    meta_path = ctx.primary_feature_dir / "meta.json"
+    meta_path.write_text(json.dumps({**json.loads(meta_path.read_text(encoding="utf-8")), **ACCEPTED_META_FIELDS}), encoding="utf-8")
+
+    def _landing(*_a: object, **_k: object) -> LaneCleanupReport:
+        shutil.rmtree(ctx.coord_feature_dir)
+        return LaneCleanupReport(results=())
+
+    monkeypatch.setenv("SPEC_KITTY_ORCHESTRATOR_EXPERIMENTAL", "1")
+    monkeypatch.setattr(api, "_build_merge_preflight", lambda *_a, **_k: SimpleNamespace(errors=[], target_branch="main"))
+    monkeypatch.setattr(api, "_execute_lane_merge", _landing)
+    monkeypatch.setattr("specify_cli.orchestrator_api._common._get_main_repo_root", lambda: ctx.repo)
+
+    result = runner.invoke(app, ["consolidate-mission", "--mission", ctx.slug, "--target", "main", "--strategy", "merge"], catch_exceptions=False)
+
+    _assert_profile_only_note(json.loads(result.output))
