@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAH0EYANT997HXPPD1DE0ASD",
+  "completed_at": "2026-12-23T21:46:56.060637+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "/home/user/spec-kitty/work/honest-witness/debrief.md"
+}
