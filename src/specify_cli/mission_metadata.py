@@ -72,7 +72,7 @@ def baseline_slug_fields(slug: str) -> dict[str, str]:
 
 
 # Malformed-JSON policy for :func:`load_meta` (FR-006a). One of:
-#   "raise" -- raise ValueError (canonical contract (a)).
+#   "raise" -- raise MetaFileDecodeError, a ValueError (canonical contract (a)).
 #   "empty" -- swallow and return ``{}`` (silent contract (c)).
 #   "none"  -- swallow and return ``None``.
 OnMalformed = Literal["raise", "empty", "none"]
@@ -363,8 +363,9 @@ def load_meta(
     read happens (#8399; it replaced a counted census of call sites).
 
     - **Canonical (a)** ``allow_missing=True, on_malformed="raise"``:
-      ``None`` on a missing file; raises :class:`ValueError` on malformed JSON
-      or a non-object top level.
+      ``None`` on a missing file; raises :class:`MetaFileDecodeError` (a
+      :class:`ValueError` and a ``GuardedReadError``) on malformed JSON or a
+      non-object top level.
     - **Strict (b)** ``allow_missing=False`` (see :func:`load_meta_strict`):
       raises :class:`FileNotFoundError` on a missing file.
     - **Silent (c)** ``on_malformed="empty"`` (see :func:`load_meta_or_empty`):
@@ -389,8 +390,8 @@ def load_meta(
     Raises:
         FileNotFoundError: When the file is missing and ``allow_missing`` is
             ``False``.
-        ValueError: When the file is malformed (or not a JSON object) and
-            ``on_malformed`` is ``"raise"``.
+        MetaFileDecodeError: When the file is malformed (or not a JSON
+            object) and ``on_malformed`` is ``"raise"``.
     """
     meta_path = feature_dir / META_FILENAME
     if not meta_path.exists():
@@ -413,12 +414,12 @@ def _parse_meta_text(
     while retaining L2's own responsibilities:
 
     - **File I/O**: an :class:`OSError` reading the file is "malformed" here (a
-      read failure) and, under ``"raise"``, surfaces as the legacy path-named
-      :class:`ValueError`.
+      read failure) and, under ``"raise"``, surfaces as the path-named
+      :class:`MetaFileDecodeError`.
     - **Legacy path-named message** (load-bearing regression pins:
       ``test_mission_metadata.py:95,101`` / ``test_feature_metadata.py:85,92``):
       L1 raises a path-less :class:`MetaDecodeError`; L2 re-raises a
-      :class:`ValueError` carrying the exact historical text
+      :class:`MetaFileDecodeError` carrying the exact historical text
       (``"Malformed JSON in {path}"`` / ``"Expected JSON object in {path}, got
       {type}"``). L1 owns the malformed *definition*; L2 owns the path-named
       *message*.
@@ -430,7 +431,7 @@ def _parse_meta_text(
     manual ``.decode()``: callers (audit classifiers, #4 regression) invoke
     ``meta_path.read_text`` as the read primitive to simulate an unreadable
     file, and the single-step read keeps the exception chain a single hop
-    (the legacy ``ValueError`` raised below chains directly ``from`` the raw
+    (the :class:`MetaFileDecodeError` raised below chains directly ``from`` the raw
     :class:`OSError`/:class:`UnicodeDecodeError`) so ``exc.cause.__cause__``
     at the ``MissionMetaReadError`` boundary is the real underlying error.
     Under ``"empty"``/``"none"`` any malformed input is absorbed to ``{}``/``None``.
@@ -439,7 +440,7 @@ def _parse_meta_text(
         text = meta_path.read_text(encoding=encoding)
     except (OSError, UnicodeDecodeError) as exc:
         if on_malformed == "raise":
-            raise ValueError(f"Malformed JSON in {meta_path}: {exc}") from exc
+            raise MetaFileDecodeError(meta_path, f"Malformed JSON in {meta_path}: {exc}") from exc
         return {} if on_malformed == "empty" else None
     try:
         data = decode_meta(text, on_malformed="raise")
@@ -451,11 +452,27 @@ def _parse_meta_text(
     return data
 
 
+class MetaFileDecodeError(MetaDecodeError):
+    """A path-named malformed or unreadable ``meta.json`` (L2's raise path).
+
+    Raised by :func:`load_meta` / :func:`parse_meta_file` under
+    ``on_malformed="raise"``. As a :class:`~kernel.meta_decode.MetaDecodeError`
+    it is both a :class:`kernel.errors.GuardedReadError` (the CLI hook renders
+    it as a named error at exit 1, never a traceback) and a :class:`ValueError`
+    (every existing ``except ValueError`` boundary keeps catching it). The
+    file is the base class's ``path`` (the CLI's JSON error envelope reports
+    it); the message keeps the historical path-named text.
+    """
+
+    def __init__(self, path: Path, message: str) -> None:
+        super().__init__(message, path=str(path))
+
+
 # L1's non-object error message; L2 rewrites it to the path-named legacy form.
 _L1_NON_OBJECT_PREFIX = "Expected JSON object, got "
 
 
-def _legacy_parse_error(meta_path: Path, exc: MetaDecodeError) -> ValueError:
+def _legacy_parse_error(meta_path: Path, exc: MetaDecodeError) -> MetaFileDecodeError:
     """Restore L2's historical path-named message from L1's path-less error.
 
     L1 (``kernel.meta_decode``) owns the malformed *definition* and raises a
@@ -468,8 +485,8 @@ def _legacy_parse_error(meta_path: Path, exc: MetaDecodeError) -> ValueError:
     message = str(exc)
     if message.startswith(_L1_NON_OBJECT_PREFIX):
         type_name = message[len(_L1_NON_OBJECT_PREFIX) :]
-        return ValueError(f"Expected JSON object in {meta_path}, got {type_name}")
-    return ValueError(f"Malformed JSON in {meta_path}: {message}")
+        return MetaFileDecodeError(meta_path, f"Expected JSON object in {meta_path}, got {type_name}")
+    return MetaFileDecodeError(meta_path, f"Malformed JSON in {meta_path}: {message}")
 
 
 def parse_meta_file(
@@ -489,7 +506,8 @@ def parse_meta_file(
 
     Args:
         path: The concrete ``meta.json`` file path to read and parse.
-        on_malformed: ``"raise"`` (default) → path-named :class:`ValueError`;
+        on_malformed: ``"raise"`` (default) → path-named
+            :class:`MetaFileDecodeError` (a :class:`ValueError`);
             ``"empty"`` → ``{}``; ``"none"`` → ``None`` on malformed content.
         encoding: Decode encoding (default ``utf-8-sig``: a UTF-8 BOM is
             tolerated).  Pass ``"utf-8"`` to reject a BOM.
@@ -498,7 +516,7 @@ def parse_meta_file(
         The parsed mapping, or the absorbed sentinel per *on_malformed*.
 
     Raises:
-        ValueError: When *path* is malformed and ``on_malformed="raise"``.
+        MetaFileDecodeError: When *path* is malformed and ``on_malformed="raise"``.
     """
     return _parse_meta_text(path, on_malformed=on_malformed, encoding=encoding)
 

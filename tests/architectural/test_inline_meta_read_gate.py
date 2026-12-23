@@ -562,8 +562,11 @@ def _live_inline_meta_read_keys(
 # one raw-content authority, positively identified by its module path. A
 # hand-rolled decoder that takes an *already-read* raw string with no meta-path
 # provenance and no meta variable name is out of this gate's structural reach
-# (same class of limitation the inline-read scanner itself carries); the routed
-# census + the ``load_meta`` ledger gate cover the routed-call axis.
+# (same class of limitation the inline-read scanner itself carries). The routed-call
+# axis is held by ``load_meta``'s required ``on_malformed`` (an unstated policy
+# fails at the call) and by its raise path's named ``MetaFileDecodeError`` (a
+# ``GuardedReadError``, never a raw ``ValueError``), with the routed readers'
+# behaviour pinned in ``test_meta_fail_closed_full_census_contract.py`` (#8399).
 _FR010_KERNEL_L1_REL = "src/kernel/meta_decode.py"
 
 
