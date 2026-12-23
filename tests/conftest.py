@@ -22,6 +22,7 @@ import psutil
 import pytest
 import yaml
 
+from tests._support.checkout_pythonpath import PYTHONPATH_ENV, export_checkout_source
 from tests._support.import_origin import assert_checkout_source
 from tests._support.lock_pins import lock_pin_constraints, project_index_urls
 from tests._support.on_import import run_when_imported
@@ -232,7 +233,12 @@ def pytest_configure(config: pytest.Config) -> None:
     # checkout's CLI source (see tests/_support/import_origin.py).
     import specify_cli
 
-    assert_checkout_source(specify_cli.__file__, Path(__file__).resolve().parents[1])
+    checkout = Path(__file__).resolve().parents[1]
+    assert_checkout_source(specify_cli.__file__, checkout)
+
+    # The same guarantee for a child that inherits the environment (#7760): pytest.ini's
+    # ``pythonpath = src`` reaches this process only. See tests/_support/checkout_pythonpath.py.
+    export_checkout_source(checkout, os.environ)
 
     # TEST-M2-03 (xdist-order-sensitive families): promote a silently-scattered
     # bare `-n <N>` to `--dist loadfile`. See
@@ -726,6 +732,9 @@ def _venv_has_required_runtime(venv_dir: Path) -> bool:
         capture_output=True,
         text=True,
         check=False,
+        # The venv's own install is what is asked about: the run's PYTHONPATH (#7760)
+        # would answer for ``specify_cli`` whatever the venv holds.
+        env={key: value for key, value in os.environ.items() if key != PYTHONPATH_ENV},
     )
     return result.returncode == 0
 

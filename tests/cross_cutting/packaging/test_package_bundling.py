@@ -1,5 +1,6 @@
 """Validate package bundling includes correct templates."""
 
+import os
 from pathlib import Path
 import tarfile
 import zipfile
@@ -76,19 +77,25 @@ def test_wheel_bundles_templates_correctly(installed_wheel_venv: dict[str, Path]
     import subprocess
 
     python = installed_wheel_venv["python"]
+    venv_dir = installed_wheel_venv["venv_dir"].resolve()
+    # The installed wheel is under test. The venv's interpreter honors PYTHONPATH ahead of
+    # its own site-packages, so with the run's value (#7760) it would list this checkout.
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
 
     result = subprocess.run(
         [
             str(python),
             "-c",
-            "from importlib.resources import files; t = files('specify_cli').joinpath('templates'); print(list(t.iterdir()))",
+            "from importlib.resources import files; t = files('specify_cli').joinpath('templates'); print(t); print(list(t.iterdir()))",
         ],
         capture_output=True,
         text=True,
+        env=env,
     )
 
     assert result.returncode == 0, f"Failed to check templates: {result.stderr}"
-    output = result.stdout
+    templates, output = result.stdout.split("\n", 1)
+    assert Path(templates).resolve().is_relative_to(venv_dir), f"templates were read from outside the wheel venv: {templates}"
     # WP10: command-templates were deleted — shims replace them
     assert "command-templates" not in output, "command-templates should NOT be in bundled package (deleted in WP10)"
     assert "git-hooks" not in output, "git-hooks should not be bundled in 2.x"
@@ -105,6 +112,7 @@ def test_wheel_bundles_templates_correctly(installed_wheel_venv: dict[str, Path]
         ],
         capture_output=True,
         text=True,
+        env=env,
     )
 
     assert result.returncode == 0, f"Failed to check bundled skills: {result.stderr}"
