@@ -1,6 +1,6 @@
 """Hidden git merge-driver entrypoints for Spec Kitty repositories.
 
-Seven custom drivers keep mission bookkeeping semantic under the mission→target
+Eight custom drivers keep mission bookkeeping semantic under the mission→target
 ``git merge --squash`` in ``lanes/consolidation.py::_merge_branch_into`` (#4892 dropped
 the old ``-X theirs``; ordinary source paths now fail closed on conflict). A
 custom driver takes over conflict resolution on the paths it is registered for,
@@ -34,6 +34,10 @@ hard-conflicting (#2709 / FR-003 / FR-004 / FR-008):
 - ``merge-driver-decision-index``    — ``decisions/index.json`` union keyed by
   ``decision_id``, terminal-beats-open fold precedence (FR-009b / see
   ``specify_cli.consolidation.drivers.run_decision_index_driver``'s docstring).
+- ``merge-driver-mission-events``    — ``mission-events.jsonl`` append-only union:
+  both sides' rows kept, identical rows once, ordered deterministically; a line that
+  is not a JSON object is refused (see
+  ``specify_cli.consolidation.drivers.run_mission_events_driver``).
 
 Git invokes a driver with ``%O %A %B`` = base / ours / theirs and expects the
 merged result written to the ``ours`` (``%A``) path with exit 0. Under the squash
@@ -191,3 +195,12 @@ def merge_driver_decision_index(
     picked side.
     """
     _run(MERGE_DRIVER_BODIES["merge-driver-decision-index"], base_path, ours_path, theirs_path)
+
+
+def merge_driver_mission_events(
+    base_path: str = typer.Argument(..., metavar="BASE"),
+    ours_path: str = typer.Argument(..., metavar="OURS"),
+    theirs_path: str = typer.Argument(..., metavar="THEIRS"),
+) -> None:
+    """Union conflicting ``mission-events.jsonl`` logs (append-only); write result to ``ours``."""
+    _run(MERGE_DRIVER_BODIES["merge-driver-mission-events"], base_path, ours_path, theirs_path)

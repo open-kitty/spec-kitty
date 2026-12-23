@@ -291,6 +291,7 @@ def _register_merge_driver(app: typer.Typer) -> None:
     app.command(name="merge-driver-issue-matrix", hidden=True)(merge_driver_module.merge_driver_issue_matrix)
     app.command(name="merge-driver-review-cycle", hidden=True)(merge_driver_module.merge_driver_review_cycle)
     app.command(name="merge-driver-decision-index", hidden=True)(merge_driver_module.merge_driver_decision_index)
+    app.command(name="merge-driver-mission-events", hidden=True)(merge_driver_module.merge_driver_mission_events)
 
 
 def _register_migrate(app: typer.Typer) -> None:
@@ -525,6 +526,7 @@ _COMMAND_REGISTRARS: dict[str, _CommandRegistrar] = {
     "merge-driver-issue-matrix": _register_merge_driver,
     "merge-driver-review-cycle": _register_merge_driver,
     "merge-driver-decision-index": _register_merge_driver,
+    "merge-driver-mission-events": _register_merge_driver,
     "migrate": _register_migrate,
     "mission": _register_mission,
     "next": _register_next,

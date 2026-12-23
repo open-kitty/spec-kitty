@@ -15,6 +15,7 @@ shell's translation of a body's outcome to ``typer``'s exit protocol.
 from __future__ import annotations
 
 import ast
+import json
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,7 @@ from specify_cli.consolidation.drivers import (
     run_event_log_driver,
     run_issue_matrix_driver,
     run_meta_driver,
+    run_mission_events_driver,
     run_review_cycle_driver,
     run_traces_driver,
 )
@@ -52,13 +54,13 @@ _SRC = Path(__file__).resolve().parents[2] / "src"
 
 def test_merge_driver_bodies_matches_the_two_other_driver_name_authorities() -> None:
     """``MERGE_DRIVER_BODIES`` keys == the registry-derived command names ==
-    the ``merge-driver-*`` keys of ``_COMMAND_REGISTRARS`` (7 each, re-pinned
+    the ``merge-driver-*`` keys of ``_COMMAND_REGISTRARS`` (8 each, re-pinned
     6 -> 7 by coord-artifact-single-home-01M3V4BE WP11's decision-index
-    driver)."""
+    driver, 7 -> 8 by Crossroads II's mission-events driver)."""
     registry_derived = {match.group(1) for spec in _MERGE_DRIVERS if (match := _DRIVER_COMMAND_PATTERN.match(spec.command))}
     registrar_derived = {key for key in _COMMAND_REGISTRARS if key.startswith("merge-driver-")}
     assert set(MERGE_DRIVER_BODIES) == registry_derived == registrar_derived
-    assert len(MERGE_DRIVER_BODIES) == 7
+    assert len(MERGE_DRIVER_BODIES) == 8
 
 
 def test_drivers_module_imports_no_typer_or_cli() -> None:
@@ -119,6 +121,54 @@ def test_event_log_driver_wraps_foreign_error(tmp_path: Path) -> None:
     assert type(excinfo.value) is MergeDriverError  # foreign error wrapped, not re-raised as its own type
     assert isinstance(excinfo.value.__cause__, EventLogMergeError)
     assert str(excinfo.value) == str(excinfo.value.__cause__)
+
+
+# ---------------------------------------------------------------------------
+# run_mission_events_driver
+# ---------------------------------------------------------------------------
+
+
+def _mission_row(kind: str, at: str, **payload: str) -> str:
+    return json.dumps({"mission": "m", "payload": payload, "timestamp": at, "type": kind}, sort_keys=True)
+
+
+def test_mission_events_driver_unions_both_sides_once_in_a_deterministic_order(tmp_path: Path) -> None:
+    """Append-only union: the ancestor's rows first, then both sides' added rows by timestamp,
+    each side's own order kept, identical rows once; swapping the sides changes nothing."""
+    base_rows = [_mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r")]
+    shared = _mission_row("MissionNextInvoked", "2026-12-23T10:05:00Z", agent="a")
+    ours_rows = [*base_rows, _mission_row("NextStepIssued", "2026-12-23T10:01:00Z", step_id="x"), shared]
+    # Out of timestamp order within one side: that side's order is causal and kept.
+    theirs_rows = [
+        *base_rows,
+        _mission_row("NextStepIssued", "2026-12-23T10:03:00Z", step_id="y"),
+        _mission_row("NextStepIssued", "2026-12-23T10:02:00Z", step_id="z"),
+        shared,
+    ]
+
+    def merge(ours_lines: list[str], theirs_lines: list[str]) -> list[str]:
+        base, ours, theirs = tmp_path / "O", tmp_path / "A", tmp_path / "B"
+        base.write_text("\n".join(base_rows) + "\n", encoding="utf-8")
+        ours.write_text("\n".join(ours_lines) + "\n", encoding="utf-8")
+        theirs.write_text("\n".join(theirs_lines) + "\n", encoding="utf-8")
+        assert run_mission_events_driver(str(base), str(ours), str(theirs)) == MergeDriverOutcome()
+        return ours.read_text(encoding="utf-8").splitlines()
+
+    merged = merge(ours_rows, theirs_rows)
+    assert merged == [base_rows[0], ours_rows[1], theirs_rows[1], theirs_rows[2], shared]
+    assert merge(theirs_rows, ours_rows) == merged
+
+
+def test_mission_events_driver_refuses_a_line_that_is_not_a_json_object(tmp_path: Path) -> None:
+    base, ours, theirs = tmp_path / "O", tmp_path / "A", tmp_path / "B"
+    base.write_text("", encoding="utf-8")
+    ours.write_text(_mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r") + "\n<<<<<<< HEAD\n", encoding="utf-8")
+    theirs.write_text("", encoding="utf-8")
+    before = ours.read_text(encoding="utf-8")
+
+    with pytest.raises(MergeDriverError, match="ours line 2 is not a JSON object"):
+        run_mission_events_driver(str(base), str(ours), str(theirs))
+    assert ours.read_text(encoding="utf-8") == before
 
 
 # ---------------------------------------------------------------------------

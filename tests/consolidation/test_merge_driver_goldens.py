@@ -49,6 +49,8 @@ _SIX_COMMANDS = frozenset(
         # constant name) but its membership now covers all seven registered
         # commands.
         "merge-driver-decision-index",
+        # Crossroads II re-pin (7 -> 8): the mission-events.jsonl append-only union.
+        "merge-driver-mission-events",
     }
 )
 
@@ -185,10 +187,11 @@ def test_distinct_config_key_count_matches_six_registered_commands() -> None:
     test -- the message tells the implementer exactly what is missing.
 
     Re-pinned 6 -> 7 by coord-artifact-single-home-01M3V4BE WP11 (the
-    decision-index driver, #5023)."""
+    decision-index driver, #5023), and 7 -> 8 by Crossroads II (the
+    mission-events driver)."""
     commands_from_registry = {match.group(1) for spec in _MERGE_DRIVERS if (match := _DRIVER_COMMAND_PATTERN.match(spec.command))}
-    assert len(_DISTINCT_CONFIG_KEYS) == 7, (
-        f"expected exactly 7 distinct merge-driver config keys, found {len(_DISTINCT_CONFIG_KEYS)} "
+    assert len(_DISTINCT_CONFIG_KEYS) == 8, (
+        f"expected exactly 8 distinct merge-driver config keys, found {len(_DISTINCT_CONFIG_KEYS)} "
         f"({sorted(_DISTINCT_CONFIG_KEYS)!r}) -- add goldens for the new driver "
         "(tests/consolidation/merge_driver_goldens/<command>/) and extend this test's expectations"
     )

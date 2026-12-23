@@ -35,6 +35,7 @@ from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_io as _io_seam
+from runtime.next._internal_runtime import RecordedHistoryError
 from runtime.next._internal_runtime.schema import load_mission_template_file
 from runtime.next.decision import AnalysisCurrency, Decision, DecisionKind, _compute_wp_progress
 from runtime.next.mission_definition import MissionDefinitionError
@@ -651,8 +652,10 @@ def _query_read_runtime_plan(
         )
     except QueryModeValidationError:
         raise
-    except MissionDefinitionError as exc:
-        # The recorded definition's own code (S3), never the renderer's generic one.
+    except (MissionDefinitionError, RecordedHistoryError) as exc:
+        # The recorded definition's own code (S3), or the progression record's (a history that
+        # does not replay, diverges, holds more than one run or a malformed line), never the
+        # renderer's generic one.
         raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}", error_code=exc.error_code) from exc
     except Exception as exc:
         raise QueryModeValidationError(f"Could not read query state for mission '{mission_slug}': {exc}") from exc
