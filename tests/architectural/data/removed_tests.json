@@ -14002,14 +14002,14 @@
       "file": "tests/architectural/test_suite_jobs_gate_blocking.py",
       "kind": "retired",
       "subject": "the rule that ci-quality.yml runs no test suite, and its non-blocking job allowlist",
-      "reason": "#8457, Operator ruling 23 December 2026. The rule recorded the completion of one removal (the duplicate Sonar tier, #4334) and then refused the clean-install job running its real test; its allowlist named two jobs that no longer exist. The quality gate's exact needs set is still asserted in tests/release/test_release_ci_ownership.py and inline in the workflow. tests/architectural/test_same_tier_uniqueness.py::test_no_per_change_overlap_outside_the_allowlist holds the guarantee that matters (no test node is run by two per-change lanes); with a `pytest tests/status` job planted in ci-quality.yml it fails naming 2271 nodes, and it stays green for the one clean-install test.",
+      "reason": "#8457, Operator ruling 23 December 2026 (https://github.com/open-kitty/spec-kitty/issues/8457#issuecomment-7989284101). The rule recorded the completion of one removal (the duplicate Sonar tier, #4334) and then refused the clean-install job running its real test; its allowlist named two jobs that no longer exist. The quality gate's exact needs set is still asserted in tests/release/test_release_ci_ownership.py and inline in the workflow. tests/release/test_release_ci_ownership.py::test_reduced_ci_quality_has_exact_jobs now holds IC-11 (every pytest job in ci-quality blocks quality-gate): it pins the job set, and test_quality_gate_blocks_every_reduced_producer_job beside it pins the needs set. tests/architectural/test_same_tier_uniqueness.py::test_no_per_change_overlap_outside_the_allowlist holds the guarantee that matters (no test node is run by two per-change lanes); with a `pytest tests/status` job planted in ci-quality.yml it fails naming 2271 nodes, and it stays green for the one clean-install test.",
       "work_package": "Honest Witness batch 2 (#8457)"
     },
     {
       "file": "tests/ci/test_no_blocking_latency_gate.py",
       "kind": "retired",
       "subject": "the absence of the deleted scripts/check_nfr_003_latency.py from ci-quality.yml, and the name of the clean-install step",
-      "reason": "#8457, Operator ruling 23 December 2026. Three tests checked that a deleted latency script stays unreferenced (completion evidence for #3787); the fourth pinned a step name. The structural guarantee it was written to keep, that next runs from a clean wheel, is now the job's own test: tests/integration/test_clean_install_next.py.",
+      "reason": "#8457, Operator ruling 23 December 2026 (https://github.com/open-kitty/spec-kitty/issues/8457#issuecomment-7989284101). Three tests checked that a deleted latency script stays unreferenced (completion evidence for #3787); the fourth pinned a step name. The structural guarantee it was written to keep, that next runs from a clean wheel, is now the job's own test: tests/integration/test_clean_install_next.py.",
       "work_package": "Honest Witness batch 2 (#8457)"
     },
     {
@@ -14017,7 +14017,7 @@
       "test": "test_live_tree_duplicate_set_is_exactly_the_known_set, test_mutation4_net_new_workflow_file_is_detected, test_mutation1_canonical_retiring_step_is_detected_in_the_live_tree, test_known_live_duplicate_rows_still_name_a_real_suite_job, test_every_authorized_ledger_row_still_names_a_live_suite_job",
       "kind": "retired",
       "subject": "the per-job ledger of jobs allowed to run pytest (AUTHORIZED_PER_CHANGE_SUITE_JOBS, KNOWN_LIVE_DUPLICATES)",
-      "reason": "#8457, Operator ruling 23 December 2026. The ledger gave the same red for a second copy of a test tier and for one extra test file, so it could only be satisfied by an exemption row. tests/architectural/test_same_tier_uniqueness.py::test_no_per_change_overlap_outside_the_allowlist holds the guarantee that matters (no test node is run by two per-change lanes); with a `pytest tests/status` job planted in ci-quality.yml it fails naming 2271 nodes, and it stays green for the one clean-install test. The parser fault-injection battery, the one-invocation-per-job-leg rule and the fork-safety predicates in this file stay.",
+      "reason": "#8457, Operator ruling 23 December 2026 (https://github.com/open-kitty/spec-kitty/issues/8457#issuecomment-7989284101). The ledger gave the same red for a second copy of a test tier and for one extra test file, so it could only be satisfied by an exemption row. tests/architectural/test_same_tier_uniqueness.py::test_no_per_change_overlap_outside_the_allowlist holds the guarantee that matters (no test node is run by two per-change lanes); with a `pytest tests/status` job planted in ci-quality.yml it fails naming 2271 nodes, and it stays green for the one clean-install test. The parser fault-injection battery, the one-invocation-per-job-leg rule and the fork-safety predicates in this file stay.",
       "work_package": "Honest Witness batch 2 (#8457)"
     },
     {
@@ -14025,7 +14025,7 @@
       "test": "test_pytest_workflow_set_equals_model_allowlist_live, test_faultinjection_extra_pytest_workflow_reds",
       "kind": "retired",
       "subject": "the closed list of pytest-running workflow files (WORKFLOW_FILES) compared with the workflows on disk",
-      "reason": "#8457, Operator ruling 23 December 2026. A scan-completeness pin on a model list, not a duplicate detector; the duplicate detector that stays enumerates the workflow directory itself. tests/architectural/test_same_tier_uniqueness.py::test_no_per_change_overlap_outside_the_allowlist holds the guarantee that matters (no test node is run by two per-change lanes); with a `pytest tests/status` job planted in ci-quality.yml it fails naming 2271 nodes, and it stays green for the one clean-install test.",
+      "reason": "#8457, Operator ruling 23 December 2026 (https://github.com/open-kitty/spec-kitty/issues/8457#issuecomment-7989284101). A scan-completeness pin on a model list, not a duplicate detector; the duplicate detector that stays enumerates the workflow directory itself. tests/architectural/test_same_tier_uniqueness.py::test_no_per_change_overlap_outside_the_allowlist holds the guarantee that matters (no test node is run by two per-change lanes); with a `pytest tests/status` job planted in ci-quality.yml it fails naming 2271 nodes, and it stays green for the one clean-install test.",
       "work_package": "Honest Witness batch 2 (#8457)"
     },
     {
@@ -14033,7 +14033,7 @@
       "test": "test_clean_install_check_name_is_branch_protection_ready (two text assertions only; the test and its required-check-name assertion stay)",
       "kind": "retired",
       "subject": "the literal strings tests/fixtures/clean_install_fixture_mission and spec-kitty-runtime in ci-quality.yml",
-      "reason": "#8457, Operator ruling 23 December 2026. Text pins: the second was satisfied by a comment. The fixture and the runtime-absence check now live in tests/integration/test_clean_install_next.py, which the job runs.",
+      "reason": "#8457, Operator ruling 23 December 2026 (https://github.com/open-kitty/spec-kitty/issues/8457#issuecomment-7989284101). Text pins: the second was satisfied by a comment. The fixture and the runtime-absence check now live in tests/integration/test_clean_install_next.py, which the job runs.",
       "work_package": "Honest Witness batch 2 (#8457)"
     }
   ]

@@ -297,6 +297,7 @@ def test_contributing_release_process_mirrors_the_post_tag_cycle_step() -> None:
     assert POST_TAG_CYCLE_HEADING.lower() in release_process.lower()
 
 
+# Holds IC-11: every pytest job in ci-quality blocks quality-gate. Do not drop as a redundant pin.
 def test_reduced_ci_quality_has_exact_jobs() -> None:
     workflow = load_workflow("ci-quality.yml")
 
