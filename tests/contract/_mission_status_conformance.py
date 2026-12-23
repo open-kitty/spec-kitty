@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -71,6 +72,8 @@ MISSIONS_GOLDEN = "missions.json"
 PROJECT_GOLDEN = "project.json"
 STREAM_GOLDEN = "stream.json"
 GOLDEN_FILES = (MISSIONS_GOLDEN, PROJECT_GOLDEN)
+_LOG = logging.getLogger(__name__)
+
 REFUSAL_KEY = "refusal"
 SCENARIOS_KEY = "scenarios"
 
@@ -530,6 +533,8 @@ def _served(build: Callable[[], dict[str, Any] | None]) -> dict[str, Any] | None
     try:
         return build()
     except Exception:  # whatever the oracle raised, nothing is produced; `differences` reports a served golden left without a document
+        # Logged, not recorded: when a served golden is then reported stale, the test's captured log says what the oracle raised.
+        _LOG.info("the oracle raised; no document is produced", exc_info=True)
         return None
 
 
