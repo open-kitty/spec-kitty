@@ -656,9 +656,9 @@ def render_governance_text(repo_root: Path, action: str, *, mission_type: str | 
     established the prompt carries no governance section (ADR-0007). Within the
     command this is the answer ``refuse_without_governance`` already obtained.
     """
-    from specify_cli.core.governance_provider import consult, render  # noqa: PLC0415
+    from specify_cli.core.governance_provider import consult, for_work_in_flight, render  # noqa: PLC0415
 
-    provided = render(consult(repo_root, mission_type=mission_type, action=action))
+    provided = render(for_work_in_flight(consult(repo_root, mission_type=mission_type, action=action)))
     return [] if provided is None else [provided, ""]
 
 

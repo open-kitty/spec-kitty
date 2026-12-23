@@ -35,7 +35,7 @@ import pytest
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
-from tests.core.provider_double import ProviderDouble, answers, establish, unavailable
+from tests.core.provider_double import ProviderDouble, answers, establish, refuses, unavailable
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -99,6 +99,28 @@ def test_an_answered_step_question_is_asked_once_and_reaches_the_prompt(at_speci
     assert (payload["kind"], payload["action"]) == ("step", "plan"), payload
     assert _issued_step(repo) == "plan"
     assert "D-STEP" in Path(payload["prompt_file"]).read_text(encoding="utf-8")
+    assert double.questions == [("software-dev", "plan")]
+
+
+def test_a_mission_in_flight_advances_with_a_stated_gap_when_its_type_is_no_longer_in_force(
+    at_specify: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#8455, the Architect's ruling of 23 Dec 2026: the live activation dropped the Mission's type.
+    The Mission advances under its recorded definition, the operator is warned and the prompt says
+    no live governance is delivered. (Create still refuses: tests/core/test_governance_provider.py.)"""
+    repo = at_specify
+    establish(repo)
+    _commit(repo, "govern")
+    double = ProviderDouble(refuses("CHARTER_MISSION_TYPE_NOT_IN_FORCE", "mission type 'software-dev' is not in force")).install(monkeypatch)
+
+    result = _cli(repo, "next", "--agent", "codex", "--mission", _SLUG, "--result", "success", "--json")
+
+    payload = _json(result.output)
+    assert (payload["kind"], payload["action"]) == ("step", "plan"), payload
+    assert _issued_step(repo) == "plan"
+    prompt = Path(payload["prompt_file"]).read_text(encoding="utf-8")
+    assert "NOT IN FORCE" in prompt and "recorded at its creation" in prompt
+    assert "CHARTER_MISSION_TYPE_NOT_IN_FORCE" in result.output + capsys.readouterr().err
     assert double.questions == [("software-dev", "plan")]
 
 

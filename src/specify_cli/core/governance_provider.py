@@ -22,6 +22,15 @@ refusal.
 Core holds no copy of the activation and no fallback resolver: when a provider is
 established, nothing local is consulted in its place.
 
+**Work in flight keeps its recorded definition** (the Architect's ruling of
+23 December 2026 on #8455, "Continue with a stated gap"). When the live activation
+no longer puts a Mission's type in force (``CHARTER_MISSION_TYPE_NOT_IN_FORCE``), an
+operation on a Mission that already exists continues under the definition recorded
+at its creation, with the gap stated (:class:`NotInForce`): no live guidance is
+delivered for it, and the operator and the performer are both told so. Creating a
+Mission of that type still refuses (:func:`provided_definition`), and every other
+explicit refusal still refuses.
+
 Within one operation (:func:`one_consultation_per_operation`) each question is
 asked once, and the answer that decided whether the operation may proceed is the
 one its prompt carries (NFR-002). Every read is bounded by the Charter client's
@@ -140,7 +149,33 @@ class Unavailable:
     on_unavailable: OnUnavailable
 
 
-Guidance = NotEstablished | Answered | NothingApplies | ProviderRefused | Unavailable
+@dataclass(frozen=True)
+class NotInForce:
+    """The live activation no longer puts an existing Mission's type in force: a stated gap.
+
+    The Mission continues under its recorded definition; no live guidance applies
+    to it (ruling of 23 December 2026 on #8455).
+    """
+
+    activation: str
+    code: str
+    detail: str
+
+
+Guidance = NotEstablished | Answered | NothingApplies | ProviderRefused | Unavailable | NotInForce
+
+
+def for_work_in_flight(guidance: Guidance) -> Guidance:
+    """The answer for an operation on a Mission that already exists.
+
+    A refusal because the live activation no longer puts the type in force becomes
+    :class:`NotInForce`, a stated gap; every other answer is returned unchanged.
+    """
+    from specify_cli.core.charter_provider import MISSION_TYPE_NOT_IN_FORCE  # noqa: PLC0415 -- the provider's one code authority
+
+    if isinstance(guidance, ProviderRefused) and guidance.code == MISSION_TYPE_NOT_IN_FORCE:
+        return NotInForce(guidance.activation, guidance.code, guidance.detail)
+    return guidance
 
 
 @dataclass(frozen=True)
@@ -276,7 +311,9 @@ def preflight(project_root: Path, *, mission_type: str | None, action: str | Non
     refusal tells the operator was left as it was; the caller states it, because
     only the caller knows what it records about a refused invocation.
     """
-    guidance = consult(project_root, mission_type=mission_type, action=action)
+    # Every caller acts on a Mission that already exists (``next``, a step's prompt,
+    # ``agent action implement/review``): a type the live activation dropped is a gap.
+    guidance = for_work_in_flight(consult(project_root, mission_type=mission_type, action=action))
     if isinstance(guidance, ProviderRefused):
         raise GovernanceRefusal(
             guidance.code,
@@ -341,6 +378,12 @@ def gap_notice(guidance: Guidance, operation: str) -> str | None:
     states it to whoever ran the command, so governed work never turns ungoverned
     unannounced. ``None`` when nothing is missing.
     """
+    if isinstance(guidance, NotInForce):
+        return (
+            f"Warning: {guidance.code}: {operation} continues under the Mission's recorded definition WITHOUT live "
+            f"governance: Charter activation {guidance.activation} no longer puts its Mission Type in force ({guidance.detail}). "
+            "The performer's prompt states the gap. To govern it again, put the Mission Type back in force in Charter."
+        )
     if not isinstance(guidance, Unavailable):
         return None
     return (
@@ -364,6 +407,12 @@ def render(guidance: Guidance) -> str | None:
         )
     if isinstance(guidance, ProviderRefused):
         return f"Governance: REFUSED by Charter activation {guidance.activation} ({guidance.code}: {guidance.detail})."
+    if isinstance(guidance, NotInForce):
+        return (
+            f"Governance: NOT IN FORCE. Charter activation {guidance.activation} no longer puts this Mission's type in force "
+            f"({guidance.code}: {guidance.detail}). The Mission continues under the definition recorded at its creation, "
+            "and no live governance is delivered for this step."
+        )
     return (
         f"Governance: UNAVAILABLE. This project is governed through Charter activation {guidance.activation}, "
         f"and {_situation(guidance)} ({guidance.code.value}: {guidance.detail}). "
