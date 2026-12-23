@@ -1573,7 +1573,7 @@ def _announce(notice: str | None) -> None:
         print(notice, file=sys.stderr)
 
 
-def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, str | None]:
+def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | None, str | None, dict[str, str] | None]:
     """Ask an established governance provider about the step ``plan`` will issue, before it is persisted.
 
     The question carries the Mission's type and the step's action, so the consequence
@@ -1581,7 +1581,8 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | N
     unavailability the project's ``on_unavailable: refuse`` covers, becomes a
     ``blocked`` Decision with nothing written; under ``report`` the step is issued
     and the returned notice is for the caller to announce once it goes on (the
-    prompt states the gap). Returns ``(refusal, notice)``. A project with
+    prompt states the gap). Returns ``(refusal, notice, gap)``: ``gap`` is the notice's
+    machine-readable form, which the Decision carries as ``governance_gap``. A project with
     no provider established is asked nothing. With no plan (the engine could not
     preview the advance) there is no step to ask about here; the prompt's own
     consultation then refuses the step it would issue. Within the operation
@@ -1589,12 +1590,12 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | N
     """
     step_id = getattr(getattr(plan, "decision", None), "step_id", None)
     if not step_id:
-        return None, None
-    from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, gap_notice, preflight, provider_state  # noqa: PLC0415
+        return None, None, None
+    from specify_cli.core.governance_provider import GovernanceRefusal, NotEstablished, gap_notice, gap_record, preflight, provider_state  # noqa: PLC0415
 
     governance_root = ctx.owned.owned_root if ctx.owned is not None else ctx.repo_root
     if isinstance(provider_state(governance_root), NotEstablished):
-        return None, None
+        return None, None, None
     action, _wp_id, _workspace = _state_to_action(step_id, ctx.mission_slug, ctx.feature_dir, ctx.repo_root, owned=ctx.owned)
     operation = f"spec-kitty next for {ctx.mission_slug} (step {step_id})"
     try:
@@ -1622,8 +1623,8 @@ def _dn_governance_gate(ctx: DecideNextContext, plan: Any) -> tuple[Decision | N
                 error_code=exc.error_code,
             )
         )
-        return refusal, None
-    return None, gap_notice(guidance, operation)
+        return refusal, None, None
+    return None, gap_notice(guidance, operation), gap_record(guidance)
 
 
 def _engine_advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
@@ -1723,7 +1724,7 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     except _engine_adapter.TransitionEventError as exc:
         return _event_refused_decision(ctx, exc)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
-    refused, notice = _dn_governance_gate(ctx, preview_plan)
+    refused, notice, gap = _dn_governance_gate(ctx, preview_plan)
     if refused is not None:
         return refused
     _announce(notice)
@@ -1788,7 +1789,7 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     # non-terminal advance.
     terminal_retrospective.after_run_completed()
 
-    return _mapping._map_runtime_decision(
+    decision = _mapping._map_runtime_decision(
         runtime_decision,
         ctx.agent,
         ctx.mission_slug,
@@ -1804,6 +1805,9 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
         wp_resolution=preresolved if runtime_decision.step_id == preview_step_id else None,
         status_read=ctx.status_read,
     )
+    # #8455: the gap announced on stderr, machine-readable in the JSON result.
+    decision.governance_gap = gap
+    return decision
 
 
 def _with_declared_events(decision: Decision, run_dir: Path) -> Decision:

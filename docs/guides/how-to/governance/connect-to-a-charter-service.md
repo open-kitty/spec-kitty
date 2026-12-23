@@ -183,3 +183,8 @@ comes first.
 
 A refusal changes nothing in the project, apart from what a refused `next` records before it asks (above). The
 command prints the code and message; with `--json`, `next` returns them in its JSON result.
+
+When a step goes on with a stated gap instead (`CHARTER_MISSION_TYPE_NOT_IN_FORCE` for a Mission in flight, or
+Charter unavailable under `"on_unavailable": "report"`), the warning is printed on stderr, and with `--json` the
+result also carries it as `governance_gap`: `{"code": ..., "activation": ..., "detail": ...}`. The field is present
+only when a gap applies, so a script reading stdout can tell governed work from work that went on without it.
