@@ -2,18 +2,17 @@
 
 Mirrors the GitHub Actions job in
 ``.github/workflows/ci-quality.yml`` (``clean-install-verification``) so
-developers can reproduce the assertion on their own machines, end-to-end.
+developers can reproduce the assertion on their own machines, end-to-end::
+
+    pytest tests/integration/test_clean_install_next.py -m distribution -v
 
 Per FR-010 / FR-017 of mission ``shared-package-boundary-cutover-01KQ22DS``,
 the CLI must run ``spec-kitty next`` against a fixture mission in a clean
 venv without ``spec-kitty-runtime`` installed.
 
-Marked ``@pytest.mark.distribution`` (slow: builds a wheel + creates a
-clean venv + installs the wheel) and ``@pytest.mark.integration``. Does
-not run in the fast gate; runs in the distribution / nightly gate and on
-demand locally::
-
-    pytest tests/integration/test_clean_install_next.py -m distribution -v
+Marked ``@pytest.mark.distribution`` (slow: builds a wheel, creates a clean venv
+and installs the wheel from the network) and ``@pytest.mark.integration``, so it
+is not in the fast tier; the nightly integration shards run it.
 """
 
 from __future__ import annotations
@@ -36,6 +35,11 @@ pytestmark = [pytest.mark.distribution, pytest.mark.integration, pytest.mark.git
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _FIXTURE = _REPO_ROOT / "tests" / "fixtures" / "clean_install_fixture_mission"
+
+
+def _clean_env() -> dict[str, str]:
+    """The environment for the clean venv's own commands: nothing that adds an import path."""
+    return {name: value for name, value in os.environ.items() if name not in {"PYTHONPATH", "PYTHONHOME"}}
 
 
 def _build_wheel(repo_root: Path, out: Path) -> Path:
@@ -65,9 +69,8 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
 
     1. After ``pip install spec_kitty_cli-*.whl``, ``spec-kitty-runtime``
        is NOT installed.
-    2. ``spec-kitty next --json`` runs successfully against the fixture
-       mission and reports ``result == "success"`` (or another non-error
-       result that proves the runtime entry point is wired up).
+    2. ``spec-kitty next --json`` exits 0 against the fixture mission and
+       answers with that mission's state, not an error payload.
     3. After importing ``specify_cli``, ``spec_kitty_runtime`` is NOT in
        ``sys.modules``.
     """
@@ -75,6 +78,7 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
     dist = tmp_path / "dist"
     dist.mkdir()
     wheel = _build_wheel(_REPO_ROOT, dist)
+    clean_env = _clean_env()
 
     # ---- Create a clean venv and install the wheel.
     venv_dir = tmp_path / "clean-venv"
@@ -87,18 +91,21 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
         [str(pip), "install", "--upgrade", "pip"],
         check=True,
         capture_output=True,
+        env=clean_env,
     )
     subprocess.run(
         # The release index serves spec-kitty-events (GitHub-released only since 12.0.0).
         [str(pip), "install", "--extra-index-url", RELEASE_INDEX_URL, str(wheel)],
         check=True,
         capture_output=True,
+        env=clean_env,
     )
 
     # ---- Assertion 1: spec-kitty-runtime is NOT installed.
     show = subprocess.run(
         [str(pip), "show", "spec-kitty-runtime"],
         capture_output=True,
+        env=clean_env,
     )
     assert show.returncode != 0, (
         "spec-kitty-runtime got installed transitively. Per FR-006 / FR-010 "
@@ -121,6 +128,7 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
         ],
         capture_output=True,
         text=True,
+        env=clean_env,
     )
     assert check.returncode == 0, f"importing specify_cli pulled in spec_kitty_runtime: {check.stderr}"
 
@@ -172,15 +180,14 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
         cwd=fixture_copy,
         capture_output=True,
         text=True,
+        env=clean_env,
     )
-    # Even if the fixture mission's state machine refuses to advance
-    # (e.g. no charter, no doctrine), the command MUST exit cleanly with
-    # a structured JSON response. The cutover regression we're catching is
-    # an ImportError or a hard crash from a missing spec-kitty-runtime
-    # dependency.
+    # The installed CLI must answer the query: exit 0 and the Mission's state. A refusal to
+    # advance (a guard that is not met yet) is still an answer; an error payload is not.
     assert result.returncode == 0, (
         f"`spec-kitty next` failed in the clean venv. This usually means a runtime dependency is missing.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     )
-    # Sanity check the payload parses as JSON.
     payload = json.loads(result.stdout)
-    assert isinstance(payload, dict), payload
+    assert "error" not in payload, payload
+    assert payload.get("mission_slug") == "clean-install-fixture-01KQ22XX", payload
+    assert payload.get("mission_state"), payload

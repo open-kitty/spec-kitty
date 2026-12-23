@@ -129,21 +129,29 @@ jobs:
           "
       - name: Run spec-kitty next against fixture mission
         if: needs.build-wheel.outputs.build-required != 'false'
+        shell: bash
         run: |
+          definition="$(ls -d "$PWD"/tests/_support/fixtures/open_packs/*/missions/software-dev)"
           cp -r tests/fixtures/clean_install_fixture_mission "$RUNNER_TEMP/fixture"
           cd "$RUNNER_TEMP/fixture"
           git init -q
           git -c user.email=ci@test -c user.name=ci add -A
           git -c user.email=ci@test -c user.name=ci commit -q -m "fixture mission"
+          # A Mission runs only from the definition recorded in it; the installed CLI records it.
+          "$RUNNER_TEMP/clean-venv/bin/spec-kitty" mission-type record clean-install-fixture-01KQ22XX "$definition"
+          # No pipe: a failing `next` must fail this step (#8457).
           "$RUNNER_TEMP/clean-venv/bin/spec-kitty" next \
             --agent claude \
             --mission clean-install-fixture-01KQ22XX \
-            --json | tee "$RUNNER_TEMP/next.json"
+            --json > "$RUNNER_TEMP/next.json" || { cat "$RUNNER_TEMP/next.json"; exit 1; }
+          cat "$RUNNER_TEMP/next.json"
           "$RUNNER_TEMP/clean-venv/bin/python" -c "
           import json
           import pathlib
           payload = json.loads(pathlib.Path('$RUNNER_TEMP/next.json').read_text())
-          assert isinstance(payload, dict), payload
+          assert 'error' not in payload, payload
+          assert payload.get('mission_slug') == 'clean-install-fixture-01KQ22XX', payload
+          assert payload.get('mission_state'), payload
           "
 
   quality-gate:
