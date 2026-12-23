@@ -184,6 +184,18 @@ class MissionDefinitionSupplyUnsafeError(MissionDefinitionError):
     error_code = "MISSION_DEFINITION_SUPPLY_UNSAFE"
 
 
+class MissionDefinitionAlteredError(MissionDefinitionError):
+    """A Mission's recorded definition no longer matches the fingerprint recorded with it (Afterimage Q4).
+
+    "Silent mutation must not be accepted as authorised change": an operation that runs
+    from the recorded definition refuses. Inspection (``mission-type current``,
+    ``agent status doctor``) still reads and reports it; the recovery is to restore
+    the recorded files, and an authorised amendment records its own provenance.
+    """
+
+    error_code = "MISSION_DEFINITION_ALTERED"
+
+
 @dataclass(frozen=True)
 class ExpectedArtifact:
     artifact_key: str
@@ -549,8 +561,52 @@ def record_names_are_complete(names: Iterable[str], prefix: str) -> bool:
     return PROVENANCE_FILE in entries and sum(1 for entry in entries if "/" not in entry and entry.endswith(DEFINITION_SUFFIX)) == 1
 
 
-def frozen_definition(feature_dir: Path) -> MissionDefinition | None:
-    """The definition a Mission was created with, or ``None`` for a Mission created without one."""
+@dataclass(frozen=True)
+class RecordedIntegrity:
+    """How a recorded definition's files compare with the fingerprint recorded with them."""
+
+    recorded_sha256: str
+    current_sha256: str
+    matches: bool
+
+
+def _line_ending_digests(definition: MissionDefinition) -> set[str]:
+    """The digest of ``definition`` with its files' line endings normalised to LF, and to CRLF.
+
+    A checkout may convert line endings (``core.autocrlf``); that is not a change to the
+    definition, so a record is compared in those forms as well as byte for byte.
+    """
+    if definition.root is None:
+        return set()
+    variants: set[str] = set()
+    for ending in (b"\n", b"\r\n"):
+        hasher = hashlib.sha256()  # noqa: TID251 - content identity of the files the definition names
+        for named in sorted(definition.root / relative for relative in definition.files):  # the order of ``_digest``
+            body = named.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", ending)
+            hasher.update(named.relative_to(definition.root).as_posix().encode("utf-8") + b"\0")
+            hasher.update(body + b"\0")
+        variants.add(hasher.hexdigest())
+    return variants
+
+
+def recorded_integrity(definition: MissionDefinition) -> RecordedIntegrity:
+    """Compare a recorded definition (from :func:`frozen_definition`) with its recorded ``sha256``.
+
+    A record with no fingerprint does not match: nothing establishes what was recorded.
+    """
+    recorded = definition.provenance.get("sha256", "")
+    matches = bool(recorded) and (recorded == definition.digest or recorded in _line_ending_digests(definition))
+    return RecordedIntegrity(recorded_sha256=recorded, current_sha256=definition.digest, matches=matches)
+
+
+def frozen_definition(feature_dir: Path, *, verify: bool = True) -> MissionDefinition | None:
+    """The definition a Mission was created with, or ``None`` for a Mission created without one.
+
+    By default a record whose files no longer match its recorded fingerprint is refused
+    (:class:`MissionDefinitionAlteredError`, Afterimage Q4). ``verify=False`` is for
+    inspection and recovery only: it returns the record as it is, so its state can be
+    reported (:func:`recorded_integrity`).
+    """
     directory = feature_dir / FROZEN_DEFINITION_DIRNAME
     if not directory.exists():
         return None
@@ -560,7 +616,30 @@ def frozen_definition(feature_dir: Path) -> MissionDefinition | None:
     except (OSError, yaml.YAMLError):
         recorded = None
     provenance = {str(k): str(v) for k, v in recorded.items()} if isinstance(recorded, dict) else {}
-    return dataclasses.replace(definition, provenance=provenance)
+    definition = dataclasses.replace(definition, provenance=provenance)
+    if verify:
+        integrity = recorded_integrity(definition)
+        if not integrity.matches:
+            raise MissionDefinitionAlteredError(altered_message(directory, integrity))
+    return definition
+
+
+def altered_message(directory: Path, integrity: RecordedIntegrity) -> str:
+    """The refusal and report text for a record that no longer matches its fingerprint."""
+    mission = directory.parent.name
+    if not integrity.recorded_sha256:
+        return (
+            f"The recorded Mission Type definition in {directory} carries no fingerprint (no sha256 in its "
+            "provenance), so what was recorded cannot be established and it is not run. If the record is "
+            f"incomplete, `spec-kitty mission-type record {mission} <definition>` explains how to replace it; "
+            f"inspect it with `spec-kitty mission-type current --mission {mission}`."
+        )
+    return (
+        f"The recorded Mission Type definition in {directory} no longer matches the fingerprint recorded with it "
+        f"(recorded {integrity.recorded_sha256[:12]}, now {integrity.current_sha256[:12]}). A change made without an "
+        f"authorised amendment is not run. Inspect it with `spec-kitty mission-type current --mission {mission}`, then "
+        f"restore the recorded files from git (`git log -- {directory}` names the commit that recorded them)."
+    )
 
 
 def recorded_code_producing(feature_dir: Path) -> bool:

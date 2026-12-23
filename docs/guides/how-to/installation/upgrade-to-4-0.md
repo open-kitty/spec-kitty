@@ -40,7 +40,9 @@ Three words are used precisely here:
 
 - **A Mission runs only from the Mission Type definition recorded in it.** `agent mission create` copies the
   definition into `kitty-specs/<mission>/mission-type/`, and every later step reads that copy. Editing or
-  deleting the supplied definition afterwards does not change a Mission already created.
+  deleting the supplied definition afterwards does not change a Mission already created. Editing the recorded
+  copy does not change it either: the copy carries its `sha256`, and a step that would run from a copy that no
+  longer matches refuses with `MISSION_DEFINITION_ALTERED` until the recorded files are restored.
 - **Spec Kitty bundles no Mission Type.** A definition comes from the project (you supply it) or, in a project
   connected to Charter, from Charter. Spec Kitty fetches nothing.
 - **Governance comes only from Charter.** A project whose `.kittify/charter/charter-service.json` names a

@@ -12,7 +12,7 @@ import pytest
 from typer.testing import CliRunner
 
 
-from tests._support.mission_definition import record_mission_type, supply_mission_types, write_definition
+from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type, supply_mission_types, write_definition
 from specify_cli.cli.commands.agent.mission import CommitToBranchResult, app
 from specify_cli.coordination.commit_router import CommitRouterResult
 from specify_cli.core.checkout_identity import CheckoutIdentity
@@ -1320,15 +1320,22 @@ requirement_refs:
 
 
 def _record_plan_template(feature_dir: Path, text: str) -> None:
-    """Record the software-dev definition in ``feature_dir`` with ``text`` as its plan template."""
-    from runtime.next.mission_definition import frozen_definition
+    """Record the software-dev definition in ``feature_dir`` with ``text`` as its plan template.
 
-    record_mission_type(feature_dir)
-    definition = frozen_definition(feature_dir)
-    assert definition is not None
-    template = definition.output_template("plan.md")
+    The text goes into the definition before it is recorded: a record changed after it was
+    recorded is refused (Afterimage Q4).
+    """
+    import shutil
+    import tempfile
+
+    from runtime.next.mission_definition import load_mission_definition
+
+    source = Path(tempfile.mkdtemp()) / "software-dev"
+    shutil.copytree(PINNED_DEFINITIONS / "software-dev", source)
+    template = load_mission_definition(source).output_template("plan.md")
     assert template is not None
     template.write_text(text, encoding="utf-8")
+    record_mission_type(feature_dir, source=source)
 
 
 class TestSetupPlanCommand:

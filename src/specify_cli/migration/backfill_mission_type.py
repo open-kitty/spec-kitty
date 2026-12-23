@@ -97,7 +97,7 @@ class RecordedDefinitions:
 
     def backs(self, feature_dir: Path, key: str) -> bool:
         """True when the Mission's frozen definition or the project's supplied one has id ``key``."""
-        frozen = frozen_definition(feature_dir)
+        frozen = frozen_definition(feature_dir, verify=False)  # reads the id only; the integrity is not its question
         if frozen is not None and frozen.id == key:
             return True
         if key not in self._supplied:

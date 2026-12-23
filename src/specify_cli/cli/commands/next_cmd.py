@@ -1133,6 +1133,7 @@ def _run_query_mode(
     # Import MissionNotFoundError from the canonical module so tests that
     # install a fake ``runtime.next.runtime_bridge`` shim still work.
     from mission_runtime import ActionContextError
+    from runtime.next.mission_definition import MissionDefinitionError
     from runtime.next.runtime_bridge import MissionNotFoundError
 
     try:
@@ -1149,6 +1150,14 @@ def _run_query_mode(
         raise typer.Exit(1) from exc
     except MissionNotFoundError as exc:
         _emit_mission_not_found_error(exc.handle, json_output, next_step=getattr(exc, "next_step", None))
+        raise typer.Exit(1) from exc
+    except MissionDefinitionError as exc:
+        # The recorded definition cannot be run (altered since recording, Afterimage Q4,
+        # or not readable): a structured refusal with its code, never a traceback.
+        if json_output:
+            print(json.dumps({"error": str(exc), "error_code": exc.error_code}, indent=2))
+        else:
+            print(f"Error ({exc.error_code}): {exc}", file=sys.stderr)
         raise typer.Exit(1) from exc
     except QueryModeValidationError as exc:
         # C-ERR-1 / FR-003: emit a structured payload (error_code + next_step)
