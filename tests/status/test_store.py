@@ -29,6 +29,7 @@ from specify_cli.status.store import (
     StoreError,
     append_events_atomic,
     append_events_atomic_verified,
+    read_event_stream,
     read_events,
     read_events_raw,
     verify_event_readback,
@@ -427,6 +428,63 @@ def test_corruption_non_object_event_line(tmp_path: Path) -> None:
     events_file.write_text('["not", "an", "object"]\n', encoding="utf-8")
 
     with pytest.raises(StoreError, match="Invalid event structure on line 1"):
+        read_events(tmp_path)
+
+
+def _structured_actor_row(profile: str | None, profile_source: str | None) -> dict[str, object]:
+    """A lane transition whose actor is the five-key structured form (the shape of the pinned ``profile-source-*`` fixtures)."""
+    row = _make_event(event_id="01HXYZ0123456789ABCDEFGHJM", from_lane=Lane.CLAIMED, to_lane=Lane.IN_PROGRESS).to_dict()
+    row["actor"] = {"model": None, "profile": profile, "profile_source": profile_source, "role": "implementer", "tool": "claude"}
+    return row
+
+
+def _write_two_rows(feature_dir: Path, second: dict[str, object]) -> None:
+    first = json.dumps(_make_event().to_dict(), sort_keys=True)
+    (feature_dir / EVENTS_FILENAME).write_text(f"{first}\n{json.dumps(second, sort_keys=True)}\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("profile_source", "said"),
+    [
+        pytest.param("guessed", "must be one of", id="unknown-source"),
+        pytest.param(None, "must be null exactly when profile is null", id="profile-without-source"),
+    ],
+)
+def test_corruption_actor_profile_source_is_refused_naming_its_line(tmp_path: Path, profile_source: str | None, said: str) -> None:
+    """A structured actor whose ``profile_source`` is unknown, or null beside a profile, fails the whole read.
+
+    Both readers refuse the row with ``StoreError`` and name the line it is on;
+    neither returns the readable first row. ``decode_actor`` alone is covered
+    in ``test_status_actor.py``; this is the ledger reader that a status read
+    goes through.
+    """
+    _write_two_rows(tmp_path, _structured_actor_row("implementer", profile_source))
+
+    with pytest.raises(StoreError, match=rf"line 2: .*profile_source {said}"):
+        read_events(tmp_path)
+    with pytest.raises(StoreError, match=rf"line 2: .*profile_source {said}"):
+        read_event_stream(tmp_path)
+
+
+def test_actor_with_a_known_profile_source_is_read(tmp_path: Path) -> None:
+    """Control for the refusal above: the same row with a contract ``profile_source`` reads."""
+    _write_two_rows(tmp_path, _structured_actor_row("implementer", "flag"))
+
+    assert [event.to_lane for event in read_events(tmp_path)] == [Lane.CLAIMED, Lane.IN_PROGRESS]
+
+
+def test_corruption_invalid_utf8_bytes_are_refused(tmp_path: Path) -> None:
+    """A ledger line holding bytes that are not UTF-8 fails the whole read.
+
+    The decode error is raised as it is (``UnicodeDecodeError``, with no ledger
+    line number), not as ``StoreError``: ``status doctor`` reports it by
+    catching ``UnicodeError`` beside ``StoreError``. No event of the readable
+    rows around the bad line is returned.
+    """
+    good = json.dumps(_make_event().to_dict(), sort_keys=True).encode("utf-8")
+    (tmp_path / EVENTS_FILENAME).write_bytes(good + b'\n{"actor": "\xff\xfe"}\n' + good + b"\n")
+
+    with pytest.raises(UnicodeDecodeError):
         read_events(tmp_path)
 
 
