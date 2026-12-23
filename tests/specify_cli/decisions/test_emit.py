@@ -424,7 +424,7 @@ def test_opened_and_resolved_events_carry_the_recorded_mission_type(tmp_path: Pa
 
 
 def test_a_mission_with_no_recorded_type_is_refused_and_nothing_is_appended(tmp_path: Path) -> None:
-    """An untyped legacy Mission is refused, naming the backfill; no event is written."""
+    """An untyped Mission is refused with its reason; no event is written."""
     meta_path = tmp_path / "kitty-specs" / MISSION_SLUG / "meta.json"
     meta_path.write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG}), encoding="utf-8")
     decision_id = "01UUUUUUUUUUUUUUUUUUUUUUUU"
@@ -433,5 +433,5 @@ def test_a_mission_with_no_recorded_type_is_refused_and_nothing_is_appended(tmp_
         emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=decision_id, entry=_make_entry(decision_id), actor=ACTOR)
 
     assert excinfo.value.code == DecisionErrorCode.MISSION_NOT_FOUND
-    assert "backfill-mission-type" in str(excinfo.value)
+    assert excinfo.value.details["reason"] == "mission_type_unrecorded"
     assert _read_events(tmp_path, MISSION_SLUG) == []

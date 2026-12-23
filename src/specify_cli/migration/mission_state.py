@@ -270,6 +270,15 @@ STATUS_ROW_ALIASES = {
     "feature_slug": "mission_slug",
     "work_package_id": "wp_id",
 }
+#: meta action: the Mission Type was taken from the definition recorded in the Mission.
+MISSION_TYPE_FROM_RECORDED_DEFINITION_ACTION = "mission_type_from_recorded_definition"
+#: What the repair tells the Operator about a Mission whose type no evidence establishes.
+MISSION_TYPE_INDETERMINATE_ROUTE = (
+    "its Mission Type cannot be determined: meta.json records no mission_type and no legacy `mission` field, "
+    "and the Mission holds no recorded definition (mission-type/). It does not run until its type is known: "
+    "record the Mission Type it was planned under as `mission_type` in its meta.json"
+)
+_MISSION_TYPE_EXEMPT = frozenset({"mission_type"})
 META_LEGACY_ALIASES = frozenset({"feature_slug", "feature_number", "mission_key", "legacy_aggregate_id", "mission"})
 LANE_ALIASES = {"doing": "in_progress"}
 VALID_LANES = frozenset(lane.value for lane in Lane)
@@ -352,6 +361,9 @@ class MissionRepairResult:
     # summary never claims a write that did not happen (#4928 mixed-run
     # correctness fix).
     quarantine_written: bool = False
+    # Afterimage R1: no evidence establishes the Mission's type; it was left untyped
+    # (see MISSION_TYPE_INDETERMINATE_ROUTE).
+    mission_type_indeterminate: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -364,6 +376,7 @@ class MissionRepairResult:
             "validation_errors": list(self.validation_errors),
             "meta_actions": list(self.meta_actions),
             "quarantine_written": self.quarantine_written,
+            "mission_type_indeterminate": self.mission_type_indeterminate,
         }
 
 
@@ -1214,6 +1227,8 @@ class _RepairState:
     meta_actions: tuple[str, ...] = ()
     # A seed event_id was refused: the Mission directory is left as the run found it.
     seed_conflict_refused: bool = False
+    # Afterimage R1: no evidence establishes the Mission's type; it was left untyped.
+    mission_type_indeterminate: bool = False
 
     def record_change(self, repo_root: Path, path: Path, before: tuple[str | None, int | None]) -> None:
         """Append a :class:`FileChange` when *path*'s fingerprint moved off *before*."""
@@ -1235,6 +1250,7 @@ class _RepairState:
             validation_errors=self.validation_errors,
             meta_actions=list(self.meta_actions),
             quarantine_written=self.quarantine_written,
+            mission_type_indeterminate=self.mission_type_indeterminate,
         )
 
 
@@ -1254,8 +1270,10 @@ def _repair_meta_phase(
         state.mission_slug = str(meta.get("mission_slug") or state.mission_slug)
         state.mission_id = str(meta.get("mission_id") or "")
         before_meta = _file_fingerprint(mission_dir / META_FILENAME)
+        state.mission_type_indeterminate = mission_type_indeterminate(meta)
         if state.meta_actions:
-            write_meta(mission_dir, meta)
+            # The canonicalization validated every other field; only the type may be absent.
+            write_meta(mission_dir, meta, validate=not state.mission_type_indeterminate)
     state.record_change(repo_root, mission_dir / META_FILENAME, before_meta)
     return meta
 
@@ -1565,7 +1583,16 @@ def _canonicalize_meta(
     meta["mission_slug"] = mission_slug
     meta.setdefault("slug", mission_slug)
     meta.setdefault("friendly_name", mission_slug)
-    meta["mission_type"] = str(meta.get("mission_type") or meta.get("mission") or "software-dev")
+    # Afterimage R1: the type comes from the Mission's own evidence (its ``mission_type``, the
+    # legacy ``mission`` field, or the definition recorded in it at create); none is invented.
+    # A Mission with no such evidence is repaired otherwise and left untyped (reported).
+    recorded_type = meta.get("mission_type") or meta.get("mission")
+    if not recorded_type:
+        recorded_type = _recorded_definition_type(mission_dir)
+        if recorded_type:
+            actions.append(MISSION_TYPE_FROM_RECORDED_DEFINITION_ACTION)
+    if recorded_type:
+        meta["mission_type"] = str(recorded_type)
     meta.setdefault("target_branch", "main")
     if not meta.get("created_at"):
         meta["created_at"] = _first_event_timestamp(raw_rows) or "1970-01-01T00:00:00+00:00"
@@ -1616,10 +1643,30 @@ def _canonicalize_meta(
     if dropped_change_mode is not None:
         actions.append(f"normalized_change_mode:{dropped_change_mode}")
 
-    errors = validate_meta(meta)
+    errors = validate_meta(meta, exempt=_MISSION_TYPE_EXEMPT if mission_type_indeterminate(meta) else frozenset())
     if errors:
         raise ValueError(f"Invalid canonical meta.json for {mission_dir.name}: {'; '.join(errors)}")
     return meta, tuple(actions)
+
+
+def mission_type_indeterminate(meta: Mapping[str, Any]) -> bool:
+    """True when a canonicalized ``meta`` carries no Mission Type (no evidence established one)."""
+    return not meta.get("mission_type")
+
+
+def _recorded_definition_type(mission_dir: Path) -> str | None:
+    """The id of the definition recorded in the Mission at create, or ``None``.
+
+    That copy is what the Mission runs from, so its id is authoritative evidence of
+    the Mission's type. A copy that cannot be read establishes nothing.
+    """
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
+
+    try:
+        definition = frozen_definition(mission_dir)
+    except (MissionDefinitionError, OSError):
+        return None
+    return definition.id if definition is not None else None
 
 
 def _canonical_line(row: _RawJsonlRow, canonical: Mapping[str, Any], *, verbatim: bool, actions: Sequence[str]) -> str:

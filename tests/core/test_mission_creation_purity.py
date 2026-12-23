@@ -28,6 +28,7 @@ _ALLOWED_IMPORTS: dict[str, frozenset[str] | None] = {
     "dataclasses": None,
     "enum": None,
     "typing": None,
+    "kernel.mission_type_key": frozenset({"read_mission_type"}),  # pure: reads an already-loaded meta dict
     "mission_runtime": frozenset({"MissionTopology"}),
     # #3461: meta_keys is a pure, zero-import constants module (persisted
     # meta.json key names); the decisions builder imports PR_BOUND_KEY from it.

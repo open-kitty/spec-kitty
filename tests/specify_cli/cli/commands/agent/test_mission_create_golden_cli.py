@@ -190,6 +190,8 @@ def _add_owned_worktree(repo: Path, tmp_path: Path) -> Path:
 def _cli_args(slug: str, *extra: str) -> list[str]:
     return [
         "create",
+        "--mission-type",
+        "software-dev",
         slug,
         "--json",
         "--branch-strategy",

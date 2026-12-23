@@ -98,6 +98,8 @@ def make_mission(
         topology = MissionTopology.SINGLE_BRANCH
     provision_test_charter(repo_root)
     overrides.setdefault("allow_worktree_context", True)
+    # Core chooses no Mission Type; test Missions name software-dev unless told otherwise.
+    overrides.setdefault("mission", "software-dev")
     title = mission_slug.replace("-", " ").strip() or "test mission"
     overrides.setdefault("friendly_name", title.title())
     overrides.setdefault("purpose_tldr", f"Deliver {title} cleanly for the team.")

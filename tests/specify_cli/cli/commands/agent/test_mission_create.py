@@ -121,7 +121,7 @@ def _mission_summary_args(title: str) -> list[str]:
 def _create(repo: Path, slug: str, **kwargs: Any) -> MissionCreationResult:
     """Run ``create_mission_core`` against ``repo`` unpatched (the commit runs
     for real; on a protected planning branch it is the disclosed bootstrap skip)."""
-    return create_mission_core(repo, slug, **_mission_summary(slug), **kwargs)
+    return create_mission_core(repo, slug, **{"mission": "software-dev", **_mission_summary(slug), **kwargs})
 
 
 def _branch_exists(repo: Path, branch: str) -> bool:
@@ -328,6 +328,8 @@ def test_create_json_output_contains_coordination_branch(tmp_path: Path) -> None
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "cli-json-test",
                 "--json",
                 "--topology",
@@ -409,6 +411,8 @@ def test_create_on_non_primary_branch_without_topology_is_provisional(
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "feature-branch-default",
                 "--json",
                 "--target-branch",
@@ -434,6 +438,8 @@ def test_create_on_primary_branch_without_topology_is_provisional(tmp_path: Path
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "primary-branch-default",
                 "--json",
                 "--target-branch",
@@ -464,6 +470,8 @@ def test_create_pr_bound_without_topology_is_provisional(tmp_path: Path) -> None
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "pr-bound-non-primary",
                 "--pr-bound",
                 "--json",
@@ -490,6 +498,8 @@ def test_create_explicit_topology_overrides_context_derivation(tmp_path: Path) -
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "explicit-topology-override",
                 "--json",
                 "--target-branch",
@@ -519,6 +529,8 @@ def test_pr_bound_create_json_refuses_with_json_instead_of_prompt_abort(tmp_path
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "json-pr-bound",
                 "--pr-bound",
                 "--json",
@@ -556,6 +568,8 @@ def test_pr_bound_create_json_already_confirmed_preserves_success_path(tmp_path:
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "json-pr-bound-confirmed",
                 "--pr-bound",
                 "--branch-strategy",
@@ -592,6 +606,8 @@ def test_pr_bound_create_start_branch_switches_before_scaffold_writes(tmp_path: 
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "json-pr-bound-branch",
                 "--topology",
                 "coord",
@@ -660,6 +676,8 @@ def test_start_branch_target_branch_mismatch_refuses_before_switch(tmp_path: Pat
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "json-pr-bound-mismatch",
                 "--json",
                 "--target-branch",
@@ -703,6 +721,8 @@ def test_failed_create_restores_original_branch_without_deleting_preexisting_sta
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "failing-early-create",
                 "--start-branch",
                 start_branch,
@@ -937,6 +957,8 @@ def test_mission_created_persistence_failure_is_nonzero_and_probe_recoverable(
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "event-persistence-failure",
                 "--topology",
                 "coord",
@@ -1019,7 +1041,7 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(tmp_path: Path, topo
     with patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path):
         created = runner.invoke(
             mission_app,
-            ["create", slug, "--topology", topology, "--json", *_mission_summary_args("Hook Abort")],
+            ["create", "--mission-type", "software-dev", slug, "--topology", topology, "--json", *_mission_summary_args("Hook Abort")],
         )
         probe = runner.invoke(
             mission_app,
@@ -1041,7 +1063,7 @@ def test_pre_commit_hook_abort_leaves_no_malformed_scaffold(tmp_path: Path, topo
     with patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=tmp_path):
         retry = runner.invoke(
             mission_app,
-            ["create", slug, "--topology", topology, "--json", *_mission_summary_args("Hook Abort")],
+            ["create", "--mission-type", "software-dev", slug, "--topology", topology, "--json", *_mission_summary_args("Hook Abort")],
         )
     assert retry.exit_code == 0, retry.output
     assert len([p for p in (tmp_path / "kitty-specs").iterdir() if p.is_dir()]) == 1

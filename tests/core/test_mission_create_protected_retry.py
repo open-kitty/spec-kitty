@@ -61,7 +61,7 @@ def _create(repo: Path, slug: str, mission_id: str, **overrides: Any) -> Any:
         "purpose_context": "A protected single_branch create that is refused and then retried.",
     }
     kwargs.update(overrides)
-    return _create_mission_core_failure_atomic(repo, slug, **kwargs)
+    return _create_mission_core_failure_atomic(repo, slug, **{"mission": "software-dev", **kwargs})
 
 
 def _scaffolds(repo: Path, slug: str) -> list[str]:

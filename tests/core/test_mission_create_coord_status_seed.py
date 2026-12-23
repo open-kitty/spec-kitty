@@ -57,7 +57,7 @@ def test_lanes_with_coord_create_seeds_the_coordination_branch(tmp_path: Path) -
         tmp_path,
         "lanes-coord",
         topology=MissionTopology.LANES_WITH_COORD,
-        **_mission_summary("lanes-coord"),
+        **{"mission": "software-dev", **_mission_summary("lanes-coord")},
     )
 
     slug = result.mission_slug
@@ -78,7 +78,7 @@ def test_coord_create_without_a_coordination_branch_keeps_the_primary_home(tmp_p
         "no-coord-branch",
         topology=MissionTopology.COORD,
         target_branch="does-not-exist",
-        **_mission_summary("no-coord-branch"),
+        **{"mission": "software-dev", **_mission_summary("no-coord-branch")},
     )
 
     primary_log = result.feature_dir / _STATUS_LOG

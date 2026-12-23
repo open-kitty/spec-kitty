@@ -123,10 +123,11 @@ def recorded_mission_type(repo_root: Path, mission_slug: str, *, owned: OwnedChe
     if mission_type is None:
         raise DecisionError(
             code=DecisionErrorCode.MISSION_NOT_FOUND,
-            details={"mission_slug": mission_slug},
+            details={"mission_slug": mission_slug, "reason": "mission_type_unrecorded"},
             message=(
-                f"Mission {mission_slug!r} records no Mission Type, so its decision events cannot name one. "
-                "Record it with `spec-kitty migrate backfill-mission-type`."
+                f"Mission {mission_slug!r} records no Mission Type in its meta.json, so its decision events "
+                "cannot name one, and Spec Kitty does not assume one. Nothing was written. A Mission that still "
+                "carries the legacy `mission` field gets it from `spec-kitty migrate backfill-mission-type`."
             ),
         )
     return mission_type

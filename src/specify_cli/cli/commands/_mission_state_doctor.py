@@ -28,6 +28,7 @@ from ._doctor_shared import _emit_not_in_project, console
 
 if TYPE_CHECKING:
     from specify_cli.audit import Severity
+    from specify_cli.migration.mission_state import RepairReport
 
 # ``__all__`` lists this sibling's single cross-module entrypoint. The dispatch
 # helpers are intra-module (used here + by this module's own unit tests) and are
@@ -249,6 +250,17 @@ def _heal_duplicate_key_artifacts(
         console.print(f"[green]Healed {healed} duplicate-key artifact(s)[/green] (keep-last-non-empty). Manifest: {report.manifest_path}")
 
 
+def _print_untyped_missions(report: RepairReport) -> None:
+    """Name each Mission whose type no evidence establishes, with the route to record it (Afterimage R1)."""
+    from specify_cli.migration.mission_state import MISSION_TYPE_INDETERMINATE_ROUTE
+
+    untyped = [m for m in report.missions if m.mission_type_indeterminate]
+    if untyped:
+        console.print("Missions whose Mission Type cannot be determined:")
+        for mission_result in untyped:
+            console.print(f"  - {mission_result.mission_slug}: {MISSION_TYPE_INDETERMINATE_ROUTE}", soft_wrap=True)
+
+
 def _run_mission_repair(
     repo_root: Path,
     fixture_dir: Path | None,
@@ -306,6 +318,7 @@ def _run_mission_repair(
             for mission_result in errored:
                 reason = "; ".join(mission_result.validation_errors) or "<no detail recorded>"
                 console.print(f"  - {mission_result.mission_slug}: {reason}", soft_wrap=True)
+        _print_untyped_missions(report)
         normalized = [m for m in report.missions if m.meta_actions]
         if normalized:
             console.print("Normalized missions:")

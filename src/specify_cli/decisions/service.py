@@ -977,6 +977,10 @@ def _terminal_command(
     # repair checks read.
     events_path = _write_events_path(repo_root, mission_slug, owned=owned)  # pre-resolve: any placement failure fails before write
 
+    # The terminal event names the Mission's recorded type: refuse an untyped
+    # Mission before the index or artifact is written (as ``open_decision`` does).
+    _emit.recorded_mission_type(repo_root, mission_slug, owned=owned)
+
     # #4966 AC-D2: the ledger dir is PRIMARY-partition-resolved (see
     # ``_ledger_dir``) -- NOT the write-side ``_write_events_path``.
     mission_dir = _ledger_dir(repo_root, mission_slug, owned=owned)

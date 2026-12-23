@@ -94,7 +94,7 @@ def test_protected_primary_still_seeds_coordination_surface(tmp_path: Path) -> N
         topology=MissionTopology.COORD,
         target_branch="main",
         allow_worktree_context=True,
-        **_summary("protected-seed"),
+        **{"mission": "software-dev", **_summary("protected-seed")},
     )
 
     assert result.meta["topology"] == MissionTopology.COORD.value
@@ -135,7 +135,7 @@ def test_rollback_after_seed_removes_worktree_and_branch(tmp_path: Path) -> None
             "rollback-seed",
             topology=MissionTopology.COORD,
             allow_worktree_context=True,
-            **_summary("rollback-seed"),
+            **{"mission": "software-dev", **_summary("rollback-seed")},
         )
 
     assert marker.read_text(encoding="utf-8").strip() == "yes", "the coordination worktree must be materialized BEFORE the injected failure (non-vacuity)"
@@ -186,7 +186,7 @@ def test_preexisting_coordination_branch_is_reset_not_deleted(tmp_path: Path) ->
             topology=MissionTopology.COORD,
             allow_worktree_context=True,
             _mission_id=str(fixed_ulid),
-            **_summary("reset-not-delete"),
+            **{"mission": "software-dev", **_summary("reset-not-delete")},
         )
 
     tip_seen_before_failure = tip_marker.read_text(encoding="utf-8").split()
@@ -254,7 +254,7 @@ def test_rollback_covers_every_seed_injection_point(tmp_path: Path, monkeypatch:
             slug,
             topology=MissionTopology.COORD,
             allow_worktree_context=True,
-            **_summary(slug),
+            **{"mission": "software-dev", **_summary(slug)},
         )
 
     _assert_no_coordination_leftovers(tmp_path, slug, original_branch, failure_target)
@@ -274,7 +274,7 @@ def test_rollback_covers_a_failed_coordination_commit(tmp_path: Path) -> None:
             slug,
             topology=MissionTopology.COORD,
             allow_worktree_context=True,
-            **_summary(slug),
+            **{"mission": "software-dev", **_summary(slug)},
         )
 
     _assert_no_coordination_leftovers(tmp_path, slug, original_branch, "commit_coord_create_events")
@@ -315,7 +315,12 @@ def test_hook_abort_removes_scaffold_naming_deleted_coordination_branch(
     slug = "hook-abort"
     with pytest.raises(RuntimeError, match=expected_error):
         _create_mission_core_failure_atomic(
-            tmp_path, slug, topology=topology, allow_worktree_context=True, _mission_id="01KAAAAAAAAAAAAAAAAAAAAAAA", **_summary(slug)
+            tmp_path,
+            slug,
+            topology=topology,
+            allow_worktree_context=True,
+            _mission_id="01KAAAAAAAAAAAAAAAAAAAAAAA",
+            **{"mission": "software-dev", **_summary(slug)},
         )
 
     _assert_no_coordination_leftovers(tmp_path, slug, original_branch, f"hook refusing {refused_branch}")
@@ -323,7 +328,7 @@ def test_hook_abort_removes_scaffold_naming_deleted_coordination_branch(
 
     (tmp_path / ".git" / "hooks" / "pre-commit").unlink()  # the operator fixes the hook
     result = _create_mission_core_failure_atomic(
-        tmp_path, slug, topology=topology, allow_worktree_context=True, _mission_id="01KBBBBBBBBBBBBBBBBBBBBBBB", **_summary(slug)
+        tmp_path, slug, topology=topology, allow_worktree_context=True, _mission_id="01KBBBBBBBBBBBBBBBBBBBBBBB", **{"mission": "software-dev", **_summary(slug)}
     )
     assert _scaffold_dirs(tmp_path) == [result.mission_slug]
 
@@ -339,7 +344,9 @@ def test_hook_abort_keeps_scaffold_when_coordination_branch_was_reused(tmp_path:
     _install_hook(tmp_path, _refuse_on_branch("work", "target refusal"))
 
     with pytest.raises(RuntimeError, match="target refusal"):
-        _create_mission_core_failure_atomic(tmp_path, slug, topology=MissionTopology.COORD, allow_worktree_context=True, _mission_id=mission_id, **_summary(slug))
+        _create_mission_core_failure_atomic(
+            tmp_path, slug, topology=MissionTopology.COORD, allow_worktree_context=True, _mission_id=mission_id, **{"mission": "software-dev", **_summary(slug)}
+        )
 
     assert _git(tmp_path, "branch", "--list", branch).strip(), "a reused coordination branch is never deleted"
     assert _scaffold_dirs(tmp_path) == [f"{slug}-{mission_id[:8]}"]

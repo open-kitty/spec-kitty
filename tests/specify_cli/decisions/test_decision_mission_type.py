@@ -68,5 +68,24 @@ def test_a_mission_with_no_recorded_type_is_refused_before_anything_is_written(t
         _open(tmp_path)
 
     assert excinfo.value.code == DecisionErrorCode.MISSION_NOT_FOUND
-    assert "backfill-mission-type" in str(excinfo.value)
+    assert excinfo.value.details["reason"] == "mission_type_unrecorded"
     assert sorted(path.name for path in _mission_dir(tmp_path).iterdir()) == ["meta.json"]
+
+
+def test_resolving_in_a_mission_that_records_no_type_is_refused_before_the_index_moves(tmp_path: Path) -> None:
+    """A legacy Mission with an open decision: resolve refuses before the index or the log change."""
+    from specify_cli.decisions.service import resolve_decision
+    from specify_cli.decisions.store import index_path
+
+    _setup(tmp_path, mission_type="software-dev")
+    _open(tmp_path)
+    decision_id = _events(tmp_path)[0]["payload"]["decision_point_id"]
+    _setup(tmp_path)  # the type disappears from meta.json
+    index_before = index_path(_mission_dir(tmp_path)).read_bytes()
+
+    with pytest.raises(DecisionError) as excinfo:
+        resolve_decision(tmp_path, MISSION_SLUG, decision_id, final_answer="narrow", actor="bob")
+
+    assert excinfo.value.details["reason"] == "mission_type_unrecorded"
+    assert index_path(_mission_dir(tmp_path)).read_bytes() == index_before
+    assert [event["event_type"] for event in _events(tmp_path)] == ["DecisionPointOpened"]

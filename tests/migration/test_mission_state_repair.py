@@ -1732,8 +1732,8 @@ def test_repair_key_move_rereads_log_after_meta_write(tmp_path: Path, monkeypatc
     writer = _ConcurrentWriter(tmp_path, mission)
     real_write_meta = mission_state.write_meta
 
-    def _write_then_pause(mission_dir: Path, meta: Any) -> Any:
-        result = real_write_meta(mission_dir, meta)
+    def _write_then_pause(mission_dir: Path, meta: Any, **kwargs: Any) -> Any:
+        result = real_write_meta(mission_dir, meta, **kwargs)
         if mission_dir == mission and not writer.pause_fired:
             _assert_key_moved(tmp_path, mission)  # precondition: post-meta key
             writer.start_and_settle()
@@ -2022,3 +2022,65 @@ def test_repair_refuses_to_mint_when_tracked_meta_cannot_give_the_id_back(tmp_pa
     assert result.status == "error"
     assert any("mission_id" in e for e in result.validation_errors), result.validation_errors
     assert (mission / "meta.json").read_bytes() == before  # untouched: no mint, no rewrite
+
+
+def test_repair_does_not_invent_a_mission_type_and_stays_deterministic(tmp_path: Path) -> None:
+    """An untyped Mission is not stamped ``software-dev`` (Afterimage R1).
+
+    The minted id stays a function of the Mission's own material: two identical
+    copies repaired separately get the same id.
+    """
+    minted: list[str] = []
+    for name in ("repo-a", "repo-b"):
+        mission = tmp_path / name / "kitty-specs" / "007-untyped"
+        mission.mkdir(parents=True)
+        _write_json(
+            mission / "meta.json",
+            {"created_at": "2026-01-01T00:00:00+00:00", "feature_slug": "007-untyped", "friendly_name": "Untyped", "target_branch": "main"},
+        )
+        (mission / "status.events.jsonl").write_text(
+            json.dumps(
+                {
+                    "actor": "codex",
+                    "at": "2026-01-01T00:00:00+00:00",
+                    "event_id": "01KQHRB8GCFJAX7HM4ZY52AQGR",
+                    "from_lane": "planned",
+                    "to_lane": "claimed",
+                    "work_package_id": "WP01",
+                },
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        report = repair_repo(tmp_path / name)
+
+        meta = _read_json(mission / "meta.json")
+        assert "mission_type" not in meta
+        assert "feature_slug" not in meta, "the repair ran"
+        assert report.missions[0].status == "updated"
+        assert report.missions[0].mission_type_indeterminate is True
+        minted.append(meta["mission_id"])
+
+    assert minted[0] == minted[1]
+
+
+def test_repair_takes_an_untyped_missions_type_from_its_recorded_definition(tmp_path: Path) -> None:
+    """The definition recorded in the Mission at create is evidence of its type (Afterimage R1)."""
+    from runtime.next.mission_definition import freeze_definition, load_mission_definition
+    from tests._support.mission_definition import write_definition
+
+    mission = tmp_path / "kitty-specs" / "008-recorded"
+    mission.mkdir(parents=True)
+    _write_json(
+        mission / "meta.json", {"created_at": "2026-01-01T00:00:00+00:00", "feature_slug": "008-recorded", "friendly_name": "Recorded", "target_branch": "main"}
+    )
+    source = write_definition(tmp_path / "research-definition", "research", ["scoping"])
+    freeze_definition(load_mission_definition(source), mission, {"source": "project"})
+
+    report = repair_repo(tmp_path)
+
+    assert _read_json(mission / "meta.json")["mission_type"] == "research"
+    assert report.missions[0].mission_type_indeterminate is False
+    assert "mission_type_from_recorded_definition" in report.missions[0].meta_actions

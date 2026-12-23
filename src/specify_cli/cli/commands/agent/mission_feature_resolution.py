@@ -451,7 +451,7 @@ def _build_setup_plan_detection_error(
             "mission_flag": mission_flag,
             "spec_kitty_version": cli_version(),
             "error": mission_not_found_message(explicit_handle),
-            "remediation": "Re-run with an existing --mission <slug>, or create it: spec-kitty agent mission create <name> --json",
+            "remediation": "Re-run with an existing --mission <slug>, or create it: spec-kitty agent mission create <name> --mission-type <type> --json",
         }
 
     candidates = _list_mission_spec_candidates(repo_root)
@@ -465,7 +465,7 @@ def _build_setup_plan_detection_error(
 
     if not candidates:
         payload["error"] = "No missions found in kitty-specs/"
-        payload["remediation"] = "Run /spec-kitty.specify or: spec-kitty agent mission create <name> --json"
+        payload["remediation"] = "Run /spec-kitty.specify or: spec-kitty agent mission create <name> --mission-type <type> --json"
         return payload
 
     slugs = [str(c["mission_slug"]) for c in candidates]

@@ -130,7 +130,7 @@ def test_mission_create_does_not_leave_undisclosed_dirty_scaffold(tmp_path: Path
         "issue-2693",
         topology=MissionTopology.SINGLE_BRANCH,
         allow_worktree_context=True,
-        **_mission_summary("issue-2693"),
+        **{"mission": "software-dev", **_mission_summary("issue-2693")},
     )
 
     feature_dir = result.feature_dir

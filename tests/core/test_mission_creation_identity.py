@@ -68,7 +68,7 @@ def _patched_mission_creation_context(tmp_path: Path):
 def _run_create(tmp_path: Path, slug: str) -> object:
     """Helper: call create_mission_core with standard mocks."""
     with _patched_mission_creation_context(tmp_path):
-        return create_mission_core(tmp_path, slug, **_mission_summary(slug))
+        return create_mission_core(tmp_path, slug, **{"mission": "software-dev", **_mission_summary(slug)})
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ def test_concurrent_creates_no_collision(tmp_path: Path) -> None:
 
     def create_and_capture(slug: str) -> None:
         try:
-            result = create_mission_core(tmp_path, slug, **_mission_summary(slug))
+            result = create_mission_core(tmp_path, slug, **{"mission": "software-dev", **_mission_summary(slug)})
             results.append(result.meta)
         except Exception as exc:
             errors.append(exc)

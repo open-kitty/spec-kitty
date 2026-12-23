@@ -7,7 +7,7 @@
         "main"
       ],
       "envelope": {
-        "error": "A mission named 'gold-coord-dup' of type 'software-dev' already exists and is not abandoned: gold-coord-dup-<MID8#1> (mid8 <MID8#1>). Refusing to silently create a duplicate (#4033).\n\nIf the prior mission is genuinely abandoned (canceled, or never actually worked), re-run this create with no flag -- abandoned priors are auto-allowed.\n\nTo deliberately create a second mission with the same name, pass --allow-duplicate (create_mission_core(allow_duplicate=True) for programmatic callers).",
+        "error": "A mission named 'gold-coord-dup' already exists and is not abandoned: gold-coord-dup-<MID8#1> (mid8 <MID8#1>). It records type 'software-dev', or a type that cannot be established (none recorded, or an unreadable meta.json). Refusing to silently create a duplicate (#4033).\n\nIf the prior mission is genuinely abandoned (canceled, or never actually worked), re-run this create with no flag -- abandoned priors are auto-allowed.\n\nTo deliberately create a second mission with the same name, pass --allow-duplicate (create_mission_core(allow_duplicate=True) for programmatic callers).",
         "error_code": "MISSION_ALREADY_EXISTS",
         "spec_kitty_version": {
           "present": true,

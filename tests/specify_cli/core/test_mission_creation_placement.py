@@ -120,7 +120,7 @@ def test_meta_commit_destination_comes_from_seam_not_checkout(tmp_path: Path, ca
         "coord-checkout-mismatch",
         target_branch=_TARGET_BRANCH,
         topology=MissionTopology.COORD,
-        **_mission_summary("coord-checkout-mismatch"),
+        **{"mission": "software-dev", **_mission_summary("coord-checkout-mismatch")},
     )
 
     refusal = _scaffold_commit_refusal(caplog)
@@ -152,7 +152,7 @@ def test_non_coord_single_branch_meta_commit_still_targets_target_branch(tmp_pat
         "flat-checkout-mismatch",
         target_branch=_TARGET_BRANCH,
         topology=MissionTopology.SINGLE_BRANCH,
-        **_mission_summary("flat-checkout-mismatch"),
+        **{"mission": "software-dev", **_mission_summary("flat-checkout-mismatch")},
     )
 
     refusal = _scaffold_commit_refusal(caplog)
@@ -178,7 +178,7 @@ def test_meta_commit_matches_seam_write_target_when_checkout_equals_target(tmp_p
         repo,
         "no-mismatch",
         topology=MissionTopology.COORD,
-        **_mission_summary("no-mismatch"),
+        **{"mission": "software-dev", **_mission_summary("no-mismatch")},
     )
 
     assert f"refusing to commit to protected branch {_CHECKOUT_BRANCH!r}" in _scaffold_commit_refusal(caplog)

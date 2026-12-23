@@ -49,7 +49,7 @@ def test_coord_create(tmp_path: Path, topology: MissionTopology, variant: str) -
     observed = run_cell(
         repo,
         tmp_path,
-        lambda: create_mission_core(repo, slug, topology=topology, allow_worktree_context=True, **kwargs),
+        lambda: create_mission_core(repo, slug, topology=topology, allow_worktree_context=True, **{"mission": "software-dev", **kwargs}),
         slugs=[slug],
     )
     assert_golden(_FAMILY, f"{topology.value}/{variant}", observed)

@@ -80,7 +80,7 @@ def test_failed_create_leaves_no_orphan_scaffold(tmp_path: Path, monkeypatch: py
             tmp_path,
             slug,
             allow_worktree_context=True,
-            **_mission_summary(slug),
+            **{"mission": "software-dev", **_mission_summary(slug)},
         )
 
     assert _scaffolds(tmp_path) == [], "a failed create must leave no mission directory behind"
@@ -108,7 +108,7 @@ def test_retry_after_failure_yields_exactly_one_mission(tmp_path: Path, monkeypa
             "retry-check",
             allow_worktree_context=True,
             _mission_id=_FAILED_MISSION_ID,
-            **_mission_summary("retry-check"),
+            **{"mission": "software-dev", **_mission_summary("retry-check")},
         )
 
     monkeypatch.undo()  # the operator fixes the cause and retries
@@ -117,7 +117,7 @@ def test_retry_after_failure_yields_exactly_one_mission(tmp_path: Path, monkeypa
         "retry-check",
         allow_worktree_context=True,
         _mission_id=_RETRY_MISSION_ID,
-        **_mission_summary("retry-check"),
+        **{"mission": "software-dev", **_mission_summary("retry-check")},
     )
 
     assert len(_scaffolds(tmp_path)) == 1, f"expected exactly one mission after retry, got {_scaffolds(tmp_path)}"
@@ -135,7 +135,7 @@ def test_rollback_preserves_a_pre_existing_mission(tmp_path: Path, monkeypatch: 
         tmp_path,
         "keep-me",
         allow_worktree_context=True,
-        **_mission_summary("keep-me"),
+        **{"mission": "software-dev", **_mission_summary("keep-me")},
     )
     survivors = _scaffolds(tmp_path)
     assert len(survivors) == 1
@@ -146,7 +146,7 @@ def test_rollback_preserves_a_pre_existing_mission(tmp_path: Path, monkeypatch: 
             tmp_path,
             "doomed",
             allow_worktree_context=True,
-            **_mission_summary("doomed"),
+            **{"mission": "software-dev", **_mission_summary("doomed")},
         )
 
     assert _scaffolds(tmp_path) == survivors, "rollback removed a mission it did not create"
@@ -181,7 +181,7 @@ def test_rollback_never_deletes_tracked_content(tmp_path: Path, monkeypatch: pyt
             tmp_path,
             "tracked-check",
             allow_worktree_context=True,
-            **_mission_summary("tracked-check"),
+            **{"mission": "software-dev", **_mission_summary("tracked-check")},
         )
 
     assert created, "the injected hook never ran; the test is not exercising the path it claims"
@@ -235,7 +235,7 @@ def test_persistence_failure_retains_scaffold_for_resume_probe(tmp_path: Path, m
 
     monkeypatch.setattr("specify_cli.status.emit_mission_created_local", _persist_explodes)
     with pytest.raises(Exception, match="MissionCreated persistence failed"):
-        create_mission_core(tmp_path, "keep-for-probe", allow_worktree_context=True, **_mission_summary("keep-for-probe"))
+        create_mission_core(tmp_path, "keep-for-probe", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("keep-for-probe")})
 
     survivors = _scaffolds(tmp_path)
     assert survivors and all(name.startswith("keep-for-probe-") for name in survivors), survivors
@@ -257,7 +257,7 @@ def test_unclassified_oserror_before_meta_does_not_delete(tmp_path: Path, monkey
 
     monkeypatch.setattr("specify_cli.mission_metadata.write_meta", _disk_full)
     with pytest.raises(OSError, match="no space left"):
-        create_mission_core(tmp_path, "unclassified", allow_worktree_context=True, **_mission_summary("unclassified"))
+        create_mission_core(tmp_path, "unclassified", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("unclassified")})
 
     assert [n for n in _scaffolds(tmp_path) if n.startswith("unclassified-")], "non-disposable failure had its scaffold deleted"
 

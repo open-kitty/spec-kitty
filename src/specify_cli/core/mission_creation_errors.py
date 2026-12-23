@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from runtime.next.mission_definition import MissionDefinitionError
 from specify_cli.core.owned_mission import OwnedCreateRoot
 from specify_cli.git.commit_helpers import (
     ProtectedBranchRefused,
@@ -25,6 +26,17 @@ _BOOTSTRAP_META_COMMIT_SKIPS = (
     SafeCommitDestinationNotFound,
     SafeCommitHeadMismatch,
 )
+
+
+class MissionTypeNotChosenError(MissionDefinitionError):
+    """A Mission was asked for with no Mission Type named (Afterimage Q1).
+
+    Core selects no Mission Type on the operator's behalf: the type is named
+    explicitly (``--mission-type``), and nothing is defaulted. A
+    :class:`MissionDefinitionError`, so every create surface reports its code.
+    """
+
+    error_code = "MISSION_TYPE_NOT_CHOSEN"
 
 
 class MissionCreationError(RuntimeError):

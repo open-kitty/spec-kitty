@@ -845,14 +845,16 @@ def recorded_mid8(meta: Mapping[str, object]) -> str:
     return resolve_mid8("", mission_id=mission_id) if len(mission_id) >= 8 else ""
 
 
-def validate_meta(meta: dict[str, Any]) -> list[str]:
+def validate_meta(meta: dict[str, Any], *, exempt: frozenset[str] = frozenset()) -> list[str]:
     """Validate *meta* content.  Returns a list of error messages (empty = valid).
 
     Only required fields are checked.  Unknown fields are silently
-    preserved for forward compatibility.
+    preserved for forward compatibility. *exempt* names required fields a caller
+    may leave absent: the mission-state repair repairs a Mission whose type cannot
+    be established without inventing one (Afterimage R1); execution still needs it.
     """
     errors: list[str] = []
-    for field in sorted(REQUIRED_FIELDS):
+    for field in sorted(REQUIRED_FIELDS - exempt):
         if field not in meta or not meta[field]:
             errors.append(f"Missing or empty required field: {field}")
     for field in _PURPOSE_FIELDS:

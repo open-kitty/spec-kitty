@@ -329,6 +329,8 @@ class TestFr022CoordinationTwin:
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "twin-coord-mission",
                 "--start-branch",
                 "codex/sibling",

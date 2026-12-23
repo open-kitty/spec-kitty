@@ -1,5 +1,5 @@
 {
-  "base_commit": "49c17b42b9673cecbfc07ec92e7eca5c5cfa50ae",
+  "base_commit": "c8d6d44ba05f01e05df661d93b210d92b11ca983",
   "cells": {
     "commit_to_target_without_single_branch": {
       "outcome": {
@@ -453,7 +453,7 @@
       "outcome": {
         "error_code": "MISSION_ALREADY_EXISTS",
         "exc_type": "MissionAlreadyExistsError",
-        "message": "A mission named 'ref-live-duplicate' of type 'software-dev' already exists and is not abandoned: ref-live-duplicate-<MID8#1> (mid8 <MID8#1>). Refusing to silently create a duplicate (#4033).\n\nIf the prior mission is genuinely abandoned (canceled, or never actually worked), re-run this create with no flag -- abandoned priors are auto-allowed.\n\nTo deliberately create a second mission with the same name, pass --allow-duplicate (create_mission_core(allow_duplicate=True) for programmatic callers)."
+        "message": "A mission named 'ref-live-duplicate' already exists and is not abandoned: ref-live-duplicate-<MID8#1> (mid8 <MID8#1>). It records type 'software-dev', or a type that cannot be established (none recorded, or an unreadable meta.json). Refusing to silently create a duplicate (#4033).\n\nIf the prior mission is genuinely abandoned (canceled, or never actually worked), re-run this create with no flag -- abandoned priors are auto-allowed.\n\nTo deliberately create a second mission with the same name, pass --allow-duplicate (create_mission_core(allow_duplicate=True) for programmatic callers)."
       },
       "post": {
         "branches": [
@@ -1050,7 +1050,7 @@
       "outcome": {
         "error_code": "MISSION_ALREADY_EXISTS",
         "exc_type": "MissionAlreadyExistsError",
-        "message": "A mission named 'ref-protected-recreate' of type 'software-dev' already exists and is not abandoned: ref-protected-recreate-<MID8#1> (mid8 <MID8#1>). Refusing to silently create a duplicate (#4033).\n\nIf the prior mission is genuinely abandoned (canceled, or never actually worked), re-run this create with no flag -- abandoned priors are auto-allowed.\n\nTo deliberately create a second mission with the same name, pass --allow-duplicate (create_mission_core(allow_duplicate=True) for programmatic callers)."
+        "message": "A mission named 'ref-protected-recreate' already exists and is not abandoned: ref-protected-recreate-<MID8#1> (mid8 <MID8#1>). It records type 'software-dev', or a type that cannot be established (none recorded, or an unreadable meta.json). Refusing to silently create a duplicate (#4033).\n\nIf the prior mission is genuinely abandoned (canceled, or never actually worked), re-run this create with no flag -- abandoned priors are auto-allowed.\n\nTo deliberately create a second mission with the same name, pass --allow-duplicate (create_mission_core(allow_duplicate=True) for programmatic callers)."
       },
       "post": {
         "branches": [

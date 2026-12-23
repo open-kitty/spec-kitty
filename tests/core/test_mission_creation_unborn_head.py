@@ -103,7 +103,7 @@ def test_coord_create_refuses_on_unborn_head(tmp_path: Path) -> None:
             tmp_path,
             "unborn-coord",
             topology=MissionTopology.COORD,
-            **_mission_summary("unborn-coord"),
+            **{"mission": "software-dev", **_mission_summary("unborn-coord")},
         )
 
     message = str(excinfo.value)
@@ -125,7 +125,7 @@ def test_refusal_writes_no_scaffold(tmp_path: Path) -> None:
             tmp_path,
             "unborn-no-residue",
             topology=MissionTopology.COORD,
-            **_mission_summary("unborn-no-residue"),
+            **{"mission": "software-dev", **_mission_summary("unborn-no-residue")},
         )
 
     assert list((tmp_path / "kitty-specs").iterdir()) == []
@@ -145,7 +145,7 @@ def test_branch_flat_topologies_refuse_unborn_head(tmp_path: Path, topology: Mis
             tmp_path,
             "unborn-flat",
             topology=topology,
-            **_mission_summary("unborn-flat"),
+            **{"mission": "software-dev", **_mission_summary("unborn-flat")},
         )
 
     assert list((tmp_path / "kitty-specs").iterdir()) == []
@@ -168,7 +168,7 @@ def test_coord_create_succeeds_after_the_first_commit(tmp_path: Path) -> None:
             tmp_path,
             "born-coord",
             topology=MissionTopology.COORD,
-            **_mission_summary("born-coord"),
+            **{"mission": "software-dev", **_mission_summary("born-coord")},
         )
 
     assert result.feature_dir.exists()
@@ -199,10 +199,12 @@ def test_guard_uses_owned_checkout_head(tmp_path: Path, unborn_owned: bool) -> N
     owned_create_root = resolve_owned_create_root(repo, owned)
     if unborn_owned:
         with pytest.raises(MissionCreationError, match="no commits yet"):
-            create_mission_core(repo, "owned-unborn", owned_create_root=owned_create_root, **_mission_summary("owned-unborn"))
+            create_mission_core(repo, "owned-unborn", owned_create_root=owned_create_root, **{"mission": "software-dev", **_mission_summary("owned-unborn")})
         assert not (owned / "kitty-specs").exists()
     else:
-        result = create_mission_core(repo, "owned-committed", owned_create_root=owned_create_root, **_mission_summary("owned-committed"))
+        result = create_mission_core(
+            repo, "owned-committed", owned_create_root=owned_create_root, **{"mission": "software-dev", **_mission_summary("owned-committed")}
+        )
         assert result.feature_dir.is_relative_to(owned)
         assert result.feature_dir.exists()
         assert result.coordination_branch is not None

@@ -105,7 +105,7 @@ def repo(tmp_path: Path) -> Path:
 
 def test_invalid_slug_raises_mission_creation_error(repo: Path) -> None:
     with pytest.raises(MissionCreationError, match="kebab-case"):
-        create_mission_core(repo, "Invalid_Slug", **_summary("invalid"))
+        create_mission_core(repo, "Invalid_Slug", **{"mission": "software-dev", **_summary("invalid")})
 
 
 def test_explicitly_empty_friendly_name_raises(repo: Path) -> None:
@@ -124,7 +124,7 @@ def _chdir_into_linked_worktree(repo: Path, monkeypatch: pytest.MonkeyPatch) -> 
 def test_worktree_context_without_allow_flag_is_refused(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _chdir_into_linked_worktree(repo, monkeypatch)
     with pytest.raises(MissionCreationError, match="worktree"):
-        create_mission_core(repo, "worktree-guard", **_summary("worktree-guard"))
+        create_mission_core(repo, "worktree-guard", **{"mission": "software-dev", **_summary("worktree-guard")})
     assert not list((repo / "kitty-specs").iterdir())
 
 
@@ -134,7 +134,7 @@ def test_worktree_context_bypassed_with_allow_flag(repo: Path, monkeypatch: pyte
         repo,
         "worktree-allowed",
         allow_worktree_context=True,
-        **_summary("worktree-allowed"),
+        **{"mission": "software-dev", **_summary("worktree-allowed")},
     )
     assert result.feature_dir.exists()
 
@@ -144,7 +144,7 @@ def test_not_a_git_repo_raises(tmp_path: Path) -> None:
     provision_test_charter(tmp_path)
     (tmp_path / "kitty-specs").mkdir()
     with pytest.raises(MissionCreationError, match="git"):
-        create_mission_core(tmp_path, "no-git", **_summary("no-git"))
+        create_mission_core(tmp_path, "no-git", **{"mission": "software-dev", **_summary("no-git")})
 
 
 def test_unborn_head_raises_with_remedy(repo: Path) -> None:
@@ -157,14 +157,14 @@ def test_unborn_head_raises_with_remedy(repo: Path) -> None:
     _git(unborn, "config", "user.email", "test@test.com")
     _git(unborn, "config", "user.name", "Test")
     with pytest.raises(MissionCreationError, match="no commits yet"):
-        create_mission_core(unborn, "unborn-guard", **_summary("unborn-guard"))
+        create_mission_core(unborn, "unborn-guard", **{"mission": "software-dev", **_summary("unborn-guard")})
 
 
 def test_detached_head_raises(repo: Path) -> None:
     head_sha = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
     _git(repo, "checkout", "--detach", head_sha)
     with pytest.raises(MissionCreationError, match="detached HEAD"):
-        create_mission_core(repo, "detached-guard", **_summary("detached-guard"))
+        create_mission_core(repo, "detached-guard", **{"mission": "software-dev", **_summary("detached-guard")})
 
 
 def _later_mission_id(first: MissionCreationResult) -> str:
@@ -175,26 +175,28 @@ def _later_mission_id(first: MissionCreationResult) -> str:
 
 
 def test_live_duplicate_raises_already_exists(repo: Path) -> None:
-    first = create_mission_core(repo, "dup-mission", **_summary("dup-mission"))
+    first = create_mission_core(repo, "dup-mission", **{"mission": "software-dev", **_summary("dup-mission")})
     _commit_spec(repo, first.feature_dir)
     # See test_live_duplicate_allowed_with_flag: a distinct mid8/dir (a later
     # identity, no sleep) so this exercises the #4033 idempotency GUARD
     # itself, not the unrelated #3861 identical-scaffold commit fallback that a
     # same-mid8 collision would otherwise trip instead.
     with pytest.raises(MissionAlreadyExistsError):
-        _create_mission_core_failure_atomic(repo, "dup-mission", _mission_id=_later_mission_id(first), **_summary("dup-mission"))
+        _create_mission_core_failure_atomic(repo, "dup-mission", _mission_id=_later_mission_id(first), **{"mission": "software-dev", **_summary("dup-mission")})
     assert len(list((repo / "kitty-specs").glob("dup-mission-*"))) == 1
 
 
 def test_live_duplicate_allowed_with_flag(repo: Path) -> None:
-    first = create_mission_core(repo, "dup-allowed", **_summary("dup-allowed"))
+    first = create_mission_core(repo, "dup-allowed", **{"mission": "software-dev", **_summary("dup-allowed")})
     _commit_spec(repo, first.feature_dir)
     # mid8 is the first 8 Crockford-base32 chars of the minted ULID, which
     # encode only the millisecond timestamp; two creates in rapid succession
     # can mint the SAME mid8 and collide on the second mission's dir name. The
     # second create takes a later identity instead of sleeping.
     # Mirrors tests/core/test_mission_create_idempotency_guard.py.
-    second = _create_mission_core_failure_atomic(repo, "dup-allowed", allow_duplicate=True, _mission_id=_later_mission_id(first), **_summary("dup-allowed"))
+    second = _create_mission_core_failure_atomic(
+        repo, "dup-allowed", allow_duplicate=True, _mission_id=_later_mission_id(first), **{"mission": "software-dev", **_summary("dup-allowed")}
+    )
     assert second.feature_dir.exists()
     assert second.feature_dir != first.feature_dir
 
@@ -210,7 +212,7 @@ def test_invalid_purpose_summary_raises(repo: Path) -> None:
 
 
 def test_successful_create_result_and_meta_shape(repo: Path) -> None:
-    result = create_mission_core(repo, "happy-path", **_summary("happy-path"))
+    result = create_mission_core(repo, "happy-path", **{"mission": "software-dev", **_summary("happy-path")})
 
     assert result.mission_slug.startswith("happy-path-")
     assert result.mission_number is None
@@ -248,7 +250,7 @@ def test_pr_bound_and_retention_present_only_when_true(repo: Path) -> None:
         pr_bound=True,
         retain_branches=True,
         retain_worktrees=True,
-        **_summary("flagged-mission"),
+        **{"mission": "software-dev", **_summary("flagged-mission")},
     )
     assert result.meta["pr_bound"] is True
     assert result.meta["retain_branches"] is True
@@ -256,7 +258,7 @@ def test_pr_bound_and_retention_present_only_when_true(repo: Path) -> None:
 
 
 def test_coord_topology_writes_coordination_branch(repo: Path) -> None:
-    result = create_mission_core(repo, "coord-mission", topology=MissionTopology.COORD, **_summary("coord-mission"))
+    result = create_mission_core(repo, "coord-mission", topology=MissionTopology.COORD, **{"mission": "software-dev", **_summary("coord-mission")})
     assert result.meta.get("coordination_branch")
     assert result.coordination_branch is not None
 
@@ -266,7 +268,7 @@ def test_single_branch_topology_never_writes_coordination_branch(repo: Path) -> 
         repo,
         "single-branch-mission",
         topology=MissionTopology.SINGLE_BRANCH,
-        **_summary("single-branch-mission"),
+        **{"mission": "software-dev", **_summary("single-branch-mission")},
     )
     assert "coordination_branch" not in result.meta
     assert result.coordination_branch is None
@@ -296,7 +298,7 @@ def test_status_log_holds_exactly_created_and_specify_started(repo: Path) -> Non
     ``result.feature_dir`` (#5440). Read them back via the coordination branch's
     ``meta.json``-recorded name instead of the old root-checkout path.
     """
-    result = create_mission_core(repo, "event-mission", **_summary("event-mission"))
+    result = create_mission_core(repo, "event-mission", **{"mission": "software-dev", **_summary("event-mission")})
     coordination_branch = result.meta["coordination_branch"]
     assert coordination_branch, "a default (coord) create must mint a coordination branch"
     log_content = _git(repo, "show", f"{coordination_branch}:kitty-specs/{result.mission_slug}/status.events.jsonl").stdout.decode()
@@ -314,7 +316,7 @@ def test_scaffold_commit_is_single_commit_excluding_spec_md(repo: Path) -> None:
     branch instead and carries the D4 seed-marker trailer. ``meta.json`` /
     ``tasks/*`` stay the positive controls (C-008: unchanged for every topology).
     """
-    result = create_mission_core(repo, "scaffold-commit", **_summary("scaffold-commit"))
+    result = create_mission_core(repo, "scaffold-commit", **{"mission": "software-dev", **_summary("scaffold-commit")})
     head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
     parent_count = _git(repo, "rev-list", "--count", head).stdout.decode().strip()
     assert parent_count == "2"  # init + scaffold commit
@@ -335,7 +337,7 @@ def test_scaffold_commit_is_single_commit_excluding_spec_md(repo: Path) -> None:
 
 def test_scaffold_commit_is_single_commit_excluding_spec_md_lanes_control(repo: Path) -> None:
     """C-008 control: a ``lanes`` (non-coordination) create keeps the pre-WP06 tree byte-identical."""
-    result = create_mission_core(repo, "scaffold-commit-lanes", topology=MissionTopology.LANES, **_summary("scaffold-commit-lanes"))
+    result = create_mission_core(repo, "scaffold-commit-lanes", topology=MissionTopology.LANES, **{"mission": "software-dev", **_summary("scaffold-commit-lanes")})
     head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
     parent_count = _git(repo, "rev-list", "--count", head).stdout.decode().strip()
     assert parent_count == "2"  # init + scaffold commit
@@ -355,7 +357,7 @@ def test_single_branch_scaffold_commit_keeps_the_status_log(repo: Path) -> None:
         repo,
         "flat-scaffold",
         topology=MissionTopology.SINGLE_BRANCH,
-        **_summary("flat-scaffold"),
+        **{"mission": "software-dev", **_summary("flat-scaffold")},
     )
     head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip()
     tree_files = _git(repo, "ls-tree", "-r", "--name-only", head).stdout.decode().splitlines()
@@ -416,7 +418,7 @@ def test_owned_create_canonicalizes_a_symlinked_repo_root(tmp_path: Path) -> Non
         "symlink-owned",
         owned_create_root=owned_create_root,
         topology=MissionTopology.SINGLE_BRANCH,
-        **_summary("symlink-owned"),
+        **{"mission": "software-dev", **_summary("symlink-owned")},
     )
     assert result.canonical_repo_root == real_root.resolve()
     assert result.canonical_repo_root != symlink_root
@@ -444,7 +446,7 @@ def test_owned_create_refuses_a_mismatched_repo_root(tmp_path: Path) -> None:
             "mismatched-owned",
             owned_create_root=owned_create_root,
             topology=MissionTopology.SINGLE_BRANCH,
-            **_summary("mismatched-owned"),
+            **{"mission": "software-dev", **_summary("mismatched-owned")},
         )
 
 

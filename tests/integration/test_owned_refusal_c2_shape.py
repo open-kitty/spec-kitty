@@ -136,7 +136,9 @@ _CASES: dict[str, RefusalCase] = {
     "agent mission record-analysis": RefusalCase(
         ("agent", "mission", "record-analysis", "--mission", "{M}", "--agent", "probe", "--owned-checkout", "{R}", "--json"), stamps_version=True
     ),
-    "agent mission create": RefusalCase(("agent", "mission", "create", "c2-probe", "--owned-checkout", "{R}", "--json"), stamps_version=True),
+    "agent mission create": RefusalCase(
+        ("agent", "mission", "create", "--mission-type", "software-dev", "c2-probe", "--owned-checkout", "{R}", "--json"), stamps_version=True
+    ),
     "agent tasks status": RefusalCase(("agent", "tasks", "status", "--mission", "{M}", "--owned-checkout", "{R}", "--json")),
     "agent tasks move-task": RefusalCase(("agent", "tasks", "move-task", "WP01", "--to", "doing", "--mission", "{M}", "--owned-checkout", "{R}", "--json")),
     "agent tasks mark-status": RefusalCase(

@@ -110,7 +110,7 @@ def _make_stale(root: Path) -> None:
 
 
 def _create_default_mission(root: Path) -> str:
-    created = _cli(root, "agent", "mission", "create", "demo", "--json")
+    created = _cli(root, "agent", "mission", "create", "--mission-type", "software-dev", "demo", "--json")
     assert created.returncode == 0, created.stdout + created.stderr
     payload = json.loads(created.stdout[created.stdout.index("{") :])
     assert payload["topology"] == "single_branch"

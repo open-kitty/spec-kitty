@@ -62,7 +62,7 @@ def _create(tmp_path: Path, run_cli: RunCli, *, target: str, topology: str | Non
     if target != "main":
         _git(repo, "switch", "-q", "-c", target)
     explicit = ("--topology", topology) if topology else ()
-    created = json.loads(_ok(run_cli(repo, "agent", "mission", "create", "probe", *explicit, "--json")).stdout)
+    created = json.loads(_ok(run_cli(repo, "agent", "mission", "create", "--mission-type", "software-dev", "probe", *explicit, "--json")).stdout)
     mission = DefaultMission(repo=repo, slug=str(created["mission_slug"]), mission_branch=str(created.get("mission_branch") or target), target=target)
     assert created["topology_source"] == ("explicit" if topology else "default")
     assert _git(repo, "branch", "--show-current") == mission.mission_branch

@@ -82,7 +82,7 @@ def _invoke_create(repo_root: Path, claim: Path, monkeypatch: pytest.MonkeyPatch
     from specify_cli.cli.commands.agent.mission import app
 
     monkeypatch.chdir(repo_root)
-    return CliRunner().invoke(app, ["create", slug, "--owned-checkout", str(claim), "--json"])
+    return CliRunner().invoke(app, ["create", "--mission-type", "software-dev", slug, "--owned-checkout", str(claim), "--json"])
 
 
 def _last_payload(output: str) -> dict[str, object]:
@@ -189,7 +189,7 @@ def _selected_startup_checkout(repo_root: Path, claim: Path) -> Path:
     from specify_cli.cli.helpers import ROOT_COMMAND_ARGS_META_KEY
 
     ctx = click.Context(typer.main.get_command(specify_cli.app))
-    ctx.meta[ROOT_COMMAND_ARGS_META_KEY] = ("agent", "mission", "create", SLUG, "--owned-checkout", str(claim))
+    ctx.meta[ROOT_COMMAND_ARGS_META_KEY] = ("agent", "mission", "create", "--mission-type", "software-dev", SLUG, "--owned-checkout", str(claim))
     return startup_project_checkout(ctx, repo_root)
 
 

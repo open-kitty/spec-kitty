@@ -202,9 +202,9 @@ def _refuse_live_duplicate(
         return
     duplicate_dir_name, duplicate_mid8 = duplicate
     raise MissionAlreadyExistsError(
-        f"A mission named '{strip_numeric_prefix(mission_slug)}' of type "
-        f"'{mission}' already exists and is not "
-        f"abandoned: {duplicate_dir_name} (mid8 {duplicate_mid8}). "
+        f"A mission named '{strip_numeric_prefix(mission_slug)}' already exists and is not "
+        f"abandoned: {duplicate_dir_name} (mid8 {duplicate_mid8}). It records type '{mission}', "
+        "or a type that cannot be established (none recorded, or an unreadable meta.json). "
         "Refusing to silently create a duplicate (#4033).\n\n"
         "If the prior mission is genuinely abandoned (canceled, or "
         "never actually worked), re-run this create with no flag --"

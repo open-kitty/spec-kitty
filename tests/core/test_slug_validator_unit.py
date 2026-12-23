@@ -72,7 +72,7 @@ class TestCreateMissionCoreSlugValidation:
             repo_root=temp_repo,
             mission_slug="070-new-feature",
             allow_worktree_context=True,
-            **self._mission_summary("070-new-feature"),
+            **{"mission": "software-dev", **self._mission_summary("070-new-feature")},
         )
         assert result is not None
         # The NNN- prefix is dropped and the real mint's mid8 names the mission.
@@ -86,7 +86,7 @@ class TestCreateMissionCoreSlugValidation:
             create_mission_core(
                 repo_root=tmp_path,
                 mission_slug="User-Auth",
-                **self._mission_summary("User-Auth"),
+                **{"mission": "software-dev", **self._mission_summary("User-Auth")},
             )
 
     def test_underscore_slug_still_rejected(self, tmp_path: Path) -> None:
@@ -97,7 +97,7 @@ class TestCreateMissionCoreSlugValidation:
             create_mission_core(
                 repo_root=tmp_path,
                 mission_slug="user_auth",
-                **self._mission_summary("user_auth"),
+                **{"mission": "software-dev", **self._mission_summary("user_auth")},
             )
 
     def test_error_message_contains_digit_prefix_example(self, tmp_path: Path) -> None:
@@ -108,7 +108,7 @@ class TestCreateMissionCoreSlugValidation:
             create_mission_core(
                 repo_root=tmp_path,
                 mission_slug="User-Auth",
-                **self._mission_summary("User-Auth"),
+                **{"mission": "software-dev", **self._mission_summary("User-Auth")},
             )
 
         error_text = str(exc_info.value)
