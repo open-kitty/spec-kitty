@@ -191,7 +191,12 @@ message names the supply command.
   applies because of a step's name, except the work-package steps' own (`analyze`, `tasks` and its parts,
   `implement`, `review`), which Core still fixes in code. Earlier 4.0 candidates held steps named `specify`,
   `plan`, `gathering`, `output`, `generate` and others for fixed files, and `gathering` and `output` for
-  `source_documented` and `publication_approved` events no command wrote.
+  `source_documented` rows and a `gate_passed` row named `publication_approved` in `mission-events.jsonl`, which
+  no command wrote. One consequence:
+  - **Withdrawn research gates.** A `research` Mission's `gathering` step no longer needs at least three
+    `source_documented` sources, and its `output` step no longer needs a recorded `publication_approved` gate.
+    Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts still ask
+    for these rows ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
 
 ---
 
