@@ -761,6 +761,10 @@ def test_implement_prompt_and_finalize_summary_name_lane_branch_in_to_branch(wor
     assert f"--to-branch {expected_branch}" in content
     # implement_finalize_and_print's own recipe, printed to stdout.
     assert f"--to-branch {expected_branch}" in result.stdout
+    # implement itself prints the receipt for the commits its claim made.
+    _, receipt_header, receipts = result.stdout.partition("[implement] Commits recorded:")
+    assert receipt_header, result.stdout
+    assert any(line.rstrip().endswith("[ok]") for line in receipts.splitlines()), result.stdout
     for emitted in (content, result.stdout):
         recipes = [shlex.split("spec-kitty" + line.partition("spec-kitty")[2]) for line in emitted.splitlines() if "spec-kitty agent tasks mark-status " in line]
         assert recipes
