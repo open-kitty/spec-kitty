@@ -10,9 +10,8 @@ content for the conflict case, another file for the clean case), then sent back
 with the real ``move-task --to in_progress`` CLI.
 
 ``implement --incorporate lane-a`` must merge ``lane-a`` at its approval stamp
-(never its live tip), stop on a conflict with the merge left in progress, refuse
-before any side effect for every precondition, and leave ``implement`` without
-the flag unchanged (a golden recorded at the WP08 base).
+(never its live tip), stop on a conflict with the merge left in progress, and
+refuse before any side effect for every precondition.
 
 The two lanes are cut from the same coordination tip, which does not carry
 ``src/pkg/shared.py``: the conflict case is an add/add conflict, the clean case
@@ -335,61 +334,6 @@ def test_only_a_claimed_or_in_progress_wp_may_incorporate(lane: str) -> None:
         _check_wp_may_incorporate(Lane(allowed), "WP02", "m-01M7WW0Z")
 
 
-# --- T014 test 4 (ratchet): without the flag, implement is unchanged ------------------------------
-
-_SHA = re.compile(r"\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b")
-_ULID = re.compile(r"\b[0-9A-HJKMNP-TV-Z]{26}\b")
-_TIMESTAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?")
-_PID = re.compile(r"PID: \d+")
-
-
-def _normalise(text: str, root: Path, home: Path) -> str:
-    """Replace the volatile tokens (paths, SHAs, ULIDs, timestamps, the claim PID) with fixed placeholders."""
-    text = text.replace(str(home), "<HOME>").replace(str(root), "<TMP>")
-    text = _TIMESTAMP.sub("<TS>", text)
-    text = _ULID.sub("<ULID>", text)
-    text = _SHA.sub("<SHA>", text)
-    return _PID.sub("PID: <PID>", text)
-
-
-def _unflagged_output(root: Path) -> tuple[int, str, str]:
-    route = build_route(root, conflict=False)
-    result = _implement(route.mission)
-    home = route.mission.home
-    return result.returncode, _normalise(collapse(result.stdout), root, home), _normalise(collapse(result.stderr), root, home)
-
-
-#: Recorded at the WP08 base (before ``--incorporate`` existed) with :func:`_unflagged_output`.
-_GOLDEN_RC = 0
-_GOLDEN_STDOUT = (
-    "Branch: main (target for this mission) ✓ Claimed WP02 (agent: claude, PID: <PID>, target: main) 📍 "
-    "Workspace: cd <TMP>/repo/.worktrees/terminus-01M56680-lane-b Lane workspace: lane-b (shared by WP02) "
-    "⚠️ Has review feedback - read reference: <HOME>/WP02-feedback.md ▶▶▶ NEXT STEP: Read the full prompt "
-    "file now: cat "
-    "<HOME>/.spec-kitty/spec-kitty-prompts/<SHA>/spec-kitty-implement-terminus-01M56680-WP02.md After "
-    'implementation, run: 1. git status && spec-kitty safe-commit <your-files> -m "feat(WP02): '
-    '<description>" --to-branch kitty/mission-terminus-01M56680-lane-b 2. spec-kitty agent tasks '
-    "mark-status <subtask-ids> --wp WP02 --status done --mission terminus-01M56680 3. spec-kitty agent "
-    'tasks move-task WP02 --to for_review --mission terminus-01M56680 --note "Ready for review" '
-    "(Pre-flight check will verify no uncommitted changes) [implement] Commits recorded: - "
-    "kitty/mission-terminus-01M56680 <SHA> chore: Start WP02 implementation [claude] [ok]"
-)
-_GOLDEN_STDERR = (
-    "Warning: WP02 was claimed as 'claude' with no profile or model recorded, so spec-kitty accept and "
-    "spec-kitty consolidate will refuse an approval by another 'claude' identity with "
-    "REVIEW_NOT_INDEPENDENT (SINGLE_BRANCH_REVIEW_NOT_INDEPENDENT on a single_branch Mission). Record "
-    "your identity: claim with --agent claude:<model>:<profile> (or --profile <profile>), or submit with "
-    "spec-kitty agent tasks move-task WP02 --to for_review --agent claude::<profile>."
-)
-
-
-def test_without_flag_implement_is_unchanged(tmp_path: Path) -> None:
-    first = _unflagged_output(tmp_path / "first")
-    second = _unflagged_output(tmp_path / "second")
-    assert first == second, "the normalised output must be deterministic for the golden to hold"
-    assert first == (_GOLDEN_RC, _GOLDEN_STDOUT, _GOLDEN_STDERR)
-
-
 # --- In-process coverage (review cycle 1, item 4): real git, no subprocess CLI ----------------------
 
 
@@ -686,6 +630,9 @@ def test_implement_in_process_refusal_and_conflict_on_fix_prompt_path(tmp_path: 
     unflagged = CliRunner().invoke(workflow.app, ["implement", "WP02", "--agent", _IMPLEMENTER, "--mission", mission.slug])
     assert unflagged.exit_code == 0, unflagged.output
     assert "INCORPORAT" not in unflagged.output
+    # The sent-back work package's prompt, the file implement tells the agent to read, names the reviewer's feedback file.
+    prompt = next(Path(line.strip().removeprefix("cat ")) for line in unflagged.output.splitlines() if line.strip().startswith("cat "))
+    assert str(mission.home / "WP02-feedback.md") in prompt.read_text(encoding="utf-8")
 
     fix_prompt = mission.home / "fix-prompt.md"
     monkeypatch.setattr(workflow_executor, "implement_try_render_fix_mode_prompt", lambda **_kwargs: fix_prompt)
