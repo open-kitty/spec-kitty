@@ -56,7 +56,6 @@
     "tests/retrospective/fixtures/**",
     "src/doctrine/**",
     "src/specify_cli/missions/**",
-    "src/specify_cli/templates/**",
     "examples/**",
     "scripts/**",
     "glossary/**",

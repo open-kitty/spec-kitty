@@ -50,11 +50,6 @@ class MigrationRegistry:
             existing = cls._migrations[migration_id]
             raise ValueError(f"Duplicate migration ID '{migration_id}'. Already registered by {existing.__name__}, cannot register {migration_class.__name__}")
 
-        if getattr(migration_class, "runs_first", False):
-            first = next((m for m in cls._migrations.values() if m.runs_first), None)
-            if first is not None:
-                raise ValueError(f"Migration {migration_class.__name__} sets runs_first, but {first.__name__} already does; at most one migration may run first")
-
         # A superseded migration is registered as a recorded no-op; the decorator
         # still returns the shipped class (supersession.py, #6589).
         cls._migrations[migration_id] = substitute_if_superseded(migration_class)
@@ -95,9 +90,8 @@ class MigrationRegistry:
         :meth:`get_all` manifest order) is selected when the partition that is
         authoritative for it — the per-clone ledger when ``clone_local_effect``
         else the tracked ledger — does not record it as **successfully applied**
-        (:func:`migration_settled`), OR when
-        :meth:`BaseMigration.reselect_when_recorded` forces it (a ``runs_first``
-        migration whose ``structural_detect`` reports the legacy state present).
+        (:func:`migration_settled`). The ``runs_first`` structural reselection
+        is retired (Afterimage R5, ADR 2026-10-17-1 Amendment 2026-12-23).
         A ``skipped`` record (not-needed / Superseded) or a ``failed`` record
         does NOT settle a migration: a not-needed one is re-evaluated each run
         (and re-skipped idempotently), a failed one is retried.
@@ -145,11 +139,6 @@ class MigrationRegistry:
         adopting = pending_adoption_ids(ledger, all_migrations, path)
         for migration in all_migrations:
             if not _settled_in_view(ledger, migration, adopting):
-                selected.append(migration)
-            elif migration.reselect_when_recorded(path):
-                # Only a settled migration needs the reselection hook, and it may need
-                # the adoption projection `_settled_in_view` already holds; asking it
-                # twice would read the ledger twice for the same answer (#6688).
                 selected.append(migration)
         return selected
 

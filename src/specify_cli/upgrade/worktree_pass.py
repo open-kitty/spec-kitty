@@ -94,11 +94,10 @@ def skip_as_applied(ledger: MigrationLedger, migration: BaseMigration, project_p
 
     The ledger record settles it, the registry's selection-view predicate agrees
     (it adds a residue-safe successor's predecessor outcome, #6688, so selection
-    and this apply-time skip cannot disagree), and no structural reselection
-    (#6613) overrides. The cheap record check runs first so the selection view is
-    only built for a recorded migration.
+    and this apply-time skip cannot disagree). The cheap record check runs first so
+    the selection view is only built for a recorded migration.
     """
-    return migration_settled(ledger, migration) and migration_settled_in_view(project_path, migration) and not migration.reselect_when_recorded(project_path)
+    return migration_settled(ledger, migration) and migration_settled_in_view(project_path, migration)
 
 
 def has_upgradeable_state(worktree: Path, *, worktree_migrations_pending: bool) -> bool:

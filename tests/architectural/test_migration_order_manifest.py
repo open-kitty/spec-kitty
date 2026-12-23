@@ -1,6 +1,6 @@
 """Build-time gate for the migration execution-order manifest (WP01 / IC-02, FR-007, SC-004).
 
-The gate enforces four rules over ``order_manifest.txt`` and the registered
+The gate enforces three rules over ``order_manifest.txt`` and the registered
 migration set:
 
 1. exactly-once — every registered ``migration_id`` appears in the manifest
@@ -11,13 +11,14 @@ migration set:
    down the manifest after the lead block, and an equal-version adjacency is
    allowed only when annotated ``# tie:``; every ``# runs-first:`` entry sits in
    the lead block, a contiguous prefix whose entries run in the order listed
-   (ADR 2026-10-17-1 §2, Amendment 2026-10-22);
-4. at most one ``runs_first`` migration (the reselection ClassVar, distinct
-   from the manifest's ordering annotation).
+   (ADR 2026-10-17-1 §2, Amendment 2026-10-22).
 
-This module asserts the REAL manifest passes all four, and that each rule FAILs
+The former fourth rule (at most one ``runs_first`` reselection migration) went with
+the retired reselection ClassVar (Amendment 2026-12-23).
+
+This module asserts the REAL manifest passes all three, and that each rule FAILs
 over a planted-fixture negative (orphan / dangling / non-monotonic / a
-runs-first entry outside the lead block / two runs_first). A migration retired
+runs-first entry outside the lead block). A migration retired
 with the code it needed (ADR 2026-10-17-1, Amendment 2026-12-19, FR-019) is
 removed from the manifest: leaving any of the census's retired ids in it fails
 the dangling-entry rule.
@@ -82,10 +83,6 @@ def check_monotonic(entries: list[ManifestEntry], version_of: dict[str, str]) ->
     return failures
 
 
-def runs_first_count(migrations: list[object]) -> int:
-    return sum(1 for m in migrations if getattr(m, "runs_first", False))
-
-
 # --------------------------------------------------------------------------- #
 # Real manifest passes                                                          #
 # --------------------------------------------------------------------------- #
@@ -108,18 +105,8 @@ def test_real_manifest_passes_every_rule() -> None:
     assert not danglers, f"manifest entries with no registered migration: {sorted(danglers)}"
     assert not duplicates, f"duplicate manifest entries: {duplicates}"
     assert check_monotonic(entries, version_of) == []
-    assert runs_first_count(migrations) <= 1
 
 
-def test_real_registry_has_no_runs_first_reselection_migration() -> None:
-    """The ``runs_first`` ClassVar governs reselection, not order (the manifest's lead block does).
-
-    Its only user, ``charter_pack_cutover``, was retired with the governance package
-    (Amendment 2026-12-19), so no shipped migration sets it now.
-    """
-    migrations = _live_registry()
-    first = [m.migration_id for m in migrations if getattr(m, "runs_first", False)]
-    assert first == []
 
 
 @pytest.mark.parametrize("retired_id", _RETIRED_IDS)
@@ -174,12 +161,6 @@ def test_planted_unannotated_tie_fails_the_gate() -> None:
     assert any("unannotated tie" in f for f in failures)
 
 
-def test_planted_two_runs_first_fails_the_gate() -> None:
-    class _RunsFirst:
-        runs_first = True
-
-    assert runs_first_count([_RunsFirst(), _RunsFirst()]) == 2  # > 1 trips the gate
-    assert runs_first_count([_RunsFirst()]) <= 1  # one is fine
 
 
 def test_planted_lead_block_runs_in_listed_order_ahead_of_versions() -> None:

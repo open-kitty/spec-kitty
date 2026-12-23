@@ -233,11 +233,6 @@ class _WritesThenRaises(BaseMigration):
         raise _make_error(self.error_type, project_path)
 
 
-class _WritesThenRaisesRunsFirst(_WritesThenRaises):
-    migration_id = "stub_writes_then_raises_runs_first"
-    runs_first = True
-
-
 @pytest.mark.parametrize("error_type", _REPOSITORY_ERRORS)
 def test_apply_time_repository_error_is_a_recorded_failure(tmp_path: Path, error_type: type[RuntimeError]) -> None:
     project = _make_project(tmp_path)
@@ -253,17 +248,6 @@ def test_apply_time_repository_error_is_a_recorded_failure(tmp_path: Path, error
     assert migration.migration_id in _ledger_ids(project)
 
 
-@pytest.mark.parametrize("error_type", _REPOSITORY_ERRORS)
-def test_apply_time_repository_error_on_runs_first_records_nothing(tmp_path: Path, error_type: type[RuntimeError]) -> None:
-    project = _make_project(tmp_path)
-    migration = _WritesThenRaisesRunsFirst()
-    migration.error_type = error_type
-
-    result, status = MigrationRunner(project)._apply_migration(migration, ProjectMetadata.load(project / ".kittify"), dry_run=False)
-
-    assert status == "failed"
-    assert not result.success
-    assert migration.migration_id not in _ledger_ids(project)
 
 
 @pytest.mark.parametrize("subdir", ["", "sub/dir"], ids=["repository-root", "subdirectory"])
