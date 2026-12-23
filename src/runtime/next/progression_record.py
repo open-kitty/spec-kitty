@@ -40,6 +40,7 @@ from typing import Any
 from kernel.clock import now_utc_iso
 from kernel.event_log_append import append_event_log_lines
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
+from runtime.next._internal_runtime import RecordedHistoryError
 from runtime.next._internal_runtime.schema import MissionRuntimeError
 from specify_cli.mission_v1.events import MISSION_EVENTS_FILE as _MISSION_EVENTS_FILE
 from specify_cli.mission_v1.events import mission_event_log_commit_refusal
@@ -67,6 +68,18 @@ class ProgressionRecordUncommittable(ProgressionRecordUnwritable):
     """The record could be appended but never committed where it is written (the commit door refuses); not advanced."""
 
     error_code = "PROGRESSION_RECORD_UNCOMMITTABLE"
+
+
+class ProgressionRecordMalformed(RecordedHistoryError):
+    """The Mission's log holds a line that is not a JSON object (a conflict marker, a torn write); never skipped."""
+
+    error_code = "PROGRESSION_RECORD_MALFORMED"
+
+
+class ProgressionHistoryMultipleRuns(RecordedHistoryError):
+    """The Mission's record holds more than one ``MissionRunStarted`` (two clones' histories merged); never guessed at."""
+
+    error_code = "PROGRESSION_HISTORY_MULTIPLE_RUNS"
 
 
 def _write_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path:
@@ -179,8 +192,19 @@ def recorded_run_rows(
 
     Only progression rows (the Events ``mission_next`` types) of this Mission are
     read: ``MissionNextInvoked`` and other rows of the log, rows of another
-    Mission, and lines that are not JSON objects are skipped. A missing log means
-    no recorded history.
+    Mission and blank lines are skipped. A missing log means no recorded history.
+
+    Two refusals, both :class:`~runtime.next._internal_runtime.engine.RecordedHistoryError`
+    subclasses, so a caller that reports a coded refusal for a history that does not
+    replay reports these the same way:
+
+    * a line that is not a JSON object (a merge's conflict markers, a torn write)
+      raises :class:`ProgressionRecordMalformed` (``PROGRESSION_RECORD_MALFORMED``);
+    * more than one ``MissionRunStarted`` of this Mission (two clones' histories
+      unioned by the ``mission-events.jsonl`` merge driver) raises
+      :class:`ProgressionHistoryMultipleRuns` (``PROGRESSION_HISTORY_MULTIPLE_RUNS``).
+
+    A valid single-run log returns exactly what it did before these refusals.
 
     ``for_write``: the caller is about to record (a run start); the log is read
     where it will be written, through the write seam, which materializes a
@@ -201,12 +225,21 @@ def recorded_run_rows(
         except Exception:  # noqa: BLE001 -- a read-only caller writes nothing; a door that cannot answer is "no history here"
             return []
     rows: list[tuple[str, dict[str, Any]]] = []
-    for line in text.splitlines():
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
         try:
             entry = json.loads(line)
         except json.JSONDecodeError:
-            continue
-        if not isinstance(entry, dict) or entry.get("type") not in MISSION_NEXT_EVENT_TYPES:
+            entry = None
+        if not isinstance(entry, dict):
+            raise ProgressionRecordMalformed(
+                f"Line {number} of the progression record of {mission_slug} ({_LOG_NAME}) is not a JSON object "
+                f"({line[:40]!r}); a merge left conflict markers or a write was torn. Nothing was read or advanced. "
+                "Resolve the file to one JSON object per line (the `spec-kitty merge-driver-mission-events` merge "
+                "driver unions both sides' rows), commit it, then run next again."
+            )
+        if entry.get("type") not in MISSION_NEXT_EVENT_TYPES:
             continue
         payload = entry.get("payload")
         if not isinstance(payload, dict) or not _names_mission(payload, mission_slug, mission_id):
@@ -215,6 +248,14 @@ def recorded_run_rows(
     starts = [index for index, (event_type, _payload) in enumerate(rows) if event_type == MISSION_RUN_STARTED]
     if not starts:
         return []
+    if len(starts) > 1:
+        runs = ", ".join(str(rows[index][1].get("run_id")) for index in starts)
+        raise ProgressionHistoryMultipleRuns(
+            f"The progression record of {mission_slug} ({_LOG_NAME}) holds {len(starts)} runs ({runs}): two clones "
+            "each started or advanced the Mission and their records were merged. Nothing was advanced; one run is "
+            "never chosen silently. Keep one run's rows in mission-events.jsonl (remove the other's, its "
+            "MissionRunStarted included), commit it, remove .kittify/runtime, then run next again."
+        )
     latest = rows[starts[-1] :]
     run_id = latest[0][1].get("run_id")
     return [row for row in latest if row[1].get("run_id") == run_id]

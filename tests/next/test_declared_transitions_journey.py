@@ -530,3 +530,48 @@ def test_an_uncommitted_record_is_committed_before_the_next_advance_and_each_row
     assert completed == ["assess", "collect"], "git log lists newest first: collect, then assess, each once"
     status = subprocess.run(["git", "status", "--porcelain", "--", str(log)], cwd=mission.repo, capture_output=True, text=True, check=True)
     assert status.stdout == ""
+
+
+def _clone(source: Path, target: Path, branch: str) -> None:
+    _git(source.parent, "clone", "-q", "--branch", branch, str(source), str(target))
+    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
+        _git(target, *args)
+
+
+def test_two_clones_records_union_through_the_merge_driver_and_two_runs_are_refused(mission: _Mission, tmp_path: Path) -> None:
+    """Operator ruling of 23 Dec 2026 ("Add a merge driver"). Two clones each start the Mission.
+    Merged without the driver, the log conflicts and its markers are refused
+    ``PROGRESSION_RECORD_MALFORMED``, never skipped. Merged with it, both clones' rows are
+    unioned and the reader refuses the two runs ``PROGRESSION_HISTORY_MULTIPLE_RUNS``:
+    one run never silently wins."""
+    (mission.repo / ".gitattributes").write_text("kitty-specs/**/mission-events.jsonl merge=spec-kitty-mission-events\n", encoding="utf-8")
+    _git(mission.repo, "add", ".gitattributes")
+    _git(mission.repo, "commit", "-qm", "attributes")
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    first, second = tmp_path / "first", tmp_path / "second"
+    _clone(mission.repo, first, branch)
+    _clone(mission.repo, second, branch)
+    ours, theirs = _Mission(first, mission.env, mission.slug), _Mission(second, mission.env, mission.slug)
+    assert ours.advance()["step_id"] == "collect"
+    assert theirs.advance()["step_id"] == "collect"
+    log = first / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    theirs_log = second / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    ours_rows, theirs_rows = log.read_text(encoding="utf-8").splitlines(), theirs_log.read_text(encoding="utf-8").splitlines()
+
+    # No driver configured: git's own merge conflicts and leaves its markers in the log.
+    pulled = subprocess.run(["git", "pull", "-q", "--no-rebase", str(second), branch], cwd=first, capture_output=True, text=True, check=False)
+    assert pulled.returncode != 0 and "<<<<<<<" in log.read_text(encoding="utf-8")
+    proc = _run(first, mission.env, "next", "--mission", mission.slug, "--json")
+    assert _json(proc.stdout)["error_code"] == "PROGRESSION_RECORD_MALFORMED", proc.stdout
+    _git(first, "merge", "--abort")
+
+    _git(first, "config", "merge.spec-kitty-mission-events.driver", f"{sys.executable} -m specify_cli merge-driver-mission-events %O %A %B")
+    _git(first, "pull", "-q", "--no-rebase", str(second), branch)
+    merged = log.read_text(encoding="utf-8").splitlines()
+    assert set(merged) == set(ours_rows) | set(theirs_rows) and len(merged) == len(set(merged)), "both clones' rows, each once"
+    assert [json.loads(row)["type"] for row in merged].count("MissionRunStarted") == 2
+
+    proc = _run(first, mission.env, "next", "--mission", mission.slug, "--json")
+    assert _json(proc.stdout)["error_code"] == "PROGRESSION_HISTORY_MULTIPLE_RUNS", proc.stdout
+    refused = ours.advance(expect_rc=1)
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_HISTORY_MULTIPLE_RUNS"), refused

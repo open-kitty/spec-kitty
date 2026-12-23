@@ -42,6 +42,9 @@ hard-conflicting (#2709 / FR-003 / FR-004 / FR-008):
 - ``merge-driver-decision-index``     — ``decisions/index.json`` union keyed
   by ``decision_id``, terminal-beats-open fold precedence (FR-009b / D13 /
   #5023 — see :func:`run_decision_index_driver`).
+- ``merge-driver-mission-events``     — ``mission-events.jsonl`` append-only
+  union: both sides' rows, identical rows once, deterministic order (see
+  :func:`run_mission_events_driver`).
 
 Git invokes a driver with ``%O %A %B`` = base / ours / theirs and expects the
 merged result written to the ``ours`` (``%A``) path with exit 0. Under the squash
@@ -1600,6 +1603,83 @@ def run_decision_index_driver(base_path: str, ours_path: str, theirs_path: str) 
 # Registry (#5119 / FR-002): the single table both callers resolve against
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# mission-events.jsonl append-only union (Crossroads II, Operator ruling of 23 Dec 2026)
+# ---------------------------------------------------------------------------
+
+
+def _mission_event_rows(path: Path, side: str) -> list[tuple[str, str, str]]:
+    """``(line, canonical, timestamp)`` for each row of a ``mission-events.jsonl`` merge blob.
+
+    An absent or blank blob holds no rows. A line that is not a JSON object (a conflict
+    marker, a torn write) raises :class:`MergeDriverError`: it is never merged as a row.
+    """
+    if not path.exists():
+        return []
+    rows: list[tuple[str, str, str]] = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            entry = None
+        if not isinstance(entry, dict):
+            raise MergeDriverError(f"mission-events.jsonl: {side} line {number} is not a JSON object; refusing to merge it")
+        rows.append((line, json.dumps(entry, sort_keys=True), str(entry.get("timestamp") or "")))
+    return rows
+
+
+def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple[str, str, str]], theirs: list[tuple[str, str, str]]) -> list[str]:
+    """The append-only union of two sides' ``mission-events.jsonl`` rows (pure).
+
+    The common ancestor's rows come first, in their order. The rows each side added
+    follow, interleaved by ``timestamp`` without ever reordering a side's own rows
+    (one side's rows of an advance are causal: an issue before the decision it asks);
+    a tie between the sides is broken by the row's canonical JSON, so the result does
+    not depend on which side is ``ours``. Identical rows (equal as JSON) are kept once,
+    as their first text. Nothing is dropped and nothing is judged here: whether the
+    union is still one replayable run is the reader's to refuse
+    (``runtime.next.progression_record``).
+    """
+    seen: set[str] = set()
+    merged: list[str] = []
+
+    def keep(line: str, canonical: str) -> None:
+        if canonical not in seen:
+            seen.add(canonical)
+            merged.append(line)
+
+    for line, canonical, _timestamp in base:
+        keep(line, canonical)
+    base_keys = set(seen)
+    left = [row for row in ours if row[1] not in base_keys]
+    right = [row for row in theirs if row[1] not in base_keys]
+    i = j = 0
+    while i < len(left) or j < len(right):
+        take_left = j >= len(right) or (i < len(left) and (left[i][2], left[i][1]) <= (right[j][2], right[j][1]))
+        line, canonical, _timestamp = left[i] if take_left else right[j]
+        if take_left:
+            i += 1
+        else:
+            j += 1
+        keep(line, canonical)
+    return merged
+
+
+def run_mission_events_driver(base_path: str, ours_path: str, theirs_path: str) -> MergeDriverOutcome:
+    """Union ``mission-events.jsonl`` conflict inputs; write the result to ``ours``.
+
+    The log is append-only (the Mission's ``MissionNextInvoked`` rows and its committed
+    progression record), so both sides' rows are kept (:func:`_union_mission_event_rows`).
+    A blob holding a line that is not a JSON object is refused, leaving git's conflict.
+    """
+    base, ours, theirs = _resolve_merge_driver_paths(base_path, ours_path, theirs_path)
+    merged = _union_mission_event_rows(_mission_event_rows(base, "base"), _mission_event_rows(ours, "ours"), _mission_event_rows(theirs, "theirs"))
+    ours.write_text("".join(f"{line}\n" for line in merged), encoding="utf-8")
+    return MergeDriverOutcome()
+
+
 MERGE_DRIVER_BODIES: Mapping[str, MergeDriverBody] = MappingProxyType(
     {
         "merge-driver-event-log": run_event_log_driver,
@@ -1609,6 +1689,7 @@ MERGE_DRIVER_BODIES: Mapping[str, MergeDriverBody] = MappingProxyType(
         "merge-driver-acceptance-matrix": run_acceptance_matrix_driver,
         "merge-driver-review-cycle": run_review_cycle_driver,
         "merge-driver-decision-index": run_decision_index_driver,
+        "merge-driver-mission-events": run_mission_events_driver,
     }
 )
 

@@ -1,0 +1,7 @@
+{
+  "absent": [],
+  "exit_code": 1,
+  "note": "a side holding a line that is not a JSON object (a conflict marker) is refused: non-zero exit, ours untouched",
+  "stderr": "mission-events.jsonl: ours line 2 is not a JSON object; refusing to merge it\n",
+  "stdout": ""
+}

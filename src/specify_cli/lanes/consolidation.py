@@ -157,6 +157,18 @@ _MERGE_DRIVERS: tuple[_MergeDriverSpec, ...] = (
         command="spec-kitty merge-driver-decision-index %O %A %B",
         pattern="kitty-specs/**/decisions/index.json",
     ),
+    # Crossroads II (Operator ruling of 23 Dec 2026, "Add a merge driver"): a Mission's
+    # ``mission-events.jsonl`` holds its committed progression record and its
+    # ``MissionNextInvoked`` rows, append-only. Two clones or lanes that each advance it,
+    # or a mission branch landed onto its target, union both sides' rows instead of
+    # conflicting; a union that no longer holds one replayable run is refused by the
+    # record's reader (``runtime.next.progression_record``), never silently resolved.
+    _MergeDriverSpec(
+        config_key="spec-kitty-mission-events",
+        name="Spec Kitty mission events append-only union merge",
+        command="spec-kitty merge-driver-mission-events %O %A %B",
+        pattern="kitty-specs/**/mission-events.jsonl",
+    ),
 )
 
 
