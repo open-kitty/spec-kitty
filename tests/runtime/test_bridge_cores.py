@@ -774,11 +774,33 @@ def test_cli_native_and_composed_tasks_vocabularies_converge_for_tasks_packages(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "step_id",
-    ["specify", "plan", "research", "scoping", "methodology", "gathering", "synthesis", "output", "discover", "audit", "design", "generate", "validate", "publish"],
+_ONCE_GUARDED_BY_NAME = (
+    "specify",
+    "plan",
+    "research",
+    "scoping",
+    "methodology",
+    "gathering",
+    "synthesis",
+    "output",
+    "discover",
+    "audit",
+    "design",
+    "generate",
+    "validate",
+    "publish",
 )
-def test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares(step_id: str) -> None:
+
+
+@pytest.mark.parametrize(
+    ("step_id", "output"),
+    [
+        *((step_id, "deliverable.md") for step_id in _ONCE_GUARDED_BY_NAME),
+        # The retired ``generate`` guard looked for generated docs; documentation declares them as a glob.
+        pytest.param("generate", "docs/**/*.md", id="generate-docs-glob"),
+    ],
+)
+def test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares(step_id: str, output: str) -> None:
     """No check applies because of a step's name (the Architect's ruling of 22 Dec 2026).
 
     A definition that declares nothing for the step sets no requirement, and nothing
@@ -787,8 +809,8 @@ def test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declare
     case that the declared check, not the name, now carries.
     """
     assert cores.evaluate_guards(_snapshot(step_id=step_id, blocking_artifact_names=frozenset())) == []
-    declared = frozenset({"deliverable.md"})
-    assert cores.evaluate_guards(_snapshot(step_id=step_id, blocking_artifact_names=declared)) == ["Required artifact missing: deliverable.md"]
+    declared = frozenset({output})
+    assert cores.evaluate_guards(_snapshot(step_id=step_id, blocking_artifact_names=declared)) == [f"Required artifact missing: {output}"]
     assert cores.evaluate_guards(_snapshot(step_id=step_id, present_artifacts=declared, blocking_artifact_names=declared)) == []
 
 
