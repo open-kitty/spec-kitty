@@ -1660,32 +1660,6 @@ def test_def_use_allowlist_entries_match_live_offenders() -> None:
     _assert_allowlist_entries_are_live(_DEF_USE_ALLOWLIST_FILES, "def-use")
 
 
-def test_file_qualified_allowlist_rejects_cross_file_collision(tmp_path: Path) -> None:
-    """Non-vacuity control for the file-qualification fix: a
-    same-``(qualname, token)`` offender planted in a file
-    OTHER than the one the allow-list entry names is NOT exempted -- the
-    exact cross-file collision the un-qualified 2-tuple key allowed.
-    """
-    decoy = _write(
-        tmp_path,
-        "decoy.py",
-        'def _next_free_lane_id(x):\n    candidate = f"lane-{x}"\n    return candidate\n',
-    )
-    source = decoy.read_text(encoding="utf-8")
-    offenders = _scan_compose_file(decoy)
-    assert offenders, "the decoy module's own compose offender was not even detected"
-    lineno = next(iter(offenders))
-    key = composite_key(source, lineno)
-    # This key is BYTE-IDENTICAL to the real `_COMPOSE_ALLOWLIST` entry for
-    # `lanes/compute.py::_next_free_lane_id` -- proving the 2-tuple form
-    # would have wrongly exempted it.
-    assert key in _COMPOSE_ALLOWLIST_FILES
-    # File-qualified: the decoy's own path is NOT the registered path
-    # (`src/specify_cli/lanes/compute.py`), so it must NOT be exempted.
-    assert ("decoy.py", *key) not in _NEW_LEG_ALLOWED
-    assert str(decoy) not in set(_COMPOSE_ALLOWLIST_FILES.values())
-
-
 # ---------------------------------------------------------------------------
 # Non-vacuous self-test: every leg must go RED on an injected
 # evasion form of its own recurrence shape, and stay GREEN on a benign

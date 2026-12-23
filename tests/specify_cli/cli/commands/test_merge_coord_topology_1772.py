@@ -1,15 +1,18 @@
 """Scope: #1772 coord-topology merge & path/status hardening (WP14).
 
-ATDD-first (C-011) regression pin for #1772. These tests reproduce the three
-ways ``spec-kitty merge`` failed on a healthy, fully-approved
-coordination-topology mission and, on retry, silently produced a zero-code
-squash-merge while reporting success:
+Regression pins for #1772: three ways ``spec-kitty merge`` failed on a healthy,
+fully-approved coordination-topology mission and, on retry, silently produced
+a zero-code squash-merge while reporting success:
 
 - Bug 3 (FR-037): the retry gated lane integration on the per-WP ``done``
   status (already recorded before the abort, so ``ConsolidationState.completed_wps``
   listed every WP), skipped all lanes, and squashed ZERO code while reporting
   success. The fix gates integration on the actual lane tree-diff vs. the
   mission branch and fails loudly when a squash would integrate zero diffs.
+  Pinned here only at the tree-comparison level
+  (``test_squash_applied_branch_is_integrated_by_tree_not_ancestry``): the
+  end-to-end retry test was retired (#5749) because it never reached the
+  lane-skip decision, and no test reaches that line through a real resume.
 - Bug 0 (FR-035): finalize/recovery + merge staging passed tracked
   ``.worktrees/`` content to ``git add``. ``spec-kitty doctor coordination``
   must flag pre-existing tracked ``.worktrees/`` content.
@@ -17,7 +20,7 @@ squash-merge while reporting success:
   that is never tracked in a branch tree. Validation must resolve the
   in-branch status path.
 
-These tests drive the REAL lane-skip + ``consolidate_lane_into_mission`` /
+The consolidation test drives the REAL ``consolidate_lane_into_mission`` /
 ``integrate_mission_into_target`` / ``_merge_branch_into`` functions against a real
 on-disk git repository. Nothing is mocked around the consolidation (#5749).
 """
@@ -31,7 +34,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import typer
 
 # Import the status package before any coordination submodule. The production
 # CLI entrypoint (``specify_cli/__init__``) imports ``status`` before ``merge``;
@@ -46,7 +48,6 @@ from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.consolidation.config import MergeStrategy
-from specify_cli.consolidation.state import ConsolidationState, save_state
 from tests.terminus.conftest import implementer_claim_events, record_evidence_prerequisites
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 
@@ -81,17 +82,6 @@ def _init_git_repo(repo: Path) -> None:
     (repo / "README.md").write_text("init\n", encoding="utf-8")
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "init")
-
-
-def _file_on_branch(repo: Path, branch: str, relpath: str) -> bool:
-    """Return True iff *relpath* exists on *branch* (via ``git ls-tree``)."""
-    result = subprocess.run(
-        ["git", "-C", str(repo), "ls-tree", "--name-only", "-r", branch, "--", relpath],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return result.returncode == 0 and relpath in result.stdout.splitlines()
 
 
 # ---------------------------------------------------------------------------
@@ -219,10 +209,9 @@ def _bootstrap_coord_mission(
     record_evidence_prerequisites(repo, feature_dir)
 
     # Create the coordination/mission branch at the current tip. Deliberately
-    # a bare `git branch` (NOT a materialized worktree) here: some consumers
-    # of this shared harness (tests/merge/test_issue_2709_squash_provenance.py)
-    # need to `git checkout COORD_BRANCH` in the MAIN worktree AFTER bootstrap
-    # to seed further commits directly onto it — a materialized worktree of
+    # a bare `git branch` (NOT a materialized worktree) here: a consumer of
+    # this harness may need to `git checkout COORD_BRANCH` in the MAIN worktree
+    # AFTER bootstrap to seed further commits directly onto it — a materialized worktree of
     # the same branch would make that checkout fail ("already checked out in
     # another worktree"). Consumers that drive a real `_run_lane_based_consolidation`
     # and need the coord STATUS_STATE read to succeed (post-#4959,
@@ -289,90 +278,6 @@ def _materialize_coord_worktree(repo: Path) -> Path:
     coord_worktree = CoordinationWorkspace.worktree_path(repo, MISSION_SLUG, MISSION_ID[:8])
     _git(repo, "worktree", "add", "-q", str(coord_worktree), COORD_BRANCH)
     return coord_worktree
-
-
-# ---------------------------------------------------------------------------
-# T057 — FR-037: zero-diff squash on retry-after-abort must integrate or fail
-# ---------------------------------------------------------------------------
-
-
-def test_retry_after_abort_integrates_lane_code_or_fails_loudly(tmp_path: Path) -> None:
-    """#1772 Bug 3 / FR-037: a retry whose ConsolidationState marks every WP ``done``
-    (an aborted-merge state) must NOT skip the lane and squash zero code while
-    reporting success. It must integrate the real lane diff OR fail loudly.
-
-    On current (pre-fix) code the lane-skip gates on ``completed_wps`` (a
-    done-status proxy), skips the only lane, then ``integrate_mission_into_target``
-    with ``allow_noop_squash=True`` returns ``already_applied=True`` — a silent
-    zero-code success. The lane code never reaches ``main``.
-    """
-    _init_git_repo(tmp_path)
-    _bootstrap_coord_mission(tmp_path)
-    _materialize_coord_worktree(tmp_path)
-    lane_code = "src/feature_code.py"
-
-    # Pre-existing aborted-merge state: every WP already marked completed.
-    state = ConsolidationState(
-        mission_id=MISSION_ID,
-        mission_slug=MISSION_SLUG,
-        target_branch="main",
-        wp_order=["WP01"],
-        completed_wps=["WP01"],
-        strategy="squash",
-    )
-    save_state(state, tmp_path)
-
-    assert not _file_on_branch(tmp_path, "main", lane_code), "fixture precondition: lane code must NOT be on main before merge"
-
-    integrated = False
-    failed_loudly = False
-    try:
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=MISSION_SLUG,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
-    except typer.Exit as exc:
-        # A loud structured failure (non-zero exit) is an acceptable outcome.
-        failed_loudly = exc.exit_code != 0
-
-    integrated = _file_on_branch(tmp_path, "main", lane_code)
-
-    assert integrated or failed_loudly, (
-        "#1772 FR-037 regression: merge reported success but integrated ZERO "
-        "lane diffs — the lane code never reached the target branch and the "
-        "merge did not fail loudly (silent zero-code squash)."
-    )
-
-
-# ---------------------------------------------------------------------------
-# T057 — FR-037: a genuinely-clean retry must still integrate the lane code
-# ---------------------------------------------------------------------------
-
-
-def test_fresh_merge_integrates_lane_code(tmp_path: Path) -> None:
-    """Healthy-merge path (NFR-001): with no aborted ConsolidationState, a fresh merge
-    integrates the lane code onto the target branch."""
-    _init_git_repo(tmp_path)
-    _bootstrap_coord_mission(tmp_path)
-    _materialize_coord_worktree(tmp_path)
-    lane_code = "src/feature_code.py"
-
-    _run_lane_based_consolidation(
-        repo_root=tmp_path,
-        mission_slug=MISSION_SLUG,
-        push=False,
-        delete_branch=False,
-        remove_worktree=False,
-        strategy=MergeStrategy.SQUASH,
-        allow_sparse_checkout=True,
-    )
-
-    assert _file_on_branch(tmp_path, "main", lane_code), "healthy-merge regression: fresh merge did not integrate the lane code onto the target branch."
 
 
 # ---------------------------------------------------------------------------

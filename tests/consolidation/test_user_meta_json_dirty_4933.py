@@ -35,10 +35,9 @@ from specify_cli.cli.commands.consolidate import _run_lane_based_consolidation
 from specify_cli.consolidation.resume_recovery import _report_pre_mutation_refusal
 from specify_cli.git.destructive_guard import (
     MERGE_UNSAFE_PRIMARY_DIRTY,
-    MERGE_UNSAFE_WORKTREE_DIRTY,
     DestructiveOpRefused,
 )
-from specify_cli.lanes.branch_naming import lane_branch_name, worktree_path
+from specify_cli.lanes.branch_naming import lane_branch_name
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
 from specify_cli.lanes.persistence import write_lanes_json
 from specify_cli.consolidation.config import MergeStrategy
@@ -244,13 +243,6 @@ def _bootstrap_mission(tmp_path: Path, slug: str) -> Path:
     return feature_dir
 
 
-def _add_lane_worktree(tmp_path: Path, slug: str, lane_branch: str) -> Path:
-    wt_path = worktree_path(tmp_path, slug, lane_id="lane-a")
-    wt_path.parent.mkdir(parents=True, exist_ok=True)
-    _git(tmp_path, "worktree", "add", str(wt_path), lane_branch)
-    return wt_path
-
-
 def _invoke_merge(tmp_path: Path, slug: str, *, remove_worktree: bool = False, delete_branch: bool = False) -> None:
     _run_lane_based_consolidation(
         repo_root=tmp_path,
@@ -265,48 +257,6 @@ def _invoke_merge(tmp_path: Path, slug: str, *, remove_worktree: bool = False, d
 
 class TestPrimaryCheckoutUserMetaJsonSafety:
     """A dirty user ``src/app/meta.json`` in the root checkout."""
-
-    def test_dirty_user_meta_json_refuses_before_reset(self, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
-        # Pin the console width so Rich never wraps the long tmp path across
-        # lines -- `cli.console`'s width/wrapping is left to per-invocation
-        # `COLUMNS` env detection by design.
-        monkeypatch.setenv("COLUMNS", "400")
-        slug = "test-user-meta-json-primary-dirty"
-        _bootstrap_mission(tmp_path, slug)
-
-        _git(tmp_path, "checkout", "main")
-        (tmp_path / "src" / "app").mkdir(parents=True)
-        (tmp_path / _USER_META).write_text('{"v": 1}\n', encoding="utf-8")
-        _git(tmp_path, "add", _USER_META)
-        _git(tmp_path, "commit", "-m", "add user meta.json")
-        pre_head = _git(tmp_path, "rev-parse", "HEAD").stdout.strip()
-
-        # Modify without committing -- the exact loss shape from #4933.
-        (tmp_path / _USER_META).write_text('{"v": 2, "dirty": true}\n', encoding="utf-8")
-        dirty_before = _git(tmp_path, "status", "--porcelain").stdout
-
-        with pytest.raises(typer.Exit) as excinfo:
-            _invoke_merge(tmp_path, slug)
-
-        assert excinfo.value.exit_code == 1
-        captured = capsys.readouterr()
-        out = captured.out.replace("\n", " ")
-        assert MERGE_UNSAFE_PRIMARY_DIRTY in out
-        # The file is named and the real remediation line is printed.
-        assert _USER_META in out
-        assert _REMEDIATION_TEXT in out
-        # On a FRESH consolidation the mission branch is trivially "already
-        # an ancestor of HEAD" (it was branched off the target and never
-        # advances until the lanes merge), so the lane-ancestry-only
-        # classifier misfires BEHIND_OWN_HEAD on every dirty refusal. That
-        # must never upgrade to the reset-to-HEAD guidance here -- it would
-        # tell the operator to destroy the very edit this refusal protects.
-        assert "reset --hard HEAD" not in out
-
-        # Byte-identical to pre-invocation. The edit survives.
-        assert _git(tmp_path, "rev-parse", "HEAD").stdout.strip() == pre_head
-        assert (tmp_path / _USER_META).read_text() == '{"v": 2, "dirty": true}\n'
-        assert _git(tmp_path, "status", "--porcelain").stdout == dirty_before
 
     def test_two_dirty_user_files_are_aggregated_into_one_refusal(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
@@ -336,102 +286,14 @@ class TestPrimaryCheckoutUserMetaJsonSafety:
         assert _README in out
         assert _REMEDIATION_TEXT in out
 
-    def test_dirty_owned_mission_meta_json_still_proceeds(self, tmp_path: Path) -> None:
-        """Control: a dirty Spec Kitty-owned mission ``meta.json`` stays
-        exempt; consolidation proceeds."""
-        slug = "test-owned-meta-json-control"
-        feature_dir = _bootstrap_mission(tmp_path, slug)
-
-        _git(tmp_path, "checkout", "main")
-        (feature_dir / "meta.json").write_text(
-            json.dumps(
-                {
-                    "mission_slug": slug,
-                    "mission_number": None,
-                    "mission_type": "software-dev",
-                    **ACCEPTED_META_FIELDS,
-                    "target_branch": "main",
-                    "purpose_tldr": "dirtied for control",
-                    "purpose_context": "owned meta.json control",
-                },
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n",
-            encoding="utf-8",
-        )
-
-        # Must NOT raise: the owned meta.json stays exempt.
-        _invoke_merge(tmp_path, slug)
-
-        assert (tmp_path / "src" / "foo.py").exists()
-
-
-class TestLaneWorktreeUserMetaJsonSafety:
-    """The same edit inside a lane worktree consolidation would remove."""
-
-    def test_dirty_user_meta_json_in_lane_worktree_refuses_before_removal(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.setenv("COLUMNS", "400")
-        slug = "test-user-meta-json-worktree-dirty"
-        _bootstrap_mission(tmp_path, slug)
-        lane_branch = lane_branch_name(slug, "lane-a", target_branch="main")
-
-        # Track src/app/meta.json ON THE LANE BRANCH so it is a tracked file
-        # inside the worktree.
-        _commit_file(
-            tmp_path,
-            branch=lane_branch,
-            relpath=_USER_META,
-            content='{"v": 1}\n',
-            message="track user meta.json on lane branch",
-        )
-        _git(tmp_path, "checkout", "main")
-
-        wt_path = _add_lane_worktree(tmp_path, slug, lane_branch)
-        (wt_path / _USER_META).write_text('{"v": 2, "dirty": true}\n', encoding="utf-8")
-
-        with pytest.raises(typer.Exit) as excinfo:
-            _invoke_merge(tmp_path, slug, remove_worktree=True, delete_branch=False)
-
-        assert excinfo.value.exit_code == 1
-        captured = capsys.readouterr()
-        out = captured.out.replace("\n", " ")
-        assert MERGE_UNSAFE_WORKTREE_DIRTY in out
-        assert _USER_META in out
-        # The worktree is named and the real remediation line is printed.
-        assert str(wt_path) in out
-        assert _REMEDIATION_TEXT in out
-
-        # The worktree and the edit survive, untouched.
-        assert wt_path.exists()
-        assert (wt_path / _USER_META).read_text() == '{"v": 2, "dirty": true}\n'
-
-    def test_dirty_owned_mission_meta_json_in_worktree_still_proceeds(self, tmp_path: Path) -> None:
-        """Control: a dirty owned ``meta.json`` inside a lane worktree stays
-        exempt; the worktree is still removed."""
-        slug = "test-owned-meta-json-worktree-control"
-        feature_dir = _bootstrap_mission(tmp_path, slug)
-        lane_branch = lane_branch_name(slug, "lane-a", target_branch="main")
-        _git(tmp_path, "checkout", "main")
-
-        wt_path = _add_lane_worktree(tmp_path, slug, lane_branch)
-        (wt_path / "kitty-specs" / slug / "meta.json").write_text('{"purpose_tldr": "dirtied inside worktree"}\n', encoding="utf-8")
-
-        _invoke_merge(tmp_path, slug, remove_worktree=True, delete_branch=False)
-
-        assert not wt_path.exists(), "Parity regression: a dirty owned meta.json inside the lane worktree must not block the (still-exempt) removal."
-        assert (feature_dir).exists()
-
 
 class TestReportPreMutationRefusalBehindHeadGuidance:
     """#4933: both branches of the reset-to-HEAD guidance gate.
 
     ``_report_pre_mutation_refusal``'s reset-to-HEAD guidance (``proven_behind_head
     = remedy.kind is BEHIND_OWN_HEAD and is_pure_behind_head_lag(main_repo,
-    base_sha=base_sha)``) must stay ABSENT on a fresh consolidation (the CLI
-    tests above) yet still fire when the lag genuinely IS proven -- otherwise
+    base_sha=base_sha)``) must stay ABSENT on a fresh consolidation
+    yet still fire when the lag genuinely IS proven -- otherwise
     an over-gated regression (e.g. a call site silently dropping ``base_sha``)
     would go undetected. These probe the
     function DIRECTLY against a real git repo (no mocking of

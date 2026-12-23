@@ -11,10 +11,12 @@ SC-002 / US1 AS5: after each successful merge, 0 created lane branches or
 worktrees are orphaned, and the retention policy keeps exactly the created
 names.
 
-The old-form-tip-record refusal rule (FR-005, US2 AS2-AS3): an old-form
+The old-form-tip-record refusal rule (FR-005, US2 AS2): an old-form
 (identity-keyed) persisted tip record refuses a ``--resume`` and names
-``spec-kitty consolidate --abort``; a canceled-only or planning-only manifest is
-exempt.
+``spec-kitty consolidate --abort``. The exemption of a canceled-only or
+planning-only manifest (US2 AS3) is held by
+``test_executor_lane_naming.py::test_h5_noop_on_canceled_only_manifest`` and
+``::test_h5_noop_on_planning_only_manifest``.
 
 Every shape and every lane/worktree/branch name comes from
 :mod:`tests.consolidation._divergent_shapes` (the real-allocator fixture) — never a
@@ -23,7 +25,6 @@ hand-composed literal in this file.
 
 from __future__ import annotations
 
-import contextlib
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -523,87 +524,3 @@ def test_resume_with_old_form_tip_record_refuses(tmp_path: Path, capsys: pytest.
         allow_sparse_checkout=True,
     )
     _assert_all_lane_commits_reachable(mission, lane_blobs)
-
-
-def _assert_not_refused_by_h5(capsys: pytest.CaptureFixture[str]) -> None:
-    """The H5 exemptions (US2 AS3) only promise the resume is not refused BY
-    H5. A canceled-only or planning-only manifest may still legitimately hit
-    an unrelated pre-existing refusal (e.g. the #1772 FR-037 zero-diff-noop
-    guard, since there is genuinely no code change left to integrate) — that
-    is the documented "any other outcome must be the pre-existing behaviour,
-    not H5" contract, not a test failure."""
-    output = capsys.readouterr().out
-    assert "pre-interrupt lane-tip record has no anchor" not in output
-
-
-def test_resume_canceled_only_not_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """US2 AS3: every lane canceled -> an empty tip record is exempt
-    from H5 (nothing to have anchored)."""
-    mission = shape_backfilled_legacy(tmp_path)
-    from specify_cli.status.emit import emit_status_transition
-    from specify_cli.status.models import TransitionRequest
-
-    only_wp = mission.manifest.lanes[0].wp_ids[0]
-    emit_status_transition(
-        TransitionRequest(
-            feature_dir=mission.feature_dir,
-            mission_slug=mission.slug,
-            wp_id=only_wp,
-            to_lane="canceled",
-            actor="wp03-resume-test",
-            force=True,
-            reason="test: cancel the sole WP so the manifest is canceled-only",
-        )
-    )
-    _ensure_mission_branch_ref(mission)
-    _checkout_target(mission)
-    _persist_old_form_state(mission, lane_tips={})
-
-    with contextlib.suppress(typer.Exit):
-        _run_lane_based_consolidation(
-            repo_root=mission.repo_root,
-            mission_slug=mission.slug,
-            push=False,
-            delete_branch=None,
-            remove_worktree=None,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
-    _assert_not_refused_by_h5(capsys)
-
-
-def test_resume_planning_only_not_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """US2 AS3: only ``lane-planning`` -> an empty tip record is exempt
-    from H5 (the planning lane is never captured)."""
-    mission = shape_backfilled_legacy(tmp_path, with_planning_lane=True)
-    # Cancel the code lane so the manifest is planning-only for the merge flow.
-    from specify_cli.status.emit import emit_status_transition
-    from specify_cli.status.models import TransitionRequest
-
-    code_wp = mission.manifest.lanes[0].wp_ids[0]
-    emit_status_transition(
-        TransitionRequest(
-            feature_dir=mission.feature_dir,
-            mission_slug=mission.slug,
-            wp_id=code_wp,
-            to_lane="canceled",
-            actor="wp03-resume-test",
-            force=True,
-            reason="test: cancel the code lane so only lane-planning remains",
-        )
-    )
-    _ensure_mission_branch_ref(mission)
-    _checkout_target(mission)
-    _persist_old_form_state(mission, lane_tips={})
-
-    with contextlib.suppress(typer.Exit):
-        _run_lane_based_consolidation(
-            repo_root=mission.repo_root,
-            mission_slug=mission.slug,
-            push=False,
-            delete_branch=None,
-            remove_worktree=None,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
-    _assert_not_refused_by_h5(capsys)

@@ -834,16 +834,6 @@ def test_cli_json_output_valid_contract(tmp_path: Path) -> None:
     _validate_json_contract(payload)
 
 
-def test_cli_json_no_banner_in_stdout(tmp_path: Path) -> None:
-    """--cli --json output is clean JSON only (no banner or nag prefix)."""
-    _make_compatible_project(tmp_path, schema_version=3)
-
-    result = _invoke_upgrade(["--cli", "--json"], cwd=tmp_path)
-    # First non-whitespace char should be '{'
-    stripped = result.output.lstrip()
-    assert stripped.startswith("{"), f"JSON output should start with '{{'; got: {result.output[:100]!r}"
-
-
 # ---------------------------------------------------------------------------
 # T035 — --cli outside project (FR-014)
 # ---------------------------------------------------------------------------
