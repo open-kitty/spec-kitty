@@ -88,6 +88,8 @@ def _assert_task_prompt(decision: Decision, *, action: str, repo_root: Path, mis
     assert "WP file not found" not in prompt
     assert f"Mission: {mission_slug}" in prompt
     assert str(repo_root / ".worktrees") in decision.workspace_path
+    # Afterimage R4: Core does not offer its own repository's docs/ layout as authority to every project.
+    assert "docs/adr/" not in prompt and "Authority references" not in prompt
 
     if action == "implement":
         assert f"mark-status WP01.1 WP01.2 --wp WP01 --status done --mission {mission_slug}" in prompt

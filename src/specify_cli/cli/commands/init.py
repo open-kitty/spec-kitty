@@ -707,7 +707,7 @@ def _stamp_schema_metadata(kittify_dir: Path) -> bool:
 def _get_package_templates_root() -> Path | None:
     """Return Core's scaffold templates directory (read-only), or ``None`` when absent.
 
-    Core's own scaffold templates (``AGENTS.md``, ``claudeignore-template``, ...)
+    Core's own scaffold templates (``claudeignore-template``, ...)
     ship in :mod:`specify_cli.assets` (FR-018).
     """
     root = templates_root()
@@ -1444,7 +1444,7 @@ def init(  # noqa: C901
                         # `templates_created` is False, so a pre-existing
                         # operator tree is never proven run-created.
                         templates_dir_created_this_run = _copy_result.templates_created
-                        # Track templates root for later use (AGENTS.md, .claudeignore)
+                        # Track templates root for later use (.claudeignore)
                         pkg_templates = _get_package_templates_root()
                         if pkg_templates is not None:
                             templates_root = pkg_templates
@@ -1728,13 +1728,6 @@ def init(  # noqa: C901
     # (``merge.<key>.name`` / ``.driver``); install it so the union driver is
     # active from the very first lane claim.
     _wire_merge_driver_best_effort(project_path)
-
-    # Copy AGENTS.md from template source (not user project)
-    if templates_root:
-        agents_target = project_path / ".kittify" / "AGENTS.md"
-        agents_template = templates_root / "AGENTS.md"
-        if not agents_target.exists() and agents_template.exists():
-            shutil.copy2(agents_template, agents_target)
 
     # Generate .claudeignore from template source (always -- project-specific)
     if templates_root:

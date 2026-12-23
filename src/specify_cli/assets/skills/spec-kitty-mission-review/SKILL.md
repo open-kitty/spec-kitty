@@ -40,7 +40,7 @@ This is not the pre-merge acceptance gate. Run `spec-kitty accept --mission
 <slug>` before merge; use this skill after merge for final spec-to-code review.
 After this mission review, remind the operator to follow the canonical post-merge sequence
 while the work is still fresh: **author or verify the retrospective** (`retrospect create`
-if the record is absent, or verify the existing `.kittify/missions/<mission_id>/retrospective.yaml`);
+if the record is absent, or verify the existing `kitty-specs/<slug>/retrospective.yaml`);
 **surface findings** (`spec-kitty retrospect summary` for cross-mission aggregation; the
 record's proposals go to the operator or the project's governance provider).
 
@@ -521,75 +521,10 @@ For each hit, ask:
 
 ---
 
-## Step 8.5: Enforce the Hard Gates (Contract / Architectural / Cross-Repo E2E / Issue Matrix)
+## Step 8.5: Check the Issue Matrix
 
-As of 2026-04-26 (mission `stability-and-hygiene-hardening-2026-04-01KQ4ARB`,
-ADR `docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md`), mission review
-runs four hard gates in order. A FAIL on any gate produces a FAIL verdict
-in Step 9 unless the operator-exception path documented below is used.
-
-The CLI-to-SaaS sync transport these gates once exercised (the old daemon,
-offline queue, and `SPEC_KITTY_ENABLE_SAAS_SYNC` floor scenario) was retired
-in The Convergence — see
-`docs/adr/3.x/2026-09-06-1-convergence-retirement-and-client-repo-inversion.md`
-and [`docs/context/team-kitty.md`](../../../../../docs/context/team-kitty.md).
-Do not pin `SPEC_KITTY_ENABLE_SAAS_SYNC` on the gate commands below: Gate 1's
-`tests/contract/` suite does not read this flag at all, and none of Gate 3's
-surviving E2E scenarios read the outer shell's value for it either.
-
-### Gate 1: Contract tests (FR-023)
-
-```bash
-cd <spec-kitty-repo>
-<test-runner> tests/contract/ -v
-```
-
-Non-zero exit ⇒ **HARD FAIL**. There is no exception path for contract
-tests; a contract drift is a code defect by construction.
-
-Record the exit code and any failing test names in your review report
-under a new section `## Gate Results — Contract`.
-
-### Gate 2: Architectural tests
-
-```bash
-cd <spec-kitty-repo>
-<test-runner> tests/architectural/ -v
-```
-
-Non-zero exit ⇒ **HARD FAIL**. Layer-rule, public-import, and
-package-boundary violations are code defects by construction.
-
-Record the result under `## Gate Results — Architectural`.
-
-### Gate 3: Cross-repo E2E (FR-038, FR-039, FR-041, C-010)
-
-```bash
-cd <spec-kitty-end-to-end-testing-repo>
-<test-runner> scenarios/ -v
-```
-
-Non-zero exit ⇒ **HARD FAIL** unless an operator-exception artifact
-exists at `kitty-specs/<slug>/mission-exception.md` and matches the
-required schema (see below).
-
-The three floor scenarios are the current supported cross-repo floor
-(`EXPERIMENTAL-spec-kitty-end-to-end-testing`, `scenarios/`). The retired
-fourth scenario, `saas_sync_enabled.py` (FR-040), was deleted with the sync
-transport (commit `e59564b`, e2e issue #4) and is not part of the floor —
-see spec-kitty#4949:
-
-- `dependent_wp_planning_lane.py` — FR-001, FR-005, FR-038
-- `uninitialized_repo_fail_loud.py` — FR-032, FR-039
-- `contract_drift_caught.py` — FR-041
-
-Future missions touching cross-repo behavior MUST add scenarios that
-prove their behavior; verify any new mission-claimed cross-repo
-behavior has an e2e scenario, and FAIL the review if it does not.
-
-Record the result under `## Gate Results — Cross-Repo E2E`.
-
-### Gate 4: Issue matrix (FR-037)
+When the Mission's `spec.md` references issues, its issue matrix records a verdict per issue.
+Check it before the report:
 
 ```bash
 spec-kitty review --mission <slug> --mode post-merge
@@ -605,13 +540,13 @@ the matrix through the mission's coord-matrix source
 the materialized coordination worktree when one exists, its retained-branch
 ref content when the worktree has been consolidated away, or the primary
 checkout unchanged on a coord-less (`single_branch` / `lanes`) topology.
-`spec-kitty review` reports Gate 4 as a pass/fail verdict plus the resolved
+`spec-kitty review` reports the issue-matrix check as a pass/fail verdict plus the resolved
 matrix source it read as evidence, in its own machine report
 `kitty-specs/<slug>/mission-review-report.md` (not your Step 9 report): that
 file's frontmatter `issue_matrix_present: true|false|not_applicable` and its
 `## Findings` section, when the matrix is missing or a row fails validation.
 It does not itself render a per-row table; you record that table yourself,
-below, under `## Gate Results — Issue Matrix`. `issue-matrix.json` is the
+below, under `## Issue Matrix`. `issue-matrix.json` is the
 single canonical artifact (C-008); a legacy `issue-matrix.md` mission is
 still read via failover — at BOTH the materialized-worktree read AND the
 post-consolidation coordination-ref content read (spec-kitty#5222) — never
@@ -641,51 +576,10 @@ For every `deferred-with-followup` row, assert that the `evidence_ref`
 cell names a follow-up issue or a precise narrower follow-up issue
 title. A bare "deferred" with no follow-up handle is a FAIL.
 
-Record the result under `## Gate Results — Issue Matrix`.
+Record the result under `## Issue Matrix` in the report.
 
-### Operator exception path (Gate 3 only)
-
-The cross-repo e2e gate has one allowed exception path: the dev SaaS
-endpoint or some other environmental dependency is genuinely unreachable
-on the reviewer's machine, and the failing scenario is not actually
-about a code defect. In that case the operator authors a
-`mission-exception.md` artifact under `kitty-specs/<slug>/`. The skill
-accepts the exception only if all of the following are present:
-
-| Field | Required content |
-|-------|------------------|
-| `**Operator**:` | Human name and contact |
-| `**Date**:` | ISO date the exception was granted |
-| `**Failing scenario**:` | Single scenario file::test, NOT a wildcard |
-| `**Failing assertion**:` | The exact assertion line that failed |
-| Narrative section | Why the failure is environmental, not a code defect |
-| `## Reproduction command` | The exact command the operator ran |
-| `## Follow-up` | Either a follow-up issue link or a written retry commitment in a documented window |
-
-Reject the exception artifact (and FAIL the review) if any of these are
-missing. Reject the exception if the `Failing scenario:` field names
-more than one scenario — a blanket waiver across the whole e2e suite is
-not allowed by C-010.
-
-Reject the exception if `mission-exception.md` covers a scenario that
-the skill can verify is actually a code defect (e.g., a test-runner
-traceback that is not network-related). Operator exceptions are for
-environmental blockers, not for deferred bugs.
-
-Full operator runbook for the exception path:
-[`docs/migrations/cross-repo-e2e-gate.md`](../../../../../docs/migrations/cross-repo-e2e-gate.md).
-
-### Recording the gate results
-
-The mission review report (Step 9) MUST include a top-level section
-`## Gate Results` containing one subsection per gate. Each subsection
-records the command run, the exit code, and a one-paragraph rationale.
-For Gate 3, if an exception was granted, link to the exception artifact
-and quote the operator's narrative.
-
-A mission whose Gate Results show any HARD FAIL with no documented
-exception receives the FAIL verdict in Step 9, regardless of how
-clean the FR coverage table looks.
+A FAIL here forces the Final Verdict to FAIL. Run any further gates your project defines
+(its contributing or release guide) and record them in the report the same way.
 
 ---
 
@@ -697,12 +591,12 @@ must be able to understand each finding from the report alone.
 
 **Save it as `kitty-specs/<slug>/mission-review.md`.** Never save it as
 `kitty-specs/<slug>/mission-review-report.md`: that path belongs to the
-machine report `spec-kitty review` writes in Gate 4 and rewrites on every run.
+machine report `spec-kitty review` writes in Step 8.5 and rewrites on every run.
 `spec-kitty review` refuses with `MISSION_REVIEW_REPORT_PATH_OCCUPIED` (and
 writes nothing) when it finds a file there that it did not write; if you see
 that refusal, move your report with
 `git mv kitty-specs/<slug>/mission-review-report.md kitty-specs/<slug>/mission-review.md`
-(plain `mv` when it is untracked) and re-run Gate 4. Commit your report before
+(plain `mv` when it is untracked) and re-run `spec-kitty review`. Commit your report before
 running any further commands.
 
 ```markdown
@@ -717,27 +611,7 @@ running any further commands.
 
 ---
 
-## Gate Results
-
-### Gate 1 — Contract tests
-- Command: `<test-runner> tests/contract/ -v`
-- Exit code: <0 | non-zero>
-- Result: PASS | FAIL
-- Notes: <failing test names if any>
-
-### Gate 2 — Architectural tests
-- Command: `<test-runner> tests/architectural/ -v`
-- Exit code: <0 | non-zero>
-- Result: PASS | FAIL
-- Notes: ...
-
-### Gate 3 — Cross-repo E2E
-- Command: `<test-runner> spec-kitty-end-to-end-testing/scenarios/ -v`
-- Exit code: <0 | non-zero>
-- Result: PASS | FAIL | EXCEPTION (with link to `kitty-specs/<slug>/mission-exception.md`)
-- Notes: <failing scenarios; if EXCEPTION, quote the operator narrative>
-
-### Gate 4 — Issue Matrix
+## Issue Matrix
 - File: `kitty-specs/<slug>/issue-matrix.json` (or the legacy `issue-matrix.md`
   failover for a pre-migration mission)
 - Rows: <count>
@@ -745,9 +619,7 @@ running any further commands.
 - `deferred-with-followup` rows missing a follow-up handle: <count, ideally 0>
 - Result: PASS | FAIL
 
-A FAIL on any of Gates 1, 2, or 4 forces the Final Verdict to FAIL. A
-FAIL on Gate 3 forces FAIL unless a valid `mission-exception.md` is
-present.
+A FAIL here forces the Final Verdict to FAIL. Add a section per further gate your project runs.
 
 ---
 
@@ -840,7 +712,7 @@ Under default 3.2.0 policy, the `retrospective.yaml` record is authored automati
 merge. Verify it exists:
 
 ```bash
-cat .kittify/missions/$(jq -r .mission_id kitty-specs/<slug>/meta.json)/retrospective.yaml
+cat kitty-specs/<slug>/retrospective.yaml
 ```
 
 If the file is absent (older mission, or generation failed), author it:

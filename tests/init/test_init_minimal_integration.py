@@ -139,8 +139,9 @@ class TestInitIgnoresRc9GlobalCatalogue:
             assert result.exit_code == 0, f"init ({label} home) failed: {result.output}"
             projects[label] = workdir / "proj"
 
-        assert (projects["clean"] / ".kittify" / "AGENTS.md").is_file()
-        assert (projects["rc9"] / ".kittify" / "AGENTS.md").is_file()
+        # Afterimage R4 / Q10: init writes no .kittify/AGENTS.md scaffold, with or without an rc9 home.
+        assert not (projects["clean"] / ".kittify" / "AGENTS.md").exists()
+        assert not (projects["rc9"] / ".kittify" / "AGENTS.md").exists()
         assert _project_files(projects["rc9"]) == _project_files(projects["clean"])
         # The co-installed version's catalogue is left alone.
         assert (rc9_home / "missions" / "software-dev" / "mission.yaml").is_file()

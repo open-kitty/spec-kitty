@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 def test_get_local_repo_root_prefers_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     templates_dir = tmp_path / "src" / "specify_cli" / "assets" / "templates"
     templates_dir.mkdir(parents=True)
-    (templates_dir / "AGENTS.md").write_text("# agents", encoding="utf-8")
+    (templates_dir / "claudeignore-template").write_text("# agents", encoding="utf-8")
 
     monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(tmp_path))
     try:
@@ -45,7 +45,7 @@ def test_copy_specify_base_from_local_copies_expected_assets(tmp_path: Path) -> 
     repo_root = tmp_path / "repo"
     repo_root.mkdir()
 
-    # Memory is still copied from .kittify/memory/ (project-specific content)
+    # The checkout's own .kittify/memory/ is its content, not the project's (Afterimage R4).
     memory_src = repo_root / ".kittify" / "memory"
     memory_src.mkdir(parents=True, exist_ok=True)
     (memory_src / "seed.txt").write_text("hello", encoding="utf-8")
@@ -53,7 +53,7 @@ def test_copy_specify_base_from_local_copies_expected_assets(tmp_path: Path) -> 
     templates_src = repo_root / "src" / "specify_cli" / "assets" / "templates" / "command-templates"
     templates_src.mkdir(parents=True)
     (templates_src / "sample.md").write_text("content", encoding="utf-8")
-    (repo_root / "src" / "specify_cli" / "assets" / "templates" / "AGENTS.md").write_text("agents", encoding="utf-8")
+    (repo_root / "src" / "specify_cli" / "assets" / "templates" / "claudeignore-template").write_text("agents", encoding="utf-8")
 
     # A stray mission tree in the checkout is never seeded: a project supplies
     # the Mission Types it runs explicitly (FR-003).
@@ -63,12 +63,17 @@ def test_copy_specify_base_from_local_copies_expected_assets(tmp_path: Path) -> 
 
     project_path = tmp_path / "project"
     project_path.mkdir()
+    operator_memory = project_path / ".kittify" / "memory"
+    operator_memory.mkdir(parents=True)
+    (operator_memory / "notes.md").write_text("the team's own", encoding="utf-8")
 
     result = copy_specify_base_from_local(repo_root, project_path)
 
     assert result.command_templates_dir.exists()
     assert result.templates_created is True
-    assert (project_path / ".kittify" / "memory" / "seed.txt").read_text(encoding="utf-8") == "hello"
+    assert not (project_path / ".kittify" / "memory" / "seed.txt").exists(), "the checkout's memory is not exported"
+    assert (operator_memory / "notes.md").read_text(encoding="utf-8") == "the team's own"
+    assert not (project_path / ".kittify" / "AGENTS.md").exists(), "the .kittify/AGENTS.md scaffold is retired (Q10)"
     assert (project_path / ".kittify" / "templates" / "command-templates" / "sample.md").exists()
     assert not (project_path / ".kittify" / "missions").exists()
 
@@ -82,7 +87,7 @@ def test_copy_specify_base_from_package_uses_packaged_assets(tmp_path: Path, mon
     templates_root = fake_pkg / "assets" / "templates" / "command-templates"
     templates_root.mkdir(parents=True)
     (templates_root / "sample.md").write_text("demo", encoding="utf-8")
-    (fake_pkg / "assets" / "templates" / "AGENTS.md").write_text("rules", encoding="utf-8")
+    (fake_pkg / "assets" / "templates" / "claudeignore-template").write_text("rules", encoding="utf-8")
 
     # A packaged mission tree is never seeded (FR-003).
     missions_root = fake_pkg / "missions" / "default"
@@ -99,7 +104,8 @@ def test_copy_specify_base_from_package_uses_packaged_assets(tmp_path: Path, mon
     assert result.command_templates_dir.exists()
     assert result.templates_created is True
     assert (result.command_templates_dir / "sample.md").exists()
-    assert (project_path / ".kittify" / "memory" / "seed.txt").exists()
+    assert not (project_path / ".kittify" / "memory").exists(), "no memory is exported into the project"
+    assert not (project_path / ".kittify" / "AGENTS.md").exists(), "the .kittify/AGENTS.md scaffold is retired (Q10)"
     assert not (project_path / ".kittify" / "missions").exists()
 
 
@@ -118,7 +124,7 @@ def test_copy_specify_base_from_local_backs_up_pre_existing_templates(tmp_path: 
     templates_src = repo_root / "src" / "specify_cli" / "assets" / "templates" / "command-templates"
     templates_src.mkdir(parents=True)
     (templates_src / "sample.md").write_text("fresh content", encoding="utf-8")
-    (repo_root / "src" / "specify_cli" / "assets" / "templates" / "AGENTS.md").write_text("agents", encoding="utf-8")
+    (repo_root / "src" / "specify_cli" / "assets" / "templates" / "claudeignore-template").write_text("agents", encoding="utf-8")
 
     project_path = tmp_path / "project"
     kittify_root = project_path / ".kittify"
@@ -154,7 +160,7 @@ def test_copy_specify_base_from_package_backs_up_pre_existing_templates(tmp_path
     templates_root = fake_pkg / "assets" / "templates" / "command-templates"
     templates_root.mkdir(parents=True)
     (templates_root / "sample.md").write_text("fresh packaged content", encoding="utf-8")
-    (fake_pkg / "assets" / "templates" / "AGENTS.md").write_text("agents", encoding="utf-8")
+    (fake_pkg / "assets" / "templates" / "claudeignore-template").write_text("agents", encoding="utf-8")
     monkeypatch.setattr(manager, "files", lambda _: fake_pkg)
 
     project_path = tmp_path / "pkg-project"

@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import re
 
+from pathlib import Path
+
 import pytest
 
 from specify_cli.assets import skills_root
@@ -26,7 +28,9 @@ ASSETS_ROOT = skills_root().parent
 
 pytestmark = [pytest.mark.fast, pytest.mark.doctrine]
 
-_MISSION_REVIEW_SKILL = ASSETS_ROOT / "skills" / "spec-kitty-mission-review" / "SKILL.md"
+# Afterimage R4: Spec Kitty's own release gates (Gates 1-3) left the shipped skill for this
+# repository's development how-to; these pins follow them there.
+_MISSION_REVIEW_SKILL = Path(__file__).resolve().parents[3] / "docs" / "development" / "how-to" / "mission-review-release-gates.md"
 
 
 @pytest.fixture(scope="module")

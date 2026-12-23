@@ -220,7 +220,7 @@ The canonical post-merge sequence is: **mission review → author or verify retr
 Under default 3.2.0 policy, the `retrospective.yaml` is authored during merge. Verify it:
 
 ```bash
-cat .kittify/missions/$(jq -r .mission_id kitty-specs/<slug>/meta.json)/retrospective.yaml
+cat kitty-specs/<slug>/retrospective.yaml
 ```
 
 If the record is absent (older mission or generation failed), author it now — context decays fast:
