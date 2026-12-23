@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAHH9RCJZZC4W2WKJ2ZGSJAB",
+  "completed_at": "2026-12-23T14:26:42.518449+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "/tmp/prov-evidence.md"
+}
