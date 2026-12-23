@@ -1467,32 +1467,8 @@ def is_src_cov_target(target: str) -> bool:
     return top_level in _TOP_LEVEL_SRC_PACKAGES
 
 
-def discover_pytest_workflows(workflows_dir: Path | None = None) -> frozenset[str]:
-    """Workflow file names under ``workflows_dir`` that invoke pytest (FR-008).
-
-    Content probe with the *same* detection semantics as the gate model
-    (:func:`parse_workflow`), so the probe and :data:`WORKFLOW_FILES` cannot
-    diverge in what "runs the suite" means. The consumer invariant asserts
-    this set equals the allowlist, failing closed when a fifth suite-running
-    workflow appears without entering the model.
-
-    Reusable ``on: workflow_call``-only workflows are excluded (mission #3447):
-    they are not independent suite runners — their steps are spliced into the
-    caller job (:func:`_splice_local_uses`) and modeled there, so counting them
-    separately would break the ``discover == WORKFLOW_FILES`` invariant.
-    """
-    directory = workflows_dir or WORKFLOWS_DIR
-    candidates = sorted(directory.glob("*.yml")) + sorted(directory.glob("*.yaml"))
-    return frozenset(path.name for path in candidates if parse_workflow(path) and not _is_reusable_only(path))
 
 
-def _is_reusable_only(path: Path) -> bool:
-    """Whether a workflow's only trigger is ``workflow_call`` (a reusable module)."""
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    on_section = data.get("on", data.get(True))
-    if isinstance(on_section, dict):
-        return set(on_section) == {"workflow_call"}
-    return False
 
 
 def registered_markers(pytest_ini: Path | None = None) -> tuple[str, ...]:
