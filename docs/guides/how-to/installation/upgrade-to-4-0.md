@@ -180,10 +180,13 @@ message names the supply command.
     step 'implement'"), yet the run later records it as completed.
 - **Step transitions are executed; their guards are not.** A step's declared `transitions` (to a step or
   `end`, on an event) are followed, back-edges included, and `next --result success --event <event>` reports
-  the event (see the [Mission Types reference](../../../api/missions.md#step-transitions)). A transition that
-  names a `guard` is refused at supply and create. The run's journal rows are appended before its `state.json`
-  is written, so a crash between the two leaves the run where it was: the retried `next` records a second
-  `DecisionInputAnswered` and leaves the `DecisionInputRequested` the crashed call recorded unanswered.
+  the event (see the [Mission Types reference](../../../api/missions.md#step-transitions)). For JSON consumers,
+  `next --json` adds an `events` key to the decision of a step completed on declared events: a list of
+  `{"event": ..., "to": ...}` in authored order. The key is additive: it is absent for any other decision, so
+  those envelopes are unchanged. A transition that names a `guard` is refused at supply and create. The run's
+  journal rows are appended before its `state.json` is written, so a crash between the two leaves the run where
+  it was: the retried `next` records a second `DecisionInputAnswered` and leaves the `DecisionInputRequested`
+  the crashed call recorded unanswered.
 - **Steps named like a guarded step get its guard.** Guards are keyed on the step id, whatever Mission Type
   declares the step. For example, a step named `validate` waits for `audit-report.md`, `publish` for
   `release.md`, `audit` for `gap-analysis.md` and `design` for `plan.md`.
