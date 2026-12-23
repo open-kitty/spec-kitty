@@ -498,3 +498,35 @@ def test_a_record_that_lost_rows_the_cache_holds_is_refused_not_committed_with_a
     assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_HISTORY_DIVERGED"), refused
     assert "mission-events.jsonl" in refused["reason"] and ".kittify/runtime" in refused["reason"]
     assert _progression(log) == committed, "no progression is recorded past the gap"
+
+
+def test_an_uncommitted_record_is_committed_before_the_next_advance_and_each_row_once(mission: _Mission) -> None:
+    """Operator ruling of 23 Dec 2026: an advance whose record could not be committed is
+    committed by the next ``next`` before it advances, or that ``next`` is refused
+    ``PROGRESSION_RECORD_UNCOMMITTED`` and advances nothing. Once the commit can succeed,
+    the advance proceeds and every recorded row reaches git history exactly once."""
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    _hook(mission.repo, fails=True)
+    mission.advance(expect_rc=1)  # recorded in the working copy, not committed
+    pending = _progression(log)
+
+    refused = mission.advance("sufficient", expect_rc=1)
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNCOMMITTED"), refused
+    assert _progression(log) == pending, "a refused advance records nothing"
+
+    _hook(mission.repo, fails=False)
+    assert mission.advance("sufficient")["step_id"] == "write-up"
+    added = subprocess.run(
+        ["git", "log", "-p", "--format=", "--", str(log.relative_to(mission.repo))], cwd=mission.repo, capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    rows = [line[1:] for line in added if line.startswith("+{")]
+    progression = [row for row in rows if '"MissionNextInvoked"' not in row]
+    assert len(progression) == len(set(progression)), "each progression row is committed once"
+    completed = [json.loads(row)["payload"]["step_id"] for row in progression if '"NextStepAutoCompleted"' in row]
+    assert completed == ["assess", "collect"], "git log lists newest first: collect, then assess, each once"
+    status = subprocess.run(["git", "status", "--porcelain", "--", str(log)], cwd=mission.repo, capture_output=True, text=True, check=True)
+    assert status.stdout == ""
