@@ -157,9 +157,14 @@ END = "end"
 
 
 class PromptTransition(BaseModel):
-    """A Mission-level transition a step declares: to a step id or :data:`END`, on an event or on none."""
+    """A Mission-level transition a step declares: to a step id or :data:`END`, on an event or on none.
 
-    model_config = ConfigDict(frozen=True)
+    Closed (``extra="forbid"``): a key it does not carry, such as a ``guard`` in a
+    hand-edited frozen template, is refused rather than dropped, so the transition is
+    never taken without it.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     to: str = Field(..., min_length=1)
     event: str | None = None
