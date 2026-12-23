@@ -23,7 +23,7 @@ import pytest
 import yaml
 
 from tests._support.checkout_pythonpath import PYTHONPATH_ENV, export_checkout_source
-from tests._support.import_origin import assert_checkout_source
+from tests._support.import_origin import assert_checkout_source, installed_direct_url, interpreter_install
 from tests._support.lock_pins import lock_pin_constraints, project_index_urls
 from tests._support.on_import import run_when_imported
 
@@ -222,6 +222,11 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def pytest_report_header() -> str:
+    """One line per run: the interpreter's install is this checkout's, or its origin is not established."""
+    return f"interpreter install: {interpreter_install(installed_direct_url(), Path(__file__).resolve().parents[1], sys.executable)}"
+
+
 def pytest_configure(config: pytest.Config) -> None:
     # A run started by git in a linked worktree (`git bisect run`, `git rebase --exec`)
     # inherits GIT_DIR, and then every fixture's git command acts on the enclosing
@@ -229,12 +234,15 @@ def pytest_configure(config: pytest.Config) -> None:
     # below can spawn git; see tests/_support/git_ceiling.py.
     drop_inherited_git_redirects(os.environ)
 
-    # Fail at startup, before collection, when pytest imports another
-    # checkout's CLI source (see tests/_support/import_origin.py).
+    # Fail at startup, before collection and before any child process, when the
+    # run would use another checkout's source: the in-process import, then the
+    # interpreter's editable install, whose source the children import. Source
+    # provenance only (see tests/_support/import_origin.py).
     import specify_cli
 
     checkout = Path(__file__).resolve().parents[1]
     assert_checkout_source(specify_cli.__file__, checkout)
+    interpreter_install(installed_direct_url(), checkout, sys.executable)
 
     # The same guarantee for a child that inherits the environment (#7760): pytest.ini's
     # ``pythonpath = src`` reaches this process only. See tests/_support/checkout_pythonpath.py.
