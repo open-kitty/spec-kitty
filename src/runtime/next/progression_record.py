@@ -41,18 +41,19 @@ from kernel.clock import now_utc_iso
 from kernel.event_log_append import append_event_log_lines
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from runtime.next._internal_runtime.schema import MissionRuntimeError
+from specify_cli.mission_v1.events import MISSION_EVENTS_FILE as _MISSION_EVENTS_FILE
 from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES, MISSION_RUN_STARTED
 
 __all__ = [
-    "MISSION_EVENTS_FILE",
     "ProgressionRecordUnwritable",
     "ProgressionRecorderCall",
     "progression_recorder",
     "recorded_run_rows",
 ]
 
-#: The Mission's committed event log (``specify_cli.mission_v1.events.MISSION_EVENTS_FILE``).
-MISSION_EVENTS_FILE = "mission-events.jsonl"
+
+#: The Mission's committed event log; its one authority is ``specify_cli.mission_v1.events``.
+_LOG_NAME: str = str(_MISSION_EVENTS_FILE)
 
 
 class ProgressionRecordUnwritable(MissionRuntimeError):
@@ -63,11 +64,25 @@ class ProgressionRecordUnwritable(MissionRuntimeError):
 
 def _write_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path:
     """Where the record is appended: the Mission's status-state directory (coordination-aware)."""
-    return placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path / MISSION_EVENTS_FILE
+    return placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path / _LOG_NAME
 
 
-def _read_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path:
-    return placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.STATUS_STATE) / MISSION_EVENTS_FILE
+def _read_log_text(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> str:
+    """The record's text at the Mission's one status read source (ADR 2026-11-06-2); ``""`` when absent.
+
+    The door decides the source: a Mission directory in a checkout, or a committed ref
+    (an unmaterialized coordination worktree reads its coordination branch).
+    """
+    from specify_cli.coordination import status_service
+    from specify_cli.status import resolve_status_read
+
+    surface = resolve_status_read(repo_root, mission_slug, owned=owned)
+    if surface.path is not None:
+        log = surface.path / _LOG_NAME
+        return log.read_text(encoding="utf-8") if log.is_file() else ""
+    assert surface.ref is not None
+    read = status_service.read_status_ref(surface.repo_root, surface.ref, f"kitty-specs/{surface.mission_dir_name}/{_LOG_NAME}")
+    return "" if read.data is None else read.data.decode("utf-8", errors="replace")
 
 
 class ProgressionRecorderCall:
@@ -119,7 +134,7 @@ def progression_recorder(
             append_event_log_lines(log, lines)
         except Exception as exc:
             raise ProgressionRecordUnwritable(
-                f"The progression record of {mission_slug} ({MISSION_EVENTS_FILE}) could not be written, so nothing was advanced: {type(exc).__name__}: {exc}"
+                f"The progression record of {mission_slug} ({_LOG_NAME}) could not be written, so nothing was advanced: {type(exc).__name__}: {exc}"
             ) from exc
 
     return ProgressionRecorderCall(record)
@@ -144,20 +159,19 @@ def recorded_run_rows(
     where it will be written, through the write seam, which materializes a
     coordination worktree the way the record's own append would, so a run is
     never started beside a committed history it could not see. A read-only caller
-    (a query) reads the status read location and answers "no history" when that
-    location cannot be resolved, writing nothing.
+    (a query) reads through the status read door, a checkout or a committed ref,
+    and answers "no history" when the door cannot answer, writing nothing.
     """
     if for_write:
-        log = _write_log(repo_root, mission_slug, owned)
+        try:
+            text = _write_log(repo_root, mission_slug, owned).read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            text = ""
     else:
         try:
-            log = _read_log(repo_root, mission_slug, owned)
-        except Exception:  # noqa: BLE001 -- a read-only caller writes nothing; an unresolvable read location is "no history here"
+            text = _read_log_text(repo_root, mission_slug, owned)
+        except Exception:  # noqa: BLE001 -- a read-only caller writes nothing; a door that cannot answer is "no history here"
             return []
-    try:
-        text = log.read_text(encoding="utf-8")
-    except (OSError, ValueError):
-        return []
     rows: list[tuple[str, dict[str, Any]]] = []
     for line in text.splitlines():
         try:
