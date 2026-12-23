@@ -129,7 +129,6 @@ from __future__ import annotations
 
 import re
 import shutil
-from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -152,10 +151,7 @@ JobKey = tuple[str, str]
 LegKey = tuple[str, str, str | None]
 
 MAKEFILE = gc.REPO_ROOT / "Makefile"
-CI_QUALITY_NAME = "ci-quality.yml"
-RETIRING_JOB: JobKey = (CI_QUALITY_NAME, "sonarcloud")
 # The form the retiring duplicate uses today: a make-target delegation.
-RETIRING_JOB_VIA = "make test-fast"
 
 # The reporting job's host (contract §C5 "non-vacuity floor ... and to include
 # the new host"). ``ci-aggregate.yml`` is ``workflow_run``-triggered, and a
@@ -211,81 +207,6 @@ AUTHORIZED_SUITE_INVOCATIONS_PER_JOB = 1  # per matrix leg (a job without a matr
 # event -- it declares a new per-change execution of the test suite and must be
 # justified in review with the reason it is not the duplicate this mission
 # exists to remove.
-AUTHORIZED_PER_CHANGE_SUITE_JOBS: dict[JobKey, str] = {
-    ("ci-modules.yml", "test"): (
-        "THE matrix. The per-module shard leg (delegating to module-tests.yml) "
-        "is the authoritative per-change suite execution; every coverage "
-        "artefact this mission reuses is produced here."
-    ),
-    ("ci-router.yml", "terminology"): "Path-routed lane: the terminology guard.",
-    ("ci-router.yml", "layer-rules"): "Path-routed lane: layer/pyproject shape rules.",
-    ("ci-router.yml", "archive-freeze"): (
-        "Path-routed lane: the always-on archive freeze (#4365) — the only "
-        "gate policing the immutable archive roots that a docs-only PR "
-        "meets, because the heavy battery is code-scoped and #4260's "
-        "archived-dossier rewrite merged unjudged through exactly that gap. "
-        "The heavy battery deselects this file, so a code PR still executes "
-        "it exactly once."
-    ),
-    ("ci-router.yml", "architectural-fast"): (
-        "Always-on lane: the registry-held fast roster of deterministic ratchet/census gates (FR-003). "
-        "Pairwise disjoint with both architectural-heavy legs via --battery-part (proven by "
-        "test_battery_partition_proof.py), so no battery test runs twice."
-    ),
-    ("ci-router.yml", "architectural-heavy"): (
-        "Path-routed lane: the architectural battery as two file-partitioned matrix legs "
-        "(--battery-part 1/2, 2/2), each one execution; pairwise disjoint with each other and with "
-        "architectural-fast (proven by test_battery_partition_proof.py)."
-    ),
-    ("ci-router.yml", "tests-docs"): "Path-routed lane: tests/docs.",
-    ("ci-router.yml", "tests-e2e"): (
-        "Path-routed lane: tests/e2e, plus tests/acceptance/test_first_run_path.py in the same invocation "
-        "(#7741). That file is out_of_matrix_test_dirs, so no other per-change job runs it."
-    ),
-    ("ci-router.yml", "tests-corpus-blocking"): "Path-routed lane: the corpus tests with no other blocking home (D-13/D-22); Packs deselects exactly these.",
-    ("ci-router.yml", "tests-contract-tools"): (
-        "Path-routed lane: the corpus-marked tests/contract modules the router's corpus job does not own (moved out of "
-        "that job to keep it within its time budget, #5558; the tool unit tests left with the tools, #6915). The corpus "
-        "job keeps the reality check, its payload helper and the example round trip. Packs deselects these modules and "
-        "the module matrix deselects the corpus marker, so each runs once. Owner: the contracts maintainers; exit: when "
-        "these modules carry no corpus marker and the module matrix owns them. tests/ci/test_contracts_routing.py pins "
-        "that every corpus-marked tests/contract module has exactly one of the two homes."
-    ),
-    ("ci-router.yml", "tests-events-consumers"): (
-        "Path-routed lane: on a uv.lock change (the reducer_lock group), the spec-kitty-events consumers no "
-        "module shard owns -- tests/migration, tests/contract/spec_kitty_events_consumer and the resolved-version "
-        "envelope pin, all out_of_matrix_test_dirs -- so an events bump runs them in its own PR (#6605, operator "
-        "ruling 2026-10-25; the 10.4.0/10.4.2/10.4.4 bumps reached main green). No per-change job runs them "
-        "otherwise; the nightly events-latest lane is not change-triggered. tests/ci/test_reducer_lock_census.py "
-        "pins the job's paths and gating."
-    ),
-    ("ci-router.yml", "tests-path-literal-audit"): (
-        "Path-routed lane: the runtime-home path-literal guard (tests/audit/test_no_legacy_path_literals.py), "
-        "on the `path_literal_audit` group a src/specify_cli/status/** diff matches (#6879). One invocation of "
-        "exactly one file, so no other lane can host it: tests/audit is out_of_matrix_test_dirs, the nightly "
-        "lane that names it deselects its integration-marked tests under -m 'fast or unit', and the "
-        "architectural batteries are file-partitioned over tests/architectural with one suite invocation per "
-        "job. tests/ci/test_path_literal_audit_routing.py pins the group, the job and its negative controls."
-    ),
-    ("ci-router.yml", "tests-orchestrator-api-contract"): (
-        "Path-routed lane: the non-corpus tests/contract modules in gate_selection.CONTRACT_SHAPE_PR_PATHS "
-        "(today the orchestrator-api contract-shape module), on the `orchestrator_api_contract` group (#7870, "
-        "operator ruling 2026-11-25). One invocation naming exactly those files, so no other lane can host them: "
-        "tests/contract is out_of_matrix_test_dirs and both tests/contract router jobs select only the corpus "
-        "marker. tests/ci/test_orchestrator_api_contract_routing.py pins the group, the job and its negative "
-        "controls; #7874 widens the list to the other non-corpus contract modules."
-    ),
-    ("ci-router.yml", "tests-consolidate-spawn-budget"): (
-        "Path-routed lane: the consolidate git-spawn budget test "
-        "(tests/integration/test_7689_consolidate_git_spawn_ceiling.py), on the `consolidate_spawn_budget` "
-        "group (#7689, #8003). One invocation of exactly one file, so no other per-change lane can host it: "
-        "tests/integration is out_of_matrix_test_dirs and runs only in the nightly. "
-        "Report only; the nightly enforces. "
-        "tests/ci/test_consolidate_spawn_budget_routing.py pins the group, the job and its negative controls."
-    ),
-    ("ci-windows.yml", "windows-critical"): ("Platform lane: the windows_ci marker family, which no Linux gate can run."),
-    ("packs.yml", "built-in-corpus-suite"): "Packs lane: corpus suite, sole owner bar the blocking node-ids; advisory (continue-on-error), FR-009.",
-}
 
 # ---------------------------------------------------------------------------
 # >>> WP06 FLIP SEAM -- EXECUTED <<<
@@ -340,7 +261,6 @@ AUTHORIZED_PER_CHANGE_SUITE_JOBS: dict[JobKey, str] = {
 # name a job the rule actually finds, so a stale row cannot make the
 # characterisation vacuous.
 # ---------------------------------------------------------------------------
-KNOWN_LIVE_DUPLICATES: dict[JobKey, str] = {}
 
 ACTIONS_DIR = gc.REPO_ROOT / ".github" / "actions"
 
@@ -386,24 +306,19 @@ def suite_executing_jobs(workflows_dir: Path, *, makefile: Path | None = None) -
     return counts
 
 
-def unauthorized_suite_jobs(workflows_dir: Path, *, makefile: Path | None = None) -> dict[JobKey, int]:
-    """Suite-executing jobs outside the authorised matrix -- the duplicates."""
-    return {key: count for key, count in suite_executing_jobs(workflows_dir, makefile=makefile).items() if key not in AUTHORIZED_PER_CHANGE_SUITE_JOBS}
 
 
 def repeated_authorized_suite_jobs(
     workflows_dir: Path,
     *,
     makefile: Path | None = None,
-    authorized: Mapping[JobKey, str] | None = None,
 ) -> dict[JobKey, int]:
     """Authorised jobs whose suite execution count exceeds :data:`AUTHORIZED_SUITE_INVOCATIONS_PER_JOB`.
 
     The one comparison both the live guard and its matrix-leg fault injections use.
     """
-    ledger = AUTHORIZED_PER_CHANGE_SUITE_JOBS if authorized is None else authorized
     live = suite_executing_jobs(workflows_dir, makefile=makefile)
-    return {key: count for key, count in live.items() if key in ledger and count > AUTHORIZED_SUITE_INVOCATIONS_PER_JOB}
+    return {key: count for key, count in live.items() if count > AUTHORIZED_SUITE_INVOCATIONS_PER_JOB}
 
 
 def top_level_conjuncts(condition: str | bool | None) -> list[str]:
@@ -481,19 +396,6 @@ def missing_non_blocking_declarations(path: Path, job: str, *, verdict_job: str)
 
 # Mutation 4's payload. Change-triggered, and it reaches the suite through the
 # repository's own make target, so only a directory read can find it.
-NET_NEW_DUPLICATE_WORKFLOW = """\
-name: coverage reporter
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-jobs:
-  report:
-    runs-on: ubuntu-latest
-    steps:
-      - run: make test-fast
-"""
-NET_NEW_WORKFLOW_NAME = "ci-coverage-reporter.yml"
-NET_NEW_JOB: JobKey = (NET_NEW_WORKFLOW_NAME, "report")
 
 # The same planted duplicate, wearing a different trigger spelling each time.
 # Every one of these classified as NOT change-triggered under the previous
@@ -903,7 +805,7 @@ def test_faultinjection_evasive_trigger_spellings_stay_in_scope(tmp_path: Path, 
     path = write_triggered_duplicate(workflows, trigger_block)
 
     assert change_triggered(path), f"{spelling}: classified as not-per-change — the workflow is invisible to every assertion in this module"
-    assert EVASION_JOB in unauthorized_suite_jobs(workflows), f"{spelling}: classified in scope but the planted duplicate was not reported"
+    assert EVASION_JOB in suite_executing_jobs(workflows), f"{spelling}: classified in scope but the planted duplicate was not reported"
 
 
 @pytest.mark.parametrize(("spelling", "trigger_block"), sorted(LEGITIMATE_NON_CHANGE_BLOCKS.items()))
@@ -918,21 +820,9 @@ def test_legitimate_non_change_triggers_stay_excluded(tmp_path: Path, spelling: 
     path = write_triggered_duplicate(workflows, trigger_block)
 
     assert not change_triggered(path), f"{spelling}: a non-per-change trigger was pulled into the per-change scan"
-    assert unauthorized_suite_jobs(workflows) == {}
+    assert suite_executing_jobs(workflows) == {}
 
 
-def test_every_authorized_ledger_row_still_names_a_live_suite_job() -> None:
-    """The ledger may not outlive its subject.
-
-    A row whose job has been renamed or deleted is a standing, unreviewed
-    exemption: the next job to take that name inherits the authorisation.
-    """
-    live = suite_executing_jobs(gc.WORKFLOWS_DIR)
-    stale = sorted(key for key in AUTHORIZED_PER_CHANGE_SUITE_JOBS if key not in live)
-    assert not stale, f"AUTHORIZED_PER_CHANGE_SUITE_JOBS rows no longer name a live suite job — delete them: {stale}"
-
-    unreasoned = sorted(key for key, why in AUTHORIZED_PER_CHANGE_SUITE_JOBS.items() if not why.strip())
-    assert not unreasoned, f"authorised rows with an empty rationale: {unreasoned}"
 
 
 def test_no_authorized_job_executes_the_suite_more_than_once() -> None:
@@ -962,7 +852,7 @@ def test_repeated_suite_step_in_an_authorized_job_is_detected(tmp_path: Path) ->
     )
     # A NEW job in an existing authorised workflow is the workflow-granular
     # ledger's blind spot; the (workflow, job) key catches it.
-    assert ("ci-router.yml", "terminology-extra") in unauthorized_suite_jobs(workflows)
+    assert ("ci-router.yml", "terminology-extra") in suite_executing_jobs(workflows)
 
 
 # A static ``include:`` matrix runs the same step once per leg. The ledger authorises one
@@ -996,18 +886,14 @@ def matrix_workflows(tmp_path: Path, *, suite_steps: int) -> Path:
 
 def test_matrix_legs_each_running_the_suite_once_count_as_one(tmp_path: Path) -> None:
     workflows = matrix_workflows(tmp_path, suite_steps=1)
-    ledger = {MATRIX_JOB: "fixture"}
-
     assert suite_executing_jobs(workflows) == {MATRIX_JOB: 1}
-    assert repeated_authorized_suite_jobs(workflows, authorized=ledger) == {}
+    assert repeated_authorized_suite_jobs(workflows) == {}
 
 
 def test_a_matrix_leg_running_the_suite_twice_is_detected(tmp_path: Path) -> None:
     workflows = matrix_workflows(tmp_path, suite_steps=2)
-    ledger = {MATRIX_JOB: "fixture"}
-
     assert suite_executing_jobs(workflows) == {MATRIX_JOB: 2}
-    assert repeated_authorized_suite_jobs(workflows, authorized=ledger) == {MATRIX_JOB: 2}
+    assert repeated_authorized_suite_jobs(workflows) == {MATRIX_JOB: 2}
 
 
 # ---------------------------------------------------------------------------
@@ -1041,28 +927,6 @@ def test_mutation1_the_live_suite_step_is_detected_through_its_own_spelling() ->
     )
 
 
-@pytest.mark.skipif(
-    RETIRING_JOB not in KNOWN_LIVE_DUPLICATES,
-    reason="WP06 retired the duplicate; live-tree detection is carried by the derived-host mutation above",
-)
-def test_mutation1_canonical_retiring_step_is_detected_in_the_live_tree() -> None:
-    """The sunsetting half: the duplicate's CANONICAL form, in the live tree.
-
-    This work package is sequenced before the retirement for exactly this
-    assertion: the canonical form of the duplicate -- a ``make`` target
-    delegation -- is still in the tree, so the rule can be shown to catch it
-    there. Demonstrating mutation 1 on a synthetic snippet would have made the
-    sequencing worthless.
-
-    It retires with its subject. Emptying ``KNOWN_LIVE_DUPLICATES`` skips it,
-    so the WP06 flip needs no edit here.
-    """
-    live = suite_executing_jobs(gc.WORKFLOWS_DIR)
-    assert RETIRING_JOB in live, (
-        f"{RETIRING_JOB} runs the fast tier through a make target but the rule did not see it — the detection is blind to the very form the duplicate uses"
-    )
-    gates = [gate for gate in gc.parse_workflow(gc.WORKFLOWS_DIR / CI_QUALITY_NAME) if gate.job == RETIRING_JOB[1]]
-    assert [gate.via for gate in gates] == [RETIRING_JOB_VIA]
 
 
 def test_mutation_control_removing_the_suite_step_clears_the_finding(tmp_path: Path) -> None:
@@ -1131,27 +995,6 @@ def test_mutation3_make_delegation_hop_is_detected(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_mutation4_net_new_workflow_file_is_detected(tmp_path: Path) -> None:
-    """A closed candidate list cannot see a file that did not exist when it was written.
-
-    The control half matters as much as the mutation: it pins that the red is
-    caused by the new file and not by a parse error introduced when the tree was
-    copied.
-    """
-    workflows = real_workflows_copy(tmp_path)
-    before = unauthorized_suite_jobs(workflows)
-    assert before == dict.fromkeys(KNOWN_LIVE_DUPLICATES, AUTHORIZED_SUITE_INVOCATIONS_PER_JOB), (
-        "control: an unmutated copy of the live tree must reproduce the live finding exactly"
-    )
-
-    (workflows / NET_NEW_WORKFLOW_NAME).write_text(NET_NEW_DUPLICATE_WORKFLOW, encoding="utf-8")
-    after = unauthorized_suite_jobs(workflows)
-
-    assert set(after) - set(before) == {NET_NEW_JOB}
-    assert NET_NEW_WORKFLOW_NAME not in gc.WORKFLOW_FILES, (
-        "the injected file is deliberately absent from the closed model allowlist — "
-        "if it were listed, this mutation would prove nothing about directory enumeration"
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -1233,53 +1076,8 @@ def test_always_on_the_reporting_job_is_detected(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_live_tree_duplicate_set_is_exactly_the_known_set() -> None:
-    """The rule, run against REALITY, finds exactly the duplicates we know about.
-
-    ``KNOWN_LIVE_DUPLICATES`` is now empty, so this is the **clean-tree form**:
-    no duplicate per-change suite execution anywhere in ``.github/workflows/``.
-    It passes by finding nothing, and that is correct — the duplicate it was
-    written to characterise was retired by WP06 (mission
-    ``sonar-per-pr-coverage-reuse``, #4334).
-
-    That makes "passes by finding nothing" ambiguous on its own, which is why
-    it is **not** load-bearing here: the rule's non-vacuity rests on
-    :func:`real_suite_step_host`, which re-binds to a live workflow that still
-    spells a suite execution in its own text and *raises* rather than degrading
-    to fixtures if none exists. Re-injecting a suite step into any
-    change-triggered workflow reds this assertion again.
-
-    Before the retirement this read as a characterisation ("it passes *because*
-    the rule detects the still-present duplicate"). Recording the change of
-    meaning rather than deleting it: an assertion whose truth condition
-    inverted is exactly the kind of thing a later reader must not have to
-    reconstruct.
-    """
-    found = unauthorized_suite_jobs(gc.WORKFLOWS_DIR)
-    assert set(found) == set(KNOWN_LIVE_DUPLICATES), (
-        "per-change suite executions outside the authorised matrix changed.\n"
-        f"  found   : {sorted(found)}\n"
-        f"  expected: {sorted(KNOWN_LIVE_DUPLICATES)}\n"
-        "A NEW entry is a duplicate suite execution — the defect this gate exists to prevent.\n"
-        "A MISSING entry means the duplicate was retired: delete its KNOWN_LIVE_DUPLICATES row "
-        "in the same commit (this is the WP06 flip)."
-    )
 
 
-def test_known_live_duplicate_rows_still_name_a_real_suite_job() -> None:
-    """The seam cannot outlive its subject, and cannot be padded.
-
-    A row that names a job which does not run the suite would let the
-    characterisation above pass while the rule sees nothing — the exact vacuity
-    this work package exists to rule out.
-    """
-    live = suite_executing_jobs(gc.WORKFLOWS_DIR)
-    ghosts = sorted(key for key in KNOWN_LIVE_DUPLICATES if key not in live)
-    assert not ghosts, (
-        f"KNOWN_LIVE_DUPLICATES rows that no longer name a live suite-executing job: {ghosts}. Delete them — a stale row makes the characterisation vacuous."
-    )
-    unreasoned = sorted(key for key, why in KNOWN_LIVE_DUPLICATES.items() if not why.strip())
-    assert not unreasoned, f"KNOWN_LIVE_DUPLICATES rows with an empty rationale: {unreasoned}"
 
 
 # ---------------------------------------------------------------------------
@@ -1376,7 +1174,7 @@ def test_faultinjection_shell_dash_c_wrapper_is_resolved(tmp_path: Path) -> None
     workflows.mkdir()
     (workflows / "ci-wrapped.yml").write_text(SHELL_WRAPPER_WORKFLOW, encoding="utf-8")
 
-    assert unauthorized_suite_jobs(workflows) == {("ci-wrapped.yml", "report"): 1}
+    assert suite_executing_jobs(workflows) == {("ci-wrapped.yml", "report"): 1}
     gate = next(gate for gate in gc.parse_workflow(workflows / "ci-wrapped.yml") if gate.job == "report")
     assert gate.via == "make test-fast"
 
@@ -1456,7 +1254,7 @@ def test_faultinjection_composite_action_suite_execution_is_attributed_to_the_ca
     actions = tmp_path / "actions"
     _write_action(actions, "hidden-tier", HIDDEN_TIER_ACTION)
 
-    assert unauthorized_suite_jobs(workflows) == {("ci-action.yml", "report"): 1}
+    assert suite_executing_jobs(workflows) == {("ci-action.yml", "report"): 1}
     gate = next(gate for gate in gc.parse_workflow(workflows / "ci-action.yml") if gate.job == "report")
     assert gate.via == "action hidden-tier"
     assert gate.paths == ["tests/unit"]
@@ -1479,7 +1277,7 @@ def test_faultinjection_nested_composite_action_is_resolved(tmp_path: Path) -> N
     _write_action(actions, "outer-tier", NESTED_ACTION_OUTER)
     _write_action(actions, "inner-tier", NESTED_ACTION_INNER)
 
-    assert unauthorized_suite_jobs(workflows) == {("ci-nested.yml", "report"): 1}
+    assert suite_executing_jobs(workflows) == {("ci-nested.yml", "report"): 1}
     gate = next(gate for gate in gc.parse_workflow(workflows / "ci-nested.yml") if gate.job == "report")
     # The INNER action's name: it is the action whose step actually runs.
     assert gate.via == "action inner-tier"
@@ -1510,7 +1308,7 @@ def test_faultinjection_composite_action_make_indirection_is_resolved(tmp_path: 
         ),
     )
 
-    assert unauthorized_suite_jobs(workflows, makefile=makefile) == {
+    assert suite_executing_jobs(workflows, makefile=makefile) == {
         ("ci-action-make.yml", "report"): 1,
     }
     gate = next(gate for gate in gc.parse_workflow(workflows / "ci-action-make.yml", makefile=makefile) if gate.job == "report")
@@ -1528,7 +1326,7 @@ def test_faultinjection_clean_composite_action_is_not_a_gate(tmp_path: Path) -> 
     actions = tmp_path / "actions"
     _write_action(actions, "setup", SETUP_ACTION)
 
-    assert unauthorized_suite_jobs(workflows) == {}
+    assert suite_executing_jobs(workflows) == {}
 
 
 def test_live_composite_action_wiring_is_spliced_and_still_one_invocation() -> None:

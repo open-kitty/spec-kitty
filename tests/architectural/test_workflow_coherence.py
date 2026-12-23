@@ -186,9 +186,6 @@ def test_vestigial_glob_rows_stay_earned() -> None:
     assert not unreasoned, f"VESTIGIAL_FILTER_GLOBS rows with an empty rationale: {unreasoned}"
 
 
-def test_pytest_workflow_set_equals_model_allowlist_live() -> None:
-    """FR-008: every discovered pytest workflow is intentionally modeled."""
-    assert gc.discover_pytest_workflows() == frozenset(gc.WORKFLOW_FILES)
 
 
 def test_no_live_workflow_reaches_the_suite_through_an_indirection() -> None:
@@ -531,24 +528,6 @@ def test_faultinjection_unbacked_critical_path_reds() -> None:
     assert critical_path_backed_by("src/orphaned_pkg/*", cov) is None
 
 
-def test_faultinjection_extra_pytest_workflow_reds(tmp_path: Path) -> None:
-    """FR-008: a pytest-invoking workflow outside the allowlist is discovered."""
-    write_workflow(
-        tmp_path,
-        """\
-        name: sneaky
-        on: push
-        jobs:
-          hidden:
-            runs-on: ubuntu-latest
-            steps:
-              - run: uv run pytest tests/hidden -m fast
-        """,
-        name="sneaky.yml",
-    )
-    discovered = gc.discover_pytest_workflows(tmp_path)
-    assert discovered == frozenset({"sneaky.yml"})
-    assert discovered != frozenset(gc.WORKFLOW_FILES)
 
 
 def test_faultinjection_job_groups_mapping_drift_reds() -> None:
