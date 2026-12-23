@@ -714,8 +714,7 @@ _Decision Moment ledger for interview questions._
 │ *  --mission                          <str>   Mission handle (slug,          │
 │                                               mission_id, or mid8)           │
 │                                               [required]                     │
-│ *  --flow                             <str>   Origin flow: charter | specify │
-│                                               | plan                         │
+│ *  --flow                             <str>   Origin flow: specify | plan    │
 │                                               [required]                     │
 │ *  --input-key                        <str>   The input key this decision    │
 │                                               governs                        │

@@ -4,8 +4,6 @@ import tomllib
 from pathlib import Path
 
 from specify_cli.template.asset_generator import (
-    generate_agent_assets,
-    prepare_command_templates,
     render_command_template,
 )
 
@@ -164,25 +162,6 @@ Body
     assert tomllib.loads(output)["description"] == r"Run C:\Program Files\Spec"
 
 
-def test_generate_agent_assets_creates_expected_files(tmp_path: Path) -> None:
-    commands_dir = tmp_path / "commands"
-    commands_dir.mkdir()
-    _write_template(commands_dir / "demo.md")
-
-    project_path = tmp_path / "project"
-    project_path.mkdir()
-
-    # Use 'claude' (a canonical slash-command agent). Previously used 'codex',
-    # but mission 083 moved codex to the Agent Skills pipeline — it's no longer
-    # in AGENT_COMMAND_CONFIG, so generate_agent_assets(...) raises KeyError for it.
-    generate_agent_assets(commands_dir, project_path, "claude", "sh")
-
-    output_file = project_path / ".claude" / "commands" / "spec-kitty.demo.md"
-    assert output_file.exists()
-    content = output_file.read_text(encoding="utf-8")
-    assert "Run echo hi $ARGUMENTS source env for claude." in content
-
-
 def test_render_command_template_injects_agent_placeholder(tmp_path: Path) -> None:
     template_path = tmp_path / "workflow.md"
     template_path.write_text(
@@ -205,137 +184,6 @@ spec-kitty agent action implement WP01 --agent __AGENT__
     )
 
     assert "spec-kitty agent action implement WP01 --agent codex" in output
-
-
-def test_prepare_command_templates_overlays_mission(tmp_path: Path) -> None:
-    base_dir = tmp_path / "base"
-    mission_dir = tmp_path / "missions" / "software-dev" / "command-templates"
-    base_dir.mkdir(parents=True)
-    mission_dir.mkdir(parents=True)
-
-    _write_template_with_body(base_dir / "demo.md", "Base content for __AGENT__.")
-    _write_template_with_body(base_dir / "baseonly.md", "Base-only template.")
-    _write_template_with_body(mission_dir / "demo.md", "Mission override for __AGENT__.")
-
-    merged_dir = prepare_command_templates(base_dir, mission_dir)
-
-    project_path = tmp_path / "project"
-    project_path.mkdir()
-    # See note in test_generate_agent_assets_creates_expected_files re: using
-    # 'claude' (canonical slash-command agent) rather than the migrated 'codex'.
-    generate_agent_assets(merged_dir, project_path, "claude", "sh")
-
-    demo_output = project_path / ".claude" / "commands" / "spec-kitty.demo.md"
-    base_output = project_path / ".claude" / "commands" / "spec-kitty.baseonly.md"
-
-    assert demo_output.exists()
-    assert base_output.exists()
-    assert "Mission override for claude." in demo_output.read_text(encoding="utf-8")
-    assert "Base-only template." in base_output.read_text(encoding="utf-8")
-
-
-def test_prepare_command_templates_inherits_scripts_from_base(tmp_path: Path) -> None:
-    base_dir = tmp_path / "base"
-    mission_dir = tmp_path / "missions" / "software-dev" / "command-templates"
-    base_dir.mkdir(parents=True)
-    mission_dir.mkdir(parents=True)
-
-    (base_dir / "analyze.md").write_text(
-        """---
-description: Base
-scripts:
-  sh: spec-kitty agent mission check-prerequisites --json --include-tasks
----
-Run {SCRIPT}
-""",
-        encoding="utf-8",
-    )
-    (mission_dir / "analyze.md").write_text(
-        """---
-description: Mission
----
-Mission body uses {SCRIPT}
-""",
-        encoding="utf-8",
-    )
-
-    merged_dir = prepare_command_templates(base_dir, mission_dir)
-    rendered = render_command_template(
-        merged_dir / "analyze.md",
-        script_type="sh",
-        agent_key="codex",
-        arg_format="$ARGUMENTS",
-        extension="md",
-    )
-    assert "spec-kitty agent mission check-prerequisites" in rendered
-
-
-def test_prepare_command_templates_inherits_agent_scripts_from_base(tmp_path: Path) -> None:
-    base_dir = tmp_path / "base"
-    mission_dir = tmp_path / "missions" / "software-dev" / "command-templates"
-    base_dir.mkdir(parents=True)
-    mission_dir.mkdir(parents=True)
-
-    (base_dir / "analyze.md").write_text(
-        """---
-description: Base
-scripts:
-  sh: spec-kitty run
-agent_scripts:
-  sh: source .kittify/env.sh
----
-Run {SCRIPT} {AGENT_SCRIPT}
-""",
-        encoding="utf-8",
-    )
-    (mission_dir / "analyze.md").write_text(
-        """---
-description: Mission
-scripts:
-  sh: spec-kitty run
----
-Mission body uses {SCRIPT} {AGENT_SCRIPT}
-""",
-        encoding="utf-8",
-    )
-
-    merged_dir = prepare_command_templates(base_dir, mission_dir)
-    rendered = render_command_template(
-        merged_dir / "analyze.md",
-        script_type="sh",
-        agent_key="codex",
-        arg_format="$ARGUMENTS",
-        extension="md",
-    )
-    assert "source .kittify/env.sh" in rendered
-
-
-def test_prepare_command_templates_handles_non_dict_frontmatter(tmp_path: Path) -> None:
-    base_dir = tmp_path / "base"
-    mission_dir = tmp_path / "missions" / "software-dev" / "command-templates"
-    base_dir.mkdir(parents=True)
-    mission_dir.mkdir(parents=True)
-
-    (base_dir / "demo.md").write_text(
-        """---
-- not-a-dict
----
-Base body should be ignored.
-""",
-        encoding="utf-8",
-    )
-    (mission_dir / "demo.md").write_text(
-        """---
-- also-not-a-dict
----
-Mission-only body.
-""",
-        encoding="utf-8",
-    )
-
-    merged_dir = prepare_command_templates(base_dir, mission_dir)
-    merged_text = (merged_dir / "demo.md").read_text(encoding="utf-8")
-    assert merged_text.strip() == "Mission-only body."
 
 
 def test_render_command_template_markdown_starts_with_yaml_frontmatter(tmp_path: Path) -> None:

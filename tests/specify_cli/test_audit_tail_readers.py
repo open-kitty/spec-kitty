@@ -90,7 +90,7 @@ def _open_decision_argv(*, actor: str = "alice") -> list[str]:
         "--mission",
         _DECISION_MISSION_SLUG,
         "--flow",
-        "charter",
+        "specify",
         "--input-key",
         "team_size",
         "--question",

@@ -51,7 +51,10 @@ def test_wheel_contains_templates(build_artifacts: dict[str, Path]) -> None:
     with zipfile.ZipFile(wheel_path) as zf:
         all_files = zf.namelist()
 
-    template_files = [f for f in all_files if "specify_cli/templates/" in f]
+    # Core's own scaffold templates (FR-018); the divergent duplicate ``specify_cli/templates/``
+    # had no reader and was retired with Operation Afterimage R5.
+    template_files = [f for f in all_files if "specify_cli/assets/templates/" in f]
+    assert "specify_cli/assets/templates/AGENTS.md" in all_files
     mission_files = [f for f in all_files if "specify_cli/missions/" in f]
 
     assert template_files, "Wheel missing template files"

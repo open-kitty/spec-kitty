@@ -79,12 +79,9 @@ dependencies = [
     # 12.0.0 spec-kitty-events is released on GitHub only; the release index
     # (below, and the index users install the CLI from) serves those releases.
     "spec-kitty-events>=12.0.0,<13",
-    "toml>=0.10.2",  # Config file parsing
-    "tomli-w>=1.0.0",  # TOML write serialiser (stdlib tomllib is read-only)
     "jsonschema>=4.0",  # JSON Schema validation for mission configs
     "python-ulid>=3.0",  # ULID generation for event IDs
     "google-re2>=1.1",  # RE2 engine for linear-time regex (ReDoS prevention)
-    "cryptography>=50.0.0",  # AES-256-GCM + scrypt KDF for encrypted auth session storage (feature 080); CVE-2026-69247 fix
 ]
 
 [project.urls]
@@ -626,7 +623,6 @@ also_copy = [
     "src/specify_cli/events/",  # Copy events
     "src/specify_cli/dossier/",  # Copy dossier
     "src/specify_cli/orchestrator_api/",  # Copy orchestrator API
-    "src/specify_cli/templates/",  # Copy templates
     "src/specify_cli/mission_v1/",  # Copy mission v1
     "src/specify_cli/scripts/",  # Copy scripts
     "src/specify_cli/skills/",  # Copy skills distribution runtime
