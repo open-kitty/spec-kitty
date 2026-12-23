@@ -396,9 +396,9 @@ It trips on harmless-looking code too — for example
 `pytest tests/architectural/test_scanner_parse_fail_closed.py`. Fix it by
 reading and parsing through `tests/architectural/_ast_scan.py`
 (`read_and_parse` / `parse_file` / `parse_source` / `read_source`, which fail
-closed naming the file). Only when the input is *deliberately* allowed to be
-unparseable, add a rationale row to its `_ALLOWED_SWALLOWS` ledger; the ledger
-is checked for exact equality, so remove the row when the handler goes.
+closed naming the file). The gate has no exemption list (#8399): a scanner
+whose input may deliberately be unparseable is a change to the gate itself,
+argued in review.
 
 ### Router path filters are the tail of a guarded SSOT chain
 
