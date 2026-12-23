@@ -146,6 +146,23 @@ advances the run, so a refused `next` leaves the run where it was. What happens 
 the invocation is recorded in the Mission's `mission-events.jsonl`, as every `next` invocation is, and a Mission's
 first `next` starts its run.
 
+### When the activation no longer puts a Mission's type in force
+
+When the live activation stops putting a Mission Type in force (Charter answers `CHARTER_MISSION_TYPE_NOT_IN_FORCE`
+while the type is still in one of the activation's packs), creating a Mission of that type refuses. A Mission that
+already exists continues under the definition recorded at its creation, with the gap stated: `next`,
+`agent action implement` and `agent action review` warn with the code on stderr, the performer's prompt says that
+no live governance is delivered, and `next --json` carries the gap as `governance_gap`. The orchestrator API's
+`design-context` reads such a Mission the same way (`provider: NotInForce`). Putting the type back in force
+restores live governance to Missions in flight.
+
+`accept` and `consolidate` do not consult Charter, so they show no gap and behave as before.
+
+Only this answer is a stated gap (the Operator's ruling on #8501). If the pack holding the type is removed from the
+activation, or replaced by one without that type, Charter answers `CHARTER_MISSION_TYPE_NOT_FOUND`; if the step's
+action is renamed, it answers `CHARTER_ACTION_NOT_FOUND`. Both still refuse, for a Mission in flight too, although
+its recorded definition is intact.
+
 ### When Charter cannot be reached
 
 `on_unavailable` is the project's statement about what work handed to a performer does when Charter gives no usable
@@ -177,9 +194,9 @@ comes first.
 | `CHARTER_NO_ANSWER` | The service did not answer: it is not running, the connection timed out (after 3 s to connect or 30 s to read), or it answered 5xx, 408 or 429. When creating a Mission, it also means the activation or its packs changed while the definition was read. | Start the service or check the URL, then rerun the command. |
 | `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release reads: the contract version must match the installed client's exactly, prerelease included (this release: contract `0.2.0-rc.8`, Charter `service-v0.1.0-rc.8`; a service on any other contract, `0.2.0-rc.7` included, is refused). |
 | `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
-| `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. Creating a Mission of it refuses. A Mission that already exists continues under the definition recorded at its creation, with the gap stated: `next`, `agent action implement` and `agent action review` warn with this code, and the prompt says no live governance is delivered. | Choose a Mission Type the activation adopts, or adopt it in Charter; adopting it again restores live governance to Missions in flight. |
+| `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. Creating a Mission of it refuses. A Mission that already exists continues under the definition recorded at its creation, with the gap stated: `next`, `agent action implement` and `agent action review` warn with this code, and the prompt says no live governance is delivered ([above](#when-the-activation-no-longer-puts-a-missions-type-in-force)). | Choose a Mission Type the activation adopts, or adopt it in Charter; adopting it again restores live governance to Missions in flight. |
 | `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |
-| `CHARTER_<PROBLEM>` | Charter refused the request with its own problem code, for example `CHARTER_ACTIVATION_NOT_FOUND`. | Read the message; correct the activation id or the activation in Charter. |
+| `CHARTER_<PROBLEM>` | Charter refused the request with its own problem code, for example `CHARTER_ACTIVATION_NOT_FOUND`, or `CHARTER_MISSION_TYPE_NOT_FOUND` / `CHARTER_ACTION_NOT_FOUND` when the pack holding a Mission's type was removed or replaced, or a step's action renamed. These refuse for a Mission in flight too. | Read the message; correct the activation id or the activation in Charter. |
 
 A refusal changes nothing in the project, apart from what a refused `next` records before it asks (above). The
 command prints the code and message; with `--json`, `next` returns them in its JSON result.

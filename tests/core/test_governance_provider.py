@@ -170,14 +170,17 @@ def test_nothing_is_announced_when_governance_is_delivered_or_not_established() 
         assert gp.gap_record(guidance) is None
 
 
-def test_an_explicit_refusal_refuses_even_under_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+# The stated gap is for a type no longer in force only (the Operator's ruling on #8501): a pack removed or
+# replaced (mission type not found) or an action renamed (action not found) still refuses work in flight.
+@pytest.mark.parametrize("code", ["CHARTER_REFUSED", "CHARTER_MISSION_TYPE_NOT_FOUND", "CHARTER_ACTION_NOT_FOUND"])
+def test_an_explicit_refusal_refuses_even_under_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: str) -> None:
     _pointer(tmp_path, {**_VALID, "on_unavailable": "report"})
-    monkeypatch.setattr(gp, "_ask", lambda state, **_: gp.ProviderRefused(state.activation, "CHARTER_REFUSED", "mission type not in force"))
+    monkeypatch.setattr(gp, "_ask", lambda state, **_: gp.ProviderRefused(state.activation, code, "mission type not in force"))
 
     with pytest.raises(gp.GovernanceRefusal) as caught:
         gp.preflight(tmp_path, mission_type="software-dev", action="implement", operation="implement WP01")
 
-    assert caught.value.error_code == "CHARTER_REFUSED"
+    assert caught.value.error_code == code
     assert "mission type not in force" in str(caught.value)
 
 
