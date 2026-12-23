@@ -158,6 +158,27 @@ Mission (`mission_id`, `mission_slug`).
   record, and rebuilds its cache from it. A cache and record that disagree are refused
   (`PROGRESSION_HISTORY_DIVERGED`), as is a history that does not replay against the recorded
   definition (`PROGRESSION_HISTORY_INVALID`). Nothing is advanced in either case.
+- **The record is the authority over the local cache.** The run under `.kittify/runtime/` is
+  rebuilt from the record whenever the two disagree in a way the record explains: the record
+  holds advances the cache lacks, or the cache's position (`state.json`) is not the one the
+  record replays to, for example after a crash between writing the record and the cache, or a
+  hand edit. A step the record holds completed is never completed again. A cache holding rows
+  the record lacks (its uncommitted rows were discarded, for example by `git checkout` of the
+  log after a failed commit) is refused with `PROGRESSION_HISTORY_DIVERGED` rather than
+  committing a record with rows missing; the message says how to restore the rows or rebuild
+  the cache.
+- **Merging two clones' records.** `mission-events.jsonl` has a merge driver
+  (`spec-kitty-mission-events`, installed by `init` and `upgrade`). It keeps both sides' rows
+  (the log is append-only): the common ancestor's rows first, then the rows each side added,
+  interleaved by `timestamp` without reordering either side's own rows, with identical rows kept
+  once. The same holds when a Mission branch's log is merged into its target. A merged record
+  that holds more than one `MissionRunStarted` for the Mission (two clones each started it) is
+  refused with `PROGRESSION_HISTORY_MULTIPLE_RUNS`: one run is never chosen silently. Keep one
+  run's rows, commit the log, and remove `.kittify/runtime`. Two clones that advanced the same
+  run independently produce a merged history that does not replay, refused as
+  `PROGRESSION_HISTORY_INVALID`. A line that is not a JSON object, such as the conflict markers a
+  merge without the driver leaves, is refused with `PROGRESSION_RECORD_MALFORMED`; it is never
+  skipped.
 - **Limit: Missions started before the record existed.** Their runs have no recorded
   `MissionRunStarted`. Such a run continues from its local cache, but a fresh clone cannot
   recover it from the record and starts a new, recorded run.

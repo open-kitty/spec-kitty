@@ -259,6 +259,22 @@ spec-kitty next --agent <agent> --mission <mission>
 
 A project whose earlier Missions are all finished upgrades without asking.
 
+### A Mission advanced directly on a protected `main`
+
+`next` now records each advance in the Mission's committed `kitty-specs/<mission>/mission-events.jsonl`
+(see [The progression record](../../../api/missions.md#the-progression-record)), and it refuses an advance whose
+record could not be committed where it is written. An earlier release let a Mission be advanced on a protected
+`main` without `--commit-to-target`; such a Mission is now refused with `PROGRESSION_RECORD_UNCOMMITTABLE`, and
+nothing is written or advanced. The protected-branch policy is not bypassed. Continue it in one of two ways:
+
+- work on a Mission branch: a Mission created by `spec-kitty agent mission create` works on its own topic
+  branch; or
+- if the Mission is meant to be recorded on its target, make it a `single_branch` Mission whose own writes may
+  reach that target, as `agent mission create --commit-to-target` creates it.
+
+The upgrade also installs a merge driver for `mission-events.jsonl` (`spec-kitty-mission-events`): two clones
+that each advanced a Mission have both sides' rows kept when they merge, instead of a conflict.
+
 ### What else the upgrade reports
 
 The upgrade prints, and lists in `--json` output, what it found but does not change:
