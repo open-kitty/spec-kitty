@@ -855,7 +855,7 @@
    }
   },
   "next": {
-   "help": "Decide and emit the next agent action for the current mission.\n\nAgents call this command repeatedly in a loop.  The system inspects the\nmission state machine, evaluates guards, and returns a deterministic\ndecision with an action and prompt file.\n\nExamples:\n    spec-kitty next --mission 034-my-feature --json                            # query mode\n    spec-kitty next --agent claude --mission 034-my-feature --result success --json\n    spec-kitty next --agent codex --mission 034-my-feature\n    spec-kitty next --agent gemini --mission 034-my-feature --result failed --json",
+   "help": "Decide and emit the next agent action for the current mission.\n\nAgents call this command repeatedly in a loop.  The system inspects the\nmission state machine, evaluates guards, and returns a deterministic\ndecision with an action and prompt file.\n\nExamples:\n    spec-kitty next --mission 034-my-feature --json                            # query mode\n    spec-kitty next --agent claude --mission 034-my-feature --result success --json\n    spec-kitty next --agent codex --mission 034-my-feature\n    spec-kitty next --agent gemini --mission 034-my-feature --result failed --json\n    spec-kitty next --agent claude --mission 034-my-feature --result success --event approve --json",
    "hidden": false,
    "deprecated": false
   },
