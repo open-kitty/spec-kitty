@@ -90,3 +90,10 @@ def test_gate4_heading_still_present_and_unrelated_gates_unaffected(skill_text: 
     heading_match = re.search(_GATE4_HEADING_PATTERN, skill_text, re.MULTILINE)
     assert heading_match is not None
     assert "spec-kitty review --mission <slug> --mode post-merge" in _gate4_section(skill_text)
+
+
+def test_the_shipped_skill_carries_no_spec_kitty_release_gates(skill_text: str) -> None:
+    """Afterimage R4 (Operator ruling): Spec Kitty's own Gates 1-3 live in its development how-to,
+    never in the skill installed into every project."""
+    for repo_internal in ("<spec-kitty-repo>", "### Gate 1:", "### Gate 2:", "### Gate 3:", "spec-kitty-end-to-end-testing", "mission-exception.md"):
+        assert repo_internal not in skill_text, f"the shipped mission-review skill still carries {repo_internal!r}"

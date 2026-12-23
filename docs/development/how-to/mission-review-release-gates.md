@@ -44,7 +44,7 @@ Non-zero exit ⇒ **HARD FAIL**. There is no exception path for contract
 tests; a contract drift is a code defect by construction.
 
 Record the exit code and any failing test names in your review report
-under a new section `## Gate Results — Contract`.
+under `## Gate Results` (see the report template below).
 
 ### Gate 2: Architectural tests
 
@@ -91,7 +91,7 @@ The cross-repo e2e gate has one allowed exception path: the dev SaaS
 endpoint or some other environmental dependency is genuinely unreachable
 on the reviewer's machine, and the failing scenario is not actually
 about a code defect. In that case the operator authors a
-`mission-exception.md` artifact under `kitty-specs/<slug>/`. The skill
+`mission-exception.md` artifact under `kitty-specs/<slug>/`. The reviewer
 accepts the exception only if all of the following are present:
 
 | Field | Required content |
@@ -110,7 +110,7 @@ more than one scenario — a blanket waiver across the whole e2e suite is
 not allowed by C-010.
 
 Reject the exception if `mission-exception.md` covers a scenario that
-the skill can verify is actually a code defect (e.g., a test-runner
+the reviewer can verify is actually a code defect (e.g., a test-runner
 traceback that is not network-related). Operator exceptions are for
 environmental blockers, not for deferred bugs.
 

@@ -74,7 +74,8 @@ When you need to bump `spec-kitty-events`:
    pytest tests/contract/ -q
    ```
 
-   This is the same one-liner the mission-review skill runs.
+   This is the same one-liner Gate 1 of a mission review runs
+   ([release gates](mission-review-release-gates.md)).
 
 4. **Commit both files together.**
 

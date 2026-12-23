@@ -136,8 +136,7 @@ def copy_specify_base_from_local(repo_root: Path, project_path: Path) -> Templat
     if templates_src.exists():
         templates_dest = specify_root / "templates"
         # FR-001(b)/#4931: preserve any operator-authored templates/ instead
-        # of an unconditional rmtree -- back it up first, mirroring the
-        # memory/ precedent above (:107, #4759).
+        # of an unconditional rmtree -- back it up first (the #4759 rule).
         back_up_operator_subtrees(specify_root, ["templates"])
         shutil.copytree(templates_src, templates_dest)
         templates_created = True
@@ -157,8 +156,8 @@ def copy_package_tree(resource: Traversable, dest: Path, *, preserve_existing: b
     step: when True and ``dest`` already holds content, it is preserved
     (moved into a timestamped ``.kittify/.backup-<ts>/`` directory via
     :func:`back_up_operator_subtrees`) instead of being deleted outright.
-    Callers copying an operator-authorable tree pass ``True`` -- both
-    ``memory/`` (#4759) and, since #4931, ``templates/`` do, so a
+    Callers copying an operator-authorable tree pass ``True`` -- since
+    #4931 ``templates/`` does (the #4759 rule), so a
     pre-existing operator tree is archived before the refresh rather than
     rmtree'd. The default ``False`` (replace-in-place) is for genuinely
     regenerable destinations only, and for this function's own nested
@@ -196,7 +195,7 @@ def copy_specify_base_from_package(project_path: Path) -> TemplateCopyResult:
         templates_dest = specify_root / "templates"
         # FR-001(b)/#4931: this is the pip-installed default `init` path
         # -- preserve, never unconditionally rmtree, operator-authored
-        # templates/, mirroring the memory/ precedent above.
+        # templates/ (the #4759 rule).
         copy_package_tree(templates_resource, templates_dest, preserve_existing=True)
         templates_created = True
 

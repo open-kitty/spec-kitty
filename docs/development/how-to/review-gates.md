@@ -317,7 +317,7 @@ Issue-matrix **verdict vocabulary** (`fixed`, `verified-already-fixed`,
 re-authored), and the `in-mission` semantics (accepted at per-WP `approved`,
 **rejected on the mission `done` transition**) are already documented in
 [`ERROR_CODES.md`](https://github.com/spec-kitty/spec-kitty/blob/main/src/specify_cli/cli/commands/review/ERROR_CODES.md)
-and the Gate 4 section of
+and the issue-matrix check (Step 8.5) of
 [`spec-kitty-mission-review/SKILL.md`](https://github.com/spec-kitty/spec-kitty/blob/main/src/specify_cli/assets/skills/spec-kitty-mission-review/SKILL.md)
 (C-008) — see those two for the full vocabulary and worked examples. This
 section covers only the genuinely-absent operational half: how a reference
@@ -341,8 +341,8 @@ appears in (in scan order) wins both the context snippet and the recorded
 ([`policy/merge_gates.py`](https://github.com/spec-kitty/spec-kitty/blob/main/src/specify_cli/policy/merge_gates.py))
 diffs `discover_issue_references`'s output against
 `load_issue_matrix`'s rows and fails (blocking) when a discovered `#NNNN`
-has no matrix row at all — it does not check verdicts (that is Gate 4's
-job, cited above). A mission with **zero** discovered references is a
+has no matrix row at all — it does not check verdicts (that is the
+issue-matrix check's job, cited above). A mission with **zero** discovered references is a
 `PASS` — there is nothing to enforce, not a warning.
 
 **`issue-verdict` requires `--actor`.**

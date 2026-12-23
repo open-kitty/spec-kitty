@@ -12,17 +12,18 @@ updated: '2026-10-08T00:00:00Z'
 **Status**: Active as of mission
 `stability-and-hygiene-hardening-2026-04-01KQ4ARB` (2026-04-26).
 **ADR**: [`docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md)
-**Skill**: [`src/charter/offering/skills/spec-kitty-mission-review/SKILL.md`](https://github.com/spec-kitty/spec-kitty/blob/main/src/charter/offering/skills/spec-kitty-mission-review/SKILL.md)
+**Gates**: [Run Spec Kitty's own release gates in a mission review](../development/how-to/mission-review-release-gates.md)
 
 This guide tells operators how to run the cross-repo end-to-end gate
-that `spec-kitty-mission-review` now enforces, and how to handle the
+that a mission review of Spec Kitty itself runs (see the release-gates
+how-to; the shipped `spec-kitty-mission-review` skill no longer carries it), and how to handle the
 three exception cases the gate recognizes.
 
 ## What the gate is
 
 After every Spec Kitty mission that touches cross-repo behavior
 (events / tracker / SaaS / sync / merge / intake / runtime), the
-mission-review skill runs three pass/fail checks before allowing
+mission review runs three pass/fail checks before allowing
 acceptance:
 
 1. **Contract gate** — `pytest spec-kitty/tests/contract/ -v`. Asserts
@@ -128,7 +129,7 @@ spec-kitty/spec-kitty#NNN" OR a written commitment to retry once the
 environment gap is resolved.]
 ```
 
-The mission-review skill rejects an exception artifact that is
+The reviewer rejects an exception artifact that is
 missing any of those fields.
 
 ## Common exception cases (non-exhaustive)
@@ -188,8 +189,8 @@ blockers*, not for deferred bugs.
 
 - ADR (the gate rationale, full alternatives table):
   [`docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md`](https://github.com/spec-kitty/spec-kitty/blob/main/docs/adr/3.x/2026-04-26-3-e2e-hard-gate.md)
-- Skill source (the enforcement code path):
-  [`src/charter/offering/skills/spec-kitty-mission-review/SKILL.md`](https://github.com/spec-kitty/spec-kitty/blob/main/src/charter/offering/skills/spec-kitty-mission-review/SKILL.md)
+- The gates and their report template:
+  [Run Spec Kitty's own release gates in a mission review](../development/how-to/mission-review-release-gates.md)
 - Mission spec (FR-038, FR-039, FR-040 *(retired, #4949)*, FR-041, NFR-006, C-010):
   [`kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/spec.md`](https://github.com/spec-kitty/spec-kitty/blob/main/kitty-specs/stability-and-hygiene-hardening-2026-04-01KQ4ARB/spec.md)
 - Issue matrix (the row-coverage gate input):
