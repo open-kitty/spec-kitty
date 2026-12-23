@@ -156,6 +156,8 @@ def _create(tmp_path: Path, type_id: str = _TYPE, definition: str = _DEFINITION)
     ):
         _git(repo, *args)
     _supply(repo, type_id, definition)
+    # As ``spec-kitty init`` writes it: the run cache is clone-local, never committed.
+    (repo / ".gitignore").write_text(".kittify/runtime/\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "supply")
     proc = _run(repo, env, "agent", "mission", "create", "evidence", "--mission-type", type_id, "--json")
@@ -313,3 +315,60 @@ def test_a_work_package_step_with_no_work_package_is_never_recorded_completed(tm
     assert again["kind"] == "blocked" and again.get("step_id") != "conclude", again
     completed = [row["payload"]["step_id"] for row in mission.journal() if row["event_type"] == "NextStepAutoCompleted"]
     assert completed == ["frame"]
+
+
+def _progression(log: Path) -> list[tuple[str, dict[str, Any]]]:
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return [(row["type"], row["payload"]) for row in rows if row["type"] != "MissionNextInvoked"]
+
+
+def test_a_fresh_clone_continues_from_the_committed_progression_record(mission: _Mission, tmp_path: Path) -> None:
+    """Architect ruling A (23 Dec 2026): the committed ``mission-events.jsonl`` is authoritative;
+    the clone-local run is a cache rebuilt from it, not a new history."""
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    assert mission.advance()["step_id"] == "assess"
+    assert mission.advance("gather_more")["step_id"] == "collect"
+    assert mission.advance()["step_id"] == "assess"
+    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    status = subprocess.run(["git", "status", "--porcelain", "--", str(log)], cwd=mission.repo, capture_output=True, text=True, check=True)
+    assert status.stdout == "", "every advance's record is committed"
+    recorded = _progression(log)
+    assert [event_type for event_type, _ in recorded][:2] == ["MissionRunStarted", "NextStepIssued"]
+    assert {payload["mission_slug"] for _, payload in recorded} == {mission.slug}
+    assert [p["answer"] for t, p in recorded if t == "DecisionInputAnswered"] == ["gather_more"]
+
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(clone))
+    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
+        _git(clone, *args)
+    assert not (clone / ".kittify" / "runtime").exists()
+    fresh = _Mission(clone, mission.env, mission.slug)
+
+    assert fresh.query()["step_id"] == "assess"
+    assert fresh.advance("sufficient")["step_id"] == "write-up"
+    (run_dir,) = (clone / ".kittify" / "runtime" / "runs").iterdir()
+    assert run_dir.name == recorded[0][1]["run_id"], "the clone continues the recorded run, not a new one"
+    clone_rows = _progression(clone / "kitty-specs" / mission.slug / "mission-events.jsonl")
+    assert clone_rows[: len(recorded)] == recorded
+    assert [t for t, _ in clone_rows].count("MissionRunStarted") == 1
+
+
+def test_an_advance_whose_record_cannot_be_written_is_refused_and_changes_nothing(mission: _Mission) -> None:
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    log.unlink()
+    log.mkdir()  # the record cannot be appended to
+
+    refused = mission.advance(expect_rc=1)
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNWRITABLE")
+    journal = [row["event_type"] for row in mission.journal()]
+    assert journal.count("NextStepAutoCompleted") == 0, "the cache did not advance either"
+
+    log.rmdir()
+    _git(mission.repo, "checkout", "--", str(log))
+    assert mission.advance()["step_id"] == "assess"

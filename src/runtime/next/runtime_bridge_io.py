@@ -70,8 +70,11 @@ from runtime.next._internal_runtime import (
     MissionPolicySnapshot,
     MissionRunRef,
     NullEmitter,
+    restore_mission_run,
+    run_started_row,
     start_mission_run,
 )
+from runtime.next import progression_record as _record
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     MissionDefinition,
@@ -461,16 +464,31 @@ def _start_ephemeral_query_run(
     """
 
     template, template_path = _recorded_run_template(mission_slug, repo_root, owned)
+    mission_id = _run_mission_id(mission_slug, repo_root, owned)
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned)
     run_store = Path(tempfile.mkdtemp(prefix="spec-kitty-query-run-"))
     try:
-        run_ref = start_mission_run(
-            template,
-            template_path,
-            inputs={"mission_slug": mission_slug},
-            policy_snapshot=MissionPolicySnapshot(),
-            run_store=run_store,
-            emitter=NullEmitter(),
-        )
+        if recorded:
+            # A clone holding the Mission's recorded progression but no run of its own answers
+            # from that history, rebuilt in the temp store; nothing in the project is written.
+            run_ref = restore_mission_run(
+                template,
+                template_path,
+                recorded,
+                policy_snapshot=MissionPolicySnapshot(),
+                run_store=run_store,
+                mission_slug=mission_slug,
+                mission_id=mission_id,
+            )
+        else:
+            run_ref = start_mission_run(
+                template,
+                template_path,
+                inputs={"mission_slug": mission_slug},
+                policy_snapshot=MissionPolicySnapshot(),
+                run_store=run_store,
+                emitter=NullEmitter(),
+            )
     except Exception:
         remove_tool_owned_tree(run_store, tool_root=run_store, reason="run store of a failed run start", best_effort=True)
         raise
@@ -550,23 +568,63 @@ def _recorded_definition(feature_dir: Path) -> MissionDefinition | None:
     return frozen_definition(feature_dir)
 
 
+def _template_key(template: MissionTemplate | None) -> str:
+    """The Mission Type key a run's rows name (``""`` for a template a caller did not supply)."""
+    mission = getattr(template, "mission", None)
+    return str(getattr(mission, "key", ""))
+
+
 def _start_new_run(
     mission_slug: str,
     repo_root: Path,
     emitter: Any | None,
     owned: OwnedCheckout | None = None,
-) -> MissionRunRef:
-    """Start a fresh run in the repo-local run store (no index write here)."""
+) -> tuple[MissionRunRef, bool]:
+    """Start a run in the repo-local run store (no index write here); ``(run_ref, restored)``.
+
+    When the Mission's committed progression record holds a run (a fresh clone of a
+    Mission already under way, or a run store that was deleted), that run is rebuilt
+    from it (:func:`restore_mission_run`), keeping its ``run_id`` and its position:
+    a clone does not silently begin a new history (Architect ruling of 23 Dec 2026).
+    Otherwise a new run starts; its ``MissionRunStarted`` is recorded by the caller
+    once the run has won the index (:func:`_record_run_started`), so a run that
+    loses a same-Mission race never enters the record.
+    """
 
     template, template_path = _recorded_run_template(mission_slug, repo_root, owned)
-    return start_mission_run(
+    mission_id = _run_mission_id(mission_slug, repo_root, owned)
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=mission_id, owned=owned, for_write=True)
+    if recorded:
+        run_ref = restore_mission_run(
+            template,
+            template_path,
+            recorded,
+            policy_snapshot=MissionPolicySnapshot(),
+            run_store=run_index.runs_root(repo_root),
+            mission_slug=mission_slug,
+            mission_id=mission_id,
+        )
+        return run_ref, True
+    run_ref = start_mission_run(
         template,
         template_path,
         inputs={"mission_slug": mission_slug},
         policy_snapshot=MissionPolicySnapshot(),
         run_store=run_index.runs_root(repo_root),
         emitter=emitter or NullEmitter(),
+        mission_slug=mission_slug,
+        mission_id=mission_id,
     )
+    return run_ref, False
+
+
+def _record_run_started(run_ref: MissionRunRef, repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> None:
+    """Record a newly started run's ``MissionRunStarted`` in the Mission's record.
+
+    Raises :class:`~runtime.next.progression_record.ProgressionRecordUnwritable` when it cannot be written.
+    """
+    row = run_started_row(run_ref.run_id, run_ref.mission_key, mission_id=run_ref.mission_id, mission_slug=mission_slug)
+    _record.progression_recorder(repo_root, mission_slug, run_ref.mission_key, mission_id=run_ref.mission_id, owned=owned)([row])
 
 
 def get_or_start_run(
@@ -611,7 +669,7 @@ def get_or_start_run(
 
     # Phase 2 — start a new run OUTSIDE the lock (unique run_id; slow template /
     # bootstrap I/O must not hold the lock — adversarial review C3 / NFR-002).
-    run_ref = _start_new_run(mission_slug, repo_root, emitter, owned)
+    run_ref, restored = _start_new_run(mission_slug, repo_root, emitter, owned)
 
     # Phase 3 — commit under the lock, re-reading fresh and re-checking the mission
     # still absent. A same-mission racer that won reuses its entry; our just-started
@@ -624,10 +682,20 @@ def get_or_start_run(
         if existing is not None:
             # We lost a same-mission race. Remove our just-started orphan FIRST so
             # it is cleaned even if resolving the winner raises (e.g. the winner's
-            # cursor is missing / out-of-repo), then reuse the winner's run.
-            orphan_dir = Path(run_ref.run_dir)
-            remove_tool_owned_tree(orphan_dir, tool_root=orphan_dir, reason="orphan run of a lost same-mission race", best_effort=True)
+            # cursor is missing / out-of-repo), then reuse the winner's run. A run
+            # restored from the record under the winner's own run id is the
+            # winner's run, never an orphan.
+            if existing.get("run_id") != run_ref.run_id:
+                orphan_dir = Path(run_ref.run_dir)
+                remove_tool_owned_tree(orphan_dir, tool_root=orphan_dir, reason="orphan run of a lost same-mission race", best_effort=True)
             return _run_ref_for_entry(existing, mission_slug=mission_slug, mission_id=resolved_mission_id, mission_type=mission_type, repo_root=repo_root)
+        if not restored:
+            try:
+                _record_run_started(run_ref, repo_root, mission_slug, owned)
+            except Exception:
+                orphan_dir = Path(run_ref.run_dir)
+                remove_tool_owned_tree(orphan_dir, tool_root=orphan_dir, reason="run whose start could not be recorded", best_effort=True)
+                raise
         resolved_mission_type = _mission_key_for_run_ref(run_ref, mission_type)
         index[index_key] = {
             "run_id": run_ref.run_id,

@@ -30,6 +30,14 @@ logger = logging.getLogger(__name__)
 MISSION_EVENTS_FILE = "mission-events.jsonl"
 
 
+class ProtectedLogCommitWarning(str):
+    """The warning of a log commit the protected-branch policy refused (not a failed commit).
+
+    The log stays in the working copy, nothing is lost; the policy decides where
+    commits may go, so a refusal is reported as a stated gap, not as a failure.
+    """
+
+
 def is_mission_event_log_path(path: str | Path) -> bool:
     """True for a Mission's own event log, ``kitty-specs/<mission>/mission-events.jsonl`` (depth-exact).
 
@@ -70,6 +78,7 @@ def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path,
     from mission_runtime import MissionArtifactKind, resolve_placement_only
     from specify_cli.core.commit_guard import GuardCapability
     from specify_cli.git.commit_helpers import (
+        ProtectedBranchRefused,
         SafeCommitEmptyChangeset,
         SafeCommitRecoveryFailed,
         SafeCommitStagedTreeUnchanged,
@@ -87,6 +96,8 @@ def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path,
         )
     except (SafeCommitEmptyChangeset, SafeCommitStagedTreeUnchanged):
         return None
+    except ProtectedBranchRefused as exc:
+        return ProtectedLogCommitWarning(f"could not commit {log_path} ({type(exc).__name__}: {exc}); commit it before consolidate.")
     except SafeCommitRecoveryFailed as exc:
         if exc.orphan_stash_ref:
             raise
@@ -102,8 +113,18 @@ def commit_event_row(
     event_row: MissionNextInvokedWrite,
     *,
     warn: Callable[[str], None],
-) -> None:
+    required: bool = False,
+) -> bool:
     """Commit the row ``next`` wrote and hand every message the operator needs to ``warn``.
+
+    ``required``: the log also holds rows of the Mission's progression record that
+    this call appended (Architect ruling of 23 Dec 2026). A refused or failed
+    commit is then always handed to ``warn``, and ``False`` is returned so the
+    caller fails instead of leaving the record uncommitted. The one exception is a
+    commit the protected-branch policy refuses (a Mission recorded on a protected
+    branch): the record stays in the working copy, nothing is lost, and the
+    refusal is reported as a stated gap with ``True``. Returns ``True`` when the
+    log is committed (or held nothing new).
 
     A refused commit blocks ``consolidate`` only for the coordination worktree's
     copy, so it is surfaced only there; a refusal in the repository root checkout
@@ -124,9 +145,11 @@ def commit_event_row(
             else ""
         )
         warn(f"committing {event_row.log_path} could not restore your staging: {exc}. {landed}{stash}")
-        return
-    if warning is not None and event_row.in_coordination_worktree:
-        warn(warning)
+        return not required
+    if warning is not None and (event_row.in_coordination_worktree or required):
+        prefix = "the progression record is not committed (stated gap): " if required and isinstance(warning, ProtectedLogCommitWarning) else ""
+        warn(prefix + warning)
+    return warning is None or not required or isinstance(warning, ProtectedLogCommitWarning)
 
 
 def emit_event(

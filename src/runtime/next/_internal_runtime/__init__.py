@@ -20,7 +20,11 @@ from __future__ import annotations
 
 from runtime.next._internal_runtime.engine import (
     MissionRunRef,
+    ProgressionRecorder,
+    RecordedHistoryError,
     next_step,
+    restore_mission_run,
+    run_started_row,
     start_mission_run,
 )
 from runtime.next._internal_runtime.events import NullEmitter
@@ -34,6 +38,10 @@ __all__ = [
     "MissionRunRef",
     "NextDecision",
     "NullEmitter",
+    "ProgressionRecorder",
+    "RecordedHistoryError",
     "next_step",
+    "restore_mission_run",
+    "run_started_row",
     "start_mission_run",
 ]

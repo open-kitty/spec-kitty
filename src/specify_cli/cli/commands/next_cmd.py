@@ -491,12 +491,23 @@ def _dispatch_advancing_mode(
         # #5938: commit the row where it was written; the owned path commits its own changeset below.
         from specify_cli.mission_v1.events import commit_event_row
 
-        commit_event_row(
+        recorded = bool(getattr(decision, "progression_recorded", False))
+        committed = commit_event_row(
             Path(str(repo_root)),
             mission_slug,
             event_row,
             warn=lambda message: print(f"Warning: {message}", file=sys.stderr),
+            required=recorded,
         )
+        if not committed:
+            # The advance is recorded in the working copy of the Mission's progression
+            # record but not committed: say so and fail, never report a silent success.
+            _print_decision(decision, json_output, owned=owned)
+            print(
+                f"Error: PROGRESSION_RECORD_UNCOMMITTED: {event_row.log_path} holds this advance but could not be committed; commit it before running next again.",
+                file=sys.stderr,
+            )
+            raise typer.Exit(1)
 
     # WP05 (#843): write the `started` lifecycle record AFTER the decision is
     # finalised but BEFORE returning to the agent, so the record exists iff

@@ -12,7 +12,8 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -188,6 +189,13 @@ def _load_frozen_template(run_dir: Path) -> MissionTemplate:
     return load_mission_template_file(frozen_path)
 
 
+def run_started_row(run_id: str, mission_key: str, *, mission_id: str | None, mission_slug: str | None) -> tuple[str, dict[str, Any]]:
+    """The ``MissionRunStarted`` row of a run: started by the system, for ``mission_key``."""
+    actor = RuntimeActorIdentity(actor_id="system", actor_type="service", provider=None, model=None, tool=None)
+    payload = MissionRunStartedPayload(run_id=run_id, mission_type=mission_key, actor=actor, mission_id=mission_id, mission_slug=mission_slug)
+    return MISSION_RUN_STARTED, payload.model_dump(mode="json")
+
+
 def start_mission_run(
     template: MissionTemplate,
     template_path: str,
@@ -208,6 +216,8 @@ def start_mission_run(
 
     runs_dir = _runtime_runs_dir(run_store)
     run_id = uuid4().hex
+    _event_type, started = run_started_row(run_id, template.mission.key, mission_id=mission_id, mission_slug=mission_slug)
+    payload = MissionRunStartedPayload.model_validate(started)
     run_dir = runs_dir / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
 
@@ -228,8 +238,6 @@ def start_mission_run(
         mission_slug=mission_slug,
     )
     _write_snapshot(run_dir, snapshot)
-    actor = RuntimeActorIdentity(actor_id="system", actor_type="service", provider=None, model=None, tool=None)
-    payload = MissionRunStartedPayload(run_id=run_id, mission_type=template.mission.key, actor=actor)
     _append_event(run_dir, MISSION_RUN_STARTED, payload.model_dump(mode="json"))
     emitter.emit_mission_run_started(payload)
 
@@ -240,6 +248,90 @@ def start_mission_run(
         mission_id=mission_id,
         mission_slug=mission_slug,
     )
+
+
+#: The rows a run is rebuilt from, in recorded order: ``(event_type, payload)``.
+RecordedRows = Iterable[tuple[str, dict[str, Any]]]
+
+
+class RecordedHistoryError(MissionRuntimeError):
+    """A recorded progression history that does not replay against the run's template."""
+
+    error_code = "PROGRESSION_HISTORY_INVALID"
+
+
+def replay_recorded_history(template: MissionTemplate, snapshot: MissionRunSnapshot, rows: RecordedRows) -> MissionRunSnapshot:
+    """The cursor a run reaches by replaying its recorded rows from ``snapshot`` (pure).
+
+    The same rules as a live advance: an issued step, the decision it asks, the
+    event that answers it, and a completion that takes the step's declared
+    transition (:func:`apply_result`). Rows of another run are skipped. A row that
+    cannot be replayed (a completion with no step issued, an event no transition
+    takes) raises :class:`RecordedHistoryError`: a history that disagrees with its
+    recorded definition is refused, never guessed at.
+    """
+    answer: str | None = None
+    for event_type, payload in rows:
+        if payload.get("run_id") != snapshot.run_id:
+            continue
+        if event_type == NEXT_STEP_ISSUED:
+            snapshot = snapshot.model_copy(update={"issued_step_id": payload["step_id"]})
+        elif event_type == DECISION_INPUT_REQUESTED:
+            snapshot = snapshot.model_copy(update={"pending_decision_id": payload["decision_id"]})
+        elif event_type == DECISION_INPUT_ANSWERED:
+            answer = payload["answer"]
+        elif event_type == NEXT_STEP_AUTO_COMPLETED:
+            if snapshot.issued_step_id != payload["step_id"]:
+                raise RecordedHistoryError(f"Recorded completion of step {payload['step_id']!r} while {snapshot.issued_step_id!r} was issued.")
+            try:
+                snapshot, _completed = apply_result(snapshot, payload["result"], template=template, event=answer)
+            except TransitionEventError as exc:
+                raise RecordedHistoryError(f"Recorded completion of step {payload['step_id']!r} does not replay: {exc}") from exc
+            answer = None
+    return snapshot
+
+
+def restore_mission_run(
+    template: MissionTemplate,
+    template_path: str,
+    rows: list[tuple[str, dict[str, Any]]],
+    policy_snapshot: MissionPolicySnapshot,
+    run_store: Path | None = None,
+    mission_slug: str | None = None,
+    mission_id: str | None = None,
+) -> MissionRunRef:
+    """Rebuild a run's clone-local cache from its recorded history (a fresh clone holding it).
+
+    ``rows`` begin with the run's ``MissionRunStarted``; the run keeps that
+    ``run_id``. Its journal holds the rows as recorded, and its cursor is their
+    replay (:func:`replay_recorded_history`). Nothing is recorded or emitted:
+    the history already says what happened.
+    """
+    if not rows or rows[0][0] != MISSION_RUN_STARTED:
+        raise RecordedHistoryError("A recorded run history begins with MissionRunStarted.")
+    run_id = str(rows[0][1]["run_id"])
+    run_dir = _runtime_runs_dir(run_store) / run_id
+    if (run_dir / "state.json").is_file():
+        # Already rebuilt (a concurrent start of the same Mission restored it first): the same run.
+        return MissionRunRef(run_id=run_id, run_dir=str(run_dir), mission_key=template.mission.key, mission_id=mission_id, mission_slug=mission_slug)
+    start = MissionRunSnapshot(
+        run_id=run_id,
+        mission_key=template.mission.key,
+        template_path=template_path,
+        template_hash="",
+        policy_snapshot=policy_snapshot,
+        inputs={"mission_slug": mission_slug} if mission_slug else {},
+        mission_id=mission_id,
+        mission_slug=mission_slug,
+    )
+    replayed = replay_recorded_history(template, start, rows)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    template_hash = _freeze_template(run_dir, template, template_path)
+    _write_snapshot(run_dir, replayed.model_copy(update={"template_hash": template_hash}))
+    for event_type, payload in rows:
+        if payload.get("run_id") == run_id:
+            _append_event(run_dir, event_type, payload)
+    return MissionRunRef(run_id=run_id, run_dir=str(run_dir), mission_key=template.mission.key, mission_id=mission_id, mission_slug=mission_slug)
 
 
 class AdvancePlan(BaseModel):
@@ -414,49 +506,73 @@ def _actor(agent_id: str) -> RuntimeActorIdentity:
     return RuntimeActorIdentity(actor_id=agent_id, actor_type="llm", provider=None, model=None, tool=None)
 
 
-def _record_step_completed(run_dir: Path, run_id: str, step_id: str, agent_id: str, result: ResultType, emitter: RuntimeEventEmitter) -> None:
-    """Persist + emit ``NextStepAutoCompleted`` for the step the result closed."""
-    payload = NextStepAutoCompletedPayload(run_id=run_id, step_id=step_id, agent_id=agent_id, result=result, actor=_actor(agent_id))
-    _append_event(run_dir, NEXT_STEP_AUTO_COMPLETED, payload.model_dump(mode="json"))
-    emitter.emit_next_step_auto_completed(payload)
+#: Records an advance's progression rows somewhere authoritative before the engine writes its own
+#: journal and cursor (the Mission's committed history, Architect ruling of 23 Dec 2026). It is
+#: given ``(event_type, payload)`` pairs in the order the engine will append them; if it raises,
+#: nothing is written or emitted, so the run is exactly as it was.
+ProgressionRecorder = Callable[[list[tuple[str, dict[str, Any]]]], None]
 
 
-def _record_step_issued(run_dir: Path, run_id: str, step_id: str, agent_id: str, emitter: RuntimeEventEmitter) -> None:
-    """Persist + emit ``NextStepIssued`` for the step the plan issues."""
-    payload = NextStepIssuedPayload(run_id=run_id, step_id=step_id, agent_id=agent_id, actor=_actor(agent_id))
-    _append_event(run_dir, NEXT_STEP_ISSUED, payload.model_dump(mode="json"))
-    emitter.emit_next_step_issued(payload)
+@dataclass(frozen=True)
+class _Row:
+    """One progression row an advance writes: its type, its canonical Events payload, and its emit."""
+
+    event_type: str
+    payload: BaseModel
+    #: The :class:`RuntimeEventEmitter` method that emits it; ``None`` for a row only journaled.
+    emit: str | None = None
 
 
-def _record_decision_answered(run_dir: Path, run_id: str, decision_id: str, event: str, agent_id: str) -> None:
-    """Journal the event a completed step was completed on, answering the decision its issue asked."""
-    payload = DecisionInputAnsweredPayload(run_id=run_id, decision_id=decision_id, answer=event, actor=_actor(agent_id), mission_id=None, mission_slug=None)
-    _append_event(run_dir, DECISION_INPUT_ANSWERED, payload.model_dump(mode="json"))
+def _actor_payload_fields(agent_id: str, snapshot: MissionRunSnapshot) -> dict[str, Any]:
+    return {"actor": _actor(agent_id), "mission_id": snapshot.mission_id, "mission_slug": snapshot.mission_slug}
 
 
-def _record_decision_requested(run_dir: Path, run_id: str, step_id: str, events: tuple[str, ...], agent_id: str) -> str:
-    """Journal the decision an issued step asks for: which of its declared events completes it. Returns its id."""
-    decision_id = f"transition:{step_id}:{uuid4().hex}"
-    payload = DecisionInputRequestedPayload(
-        run_id=run_id,
-        decision_id=decision_id,
-        step_id=step_id,
-        question=f"Which declared event completes step '{step_id}'?",
-        options=events,
-        input_key=None,
-        actor=_actor(agent_id),
-        mission_id=None,
-        mission_slug=None,
-    )
-    _append_event(run_dir, DECISION_INPUT_REQUESTED, payload.model_dump(mode="json"))
-    return decision_id
+def _advance_rows(plan: AdvancePlan, agent_id: str) -> tuple[list[_Row], str | None, str | None]:
+    """The rows :func:`_commit_advance` writes for ``plan``, the step it issues and the decision it asks."""
+    snapshot = plan.snapshot
+    decision = plan.decision
+    run_id = snapshot.run_id
+    who = _actor_payload_fields(agent_id, snapshot)
+    rows: list[_Row] = []
+    if plan.completed_step_id is not None and plan.answered_decision_id is not None and plan.event is not None:
+        answered = DecisionInputAnsweredPayload(run_id=run_id, decision_id=plan.answered_decision_id, answer=plan.event, **who)
+        rows.append(_Row(DECISION_INPUT_ANSWERED, answered))
+    if plan.completed_step_id is not None:
+        completed = NextStepAutoCompletedPayload(run_id=run_id, step_id=plan.completed_step_id, agent_id=agent_id, result=plan.result, **who)
+        rows.append(_Row(NEXT_STEP_AUTO_COMPLETED, completed, "emit_next_step_auto_completed"))
+    issued_step_id: str | None = None
+    pending_decision_id = snapshot.pending_decision_id
+    if decision.kind == "step" and decision.step_id:
+        issued_step_id = decision.step_id
+        issued = NextStepIssuedPayload(run_id=run_id, step_id=decision.step_id, agent_id=agent_id, **who)
+        rows.append(_Row(NEXT_STEP_ISSUED, issued, "emit_next_step_issued"))
+        if plan.requested_events:
+            pending_decision_id = f"transition:{decision.step_id}:{uuid4().hex}"
+            requested = DecisionInputRequestedPayload(
+                run_id=run_id,
+                decision_id=pending_decision_id,
+                step_id=decision.step_id,
+                question=f"Which declared event completes step '{decision.step_id}'?",
+                options=plan.requested_events,
+                input_key=None,
+                **who,
+            )
+            rows.append(_Row(DECISION_INPUT_REQUESTED, requested))
+    elif decision.kind == "terminal" and plan.completed_step_id is not None:
+        # Only on the transition into terminal (last step just completed), not on re-polls.
+        finished = MissionRunCompletedPayload(run_id=run_id, mission_type=snapshot.mission_key, **who)
+        rows.append(_Row(MISSION_RUN_COMPLETED, finished, "emit_mission_run_completed"))
+    return rows, issued_step_id, pending_decision_id
 
 
-def _record_run_completed(run_dir: Path, run_id: str, mission_key: str, agent_id: str, emitter: RuntimeEventEmitter) -> None:
-    """Persist + emit ``MissionRunCompleted`` (the transition into terminal)."""
-    payload = MissionRunCompletedPayload(run_id=run_id, mission_type=mission_key, actor=_actor(agent_id))
-    _append_event(run_dir, MISSION_RUN_COMPLETED, payload.model_dump(mode="json"))
-    emitter.emit_mission_run_completed(payload)
+def _write_rows(run_dir: Path, rows: list[_Row], emitter: RuntimeEventEmitter, record: ProgressionRecorder | None) -> None:
+    """Record ``rows`` first (if a recorder is given), then append each to the journal and emit it."""
+    if record is not None and rows:
+        record([(row.event_type, row.payload.model_dump(mode="json")) for row in rows])
+    for row in rows:
+        _append_event(run_dir, row.event_type, row.payload.model_dump(mode="json"))
+        if row.emit is not None:
+            getattr(emitter, row.emit)(row.payload)
 
 
 def _commit_advance(
@@ -466,6 +582,7 @@ def _commit_advance(
     emitter: RuntimeEventEmitter,
     *,
     before_run_completed: Callable[[], None] | None = None,
+    record: ProgressionRecorder | None = None,
 ) -> None:
     """Persist + emit a plan: the events in their historical order, then the snapshot.
 
@@ -474,7 +591,11 @@ def _commit_advance(
     raises, the error propagates and nothing was written -- no event, no
     emission, no ``state.json`` -- so a retry starts from the run exactly as it
     was. It is not called on a re-poll of an already-terminal run (no completed
-    step)."""
+    step).
+
+    ``record`` (a :data:`ProgressionRecorder`) is given the rows before the
+    journal and the cursor are written; if it raises, nothing is written either:
+    an advance whose authoritative record cannot be written does not happen."""
     run_dir = Path(run_ref.run_dir)
     snapshot = plan.snapshot
     decision = plan.decision
@@ -482,22 +603,8 @@ def _commit_advance(
     if before_run_completed is not None and decision.kind == "terminal" and plan.completed_step_id is not None:
         before_run_completed()
 
-    if plan.completed_step_id is not None and plan.answered_decision_id is not None and plan.event is not None:
-        _record_decision_answered(run_dir, snapshot.run_id, plan.answered_decision_id, plan.event, agent_id)
-    if plan.completed_step_id is not None:
-        _record_step_completed(run_dir, snapshot.run_id, plan.completed_step_id, agent_id, plan.result, emitter)
-
-    issued_step_id: str | None = None
-    pending_decision_id = snapshot.pending_decision_id
-    if decision.kind == "step" and decision.step_id:
-        issued_step_id = decision.step_id
-        _record_step_issued(run_dir, snapshot.run_id, decision.step_id, agent_id, emitter)
-        if plan.requested_events:
-            pending_decision_id = _record_decision_requested(run_dir, snapshot.run_id, decision.step_id, plan.requested_events, agent_id)
-    elif decision.kind == "terminal" and plan.completed_step_id is not None:
-        # Only on the transition into terminal (last step just completed), not on re-polls.
-        _record_run_completed(run_dir, snapshot.run_id, snapshot.mission_key, agent_id, emitter)
-
+    rows, issued_step_id, pending_decision_id = _advance_rows(plan, agent_id)
+    _write_rows(run_dir, rows, emitter, record)
     _write_snapshot(run_dir, snapshot.model_copy(update={"issued_step_id": issued_step_id, "pending_decision_id": pending_decision_id}))
 
 
@@ -511,6 +618,7 @@ def next_step(
     *,
     before_run_completed: Callable[[], None] | None = None,
     event: str | None = None,
+    record: ProgressionRecorder | None = None,
 ) -> NextDecision:
     """Advance current issued step and compute the next deterministic decision.
 
@@ -535,7 +643,7 @@ def next_step(
     # before completion is appended or emitted; if it raises nothing was written.
     with run_cursor_lock(Path(run_ref.run_dir)):
         plan = plan_advance(run_ref, agent_id, result, policy_snapshot=policy_snapshot, actor_context=actor_context, event=event)
-        _commit_advance(run_ref, plan, agent_id, emitter or NullEmitter(), before_run_completed=before_run_completed)
+        _commit_advance(run_ref, plan, agent_id, emitter or NullEmitter(), before_run_completed=before_run_completed, record=record)
     return plan.decision
 
 
@@ -550,6 +658,7 @@ def commit_advance(
     emitter: RuntimeEventEmitter | None = None,
     *,
     before_run_completed: Callable[[], None] | None = None,
+    record: ProgressionRecorder | None = None,
 ) -> NextDecision:
     """Commit a plan a caller already computed with :func:`plan_advance`.
 
@@ -581,7 +690,7 @@ def commit_advance(
     run_dir = Path(run_ref.run_dir)
     with run_cursor_lock(run_dir):
         _refuse_stale_plan(run_dir, plan)
-        _commit_advance(run_ref, plan, agent_id, emitter or NullEmitter(), before_run_completed=before_run_completed)
+        _commit_advance(run_ref, plan, agent_id, emitter or NullEmitter(), before_run_completed=before_run_completed, record=record)
     return plan.decision
 
 

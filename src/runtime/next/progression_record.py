@@ -1,0 +1,184 @@
+"""A Mission's authoritative progression record: its committed ``mission-events.jsonl``.
+
+The Architect's ruling of 23 December 2026 (Crossroads Undertaking II, A): an
+undertaking's progression is recorded in the Mission's committed
+``mission-events.jsonl``; the clone-local run journal under
+``.kittify/runtime/runs/`` may remain a reconstructible execution cache, never
+the sole authority. The record reuses the Events library's ``mission_next``
+payload contracts, whose semantics fit each fact the run engine states:
+
+* a step issued: ``NextStepIssued``;
+* the question an issued step leaves open, and the declared event that answered
+  it: ``DecisionInputRequested`` (its ``options`` are the step's declared
+  events) and ``DecisionInputAnswered``;
+* a step completed with its result: ``NextStepAutoCompleted``; with the event
+  that answered it and the recorded definition, that names the transition taken;
+* the definition's terminal reached: ``MissionRunCompleted``; and the run begun:
+  ``MissionRunStarted``.
+
+Acceptance is not here; it has its own record (``meta.json``'s acceptance).
+
+Two guarantees, each the engine's (:data:`~runtime.next._internal_runtime.engine.ProgressionRecorder`):
+an advance's rows are appended here BEFORE the engine writes its own journal and
+cursor, and if they cannot be appended the advance does not happen
+(:class:`ProgressionRecordUnwritable`). And a clone that holds the committed
+history but no run of its own rebuilds that run from it
+(:func:`recorded_run_rows`), instead of silently starting a new history.
+
+Rows use the log's existing envelope (``type``, ``timestamp``, ``mission``,
+``payload``), beside the ``MissionNextInvoked`` rows ``next`` already writes
+there; the payload is the canonical Events model, dumped.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from kernel.clock import now_utc_iso
+from kernel.event_log_append import append_event_log_lines
+from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
+from runtime.next._internal_runtime.schema import MissionRuntimeError
+from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES, MISSION_RUN_STARTED
+
+__all__ = [
+    "MISSION_EVENTS_FILE",
+    "ProgressionRecordUnwritable",
+    "ProgressionRecorderCall",
+    "progression_recorder",
+    "recorded_run_rows",
+]
+
+#: The Mission's committed event log (``specify_cli.mission_v1.events.MISSION_EVENTS_FILE``).
+MISSION_EVENTS_FILE = "mission-events.jsonl"
+
+
+class ProgressionRecordUnwritable(MissionRuntimeError):
+    """The Mission's progression record could not be appended; the advance was not made."""
+
+    error_code = "PROGRESSION_RECORD_UNWRITABLE"
+
+
+def _write_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path:
+    """Where the record is appended: the Mission's status-state directory (coordination-aware)."""
+    return placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path / MISSION_EVENTS_FILE
+
+
+def _read_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path:
+    return placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.STATUS_STATE) / MISSION_EVENTS_FILE
+
+
+class ProgressionRecorderCall:
+    """A :data:`~runtime.next._internal_runtime.engine.ProgressionRecorder` that remembers whether it wrote.
+
+    ``recorded`` is true once a row was appended, so the caller knows the
+    operation produced progression that must reach a commit.
+    """
+
+    def __init__(self, record: Callable[[list[tuple[str, dict[str, Any]]]], None]) -> None:
+        self._record = record
+        self.recorded = False
+
+    def __call__(self, rows: list[tuple[str, dict[str, Any]]]) -> None:
+        self._record(rows)
+        self.recorded = self.recorded or bool(rows)
+
+
+def progression_recorder(
+    repo_root: Path,
+    mission_slug: str,
+    mission_type: str,
+    *,
+    mission_id: str | None,
+    owned: OwnedCheckout | None = None,
+) -> ProgressionRecorderCall:
+    """The recorder an advance of ``mission_slug`` hands the engine.
+
+    It appends each row, naming the Mission (``mission_id``, ``mission_slug``)
+    where the engine left them unset, in one locked append. Any failure to
+    resolve the log or append to it raises :class:`ProgressionRecordUnwritable`.
+    """
+
+    def record(rows: list[tuple[str, dict[str, Any]]]) -> None:
+        try:
+            log = _write_log(repo_root, mission_slug, owned)
+            lines = [
+                json.dumps(
+                    {
+                        "type": event_type,
+                        "timestamp": now_utc_iso(),
+                        "mission": mission_type,
+                        "payload": {**payload, "mission_id": payload.get("mission_id") or mission_id, "mission_slug": payload.get("mission_slug") or mission_slug},
+                    },
+                    sort_keys=True,
+                )
+                for event_type, payload in rows
+            ]
+            append_event_log_lines(log, lines)
+        except Exception as exc:
+            raise ProgressionRecordUnwritable(
+                f"The progression record of {mission_slug} ({MISSION_EVENTS_FILE}) could not be written, so nothing was advanced: {type(exc).__name__}: {exc}"
+            ) from exc
+
+    return ProgressionRecorderCall(record)
+
+
+def recorded_run_rows(
+    repo_root: Path,
+    mission_slug: str,
+    *,
+    mission_id: str | None,
+    owned: OwnedCheckout | None = None,
+    for_write: bool = False,
+) -> list[tuple[str, dict[str, Any]]]:
+    """The recorded rows of the Mission's latest run, from its ``MissionRunStarted`` on; empty when none.
+
+    Only progression rows (the Events ``mission_next`` types) of this Mission are
+    read: ``MissionNextInvoked`` and other rows of the log, rows of another
+    Mission, and lines that are not JSON objects are skipped. A missing log means
+    no recorded history.
+
+    ``for_write``: the caller is about to record (a run start); the log is read
+    where it will be written, through the write seam, which materializes a
+    coordination worktree the way the record's own append would, so a run is
+    never started beside a committed history it could not see. A read-only caller
+    (a query) reads the status read location and answers "no history" when that
+    location cannot be resolved, writing nothing.
+    """
+    if for_write:
+        log = _write_log(repo_root, mission_slug, owned)
+    else:
+        try:
+            log = _read_log(repo_root, mission_slug, owned)
+        except Exception:  # noqa: BLE001 -- a read-only caller writes nothing; an unresolvable read location is "no history here"
+            return []
+    try:
+        text = log.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return []
+    rows: list[tuple[str, dict[str, Any]]] = []
+    for line in text.splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(entry, dict) or entry.get("type") not in MISSION_NEXT_EVENT_TYPES:
+            continue
+        payload = entry.get("payload")
+        if not isinstance(payload, dict) or not _names_mission(payload, mission_slug, mission_id):
+            continue
+        rows.append((str(entry["type"]), payload))
+    starts = [index for index, (event_type, _payload) in enumerate(rows) if event_type == MISSION_RUN_STARTED]
+    if not starts:
+        return []
+    latest = rows[starts[-1] :]
+    run_id = latest[0][1].get("run_id")
+    return [row for row in latest if row[1].get("run_id") == run_id]
+
+
+def _names_mission(payload: dict[str, Any], mission_slug: str, mission_id: str | None) -> bool:
+    if mission_id is not None and payload.get("mission_id") is not None:
+        return bool(payload.get("mission_id") == mission_id)
+    return bool(payload.get("mission_slug") == mission_slug)
