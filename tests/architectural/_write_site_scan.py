@@ -36,6 +36,8 @@ class WriteSite:
     mode: str
     path_expr: str
     path_text: str | None
+    #: Dotted name of the innermost enclosing function (``<module>`` outside any).
+    function: str = "<module>"
 
     @property
     def targets_events_log(self) -> bool:
@@ -362,7 +364,7 @@ def scan_write_sites(module: str, tree: ast.Module) -> list[WriteSite]:
             continue
         kind, mode, path = classified
         text = resolver.resolve(path, _enclosing_function(ctx.parents, node))
-        sites.append(WriteSite(module, node.lineno, kind, mode, ast.unparse(path), text))
+        sites.append(WriteSite(module, node.lineno, kind, mode, ast.unparse(path), text, _qualname(ctx.parents, node)))
     return sites
 
 
@@ -393,7 +395,8 @@ def scan_attributed_write_sites(module: str, tree: ast.Module) -> list[tuple[str
     found: list[tuple[str, WriteSite]] = []
     for node, (kind, mode, path) in writes:
         text = resolver.resolve(path, _enclosing_function(ctx.parents, node))
-        found.append((_qualname(ctx.parents, node), WriteSite(module, node.lineno, kind, mode, ast.unparse(path), text)))
+        function = _qualname(ctx.parents, node)
+        found.append((function, WriteSite(module, node.lineno, kind, mode, ast.unparse(path), text, function)))
     return found
 
 

@@ -15,9 +15,10 @@ anywhere else:
   that is the event log counts.
 
 The two out-of-store writers that legitimately exist are named in
-``ALLOWED_OUT_OF_STORE_WRITE_SITES`` by (module, kind, path expression, open
-mode), without a count (#8399): a write of the same path in a different mode,
-such as an unlocked append beside the exclusive create, is reported.
+``ALLOWED_OUT_OF_STORE_WRITE_SITES`` by (module, enclosing function, kind,
+path expression, open mode), without a count (#8399): a write of the same
+path in a different mode, such as an unlocked append beside the exclusive
+create, or in a different function of the same module, is reported.
 
 Path resolution is static and best-effort. Resolved shapes: string
 constants; f-strings; ``Path(...) / "status.events.jsonl"``; ``feature_dir /
@@ -71,24 +72,27 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src"
 
 
-#: The out-of-store event-log writers, by (module, kind, path expression, open
-#: mode). No count (#8399): each entry names a distinct operation the store has
-#: no primitive for, and the mode is part of the name, so an append beside an
-#: exclusive create is a different site. A second exclusive create of the same
-#: path in the same module is not reported; it cannot clobber an existing log.
+#: The out-of-store event-log writers, by (module, enclosing function, kind,
+#: path expression, open mode). No count (#8399): each entry names a distinct
+#: operation the store has no primitive for. The mode is part of the name, so an
+#: append beside an exclusive create is a different site; so is the function, so
+#: the same write in another function of the module (outside the lock region the
+#: named function runs in) is reported. A second exclusive create of the same
+#: path in the same function is not reported; it cannot clobber an existing log.
 #: Each entry must still be live (``test_allowed_out_of_store_sites_are_live``).
-ALLOWED_OUT_OF_STORE_WRITE_SITES: frozenset[tuple[str, str, str, str]] = frozenset(
+ALLOWED_OUT_OF_STORE_WRITE_SITES: frozenset[tuple[str, str, str, str, str]] = frozenset(
     {
         # Sparse-checkout hydration (#5883): a lane checkout carries no status
         # files, so the bytes git already holds for the log are written into the
         # worktree for materialize() to read. Exclusive create: a concurrent
         # writer's log is never clobbered.
-        ("specify_cli.lanes.auto_rebase", "open", "events_path", "x"),
+        ("specify_cli.lanes.auto_rebase", "_hydrate_status_events_from_index", "open", "events_path", "x"),
         # Legacy whole-log rebuild migration (writer census family 9, WP07):
         # read -> reconcile -> rewrite under ONE acquisition of the Mission
         # status lock, landed atomically (tmp + ``os.replace``), so a concurrent
-        # locked append waits and lands after the rewrite.
-        ("specify_cli.migration.rebuild_state", "os.replace", "str(events_file)", "replace"),
+        # locked append waits and lands after the rewrite. The function runs only
+        # inside that lock (``test_mission_write_discipline`` rule 2 locked sink).
+        ("specify_cli.migration.rebuild_state", "_rebuild_event_log_locked", "os.replace", "str(events_file)", "replace"),
     }
 )
 
@@ -143,8 +147,8 @@ def scan_src_tree(src_source_tree: Mapping[Path, SourceFile]) -> TreeScan:
     return TreeScan(tuple(events_writes), tuple(unresolved))
 
 
-def _allowed_name(site: WriteSite) -> tuple[str, str, str, str]:
-    return (*site.key, site.mode)
+def _allowed_name(site: WriteSite) -> tuple[str, str, str, str, str]:
+    return (site.module, site.function, site.kind, site.path_expr, site.mode)
 
 
 def out_of_store_violations(events_writes: Iterable[WriteSite]) -> list[WriteSite]:
@@ -152,7 +156,7 @@ def out_of_store_violations(events_writes: Iterable[WriteSite]) -> list[WriteSit
     return [site for site in events_writes if site.module != STORE_MODULE and _allowed_name(site) not in ALLOWED_OUT_OF_STORE_WRITE_SITES]
 
 
-def stale_allowed_sites(events_writes: Iterable[WriteSite]) -> frozenset[tuple[str, str, str, str]]:
+def stale_allowed_sites(events_writes: Iterable[WriteSite]) -> frozenset[tuple[str, str, str, str, str]]:
     """Named writers no longer found on the tree."""
     return ALLOWED_OUT_OF_STORE_WRITE_SITES - {_allowed_name(site) for site in events_writes}
 
@@ -172,7 +176,7 @@ def test_no_out_of_store_writes(tree_scan: TreeScan) -> None:
     violations = out_of_store_violations(tree_scan.events_writes)
     assert not violations, (
         "status.events.jsonl is written outside specify_cli.status.store:\n"
-        + "\n".join(f"  {site.module}:{site.lineno} {site.kind}({site.path_expr}, {site.mode!r})" for site in violations)
+        + "\n".join(f"  {site.module}:{site.lineno} in {site.function}: {site.kind}({site.path_expr}, {site.mode!r})" for site in violations)
         + "\n\nRoute the write through the status FSM (emit_status_transition / BookkeepingTransaction); "
         "raw appends go through store.py behind status/_unsafe.py (FR-010/FR-011)."
     )
@@ -276,33 +280,39 @@ def test_writes_gate_is_not_vacuous(case: str, source: str, kind: str, tree_scan
     assert tree_scan.events_writes, "real-tree scan matched zero writers"
 
 
-#: One named writer per kind, as source: ``mode`` lets the floor plant the SAME
-#: path under a different open mode in the SAME module, which the name must catch.
-_NAMED_SHAPES: tuple[tuple[str, str, str, tuple[str, str, str, str]], ...] = (
+#: One named writer per kind, as source: ``fn`` and ``mode`` let the floor plant
+#: the SAME path in the SAME module under another function or another open
+#: mode, which the name must catch.
+_NAMED_SHAPES: tuple[tuple[str, str, str, tuple[str, str, str, str, str]], ...] = (
     (
         "open-exclusive-checkout-materialization",
-        'def one(d):\n    events_path = d / "status.events.jsonl"\n    with open(events_path, "{mode}", encoding="utf-8") as handle:\n        handle.write("")\n',
+        'def {fn}(d):\n    events_path = d / "status.events.jsonl"\n    with open(events_path, "{mode}", encoding="utf-8") as handle:\n        handle.write("")\n',
         "a",
-        ("specify_cli.lanes.auto_rebase", "open", "events_path", "x"),
+        ("specify_cli.lanes.auto_rebase", "_hydrate_status_events_from_index", "open", "events_path", "x"),
     ),
     (
         "os-replace-rewrite",
-        'import os\ndef one(d, tmp):\n    events_file = d / "status.events.jsonl"\n    os.{mode}(str(tmp), str(events_file))\n',
+        'import os\ndef {fn}(d, tmp):\n    events_file = d / "status.events.jsonl"\n    os.{mode}(str(tmp), str(events_file))\n',
         "rename",
-        ("specify_cli.migration.rebuild_state", "os.replace", "str(events_file)", "replace"),
+        ("specify_cli.migration.rebuild_state", "_rebuild_event_log_locked", "os.replace", "str(events_file)", "replace"),
     ),
 )
 
 
 @pytest.mark.parametrize(("case", "template", "other", "name"), _NAMED_SHAPES, ids=[case for case, _, _, _ in _NAMED_SHAPES])
-def test_writes_gate_names_writers_by_mode(case: str, template: str, other: str, name: tuple[str, str, str, str]) -> None:
-    """The named writer passes; the same path written another way in the same module is reported."""
-    module, _kind, _expr, mode = name
-    allowed = [site for site in scan_write_sites_from_source(module, template.format(mode=mode)) if site.targets_events_log]
+def test_writes_gate_names_writers_by_function_and_mode(case: str, template: str, other: str, name: tuple[str, str, str, str, str]) -> None:
+    """The named writer passes; the same path written another way, or in another function, of the same module is reported."""
+    module, function, _kind, _expr, mode = name
+
+    def event_writes(source: str) -> list[WriteSite]:
+        return [site for site in scan_write_sites_from_source(module, source) if site.targets_events_log]
+
+    allowed = event_writes(template.format(fn=function, mode=mode))
     assert [_allowed_name(site) for site in allowed] == [name], f"{case}: template does not produce the named writer"
     assert out_of_store_violations(allowed) == []
-    planted = [site for site in scan_write_sites_from_source(module, template.format(mode=other)) if site.targets_events_log]
-    assert planted and out_of_store_violations(planted) == planted, f"{case}: a write of another mode slipped through on the name"
+    for planted_source, what in ((template.format(fn=function, mode=other), "another mode"), (template.format(fn="elsewhere", mode=mode), "another function")):
+        planted = event_writes(planted_source)
+        assert planted and out_of_store_violations(planted) == planted, f"{case}: a write in {what} slipped through on the name"
     assert stale_allowed_sites([]) == ALLOWED_OUT_OF_STORE_WRITE_SITES, "an empty scan must report every named writer stale"
 
 

@@ -19,6 +19,8 @@ from typing import Any
 
 import pytest
 
+from kernel.errors import GuardedReadError
+
 from specify_cli.mission_metadata import (
     META_FILENAME,
     load_meta,
@@ -121,6 +123,24 @@ def test_contract_a_non_object_top_level_raises(tmp_path: Path) -> None:
     (tmp_path / META_FILENAME).write_text("[1, 2, 3]", encoding="utf-8")
     with pytest.raises(ValueError, match="Expected JSON object"):
         load_meta(tmp_path, on_malformed="raise")
+
+
+@pytest.mark.parametrize("content", ["{not json", "[1, 2, 3]"], ids=["corrupt", "non_object"])
+def test_contract_a_raise_is_a_named_guarded_read_error(tmp_path: Path, content: str) -> None:
+    """The raise path is a named error the CLI renders, not a raw ``ValueError`` (#8399).
+
+    A caller that does not wrap ``load_meta(..., on_malformed="raise")`` still
+    surfaces a ``GuardedReadError`` (exit 1 with a named message at the CLI
+    hook) that names the file, and existing ``except ValueError`` boundaries
+    keep catching it.
+    """
+    meta_path = tmp_path / META_FILENAME
+    meta_path.write_text(content, encoding="utf-8")
+    with pytest.raises(GuardedReadError) as excinfo:
+        load_meta(tmp_path, on_malformed="raise")
+    assert isinstance(excinfo.value, ValueError)
+    assert str(meta_path) in str(excinfo.value)
+    assert excinfo.value.path == str(meta_path)
 
 
 def test_contract_a_non_utf8_bytes_raise_malformed_value_error(tmp_path: Path) -> None:
