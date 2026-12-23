@@ -86,7 +86,8 @@ def _bytes_under(project: Path, roots: list[str]) -> dict[str, bytes]:
 def test_the_notice_lists_exactly_the_existing_paths_and_changes_nothing(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
     expected = _existing(project)
-    assert {".kittify/charter/charter.md", ".kittify/charter-packs/", ".kittify/glossaries/", ".kittify/doctrine/", ".kittify/missions/software-dev/"} <= set(expected), expected
+    listed = {".kittify/charter/charter.md", ".kittify/charter-packs/", ".kittify/glossaries/", ".kittify/doctrine/", ".kittify/missions/software-dev/"}
+    assert listed <= set(expected), expected
     assert not any(path.startswith(".kittify/missions/01KQ") for path in expected), "retrospective records are still read"
     watched = [*expected, ".kittify/overrides/"]
     before = _bytes_under(project, watched)
