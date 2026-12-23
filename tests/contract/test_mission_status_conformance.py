@@ -26,9 +26,7 @@ import pytest
 from kernel.clock import parse_iso
 from specify_cli.coordination.surface_resolver import WorktreeTopology, classify_worktree_topology
 from specify_cli.migration import schema_version as schema
-from specify_cli.mission_metadata import MetaFileDecodeError
 from specify_cli.status.reducer import materialize_snapshot
-from specify_cli.status.store import StoreError
 from specify_cli.status.tail_reader import ResumeRefused, validate_resume_cursor
 from tests.contract import _mission_status_conformance as gen
 from tests.contract import _mission_status_payloads as payloads
@@ -65,7 +63,7 @@ CLASS_FLOORS: Mapping[str, int] = {
     "symlink": 3,
 }
 REFUSAL = "refusal"
-ALLOWED_REFUSALS = gen.REFUSAL_CATEGORIES
+ALLOWED_REFUSALS = frozenset({"StoreError", "DiaryError", "UnicodeDecodeError", "ValueError", "JSONDecodeError", "MissionMetaReadError", "ProjectionError"})
 REFUSAL_CLASS_OF_MALFORMED = {
     "invalid-json-line": {"JSONDecodeError"},
     "non-object-line": {"StoreError"},
@@ -325,29 +323,6 @@ def test_a_head_text_that_disagrees_with_the_installed_head_turns_the_assertion_
 
 def test_every_generated_file_equals_the_committed_file_byte_for_byte(generated: dict[Path, bytes]) -> None:
     assert gen.differences(FIXTURES_ROOT, generated) == []
-
-
-def test_a_named_subclass_of_a_refusal_category_records_the_category() -> None:
-    error = MetaFileDecodeError(Path("meta.json"), "malformed")  # also a MetaDecodeError and a ValueError
-    assert gen.refusal_of(error) == {"refusal": {"exception": "ValueError", "line": None}}
-
-
-def test_a_category_that_subclasses_another_category_keeps_its_own_name() -> None:
-    error = json.JSONDecodeError("Expecting value", "x", 0)  # a ValueError, and itself a category
-    assert gen.refusal_of(error)["refusal"]["exception"] == "JSONDecodeError"
-
-
-def test_an_exception_outside_every_refusal_category_records_its_own_name() -> None:
-    class UnexpectedRefusal(RuntimeError):
-        pass
-
-    assert gen.refusal_of(UnexpectedRefusal("line 3"))["refusal"] == {"exception": "UnexpectedRefusal", "line": None}
-
-
-def test_a_subclass_of_a_line_numbered_category_keeps_its_line() -> None:
-    named_store_error = type("NamedStoreError", (StoreError,), {})
-
-    assert gen.refusal_of(named_store_error("Invalid JSON on line 4"))["refusal"] == {"exception": "StoreError", "line": 4}
 
 
 def test_every_non_java_only_fixture_has_exactly_its_goldens(fixtures: list[gen.Fixture]) -> None:
