@@ -1672,15 +1672,21 @@ def _refuse_concurrent_advance(left: list[tuple[str, str, str]], right: list[tup
 def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple[str, str, str]], theirs: list[tuple[str, str, str]]) -> list[str]:
     """The append-only union of two sides' ``mission-events.jsonl`` rows (pure).
 
-    The common ancestor's rows come first, in their order. The rows each side added
-    follow, interleaved by ``timestamp`` without ever reordering a side's own rows
-    (one side's rows of an advance are causal: an issue before the decision it asks);
-    a tie between the sides is broken by the row's canonical JSON, so the result does
-    not depend on which side is ``ours``. Identical rows (equal as JSON) are kept once,
-    as their first text. Nothing is dropped. Both sides having advanced one run raises
-    :class:`_MissionEventsConflict` (:func:`_refuse_concurrent_advance`); whether a union
-    is otherwise still one replayable run (two runs, for instance) is the reader's to
-    refuse (``runtime.next.progression_record``).
+    Rows are compared as JSON (their canonical form), never as text. The result is the
+    same whichever side is ``ours``:
+
+    * the common rows come first: the ancestor's, in its order, then the rows both sides
+      added (both pulled a third clone's rows), in the order both sides agree on, or by
+      ``(timestamp, canonical JSON)`` when they disagree. Such a row is written as the
+      lesser of its two texts;
+    * the rows only one side added follow, the two sides interleaved by ``timestamp``
+      (ties by canonical JSON) without reordering either side's own rows (one side's rows
+      of an advance are causal: an issue before the decision it asks).
+
+    A row that both sides added is kept once. Nothing is dropped. Both sides having
+    advanced one run raises :class:`_MissionEventsConflict` (:func:`_refuse_concurrent_advance`);
+    whether a union is otherwise still one replayable run (two runs, for instance) is the
+    reader's to refuse (``runtime.next.progression_record``).
     """
     seen: set[str] = set()
     merged: list[str] = []
@@ -1696,6 +1702,20 @@ def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple
     left = [row for row in ours if row[1] not in base_keys]
     right = [row for row in theirs if row[1] not in base_keys]
     _refuse_concurrent_advance(left, right)
+    shared = {row[1] for row in left} & {row[1] for row in right}
+    texts: dict[str, list[str]] = {}
+    for line, canonical, _timestamp in left + right:
+        if canonical in shared:
+            texts.setdefault(canonical, []).append(line)
+    left_order = list(dict.fromkeys(row[1] for row in left if row[1] in shared))
+    right_order = list(dict.fromkeys(row[1] for row in right if row[1] in shared))
+    if left_order != right_order:
+        stamps = {row[1]: row[2] for row in left + right}
+        left_order = sorted(shared, key=lambda canonical: (stamps[canonical], canonical))
+    for canonical in left_order:
+        keep(min(texts[canonical]), canonical)
+    left = [row for row in left if row[1] not in shared]
+    right = [row for row in right if row[1] not in shared]
     i = j = 0
     while i < len(left) or j < len(right):
         take_left = j >= len(right) or (i < len(left) and (left[i][2], left[i][1]) <= (right[j][2], right[j][1]))

@@ -1,7 +1,7 @@
 {
   "absent": [],
   "exit_code": 0,
-  "note": "the ancestor's rows first; A's and B's added rows interleaved by timestamp, each side's own order kept; the row both sides added is kept once",
+  "note": "the ancestor's rows first, then the row both sides added (kept once), then A's and B's own added rows interleaved by timestamp, each side's order kept",
   "stderr": "",
   "stdout": ""
 }

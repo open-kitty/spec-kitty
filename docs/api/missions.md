@@ -169,9 +169,9 @@ Mission (`mission_id`, `mission_slug`).
   the cache.
 - **Merging two clones' records.** `mission-events.jsonl` has a merge driver
   (`spec-kitty-mission-events`, installed by `init` and `upgrade`). It keeps both sides' rows
-  (the log is append-only): the common ancestor's rows first, then the rows each side added,
-  interleaved by `timestamp` without reordering either side's own rows, with identical rows kept
-  once. The same holds when a Mission branch's log is merged into its target. A merged record
+  (the log is append-only), and the result does not depend on which side is ours: the common
+  ancestor's rows first, then the rows both sides added (kept once), then the rows only one side
+  added, interleaved by `timestamp` without reordering either side's own rows. The same holds when a Mission branch's log is merged into its target. A merged record
   that holds more than one `MissionRunStarted` for the Mission (two clones each started it) is
   refused with `PROGRESSION_HISTORY_MULTIPLE_RUNS`: one run is never chosen silently. Keep one
   run's rows, commit the log, and remove `.kittify/runtime`. Concurrent advancing of one run is
