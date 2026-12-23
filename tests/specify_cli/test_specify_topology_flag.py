@@ -37,15 +37,13 @@ from __future__ import annotations
 import json
 import subprocess
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 
 from tests._support.mission_definition import supply_mission_types
 from typer.testing import Result
-from specify_cli.consolidation import phase_bookkeeping
 from tests._meta_write_support import record_fixture_acceptance
 
 pytestmark = [pytest.mark.git_repo, pytest.mark.non_sandbox]
@@ -282,8 +280,8 @@ def test_specify_omitted_topology_on_non_primary_branch_is_provisional_single_br
 #      ``git worktree add`` is the brittle part, not the contract under test).
 #   3. REAL merge: ``_run_lane_based_consolidation`` runs real ``consolidate_lane_into_mission``
 #      / ``integrate_mission_into_target`` (file content reaches target) and real
-#      ``_mark_wp_merged_done`` (event log reaches done). Only side effects that
-#      touch state OUTSIDE git are mocked.
+#      ``_mark_wp_merged_done`` (event log reaches done). Nothing is mocked
+#      around the consolidation (#5749).
 #
 # Four observable post-merge assertions: (a) merged file content on target,
 # (b) status event log reaches done via the lane reader/reducer, (c)
@@ -426,55 +424,6 @@ def _seed_wp_approved(feature_dir: Path, slug: str, wp_id: str) -> None:
             ),
         )
     )
-
-
-@contextmanager
-def _real_merge_external_mocks(repo: Path) -> Iterator[None]:
-    """Mock ONLY side effects that touch state outside git. The real
-    ``consolidate_lane_into_mission`` / ``integrate_mission_into_target`` (file reaches target)
-    and the real ``_mark_wp_merged_done`` (event log reaches done) run."""
-    with ExitStack() as stack:
-        for target in (
-            "specify_cli.consolidation.phase_bookkeeping.commit_merge_bookkeeping",
-            "specify_cli.consolidation.phase_teardown.commit_merge_bookkeeping",
-            "specify_cli.post_merge.stale_assertions.run_check",
-            "specify_cli.consolidation.phase_finalize.run_check",
-            "specify_cli.consolidation.executor.require_no_sparse_checkout",
-            "specify_cli.cli.commands.consolidate._enforce_git_preflight",
-            "specify_cli.consolidation.phase_bookkeeping._classify_porcelain_lines",
-            # Post-merge invariants that validate meta-baking we deliberately
-            # mock away (safe_commit + mission-number bake). Orthogonal to the
-            # topology-survival contract; the merge itself already ran for real.
-            "specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target",
-            "specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target",
-            "specify_cli.consolidation.phase_bookkeeping._refresh_primary_checkout_after_merge",
-            # #4900: an unprotected single_branch mission closes out on the
-            # PLANNING-ONLY path, whose (unmocked) planning-only assignment
-            # writes a real mission_number to meta.json; commit_merge_bookkeeping
-            # is mocked above, so the number never lands on the target and the
-            # read-back would fail. Neutralize only the verify/announce step
-            # (same as main's 4f74543d planning-only fixtures).
-            "specify_cli.consolidation.phase_bookkeeping._verify_and_announce_mission_number",
-        ):
-            stack.enter_context(patch(target))
-        stack.enter_context(
-            patch(
-                "specify_cli.consolidation.phase_advance._bake_mission_number_into_mission_branch",
-                return_value=None,
-            )
-        )
-        gate_eval = MagicMock()
-        gate_eval.overall_pass = True
-        gate_eval.gates = []
-        stack.enter_context(patch("specify_cli.policy.merge_gates.evaluate_merge_gates", return_value=gate_eval))
-        policy = MagicMock()
-        policy.merge_gates = []
-        stack.enter_context(patch("specify_cli.policy.config.load_policy_config", return_value=policy))
-        # _classify_porcelain_lines patched above returns a MagicMock; pin a
-        # clean ([],0) so the post-merge porcelain invariant short-circuits.
-
-        phase_bookkeeping._classify_porcelain_lines.return_value = ([], 0)
-        yield
 
 
 def _finalize_single_branch_lanes(repo: Path, feature_dir: Path, meta: dict[str, object]) -> None:
@@ -639,16 +588,15 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path:
     _git(repo, "commit", "-m", f"chore({slug}): WPs approved")
     record_fixture_acceptance(repo, slug)  # #8241: consolidate refuses an unaccepted Mission
 
-    with _real_merge_external_mocks(repo):
-        _run_lane_based_consolidation(
-            repo_root=repo,
-            mission_slug=slug,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=repo,
+        mission_slug=slug,
+        push=False,
+        delete_branch=False,
+        remove_worktree=False,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
 
     # ---- Four observable post-merge facts -------------------------------------
     # (a) the WP file CONTENT is on the merge-target branch (main).

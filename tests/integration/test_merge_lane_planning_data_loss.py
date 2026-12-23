@@ -12,10 +12,9 @@ This file holds two layers of regression pins:
    the planning-artifact file MUST be present on the target branch (``main``)
    after ``_run_lane_based_consolidation`` returns. This layer drives the **real**
    ``consolidate_lane_into_mission`` / ``integrate_mission_into_target`` / ``_merge_branch_into``
-   functions against a real on-disk git repository. It mocks ONLY the side
-   effects that touch state outside git (status emit, dossier sync, SaaS
-   emit, stale-assertion check, sparse-checkout preflight, merge gates,
-   post-merge invariants) — the merge itself runs through real ``git merge``.
+   functions against a real on-disk git repository. Nothing is mocked: the
+   merge runs through real ``git merge``, and done recording, the bookkeeping
+   commit, the gates and the post-merge invariants run for real (#5749).
 
    The negative case in the same class proves the documented design boundary
    from research.md D4: planning artifacts that live on a phantom
@@ -50,7 +49,6 @@ from tests.lane_test_utils import create_lane_branches
 from specify_cli.consolidation import phase_bookkeeping
 from tests.consolidation.executor_family import patch_executor_family
 from tests.terminus.conftest import implementer_claim_events
-from specify_cli.git.bookkeeping_commit import commit_merge_bookkeeping as _REAL_COMMIT_MERGE_BOOKKEEPING
 from tests._meta_write_support import ACCEPTED_META_FIELDS
 
 
@@ -249,11 +247,9 @@ class TestMergeIncludesPlanningLane:
                 "specify_cli.consolidation.phase_advance._bake_mission_number_into_mission_branch",
                 return_value=None,
             ),
-            # WP10 (#2057): branch preflight + target asserts moved to seams;
+            # WP10 (#2057): the branch preflight moved to a seam;
             # appended last to keep positional mock indices stable.
             patch("specify_cli.consolidation.executor._check_mission_branch", return_value=(True, None)),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
             patch("specify_cli.consolidation.executor._phase_reconcile_before_teardown"),
         ]
         with contextlib.ExitStack() as stack:
@@ -447,66 +443,10 @@ def _rel_paths(paths: object, repo: Path) -> set[str]:
 
 
 @contextlib.contextmanager
-def _real_merge_external_mocks(repo_root: Path, *, commit_bookkeeping: bool = False):
-    """Mock only the side effects that touch state OUTSIDE git.
-
-    The real consolidate_lane_into_mission, integrate_mission_into_target, and
-    _merge_branch_into are NOT mocked — they execute real ``git merge``.
-
-    ``commit_bookkeeping`` keeps ``commit_merge_bookkeeping`` real (the mock only records the
-    calls), for a cell that tears the coordination triple down: teardown proves every
-    coordination commit after the landing is on the target's COMMITTED log (#7300), so a
-    stubbed bookkeeping commit leaves the merge's own birth-cutover seed uncommitted and the
-    proof refuses -- a state no real run reaches (#7955).
-    """
-    real = {"wraps": _REAL_COMMIT_MERGE_BOOKKEEPING} if commit_bookkeeping else {}
-    bookkeeping = patch_executor_family("commit_merge_bookkeeping", **real)
-    patches = [
-        # External side effects (status emit, dossier, SaaS, stale-assertion check)
-        patch("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done"),
-        patch("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_reached_done"),
-        bookkeeping,
-        patch("specify_cli.consolidation.phase_finalize.run_check"),
-        # Preflight / gates / policy / sparse-checkout — out of scope for
-        # this data-loss regression
-        patch("specify_cli.consolidation.executor.require_no_sparse_checkout"),
-        patch("specify_cli.cli.commands.consolidate._enforce_git_preflight"),
-        patch("specify_cli.policy.merge_gates.evaluate_merge_gates"),
-        patch("specify_cli.policy.config.load_policy_config"),
-        # mission_number assignment scans kitty-specs/ and rewrites meta.json on
-        # the mission branch via a temp worktree — not the focus of the
-        # data-loss regression.  Keep it out of the way.
-        patch("specify_cli.consolidation.phase_advance._bake_mission_number_into_mission_branch", return_value=None),
-        # Post-merge invariant fires on `git status --porcelain` output that
-        # includes the test-only files — short-circuit it for this test.
-        # The merge has already run through real git by the time this would
-        # raise.
-        patch("specify_cli.consolidation.phase_bookkeeping._classify_porcelain_lines", return_value=([], 0)),
-    ]
-    with contextlib.ExitStack() as stack:
-        ms = [stack.enter_context(p) for p in patches]
-        gate_eval = MagicMock()
-        gate_eval.overall_pass = True
-        gate_eval.gates = []
-        ms[6].return_value = gate_eval
-        policy = MagicMock()
-        policy.merge_gates = []
-        ms[7].return_value = policy
-        stale_report = MagicMock()
-        stale_report.findings = []
-        ms[3].return_value = stale_report
-        yield {
-            "mark_done": ms[0],
-            "assert_done": ms[1],
-            "safe_commit": ms[2],
-        }
-
-
-@contextlib.contextmanager
 def _real_invariant_external_mocks(repo_root: Path):
-    """Like :func:`_real_merge_external_mocks` but runs the REAL post-merge
-    working-tree invariant (``_classify_porcelain_lines`` is NOT mocked) AND
-    the REAL raw porcelain read.
+    """Mock the side effects that touch state outside git, but run the REAL
+    post-merge working-tree invariant (``_classify_porcelain_lines`` is NOT
+    mocked) AND the REAL raw porcelain read.
 
     This is the F2 / porcelain-hole regression surface. It proves two things:
 
@@ -1160,18 +1100,16 @@ class TestPlanningArtifactReachesTarget:
         _git(tmp_path, "checkout", "main")
         restamp_log_at_lane_tips(tmp_path, feature_dir)
 
-        # Drive the real merge.  No mocks of consolidate_lane_into_mission /
-        # integrate_mission_into_target / _merge_branch_into.
-        with _real_merge_external_mocks(tmp_path):
-            _run_lane_based_consolidation(
-                repo_root=tmp_path,
-                mission_slug=slug,
-                push=False,
-                delete_branch=False,
-                remove_worktree=False,
-                strategy=MergeStrategy.SQUASH,
-                allow_sparse_checkout=True,  # bypass preflight (already mocked)
-            )
+        # Drive the real merge. Nothing is mocked.
+        _run_lane_based_consolidation(
+            repo_root=tmp_path,
+            mission_slug=slug,
+            push=False,
+            delete_branch=False,
+            remove_worktree=False,
+            strategy=MergeStrategy.SQUASH,
+            allow_sparse_checkout=True,
+        )
 
         # The actual data-loss check.  Both files must be on main after merge.
         assert _file_on_branch(tmp_path, "main", code_relpath), (
@@ -1427,16 +1365,15 @@ class TestPlanningArtifactReachesTarget:
         _git(tmp_path, "checkout", "main")
         restamp_log_at_lane_tips(tmp_path, feature_dir)
 
-        with _real_merge_external_mocks(tmp_path):
-            _run_lane_based_consolidation(
-                repo_root=tmp_path,
-                mission_slug=slug,
-                push=False,
-                delete_branch=False,
-                remove_worktree=False,
-                strategy=MergeStrategy.SQUASH,
-                allow_sparse_checkout=True,
-            )
+        _run_lane_based_consolidation(
+            repo_root=tmp_path,
+            mission_slug=slug,
+            push=False,
+            delete_branch=False,
+            remove_worktree=False,
+            strategy=MergeStrategy.SQUASH,
+            allow_sparse_checkout=True,
+        )
 
         # Code file did reach main.
         assert _file_on_branch(tmp_path, "main", code_relpath), "Sanity: code file from lane-a should still reach main."
@@ -1642,22 +1579,12 @@ class TestRetentionConstraintSurvivesCleanup:
         assert _branch_exists(tmp_path, _RETENTION_MISSION_BRANCH), "fixture invalid: mission/coordination branch must exist pre-merge"
         assert _branch_exists(tmp_path, lane_a_branch), "fixture invalid: lane branch must exist pre-merge"
 
-        with (
-            _real_merge_external_mocks(tmp_path),
-            # This fixture's modern (mission_id-bearing) meta.json makes the
-            # target-branch done-durability assert run for real; it needs a
-            # committed status.events.jsonl this test's mocked done-marking
-            # never produces. That WP-bookkeeping durability is out of scope
-            # for this branch/worktree-retention regression.
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        ):
-            # NO --delete-branch/--keep-branch/--remove-worktree/--keep-worktree:
-            # the CLI's own default resolves the cleanup decision.
-            result = _invoke_merge_cli(
-                tmp_path,
-                ["--mission", slug, "--yes", "--allow-sparse-checkout"],
-            )
+        # NO --delete-branch/--keep-branch/--remove-worktree/--keep-worktree:
+        # the CLI's own default resolves the cleanup decision.
+        result = _invoke_merge_cli(
+            tmp_path,
+            ["--mission", slug, "--yes", "--allow-sparse-checkout"],
+        )
 
         exit_code = getattr(result, "exit_code", None)
         assert exit_code == 0, (
@@ -1746,22 +1673,17 @@ class TestRetentionConstraintSurvivesCleanup:
         lane_worktree, _lane_branch = predict_lane_worktree(tmp_path, slug, "lane-a")
         _git(tmp_path, "worktree", "add", str(lane_worktree), lane_a_branch)
 
-        with (
-            _real_merge_external_mocks(tmp_path, commit_bookkeeping=True),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        ):
-            result = _invoke_merge_cli(
-                tmp_path,
-                [
-                    "--mission",
-                    slug,
-                    "--yes",
-                    "--allow-sparse-checkout",
-                    "--delete-branch",
-                    "--remove-worktree",
-                ],
-            )
+        result = _invoke_merge_cli(
+            tmp_path,
+            [
+                "--mission",
+                slug,
+                "--yes",
+                "--allow-sparse-checkout",
+                "--delete-branch",
+                "--remove-worktree",
+            ],
+        )
 
         exit_code = getattr(result, "exit_code", None)
         assert exit_code == 0, (
@@ -1846,15 +1768,10 @@ class TestRetentionConstraintSurvivesCleanup:
         lane_worktree, _lane_branch = predict_lane_worktree(tmp_path, slug, "lane-a")
         _git(tmp_path, "worktree", "add", str(lane_worktree), lane_a_branch)
 
-        with (
-            _real_merge_external_mocks(tmp_path),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target"),
-            patch("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target"),
-        ):
-            result = _invoke_merge_cli(
-                tmp_path,
-                ["--mission", slug, "--yes", "--allow-sparse-checkout"],
-            )
+        result = _invoke_merge_cli(
+            tmp_path,
+            ["--mission", slug, "--yes", "--allow-sparse-checkout"],
+        )
 
         exit_code = getattr(result, "exit_code", None)
         assert exit_code == 0, (

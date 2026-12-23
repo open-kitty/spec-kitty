@@ -19,20 +19,16 @@ squash-merge while reporting success:
 
 These tests drive the REAL lane-skip + ``consolidate_lane_into_mission`` /
 ``integrate_mission_into_target`` / ``_merge_branch_into`` functions against a real
-on-disk git repository. They mock ONLY the side effects that touch state
-outside git (status emit, dossier sync, SaaS emit, stale-assertion check,
-sparse-checkout preflight, merge gates, mission_number bake, post-merge
-working-tree invariant, in-branch validation).
+on-disk git repository. Nothing is mocked around the consolidation (#5749).
 """
 
 from __future__ import annotations
 
-import contextlib
 import json
 import subprocess
 from kernel.clock import now_utc_iso
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 import typer
@@ -295,72 +291,6 @@ def _materialize_coord_worktree(repo: Path) -> Path:
     return coord_worktree
 
 
-@contextlib.contextmanager
-def _real_merge_external_mocks(*, real_baseline_recording: bool = False):
-    """Mock only the side effects that touch state OUTSIDE git.
-
-    The real ``consolidate_lane_into_mission``, ``integrate_mission_into_target``,
-    ``_merge_branch_into`` and the real lane-skip decision are NOT mocked —
-    they execute real ``git merge`` so the #1772 zero-diff squash bug
-    reproduces (or is fixed).
-
-    With ``real_baseline_recording=True`` the #1827 baseline-recording flow is
-    ALSO left real (``_record_baseline_merge_commit``, the bookkeeping
-    ``safe_commit``, and ``_assert_baseline_merge_commit_on_target``) so the
-    FR-010 / AC-A3 regression test can assert the recorded
-    ``baseline_merge_commit`` lands in the target branch's committed
-    ``meta.json``.
-    """
-    baseline_recording_targets = {
-        "specify_cli.consolidation.phase_bookkeeping._record_baseline_merge_commit",
-        "specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target",
-        "specify_cli.consolidation.phase_bookkeeping.commit_merge_bookkeeping",
-        "specify_cli.consolidation.phase_teardown.commit_merge_bookkeeping",
-    }
-    patch_specs: list[tuple[str, dict[str, object]]] = [
-        ("specify_cli.consolidation.done_bookkeeping._mark_wp_merged_done", {}),
-        ("specify_cli.consolidation.phase_advance._record_merged_wps_done_for_merge", {}),
-        ("specify_cli.consolidation.phase_bookkeeping._record_merged_wps_done_for_merge", {}),
-        ("specify_cli.consolidation.done_bookkeeping._assert_merged_wps_reached_done", {}),
-        ("specify_cli.consolidation.phase_bookkeeping._assert_merged_wps_done_on_target", {}),
-        ("specify_cli.consolidation.phase_bookkeeping._record_baseline_merge_commit", {"return_value": None}),
-        ("specify_cli.consolidation.phase_bookkeeping._assert_baseline_merge_commit_on_target", {}),
-        ("specify_cli.consolidation.phase_bookkeeping.commit_merge_bookkeeping", {}),
-        ("specify_cli.consolidation.phase_teardown.commit_merge_bookkeeping", {}),
-        ("specify_cli.consolidation.phase_finalize.run_check", {}),
-        ("specify_cli.consolidation.executor.require_no_sparse_checkout", {}),
-        ("specify_cli.cli.commands.consolidate._enforce_git_preflight", {}),
-        ("specify_cli.consolidation.executor._enforce_review_artifact_consistency", {}),
-        ("specify_cli.consolidation.phase_claim._enforce_canonical_status_history", {}),
-        ("specify_cli.consolidation.phase_claim._warn_or_confirm_hollow_reviews", {}),
-        ("specify_cli.consolidation.phase_advance._bake_mission_number_into_mission_branch", {"return_value": None}),
-        ("specify_cli.consolidation.phase_bookkeeping._refresh_primary_checkout_after_merge", {}),
-        # Post-merge working-tree invariant fires on test-only files; the merge
-        # has already run through real git by the time this would raise.
-        ("specify_cli.consolidation.phase_bookkeeping._classify_porcelain_lines", {"return_value": ([], 0)}),
-        ("specify_cli.policy.merge_gates.evaluate_merge_gates", {}),
-        ("specify_cli.policy.config.load_policy_config", {}),
-        ("specify_cli.consolidation.phase_finalize.has_remote", {"return_value": False}),
-    ]
-    with contextlib.ExitStack() as stack:
-        mocks: dict[str, MagicMock] = {}
-        for target, kwargs in patch_specs:
-            if real_baseline_recording and target in baseline_recording_targets:
-                continue
-            mocks[target] = stack.enter_context(patch(target, **kwargs))
-        gate_eval = MagicMock()
-        gate_eval.overall_pass = True
-        gate_eval.gates = []
-        mocks["specify_cli.policy.merge_gates.evaluate_merge_gates"].return_value = gate_eval
-        policy = MagicMock()
-        policy.merge_gates = []
-        mocks["specify_cli.policy.config.load_policy_config"].return_value = policy
-        stale_report = MagicMock()
-        stale_report.findings = []
-        mocks["specify_cli.consolidation.phase_finalize.run_check"].return_value = stale_report
-        yield mocks
-
-
 # ---------------------------------------------------------------------------
 # T057 — FR-037: zero-diff squash on retry-after-abort must integrate or fail
 # ---------------------------------------------------------------------------
@@ -396,20 +326,19 @@ def test_retry_after_abort_integrates_lane_code_or_fails_loudly(tmp_path: Path) 
 
     integrated = False
     failed_loudly = False
-    with _real_merge_external_mocks():
-        try:
-            _run_lane_based_consolidation(
-                repo_root=tmp_path,
-                mission_slug=MISSION_SLUG,
-                push=False,
-                delete_branch=False,
-                remove_worktree=False,
-                strategy=MergeStrategy.SQUASH,
-                allow_sparse_checkout=True,
-            )
-        except typer.Exit as exc:
-            # A loud structured failure (non-zero exit) is an acceptable outcome.
-            failed_loudly = exc.exit_code != 0
+    try:
+        _run_lane_based_consolidation(
+            repo_root=tmp_path,
+            mission_slug=MISSION_SLUG,
+            push=False,
+            delete_branch=False,
+            remove_worktree=False,
+            strategy=MergeStrategy.SQUASH,
+            allow_sparse_checkout=True,
+        )
+    except typer.Exit as exc:
+        # A loud structured failure (non-zero exit) is an acceptable outcome.
+        failed_loudly = exc.exit_code != 0
 
     integrated = _file_on_branch(tmp_path, "main", lane_code)
 
@@ -433,16 +362,15 @@ def test_fresh_merge_integrates_lane_code(tmp_path: Path) -> None:
     _materialize_coord_worktree(tmp_path)
     lane_code = "src/feature_code.py"
 
-    with _real_merge_external_mocks():
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=MISSION_SLUG,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=tmp_path,
+        mission_slug=MISSION_SLUG,
+        push=False,
+        delete_branch=False,
+        remove_worktree=False,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
 
     assert _file_on_branch(tmp_path, "main", lane_code), "healthy-merge regression: fresh merge did not integrate the lane code onto the target branch."
 
@@ -485,16 +413,15 @@ def test_merge_records_baseline_merge_commit_on_target(tmp_path: Path) -> None:
     # before the mission→target merge).
     pre_merge_target_sha = _git(tmp_path, "rev-parse", "main").stdout.strip()
 
-    with _real_merge_external_mocks(real_baseline_recording=True):
-        _run_lane_based_consolidation(
-            repo_root=tmp_path,
-            mission_slug=MISSION_SLUG,
-            push=False,
-            delete_branch=False,
-            remove_worktree=False,
-            strategy=MergeStrategy.SQUASH,
-            allow_sparse_checkout=True,
-        )
+    _run_lane_based_consolidation(
+        repo_root=tmp_path,
+        mission_slug=MISSION_SLUG,
+        push=False,
+        delete_branch=False,
+        remove_worktree=False,
+        strategy=MergeStrategy.SQUASH,
+        allow_sparse_checkout=True,
+    )
 
     committed = _git(tmp_path, "show", f"main:kitty-specs/{MISSION_SLUG}/meta.json").stdout
     committed_meta = json.loads(committed)
