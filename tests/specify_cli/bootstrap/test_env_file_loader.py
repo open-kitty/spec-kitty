@@ -1,10 +1,8 @@
-"""Tests for ``specify_cli.bootstrap.env_file`` -- the pre-import ``.kitty.env``
-two-tier loader + the single ``config.yaml`` ``env_file`` pointer.
+"""Tests for ``specify_cli.bootstrap.env_file`` -- the ``.kitty.env`` two-tier
+loader + the single ``config.yaml`` ``env_file`` pointer.
 
-Covers C-LDR-1..7 from ``contracts/kitty-env-loader.md`` (WP02 T006-T010).
-Import-purity (C-LDR-6's "stdlib + kernel only" invariant) is covered
-separately by ``tests/architectural/test_bootstrap_import_purity.py`` -- this
-file covers the loader's *behaviour*.
+Covers the loader's behaviour (``contracts/kitty-env-loader.md``) and when it runs:
+at the CLI entry point, never at package import (#8197).
 """
 
 from __future__ import annotations
@@ -430,8 +428,11 @@ class TestCrossPlatformStateRootHome:
 
 
 # --------------------------------------------------------------------------- #
-# C-LDR-2: pre-import ordering (subprocess, real process boundary)
+# When the file is read (#8197): at the CLI entry point, never at package import
+# (subprocess, real process boundary)
 # --------------------------------------------------------------------------- #
+
+_PROBE_VAR = "SPEC_KITTY_ENV_FILE_PROBE"
 
 
 def _subprocess_env(tmp_path: Path) -> dict[str, str]:
@@ -449,68 +450,78 @@ def _subprocess_env(tmp_path: Path) -> dict[str, str]:
         }
     )
     env.pop("SPEC_KITTY_HOME", None)
-    env.pop("SPEC_KITTY_SYNC_MINIMAL_IMPORT", None)
+    env.pop(_PROBE_VAR, None)
     return env
 
 
-_SEEDED_ENV_PROBE_SCRIPT = (
-    "import os\nimport specify_cli  # noqa: F401 -- the seed must be in os.environ BEFORE this runs\nprint(os.environ.get('SPEC_KITTY_SYNC_MINIMAL_IMPORT', ''))\n"
+def _repo_with_both_tiers(tmp_path: Path, env: dict[str, str]) -> Path:
+    """A repository whose ``.kitty.env`` sets the probe, and a home tier that sets it too."""
+    repo = tmp_path / "repo"
+    (repo / ".kittify").mkdir(parents=True)
+    (repo / ".kittify" / ".kitty.env").write_text(f"{_PROBE_VAR}=repo\n", encoding="utf-8")
+    home_tier = get_runtime_state_root_for(env) / ".kitty.env"
+    home_tier.parent.mkdir(parents=True, exist_ok=True)
+    home_tier.write_text(f"{_PROBE_VAR}=home\n", encoding="utf-8")
+    return repo
+
+
+def get_runtime_state_root_for(env: dict[str, str]) -> Path:
+    """The state root the child process resolves from *env* (asked of a child, not assumed)."""
+    done = subprocess.run(
+        [sys.executable, "-c", "from kernel.paths import get_runtime_state_root; print(get_runtime_state_root())"],
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=60,
+        check=True,
+    )
+    return Path(done.stdout.strip())
+
+
+_IMPORT_PROBE = f"import os\nimport specify_cli  # noqa: F401\nprint('PROBE=' + os.environ.get({_PROBE_VAR!r}, ''))\n"
+
+# The entry point itself: what the ``spec-kitty`` script and ``python -m specify_cli`` run.
+_ENTRY_PROBE = (
+    "import os\nimport sys\nimport specify_cli\n"
+    "sys.argv = ['spec-kitty', '--version']\n"
+    "try:\n    specify_cli.main()\nexcept SystemExit:\n    pass\n"
+    f"print('PROBE=' + os.environ.get({_PROBE_VAR!r}, ''))\n"
 )
 
 
-@pytest.mark.integration
-def test_sync_minimal_import_set_only_in_kitty_env_reaches_os_environ_before_import(
-    tmp_path: Path,
-) -> None:
-    """C-LDR-2: SPEC_KITTY_SYNC_MINIMAL_IMPORT set ONLY in .kitty.env is visible in
-    ``os.environ`` as soon as ``import specify_cli`` has run -- proving the loader's
-    seed lands BEFORE any import-time consumer could read it.
-
-    The consumer this used to observe was ``sync/__init__.py``'s import-time
-    registration gate, which retired with the sync transport (issue #5). What is
-    left to pin — and what the loader actually owns — is the ordering itself.
-    """
-    repo = tmp_path / "repo"
-    (repo / ".kittify").mkdir(parents=True)
-    (repo / ".kittify" / ".kitty.env").write_text("SPEC_KITTY_SYNC_MINIMAL_IMPORT=1\n", encoding="utf-8")
-    env = _subprocess_env(tmp_path)
-    assert "SPEC_KITTY_SYNC_MINIMAL_IMPORT" not in env, "must come from the file, not the real env"
-
-    result = subprocess.run(
-        [sys.executable, "-c", _SEEDED_ENV_PROBE_SCRIPT],
-        cwd=repo,
-        env=env,
-        text=True,
-        capture_output=True,
-        timeout=60,
-    )
-
+def _probe(script: str, repo: Path, env: dict[str, str]) -> str:
+    result = subprocess.run([sys.executable, "-c", script], cwd=repo, env=env, text=True, capture_output=True, timeout=60)
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "1", (
-        f"expected SPEC_KITTY_SYNC_MINIMAL_IMPORT from .kitty.env to be seeded into "
-        f"os.environ before `import specify_cli`; "
-        f"got stdout={result.stdout!r} stderr={result.stderr}"
-    )
+    lines = [line for line in result.stdout.splitlines() if line.startswith("PROBE=")]
+    assert len(lines) == 1, result.stdout
+    return lines[0].removeprefix("PROBE=")
 
 
 @pytest.mark.integration
-def test_control_without_kitty_env_seeds_nothing(tmp_path: Path) -> None:
-    """Control for the test above: absent the file, nothing is seeded."""
+def test_importing_the_package_reads_neither_tier(tmp_path: Path) -> None:
+    """A library import or a test harness must not have its environment seeded (#8197)."""
+    env = _subprocess_env(tmp_path)
+    repo = _repo_with_both_tiers(tmp_path, env)
+
+    assert _probe(_IMPORT_PROBE, repo, env) == ""
+
+
+@pytest.mark.integration
+def test_the_cli_entry_point_seeds_the_file_with_the_repo_tier_over_the_home_tier(tmp_path: Path) -> None:
+    env = _subprocess_env(tmp_path)
+    repo = _repo_with_both_tiers(tmp_path, env)
+
+    assert _probe(_ENTRY_PROBE, repo, env) == "repo"
+
+
+@pytest.mark.integration
+def test_the_cli_entry_point_seeds_nothing_without_a_file(tmp_path: Path) -> None:
+    """Control for the test above: absent both files, nothing is seeded."""
     repo = tmp_path / "repo"
     (repo / ".kittify").mkdir(parents=True)
     env = _subprocess_env(tmp_path)
 
-    result = subprocess.run(
-        [sys.executable, "-c", _SEEDED_ENV_PROBE_SCRIPT],
-        cwd=repo,
-        env=env,
-        text=True,
-        capture_output=True,
-        timeout=60,
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "", f"control run (no .kitty.env) must not seed SPEC_KITTY_SYNC_MINIMAL_IMPORT; stdout={result.stdout!r} stderr={result.stderr}"
+    assert _probe(_ENTRY_PROBE, repo, env) == ""
 
 
 @pytest.mark.integration
@@ -554,89 +565,3 @@ def test_bare_import_without_operator_env_file_is_silent(tmp_path: Path) -> None
     assert result.returncode == 0, result.stderr
     assert result.stdout == ""
     assert result.stderr == ""
-
-
-# --------------------------------------------------------------------------- #
-# NFR-001: startup overhead budget (delta vs a no-.kitty.env baseline)
-# --------------------------------------------------------------------------- #
-
-
-class TestStartupOverheadBudget:
-    """NFR-001 (spec.md): the pre-import load adds bounded overhead, measured
-    as a delta against a no-file baseline, and does not regress the
-    TAB-completion latency contract
-    (``tests/specify_cli/cli/commands/test_completion_fast_path.py``, itself
-    guarding the SC-003 500 ms completion budget). That suite has no
-    wall-clock assertion to extend (it pins structure -- zero heavy CLI
-    modules loaded -- not timing; see its own docstring and the repo-wide
-    no-hard-timing-thresholds policy in
-    docs/development/testing/testing-flakiness.md), so this is the
-    micro-benchmark DoD's fallback clause calls for: a delta-vs-baseline
-    measurement with a generous, flake-resistant bound rather than an
-    absolute-ms assertion.
-    """
-
-    def test_loader_call_adds_no_heavy_third_party_import(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, repo_dir: Path) -> None:
-        """Structural half of the budget: the loader itself must never pull in
-        typer/rich/httpx/requests/etc. -- those are exactly what the sibling
-        completion-fast-path benchmark polices for the CLI's own entry point
-        (``_HEAVY_MODULES`` in test_completion_fast_path.py). Checked directly
-        here (not via subprocess) so it runs in the fast suite.
-        """
-        _write_repo_env(repo_dir, "FOO=bar\nBAZ=qux\nSPEC_KITTY_ENABLE_SAAS_SYNC=1\n")
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "state-home"))
-
-        heavy = {"typer", "rich", "httpx", "requests", "websockets", "pydantic"}
-        before = set(sys.modules)
-
-        load_operator_env_file(start=repo_dir, environ={})
-
-        newly_imported = set(sys.modules) - before
-        heavy_hit = {m for m in newly_imported if m.split(".")[0] in heavy}
-        assert heavy_hit == set(), f"loader call newly imported heavy module(s): {heavy_hit}"
-
-    @pytest.mark.slow
-    def test_loader_overhead_delta_vs_no_file_baseline_within_noise_floor(self, tmp_path: Path) -> None:
-        """End-to-end delta: `import specify_cli` wall time with vs without a
-        realistic ``.kitty.env`` present. Budget source: spec.md NFR-001
-        ("bounded overhead ... delta against a no-file baseline ... does not
-        regress the TAB-completion benchmark") + SC-003's 500 ms completion
-        budget (test_completion_fast_path.py docstring). A `.kitty.env`
-        parse is a handful of stdlib file reads + regex matches -- a few ms
-        at most -- so a 150 ms median-delta bound is already generous
-        headroom against process-launch noise, not a tight timing gate.
-        """
-        script = "import time\nt0 = time.perf_counter()\nimport specify_cli  # noqa: F401\nprint(time.perf_counter() - t0)\n"
-
-        def _median_duration(*, with_env_file: bool) -> float:
-            repo = tmp_path / ("with_env" if with_env_file else "without_env")
-            (repo / ".kittify").mkdir(parents=True)
-            if with_env_file:
-                (repo / ".kittify" / ".kitty.env").write_text(
-                    "FOO=bar\nBAZ=qux\nSPEC_KITTY_PRERELEASE=0\nSOME_OTHER_KEY=value\nYET_ANOTHER=1\n",
-                    encoding="utf-8",
-                )
-            env = _subprocess_env(tmp_path)
-            samples = []
-            for _ in range(5):
-                result = subprocess.run(
-                    [sys.executable, "-c", script],
-                    cwd=repo,
-                    env=env,
-                    text=True,
-                    capture_output=True,
-                    timeout=60,
-                )
-                assert result.returncode == 0, result.stderr
-                samples.append(float(result.stdout.strip()))
-            samples.sort()
-            return samples[len(samples) // 2]
-
-        baseline_median = _median_duration(with_env_file=False)
-        with_file_median = _median_duration(with_env_file=True)
-        delta_ms = (with_file_median - baseline_median) * 1000
-
-        assert delta_ms < 150, (
-            f"loader overhead delta {delta_ms:.1f} ms exceeds the 150 ms noise-floor "
-            f"budget (baseline={baseline_median * 1000:.1f} ms, with_file={with_file_median * 1000:.1f} ms)"
-        )

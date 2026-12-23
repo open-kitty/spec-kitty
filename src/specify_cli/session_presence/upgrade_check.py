@@ -168,4 +168,7 @@ if __name__ == "__main__":
     # gets a chance to run). Legitimately fire-and-forget: `refresh_cache_once`
     # already never raises, so no readiness probe or log routing is needed
     # here.
+    from specify_cli.bootstrap.env_file import load_operator_env_file
+
+    load_operator_env_file()
     refresh_cache_once()

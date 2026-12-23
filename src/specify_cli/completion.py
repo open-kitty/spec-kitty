@@ -247,4 +247,7 @@ __all__ = [
 if __name__ == "__main__":
     import sys
 
+    from specify_cli.bootstrap.env_file import load_operator_env_file
+
+    load_operator_env_file()
     raise SystemExit(_main(sys.argv[1:]))

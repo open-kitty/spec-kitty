@@ -19,30 +19,17 @@ Usage:
     spec-kitty init --here
 """
 
-# Pre-import ``.kitty.env`` two-tier loader (FR-004/FR-004a/FR-005;
-# contracts/kitty-env-loader.md C-LDR-1..7). Runs as the FIRST statements of
-# this module -- before any other spec-kitty submodule is imported (C-LDR-2)
-# -- so operator-configured env vars are already in os.environ by the time
-# anything downstream reads them. specify_cli.bootstrap.env_file's own
-# transitive imports are stdlib + kernel ONLY (arch-gated by
-# tests/architectural/test_bootstrap_import_purity.py) -- it does not import
-# specify_cli.core, which would force that package's heavy __init__ to run
-# before this loader has even finished (see that module's docstring).
-from specify_cli.bootstrap.env_file import load_operator_env_file  # noqa: E402
+import logging
+import os
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
-load_operator_env_file()
-
-import logging  # noqa: E402
-import os  # noqa: E402
-import sys  # noqa: E402
-from collections.abc import Callable, Sequence  # noqa: E402
-from pathlib import Path  # noqa: E402
-from typing import TYPE_CHECKING, Any, TypeVar, cast  # noqa: E402
+import typer
 
 T = TypeVar("T")
 
-
-import typer  # noqa: E402
 
 if TYPE_CHECKING:
     from rich.console import Console
@@ -550,6 +537,14 @@ def _load_bytecode_heal_invoker() -> Callable[..., Any]:
 
 
 def main() -> None:
+    # The operator's ``.kitty.env`` (home tier, then this repository's) is read here, when
+    # the CLI starts, and not when the package is imported (#8197): importing ``specify_cli``
+    # as a library or from a test harness leaves ``os.environ`` alone. First, so every
+    # reader below sees the values.
+    from specify_cli.bootstrap.env_file import load_operator_env_file
+
+    load_operator_env_file()
+
     # FR-130 / FR-131: Install the CLI logging bootstrap early — before the
     # Typer app runs — so that warnings.warn(...) calls (including
     # CharterCatalogMissWarning from charter.activation._catalog_miss) are routed through
