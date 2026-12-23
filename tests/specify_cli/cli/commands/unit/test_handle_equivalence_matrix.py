@@ -513,6 +513,8 @@ def test_next_run_identity_identical_across_handle_forms(repo: Path, handle: str
 
     from specify_cli.cli.commands.next_cmd import _resolve_mission_slug
 
+    # The Mission targets _TARGET_BRANCH, so its progression record is committed there, not on main.
+    _git(repo, "checkout", "-q", "-b", _TARGET_BRANCH)
     baseline = runtime_bridge.get_or_start_run(_FULL_SLUG, repo, "software-dev")
 
     slug = _resolve_mission_slug(handle, repo)
@@ -716,6 +718,9 @@ def custom_run_repo(repo: Path) -> Path:
 def test_mission_run_identity_identical_across_handle_forms(custom_run_repo: Path, handle: str, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = custom_run_repo
     from typer.testing import CliRunner
+
+    # The Mission targets _TARGET_BRANCH, so its progression record is committed there, not on main.
+    _git(repo, "checkout", "-q", "-b", _TARGET_BRANCH)
 
     from specify_cli.cli.commands import mission_type
 
