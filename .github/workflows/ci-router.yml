@@ -1826,8 +1826,7 @@ jobs:
   # zero-collected exit 5 fails the step, so a rename or a re-added filter reds instead of silently
   # passing. Narrow by design: one file, no
   # directory, so a status diff pays ~2 s of pytest plus the install. Pinned by
-  # tests/ci/test_path_literal_audit_routing.py (routing, job shape, negative controls) and declared in
-  # tests/architectural/test_no_duplicate_suite_execution.AUTHORIZED_PER_CHANGE_SUITE_JOBS.
+  # tests/ci/test_path_literal_audit_routing.py (routing, job shape, negative controls).
   tests-path-literal-audit:
     name: tests (path-literal audit)
     runs-on: ubuntu-24.04
@@ -1856,8 +1855,7 @@ jobs:
   # docstrings through inspect.getsource and parses two prose surfaces. One invocation naming exactly the
   # listed files and no `-m`/`-k` narrowing, so a later mark cannot make it collect nothing silently.
   # #7874 widens CONTRACT_SHAPE_PR_PATHS to the other non-corpus tests/contract modules. Pinned by
-  # tests/ci/test_orchestrator_api_contract_routing.py and declared in
-  # tests/architectural/test_no_duplicate_suite_execution.AUTHORIZED_PER_CHANGE_SUITE_JOBS.
+  # tests/ci/test_orchestrator_api_contract_routing.py.
   tests-orchestrator-api-contract:
     name: tests (orchestrator-api contract)
     runs-on: ubuntu-24.04
@@ -1887,7 +1885,7 @@ jobs:
   # sits close to the budget, and the group selects most code PRs, so a required job could stall the PR
   # flow on a breach that landed on main. Temporary: #8060 holds the retirement condition (default
   # nightly-only; never promoted to required just because the budget gains headroom). Pinned by
-  # tests/ci/test_consolidate_spawn_budget_routing.py and declared in tests/architectural/test_no_duplicate_suite_execution.AUTHORIZED_PER_CHANGE_SUITE_JOBS.
+  # tests/ci/test_consolidate_spawn_budget_routing.py.
   tests-consolidate-spawn-budget:
     name: tests (consolidate git-spawn budget)
     runs-on: ubuntu-24.04

@@ -306,10 +306,10 @@ def test_reduced_ci_quality_has_exact_jobs() -> None:
     # ci-modules shards had already produced for the same commit. The per-PR
     # Sonar report now lives in ci-aggregate.yml's `sonar-pr` job, which
     # consumes those shard artefacts instead of measuring a second time
-    # (FR-001/FR-003/NFR-001). This file's producers execute no test suite at
-    # all -- `tests/architectural/test_suite_jobs_gate_blocking.py` asserts
-    # exactly that, and `test_no_duplicate_suite_execution.py` reds if any
-    # change-triggered job reaches pytest outside the authorised matrix.
+    # (FR-001/FR-003/NFR-001). This file's producers build the wheel and run one
+    # test, the clean-install verification (#8457);
+    # `tests/architectural/test_same_tier_uniqueness.py` reds if a per-change job
+    # runs tests another per-change lane already runs.
     # Ruff and lock validation are owned by the required router gate, not
     # duplicated here. The stable clean-install producer remains here.
     assert set(workflow["jobs"]) == {

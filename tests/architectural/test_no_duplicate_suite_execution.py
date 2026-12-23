@@ -4,16 +4,21 @@ Mission ``sonar-per-pr-coverage-reuse-01M2FR32`` WP04. Contract:
 ``kitty-specs/sonar-per-pr-coverage-reuse-01M2FR32/contracts/reporting-job-contract.md``
 §C5.
 
-**The property.** Exactly one authorised matrix executes the test suite per change.
-Any *other* change-triggered job that reaches pytest -- in any form, in any
-workflow file, including one that does not exist yet -- is a duplicate
-execution: the same tests run twice per pull request, for one report.
+**What this module holds today.** Two things: a per-change job leg invokes the
+test suite once (:func:`repeated_authorized_suite_jobs`), and the workflow model sees
+a suite execution however a job reaches it (make target, composite action, shell
+wrapper, a workflow file that did not exist before), proven by planted violations.
+
+"The same tests run twice per change" is held by
+``tests/architectural/test_same_tier_uniqueness.py``, which compares per-change lanes
+at the level of test nodes and builds on this model. The per-job ledger of jobs
+allowed to run pytest that used to live here was retired (#8457): it could not tell a
+second copy of a test tier from one extra test file.
 
 **Why a battery rather than a mutate-and-revert demonstration.** A one-off
 mutation is self-reported, leaves nothing in the tree, and protects nothing
-after the pull request closes. Worse, the neighbouring gate
-(``test_suite_jobs_gate_blocking``) spent months green while asserting
-``ci-quality.yml`` had *no* suite-running jobs -- with a full duplicate tier
+after the pull request closes. Worse, an earlier gate (since retired) spent
+months green while asserting ``ci-quality.yml`` had *no* suite-running jobs -- with a full duplicate tier
 sitting in the file -- because its substrate could not see the invocation form
 that job uses. That is the failure mode this module exists to make
 unrepeatable, so every relation below is exercised against a planted violation,
@@ -162,7 +167,7 @@ REPORTING_HOST_WORKFLOW = "ci-aggregate.yml"
 # Live workflows deliberately outside the per-change scan, each with the reason
 # it is not a change execution.
 #
-# Shrink-only in spirit, and in the opposite direction to the authorised ledger:
+# Shrink-only in spirit:
 # a REMOVAL is always safe (the workflow becomes visible to every assertion
 # here); an ADDITION hides a whole workflow from the gate and must be justified
 # in review. This ledger is the assertion that would have caught the fail-open
@@ -197,70 +202,6 @@ NON_CHANGE_TRIGGERED_WORKFLOWS: dict[str, str] = {
 # so it is refused by construction rather than by a per-job count nobody
 # maintains.
 AUTHORIZED_SUITE_INVOCATIONS_PER_JOB = 1  # per matrix leg (a job without a matrix is one leg)
-
-# The authorised per-change suite matrix (contract §C5: "the set of
-# change-triggered jobs that execute the suite must equal exactly the matrix").
-# Keyed by (workflow, job) and NOT by workflow alone: "just add another job to
-# ci-router.yml" is the evasion a workflow-granular ledger would wave through.
-#
-# Shrink-only in spirit. A removal is always safe; an ADDITION is the loud
-# event -- it declares a new per-change execution of the test suite and must be
-# justified in review with the reason it is not the duplicate this mission
-# exists to remove.
-
-# ---------------------------------------------------------------------------
-# >>> WP06 FLIP SEAM -- EXECUTED <<<
-#
-# WP06 retired the duplicate and emptied THIS CONSTANT (mission
-# ``sonar-per-pr-coverage-reuse``, #4334). That turned
-# ``test_live_tree_duplicate_set_is_exactly_the_known_set`` from "the rule
-# detects exactly the known duplicate" into "the rule finds no duplicate at
-# all", i.e. the clean-tree form. The seam is kept, past-tense, because the
-# constant is how a NEW duplicate would be declared if one were ever
-# deliberately accepted.
-#
-# WHAT ELSE WP06 HAD TO CHANGE IN THIS MODULE: nothing -- verified, not asserted.
-# The claim is cheap to make and was wrong once already (cycle 1 claimed "and
-# nothing else" while simulating the WP06 world red 5 tests), so it is stated
-# as an enumeration of the things that used to break and why each no longer
-# does:
-#
-#   * The real-file mutations (control, 2, 3a, 3b) used to be anchored on a
-#     literal ``ci-quality.yml`` step line and asserted the job name
-#     ``sonarcloud``. They now derive both from the live tree via
-#     :func:`real_suite_step_host`, which re-binds to a surviving own-text suite
-#     step (``ci-windows.yml::windows-critical`` today) when this one goes.
-#     Crucially they keep a REAL-FILE substrate after the retirement rather than
-#     silently degrading to fixtures.
-#   * ``test_mutation1_canonical_retiring_step_is_detected_in_the_live_tree``
-#     asserts the retiring job is present, so it cannot survive the retirement.
-#     It is ``skipif``-ed on this dict, so emptying the dict retires the test
-#     with its subject.
-#   * ``test_mutation4_...``'s control compares against this dict, and
-#     ``test_known_live_duplicate_rows_still_name_a_real_suite_job`` iterates it;
-#     both are already correct over an empty dict.
-#
-# If a future edit re-anchors anything here on ``ci-quality.yml``, that claim
-# stops being true -- re-verify it by simulating the WP06 world (remove the
-# suite step from the workflow AND empty this dict) and running the module.
-#
-# FLIPPED by WP06 (2026-09-14, #4334). The dict is now EMPTY and that is the
-# clean-tree assertion: no change-triggered job outside the authorised matrix
-# reaches the suite. Between WP04 and WP06 it carried exactly one row --
-# ``("ci-quality.yml", "sonarcloud")``, the per-PR SonarCloud reporter that ran
-# the whole fast tier a second time (``make test-fast`` under ``pytest --cov``)
-# purely to obtain a coverage report the ci-modules shards had already produced.
-# That row was the evidence the rule saw REALITY and not only the fixtures
-# below; the evidence now lives in the six mutations, four of which run against
-# a REAL workflow file derived from the live tree (:func:`real_suite_step_host`)
-# rather than against this dict.
-#
-# ADDING a row here is how a *deliberate, reasoned* duplicate is declared, not
-# how one is excused: every row needs a rationale
-# (:func:`test_known_live_duplicate_rows_still_name_a_real_suite_job`) and must
-# name a job the rule actually finds, so a stale row cannot make the
-# characterisation vacuous.
-# ---------------------------------------------------------------------------
 
 ACTIONS_DIR = gc.REPO_ROOT / ".github" / "actions"
 
@@ -304,8 +245,6 @@ def suite_executing_jobs(workflows_dir: Path, *, makefile: Path | None = None) -
     for (workflow, job, _leg), count in suite_invocations_per_leg(workflows_dir, makefile=makefile).items():
         counts[(workflow, job)] = max(counts.get((workflow, job), 0), count)
     return counts
-
-
 
 
 def repeated_authorized_suite_jobs(
@@ -823,8 +762,6 @@ def test_legitimate_non_change_triggers_stay_excluded(tmp_path: Path, spelling: 
     assert suite_executing_jobs(workflows) == {}
 
 
-
-
 def test_no_authorized_job_executes_the_suite_more_than_once() -> None:
     """The cheapest evasion for someone who has read the ledger.
 
@@ -927,8 +864,6 @@ def test_mutation1_the_live_suite_step_is_detected_through_its_own_spelling() ->
     )
 
 
-
-
 def test_mutation_control_removing_the_suite_step_clears_the_finding(tmp_path: Path) -> None:
     """Negative control for mutations 2 and 3: detection follows the COMMAND.
 
@@ -993,8 +928,6 @@ def test_mutation3_make_delegation_hop_is_detected(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # T020 — mutation 4: a net-new workflow file
 # ---------------------------------------------------------------------------
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -1069,15 +1002,6 @@ def test_always_on_the_reporting_job_is_detected(tmp_path: Path) -> None:
     """
     path = write_reporting_workflow(tmp_path, condition=f"always() && {INTACT_REPORT_CONDITION}")
     assert condition_uses_always(gc.load_workflow_model(path).job_if[REPORT_JOB])
-
-
-# ---------------------------------------------------------------------------
-# T022 — characterise the live tree (see the WP06 FLIP SEAM above)
-# ---------------------------------------------------------------------------
-
-
-
-
 
 
 # ---------------------------------------------------------------------------
