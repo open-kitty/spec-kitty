@@ -13764,7 +13764,7 @@
       "test": "TestRunGlobalChecks::test_returns_list_of_checks, TestRunGlobalChecks::test_includes_three_global_checks_without_project, TestRunGlobalChecks::test_includes_legacy_check_with_project, TestRunGlobalChecks::test_all_pass_with_healthy_setup",
       "kind": "retired",
       "subject": "specify_cli.runtime.doctor.run_global_checks",
-      "reason": "asserted the deleted global checks and governance_resolution in run_global_checks' result; run_global_checks survives (its one caller is `agent status doctor`) with only the stale_legacy project check, verified by the rewritten TestRunGlobalChecks in the same file",
+      "reason": "asserted the deleted global checks and governance_resolution in run_global_checks' result; run_global_checks then survived with only the stale_legacy project check; it and that check were later retired by Afterimage R3, with the rest of tests/runtime/test_doctor_unit.py (see the Afterimage R3 record)",
       "work_package": "landing review"
     },
     {
@@ -14067,6 +14067,20 @@
       "subject": "Core's Python refuses, with the same exception class and line, what the pinned refusal goldens refuse",
       "reason": "#8489 (Golden Calf), Operator ruling A of 23 Dec 2026 (https://github.com/open-kitty/spec-kitty/pull/8489#issuecomment-7990865306): the service's own failure table defines what the Mission Status read service does on malformed input; Core's Python oracle no longer does. Refusal documents are selected by shape (is_refusal_document) and are neither generated, compared, written nor deleted; same-bytes agreement on the ledger line number is withdrawn too. Served documents are still compared byte for byte. Knowingly withdrawn: Core no longer detects the service serving where it should refuse, or refusing where it should serve; the service's failure table owns that.",
       "work_package": "Golden Calf"
+    },
+    {
+      "file": "tests/cross_cutting/packaging/test_manifest_cli_filtering.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.manifest.FileManifest",
+      "reason": "FileManifest read the pre-4.0 .kittify/missions/<type>/ catalog to list a Mission's expected files and referenced scripts; nothing writes that catalog in 4.0, so it is deleted with the `verify-setup --check-files` file-integrity check, its only consumer. The module's CLI-frontmatter and no-active_mission assertions have no subject left",
+      "work_package": "Afterimage R3"
+    },
+    {
+      "file": "tests/runtime/test_doctor_unit.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.runtime.doctor DoctorCheck / check_stale_legacy_assets / run_global_checks",
+      "reason": "the global-runtime section of `agent status doctor` counted .kittify/AGENTS.md, templates/, missions/ and scripts/, which init itself writes, as stale shared assets and failed a freshly initialized project; the check, its result type and run_global_checks are deleted with the section and the `global_runtime` JSON key. tests/status/test_doctor.py covers the doctor report without the section",
+      "work_package": "Afterimage R3"
     }
   ]
 }

@@ -252,7 +252,7 @@
     },
     "incumbent_notice_guide": {
       "type": ["string", "null"],
-      "description": "The re-authoring guide URL when a path is listed; null otherwise."
+      "description": "The upgrade guide URL when a path is listed; null otherwise."
     },
     "incumbent_notice_caveat": {
       "type": ["string", "null"],
