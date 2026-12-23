@@ -30,8 +30,17 @@ configured lifecycle, C-005) and the retired decision-input keys
   ``requires_substantive_spec``, ``path_conventions`` and
   ``expected_output_artifacts`` (whose ``template_path`` entries name the templates).
 * Executed, per step (:data:`STEP_FIELDS`): ``id``, ``title``, ``description``,
-  ``prompt_path``, ``guidelines_path``, ``role``, ``expected_input_artifacts`` and
-  ``expected_output_artifacts``.
+  ``prompt_path``, ``guidelines_path``, ``role``, ``expected_input_artifacts``,
+  ``expected_output_artifacts`` and ``transitions``.
+* Executed, per transition (:data:`TRANSITION_FIELDS`): ``to`` and ``event``, the
+  packs contract's Mission-level transition (Charter ADR-0050 decision 8): a step
+  is left for a declared step or the reserved ``end`` on a declared event, or on
+  no event (the ``next`` the performer reports with a plain success). A step that
+  declares none goes to the next step in the list, and the last step to ``end``.
+  A transition ``guard`` is refused: this Core executes no guard a definition names
+  yet, so two transitions of one step on the same event (a guard-selected branch)
+  are refused as ambiguous rather than chosen between. ``on_demand_steps`` declare
+  no transitions (ADR-0050 decision 11), and no step is named ``end``.
 * Carried as written, per step (:data:`CARRIED_STEP_FIELDS`): ``substeps``, kept
   as authored and not interpreted.
 * Carried and checked, top level (:data:`CARRIED_DEFINITION_FIELDS`):
@@ -85,10 +94,13 @@ from kernel.requirement_kind_vocabulary import REQUIREMENT_PREFIX_PATTERN
 from kernel.tree_removal import remove_tool_owned_tree
 
 from runtime.next._internal_runtime.schema import (
+    END,
     MissionMeta,
     MissionRuntimeError,
     MissionTemplate,
     PromptStep,
+    PromptTransition,
+    effective_transitions,
 )
 
 DEFINITION_SUFFIX = ".mission-type.yaml"
@@ -114,8 +126,12 @@ DEFINITION_FIELDS: frozenset[str] = frozenset(
 )
 #: The step keys the executor acts on (FR-013).
 STEP_FIELDS: frozenset[str] = frozenset(
-    {"id", "title", "description", "prompt_path", "guidelines_path", "role", "expected_input_artifacts", "expected_output_artifacts"}
+    {"id", "title", "description", "prompt_path", "guidelines_path", "role", "expected_input_artifacts", "expected_output_artifacts", "transitions"}
 )
+#: The keys of a step's ``transitions`` entry the executor acts on.
+TRANSITION_FIELDS: frozenset[str] = frozenset({"to", "event"})
+#: A transition's event token, as the packs contract states it.
+_EVENT_TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
 #: The step keys carried as written and not interpreted (FR-013).
 CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps"})
 #: The top-level keys carried and checked here and acted on by the requirement-ID grammar's callers (#8389).
@@ -206,6 +222,14 @@ class ExpectedArtifact:
 
 
 @dataclass(frozen=True)
+class StepTransition:
+    """A Mission-level transition a step declares: to a step or ``end``, on an event or on none."""
+
+    to: str
+    event: str | None = None
+
+
+@dataclass(frozen=True)
 class DefinitionStep:
     id: str
     title: str
@@ -217,6 +241,9 @@ class DefinitionStep:
     expected_outputs: tuple[ExpectedArtifact, ...] = ()
     #: Authored substeps, kept as written. The executor does not interpret them.
     substeps: tuple[Mapping[str, Any], ...] = ()
+    #: The Mission-level transitions the step declares, in authored order; empty when it
+    #: declares none (it then goes to the next step, the last to ``end``).
+    transitions: tuple[StepTransition, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -277,6 +304,14 @@ class MissionDefinition:
             declared.extend((*step.expected_inputs, *step.expected_outputs))
         return next((artifact.path_pattern for artifact in declared if artifact.artifact_key == artifact_key), None)
 
+    def transitions_from(self, step_id: str) -> tuple[StepTransition, ...]:
+        """The transitions that leave ``step_id``: those it declares, else the implicit one.
+
+        The implicit transition goes to the next step of ``steps`` on no event, and from
+        the last step to :data:`END`. An on-demand step, or an unknown id, has none.
+        """
+        return tuple(StepTransition(to=transition.to, event=transition.event) for transition in effective_transitions(self.to_template().steps, step_id))
+
     def blocking_outputs(self, step_id: str) -> frozenset[str]:
         """The path patterns ``step_id`` must have produced before the Mission moves on."""
         step = self.step(step_id)
@@ -308,6 +343,7 @@ class MissionDefinition:
                     description=step.description,
                     prompt=step.prompt,
                     depends_on=[previous] if previous else [],
+                    transitions=[PromptTransition(to=t.to, event=t.event) for t in step.transitions] if step.transitions else None,
                 )
             )
             previous = step.id
@@ -452,7 +488,53 @@ class _Reader:
             expected_inputs=self.artifacts(data, "expected_input_artifacts", at),
             expected_outputs=self.artifacts(data, "expected_output_artifacts", at),
             substeps=tuple(self.items(data, "substeps", at)),
+            transitions=self.transitions(data, at),
         )
+
+    def transitions(self, data: Mapping[str, Any], where: str) -> tuple[StepTransition, ...]:
+        """The step's declared transitions, each checked on its own; targets are checked in :meth:`definition`."""
+        if "transitions" not in data:
+            return ()
+        entries = self.items(data, "transitions", where)
+        if not entries:
+            raise self.fail(where, "'transitions' is empty; leave it out for the implicit transition to the next step")
+        result: list[StepTransition] = []
+        for index, item in enumerate(entries):
+            at = f"{where}, transitions[{index}]"
+            if "guard" in item:
+                raise MissionDefinitionUnsupportedFieldError(
+                    f"{self.path.name}: {at}: 'guard' is not a field this Core executes: it runs no guard a definition names yet, "
+                    "and a transition it cannot guard is refused rather than taken unguarded"
+                )
+            self.closed(item, TRANSITION_FIELDS, at)
+            event: str | None = None
+            if "event" in item:
+                raw = item["event"]
+                if not isinstance(raw, str) or not _EVENT_TOKEN.fullmatch(raw):
+                    raise self.fail(at, f"'event' must be a token of lower-case letters, digits, '_' and '-', starting with a letter; got {raw!r}")
+                event = raw
+            if any(existing.event == event for existing in result):
+                named = f"event {event!r}" if event else "no event"
+                raise self.fail(
+                    at,
+                    f"a second transition on {named}: choosing between them needs guards, which this Core does not execute, so the choice would be arbitrary",
+                )
+            result.append(StepTransition(to=self.text(item, "to", at), event=event))
+        return tuple(result)
+
+    def check_transitions(self, steps: tuple[DefinitionStep, ...], on_demand: tuple[DefinitionStep, ...]) -> None:
+        """Refuse a transition to an undeclared step, a step named ``end``, and transitions on an on-demand step."""
+        targets = {step.id for step in steps}
+        for step in (*steps, *on_demand):
+            if step.id == END:
+                raise self.fail(f"step {step.id!r}", f"{END!r} is the reserved terminal and cannot name a step")
+        for step in on_demand:
+            if step.transitions:
+                raise self.fail(f"step {step.id!r}", "an on-demand step declares no transitions: control returns to the step it was invoked from")
+        for step in steps:
+            for transition in step.transitions:
+                if transition.to != END and transition.to not in targets:
+                    raise self.fail(f"step {step.id!r}", f"a transition goes to {transition.to!r}, which is neither a step of 'steps' nor {END!r}")
 
     def definition(self, data: Mapping[str, Any]) -> MissionDefinition:
         schema = str(data.get("schema_version", ""))
@@ -473,6 +555,7 @@ class _Reader:
             if step.id in seen:
                 raise self.fail("the definition", f"step id {step.id!r} is declared twice")
             seen.add(step.id)
+        self.check_transitions(steps, on_demand)
         conventions = self.mapping(data.get("path_conventions", {}), "path_conventions")
         return MissionDefinition(
             id=mission_id,
@@ -677,7 +760,32 @@ def render_step_prompt(definition: MissionDefinition, step: DefinitionStep) -> s
     parts.append(step.prompt.strip())
     if step.guidelines:
         parts.append("## Guidelines\n\n" + step.guidelines.strip())
+    completion = _completion_section(definition, step)
+    if completion:
+        parts.append(completion)
     return "\n\n".join(parts) + "\n"
+
+
+def _completion_section(definition: MissionDefinition, step: DefinitionStep) -> str:
+    """How the performer completes ``step`` when it declares events; empty when it is left on no event only."""
+    transitions = definition.transitions_from(step.id)
+    evented = [transition for transition in transitions if transition.event]
+    if not evented:
+        return ""
+    lines = [
+        "## Completing this step",
+        "",
+        "This step is completed on one of the events its definition declares. Report it with `spec-kitty next --result success --event <event>`:",
+        "",
+    ]
+    for transition in evented:
+        target = "the end of the Mission" if transition.to == END else f"step `{transition.to}`"
+        lines.append(f"- `{transition.event}`: goes to {target}")
+    if any(transition.event is None for transition in transitions):
+        plain = next(transition for transition in transitions if transition.event is None)
+        target = "the end of the Mission" if plain.to == END else f"step `{plain.to}`"
+        lines.append(f"- no event (`--result success` alone): goes to {target}")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------

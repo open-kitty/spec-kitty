@@ -6,6 +6,7 @@
 # public-API inventory.
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, Literal
@@ -151,6 +152,19 @@ class MissionMeta(BaseModel):
     description: str = Field(default="")
 
 
+#: The reserved terminal a Mission-level transition may go to (Charter ADR-0050 decision 11).
+END = "end"
+
+
+class PromptTransition(BaseModel):
+    """A Mission-level transition a step declares: to a step id or :data:`END`, on an event or on none."""
+
+    model_config = ConfigDict(frozen=True)
+
+    to: str = Field(..., min_length=1)
+    event: str | None = None
+
+
 class PromptStep(BaseModel):
     model_config = ConfigDict(frozen=True, populate_by_name=True)
 
@@ -171,6 +185,28 @@ class PromptStep(BaseModel):
         default=None,
         description="Optional ID of a step contract this step refers to (carried as authored).",
     )
+    transitions: list[PromptTransition] | None = Field(
+        default=None,
+        description="The transitions the step declares; None when it declares none (see effective_transitions).",
+    )
+
+
+def effective_transitions(steps: Sequence[PromptStep], step_id: str) -> tuple[PromptTransition, ...]:
+    """The transitions that leave ``step_id`` in ``steps``: those it declares, else the implicit one.
+
+    A step that declares none goes to the next step of ``steps`` on no event, and the
+    last step goes to :data:`END`. A template frozen before transitions existed has
+    none declared, so it runs in its listed order, as it always did. An id not in
+    ``steps`` has no transition.
+    """
+    ids = [step.id for step in steps]
+    if step_id not in ids:
+        return ()
+    index = ids.index(step_id)
+    declared = steps[index].transitions
+    if declared:
+        return tuple(declared)
+    return (PromptTransition(to=ids[index + 1] if index + 1 < len(ids) else END),)
 
 
 class MissionPolicySnapshot(BaseModel):
@@ -275,6 +311,14 @@ class MissionRunSnapshot(BaseModel):
     issued_step_id: str | None = None
     inputs: dict[str, Any] = Field(default_factory=dict)
     blocked_reason: str | None = None
+    #: Where the run goes next, set when a completed step takes a transition: a step id
+    #: (issued next, even one completed before: a declared back-edge) or :data:`END`.
+    #: ``None`` in a run that has taken no transition yet, or one written before
+    #: transitions existed; the planner then follows the listed order.
+    position: str | None = None
+    #: The declared events the issued step may be completed on, and the id of the
+    #: decision that asks for one; ``None`` while no such step is issued.
+    pending_decision_id: str | None = None
 
     # NEW — back-references to the concrete Mission (FR-024/FR-025)
     # Optional for backward-compat: existing on-disk state.json files load with None defaults.

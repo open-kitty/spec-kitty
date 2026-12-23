@@ -127,18 +127,21 @@ def decide_next(
     repo_root,
     *,
     owned: OwnedCheckout | None = None,
+    event: str | None = None,
 ):
     """Patchable lazy wrapper for the next mutation engine.
 
     The one place the analysis-currency check is injected (B4): every caller
     that advances a software-dev run goes through here, so none can skip it.
+    ``event`` (``--event``) is forwarded only when named.
     """
     from runtime.next.decision import decide_next as _decide_next
 
     analysis_currency = analysis_currency_for(mission_slug, repo_root, owned=owned)
+    named: dict[str, str] = {} if event is None else {"event": event}
     if owned is None:
-        return _decide_next(agent, mission_slug, result, repo_root, analysis_currency=analysis_currency)
-    return _decide_next(agent, mission_slug, result, repo_root, owned=owned, analysis_currency=analysis_currency)
+        return _decide_next(agent, mission_slug, result, repo_root, analysis_currency=analysis_currency, **named)
+    return _decide_next(agent, mission_slug, result, repo_root, owned=owned, analysis_currency=analysis_currency, **named)
 
 
 def _runtime_bridge_module():
@@ -304,6 +307,16 @@ def next_step(
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug")] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Output JSON decision only")] = False,
     owned_checkout: OwnedCheckoutOption = None,
+    event: Annotated[
+        str | None,
+        typer.Option(
+            "--event",
+            help=(
+                "With --result success: the declared event the completed step was completed on, "
+                "which selects the transition its definition declares (the decision's 'events')."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Decide and emit the next agent action for the current mission.
 
@@ -316,6 +329,7 @@ def next_step(
         spec-kitty next --agent claude --mission 034-my-feature --result success --json
         spec-kitty next --agent codex --mission 034-my-feature
         spec-kitty next --agent gemini --mission 034-my-feature --result failed --json
+        spec-kitty next --agent claude --mission 034-my-feature --result success --event approve --json
     """
     ambient_root = locate_project_root()
     owned = _resolve_next_owned(owned_checkout, mission, ambient_root, json_output)
@@ -342,6 +356,9 @@ def next_step(
         # Query mode: bare call without --result remains read-only and does not
         # require agent identity.
         if result is None:
+            if event is not None:
+                print("Error: --event names the event a completed step took; it needs --result success", file=sys.stderr)
+                raise typer.Exit(1)
             _dispatch_query_mode(
                 agent,
                 mission_slug,
@@ -362,6 +379,7 @@ def next_step(
             repo_root,
             json_output,
             owned=owned,
+            **({} if event is None else {"event": event}),
         )
 
 
@@ -408,6 +426,7 @@ def _decide_and_pair(
     json_output: bool,
     *,
     owned: OwnedCheckout | None,
+    event: str | None = None,
 ) -> Decision:
     """Decide the next action, then pair the previous issuance's ``started`` record (WP05, #843).
 
@@ -420,7 +439,7 @@ def _decide_and_pair(
     before the error propagates, so the pair stays observable on the raise path.
     """
     try:
-        decision = decide_next(agent, mission_slug, result, repo_root, owned=owned)
+        decision = decide_next(agent, mission_slug, result, repo_root, owned=owned, **({} if event is None else {"event": event}))
     except MissionMetaReadError as _exc:
         # #4642 / WP03: same escape site as the query-mode dispatch above,
         # this time reached via the advancing (``--result``) path.
@@ -450,6 +469,7 @@ def _dispatch_advancing_mode(
     json_output: bool,
     *,
     owned: OwnedCheckout | None,
+    event: str | None = None,
 ) -> None:
     """Advance the runtime and emit the resulting decision.
 
@@ -458,7 +478,7 @@ def _dispatch_advancing_mode(
     catch and the lifecycle pairing, :func:`_decide_and_pair`; lifecycle write,
     owned-checkout commit, and decision printing) so ``next_step`` stays a thin router.
     """
-    decision = _decide_and_pair(agent, mission_slug, result, repo_root, json_output, owned=owned)
+    decision = _decide_and_pair(agent, mission_slug, result, repo_root, json_output, owned=owned, **({} if event is None else {"event": event}))
     event_row = _emit_mission_next_invoked(
         agent,
         result,

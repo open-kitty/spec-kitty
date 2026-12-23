@@ -83,6 +83,8 @@ def plan_next(
 #: existing semantics, so a caller that catches these only skips its
 #: pre-resolution -- it never changes behaviour.
 StaleAdvancePlan = _engine.StaleAdvancePlan
+#: A reported event that selects no transition of the issued step (``--event``); nothing was written.
+TransitionEventError = _engine.TransitionEventError
 PLAN_UNAVAILABLE_ERRORS = (OSError, ValueError, MissionRuntimeError, yaml.YAMLError)
 
 
@@ -92,6 +94,7 @@ def plan_advance(
     result: str = "success",
     *,
     expected_issued_step: str | None = None,
+    event: str | None = None,
 ) -> AdvancePlan:
     """Wrap ``_internal_runtime.engine.plan_advance`` (live attribute lookup) --
     the engine's single, pure "apply the result and plan the next step"
@@ -99,8 +102,9 @@ def plan_advance(
 
     ``expected_issued_step`` carries the caller-evaluated bootstrap step into
     the plan so ``commit_advance`` can refuse a run whose issued step changed
-    since (#5682 expected-step CAS). ``None`` preserves today's behaviour."""
-    return _engine.plan_advance(run_ref, agent_id, cast("ResultType", result), expected_issued_step=expected_issued_step)
+    since (#5682 expected-step CAS). ``None`` preserves today's behaviour.
+    ``event`` is the declared event the result reports (``next --event``)."""
+    return _engine.plan_advance(run_ref, agent_id, cast("ResultType", result), expected_issued_step=expected_issued_step, event=event)
 
 
 def commit_advance(
@@ -117,6 +121,17 @@ def commit_advance(
     ``before_run_completed`` is the engine's abort-only guard on the
     transition into terminal (called before ``MissionRunCompleted``)."""
     return _engine.commit_advance(run_ref, plan, agent_id, emitter, before_run_completed=before_run_completed)
+
+
+def check_reported_event(run_dir: Path, result: str, event: str | None) -> None:
+    """Wrap ``_internal_runtime.engine.check_reported_event`` (live attribute lookup): refuse,
+    writing nothing, a result whose event selects no transition of the run's issued step."""
+    _engine.check_reported_event(run_dir, result, event)
+
+
+def declared_events(run_dir: Path, step_id: str) -> list[dict[str, str]] | None:
+    """Wrap ``_internal_runtime.engine.declared_event_transitions`` (live attribute lookup)."""
+    return _engine.declared_event_transitions(run_dir, step_id)
 
 
 class TerminalRetrospective:

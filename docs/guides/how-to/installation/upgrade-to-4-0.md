@@ -103,7 +103,7 @@ Nothing is copied when supplying refuses.
 | `MISSION_DEFINITION_DUPLICATE` | A definition with that id is already supplied. It is left as it is. |
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id does not match its directory name. |
 | `MISSION_DEFINITION_SUPPLY_UNSAFE` | The archive or directory holds an absolute path, a `..` path, a link, a device or a pipe, or a link that leaves the supplied directory. |
-| `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition declares a field Spec Kitty does not execute, for example `work_package_lifecycle`. The message names the field. |
+| `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition declares a field Spec Kitty does not execute, for example `work_package_lifecycle` or a transition's `guard`. The message names the field. |
 
 Creating a Mission of a type the project has not supplied refuses with `MISSION_DEFINITION_NOT_FOUND`, and the
 message names the supply command.
@@ -178,6 +178,10 @@ message names the supply command.
     ends it, by deleting its branch;
   - a step named `implement` in such a type is never issued (`next` answers `blocked`, "No action mapped for WP
     step 'implement'"), yet the run later records it as completed.
+- **Step transitions are executed; their guards are not.** A step's declared `transitions` (to a step or
+  `end`, on an event) are followed, back-edges included, and `next --result success --event <event>` reports
+  the event (see the [Mission Types reference](../../../api/missions.md#step-transitions)). A transition that
+  names a `guard` is refused at supply and create.
 - **Steps named like a guarded step get its guard.** Guards are keyed on the step id, whatever Mission Type
   declares the step. For example, a step named `validate` waits for `audit-report.md`, `publish` for
   `release.md`, `audit` for `gap-analysis.md` and `design` for `plan.md`.
