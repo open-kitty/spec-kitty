@@ -40,7 +40,7 @@ from runtime.next import runtime_bridge_retrospective as _retrospective
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from runtime.next._internal_runtime import MissionRunRef, NextDecision
+    from runtime.next._internal_runtime import MissionRunRef, NextDecision, ProgressionRecorder
     from runtime.next._internal_runtime.engine import AdvancePlan, ResultType
     from runtime.next._internal_runtime.events import RuntimeEventEmitter
 
@@ -114,13 +114,14 @@ def commit_advance(
     emitter: RuntimeEventEmitter | None = None,
     *,
     before_run_completed: Callable[[], None] | None = None,
+    record: ProgressionRecorder | None = None,
 ) -> NextDecision:
     """Wrap ``_internal_runtime.engine.commit_advance`` (live attribute lookup):
     commit a plan the caller already computed (no second planning). Raises
     :class:`StaleAdvancePlan` -- writing nothing -- when the run moved on.
     ``before_run_completed`` is the engine's abort-only guard on the
     transition into terminal (called before ``MissionRunCompleted``)."""
-    return _engine.commit_advance(run_ref, plan, agent_id, emitter, before_run_completed=before_run_completed)
+    return _engine.commit_advance(run_ref, plan, agent_id, emitter, before_run_completed=before_run_completed, record=record)
 
 
 def check_reported_event(run_dir: Path, result: str, event: str | None) -> None:

@@ -134,7 +134,7 @@ def _engine_returning(decision: NextDecision) -> Any:
     """Fake ``runtime_next_step``: like the engine, it calls the abort-only
     ``before_run_completed`` guard on the transition into terminal."""
 
-    def _step(run_ref: Any, *, agent_id: str, result: str, emitter: Any, before_run_completed: Any = None) -> NextDecision:
+    def _step(run_ref: Any, *, agent_id: str, result: str, emitter: Any, before_run_completed: Any = None, record: Any = None) -> NextDecision:
         if decision.kind == "terminal" and before_run_completed is not None:
             before_run_completed()
         return decision

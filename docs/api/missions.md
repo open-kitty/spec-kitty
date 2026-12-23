@@ -110,15 +110,44 @@ A step that declares no `transitions` goes to the next step in the list, and the
 - A run whose recorded position is not a step of its frozen template is `blocked` with
   `NEXT_POSITION_NOT_A_STEP`.
 - A transition to `end` ends the run: `next` answers `terminal`. Reaching `end` is not acceptance.
-- The run's journal (`.kittify/runtime/runs/<run>/run.events.jsonl`) records each issued step's
-  question as `DecisionInputRequested` and the event it was completed on as
-  `DecisionInputAnswered`.
+- The run's progression is recorded in the Mission's committed `mission-events.jsonl` (see
+  [The progression record](#the-progression-record)), including each issued step's question
+  (`DecisionInputRequested`) and the event it was completed on (`DecisionInputAnswered`).
 
 Refused at load: a transition to an undeclared step, a step named `end`, transitions on an
 on-demand step, an empty `transitions` list, and two transitions of one step on the same event (or
 on no event). Choosing between two such transitions needs guards, and this Spec Kitty executes no
 guard a definition names yet, so a transition's `guard` is refused (`MISSION_DEFINITION_UNSUPPORTED_FIELD`)
 rather than taken unguarded.
+
+## The progression record
+
+A Mission's progression is recorded in its `kitty-specs/<mission>/mission-events.jsonl`, and
+`next` commits it with each advance. That record, not the run under `.kittify/runtime/` (which
+is clone-local and never committed), says where the Mission stands. Each row reuses an Events
+`mission_next` payload, in the log's envelope (`type`, `timestamp`, `mission`, `payload`):
+
+| Row | Records |
+|---|---|
+| `MissionRunStarted` | the run begun, with its `run_id` |
+| `NextStepIssued` | a step handed to a performer (`step_id`, `agent_id`, `actor`) |
+| `DecisionInputRequested` | the declared events an issued step may be completed on (`options`) |
+| `DecisionInputAnswered` | the event it was completed on (`answer`), so the transition taken |
+| `NextStepAutoCompleted` | a step completed, with its `result` |
+| `MissionRunCompleted` | the run reached its definition's `end` |
+
+Reaching `end` is not acceptance, which is recorded by `spec-kitty accept`. Every row names the
+Mission (`mission_id`, `mission_slug`).
+
+- **Written first, or not at all.** An advance's rows are appended before the run itself
+  changes. If they cannot be appended, `next` refuses with `PROGRESSION_RECORD_UNWRITABLE` and
+  nothing is advanced. If they were appended but cannot be committed, `next` prints the
+  decision, then fails with `PROGRESSION_RECORD_UNCOMMITTED`, naming the file to commit.
+- **A fresh clone continues it.** A clone that holds the Mission's committed record but no run
+  of its own (a new clone, or a run store that was deleted) rebuilds the run from it, with the
+  same `run_id`, the same issued step and the same open question. A query answers from the
+  record without writing anything. A history that does not replay against the recorded
+  definition is refused (`PROGRESSION_HISTORY_INVALID`).
 
 ## Requirement kinds
 

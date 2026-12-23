@@ -181,6 +181,10 @@ class Decision:
     # INTERNAL ONLY -- never serialized (``to_dict`` does not emit it). A never-rewind gate answer
     # sets it so ``next_cmd`` does not pair a stale issued step as completed (FR-003).
     suppress_step_pairing: bool = False
+    # INTERNAL ONLY -- never serialized. True when this decision's advance appended rows to the
+    # Mission's committed progression record (``mission-events.jsonl``): ``next_cmd`` must then get
+    # them into a commit or fail, never leave them silently uncommitted (Architect ruling, 23 Dec 2026).
+    progression_recorded: bool = False
 
     def __post_init__(self) -> None:
         """Enforce the ``kind="step"`` prompt-file contract at construction time.

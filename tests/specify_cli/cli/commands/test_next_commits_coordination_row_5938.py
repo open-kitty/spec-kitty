@@ -177,6 +177,39 @@ def test_commit_event_row_surfaces_a_recovery_failure_with_its_stash_ref(
         assert fragment in text
 
 
+@pytest.mark.parametrize("in_coordination", [False, True])
+@pytest.mark.parametrize(("refused", "required", "committed", "warned"), [(True, True, False, True), (True, False, True, None), (False, True, True, False)])
+def test_a_log_holding_progression_is_committed_or_reported_as_not_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, in_coordination: bool, refused: bool, required: bool, committed: bool, warned: bool | None
+) -> None:
+    """The Mission's progression record (Architect ruling of 23 Dec 2026) is never left uncommitted
+    quietly: with ``required`` a refused commit is always reported and answers ``False``, in every
+    checkout. Without it the earlier rule holds (reported only for the coordination worktree)."""
+    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
+    from specify_cli.mission_v1 import events
+
+    monkeypatch.setattr(events, "commit_mission_event_log", lambda *_a: "could not commit the row" if refused else None)
+    write = MissionNextInvokedWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=in_coordination)
+    warnings: list[str] = []
+
+    assert events.commit_event_row(tmp_path, "m", write, warn=warnings.append, required=required) is committed
+    assert bool(warnings) is (in_coordination if warned is None else warned)
+
+
+def test_a_protected_branch_refusal_of_the_progression_record_is_a_stated_gap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Mission recorded on a protected branch: the policy refuses the commit; the record stays
+    in the working copy and the refusal is reported, not turned into a failure."""
+    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
+    from specify_cli.mission_v1 import events
+
+    monkeypatch.setattr(events, "commit_mission_event_log", lambda *_a: events.ProtectedLogCommitWarning("could not commit the row"))
+    write = MissionNextInvokedWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=False)
+    warnings: list[str] = []
+
+    assert events.commit_event_row(tmp_path, "m", write, warn=warnings.append, required=True) is True
+    assert warnings and "stated gap" in warnings[0]
+
+
 def test_next_dispatch_surfaces_a_recovery_failure_with_its_stash_ref_on_stderr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

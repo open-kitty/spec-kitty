@@ -87,6 +87,7 @@ from runtime.next._internal_runtime import (
 from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_log as _decision_log
 from runtime.next import runtime_bridge_decision_mapping as _mapping
+from runtime.next import progression_record as _progression_record
 from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
@@ -1337,7 +1338,7 @@ def _dn_event_gate(ctx: DecideNextContext) -> Decision | None:
     try:
         _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event)
     except _engine_adapter.TransitionEventError as exc:
-        return _event_refused_decision(ctx, exc)
+        return _advance_refused_decision(ctx, exc)
     except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
         # An unreadable run is the later phases' to report, with their own semantics;
         # the engine's advance re-checks the event, so an unchecked one is never taken.
@@ -1345,7 +1346,7 @@ def _dn_event_gate(ctx: DecideNextContext) -> Decision | None:
     return None
 
 
-def _event_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
+def _advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
     """The ``blocked`` Decision for a reported event no declared transition takes; nothing was advanced."""
     return _mapping._materialize_decision(
         _cores.DecisionEnvelope(
@@ -1656,11 +1657,23 @@ def _engine_advance_refused_decision(ctx: DecideNextContext, exc: Exception) -> 
     )
 
 
+def _progression_recorder(ctx: DecideNextContext) -> _progression_record.ProgressionRecorderCall:
+    """The recorder of this Mission's committed progression record (Architect ruling of 23 Dec 2026)."""
+    return _progression_record.progression_recorder(
+        ctx.repo_root,
+        ctx.mission_slug,
+        ctx.mission_type,
+        mission_id=ctx.run_ref.mission_id,
+        owned=ctx.owned,
+    )
+
+
 def _dn_advance_engine(
     ctx: DecideNextContext,
     plan: Any,
     engine_emitter: Any,
     before_run_completed: Callable[[], None] | None = None,
+    record: _progression_record.ProgressionRecorderCall | None = None,
 ) -> NextDecision | Decision:
     """Persist the advance by committing the previewed ``plan`` (the engine
     plans once; no second planning), else the engine's own ``next_step``.
@@ -1679,6 +1692,7 @@ def _dn_advance_engine(
     ``blocked`` Decision and a named reason (#5854), exactly as the composition
     path does. It is never re-planned through ``next_step``: re-applying
     ``success`` could complete a step this caller never ran."""
+    record = record if record is not None else _progression_recorder(ctx)
     if plan is None:
         return runtime_next_step(
             ctx.run_ref,
@@ -1686,11 +1700,12 @@ def _dn_advance_engine(
             result=ctx.result,
             emitter=engine_emitter,
             before_run_completed=before_run_completed,
+            record=record,
             # Forwarded only when named, so a step left on no event sees the exact earlier call.
             **({} if ctx.event is None else {"event": ctx.event}),
         )
     try:
-        return _engine_adapter.commit_advance(ctx.run_ref, plan, ctx.agent, engine_emitter, before_run_completed=before_run_completed)
+        return _engine_adapter.commit_advance(ctx.run_ref, plan, ctx.agent, engine_emitter, before_run_completed=before_run_completed, record=record)
     except (_engine_adapter.StaleAdvancePlan, LockAcquireTimeout) as exc:
         return _engine_advance_refused_decision(ctx, exc)
 
@@ -1722,7 +1737,7 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     try:
         preview_plan, preresolved = _dn_preresolve_wp_workspace(ctx)
     except _engine_adapter.TransitionEventError as exc:
-        return _event_refused_decision(ctx, exc)
+        return _advance_refused_decision(ctx, exc)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
     refused, notice, gap = _dn_governance_gate(ctx, preview_plan)
     if refused is not None:
@@ -1738,19 +1753,24 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     # (FR-009/FR-010/FR-011): the gate raises before the completion write, and a
     # refused or engine-rejected advance discards the buffer, flushing nothing.
     buffer = _retrospective_seam._BufferingRuntimeEmitter()
+    record = _progression_recorder(ctx)
     try:
         runtime_decision = _dn_advance_engine(
             ctx,
             preview_plan,
             buffer,
             terminal_retrospective.before_run_completed,
+            record,
         )
     except _retrospective_seam.RetrospectiveGateRefused as refusal:
         buffer.discard()
         return _retrospective_gate_refused_decision(ctx, refusal)
     except _engine_adapter.TransitionEventError as exc:
         buffer.discard()
-        return _event_refused_decision(ctx, exc)
+        return _advance_refused_decision(ctx, exc)
+    except _progression_record.ProgressionRecordUnwritable as exc:
+        buffer.discard()
+        return _advance_refused_decision(ctx, exc)
     except Exception as exc:
         buffer.discard()
         return _mapping._materialize_decision(
@@ -1807,6 +1827,8 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     )
     # #8455: the gap announced on stderr, machine-readable in the JSON result.
     decision.governance_gap = gap
+    if record.recorded:
+        decision.progression_recorded = True
     return decision
 
 
