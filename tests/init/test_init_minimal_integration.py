@@ -1,10 +1,7 @@
-"""Integration tests for streamlined init with global runtime.
+"""Integration tests for init: package templates, rc9's global catalogue, shims.
 
-WP07: Verify that when the global runtime (~/.kittify/) exists,
-spec-kitty init creates only project-specific files and resolves
-shared assets from the global runtime via the 4-tier resolver.
-
-Subtasks: T038, T039
+Afterimage R3: rc9's global Mission Type catalogue (``~/.kittify/missions/``)
+no longer changes what ``init`` writes. The 4-tier resolver it served is gone.
 """
 
 from __future__ import annotations
@@ -37,7 +34,7 @@ def _configure_claude(project: Path) -> None:
 def _populate_global_runtime(global_home: Path) -> None:
     """Create a realistic global runtime directory structure.
 
-    Mimics what ``ensure_runtime()`` would produce at ``~/.kittify/``.
+    Mimics the global catalogue rc9 and earlier wrote at ``~/.kittify/``.
     WP10: command-templates are not present; shim generation replaces them.
     """
     for mission in ("software-dev", "research", "documentation"):
@@ -90,89 +87,22 @@ def _populate_package_templates(pkg_root: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# T038: Init creates only project-specific files when global runtime exists
+# Init does not depend on rc9's global Mission Type catalogue (Afterimage R3)
 # ---------------------------------------------------------------------------
 
 
-class TestInitCreatesMinimalProject:
-    """Verify that init with global runtime creates only project-specific files."""
+def _project_files(project: Path) -> set[str]:
+    return {str(p.relative_to(project)) for p in project.rglob("*") if p.is_file() and ".git" not in p.parts}
 
-    def test_has_global_runtime_true(self, tmp_path, monkeypatch):
-        """_has_global_runtime returns True when global runtime is populated."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
 
-        from specify_cli.cli.commands.init import _has_global_runtime
+class TestInitIgnoresRc9GlobalCatalogue:
+    """``~/.kittify/missions/`` is rc9's global catalogue; no rc10 path writes or reads it.
 
-        assert _has_global_runtime() is True
-
-    def test_has_global_runtime_false_missing(self, tmp_path, monkeypatch):
-        """_has_global_runtime returns False when ~/.kittify doesn't exist."""
-        global_home = tmp_path / "nonexistent"
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        assert _has_global_runtime() is False
-
-    def test_has_global_runtime_false_empty_missions(self, tmp_path, monkeypatch):
-        """_has_global_runtime returns False when missions/ exists but is empty."""
-        global_home = tmp_path / "global"
-        (global_home / "missions").mkdir(parents=True)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        assert _has_global_runtime() is False
-
-    def test_has_global_runtime_false_for_unstattable_entry(self, tmp_path, monkeypatch):
-        """`#3194`: an unstattable ``missions/`` entry must not crash, and must not
-        be silently misreported as "a populated global runtime" — it survives an
-        EACCES directory the same way on every interpreter.
-
-        ``Path.is_dir()`` answers ``False`` for an unreadable candidate on Python
-        3.14 only (RAISES on 3.11-3.13); `_has_global_runtime`'s own enclosing
-        ``except (RuntimeError, OSError): return False`` already caught that raise
-        even before this fix, so the *external* answer was already ``False`` on
-        every interpreter here — but only by accident of that broad catch. This
-        pins the behaviour explicitly against a real EACCES directory (not just a
-        coincidence of unrelated exception handling), via `safe_is_dir`.
-        """
-
-        from tests._support.eacces import deny_path_method
-
-        global_home = tmp_path / "global"
-        vault = tmp_path / "vault"
-        (vault / "m-target").mkdir(parents=True)
-        (global_home / "missions").mkdir(parents=True)
-        (global_home / "missions" / "m-link").symlink_to(vault / "m-target", target_is_directory=True)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        # Deny the stat at the seam: root stats through a 0o000 directory (#5691).
-        deny_path_method(monkeypatch, "stat", global_home / "missions" / "m-link")
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        assert _has_global_runtime() is False
-
-    def test_prepare_project_minimal(self, tmp_path):
-        """_prepare_project_minimal creates only .kittify/ and .kittify/memory/."""
-        from specify_cli.cli.commands.init import _prepare_project_minimal
-
-        project = tmp_path / "myproject"
-        project.mkdir()
-
-        _prepare_project_minimal(project)
-
-        kittify = project / ".kittify"
-        assert kittify.is_dir()
-        assert (kittify / "memory").is_dir()
-
-        # No shared assets should exist
-        assert not (kittify / "missions").exists()
-        assert not (kittify / "templates").exists()
-        assert not (kittify / "scripts").exists()
-        assert not (kittify / "AGENTS.md").exists()
+    A machine that once ran rc9 keeps that directory (co-installed versions may
+    still use it), so ``init`` must give the same project there as on a clean
+    home. Before Afterimage R3 it silently skipped ``.kittify/AGENTS.md`` when
+    the directory held a Mission Type.
+    """
 
     def test_get_package_templates_root(self, tmp_path, monkeypatch):
         """_get_package_templates_root returns the package templates directory."""
@@ -189,121 +119,31 @@ class TestInitCreatesMinimalProject:
         # WP10: command-templates were deleted; the templates dir has other files (AGENTS.md, etc.)
         assert not (result / "command-templates").exists()
 
-    def test_init_minimal_no_missions_copied(self, tmp_path, monkeypatch):
-        """Full init flow: global runtime -> no missions/templates/scripts/AGENTS.md in project."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
+    def test_package_init_is_the_same_with_an_rc9_global_catalogue(self, tmp_path, monkeypatch):
+        """Package-mode init writes the same project files whether or not rc9's catalogue is present."""
+        app = _make_init_app(monkeypatch)
+        monkeypatch.setattr(_init_module, "get_local_repo_root", lambda override_path=None: None)
 
-        # Set up package asset root
-        pkg_root = tmp_path / "pkg"
-        _populate_package_templates(pkg_root)
-        monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(pkg_root / "missions"))
+        clean_home = tmp_path / "clean-home"
+        clean_home.mkdir()
+        rc9_home = tmp_path / "rc9-home"
+        _populate_global_runtime(rc9_home)
 
-        project = tmp_path / "project"
-        project.mkdir()
+        projects: dict[str, Path] = {}
+        for label, home in (("clean", clean_home), ("rc9", rc9_home)):
+            workdir = tmp_path / label
+            workdir.mkdir()
+            monkeypatch.chdir(workdir)
+            monkeypatch.setenv("SPEC_KITTY_HOME", str(home))
+            result = CliRunner().invoke(app, ["init", "proj", "--ai", "claude", "--non-interactive"])
+            assert result.exit_code == 0, f"init ({label} home) failed: {result.output}"
+            projects[label] = workdir / "proj"
 
-        # Mock the interactive init to just call our functions
-        from specify_cli.cli.commands.init import (
-            _has_global_runtime,
-            _prepare_project_minimal,
-            _get_package_templates_root,
-        )
-        from specify_cli.shims.generator import generate_all_shims
-
-        assert _has_global_runtime() is True
-
-        # Simulate the global runtime init path
-        _prepare_project_minimal(project)
-
-        pkg_templates = _get_package_templates_root()
-        assert pkg_templates is not None
-
-        # WP10: Shim generation replaces the old command-template copy + render flow.
-        _configure_claude(project)
-        generate_all_shims(project)
-
-        # Verify project-specific files exist
-        kittify = project / ".kittify"
-        assert kittify.is_dir()
-        assert (kittify / "memory").is_dir()
-
-        # Verify shared assets NOT in project
-        assert not (kittify / "missions").exists()
-        assert not (kittify / "templates").exists()
-        assert not (kittify / "scripts").exists()
-        assert not (kittify / "AGENTS.md").exists()
-        assert not (kittify / "command-templates").exists()
-
-        # Verify agent shims WERE generated
-        claude_dir = project / ".claude" / "commands"
-        assert claude_dir.is_dir()
-        assert any(claude_dir.iterdir()), "Agent shims should be generated"
-
-
-# ---------------------------------------------------------------------------
-# T039: Init resolves shared assets from global runtime
-# ---------------------------------------------------------------------------
-
-
-class TestInitResolvesFromGlobal:
-    """Verify that after minimal init, shared assets resolve from ~/.kittify/."""
-
-    def test_no_global_no_crash(self, tmp_path, monkeypatch):
-        """When global runtime is absent, _has_global_runtime returns False cleanly."""
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(tmp_path / "does-not-exist"))
-
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        assert _has_global_runtime() is False
-
-
-# ---------------------------------------------------------------------------
-# Edge cases
-# ---------------------------------------------------------------------------
-
-
-class TestGlobalRuntimeEdgeCases:
-    """Edge cases for the global runtime detection."""
-
-    def test_has_global_runtime_missions_only_files(self, tmp_path, monkeypatch):
-        """_has_global_runtime is False when missions/ has only files, not subdirs."""
-        global_home = tmp_path / "global"
-        missions = global_home / "missions"
-        missions.mkdir(parents=True)
-        (missions / "README.md").write_text("# empty\n")
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        assert _has_global_runtime() is False
-
-    def test_prepare_minimal_idempotent(self, tmp_path):
-        """_prepare_project_minimal can be called multiple times safely."""
-        from specify_cli.cli.commands.init import _prepare_project_minimal
-
-        project = tmp_path / "proj"
-        project.mkdir()
-
-        _prepare_project_minimal(project)
-        _prepare_project_minimal(project)  # Second call should not fail
-
-        assert (project / ".kittify" / "memory").is_dir()
-
-    def test_local_template_mode_bypasses_global(self, tmp_path, monkeypatch):
-        """In local template mode, global runtime check is skipped."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        from specify_cli.cli.commands.init import _has_global_runtime
-
-        # Even though global runtime exists, when template_mode == "local",
-        # the init code does: use_global = _has_global_runtime() and template_mode == "package"
-        # So for local mode, use_global would be False.
-        assert _has_global_runtime() is True
-        # But the condition 'and template_mode == "package"' ensures local mode is unaffected.
-        # This is tested by verifying the code logic, not calling init directly.
+        assert (projects["clean"] / ".kittify" / "AGENTS.md").is_file()
+        assert (projects["rc9"] / ".kittify" / "AGENTS.md").is_file()
+        assert _project_files(projects["rc9"]) == _project_files(projects["clean"])
+        # The co-installed version's catalogue is left alone.
+        assert (rc9_home / "missions" / "software-dev" / "mission.yaml").is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -320,17 +160,11 @@ class TestScratchDirNotLegacy:
 
     def test_no_scratch_dir_after_init(self, tmp_path, monkeypatch):
         """WP10: Init does not create .kittify/.scratch/ (no command-templates to stage)."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
         project = tmp_path / "project"
-        project.mkdir()
+        (project / ".kittify" / "memory").mkdir(parents=True)
 
-        from specify_cli.cli.commands.init import _prepare_project_minimal
         from specify_cli.shims.generator import generate_all_shims
 
-        _prepare_project_minimal(project)
         _configure_claude(project)
         generate_all_shims(project)
 
@@ -340,13 +174,8 @@ class TestScratchDirNotLegacy:
 
     def test_shim_files_written_to_agent_directory(self, tmp_path, monkeypatch):
         """WP10: Shim files are written directly to agent directories, not via scratch."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
         project = tmp_path / "project"
-        project.mkdir()
-        (project / ".kittify").mkdir()
+        (project / ".kittify").mkdir(parents=True)
 
         from specify_cli.shims.generator import generate_all_shims
 
@@ -361,23 +190,10 @@ class TestScratchDirNotLegacy:
 
     def test_scratch_cleanup_after_init(self, tmp_path, monkeypatch):
         """After init completes, .kittify/.scratch/ should be cleaned up."""
-        global_home = tmp_path / "global"
-        _populate_global_runtime(global_home)
-        monkeypatch.setenv("SPEC_KITTY_HOME", str(global_home))
-
-        pkg_root = tmp_path / "pkg"
-        _populate_package_templates(pkg_root)
-        monkeypatch.setenv("SPEC_KITTY_TEMPLATE_ROOT", str(pkg_root / "missions"))
-
         project = tmp_path / "project"
-        project.mkdir()
+        (project / ".kittify" / "memory").mkdir(parents=True)
 
-        from specify_cli.cli.commands.init import (
-            _prepare_project_minimal,
-        )
         from specify_cli.shims.generator import generate_all_shims
-
-        _prepare_project_minimal(project)
 
         # WP10: Shim generation replaces the old command-template copy + render flow.
         # No scratch directory is created.

@@ -11,7 +11,6 @@ from unittest.mock import patch
 
 import pytest
 
-from specify_cli.runtime.doctor import DoctorCheck
 from specify_cli.status.doctor import (
     Category,
     DoctorResult,
@@ -70,42 +69,6 @@ def _create_wp_prompt(feature_dir: Path, wp_id: str) -> None:
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(exist_ok=True)
     (tasks_dir / f"{wp_id}-work.md").write_text(f"---\nwork_package_id: {wp_id}\n---\n", encoding="utf-8")
-
-
-def _healthy_global_checks() -> list[DoctorCheck]:
-    """Return deterministic pass-state global checks for CLI unit tests."""
-    return [
-        DoctorCheck(
-            name="global_runtime_exists",
-            passed=True,
-            message="global runtime ready",
-            severity="info",
-        ),
-        DoctorCheck(
-            name="version_lock",
-            passed=True,
-            message="version lock matches",
-            severity="info",
-        ),
-        DoctorCheck(
-            name="mission_integrity",
-            passed=True,
-            message="mission directories present",
-            severity="info",
-        ),
-        DoctorCheck(
-            name="stale_legacy",
-            passed=True,
-            message="no stale assets",
-            severity="info",
-        ),
-        DoctorCheck(
-            name="governance_resolution",
-            passed=True,
-            message="governance resolved",
-            severity="info",
-        ),
-    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1137,10 +1100,6 @@ class TestDoctorCLI:
 
         with (
             patch(
-                "specify_cli.runtime.doctor.run_global_checks",
-                return_value=_healthy_global_checks(),
-            ),
-            patch(
                 "specify_cli.cli.commands.agent.status._status_dir_for_command",
                 return_value=(feature_dir, "034-test", tmp_path),
             ),
@@ -1169,10 +1128,6 @@ class TestDoctorCLI:
 
         with (
             patch(
-                "specify_cli.runtime.doctor.run_global_checks",
-                return_value=_healthy_global_checks(),
-            ),
-            patch(
                 "specify_cli.cli.commands.agent.status._status_dir_for_command",
                 return_value=(feature_dir, "034-test", tmp_path),
             ),
@@ -1181,6 +1136,34 @@ class TestDoctorCLI:
 
         assert result.exit_code == 0
         assert "Healthy" in result.output
+
+    def test_doctor_cli_does_not_flag_files_init_writes(self, tmp_path: Path):
+        """Afterimage R3: ``.kittify/AGENTS.md`` and templates from ``init`` keep a healthy project healthy.
+
+        The retired stale-shared-assets check reported them, made ``healthy`` false and
+        exited 1 on every freshly initialised project; the JSON carried a ``global_runtime``
+        list that no check fills any more.
+        """
+        from typer.testing import CliRunner
+
+        from specify_cli.cli.commands.agent.status import app
+
+        (tmp_path / ".kittify" / "templates").mkdir(parents=True)
+        (tmp_path / ".kittify" / "templates" / "spec.md").write_text("from init", encoding="utf-8")
+        (tmp_path / ".kittify" / "AGENTS.md").write_text("from init", encoding="utf-8")
+        feature_dir = tmp_path / "kitty-specs" / "034-test"
+        feature_dir.mkdir(parents=True)
+
+        with patch(
+            "specify_cli.cli.commands.agent.status._status_dir_for_command",
+            return_value=(feature_dir, "034-test", tmp_path),
+        ):
+            result = CliRunner().invoke(app, ["doctor", "--json"])
+
+        assert result.exit_code == 0, result.output
+        report = json.loads(result.output)
+        assert report["healthy"] is True
+        assert "global_runtime" not in report
 
     def test_doctor_cli_issues_exit_1(self, tmp_path: Path):
         """Stale claim -> exit code 1."""
@@ -1214,10 +1197,6 @@ class TestDoctorCLI:
         _create_events_file(feature_dir, {"WP01": "claimed"}, old)
 
         with (
-            patch(
-                "specify_cli.runtime.doctor.run_global_checks",
-                return_value=_healthy_global_checks(),
-            ),
             patch(
                 "specify_cli.cli.commands.agent.status._status_dir_for_command",
                 return_value=(feature_dir, "034-test", tmp_path),
@@ -1260,10 +1239,6 @@ class TestDoctorCLI:
         _create_events_file(feature_dir, {"WP01": "claimed"}, old)
 
         with (
-            patch(
-                "specify_cli.runtime.doctor.run_global_checks",
-                return_value=_healthy_global_checks(),
-            ),
             patch(
                 "specify_cli.cli.commands.agent.status._status_dir_for_command",
                 return_value=(feature_dir, "034-test", tmp_path),
@@ -1320,10 +1295,6 @@ class TestDoctorCLI:
 
         with (
             patch(
-                "specify_cli.runtime.doctor.run_global_checks",
-                return_value=_healthy_global_checks(),
-            ),
-            patch(
                 "specify_cli.cli.commands.agent.status._status_dir_for_command",
                 return_value=(nonexistent, "999-missing", tmp_path),
             ),
@@ -1368,10 +1339,6 @@ class TestDoctorCLI:
         # Default threshold: healthy
         with (
             patch(
-                "specify_cli.runtime.doctor.run_global_checks",
-                return_value=_healthy_global_checks(),
-            ),
-            patch(
                 "specify_cli.cli.commands.agent.status._status_dir_for_command",
                 return_value=(feature_dir, "034-test", tmp_path),
             ),
@@ -1381,10 +1348,6 @@ class TestDoctorCLI:
 
         # Custom threshold: finding
         with (
-            patch(
-                "specify_cli.runtime.doctor.run_global_checks",
-                return_value=_healthy_global_checks(),
-            ),
             patch(
                 "specify_cli.cli.commands.agent.status._status_dir_for_command",
                 return_value=(feature_dir, "034-test", tmp_path),

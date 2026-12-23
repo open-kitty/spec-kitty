@@ -43,23 +43,7 @@ def _install_manifest_stubs(
     worktree_exists: bool = True,
     status_error: Exception | None = None,
 ) -> None:
-    """Swap ``specify_cli.manifest`` for lightweight manifest + worktree stubs."""
-
-    class FakeManifest:
-        def __init__(self, kittify_dir: Path, *, mission_type: str | None = None) -> None:
-            self.kittify_dir = kittify_dir
-            self.mission_type = mission_type
-
-        def get_expected_files(self) -> dict[str, list[str]]:
-            return {"commands": ["commands/tasks.md"], "templates": ["templates/base.md"]}
-
-        def check_files(self) -> dict[str, Any]:
-            return {
-                "present": {"commands/tasks.md": "commands"},
-                "missing": {"templates/base.md": "templates"},
-                "modified": {},
-                "extra": [],
-            }
+    """Swap ``specify_cli.manifest`` for a lightweight worktree stub."""
 
     class FakeWorktreeStatus:
         def __init__(self, repo_root: Path) -> None:
@@ -78,7 +62,6 @@ def _install_manifest_stubs(
             return _feature_status(worktree_path, worktree_exists=worktree_exists)
 
     fake_module = types.ModuleType("specify_cli.manifest")
-    fake_module.FileManifest = FakeManifest  # type: ignore[attr-defined]  # stub module built at runtime
     fake_module.WorktreeStatus = FakeWorktreeStatus  # type: ignore[attr-defined]  # stub module built at runtime
     monkeypatch.setitem(sys.modules, "specify_cli.manifest", fake_module)
 
@@ -101,7 +84,7 @@ def project_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return project
 
 
-def test_reports_manifest_and_worktree_state(project_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_reports_worktree_state(project_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_manifest_stubs(monkeypatch, project_dir / ".worktrees")
     monkeypatch.setattr(diagnostics.subprocess, "run", _fake_git("feature/testing"))
 
@@ -109,14 +92,13 @@ def test_reports_manifest_and_worktree_state(project_dir: Path, monkeypatch: pyt
 
     assert result["git_branch"] == "feature/testing"
     assert result["worktrees_exist"] is True
-    assert result["file_integrity"]["total_expected"] == 2
-    assert result["file_integrity"]["total_missing"] == 1
-    assert result["file_integrity"]["missing_files"] == ["templates/base.md"]
+    # Afterimage R3: no file-integrity check of the pre-4.0 ``.kittify/missions/`` catalogue.
+    assert "file_integrity" not in result
     assert result["worktree_overview"]["active_worktrees"] == 1
     assert result["all_features"][0]["name"] == _SLUG
     assert result["current_feature"]["detected"] is True
     assert result["current_feature"]["name"] == _SLUG
-    assert "Mission integrity: 1 expected files not found" in result["observations"]
+    assert not any("Mission integrity" in observation for observation in result["observations"])
 
 
 def test_report_no_longer_carries_dashboard_health(project_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:

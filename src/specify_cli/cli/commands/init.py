@@ -33,7 +33,6 @@ from kernel.clock import now_utc_iso
 from kernel.tree_removal import ToolOwnedPathUnproven, remove_tool_owned_tree
 from specify_cli.core.constants import OCCURRENCE_MAP_FILENAME
 from specify_cli.core.config import configured_slash_agents
-from specify_cli.core.utils import safe_is_dir
 from specify_cli.core.vcs import (
     is_git_available,
     VCSBackend,
@@ -56,7 +55,6 @@ from specify_cli.template import (
     copy_specify_base_from_package,
     get_local_repo_root,
 )
-from specify_cli.runtime.home import get_kittify_home
 from specify_cli.skills.installer import install_skills_for_agent
 from specify_cli.skills.manifest import ManagedSkillManifest, save_manifest
 from specify_cli.skills.catalog import resolve_project_skill_catalog
@@ -430,48 +428,6 @@ _GITHUB_DIFF_GITATTRIBUTES_ENTRIES = (
     ".kittify/migrations/** linguist-generated=true",
     ".kittify/migrations/** -diff",
 )
-
-
-def _has_global_runtime() -> bool:
-    """Check whether the global runtime has populated missions.
-
-    Returns True when the global kittify home ``missions/`` directory exists
-    and contains at least one subdirectory (indicating ``ensure_runtime()``
-    has run).
-    """
-    try:
-        global_home = get_kittify_home()
-        missions_dir = global_home / "missions"
-        if not safe_is_dir(missions_dir):
-            return False
-        # Check for at least one mission subdirectory. `safe_is_dir` can raise
-        # `OSError` for a genuinely unreadable entry (rather than silently
-        # answering `False` the way `Path.is_dir()` does on 3.14 only — see
-        # its docstring); the enclosing `except (RuntimeError, OSError)` below
-        # already treats that identically to "no global runtime", so this
-        # function's own answer does not change, only the reasoning leading to
-        # it: it is no longer a coincidence of the resolved interpreter.
-        return any(safe_is_dir(p) for p in missions_dir.iterdir())
-    except (RuntimeError, OSError):
-        return False
-
-
-def _prepare_project_minimal(project_path: Path) -> None:
-    """Create the minimal project-specific .kittify/ skeleton.
-
-    When the global runtime exists, init only needs to create the
-    project-local directory structure.  Shared assets (missions,
-    templates, scripts, AGENTS.md) are resolved from the global kittify
-    home at runtime via the 4-tier resolver.
-
-    Creates:
-        - .kittify/                (project root)
-        - .kittify/memory/         (project-local memory/context files)
-    """
-    kittify = project_path / ".kittify"
-    kittify.mkdir(parents=True, exist_ok=True)
-    (kittify / "memory").mkdir(exist_ok=True)
-    _logger.debug("Minimal project skeleton created at %s", kittify)
 
 
 _OPERATOR_AUTHORED_SUBTREES = ("missions", "memory")
@@ -1465,44 +1421,33 @@ def init(  # noqa: C901
                 tracker.start(f"{agent_key}-extract")
                 try:
                     if not base_prepared:
-                        # Global runtime was bootstrapped above; use minimal project setup
-                        use_global = _has_global_runtime() and template_mode == "package"
-                        if use_global:
-                            _prepare_project_minimal(project_path)
-                            pkg_templates = _get_package_templates_root()
-                            if pkg_templates is not None:
-                                templates_root = pkg_templates
-                            else:
-                                # Package templates not found -- fall back to full copy
-                                use_global = False
-                        if not use_global:
-                            if template_mode == "local":
-                                # Invariant: template_mode is only set to "local"
-                                # right after local_repo is confirmed non-None
-                                # (see get_local_repo_root() above). An explicit
-                                # raise (not assert) keeps this guard live under
-                                # `python -O` and lets the surrounding
-                                # `except Exception` translate it via
-                                # tracker.error(...) + re-raise, same as before.
-                                if local_repo is None:
-                                    raise RuntimeError("local_repo must be set when template_mode is 'local'")
-                                _copy_result = copy_specify_base_from_local(local_repo, project_path)
-                            else:
-                                _copy_result = copy_specify_base_from_package(project_path)
-                            # FR-001(a)/#4931 re-arm: provenance for the cleanup
-                            # guard's run_created prover (R3) must reflect
-                            # whether THIS invocation's full-copy step actually
-                            # created/refreshed .kittify/templates/ -- never
-                            # unconditionally True. When the templates SOURCE
-                            # was absent, the copy functions' templates branch
-                            # never ran (no backup, no copytree) and
-                            # `templates_created` is False, so a pre-existing
-                            # operator tree is never proven run-created.
-                            templates_dir_created_this_run = _copy_result.templates_created
-                            # Track templates root for later use (AGENTS.md, .claudeignore)
-                            pkg_templates = _get_package_templates_root()
-                            if pkg_templates is not None:
-                                templates_root = pkg_templates
+                        if template_mode == "local":
+                            # Invariant: template_mode is only set to "local"
+                            # right after local_repo is confirmed non-None
+                            # (see get_local_repo_root() above). An explicit
+                            # raise (not assert) keeps this guard live under
+                            # `python -O` and lets the surrounding
+                            # `except Exception` translate it via
+                            # tracker.error(...) + re-raise, same as before.
+                            if local_repo is None:
+                                raise RuntimeError("local_repo must be set when template_mode is 'local'")
+                            _copy_result = copy_specify_base_from_local(local_repo, project_path)
+                        else:
+                            _copy_result = copy_specify_base_from_package(project_path)
+                        # FR-001(a)/#4931 re-arm: provenance for the cleanup
+                        # guard's run_created prover (R3) must reflect
+                        # whether THIS invocation's full-copy step actually
+                        # created/refreshed .kittify/templates/ -- never
+                        # unconditionally True. When the templates SOURCE
+                        # was absent, the copy functions' templates branch
+                        # never ran (no backup, no copytree) and
+                        # `templates_created` is False, so a pre-existing
+                        # operator tree is never proven run-created.
+                        templates_dir_created_this_run = _copy_result.templates_created
+                        # Track templates root for later use (AGENTS.md, .claudeignore)
+                        pkg_templates = _get_package_templates_root()
+                        if pkg_templates is not None:
+                            templates_root = pkg_templates
                         base_prepared = True
                 except Exception as exc:
                     tracker.error(f"{agent_key}-extract", str(exc))
@@ -1785,8 +1730,7 @@ def init(  # noqa: C901
     _wire_merge_driver_best_effort(project_path)
 
     # Copy AGENTS.md from template source (not user project)
-    # In global runtime mode, AGENTS.md resolves from ~/.kittify/ so skip copying.
-    if templates_root and not _has_global_runtime():
+    if templates_root:
         agents_target = project_path / ".kittify" / "AGENTS.md"
         agents_template = templates_root / "AGENTS.md"
         if not agents_target.exists() and agents_template.exists():

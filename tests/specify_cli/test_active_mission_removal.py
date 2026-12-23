@@ -1,7 +1,7 @@
 """Tests for WP02: Active-Mission Fallback Removal (mission 054).
 
 Validates:
-- FileManifest no longer has active_mission attribute
+- verify-setup reads no pre-4.0 `.kittify/missions/` catalogue (Afterimage R3)
 - verify_enhanced resolves mission from feature-level meta.json
 - mission CLI shows 'No active mission detected' when no mission context
 - Production callers (verify.py, api.py) wire feature_dir through
@@ -87,12 +87,48 @@ def test_verify_with_research_feature(tmp_path: Path) -> None:
         cwd=project_root,
         feature="099-research-feature",
         json_output=True,
-        check_files=False,
         console=console,
         feature_dir=feature_dir,
     )
 
     assert result["environment"]["active_mission"] == "research"
+
+
+def test_verify_reads_no_pre_4_0_mission_catalogue(tmp_path: Path) -> None:
+    """Afterimage R3: a leftover ``.kittify/missions/<type>/`` is not reported as the Mission's files.
+
+    Before, ``verify-setup`` listed the catalogue's ``mission.yaml`` and templates as the
+    Mission's expected files; nothing in 4.0 writes or reads that layout.
+    """
+    from rich.console import Console
+
+    from specify_cli.verify_enhanced import run_enhanced_verify
+
+    project_root = tmp_path / "project"
+    project_root.mkdir()
+    _init_repo(project_root)
+    catalogue = project_root / ".kittify" / "missions" / "software-dev"
+    (catalogue / "templates").mkdir(parents=True)
+    (catalogue / "mission.yaml").write_text("name: software-dev\n")
+    (catalogue / "templates" / "spec-template.md").write_text("# spec\n")
+    feature_dir = project_root / "kitty-specs" / "099-dev-feature"
+    feature_dir.mkdir(parents=True)
+    meta = {"mission_type": "software-dev", "mission_slug": "099-dev-feature", "created_at": "2026-01-01"}
+    (feature_dir / "meta.json").write_text(json.dumps(meta))
+
+    result = run_enhanced_verify(
+        repo_root=project_root,
+        project_root=project_root,
+        cwd=project_root,
+        feature="099-dev-feature",
+        json_output=True,
+        console=Console(file=open("/dev/null", "w")),  # noqa: SIM115
+        feature_dir=feature_dir,
+    )
+
+    assert result["environment"]["active_mission"] == "software-dev"
+    assert "file_integrity" not in result
+    assert ".kittify/missions" not in json.dumps(result) and "missions/software-dev" not in json.dumps(result)
 
 
 def test_verify_without_feature_dir_shows_no_context(tmp_path: Path) -> None:
@@ -115,7 +151,6 @@ def test_verify_without_feature_dir_shows_no_context(tmp_path: Path) -> None:
         cwd=project_root,
         feature=None,
         json_output=True,
-        check_files=False,
         console=console,
     )
 
@@ -147,7 +182,6 @@ def test_verify_resolves_mission_from_mission_slug(tmp_path: Path) -> None:
         cwd=project_root,
         feature="042-my-feature",
         json_output=True,
-        check_files=False,
         console=console,
     )
 
@@ -388,7 +422,6 @@ def test_verify_setup_passes_feature_dir_to_run_enhanced_verify(tmp_path: Path) 
         verify_setup(
             mission="099-research-feature",
             json_output=True,
-            check_files=False,
             check_tools=False,
             diagnostics=False,
         )

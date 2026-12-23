@@ -1723,7 +1723,7 @@ _Canonical status management commands_
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
 │ emit         Emit a status transition event for a work package.              │
 │ materialize  Rebuild status.json from the canonical event log.               │
-│ doctor       Run health checks for status hygiene and global runtime.        │
+│ doctor       Run health checks for status hygiene.                           │
 │ lifecycle    Show the canonical lifecycle state for one mission.             │
 │ migrate      [REMOVED] Frontmatter-to-event-log bootstrap migration has been │
 │              removed.                                                        │
@@ -1737,11 +1737,9 @@ _Canonical status management commands_
 ```
  Usage: spec-kitty agent status doctor [OPTIONS]
 
- Run health checks for status hygiene and global runtime.
+ Run health checks for status hygiene.
 
- Detects global runtime issues (missing runtime directory, version mismatch,
- corrupted missions) and project-level issues (stale claims, orphan
- workspaces, drift).
+ Detects project-level issues (stale claims, orphan workspaces, drift).
  Exit code 0 = healthy, 1 = issues found.
 
  Examples:

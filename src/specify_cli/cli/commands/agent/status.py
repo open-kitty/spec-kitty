@@ -704,11 +704,9 @@ def doctor(
         typer.Option("--json", help="Machine-readable JSON output"),
     ] = False,
 ) -> None:
-    """Run health checks for status hygiene and global runtime.
+    """Run health checks for status hygiene.
 
-    Detects global runtime issues (missing runtime directory, version mismatch,
-    corrupted missions) and project-level issues (stale claims, orphan
-    workspaces, drift).
+    Detects project-level issues (stale claims, orphan workspaces, drift).
     Exit code 0 = healthy, 1 = issues found.
 
     Examples:
@@ -716,14 +714,9 @@ def doctor(
         spec-kitty agent status doctor --mission 034-my-feature
         spec-kitty agent status doctor --stale-claimed-days 3 --json
     """
-    from specify_cli.runtime.doctor import run_global_checks
     from specify_cli.status import run_doctor
 
     feature_dir, mission_slug, repo_root = _status_dir_for_command(mission, json_output=json_output, command="doctor")
-
-    # Run global runtime checks BEFORE project-specific checks
-    global_checks = run_global_checks(project_dir=repo_root)
-    global_has_issues = any(not c.passed for c in global_checks)
 
     try:
         result = run_doctor(
@@ -740,21 +733,12 @@ def doctor(
             console.print(f"[red]Error:[/red] {e}")
         raise typer.Exit(1)
 
-    overall_healthy = result.is_healthy and not global_has_issues
+    overall_healthy = result.is_healthy
 
     if json_output:
         report = {
             "mission_slug": result.mission_slug,
             "healthy": overall_healthy,
-            "global_runtime": [
-                {
-                    "name": c.name,
-                    "passed": c.passed,
-                    "message": c.message,
-                    "severity": c.severity,
-                }
-                for c in global_checks
-            ],
             "findings": [
                 {
                     "severity": str(f.severity),
@@ -768,20 +752,6 @@ def doctor(
         }
         console.print_json(json.dumps(report))
     else:
-        # Global Runtime section
-        console.print("\n[bold]Global Runtime:[/bold]")
-        for check in global_checks:
-            if check.passed:
-                icon = "✓"
-                color = "green"
-            elif check.severity == "warning":
-                icon = "⚠"
-                color = "yellow"
-            else:
-                icon = "✗"
-                color = "red"
-            console.print(f"  [{color}]{icon}[/{color}] {check.message}")
-
         # Project-specific section
         console.print(f"\n[bold]Mission Status: {result.mission_slug}[/bold]")
         if result.is_healthy:
