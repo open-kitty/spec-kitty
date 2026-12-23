@@ -630,6 +630,9 @@ def _query_read_runtime_plan(
     Behaviour-preserving."""
     ephemeral_run_store: Path | None = None
     try:
+        if run_ref is not None and _io_seam.cache_is_behind_record(run_ref, mission_slug, repo_root, owned, surface=status_surface):
+            # The committed record moved ahead of this clone's cache: answer from the record.
+            run_ref = None
         if run_ref is None:
             run_ref, ephemeral_run_store = _io_seam._start_ephemeral_query_run(mission_slug, repo_root, owned, status_surface=status_surface)
             snapshot = _engine_adapter._read_snapshot(Path(run_ref.run_dir))

@@ -26,6 +26,7 @@ from runtime.next.decision import (
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
+from tests.runtime._next_mission_scaffold import direct_on_main_meta, recorded_walk, init_git_repo
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -59,11 +60,12 @@ def _seed_wp_lane(feature_dir: Path, wp_id: str, lane: str) -> None:
 @pytest.fixture
 def feature_dir(tmp_path: Path) -> Path:
     """Create a minimal feature directory."""
+    init_git_repo(tmp_path)  # a project is a git repository: its progression record is committed
     fd = tmp_path / "kitty-specs" / "042-test-feature"
     fd.mkdir(parents=True)
     # Create meta.json
     meta = fd / "meta.json"
-    meta.write_text('{"mission_type": "software-dev"}', encoding="utf-8")
+    meta.write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     record_mission_type(fd)
     return fd
 
@@ -150,7 +152,7 @@ def _advance_runtime_to_step(
         if snapshot.issued_step_id == target_step_id:
             return
 
-        runtime_next_step(run_ref, agent_id=agent, result="success", emitter=NullEmitter())
+        runtime_next_step(run_ref, agent_id=agent, result="success", emitter=NullEmitter(), record=recorded_walk(repo_root, mission_slug, run_ref))
 
         snapshot = _read_snapshot(Path(run_ref.run_dir))
         if snapshot.issued_step_id == target_step_id:

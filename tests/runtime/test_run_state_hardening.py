@@ -35,6 +35,7 @@ from runtime.next._internal_runtime import MissionRunRef
 from runtime.next._internal_runtime.engine import MissionRunSnapshot, _append_event, _read_snapshot, _write_snapshot
 from runtime.next._internal_runtime.schema import MissionRuntimeError
 from runtime.next.runtime_bridge_io import RunStateMissing, run_index_key
+from tests.runtime._next_mission_scaffold import direct_on_main_meta, init_git_repo
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -84,7 +85,9 @@ def _entry(run_id: str, run_dir: Path, *, mission_id: str | None, slug: str | No
 def _write_meta(repo_root: Path, slug: str, mission_id: str | None) -> None:
     feature_dir = repo_root / "kitty-specs" / slug
     feature_dir.mkdir(parents=True, exist_ok=True)
-    meta: dict[str, Any] = {"mission_slug": slug, "mission_type": _MISSION_TYPE, "mission_number": None}
+    if not (repo_root / ".git").exists():
+        init_git_repo(repo_root)  # a project is a git repository: its progression record is committed
+    meta: dict[str, Any] = direct_on_main_meta(_MISSION_TYPE, mission_slug=slug, mission_number=None)
     if mission_id is not None:
         meta["mission_id"] = mission_id
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")

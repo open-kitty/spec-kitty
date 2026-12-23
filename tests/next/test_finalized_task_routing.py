@@ -12,6 +12,7 @@ from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import analysis_is_current
+from tests.runtime._next_mission_scaffold import direct_on_main_meta
 
 pytestmark = pytest.mark.git_repo
 
@@ -35,7 +36,7 @@ def _scaffold(
     feature_dir = repo / "kitty-specs" / mission_slug
     tasks_dir = feature_dir / "tasks"
     tasks_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     record_mission_type(feature_dir)
     (feature_dir / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")

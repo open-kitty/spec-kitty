@@ -378,6 +378,34 @@ def _mission_next_invoked_dir(repo_root: Path, mission_slug: str, owned: OwnedCh
     return location.path, location.surface_root, location.surface is TopologySurface.COORD, False
 
 
+def pending_mission_event_log(repo_root: Path, mission_slug: str) -> MissionNextInvokedWrite | None:
+    """The in-flight Mission's event log as its checkout holds it, read without mutating anything.
+
+    Resolved through the one status read door: only a log in a checkout can hold rows
+    an earlier advance failed to commit, so a ref-sourced Mission (an unmaterialized
+    coordination worktree) has none here and answers ``None``, as does a Mission the
+    door cannot resolve. Nothing is materialized or restored.
+    """
+    import subprocess
+
+    from specify_cli.mission_v1.events import MISSION_EVENTS_FILE
+    from specify_cli.status import resolve_status_read
+
+    try:
+        surface = resolve_status_read(repo_root, mission_slug)
+    except Exception as exc:  # noqa: BLE001 -- the decision that follows reports an unresolvable Mission itself
+        logger.debug("event log unresolvable for %s: %s", mission_slug, exc)
+        return None
+    if surface.path is None:
+        return None
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=surface.path, capture_output=True, text=True, check=False)
+    if top.returncode != 0:
+        return None
+    surface_root = Path(top.stdout.strip())
+    in_coordination = surface_root.resolve() != Path(repo_root).resolve()
+    return MissionNextInvokedWrite(surface.path / MISSION_EVENTS_FILE, surface_root, in_coordination)
+
+
 def emit_mission_next_invoked(
     agent: str,
     result: str,

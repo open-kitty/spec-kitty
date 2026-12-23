@@ -365,10 +365,67 @@ def test_an_advance_whose_record_cannot_be_written_is_refused_and_changes_nothin
     log.mkdir()  # the record cannot be appended to
 
     refused = mission.advance(expect_rc=1)
-    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNWRITABLE")
+    # The commit door is asked first, and it cannot commit a directory: nothing is written.
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNCOMMITTABLE")
     journal = [row["event_type"] for row in mission.journal()]
     assert journal.count("NextStepAutoCompleted") == 0, "the cache did not advance either"
 
     log.rmdir()
     _git(mission.repo, "checkout", "--", str(log))
     assert mission.advance()["step_id"] == "assess"
+
+
+def test_a_mission_recorded_on_protected_main_is_refused_before_anything_is_written(tmp_path: Path) -> None:
+    """Operator ruling of 23 Dec 2026: an advance whose record the protected-branch policy would
+    refuse to commit is not progression. The commit door's preflight refuses it, nothing is
+    recorded or advanced, and the diagnostic names the routes that do work. The control is the
+    same Mission marked ``commit_to_target``, which the policy admits."""
+    from tests.runtime._next_mission_scaffold import direct_on_main_meta, scaffold_software_dev
+
+    repo = tmp_path / "repo"
+    slug = "042-on-main"
+    scaffold_software_dev(repo, slug, with_spec=True)
+    meta = repo / "kitty-specs" / slug / "meta.json"
+    meta.write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+    _git(repo, "commit", "-qam", "a Mission recorded on main without commit_to_target")
+    env = _env(tmp_path)
+    mission = _Mission(repo, env, slug)
+
+    refused = mission.advance(expect_rc=1)
+    assert refused["error_code"] == "PROGRESSION_RECORD_UNCOMMITTABLE", refused
+    assert "--commit-to-target" in refused["reason"]
+    assert not (repo / "kitty-specs" / slug / "mission-events.jsonl").exists() or "NextStepIssued" not in (
+        repo / "kitty-specs" / slug / "mission-events.jsonl"
+    ).read_text(encoding="utf-8")
+
+    meta.write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
+    _git(repo, "commit", "-qam", "commit_to_target")
+    assert mission.advance()["kind"] == "step"
+    log = repo / "kitty-specs" / slug / "mission-events.jsonl"
+    assert subprocess.run(["git", "status", "--porcelain", "--", str(log)], cwd=repo, capture_output=True, text=True, check=True).stdout == ""
+
+
+def test_a_clone_whose_cache_is_behind_the_committed_record_follows_the_record(mission: _Mission, tmp_path: Path) -> None:
+    """The record is the authority, the cache only a cache: a clone that pulls another clone's
+    advances answers and continues from the record, never from its own stale cache, and
+    the record stays replayable."""
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+
+    other = tmp_path / "other"
+    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(other))
+    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
+        _git(other, *args)
+    peer = _Mission(other, mission.env, mission.slug)
+    assert peer.advance()["step_id"] == "assess"
+    assert peer.advance("sufficient")["step_id"] == "write-up"
+
+    # The first clone's cache still stands at collect; it pulls the peer's record.
+    _git(mission.repo, "pull", "-q", "--no-rebase", str(other), branch)
+    assert mission.query()["step_id"] == "write-up"
+    assert mission.advance()["step_id"] == "write-up"  # held by its blocking output, at the recorded position
+    mission.produce("report.md")
+    assert mission.advance()["step_id"] == "authorize"

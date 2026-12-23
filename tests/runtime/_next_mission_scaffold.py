@@ -61,6 +61,13 @@ def analysis_is_current() -> AnalysisVerdict:
     return AnalysisVerdict("current")
 
 
+#: The ``meta.json`` of a fixture Mission written directly on ``main``: what a real Mission
+#: recorded on its target is, a ``single_branch`` Mission created with ``--commit-to-target``,
+#: whose own writes (its committed progression record among them) the protection policy admits.
+def direct_on_main_meta(mission_type: str, **extra: object) -> dict[str, object]:
+    return {"mission_type": mission_type, "topology": "single_branch", "target_branch": "main", "commit_to_target": True, **extra}
+
+
 def init_git_repo(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "init", "--initial-branch=main"], cwd=path, capture_output=True, check=True)
@@ -153,7 +160,7 @@ def scaffold_software_dev(
     init_git_repo(repo_root)
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_type": "software-dev"}), encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     record_mission_type(feature_dir, "software-dev")
     if with_spec:
         write_spec_md(feature_dir, requirement_ids or ["FR-001"])
@@ -187,7 +194,7 @@ def scaffold_custom_analyze_mission(
     init_git_repo(repo_root)
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text(json.dumps({"mission_type": family}), encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta(family)), encoding="utf-8")
     record_mission_type(feature_dir, family, source=write_definition(repo_root.parent / f"{family}-definition", family, steps))
     write_spec_md(feature_dir, ["FR-001"])
     (feature_dir / "plan.md").write_text("# Plan\n", encoding="utf-8")
@@ -195,6 +202,17 @@ def scaffold_custom_analyze_mission(
     add_wp_files(feature_dir, mission_slug, wps or {"WP01": "planned"})
     commit_all(repo_root, f"seed {family} fixture")
     return mission_slug
+
+
+def recorded_walk(repo_root: Path, mission_slug: str, run_ref: Any, *, owned: Any | None = None) -> Any:
+    """The recorder a fixture's direct engine walk passes, as every real advance records (Architect ruling A).
+
+    A walk that bypasses the Mission's committed progression record leaves a cache the
+    record does not explain, which a later ``next`` refuses as diverged.
+    """
+    from runtime.next.progression_record import progression_recorder
+
+    return progression_recorder(repo_root, mission_slug, run_ref.mission_key, mission_id=run_ref.mission_id, owned=owned)
 
 
 def advance_to_step(
@@ -220,11 +238,12 @@ def advance_to_step(
     from runtime.next.runtime_bridge import get_or_start_run
 
     run_ref = get_or_start_run(mission_slug, repo_root, mission_type, owned=owned)
+    record = recorded_walk(repo_root, mission_slug, run_ref, owned=owned)
     for _ in range(max_steps):
         snapshot = _read_snapshot(Path(run_ref.run_dir))
         if snapshot.issued_step_id == target_step_id:
             return
-        runtime_next_step(run_ref, agent_id="fixture-setup", result="success", emitter=NullEmitter())
+        runtime_next_step(run_ref, agent_id="fixture-setup", result="success", emitter=NullEmitter(), record=record)
     raise AssertionError(f"advance_to_step: never reached {target_step_id!r} within {max_steps} steps (mission={mission_slug!r} type={mission_type!r})")
 
 

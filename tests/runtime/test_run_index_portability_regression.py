@@ -28,6 +28,7 @@ import pytest
 from tests._support.mission_definition import record_mission_type
 from runtime.next import runtime_bridge_io as io_seam
 from runtime.next.runtime_bridge_io import RunStateMissing
+from tests.runtime._next_mission_scaffold import direct_on_main_meta, init_git_repo
 
 pytestmark = [pytest.mark.regression]
 
@@ -41,18 +42,15 @@ def _index_path(repo_root: Path) -> Path:
 def _write_meta(repo_root: Path, slug: str, mission_id: str) -> None:
     feature_dir = repo_root / "kitty-specs" / slug
     feature_dir.mkdir(parents=True, exist_ok=True)
-    meta: dict[str, Any] = {
-        "mission_slug": slug,
-        "mission_type": _MISSION_TYPE,
-        "mission_id": mission_id,
-        "mission_number": None,
-    }
+    meta: dict[str, Any] = direct_on_main_meta(_MISSION_TYPE, mission_slug=slug, mission_id=mission_id, mission_number=None)
     (feature_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     record_mission_type(feature_dir, _MISSION_TYPE)
 
 
 def _init_mission(repo_root: Path, slug: str, mission_id: str) -> None:
     repo_root.mkdir(parents=True, exist_ok=True)
+    if not (repo_root / ".git").exists():
+        init_git_repo(repo_root)  # a project is a git repository: its progression record is committed
     _write_meta(repo_root, slug, mission_id)
 
 

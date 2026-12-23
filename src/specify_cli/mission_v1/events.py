@@ -30,14 +30,6 @@ logger = logging.getLogger(__name__)
 MISSION_EVENTS_FILE = "mission-events.jsonl"
 
 
-class ProtectedLogCommitWarning(str):
-    """The warning of a log commit the protected-branch policy refused (not a failed commit).
-
-    The log stays in the working copy, nothing is lost; the policy decides where
-    commits may go, so a refusal is reported as a stated gap, not as a failure.
-    """
-
-
 def is_mission_event_log_path(path: str | Path) -> bool:
     """True for a Mission's own event log, ``kitty-specs/<mission>/mission-events.jsonl`` (depth-exact).
 
@@ -78,7 +70,6 @@ def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path,
     from mission_runtime import MissionArtifactKind, resolve_placement_only
     from specify_cli.core.commit_guard import GuardCapability
     from specify_cli.git.commit_helpers import (
-        ProtectedBranchRefused,
         SafeCommitEmptyChangeset,
         SafeCommitRecoveryFailed,
         SafeCommitStagedTreeUnchanged,
@@ -96,8 +87,6 @@ def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path,
         )
     except (SafeCommitEmptyChangeset, SafeCommitStagedTreeUnchanged):
         return None
-    except ProtectedBranchRefused as exc:
-        return ProtectedLogCommitWarning(f"could not commit {log_path} ({type(exc).__name__}: {exc}); commit it before consolidate.")
     except SafeCommitRecoveryFailed as exc:
         if exc.orphan_stash_ref:
             raise
@@ -105,6 +94,66 @@ def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path,
     except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
         return f"could not commit {log_path} ({type(exc).__name__}: {exc}); commit it before consolidate."
     return None
+
+
+def mission_event_log_commit_refusal(repo_root: Path, mission_slug: str, log_path: Path, surface_root: Path) -> str | None:
+    """Why the Mission's event log could not be committed where it is written, asked before writing; ``None`` when it can.
+
+    The commit door's own preflight (:func:`specify_cli.git.commit_helpers.preflight_commit`),
+    on the target and checkout :func:`commit_mission_event_log` commits to, with the
+    same capability: a branch the protected-branch policy refuses for this Mission
+    is named here, so a progression is refused before anything is written instead
+    of being recorded where it can never be committed (Operator ruling of 23 Dec
+    2026). Nothing is mutated and no policy is bypassed.
+    """
+    from mission_runtime import MissionArtifactKind, resolve_placement_only
+    from specify_cli.core.commit_guard import GuardCapability
+    from specify_cli.git.commit_helpers import SafeCommitError, preflight_commit
+
+    try:
+        target = resolve_placement_only(repo_root, mission_slug, kind=MissionArtifactKind.STATUS_STATE)
+        preflight_commit(
+            repo_root=repo_root,
+            worktree_root=surface_root,
+            target=target,
+            message=f"chore(next): record next invocation for {mission_slug}",
+            paths=(log_path,),
+            capability=GuardCapability.STANDARD,
+        )
+    except SafeCommitError as exc:
+        return f"{type(exc).__name__}: {exc}"
+    return None
+
+
+def has_uncommitted_progression(log_path: Path, surface_root: Path) -> bool:
+    """Whether ``log_path`` holds progression rows (the Events ``mission_next`` types) its checkout has not committed.
+
+    An earlier advance wrote them and its commit failed. A ``MissionNextInvoked`` row
+    alone does not count. An unreadable diff counts as pending: it is never read as
+    "nothing to commit".
+    """
+    import subprocess
+
+    from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES
+
+    if not log_path.is_file():
+        return False
+    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", "--", str(log_path)], cwd=surface_root, capture_output=True, text=True, check=False)
+    if tracked.returncode != 0:
+        added = log_path.read_text(encoding="utf-8").splitlines()
+    else:
+        diff = subprocess.run(["git", "diff", "HEAD", "--unified=0", "--", str(log_path)], cwd=surface_root, capture_output=True, text=True, check=False)
+        if diff.returncode != 0:
+            return True
+        added = [line[1:] for line in diff.stdout.splitlines() if line.startswith("+") and not line.startswith("+++")]
+    for line in added:
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict) and row.get("type") in MISSION_NEXT_EVENT_TYPES:
+            return True
+    return False
 
 
 def commit_event_row(
@@ -120,11 +169,9 @@ def commit_event_row(
     ``required``: the log also holds rows of the Mission's progression record that
     this call appended (Architect ruling of 23 Dec 2026). A refused or failed
     commit is then always handed to ``warn``, and ``False`` is returned so the
-    caller fails instead of leaving the record uncommitted. The one exception is a
-    commit the protected-branch policy refuses (a Mission recorded on a protected
-    branch): the record stays in the working copy, nothing is lost, and the
-    refusal is reported as a stated gap with ``True``. Returns ``True`` when the
-    log is committed (or held nothing new).
+    caller fails instead of reporting a progression that is not durable (Operator
+    ruling of 23 Dec 2026: a working-copy row is not Mission history). Returns
+    ``True`` when the log is committed (or held nothing new).
 
     A refused commit blocks ``consolidate`` only for the coordination worktree's
     copy, so it is surfaced only there; a refusal in the repository root checkout
@@ -147,9 +194,8 @@ def commit_event_row(
         warn(f"committing {event_row.log_path} could not restore your staging: {exc}. {landed}{stash}")
         return not required
     if warning is not None and (event_row.in_coordination_worktree or required):
-        prefix = "the progression record is not committed (stated gap): " if required and isinstance(warning, ProtectedLogCommitWarning) else ""
-        warn(prefix + warning)
-    return warning is None or not required or isinstance(warning, ProtectedLogCommitWarning)
+        warn(warning)
+    return warning is None or not required
 
 
 def emit_event(

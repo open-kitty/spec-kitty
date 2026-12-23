@@ -22,13 +22,19 @@ def _repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    for args in (("config", "user.name", "QA"), ("config", "user.email", "qa@example.invalid"), ("config", "commit.gpgsign", "false")):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "--allow-empty", "-m", "root"], cwd=repo, check=True)
     return repo
 
 
 def _mission(repo: Path, slug: str, mission_type: str | None) -> Path:
     mission_dir = repo / "kitty-specs" / slug
     mission_dir.mkdir(parents=True)
-    meta = {"mission_slug": slug} | ({"mission_type": mission_type} if mission_type else {})
+    # A Mission recorded on main, as a real one is: single_branch with --commit-to-target.
+    meta = {"mission_slug": slug, "topology": "single_branch", "target_branch": "main", "commit_to_target": True} | (
+        {"mission_type": mission_type} if mission_type else {}
+    )
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return mission_dir
 

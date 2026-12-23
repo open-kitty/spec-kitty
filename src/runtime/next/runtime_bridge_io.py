@@ -70,6 +70,9 @@ from runtime.next._internal_runtime import (
     MissionPolicySnapshot,
     MissionRunRef,
     NullEmitter,
+    RecordedHistoryDiverged,
+    cache_against_record,
+    journal_rows,
     restore_mission_run,
     run_started_row,
     start_mission_run,
@@ -586,7 +589,7 @@ def _start_new_run(
     """Start a run in the repo-local run store (no index write here); ``(run_ref, restored)``.
 
     When the Mission's committed progression record holds a run (a fresh clone of a
-    Mission already under way, or a run store that was deleted), that run is rebuilt
+    Mission already under way: no run index entry and no run here), that run is rebuilt
     from it (:func:`restore_mission_run`), keeping its ``run_id`` and its position:
     a clone does not silently begin a new history (Architect ruling of 23 Dec 2026).
     Otherwise a new run starts; its ``MissionRunStarted`` is recorded by the caller
@@ -630,6 +633,54 @@ def _record_run_started(run_ref: MissionRunRef, repo_root: Path, mission_slug: s
     _record.progression_recorder(repo_root, mission_slug, run_ref.mission_key, mission_id=run_ref.mission_id, owned=owned)([row])
 
 
+def cache_is_behind_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None = None, *, surface: Any = None) -> bool:
+    """Whether the Mission's committed record holds this run's rows and more (read only; nothing is written).
+
+    Raises ``PROGRESSION_HISTORY_DIVERGED`` when cache and record disagree.
+    """
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=getattr(run_ref, "mission_id", None), owned=owned, surface=surface)
+    if not recorded:
+        return False
+    if recorded[0][1].get("run_id") != run_ref.run_id:
+        raise RecordedHistoryDiverged(f"The Mission's committed record carries run {recorded[0][1].get('run_id')}; this clone's cache holds run {run_ref.run_id}.")
+    return cache_against_record(journal_rows(Path(run_ref.run_dir)), recorded) == "record_ahead"
+
+
+def _cache_deferring_to_record(run_ref: MissionRunRef, mission_slug: str, repo_root: Path, owned: OwnedCheckout | None) -> MissionRunRef:
+    """The local run, brought in line with the Mission's committed record, which is the authority.
+
+    When the record holds this run's rows and more (another clone advanced and its
+    record was pulled), the cache is rebuilt from the record. When the cache holds
+    rows the record has not committed yet, they are the advance the caller commits
+    first. A cache and record that disagree raise ``PROGRESSION_HISTORY_DIVERGED``.
+    A Mission with no record (one started before the record existed) keeps its cache.
+    """
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=run_ref.mission_id, owned=owned)
+    if not recorded:
+        return run_ref
+    run_dir = Path(run_ref.run_dir)
+    cached = journal_rows(run_dir)
+    recorded_run = recorded[0][1].get("run_id")
+    if recorded_run != run_ref.run_id:
+        # Two histories of one Mission: this clone's run and the one the record carries.
+        raise RecordedHistoryDiverged(
+            f"The Mission's committed record carries run {recorded_run}; this clone's cache holds run {run_ref.run_id}. Nothing was advanced."
+        )
+    if cache_against_record(cached, recorded) != "record_ahead":
+        return run_ref
+    template, template_path = _recorded_run_template(mission_slug, repo_root, owned)
+    return restore_mission_run(
+        template,
+        template_path,
+        recorded,
+        policy_snapshot=MissionPolicySnapshot(),
+        run_store=run_dir.parent,
+        mission_slug=mission_slug,
+        mission_id=run_ref.mission_id,
+        replace=True,
+    )
+
+
 def get_or_start_run(
     mission_slug: str,
     repo_root: Path,
@@ -668,7 +719,7 @@ def get_or_start_run(
             run_ref = _run_ref_for_entry(entry, mission_slug=mission_slug, mission_id=resolved_mission_id, mission_type=mission_type, repo_root=repo_root)
             if rekeyed:
                 run_index.save_index(repo_root, index)
-            return run_ref
+            return _cache_deferring_to_record(run_ref, mission_slug, repo_root, owned)
 
     # Phase 2 — start a new run OUTSIDE the lock (unique run_id; slow template /
     # bootstrap I/O must not hold the lock — adversarial review C3 / NFR-002).

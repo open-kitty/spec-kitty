@@ -42,6 +42,7 @@ from kernel.event_log_append import append_event_log_lines
 from mission_runtime import MissionArtifactKind, OwnedCheckout, placement_seam
 from runtime.next._internal_runtime.schema import MissionRuntimeError
 from specify_cli.mission_v1.events import MISSION_EVENTS_FILE as _MISSION_EVENTS_FILE
+from specify_cli.mission_v1.events import mission_event_log_commit_refusal
 from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES, MISSION_RUN_STARTED
 
 __all__ = [
@@ -60,6 +61,12 @@ class ProgressionRecordUnwritable(MissionRuntimeError):
     """The Mission's progression record could not be appended; the advance was not made."""
 
     error_code = "PROGRESSION_RECORD_UNWRITABLE"
+
+
+class ProgressionRecordUncommittable(ProgressionRecordUnwritable):
+    """The record could be appended but never committed where it is written (the commit door refuses); not advanced."""
+
+    error_code = "PROGRESSION_RECORD_UNCOMMITTABLE"
 
 
 def _write_log(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None) -> Path:
@@ -119,7 +126,25 @@ def progression_recorder(
 
     def record(rows: list[tuple[str, dict[str, Any]]]) -> None:
         try:
-            log = _write_log(repo_root, mission_slug, owned)
+            location = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE)
+            log = location.path / _LOG_NAME
+        except Exception as exc:
+            raise ProgressionRecordUnwritable(
+                f"The progression record of {mission_slug} ({_LOG_NAME}) has no place to be written, so nothing was advanced: {type(exc).__name__}: {exc}"
+            ) from exc
+        # An owned checkout commits its own changeset; every other caller's log is committed
+        # through the commit door, which is asked first: a record that could never be
+        # committed is never written, and the progression is refused (Operator ruling,
+        # 23 Dec 2026: a working-copy row is not durable Mission history).
+        refusal = None if owned is not None else mission_event_log_commit_refusal(repo_root, mission_slug, log, location.surface_root)
+        if refusal is not None:
+            raise ProgressionRecordUncommittable(
+                f"The progression record of {mission_slug} ({log}) could not be committed where it is written, so nothing was advanced: "
+                f"{refusal}. Record the Mission on a branch its writes may reach: a Mission created by "
+                "`spec-kitty agent mission create` works on its own topic branch, and `--commit-to-target` lets a "
+                "single_branch Mission's writes reach its own target."
+            )
+        try:
             lines = [
                 json.dumps(
                     {
