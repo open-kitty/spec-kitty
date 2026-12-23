@@ -27,7 +27,7 @@ from tests._perf_helpers import assert_timing_budget
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import analysis_is_current
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
-from tests.runtime._next_mission_scaffold import direct_on_main_meta
+from tests.runtime._next_mission_scaffold import direct_on_main_meta, recorded_walk
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -309,7 +309,7 @@ class TestWPIteration:
             snapshot = _read_snapshot(Path(run_ref.run_dir))
             if snapshot.issued_step_id == "implement":
                 break
-            runtime_next_step(run_ref, agent_id="test", result="success", emitter=NullEmitter())
+            runtime_next_step(run_ref, agent_id="test", result="success", emitter=NullEmitter(), record=recorded_walk(repo_root, "042-test-feature", run_ref))
 
         # Now decide_next should keep us in implement with WP01
         decision = decide_next_via_runtime("test", "042-test-feature", "success", repo_root)
@@ -347,7 +347,7 @@ class TestWPIteration:
             snapshot = _read_snapshot(Path(run_ref.run_dir))
             if snapshot.issued_step_id == "implement":
                 break
-            runtime_next_step(run_ref, agent_id="test", result="success", emitter=NullEmitter())
+            runtime_next_step(run_ref, agent_id="test", result="success", emitter=NullEmitter(), record=recorded_walk(repo_root, "042-test-feature", run_ref))
 
         # All WPs done — decide_next should advance past implement
         decision = decide_next_via_runtime("test", "042-test-feature", "success", repo_root)
