@@ -597,3 +597,39 @@ def test_an_advance_on_a_detached_head_is_refused_and_leaves_the_log_untouched(m
 
     _git(mission.repo, "checkout", "-q", branch)
     assert mission.advance()["step_id"] == "assess"
+
+
+def test_two_clones_advancing_one_run_are_refused_at_merge_whatever_the_clocks(mission: _Mission, tmp_path: Path) -> None:
+    """Both clones stand at ``assess`` of one run. The first takes the back-edge (gather_more,
+    collect, assess); the second, later by the clock, answers ``sufficient``. A union of the two
+    could replay cleanly into a history neither clone made, so the merge driver refuses it in
+    either direction: the merge stays conflicted, the driver names the run, and the log holds
+    conflict markers that ``next`` refuses rather than reads past."""
+    (mission.repo / ".gitattributes").write_text("kitty-specs/**/mission-events.jsonl merge=spec-kitty-mission-events\n", encoding="utf-8")
+    _git(mission.repo, "add", ".gitattributes")
+    _git(mission.repo, "commit", "-qm", "attributes")
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    assert mission.advance()["step_id"] == "assess"
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    run_id = _progression(mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl")[0][1]["run_id"]
+    first, second = tmp_path / "first", tmp_path / "second"
+    for clone in (first, second):
+        _clone(mission.repo, clone, branch)
+        _git(clone, "config", "merge.spec-kitty-mission-events.driver", f"{sys.executable} -m specify_cli merge-driver-mission-events %O %A %B")
+    ahead, behind = _Mission(first, mission.env, mission.slug), _Mission(second, mission.env, mission.slug)
+    assert ahead.advance("gather_more")["step_id"] == "collect"
+    assert ahead.advance()["step_id"] == "assess"
+    assert behind.advance("sufficient")["step_id"] == "write-up"
+
+    for into, source in ((first, second), (second, first)):
+        log = into / "kitty-specs" / mission.slug / "mission-events.jsonl"
+        pulled = subprocess.run(["git", "pull", "--no-rebase", "--no-edit", str(source), branch], cwd=into, capture_output=True, text=True, check=False)
+        assert pulled.returncode != 0, pulled.stdout + pulled.stderr
+        assert run_id in pulled.stdout + pulled.stderr, "the refusal names the run both clones advanced"
+        assert "<<<<<<<" in log.read_text(encoding="utf-8")
+        proc = _run(into, mission.env, "next", "--mission", mission.slug, "--json")
+        assert _json(proc.stdout)["error_code"] == "PROGRESSION_RECORD_MALFORMED", proc.stdout
+        _git(into, "merge", "--abort")

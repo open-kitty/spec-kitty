@@ -272,8 +272,9 @@ nothing is written or advanced. The protected-branch policy is not bypassed. Con
 - if the Mission is meant to be recorded on its target, make it a `single_branch` Mission whose own writes may
   reach that target, as `agent mission create --commit-to-target` creates it.
 
-The upgrade also installs a merge driver for `mission-events.jsonl` (`spec-kitty-mission-events`): two clones
-that each advanced a Mission have both sides' rows kept when they merge, instead of a conflict.
+The upgrade also installs a merge driver for `mission-events.jsonl` (`spec-kitty-mission-events`). When only
+one side of a merge advanced the Mission's run, both sides' rows are kept, instead of a conflict. When both sides
+advanced the same run, the merge is refused and left conflicted: concurrent advancing of one run is not supported.
 
 ### What else the upgrade reports
 

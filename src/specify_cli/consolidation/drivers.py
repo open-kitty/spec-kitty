@@ -1630,6 +1630,45 @@ def _mission_event_rows(path: Path, side: str) -> list[tuple[str, str, str]]:
     return rows
 
 
+#: The one row type of the log that is not progression: ``next`` writes it beside the record.
+_INVOCATION_ROW_TYPE = "MissionNextInvoked"
+
+
+class _MissionEventsConflict(MergeDriverError):
+    """Two sides whose union the driver will not decide: the merge is left conflicted, with markers."""
+
+
+def _advanced_runs(rows: list[tuple[str, str, str]], other: set[str]) -> set[str]:
+    """The runs whose progression rows (any row but ``MissionNextInvoked``) ``rows`` hold and ``other`` does not."""
+    runs: set[str] = set()
+    for _line, canonical, _timestamp in rows:
+        if canonical in other:
+            continue
+        entry = json.loads(canonical)
+        payload = entry.get("payload")
+        if entry.get("type") != _INVOCATION_ROW_TYPE and isinstance(payload, dict):
+            runs.add(str(payload.get("run_id")))
+    return runs
+
+
+def _refuse_concurrent_advance(left: list[tuple[str, str, str]], right: list[tuple[str, str, str]]) -> None:
+    """Refuse when both sides added progression rows of one run after the common ancestor.
+
+    Two clones that each advanced the same run made two histories of it; any interleaving of
+    them may replay into steps neither clone took, and which one replays depends on their
+    clocks. Neither is chosen: the merge is left conflicted (fail-closed). Rows both sides hold
+    (a third clone's advance each pulled) are common, not concurrent.
+    """
+    concurrent = _advanced_runs(left, {row[1] for row in right}) & _advanced_runs(right, {row[1] for row in left})
+    if concurrent:
+        raise _MissionEventsConflict(
+            f"mission-events.jsonl: both sides advanced run {', '.join(sorted(concurrent))} after their common ancestor; "
+            "refusing to union two histories of one run (the merge is left conflicted). Keep one side's log "
+            "(git checkout --ours or --theirs on it), commit the merge, remove .kittify/runtime in the clone whose "
+            "advances were dropped, and repeat them there."
+        )
+
+
 def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple[str, str, str]], theirs: list[tuple[str, str, str]]) -> list[str]:
     """The append-only union of two sides' ``mission-events.jsonl`` rows (pure).
 
@@ -1638,9 +1677,10 @@ def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple
     (one side's rows of an advance are causal: an issue before the decision it asks);
     a tie between the sides is broken by the row's canonical JSON, so the result does
     not depend on which side is ``ours``. Identical rows (equal as JSON) are kept once,
-    as their first text. Nothing is dropped and nothing is judged here: whether the
-    union is still one replayable run is the reader's to refuse
-    (``runtime.next.progression_record``).
+    as their first text. Nothing is dropped. Both sides having advanced one run raises
+    :class:`_MissionEventsConflict` (:func:`_refuse_concurrent_advance`); whether a union
+    is otherwise still one replayable run (two runs, for instance) is the reader's to
+    refuse (``runtime.next.progression_record``).
     """
     seen: set[str] = set()
     merged: list[str] = []
@@ -1655,6 +1695,7 @@ def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple
     base_keys = set(seen)
     left = [row for row in ours if row[1] not in base_keys]
     right = [row for row in theirs if row[1] not in base_keys]
+    _refuse_concurrent_advance(left, right)
     i = j = 0
     while i < len(left) or j < len(right):
         take_left = j >= len(right) or (i < len(left) and (left[i][2], left[i][1]) <= (right[j][2], right[j][1]))
@@ -1667,15 +1708,28 @@ def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple
     return merged
 
 
+def _ended(text: str) -> str:
+    return text if not text or text.endswith("\n") else f"{text}\n"
+
+
 def run_mission_events_driver(base_path: str, ours_path: str, theirs_path: str) -> MergeDriverOutcome:
     """Union ``mission-events.jsonl`` conflict inputs; write the result to ``ours``.
 
     The log is append-only (the Mission's ``MissionNextInvoked`` rows and its committed
     progression record), so both sides' rows are kept (:func:`_union_mission_event_rows`).
     A blob holding a line that is not a JSON object is refused, leaving git's conflict.
+    Sides the union refuses (both advanced one run) are written back to ``ours`` as one
+    conflict, each side whole between markers, so the log cannot be read past until it is
+    resolved; the driver then exits non-zero.
     """
     base, ours, theirs = _resolve_merge_driver_paths(base_path, ours_path, theirs_path)
-    merged = _union_mission_event_rows(_mission_event_rows(base, "base"), _mission_event_rows(ours, "ours"), _mission_event_rows(theirs, "theirs"))
+    ours_text = ours.read_text(encoding="utf-8") if ours.exists() else ""
+    theirs_text = theirs.read_text(encoding="utf-8") if theirs.exists() else ""
+    try:
+        merged = _union_mission_event_rows(_mission_event_rows(base, "base"), _mission_event_rows(ours, "ours"), _mission_event_rows(theirs, "theirs"))
+    except _MissionEventsConflict:
+        ours.write_text(f"<<<<<<< ours\n{_ended(ours_text)}=======\n{_ended(theirs_text)}>>>>>>> theirs\n", encoding="utf-8")
+        raise
     ours.write_text("".join(f"{line}\n" for line in merged), encoding="utf-8")
     return MergeDriverOutcome()
 
