@@ -65,7 +65,6 @@ def cli_app() -> tuple[Typer, Console]:
         app,
         console=console,
         show_banner=lambda: None,
-        activate_mission=lambda proj, mtype, mdisplay, _con: mdisplay,
         ensure_executable_scripts=lambda path, tracker=None: None,
     )
     return app, console

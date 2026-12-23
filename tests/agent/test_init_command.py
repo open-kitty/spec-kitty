@@ -42,7 +42,6 @@ def cli_app(monkeypatch: pytest.MonkeyPatch) -> tuple[Typer, Console, list[str]]
         app,
         console=console,
         show_banner=fake_show_banner,
-        activate_mission=fake_activate,
         ensure_executable_scripts=fake_ensure_scripts,
     )
     return app, console, outputs

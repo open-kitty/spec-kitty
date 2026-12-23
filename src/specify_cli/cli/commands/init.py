@@ -1909,7 +1909,6 @@ def register_init_command(
     *,
     console: Console,
     show_banner: Callable[[], None],
-    activate_mission: Callable[[Path, str, str, Console], str] | None = None,
     ensure_executable_scripts: Callable[[Path, StepTracker | None], None],
 ) -> None:
     """Register the init command with injected dependencies."""
