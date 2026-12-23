@@ -162,6 +162,9 @@ so every existing reader sees the value with no code change. Importing the `spec
 package from your own Python code does not read the file; call
 `specify_cli.bootstrap.load_operator_env_file()` if you want it.
 
+The exception is `TYPER_USE_RICH`: `typer` reads it while it is imported, before the file is
+loaded, so a value in `.kitty.env` has no effect. Set it in the shell environment.
+
 **Two tiers**, later overriding earlier:
 
 | Tier | Location | Scope |
