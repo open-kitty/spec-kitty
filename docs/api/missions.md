@@ -139,15 +139,28 @@ is clone-local and never committed), says where the Mission stands. Each row reu
 Reaching `end` is not acceptance, which is recorded by `spec-kitty accept`. Every row names the
 Mission (`mission_id`, `mission_slug`).
 
-- **Written first, or not at all.** An advance's rows are appended before the run itself
-  changes. If they cannot be appended, `next` refuses with `PROGRESSION_RECORD_UNWRITABLE` and
-  nothing is advanced. If they were appended but cannot be committed, `next` prints the
-  decision, then fails with `PROGRESSION_RECORD_UNCOMMITTED`, naming the file to commit.
-- **A fresh clone continues it.** A clone that holds the Mission's committed record but no run
-  of its own (a new clone, or a run store that was deleted) rebuilds the run from it, with the
-  same `run_id`, the same issued step and the same open question. A query answers from the
-  record without writing anything. A history that does not replay against the recorded
-  definition is refused (`PROGRESSION_HISTORY_INVALID`).
+- **Committable, or not at all.** Before an advance writes anything, the commit door is asked
+  whether the record can be committed where it is written. A record the protected-branch
+  policy would refuse (a Mission recorded on a protected branch without `--commit-to-target`)
+  refuses the advance with `PROGRESSION_RECORD_UNCOMMITTABLE`, and nothing is written. A
+  Mission made by `agent mission create` works on its own topic branch, and `--commit-to-target`
+  lets a `single_branch` Mission's own writes reach its target. If the record cannot be
+  appended, the refusal is `PROGRESSION_RECORD_UNWRITABLE`. Either way nothing is advanced.
+- **Committed, or the advance is not reported as durable.** `next` commits the record with
+  the advance. If that commit still fails, `next` prints the decision and fails with
+  `PROGRESSION_RECORD_UNCOMMITTED`: the advance is in the record's working copy and the local
+  cache, but it is not durable. The next `next` commits those rows before it advances anything,
+  or refuses with the same code, so no transition is written twice.
+- **A clone continues the record.** A clone that holds the Mission's committed record but has
+  never run it (a fresh `git clone`) rebuilds the run from it, with the same `run_id`, issued
+  step and open question. A query answers from the record without writing anything. A clone
+  whose own cache is behind the record (it pulled another clone's advances) follows the
+  record, and rebuilds its cache from it. A cache and record that disagree are refused
+  (`PROGRESSION_HISTORY_DIVERGED`), as is a history that does not replay against the recorded
+  definition (`PROGRESSION_HISTORY_INVALID`). Nothing is advanced in either case.
+- **Limit: Missions started before the record existed.** Their runs have no recorded
+  `MissionRunStarted`. Such a run continues from its local cache, but a fresh clone cannot
+  recover it from the record and starts a new, recorded run.
 
 ## Requirement kinds
 

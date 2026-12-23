@@ -88,6 +88,7 @@ from runtime.next import runtime_bridge_cores as _cores
 from runtime.next import runtime_bridge_decision_log as _decision_log
 from runtime.next import runtime_bridge_decision_mapping as _mapping
 from runtime.next import progression_record as _progression_record
+from runtime.next._internal_runtime import RecordedHistoryError
 from runtime.next import runtime_bridge_engine as _engine_adapter
 from runtime.next import runtime_bridge_guards as _guards
 from runtime.next import runtime_bridge_identity as _identity_seam
@@ -1039,6 +1040,10 @@ def _dn_bootstrap(
     )
 
 
+#: Run-start failures whose own code the blocked Decision carries.
+_CODED_RUN_START_ERRORS = (MissionDefinitionError, _progression_record.ProgressionRecordUnwritable, RecordedHistoryError)
+
+
 def _dn_start_run_and_snapshot(
     agent: str,
     mission_slug: str,
@@ -1074,7 +1079,9 @@ def _dn_start_run_and_snapshot(
                 reason=f"Failed to start/load runtime run: {_with_definition_code(exc)}",
                 progress=progress,
                 origin=origin,
-                error_code=exc.error_code if isinstance(exc, MissionDefinitionError) else None,
+                # A refusal with a code of its own (a definition error, a progression record that
+                # cannot be written or committed, a recorded history that does not replay) keeps it.
+                error_code=exc.error_code if isinstance(exc, _CODED_RUN_START_ERRORS) else None,
             )
         )
 

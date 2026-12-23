@@ -16,6 +16,7 @@ from unittest.mock import patch
 import pytest
 
 from tests._support.mission_definition import PINNED_MISSION_TYPES, record_mission_type
+from tests.runtime._next_mission_scaffold import direct_on_main_meta, recorded_walk
 from typer.testing import CliRunner
 
 from runtime.next.decision import DecisionKind
@@ -87,7 +88,7 @@ def _scaffold_project(
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_type": mission_type}),
+        json.dumps(direct_on_main_meta(mission_type)),
         encoding="utf-8",
     )
     if mission_type in PINNED_MISSION_TYPES:
@@ -194,7 +195,7 @@ def _advance_runtime_to_step(
         snapshot = _read_snapshot(Path(run_ref.run_dir))
         if snapshot.issued_step_id == target_step_id:
             return
-        runtime_next_step(run_ref, agent_id=agent, result="success", emitter=NullEmitter())
+        runtime_next_step(run_ref, agent_id=agent, result="success", emitter=NullEmitter(), record=recorded_walk(repo_root, mission_slug, run_ref))
         snapshot = _read_snapshot(Path(run_ref.run_dir))
         if snapshot.issued_step_id == target_step_id:
             return
@@ -216,7 +217,7 @@ def _complete_all_steps(
     run_ref = get_or_start_run(mission_slug, repo_root, mission_type)
 
     for _ in range(20):
-        decision = runtime_next_step(run_ref, agent_id=agent, result="success", emitter=NullEmitter())
+        decision = runtime_next_step(run_ref, agent_id=agent, result="success", emitter=NullEmitter(), record=recorded_walk(repo_root, mission_slug, run_ref))
         if decision.kind == "terminal":
             return
 

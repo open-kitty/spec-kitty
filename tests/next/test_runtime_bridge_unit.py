@@ -27,6 +27,7 @@ from tests._perf_helpers import assert_timing_budget
 from tests.lane_test_utils import write_single_lane_manifest
 from tests.runtime._next_mission_scaffold import analysis_is_current
 from tests._support.requirement_kinds import SOFTWARE_DEV_KINDS
+from tests.runtime._next_mission_scaffold import direct_on_main_meta
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -61,7 +62,7 @@ def _scaffold_project(
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
     (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_type": mission_type}),
+        json.dumps(direct_on_main_meta(mission_type)),
         encoding="utf-8",
     )
     # A Mission runs from the definition recorded in it at create (FR-003).
@@ -188,7 +189,7 @@ class TestGetOrStartRun:
         # Create second feature
         feature_dir2 = repo_root / "kitty-specs" / "043-other-feature"
         feature_dir2.mkdir(parents=True)
-        (feature_dir2 / "meta.json").write_text('{"mission_type": "software-dev"}', encoding="utf-8")
+        (feature_dir2 / "meta.json").write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
         record_mission_type(feature_dir2)
 
         from runtime.next.runtime_bridge import get_or_start_run

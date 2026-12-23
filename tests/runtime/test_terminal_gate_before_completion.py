@@ -21,6 +21,8 @@ refusal on the legacy and the composition paths.
 
 from __future__ import annotations
 
+import json
+
 import dataclasses
 from collections.abc import Callable
 from pathlib import Path
@@ -43,6 +45,7 @@ from runtime.next._internal_runtime import (
 from runtime.next._internal_runtime.engine import MissionRunRef
 from runtime.next._internal_runtime.events import RuntimeEventEmitter
 from runtime.next.decision import DecisionKind
+from tests.runtime._next_mission_scaffold import direct_on_main_meta, init_git_repo
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -98,9 +101,13 @@ def _start_one_step_run(tmp_path: Path) -> tuple[MissionRunRef, Path]:
 
 
 def _feature_dir(tmp_path: Path) -> Path:
+    # A project is a git repository whose Mission's writes reach a committable branch:
+    # the advance records its progression and the commit door is asked first.
+    if not (tmp_path / ".git").exists():
+        init_git_repo(tmp_path)
     feature_dir = tmp_path / "kitty-specs" / SLUG
     feature_dir.mkdir(parents=True)
-    (feature_dir / "meta.json").write_text('{"mission_id":"01KT3YBDABCDEFGHIJKLMNOP"}', encoding="utf-8")
+    (feature_dir / "meta.json").write_text(json.dumps(direct_on_main_meta("terminal-gate", mission_id="01KT3YBDABCDEFGHIJKLMNOP")), encoding="utf-8")
     return feature_dir
 
 

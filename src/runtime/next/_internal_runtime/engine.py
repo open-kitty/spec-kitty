@@ -12,7 +12,7 @@ import json
 import os
 import re
 import tempfile
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -260,6 +260,55 @@ class RecordedHistoryError(MissionRuntimeError):
     error_code = "PROGRESSION_HISTORY_INVALID"
 
 
+class RecordedHistoryDiverged(RecordedHistoryError):
+    """The run's local cache and its committed record disagree; neither is guessed to be right."""
+
+    error_code = "PROGRESSION_HISTORY_DIVERGED"
+
+
+def _row_key(event_type: str, payload: Mapping[str, Any]) -> tuple[object, ...]:
+    """What identifies a progression row across the cache and the record (not its timestamps or envelope)."""
+    return (event_type, payload.get("run_id"), payload.get("step_id"), payload.get("decision_id"), payload.get("answer"), payload.get("result"))
+
+
+def journal_rows(run_dir: Path) -> list[tuple[str, dict[str, Any]]]:
+    """The run journal's rows, ``(event_type, payload)``, in written order."""
+    path = run_dir / "run.events.jsonl"
+    if not path.is_file():
+        return []
+    rows: list[tuple[str, dict[str, Any]]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            entry = json.loads(line)
+            rows.append((str(entry["event_type"]), dict(entry["payload"])))
+    return rows
+
+
+def cache_against_record(cached: list[tuple[str, dict[str, Any]]], recorded: list[tuple[str, dict[str, Any]]]) -> Literal["same", "cache_ahead", "record_ahead"]:
+    """How a run's local cache stands against its committed record (both from ``MissionRunStarted`` on).
+
+    ``record_ahead``: the record holds the cache's rows and more (another clone
+    advanced, and its record was pulled); the cache is rebuilt from the record.
+    ``cache_ahead``: the cache holds rows the record has not committed yet (an
+    advance whose commit failed); the caller commits them first. Anything else
+    raises :class:`RecordedHistoryDiverged`.
+    """
+    cache_keys = [_row_key(t, p) for t, p in cached]
+    record_keys = [_row_key(t, p) for t, p in recorded]
+    if cache_keys == record_keys:
+        return "same"
+    if record_keys[: len(cache_keys)] == cache_keys:
+        return "record_ahead"
+    if cache_keys[: len(record_keys)] == record_keys:
+        return "cache_ahead"
+    raise RecordedHistoryDiverged(
+        "The run's local cache and the Mission's committed progression record disagree "
+        f"({len(cache_keys)} cached rows, {len(record_keys)} recorded, differing from row "
+        f"{next(i for i, (a, b) in enumerate(zip(cache_keys, record_keys, strict=False)) if a != b) + 1}); nothing was advanced. "
+        "Reconcile the record (mission-events.jsonl) by hand, then remove .kittify/runtime to rebuild the run from it."
+    )
+
+
 def replay_recorded_history(template: MissionTemplate, snapshot: MissionRunSnapshot, rows: RecordedRows) -> MissionRunSnapshot:
     """The cursor a run reaches by replaying its recorded rows from ``snapshot`` (pure).
 
@@ -299,8 +348,12 @@ def restore_mission_run(
     run_store: Path | None = None,
     mission_slug: str | None = None,
     mission_id: str | None = None,
+    *,
+    replace: bool = False,
 ) -> MissionRunRef:
     """Rebuild a run's clone-local cache from its recorded history (a fresh clone holding it).
+
+    ``replace`` rebuilds an existing cache of the same run whose record moved ahead of it.
 
     ``rows`` begin with the run's ``MissionRunStarted``; the run keeps that
     ``run_id``. Its journal holds the rows as recorded, and its cursor is their
@@ -311,9 +364,27 @@ def restore_mission_run(
         raise RecordedHistoryError("A recorded run history begins with MissionRunStarted.")
     run_id = str(rows[0][1]["run_id"])
     run_dir = _runtime_runs_dir(run_store) / run_id
-    if (run_dir / "state.json").is_file():
-        # Already rebuilt (a concurrent start of the same Mission restored it first): the same run.
-        return MissionRunRef(run_id=run_id, run_dir=str(run_dir), mission_key=template.mission.key, mission_id=mission_id, mission_slug=mission_slug)
+    ref = MissionRunRef(run_id=run_id, run_dir=str(run_dir), mission_key=template.mission.key, mission_id=mission_id, mission_slug=mission_slug)
+    # Under the run's cursor lock, so two starts that both find no run cannot both replay
+    # it, the slower overwriting an advance the faster one already made.
+    with run_cursor_lock(run_dir):
+        if (run_dir / "state.json").is_file() and not replace:
+            # Already rebuilt (a concurrent start of the same Mission restored it first): the same run.
+            return ref
+        _rebuild_run(run_dir, template, template_path, rows, policy_snapshot, run_id, mission_slug, mission_id)
+    return ref
+
+
+def _rebuild_run(
+    run_dir: Path,
+    template: MissionTemplate,
+    template_path: str,
+    rows: list[tuple[str, dict[str, Any]]],
+    policy_snapshot: MissionPolicySnapshot,
+    run_id: str,
+    mission_slug: str | None,
+    mission_id: str | None,
+) -> None:
     start = MissionRunSnapshot(
         run_id=run_id,
         mission_key=template.mission.key,
@@ -326,12 +397,14 @@ def restore_mission_run(
     )
     replayed = replay_recorded_history(template, start, rows)
     run_dir.mkdir(parents=True, exist_ok=True)
+    journal = run_dir / "run.events.jsonl"
+    if journal.exists():
+        journal.unlink()
     template_hash = _freeze_template(run_dir, template, template_path)
     _write_snapshot(run_dir, replayed.model_copy(update={"template_hash": template_hash}))
     for event_type, payload in rows:
         if payload.get("run_id") == run_id:
             _append_event(run_dir, event_type, payload)
-    return MissionRunRef(run_id=run_id, run_dir=str(run_dir), mission_key=template.mission.key, mission_id=mission_id, mission_slug=mission_slug)
 
 
 class AdvancePlan(BaseModel):

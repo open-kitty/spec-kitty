@@ -478,6 +478,8 @@ def _dispatch_advancing_mode(
     catch and the lifecycle pairing, :func:`_decide_and_pair`; lifecycle write,
     owned-checkout commit, and decision printing) so ``next_step`` stays a thin router.
     """
+    if owned is None:
+        _commit_pending_progression_or_exit(agent, mission_slug, repo_root, json_output)
     decision = _decide_and_pair(agent, mission_slug, result, repo_root, json_output, owned=owned, **({} if event is None else {"event": event}))
     event_row = _emit_mission_next_invoked(
         agent,
@@ -487,11 +489,22 @@ def _dispatch_advancing_mode(
         decision,
         owned=owned,
     )
+    recorded = bool(getattr(decision, "progression_recorded", False))
+    if owned is None and recorded and (event_row is None or not event_row.should_commit):
+        # The advance recorded progression, but where it went cannot be committed from here:
+        # never report it as a durable success.
+        _print_decision(decision, json_output, owned=owned)
+        print(
+            "Error: PROGRESSION_RECORD_UNCOMMITTED: this advance's progression record was written but its location "
+            "could not be resolved for a commit, so the advance is not durable. The next `next` commits it before "
+            "advancing, or refuses.",
+            file=sys.stderr,
+        )
+        raise typer.Exit(1)
     if owned is None and event_row is not None and event_row.should_commit:
         # #5938: commit the row where it was written; the owned path commits its own changeset below.
         from specify_cli.mission_v1.events import commit_event_row
 
-        recorded = bool(getattr(decision, "progression_recorded", False))
         committed = commit_event_row(
             Path(str(repo_root)),
             mission_slug,
@@ -504,7 +517,9 @@ def _dispatch_advancing_mode(
             # record but not committed: say so and fail, never report a silent success.
             _print_decision(decision, json_output, owned=owned)
             print(
-                f"Error: PROGRESSION_RECORD_UNCOMMITTED: {event_row.log_path} holds this advance but could not be committed; commit it before running next again.",
+                f"Error: PROGRESSION_RECORD_UNCOMMITTED: this advance is recorded in {event_row.log_path} and in the run's local cache, "
+                "but the record could not be committed, so the advance is not durable. The next `next` commits it before advancing, "
+                "or refuses; commit it yourself to clear it.",
                 file=sys.stderr,
             )
             raise typer.Exit(1)
@@ -542,6 +557,48 @@ def _dispatch_advancing_mode(
 
     if decision.kind == "blocked":
         raise typer.Exit(1)
+
+
+def _commit_pending_progression_or_exit(agent: str, mission_slug: str, repo_root: object, json_output: bool) -> None:
+    """Commit an earlier advance's uncommitted progression record before advancing again, or refuse.
+
+    An advance whose record was written but not committed failed, and said so; the
+    run's cache already holds it. Committing those rows first, rather than advancing
+    past them, keeps the record whole and never writes a transition twice. When the
+    commit still fails nothing is advanced, and the refusal is a ``blocked`` decision
+    naming the commit's own cause (Operator ruling of 23 Dec 2026).
+    """
+    from kernel.clock import now_utc_iso
+    from runtime.next.decision import Decision, DecisionKind
+    from runtime.next.next_invocation_lifecycle import pending_mission_event_log
+    from specify_cli.mission_v1.events import commit_event_row, has_uncommitted_progression
+
+    root = Path(str(repo_root))
+    write = pending_mission_event_log(root, mission_slug)
+    if write is None or not write.should_commit or not has_uncommitted_progression(write.log_path, write.surface_root):
+        return
+    causes: list[str] = []
+    if commit_event_row(root, mission_slug, write, warn=causes.append, required=True):
+        return
+    reason = (
+        f"{write.log_path} holds an earlier advance whose record is not committed, so nothing was advanced"
+        + (f": {'; '.join(causes)}" if causes else "")
+        + ". Commit it, then run next again."
+    )
+    decision = Decision(
+        kind=DecisionKind.blocked,
+        agent=agent,
+        mission_slug=mission_slug,
+        mission="",
+        mission_state="unknown",
+        timestamp=now_utc_iso(),
+        reason=reason,
+        error_code="PROGRESSION_RECORD_UNCOMMITTED",
+    )
+    _print_decision(decision, json_output, owned=None)
+    if not json_output:
+        print(f"Error: PROGRESSION_RECORD_UNCOMMITTED: {reason}", file=sys.stderr)
+    raise typer.Exit(1)
 
 
 def _commit_owned_next_mutations(owned: OwnedCheckout) -> None:

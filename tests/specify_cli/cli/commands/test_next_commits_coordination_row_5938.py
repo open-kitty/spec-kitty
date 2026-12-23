@@ -196,20 +196,6 @@ def test_a_log_holding_progression_is_committed_or_reported_as_not_committed(
     assert bool(warnings) is (in_coordination if warned is None else warned)
 
 
-def test_a_protected_branch_refusal_of_the_progression_record_is_a_stated_gap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A Mission recorded on a protected branch: the policy refuses the commit; the record stays
-    in the working copy and the refusal is reported, not turned into a failure."""
-    from runtime.next.next_invocation_lifecycle import MissionNextInvokedWrite
-    from specify_cli.mission_v1 import events
-
-    monkeypatch.setattr(events, "commit_mission_event_log", lambda *_a: events.ProtectedLogCommitWarning("could not commit the row"))
-    write = MissionNextInvokedWrite(tmp_path / "mission-events.jsonl", tmp_path, in_coordination_worktree=False)
-    warnings: list[str] = []
-
-    assert events.commit_event_row(tmp_path, "m", write, warn=warnings.append, required=True) is True
-    assert warnings and "stated gap" in warnings[0]
-
-
 def test_next_dispatch_surfaces_a_recovery_failure_with_its_stash_ref_on_stderr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
