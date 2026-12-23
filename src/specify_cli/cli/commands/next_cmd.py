@@ -461,6 +461,10 @@ def _latest_issuance_is_board_action(agent: str, mission_slug: str, repo_root: o
     return latest_unpaired_started_is_board_action(agent, mission_slug, repo_root, owned=owned)
 
 
+#: The code of an advance whose progression record is not committed (Operator ruling of 23 Dec 2026).
+_PROGRESSION_RECORD_UNCOMMITTED = "PROGRESSION_RECORD_UNCOMMITTED"
+
+
 def _dispatch_advancing_mode(
     agent: str,
     mission_slug: str,
@@ -492,7 +496,8 @@ def _dispatch_advancing_mode(
     recorded = bool(getattr(decision, "progression_recorded", False))
     if owned is None and recorded and (event_row is None or not event_row.should_commit):
         # The advance recorded progression, but where it went cannot be committed from here:
-        # never report it as a durable success.
+        # never report it as a durable success, under --json included.
+        decision.error_code = _PROGRESSION_RECORD_UNCOMMITTED
         _print_decision(decision, json_output, owned=owned)
         print(
             "Error: PROGRESSION_RECORD_UNCOMMITTED: this advance's progression record was written but its location "
@@ -514,7 +519,10 @@ def _dispatch_advancing_mode(
         )
         if not committed:
             # The advance is recorded in the working copy of the Mission's progression
-            # record but not committed: say so and fail, never report a silent success.
+            # record but not committed: say so and fail, never report a silent success. The
+            # step stays issued (the next ``next`` commits the record before advancing), and
+            # the JSON names the failure, so an agent loop reading only stdout sees it too.
+            decision.error_code = _PROGRESSION_RECORD_UNCOMMITTED
             _print_decision(decision, json_output, owned=owned)
             print(
                 f"Error: PROGRESSION_RECORD_UNCOMMITTED: this advance is recorded in {event_row.log_path} and in the run's local cache, "
@@ -593,7 +601,7 @@ def _commit_pending_progression_or_exit(agent: str, mission_slug: str, repo_root
         mission_state="unknown",
         timestamp=now_utc_iso(),
         reason=reason,
-        error_code="PROGRESSION_RECORD_UNCOMMITTED",
+        error_code=_PROGRESSION_RECORD_UNCOMMITTED,
     )
     _print_decision(decision, json_output, owned=None)
     if not json_output:
