@@ -192,11 +192,16 @@ message names the supply command.
   `implement`, `review`), which Core still fixes in code. Earlier 4.0 candidates held steps named `specify`,
   `plan`, `gathering`, `output`, `generate` and others for fixed files, and `gathering` and `output` for
   `source_documented` rows and a `gate_passed` row named `publication_approved` in `mission-events.jsonl`, which
-  no command wrote. One consequence:
+  no command wrote. Two consequences:
   - **Withdrawn research gates.** A `research` Mission's `gathering` step no longer needs at least three
     `source_documented` sources, and its `output` step no longer needs a recorded `publication_approved` gate.
     Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts still ask
     for these rows ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
+  - **Documentation's `generate` is unheld with released packs.** Open Packs v0.2.0, v0.2.1 and v0.3.0 declare
+    documentation's `docs/**/*.md` output without `blocking`, so with them a documentation Mission's `generate`
+    step advances with no docs at all. Only Open Packs main (d3eeb02,
+    [open-kitty/open-packs#482](https://github.com/open-kitty/open-packs/pull/482)) marks it blocking; the gap
+    closes with the first Open Packs release that contains that change.
 
 ---
 
