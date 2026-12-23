@@ -488,6 +488,23 @@ def test_corruption_invalid_utf8_bytes_are_refused(tmp_path: Path) -> None:
         read_events(tmp_path)
 
 
+def test_corruption_unterminated_unparseable_final_line_is_refused_naming_its_line(tmp_path: Path) -> None:
+    """A final line that is cut short and cannot be parsed fails the whole read.
+
+    A torn append leaves an unterminated fragment as the last line. The batch
+    readers neither drop it silently nor return the rows before it: they raise
+    ``StoreError`` naming that line. The stream poller treats the same tail as
+    a write still in flight and waits (``test_tail_reader.py``).
+    """
+    good = json.dumps(_make_event().to_dict(), sort_keys=True)
+    (tmp_path / EVENTS_FILENAME).write_text(f'{good}\n{{"actor": "clau', encoding="utf-8")
+
+    with pytest.raises(StoreError, match="Invalid JSON on line 2"):
+        read_events(tmp_path)
+    with pytest.raises(StoreError, match="Invalid JSON on line 2"):
+        read_event_stream(tmp_path)
+
+
 # --- read_events_raw ---
 
 
