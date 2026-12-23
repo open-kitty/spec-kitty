@@ -344,7 +344,11 @@ from kernel.clock import now_utc_iso
 # ``on_unavailable: report``. ``design-context``'s ``data.governance`` gains the same object, and
 # for an existing Mission reads a type no longer in force as that gap (``provider: NotInForce``)
 # rather than ``ProviderRefused``. Emitted only when a gap applies, so purely additive.
-CONTRACT_VERSION = "3.1.0"
+# 3.2.0 (Afterimage Q3): ``accept-mission`` and ``consolidate-mission`` success ``data`` add
+# ``review_separation_notes``: one line per approved work package whose reviewer is distinct from its
+# implementer only by self-stated profile (admitted as distinct, not shown independent). An added
+# field, so a minor bump; nothing is removed or renamed and no ``error_code`` changes.
+CONTRACT_VERSION = "3.2.0"
 MIN_PROVIDER_VERSION = "0.1.0"
 
 # Banned flags: enforced by parse_and_validate_policy() below (a policy whose

@@ -825,7 +825,7 @@ def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str]) -> list[
         if reviewer and weakest_review_separation(implementers, reviewer) == "profile":
             lines.append(
                 f"{wp_id}: reviewed by {reviewer}, distinct from its implementer ({', '.join(implementers)}) only by self-stated "
-                "profile (same tool and model); a distinct reviewer, not shown independent."
+                "profile (no tool or model recorded as different); a distinct reviewer, not shown independent."
             )
     return lines
 

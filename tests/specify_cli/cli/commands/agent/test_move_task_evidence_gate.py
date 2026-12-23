@@ -629,32 +629,27 @@ def test_a_different_implementers_resubmission_still_completes_the_bare_claim(mo
     move_task_module._mt_require_independent_approval(st)
 
 
-class _Printed:
-    def __init__(self) -> None:
-        self.lines: list[str] = []
-
-    def print(self, text: str, *_args: object, **_kwargs: object) -> None:
-        self.lines.append(text)
-
-
 @pytest.mark.parametrize(
-    ("approver", "noted"),
+    ("approver", "old_lane", "noted"),
     [
-        pytest.param("claude:claude-opus:reviewer-renata", True, id="profile-only"),
-        pytest.param("codex:gpt-5:reviewer-renata", False, id="another-tool"),
+        pytest.param("claude:claude-opus:reviewer-renata", Lane.IN_REVIEW, True, id="profile-only"),
+        pytest.param("codex:gpt-5:reviewer-renata", Lane.IN_REVIEW, False, id="another-tool"),
+        pytest.param("claude:claude-opus:reviewer-renata", Lane.APPROVED, False, id="approved-to-done-mover-is-not-the-reviewer"),
     ],
 )
-def test_a_profile_only_reviewer_is_admitted_and_reported_as_such(
-    implementer: list[str | None], monkeypatch: pytest.MonkeyPatch, approver: str, noted: bool
-) -> None:
-    """Afterimage Q3: a reviewer distinct only by self-stated profile is admitted, and said to be no more than that."""
+def test_a_profile_only_reviewer_is_admitted_and_reported_as_such(implementer: list[str | None], approver: str, old_lane: Lane, noted: bool) -> None:
+    """Afterimage Q3: a reviewer distinct only by self-stated profile is admitted, and said to be no more than that.
+
+    The note is kept on the move's state and printed only once the move has succeeded.
+    """
     implementer[0] = "claude:claude-opus:implementer-ivan"
-    printed = _Printed()
-    monkeypatch.setattr(move_task_module, "err_console", printed)
+    target = Lane.DONE if old_lane == Lane.APPROVED else Lane.APPROVED
+    st = _state(target, old_lane=old_lane, agent=approver)
 
-    move_task_module._mt_require_independent_approval(_state(Lane.APPROVED, agent=approver))
+    move_task_module._mt_require_independent_approval(st)
 
-    notes = [line for line in printed.lines if "self-stated profile" in line]
-    assert bool(notes) is noted
+    assert (st.review_separation_note is not None) is noted
     if noted:
-        assert "not as an independent review" in notes[0]
+        assert st.review_separation_note is not None
+        assert "self-stated profile" in st.review_separation_note
+        assert "not as an independent review" in st.review_separation_note

@@ -269,3 +269,29 @@ def test_an_api_claimed_wp_on_the_coordination_surface_passes_the_strict_gate(
     assert "incomplete_wps" not in payload["data"], payload
     assert "outstanding" in payload["data"], payload
     assert "metadata" not in payload["data"]["outstanding"], payload["data"]["outstanding"]
+
+
+@pytest.mark.parametrize(
+    ("reviewer", "noted"),
+    [
+        pytest.param("claude:claude-opus:reviewer-renata", True, id="profile-only"),
+        pytest.param("codex:gpt-5:reviewer-renata", False, id="another-tool"),
+    ],
+)
+def test_accept_mission_reports_a_review_distinct_only_by_self_stated_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reviewer: str, noted: bool) -> None:
+    """Afterimage Q3 (contract 3.1.0): accept names such a review, in the API data and the acceptance warnings."""
+    from specify_cli.consolidation import preflight
+
+    repo_root, _feature_dir = _seed_mission(tmp_path, wp02_cancel=None)
+    monkeypatch.setattr(preflight, "_implementer_identities", lambda _dir, _wp: ("claude:claude-opus:implementer-ivan",))
+    monkeypatch.setattr(preflight, "_latest_actor_for_transition", lambda _dir, wp, _lane: reviewer if wp == "WP01" else None)
+
+    payload = _accept_mission(repo_root, monkeypatch)
+    summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=True, mutate_matrix=False)
+
+    assert payload["success"] is True, payload
+    notes = payload["data"]["review_separation_notes"]
+    assert bool(notes) is noted
+    assert [warning for warning in summary.warnings if "self-stated profile" in warning] == notes
+    if noted:
+        assert notes == [line for line in notes if line.startswith("WP01: reviewed by claude:claude-opus:reviewer-renata")]
