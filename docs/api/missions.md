@@ -115,6 +115,7 @@ declares `FR` gated, `NFR` and `C` untracked and `SC` reported for `software-dev
 | `MISSION_DEFINITION_REFERENCE_INVALID` | A file the definition names is absent or lies outside its directory. |
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id does not match its directory, or (for `mission-type record`) the Mission's type. |
 | `MISSION_DEFINITION_DUPLICATE` | A definition with that id is already supplied; nothing is overwritten. |
+| `MISSION_DEFINITION_ALTERED` | The Mission's recorded definition no longer matches the `sha256` recorded with it (a change made after recording, not through an amendment). Operations that run from it refuse; `mission-type current --mission <mission>` and `agent status doctor` report it. Restore the recorded files from the commit that recorded them. A checkout that only converted line endings is not a change. |
 | `MISSION_DEFINITION_SUPPLY_UNSAFE` | A supplied archive or directory holds an absolute or `..` path, a link, a device or a pipe. |
 | `MISSION_DEFINITION_INVALID` | Any other definition the executor cannot run. |
 

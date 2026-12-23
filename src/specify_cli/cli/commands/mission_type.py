@@ -45,7 +45,17 @@ from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
 from specify_cli.cli.commands.mission_type_record import record_mission_type
-from runtime.next.mission_definition import MissionDefinition, MissionDefinitionError, frozen_definition, supplied_definition, supply_definitions
+from runtime.next.mission_definition import (
+    FROZEN_DEFINITION_DIRNAME,
+    MissionDefinition,
+    MissionDefinitionAlteredError,
+    MissionDefinitionError,
+    altered_message,
+    frozen_definition,
+    recorded_integrity,
+    supplied_definition,
+    supply_definitions,
+)
 
 if TYPE_CHECKING:
     from specify_cli.retrospective.schema import ProvenanceKind
@@ -164,11 +174,15 @@ def current_cmd(
             console.print(f"[red]Mission not found:[/red] {mission_slug}")
             raise typer.Exit(1)
 
-        definition = frozen_definition(feature_dir)
+        # Inspection reads the record as it is and reports a fingerprint mismatch (Afterimage Q4).
+        definition = frozen_definition(feature_dir, verify=False)
         if definition is None:
             console.print(f"[red]Error:[/red] Mission {mission_slug!r} records no mission-type definition.")
             raise typer.Exit(1)
         context = f"Mission: {mission_slug}"
+        integrity = recorded_integrity(definition)
+        if not integrity.matches:
+            console.print(f"[red]{MissionDefinitionAlteredError.error_code}:[/red] {altered_message(feature_dir / FROZEN_DEFINITION_DIRNAME, integrity)}")
 
     except MissionDefinitionError as exc:
         console.print(f"[red]Failed to read the Mission's recorded definition:[/red] {exc}")

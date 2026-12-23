@@ -54,6 +54,7 @@ class Category(StrEnum):
     BLANKED_RUNTIME_SLOT = "blanked_runtime_slot"
     WP_FILE_DRIFT = "wp_file_drift"
     EVENT_LOG_ERROR = "event_log_error"
+    RECORDED_DEFINITION_ALTERED = "recorded_definition_altered"
 
 
 @dataclass
@@ -624,6 +625,43 @@ def check_issue_matrix(
     return findings
 
 
+def check_recorded_definition(repo_root: Path, mission_slug: str) -> list[Finding]:
+    """An ERROR when the Mission's recorded definition no longer matches its fingerprint (Afterimage Q4).
+
+    Read where the runtime reads it (the PRIMARY metadata home), as it is, so the
+    mismatch is reported rather than refused. A Mission with no record, or whose
+    record cannot be located or read, gets no finding here: other commands refuse it.
+    """
+    from mission_runtime import MissionArtifactKind, placement_seam
+    from runtime.next.mission_definition import (
+        FROZEN_DEFINITION_DIRNAME,
+        MissionDefinitionError,
+        altered_message,
+        frozen_definition,
+        recorded_integrity,
+    )
+
+    try:
+        home = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+        definition = frozen_definition(home, verify=False)
+    except (MissionDefinitionError, OSError, ValueError, RuntimeError):
+        return []
+    if definition is None:
+        return []
+    integrity = recorded_integrity(definition)
+    if integrity.matches:
+        return []
+    return [
+        Finding(
+            severity=Severity.ERROR,
+            category=Category.RECORDED_DEFINITION_ALTERED,
+            wp_id=None,
+            message=altered_message(home / FROZEN_DEFINITION_DIRNAME, integrity),
+            recommended_action="Restore the recorded files from the commit that recorded them; operations that run from the definition refuse until then.",
+        )
+    ]
+
+
 def check_duplicate_frontmatter_keys(scan_dir: Path) -> list[Finding]:
     """Flag legacy dual-key artifacts (FR-008, #3372) — diagnostic only.
 
@@ -866,6 +904,9 @@ def run_doctor(
     # Legacy dual-key artifact finding (FR-008, #3372). Scoped to this mission's
     # own artifact tree; appended at the tail for the same order-stability reason.
     result.findings.extend(check_duplicate_frontmatter_keys(feature_dir))
+
+    # Afterimage Q4: a recorded definition altered since it was recorded; at the tail, as above.
+    result.findings.extend(check_recorded_definition(repo_root, mission_slug))
 
     # Canonical membership still follows the independent findings, as before.
     result.findings.extend(membership)
