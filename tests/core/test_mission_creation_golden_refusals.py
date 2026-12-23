@@ -77,7 +77,7 @@ _STRAY = "stray.txt"
 
 def _create(repo: Path, slug: str, topology: MissionTopology, **kwargs: Any) -> Callable[[], MissionCreationResult]:
     kwargs.setdefault("allow_worktree_context", True)
-    return lambda: create_mission_core(repo, slug, topology=topology, **kwargs)
+    return lambda: create_mission_core(repo, slug, topology=topology, **{"mission": "software-dev", **kwargs})
 
 
 def _protected_main(root: Path) -> Path:
@@ -198,7 +198,7 @@ def test_protected_recreate(tmp_path: Path) -> None:
         topology=MissionTopology.SINGLE_BRANCH,
         allow_worktree_context=True,
         allow_duplicate=True,
-        **kwargs,
+        **{"mission": "software-dev", **kwargs},
     )
     observed = run_cell(repo, tmp_path, _create(repo, slug, MissionTopology.SINGLE_BRANCH, **kwargs), slugs=[slug])
     assert_golden(_FAMILY, "protected_recreate", observed)

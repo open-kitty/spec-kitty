@@ -75,7 +75,7 @@ def _create(repo: Path, slug: str, **overrides: object) -> MissionCreationResult
         **_mission_summary(slug),
         **overrides,
     }
-    return create_mission_core(repo, slug, **kwargs)
+    return create_mission_core(repo, slug, **{"mission": "software-dev", **kwargs})
 
 
 def _commit_spec(repo: Path, feature_dir: Path) -> None:
@@ -140,7 +140,7 @@ def _create_later(repo: Path, slug: str, *, after: MissionCreationResult, **over
         **_mission_summary(slug),
         **overrides,
     }
-    return _create_mission_core_failure_atomic(repo, slug, _mission_id=str(ULID.from_timestamp(first_timestamp + 2.0)), **kwargs)
+    return _create_mission_core_failure_atomic(repo, slug, _mission_id=str(ULID.from_timestamp(first_timestamp + 2.0)), **{"mission": "software-dev", **kwargs})
 
 
 # ---------------------------------------------------------------------------

@@ -176,6 +176,7 @@ def test_existing_mission_branch_name_refuses_create(tmp_path: Path) -> None:
             friendly_name="Existing Branch B",
             purpose_tldr="Refused by an existing mission branch.",
             purpose_context="This mission must be refused because its minted branch name already exists on disk.",
+            mission="software-dev",
         )
     # Discriminates the DEDICATED pre-check (error_code) from git's own
     # generic `checkout -b` failure, which would ALSO raise a
@@ -207,12 +208,12 @@ def test_recreate_of_existing_mission_reports_mission_already_exists(tmp_path: P
         "purpose_tldr": "Second create must report the existing mission.",
         "purpose_context": "The second create of the same mission must be refused as already existing.",
     }
-    first = _create_mission_core_failure_atomic(repo, "recreate-existing-a", **kwargs)
+    first = _create_mission_core_failure_atomic(repo, "recreate-existing-a", **{"mission": "software-dev", **kwargs})
     meta_path = first.feature_dir / "meta.json"
     meta_before = meta_path.read_text(encoding="utf-8")
 
     with pytest.raises(MissionCreationError) as exc_info:
-        _create_mission_core_failure_atomic(repo, "recreate-existing-a", **kwargs)
+        _create_mission_core_failure_atomic(repo, "recreate-existing-a", **{"mission": "software-dev", **kwargs})
 
     assert exc_info.value.error_code == "MISSION_ALREADY_EXISTS"
     assert meta_path.read_text(encoding="utf-8") == meta_before
@@ -267,6 +268,7 @@ def test_protected_recreate_guard_cannot_be_masked_by_live_duplicate(tmp_path: P
             target_branch="main",
             allow_worktree_context=True,
             allow_duplicate=True,
+            mission="software-dev",
         )
 
     first = create()

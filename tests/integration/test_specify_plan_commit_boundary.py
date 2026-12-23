@@ -72,7 +72,7 @@ def _summary(slug: str) -> dict[str, str]:
 def _create_mission(repo: Path, slug: str) -> Path:
     """Run create_mission_core against ``repo`` and return the feature_dir."""
     with chdir(repo):
-        result = create_mission_core(repo, slug, **_summary(slug))
+        result = create_mission_core(repo, slug, **{"mission": "software-dev", **_summary(slug)})
     feature_dir: Path = result.feature_dir
     return feature_dir
 

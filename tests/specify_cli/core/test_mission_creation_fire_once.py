@@ -126,7 +126,7 @@ def test_mission_created_fanout_fires_exactly_once(tmp_path: Path, _isolated_ada
     _init_repo(tmp_path)
     slug = "fire-once-mission"
 
-    result = create_mission_core(tmp_path, slug, **_mission_summary(slug))
+    result = create_mission_core(tmp_path, slug, **{"mission": "software-dev", **_mission_summary(slug)})
 
     # No drop / no double-write: exactly one MissionCreated row on the canonical log.
     rows = _read_jsonl(_canonical_log(result))
@@ -158,8 +158,8 @@ def test_mission_created_resume_does_not_double_fire(tmp_path: Path, _isolated_a
     # unpinned calls land in one dir only by timing luck. The identity goes in
     # through the private input of the create body, not a patch.
     mission_id = str(ULID())
-    first = _create_mission_core_failure_atomic(tmp_path, slug, **_mission_summary(slug), _mission_id=mission_id)
-    second = _create_mission_core_failure_atomic(tmp_path, slug, **_mission_summary(slug), _mission_id=mission_id)
+    first = _create_mission_core_failure_atomic(tmp_path, slug, **{"mission": "software-dev", **_mission_summary(slug)}, _mission_id=mission_id)
+    second = _create_mission_core_failure_atomic(tmp_path, slug, **{"mission": "software-dev", **_mission_summary(slug)}, _mission_id=mission_id)
 
     # Guard the pin's premise: both calls must resolve to one mission directory,
     # else the "resume" dedup below is not actually being exercised.

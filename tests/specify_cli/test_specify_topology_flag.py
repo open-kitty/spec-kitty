@@ -122,7 +122,7 @@ def _invoke_specify(args: list[str]) -> Result:
 
     from specify_cli import app as main_app
 
-    return CliRunner().invoke(main_app, ["specify", *args])
+    return CliRunner().invoke(main_app, ["specify", "--mission-type", "software-dev", *args])
 
 
 # ---------------------------------------------------------------------------

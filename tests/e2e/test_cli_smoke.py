@@ -72,6 +72,8 @@ class TestFullCLIWorkflow:
             "agent",
             "mission",
             "create",
+            "--mission-type",
+            "software-dev",
             "configured-template-smoke",
             "--json",
         )

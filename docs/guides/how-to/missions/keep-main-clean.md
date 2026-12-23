@@ -43,7 +43,7 @@ If you want to plan from the repository root checkout but land somewhere other t
 
 ```bash
 spec-kitty agent mission branch-context --json --target-branch develop
-spec-kitty agent mission create "new-dashboard" --target-branch develop --json
+spec-kitty agent mission create "new-dashboard" --mission-type software-dev --target-branch develop --json
 ```
 
 The packaged `/spec-kitty.specify` prompt now tells the agent to restate:

@@ -66,7 +66,7 @@ def test_coord_create_mints_coord_topology(tmp_path: Path) -> None:
     """A normal create (coordination branch minted) stores topology == 'coord'."""
     _init_git_repo(tmp_path)
     with _patched_context(tmp_path):
-        create_mission_core(tmp_path, "topology-coord", **_mission_summary("topology-coord"))
+        create_mission_core(tmp_path, "topology-coord", **{"mission": "software-dev", **_mission_summary("topology-coord")})
 
     meta = _read_meta(tmp_path)
     assert meta["coordination_branch"]  # coordination branch present
@@ -99,7 +99,7 @@ def test_no_coord_create_mints_single_branch(tmp_path: Path) -> None:
             tmp_path,
             "topology-single",
             topology=MissionTopology.SINGLE_BRANCH,
-            **_mission_summary("topology-single"),
+            **{"mission": "software-dev", **_mission_summary("topology-single")},
         )
 
     meta = _read_meta(tmp_path)
@@ -131,7 +131,7 @@ def test_coordinationless_create_persists_topology_so_2453_routing_is_not_cwd(
             tmp_path,
             "topology-2453-linkage",
             topology=MissionTopology.SINGLE_BRANCH,
-            **_mission_summary("topology-2453-linkage"),
+            **{"mission": "software-dev", **_mission_summary("topology-2453-linkage")},
         )
 
     meta = _read_meta(tmp_path)

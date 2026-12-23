@@ -107,7 +107,7 @@ def test_coord_create_scaffold_commit_keeps_status_off_target_branch(tmp_path: P
         "coord-status-placement",
         topology=MissionTopology.COORD,
         target_branch=_TARGET_BRANCH,
-        **_summary("coord-status-placement"),
+        **{"mission": "software-dev", **_summary("coord-status-placement")},
     )
     slug = result.mission_slug
     mission_rel = f"kitty-specs/{slug}"

@@ -130,6 +130,7 @@ def test_make_mission_meta_is_byte_identical_to_direct_core_call(tmp_path: Path)
         allow_worktree_context=True,
         _mission_id=factory_meta["mission_id"],
         _created_at=factory_meta["created_at"],
+        mission="software-dev",
     )
 
     direct_bytes = _read_meta_bytes(direct_repo, "parity-mission")

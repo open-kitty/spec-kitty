@@ -57,7 +57,7 @@ def _slug(topology: MissionTopology, variant: str) -> str:
 
 
 def _create(repo: Path, slug: str, topology: MissionTopology, **kwargs: Any) -> Callable[[], MissionCreationResult]:
-    return lambda: create_mission_core(repo, slug, topology=topology, allow_worktree_context=True, **kwargs)
+    return lambda: create_mission_core(repo, slug, topology=topology, allow_worktree_context=True, **{"mission": "software-dev", **kwargs})
 
 
 @pytest.mark.parametrize("topology", _FLAT, ids=lambda t: t.value)

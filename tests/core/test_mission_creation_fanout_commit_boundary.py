@@ -60,7 +60,7 @@ def test_protected_bootstrap_preserves_disclosed_local_source(tmp_path, monkeypa
     _git(tmp_path, "branch", "-M", "main")
     emitted = []
     monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", lambda **kwargs: emitted.append(kwargs))
-    result = create_mission_core(tmp_path, "bootstrap", allow_worktree_context=True, **_mission_summary("bootstrap"))
+    result = create_mission_core(tmp_path, "bootstrap", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("bootstrap")})
     assert result.feature_dir / "status.events.jsonl" not in result.uncommitted_files
     assert not (result.feature_dir / "status.events.jsonl").exists()
     coordination_branch = result.meta["coordination_branch"]
@@ -92,7 +92,7 @@ def test_creation_fanout_follows_the_scaffold_commit(tmp_path, monkeypatch):
         emitted.append((kwargs["envelope"]["event_type"], 0 if committed else 1))
 
     monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", capture)
-    create_mission_core(tmp_path, "committed-first", allow_worktree_context=True, **_mission_summary("committed-first"))
+    create_mission_core(tmp_path, "committed-first", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("committed-first")})
     assert [event_type for event_type, _ in emitted] == ["MissionCreated", "SpecifyStarted"]
     assert all(returncode == 0 for _, returncode in emitted), emitted
 
@@ -131,7 +131,7 @@ def test_hard_commit_failure_does_not_fanout_discarded_creation(tmp_path, monkey
 
     monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", lambda **kwargs: emitted.append(kwargs))
     with pytest.raises(RuntimeError, match="injected scaffold commit failure"):
-        create_mission_core(tmp_path, "late-refusal", allow_worktree_context=True, **_mission_summary("late-refusal"))
+        create_mission_core(tmp_path, "late-refusal", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("late-refusal")})
     assert not emitted
 
 
@@ -150,7 +150,9 @@ def test_head_mismatch_bootstrap_keeps_planning_target_and_disclosure(tmp_path, 
     _git(tmp_path, "branch", "planning-work")
     emitted = []
     monkeypatch.setattr("specify_cli.status.adapters.fire_lifecycle_fanout", lambda **kwargs: emitted.append(kwargs))
-    result = create_mission_core(tmp_path, "other-target", target_branch="planning-work", allow_worktree_context=True, **_mission_summary("other-target"))
+    result = create_mission_core(
+        tmp_path, "other-target", target_branch="planning-work", allow_worktree_context=True, **{"mission": "software-dev", **_mission_summary("other-target")}
+    )
     assert result.target_branch == "planning-work"
     assert result.current_branch == "operator-work"
     assert result.feature_dir / "status.events.jsonl" not in result.uncommitted_files

@@ -201,7 +201,7 @@ The private scratch worktree that `consolidate` uses under `.kittify/runtime/mer
 Set the policy when you create the Mission:
 
 ```bash
-spec-kitty agent mission create "<slug>" --retain-branches --retain-worktrees ...
+spec-kitty agent mission create "<slug>" --mission-type <type> --retain-branches --retain-worktrees ...
 ```
 
 ## Complete a Direct-on-Target Mission (`--skip-lanes`)

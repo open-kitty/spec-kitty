@@ -500,7 +500,7 @@ def _print_worktree_navigation_hint(mission_slug: str, error_msg: str) -> None:
     if main_repo is not None:
         console.print("\n[cyan]Run from the main repository instead:[/cyan]")
         console.print(f"  cd {main_repo}")
-        console.print(f"  spec-kitty agent mission create {mission_slug}")
+        console.print(f"  spec-kitty agent mission create {mission_slug} --mission-type <type>")
 
 
 def _emit_create_core_error_and_exit(

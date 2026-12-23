@@ -5571,8 +5571,10 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
 │                          [required]                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission-type          <str>                     Mission type (e.g.,        │
-│                                                   software-dev, research)    │
+│ --mission-type          <str>                     Mission Type to create     │
+│                                                   (required; e.g.,           │
+│                                                   software-dev). None is     │
+│                                                   chosen for you.            │
 │ --topology              <single_branch|lanes|coo  Mission shape:             │
 │                         rd|lanes_with_coord>      single_branch | lanes |    │
 │                                                   coord | lanes_with_coord.  │

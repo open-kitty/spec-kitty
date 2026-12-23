@@ -67,7 +67,7 @@ def _slug(*parts: str) -> str:
 
 
 def _create(repo: Path, slug: str, topology: MissionTopology, **kwargs: Any) -> Callable[[], MissionCreationResult]:
-    return lambda: create_mission_core(repo, slug, topology=topology, allow_worktree_context=True, **kwargs)
+    return lambda: create_mission_core(repo, slug, topology=topology, allow_worktree_context=True, **{"mission": "software-dev", **kwargs})
 
 
 _PROTECTED_CELLS: dict[str, tuple[MissionTopology, dict[str, Any]]] = {

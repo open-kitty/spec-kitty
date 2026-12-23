@@ -179,9 +179,9 @@ def _traced_create(
         env.setenv("GIT_TRACE", str(trace))
         try:
             if mission_id is None:
-                create_mission_core(repo, slug, **kwargs)
+                create_mission_core(repo, slug, **{"mission": "software-dev", **kwargs})
             else:
-                _create_mission_core_failure_atomic(repo, slug, **kwargs, _mission_id=mission_id)
+                _create_mission_core_failure_atomic(repo, slug, **{"mission": "software-dev", **kwargs}, _mission_id=mission_id)
         except Exception as exc:  # the refusal is the observed outcome
             error = exc
     return _git_sequence(trace, tmp_root), error

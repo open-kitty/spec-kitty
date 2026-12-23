@@ -158,6 +158,7 @@ from specify_cli.mission_metadata import (
 # ``mission_creation.<name>`` stays the import surface. These are import
 # points, not patch points (see the module docstring).
 from specify_cli.core.mission_creation_errors import (
+    MissionTypeNotChosenError as MissionTypeNotChosenError,
     MissionCreationError as MissionCreationError,
     CoordCreateEventsCommitError as CoordCreateEventsCommitError,
     ScaffoldCommitFailedError as ScaffoldCommitFailedError,
@@ -215,8 +216,8 @@ from specify_cli.core.mission_creation_scaffold import (
 from specify_cli.meta_keys import TopologySource
 from runtime.next.mission_definition import (
     SUPPLIED_DEFINITIONS_DIR,
+    MissionDefinitionIdMismatchError,
     MissionDefinitionNotFoundError,
-    MissionTypeNotChosenError,
     load_mission_definition,
     supplied_definition,
 )
@@ -290,7 +291,14 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> tu
             "source_fingerprint": recorded.source_fingerprint,
             "pack": recorded.pack_id,
         }
-        return load_mission_definition(recorded.directory), provenance
+        served = load_mission_definition(recorded.directory)
+        if served.id != mission_type:
+            # The Mission records the type it was asked for; a served definition of another
+            # id would make meta.json and the duplicate check disagree (Afterimage R1).
+            raise MissionDefinitionIdMismatchError(
+                f"Charter served a definition of Mission Type {served.id!r} for {mission_type!r}. Nothing was written."
+            )
+        return served, provenance
     definition = supplied_definition(governance_root, mission_type)
     if definition is None:
         raise MissionDefinitionNotFoundError(

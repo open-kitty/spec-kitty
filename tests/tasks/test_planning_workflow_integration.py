@@ -55,6 +55,8 @@ def test_create_feature_in_main_no_worktree(test_project: Path, run_cli) -> None
         "agent",
         "mission",
         "create",
+        "--mission-type",
+        "software-dev",
         "test-planning-workflow",
         "--json",
     )

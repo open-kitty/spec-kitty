@@ -155,7 +155,7 @@ def _slugify_feature_input(value: str) -> str:
 
 def specify(
     mission: str = typer.Argument(..., help="Mission name or slug (e.g., user-authentication)"),
-    mission_type: str | None = typer.Option(None, "--mission-type", help="Mission type (e.g., software-dev, research)"),
+    mission_type: str | None = typer.Option(None, "--mission-type", help="Mission Type to create (required; e.g., software-dev). None is chosen for you."),
     mission_type_alias: str | None = typer.Option(None, "--mission", hidden=True, help="(deprecated) Use --mission-type"),
     topology: MissionTopology | None = typer.Option(
         None,

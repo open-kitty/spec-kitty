@@ -74,7 +74,7 @@ def _invoke(repo_root: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> Any
     from specify_cli.cli.commands.agent.mission import app
 
     monkeypatch.chdir(repo_root)
-    return CliRunner().invoke(app, ["create", *args, "--json"])
+    return CliRunner().invoke(app, ["create", "--mission-type", "software-dev", *args, "--json"])
 
 
 def _payload(output: str) -> dict[str, Any]:
@@ -309,7 +309,7 @@ def test_create_target_replacement_is_announced_in_human_output(tmp_path: Path, 
     first = _payload(_invoke(repo_root, monkeypatch, "alpha").output)
     _commit_scaffold(repo_root, first)
 
-    result = CliRunner().invoke(app, ["create", "beta"], terminal_width=400)
+    result = CliRunner().invoke(app, ["create", "--mission-type", "software-dev", "beta"], terminal_width=400)
 
     assert result.exit_code == 0, result.output
     flat = " ".join(result.output.split())

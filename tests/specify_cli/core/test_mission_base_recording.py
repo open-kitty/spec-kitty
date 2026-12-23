@@ -53,7 +53,7 @@ def _create(repo_root: Path, monkeypatch: pytest.MonkeyPatch, *args: str) -> dic
     from specify_cli.cli.commands.agent.mission import app
 
     monkeypatch.chdir(repo_root)
-    result = CliRunner().invoke(app, ["create", SLUG, *args, "--json"])
+    result = CliRunner().invoke(app, ["create", "--mission-type", "software-dev", SLUG, *args, "--json"])
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output.strip().splitlines()[-1])
     assert isinstance(payload, dict)

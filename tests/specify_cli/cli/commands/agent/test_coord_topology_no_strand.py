@@ -123,6 +123,8 @@ def _create_pr_bound(repo: Path, slug: str) -> dict[str, object]:
             mission_app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 slug,
                 "--pr-bound",
                 "--json",

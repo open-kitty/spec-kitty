@@ -99,7 +99,7 @@ def test_mission_create_appends_mission_created_and_specify_started(tmp_path: Pa
     """A fresh mission's canonical event log records both `MissionCreated` and `SpecifyStarted`."""
     _init_repo(tmp_path)
 
-    result = create_mission_core(tmp_path, "lifecycle-stream-1067", **_mission_summary("lifecycle-stream-1067"))
+    result = create_mission_core(tmp_path, "lifecycle-stream-1067", **{"mission": "software-dev", **_mission_summary("lifecycle-stream-1067")})
 
     log = _canonical_log(result)
     rows = _read_jsonl(log)
@@ -117,7 +117,7 @@ def test_mission_create_specify_started_payload_references_spec_md(tmp_path: Pat
     """The `SpecifyStarted` payload identifies the spec.md artifact."""
     _init_repo(tmp_path)
 
-    result = create_mission_core(tmp_path, "lifecycle-stream-1067", **_mission_summary("lifecycle-stream-1067"))
+    result = create_mission_core(tmp_path, "lifecycle-stream-1067", **{"mission": "software-dev", **_mission_summary("lifecycle-stream-1067")})
 
     rows = _read_jsonl(_canonical_log(result))
     specify = next(r for r in rows if r.get("event_type") == "SpecifyStarted")
@@ -133,7 +133,7 @@ def test_mission_create_specify_started_is_idempotent(tmp_path: Path) -> None:
     """
     _init_repo(tmp_path)
 
-    first = create_mission_core(tmp_path, "lifecycle-stream-1067", **_mission_summary("lifecycle-stream-1067"))
+    first = create_mission_core(tmp_path, "lifecycle-stream-1067", **{"mission": "software-dev", **_mission_summary("lifecycle-stream-1067")})
 
     # Replay an emit at the same artifact_path, into the directory of the log
     # the create wrote (the coordination Mission dir on a coord create); the

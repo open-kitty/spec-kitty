@@ -105,7 +105,7 @@ def test_happy_path_creates_directory_and_returns_result(tmp_path: Path) -> None
     """create_mission_core creates the mission dir, meta.json, spec.md and returns MissionCreationResult."""
     _init_git_repo(tmp_path)
 
-    result = create_mission_core(tmp_path, "test-feature", **_mission_summary("test-feature"))
+    result = create_mission_core(tmp_path, "test-feature", **{"mission": "software-dev", **_mission_summary("test-feature")})
 
     assert isinstance(result, MissionCreationResult)
     # Post-083: mission_slug is "<human-slug>-<mid8>" where mid8 is the first
@@ -157,7 +157,7 @@ def test_result_created_files_populated(tmp_path: Path) -> None:
     """MissionCreationResult.created_files lists the key files."""
     _init_git_repo(tmp_path)
 
-    result = create_mission_core(tmp_path, "my-feature", **_mission_summary("my-feature"))
+    result = create_mission_core(tmp_path, "my-feature", **{"mission": "software-dev", **_mission_summary("my-feature")})
 
     # Re-pinned on a real ``main`` (equal or stronger, verified on f0f3daa55): the scaffold
     # commit onto protected ``main`` is a bootstrap skip, so the create reports
@@ -179,7 +179,7 @@ def test_leftover_pending_origin_is_ignored_and_left_in_place(tmp_path: Path) ->
     pending_origin = tmp_path / ".kittify" / "pending-origin.yaml"
     pending_origin.write_text("provider: linear\nissue_key: ENG-42\nissue_id: issue-123\n", encoding="utf-8")
 
-    result = create_mission_core(tmp_path, "ticket-feature", **_mission_summary("ticket-feature"))
+    result = create_mission_core(tmp_path, "ticket-feature", **{"mission": "software-dev", **_mission_summary("ticket-feature")})
 
     assert (result.feature_dir / "meta.json").exists()
     assert "origin_ticket" not in result.meta
@@ -196,7 +196,7 @@ def test_invalid_slug_raises(tmp_path: Path) -> None:
     _init_git_repo(tmp_path)
 
     with pytest.raises(MissionCreationError, match="Invalid mission slug"):
-        create_mission_core(tmp_path, "Invalid_Slug", **_mission_summary("Invalid_Slug"))
+        create_mission_core(tmp_path, "Invalid_Slug", **{"mission": "software-dev", **_mission_summary("Invalid_Slug")})
 
 
 def test_slug_starting_with_number_accepted(tmp_path: Path) -> None:
@@ -206,7 +206,7 @@ def test_slug_starting_with_number_accepted(tmp_path: Path) -> None:
     # Slug validation must pass; creation may succeed or fail for non-slug reasons,
     # but must NOT raise MissionCreationError with "Invalid mission slug".
     try:
-        create_mission_core(tmp_path, "123-fix", **_mission_summary("123-fix"))
+        create_mission_core(tmp_path, "123-fix", **{"mission": "software-dev", **_mission_summary("123-fix")})
     except MissionCreationError as exc:
         assert "Invalid mission slug" not in str(exc), f"Digit-prefixed slug '123-fix' must no longer be rejected for slug format. Got: {exc}"
 
@@ -216,7 +216,7 @@ def test_uppercase_slug_raises(tmp_path: Path) -> None:
     _init_git_repo(tmp_path)
 
     with pytest.raises(MissionCreationError, match="Invalid mission slug"):
-        create_mission_core(tmp_path, "User-Auth", **_mission_summary("User-Auth"))
+        create_mission_core(tmp_path, "User-Auth", **{"mission": "software-dev", **_mission_summary("User-Auth")})
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +234,7 @@ def test_worktree_context_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.chdir(linked)
 
     with pytest.raises(MissionCreationError, match="worktree"):
-        create_mission_core(repo, "test-feature", **_mission_summary("test-feature"))
+        create_mission_core(repo, "test-feature", **{"mission": "software-dev", **_mission_summary("test-feature")})
     assert not list((repo / "kitty-specs").iterdir())
 
 
@@ -245,7 +245,7 @@ def test_not_git_repo_raises(tmp_path: Path) -> None:
     (tmp_path / "kitty-specs").mkdir()
 
     with pytest.raises(MissionCreationError, match="git repository"):
-        create_mission_core(tmp_path, "test-feature", **_mission_summary("test-feature"))
+        create_mission_core(tmp_path, "test-feature", **{"mission": "software-dev", **_mission_summary("test-feature")})
     assert not list((tmp_path / "kitty-specs").iterdir())
 
 
@@ -255,7 +255,7 @@ def test_detached_head_raises(tmp_path: Path) -> None:
     subprocess.run(["git", "checkout", "--detach"], cwd=tmp_path, capture_output=True, check=True)
 
     with pytest.raises(MissionCreationError, match="detached HEAD"):
-        create_mission_core(tmp_path, "test-feature", **_mission_summary("test-feature"))
+        create_mission_core(tmp_path, "test-feature", **{"mission": "software-dev", **_mission_summary("test-feature")})
 
 
 # ---------------------------------------------------------------------------
@@ -271,7 +271,7 @@ def test_explicit_target_branch(tmp_path: Path) -> None:
         tmp_path,
         "test-feature",
         target_branch="2.x",
-        **_mission_summary("test-feature"),
+        **{"mission": "software-dev", **_mission_summary("test-feature")},
     )
 
     assert result.target_branch == "2.x"
@@ -289,7 +289,7 @@ def test_target_branch_defaults_to_current(tmp_path: Path) -> None:
     _init_git_repo(tmp_path)
     subprocess.run(["git", "checkout", "-b", "develop"], cwd=tmp_path, capture_output=True, check=True)
 
-    result = create_mission_core(tmp_path, "my-feature", **_mission_summary("my-feature"))
+    result = create_mission_core(tmp_path, "my-feature", **{"mission": "software-dev", **_mission_summary("my-feature")})
 
     assert result.target_branch == "develop"
     meta = json.loads((result.feature_dir / "meta.json").read_text(encoding="utf-8"))
@@ -309,7 +309,7 @@ def test_default_mission_is_software_dev(tmp_path: Path) -> None:
     """When mission is None, defaults to 'software-dev'."""
     _init_git_repo(tmp_path)
 
-    result = create_mission_core(tmp_path, "basic-feature", **_mission_summary("basic-feature"))
+    result = create_mission_core(tmp_path, "basic-feature", **{"mission": "software-dev", **_mission_summary("basic-feature")})
 
     assert result.meta["mission_type"] == "software-dev"
 
@@ -369,7 +369,7 @@ def test_slug_uses_mid8_suffix_not_numeric_prefix(tmp_path: Path) -> None:
     """
     _init_git_repo(tmp_path)
 
-    result = create_mission_core(tmp_path, "padded-test", **_mission_summary("padded-test"))
+    result = create_mission_core(tmp_path, "padded-test", **{"mission": "software-dev", **_mission_summary("padded-test")})
 
     # No NNN- prefix — slug is "<human-slug>-<mid8>".
     assert result.mission_slug.startswith("padded-test-")

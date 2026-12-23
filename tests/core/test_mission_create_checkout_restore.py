@@ -123,7 +123,7 @@ def test_failed_create_restores_branch_and_leaves_no_orphan(tmp_path: Path, monk
             tmp_path,
             "atomicity-check",
             allow_worktree_context=True,
-            **_mission_summary("atomicity-check"),
+            **{"mission": "software-dev", **_mission_summary("atomicity-check")},
         )
 
     # (a) operator is back on their original branch.
@@ -171,7 +171,7 @@ def test_failed_create_restores_owned_checkout_ref_and_index(tmp_path: Path) -> 
             # occurrence_map tests_fixtures: rename to the typed create root (WP10 T055)
             owned_create_root=resolve_owned_create_root(primary, linked),
             topology=MissionTopology.SINGLE_BRANCH,
-            **_mission_summary("owned-late-failure"),
+            **{"mission": "software-dev", **_mission_summary("owned-late-failure")},
         )
 
     assert get_current_branch(linked) == "owned-work"
@@ -264,7 +264,7 @@ def test_meta_json_commit_hard_failure_raises_and_restores_git_state(tmp_path: P
             tmp_path,
             "meta-commit-hard-failure",
             allow_worktree_context=True,
-            **_mission_summary("meta-commit-hard-failure"),
+            **{"mission": "software-dev", **_mission_summary("meta-commit-hard-failure")},
         )
 
     # NFR-001: the step name is added by production's try/except wrapper
@@ -356,7 +356,7 @@ def test_meta_json_commit_hard_failure_message_names_step_and_git_error(tmp_path
             tmp_path,
             "meta-commit-json-payload",
             allow_worktree_context=True,
-            **_mission_summary("meta-commit-json-payload"),
+            **{"mission": "software-dev", **_mission_summary("meta-commit-json-payload")},
         )
 
     message = str(exc_info.value)
@@ -396,11 +396,11 @@ def test_meta_json_commit_empty_changeset_surfaces_typed_already_exists(tmp_path
         **_mission_summary("meta-commit-empty-changeset"),
         **identity,
     }
-    first = _create_mission_core_failure_atomic(tmp_path, "meta-commit-empty-changeset", **kwargs)
+    first = _create_mission_core_failure_atomic(tmp_path, "meta-commit-empty-changeset", **{"mission": "software-dev", **kwargs})
     assert first.feature_dir / "meta.json" not in first.uncommitted_files, "the first scaffold must be committed"
 
     with pytest.raises(MissionAlreadyExistsError) as exc_info:
-        _create_mission_core_failure_atomic(tmp_path, "meta-commit-empty-changeset", **kwargs)
+        _create_mission_core_failure_atomic(tmp_path, "meta-commit-empty-changeset", **{"mission": "software-dev", **kwargs})
 
     assert exc_info.value.error_code == "MISSION_ALREADY_EXISTS"
     # NFR-001 step context is preserved by the typed re-raise, verbatim with

@@ -352,7 +352,8 @@ def _invoke_mission_create_cli(repo: Path, args: list[str]) -> dict[str, object]
         contextlib.chdir(repo),
         patch("specify_cli.cli.commands.agent.mission.locate_project_root", return_value=repo),
     ):
-        result = runner.invoke(_mission_app, ["create", *args], input="")
+        type_args = [] if "--mission-type" in args else ["--mission-type", "software-dev"]
+        result = runner.invoke(_mission_app, ["create", *type_args, *args], input="")
     if result.exit_code != 0:
         raise AssertionError(f"mission create CLI failed (exit {result.exit_code}): {result.output}")
     return _first_json_line(result.output)

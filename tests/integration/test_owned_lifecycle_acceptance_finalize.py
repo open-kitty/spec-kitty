@@ -953,7 +953,7 @@ def test_armed_get_main_repo_root_pin_owned_mission_create(tmp_path: Path, monke
         allow_worktree_context=True,
         owned_create_root=create_root,
         topology=MissionTopology.SINGLE_BRANCH,
-        **_mission_summary("owned-armed-pin"),
+        **{"mission": "software-dev", **_mission_summary("owned-armed-pin")},
     )
 
     assert result.owned_checkout is not None

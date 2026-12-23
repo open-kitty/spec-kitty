@@ -1450,7 +1450,7 @@ def test_seeded_coord_branch_not_reported_diverged(monkeypatch: pytest.MonkeyPat
         "doctor-seeded",
         topology=MissionTopology.COORD,
         allow_worktree_context=True,
-        **_doctor_mission_summary("doctor-seeded"),
+        **{"mission": "software-dev", **_doctor_mission_summary("doctor-seeded")},
     )
     coordination_branch = result.meta["coordination_branch"]
     # Non-vacuity: prove the coordination branch really carries the seeded
@@ -1492,7 +1492,7 @@ def test_genuinely_diverged_legacy_still_reported(monkeypatch: pytest.MonkeyPatc
         "doctor-diverged",
         topology=MissionTopology.COORD,
         allow_worktree_context=True,
-        **_doctor_mission_summary("doctor-diverged"),
+        **{"mission": "software-dev", **_doctor_mission_summary("doctor-diverged")},
     )
     mid8 = str(result.meta["mid8"])
     # Get-or-create: T031 already materialized this worktree at create time;

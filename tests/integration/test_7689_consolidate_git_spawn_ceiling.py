@@ -185,7 +185,7 @@ def test_consolidate_of_one_approved_work_package_stays_under_the_git_spawn_ceil
         _commit_all(root, env, "set up spec-kitty")
     _git(root, env, "checkout", "-q", "-b", _TOPIC)
 
-    created = cli("agent", "mission", "create", "demo", "--json", "--topology", "lanes_with_coord")
+    created = cli("agent", "mission", "create", "--mission-type", "software-dev", "demo", "--json", "--topology", "lanes_with_coord")
     match = re.search(r'"mission_slug"\s*:\s*"([^"]+)"', created)
     assert match, created
     slug = match.group(1)
