@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 import json
+import random
 from pathlib import Path
 
 import pytest
@@ -141,8 +142,9 @@ def _drive(tmp_path: Path, base_lines: list[str], ours_lines: list[str], theirs_
 
 
 def test_mission_events_driver_unions_both_sides_once_in_a_deterministic_order(tmp_path: Path) -> None:
-    """Append-only union: the ancestor's rows first, then both sides' added rows by timestamp,
-    each side's own order kept, identical rows once; swapping the sides changes nothing. Only
+    """Append-only union: the ancestor's rows and the rows both sides added first, then each
+    side's own added rows by timestamp, each side's order kept, identical rows once; swapping
+    the sides changes nothing. Only
     one side advanced the run; the other added invocation rows."""
     base_rows = [_mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r")]
     shared = _mission_row("MissionNextInvoked", "2026-12-23T10:05:00Z", agent="a")
@@ -156,7 +158,8 @@ def test_mission_events_driver_unions_both_sides_once_in_a_deterministic_order(t
     ]
 
     merged = _drive(tmp_path, base_rows, ours_rows, theirs_rows)
-    assert merged == [base_rows[0], ours_rows[1], theirs_rows[1], theirs_rows[2], shared]
+    # The row both sides hold is common: it follows the ancestor's rows.
+    assert merged == [base_rows[0], shared, ours_rows[1], theirs_rows[1], theirs_rows[2]]
     assert _drive(tmp_path, base_rows, theirs_rows, ours_rows) == merged
 
 
@@ -173,6 +176,43 @@ def test_mission_events_driver_refuses_both_sides_advancing_one_run_and_unions_t
 
     other_run = [_mission_row("MissionRunStarted", "2026-12-23T10:03:00Z", run_id="s")]
     assert _drive(tmp_path, [], ours_rows, other_run) == [*ours_rows, *other_run]
+
+
+def _property_row(**entry: object) -> tuple[str, str, str]:
+    line = json.dumps(entry, sort_keys=True)
+    return (line, line, str(entry.get("timestamp") or ""))
+
+
+def test_mission_events_union_does_not_depend_on_which_side_is_ours() -> None:
+    """Property, over seeded random logs: the union is the same whichever side is ``ours``,
+    keeps every row of either side, puts the rows both sides hold first, and keeps the order of
+    each side's own rows. The sides share rows beyond the ancestor (both pulled a third clone)
+    and carry tied and out-of-order timestamps. Seeded from the adversarial review's property
+    script, which found the union depending on the side in 38 of 20,000 cases."""
+    rng = random.Random(1)
+    for trial in range(20000):
+        base = [_property_row(type="B", timestamp=f"{i:02d}", n=i) for i in range(rng.randint(0, 3))]
+
+        def side(tag: str, base: list[tuple[str, str, str]] = base) -> list[tuple[str, str, str]]:
+            added = []
+            for k in range(rng.randint(0, 4)):
+                stamp = f"{rng.randint(0, 9):02d}"
+                shared = rng.random() < 0.2
+                added.append(_property_row(type="S", timestamp=stamp, n=f"shared{stamp}") if shared else _property_row(type=tag, timestamp=stamp, k=k))
+            return [*base, *added]
+
+        ours, theirs = side("A"), side("C")
+        merged = drivers._union_mission_event_rows(base, ours, theirs)
+        assert merged == drivers._union_mission_event_rows(base, theirs, ours), f"trial {trial}: depends on which side is ours"
+        assert {row[0] for row in base + ours + theirs} <= set(merged), f"trial {trial}: a row was dropped"
+        base_keys = {row[1] for row in base}
+        shared = {row[1] for row in ours} & {row[1] for row in theirs} - base_keys
+        common = len(dict.fromkeys(row[1] for row in base)) + len(shared)
+        assert {json.dumps(json.loads(line), sort_keys=True) for line in merged[:common]} == base_keys | shared, f"trial {trial}: the common rows are not first"
+        for one in (ours, theirs):
+            own = dict.fromkeys(row[0] for row in one if row[1] not in base_keys | shared)
+            positions = [merged.index(line) for line in own]
+            assert positions == sorted(positions), f"trial {trial}: a side's own rows were reordered"
 
 
 def test_mission_events_driver_refuses_a_line_that_is_not_a_json_object(tmp_path: Path) -> None:
