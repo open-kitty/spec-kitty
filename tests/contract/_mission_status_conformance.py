@@ -1,10 +1,18 @@
 """The golden generator of the Mission Status API conformance gate (spec FR-008, plan section 1 "Python additions").
 
-The goldens under ``conformance/`` of spec-kitty-events' ``conformance-fixtures`` release asset (pinned in
+The served goldens under ``conformance/`` of spec-kitty-events' ``conformance-fixtures`` release asset (pinned in
 ``pins/read-service.source.yaml``; ``tests/pinned_service_assets.py`` reads it) are live output of the Python reference
 helpers (``_mission_status_payloads.py`` and ``_mission_status_project.py``), written in one canonical form. This module is
 not a second oracle: it provisions each committed fixture tree into a temporary directory, calls those helpers and writes
 what they answer.
+
+Served documents only. Where the oracle raises, this module produces nothing: it records no exception, and the asset's
+refusal documents are neither generated, compared nor written here (:func:`is_refusal_document` is the whole rule). On
+malformed input the authority is the failure table of the read service in spec-kitty-events, whose own tests assert each
+outcome a consumer sees (the Problem code and, where there is one, the line); Core's Python is not the reference the service
+mirrors there (operator ruling). What Core's own readers refuse is asserted at those readers (``tests/status/test_store.py``,
+``tests/status/test_tail_reader.py``, ``tests/specify_cli/test_mission_metadata.py``,
+``tests/unit/status/test_mission_status_aggregate.py``).
 
 Run from the repository root::
 
@@ -12,9 +20,10 @@ Run from the repository root::
     .venv/bin/python -m tests.contract._mission_status_conformance --write --root <fixtures tree>
 
 ``--check`` compares the pinned fixtures (``make sync-services`` first) with what the reference answers and writes nothing.
-``--write`` writes the goldens, ``manifest.json`` and ``leak-patterns.json`` into the tree named by ``--root``, in the
-asset's layout (``conformance/``, ``leak-patterns.json``): the pinned cache is read-only, so goldens are regenerated in a
-spec-kitty-events checkout, which publishes them in its next ``service-v*`` release (ADR 2026-10-29-1).
+``--write`` writes the served goldens, ``manifest.json`` and ``leak-patterns.json`` into the tree named by ``--root``, in the
+asset's layout (``conformance/``, ``leak-patterns.json``), and leaves every refusal document of that tree as it is: the pinned
+cache is read-only, so goldens are regenerated in a spec-kitty-events checkout, which publishes them in its next ``service-v*``
+release (ADR 2026-10-29-1).
 
 Provisioning (plan section 1). A committed fixture tree has no ``.git``. A fixture that needs git gets a fresh temporary
 repository (one commit of the primary tree; for a coordination Mission a coordination branch and a worktree registered at the
@@ -62,6 +71,8 @@ MISSIONS_GOLDEN = "missions.json"
 PROJECT_GOLDEN = "project.json"
 STREAM_GOLDEN = "stream.json"
 GOLDEN_FILES = (MISSIONS_GOLDEN, PROJECT_GOLDEN)
+REFUSAL_KEY = "refusal"
+SCENARIOS_KEY = "scenarios"
 
 # Names inside a fixture tree that are provisioning inputs, never copied into the oracle's project root as they are.
 HEAD_TEXT = "HEAD"
@@ -102,10 +113,7 @@ _OUTER_GIT_VARIABLES = (
     "GIT_PREFIX",
     "GIT_CEILING_DIRECTORIES",
 )
-_LINE_OF_ERROR = re.compile(r"\bline (\d+)\b")
 _PAGE_SIZE = 50
-# Only the event store names a ledger line in its message; other messages (a JSON decoder's "line 1 column 2") are not ledger lines.
-_LINE_NUMBERED = frozenset({"StoreError", "DiaryError"})
 # How a fixture tree is turned into a project root; recorded in the manifest so the Java fixture factory follows the same steps.
 PROVISIONING_NOTES: Mapping[str, str] = {
     COORD_SOURCE: (
@@ -158,6 +166,8 @@ CLASS_SPECS: tuple[ClassSpec, ...] = (
     ClassSpec("lifecycle-only", "only the seven lifecycle types, wpTotal 0, a lifecycle-derived status", PARITY_GOLDEN),
     ClassSpec("no-ledger", "meta.json only, no ledger file, one Mission discarded", PARITY_GOLDEN),
     ClassSpec("log-truncated", "a shrunken log and a same-length last-line rewrite", PARITY_GOLDEN),
+    # The property text is the pinned manifest's, compared byte for byte. It describes the asset's refusal documents, which this
+    # module no longer produces (see is_refusal_document).
     ClassSpec("malformed-rows", "each variant records the exception class live Python raised", PARITY_GOLDEN),
     ClassSpec("torn-final-line", "an unparseable and a valid-JSON unterminated last line", PARITY_GOLDEN),
     ClassSpec("crlf-and-listing", "CRLF counts equal LF counts with a different streamCursor, page order equals the contract order", PARITY_GOLDEN),
@@ -497,18 +507,30 @@ def resolved_class_of_case(case: Mapping[str, Any], date: str = DEFAULT_GIT_DATE
 # ---------------------------------------------------------------------------
 
 
-def refusal_of(error: BaseException) -> dict[str, Any]:
-    """What a refusal records: the exception class Python really raised and the 1-based line when its message names one."""
-    name = type(error).__name__
-    found = _LINE_OF_ERROR.search(str(error)) if name in _LINE_NUMBERED else None
-    return {"refusal": {"exception": name, "line": int(found.group(1)) if found else None}}
+def is_refusal(value: Any) -> bool:
+    """A refusal: a JSON object whose only key is ``refusal``."""
+    return isinstance(value, dict) and set(value) == {REFUSAL_KEY}
 
 
-def _guarded(build: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+def is_refusal_document(document: Any) -> bool:
+    """Whether a golden is a refusal document: it is a refusal, or it holds scenarios and every one of them is a refusal.
+
+    This shape test is the whole rule for what Core leaves to the read service: there is no list of fixtures or paths and no
+    table of exception classes. A stream golden that holds a served scenario beside a refused one is not a refusal document,
+    so it is compared as bytes and reported.
+    """
+    if is_refusal(document):
+        return True
+    scenarios = document.get(SCENARIOS_KEY) if isinstance(document, dict) else None
+    return isinstance(scenarios, dict) and bool(scenarios) and all(is_refusal(scenario) for scenario in scenarios.values())
+
+
+def _served(build: Callable[[], dict[str, Any] | None]) -> dict[str, Any] | None:
+    """What the oracle serves, or ``None`` when it raises: an exception is never written down as an outcome."""
     try:
         return build()
-    except Exception as error:  # the golden records the exception class Python raised, whatever it is
-        return refusal_of(error)
+    except Exception:  # whatever the oracle raised, nothing is produced; `differences` reports a served golden left without a document
+        return None
 
 
 def missions_document(root: Path, tools: payloads.ContractTools) -> dict[str, Any]:
@@ -543,24 +565,24 @@ def stream_document(root: Path) -> dict[str, Any] | None:
             continue
         start = TailCursor(offset=0, content_invariant=EMPTY_DIGEST)
         first = poll_once(before, start)
-        scenarios[mission.name] = _guarded(lambda cursor=first.cursor, log=mission / "status.events.jsonl": poll_result_document(log, cursor))
-    return {"scenarios": scenarios} if scenarios else None
+        scenario = _served(lambda cursor=first.cursor, log=mission / "status.events.jsonl": poll_result_document(log, cursor))
+        if scenario is not None:
+            scenarios[mission.name] = scenario
+    return {SCENARIOS_KEY: scenarios} if scenarios else None
 
 
 def run_oracle(root: Path, tools: payloads.ContractTools) -> dict[str, dict[str, Any]]:
-    """Every golden document of one provisioned fixture, keyed by file name, each canonicalisable as it is."""
-    documents = {
-        MISSIONS_GOLDEN: _guarded(lambda: missions_document(root, tools)),
-        PROJECT_GOLDEN: _guarded(lambda: project_document(root, tools)),
+    """Every document the oracle serves for one provisioned fixture, keyed by file name, each canonicalisable as it is."""
+    built = {
+        MISSIONS_GOLDEN: _served(lambda: missions_document(root, tools)),
+        PROJECT_GOLDEN: _served(lambda: project_document(root, tools)),
+        STREAM_GOLDEN: _served(lambda: stream_document(root)),
     }
-    stream = _guarded(lambda: stream_document(root) or {})
-    if stream:
-        documents[STREAM_GOLDEN] = stream
-    return documents
+    return {name: document for name, document in built.items() if document is not None}
 
 
 def golden_bytes_of(fixture: Fixture, tools: payloads.ContractTools, *, date: str = DEFAULT_GIT_DATE) -> dict[str, bytes]:
-    """Provision ``fixture`` into a fresh temporary directory, run the oracle there and return the canonical bytes per golden file."""
+    """Provision ``fixture`` into a fresh temporary directory, run the oracle there and return the canonical bytes per served document."""
     with tempfile.TemporaryDirectory(prefix="conformance-") as scratch:
         base = Path(scratch)
         root = base / "project"
@@ -737,54 +759,55 @@ def generate(conformance: Path, tools: payloads.ContractTools, *, date: str = DE
     return out
 
 
-def stale_goldens(repo_root: Path, generated: Mapping[Path, bytes]) -> list[Path]:
-    """Golden files below the fixtures root ``repo_root`` that the generator no longer produces."""
-    expected = {repo_root / path for path in generated}
-    return sorted(path for path in (repo_root / CONFORMANCE_DIR).glob(f"*/*/{GOLDEN_DIR}/*.json") if path not in expected)
+def left_to_the_service(path: Path) -> bool:
+    """Whether ``path`` is a golden file that holds a refusal document.
 
-
-# Retired (#8399, Operator disposition of 23 Dec): for these refusal goldens Core no longer compares the Python class name
-# the oracle's own ``load_meta`` raised. That name is an artefact of the oracle, not a Mission Status guarantee: the
-# contract carries only the refusal. The guarantees are held at their boundaries instead: the read path refuses every
-# malformed meta.json shape (tests/unit/status/test_mission_status_aggregate.py,
-# ``test_every_unreadable_meta_shape_is_refused_not_served``), and the reader raises a named error the CLI renders at
-# exit 1 (tests/specify_cli/test_mission_metadata.py, ``test_contract_a_raise_is_a_named_guarded_read_error``; the hook:
-# tests/architectural/test_cli_error_surface_seam.py). Here both sides must still be refusals: a served document fails.
-META_REFUSAL_GOLDENS: frozenset[Path] = frozenset(
-    Path(CONFORMANCE_DIR) / "malformed-rows" / name / GOLDEN_DIR / MISSIONS_GOLDEN for name in ("empty-meta", "malformed-meta", "non-utf8-meta")
-)
-
-
-def _is_refusal(content: bytes) -> bool:
-    try:
-        document = json.loads(content)
-    except (ValueError, UnicodeDecodeError):
+    The one place the rule is applied to the fixtures tree. Core does not expect the oracle to produce a document for
+    such a golden, does not compare it with one the oracle did produce, and neither writes nor deletes it. That withdraws
+    a check this gate used to make: that Core's Python refuses, with the same exception class and line, what the service's
+    golden refuses. A golden that cannot be read as JSON is not a refusal document; it is compared as bytes.
+    """
+    if path.parent.name != GOLDEN_DIR or not path.is_file():
         return False
-    return isinstance(document, dict) and set(document) == {"refusal"}
+    try:
+        return is_refusal_document(json.loads(path.read_bytes()))
+    except ValueError:
+        return False
+
+
+def stale_goldens(repo_root: Path, generated: Mapping[Path, bytes]) -> list[Path]:
+    """Served golden files below the fixtures root ``repo_root`` with no generated document: the oracle raised, or serves nothing there."""
+    expected = {repo_root / path for path in generated}
+    held = (repo_root / CONFORMANCE_DIR).glob(f"*/*/{GOLDEN_DIR}/*.json")
+    return sorted(path for path in held if path not in expected and not left_to_the_service(path))
 
 
 def differences(repo_root: Path, generated: Mapping[Path, bytes]) -> list[str]:
+    """Every served golden compared byte for byte with its generated document; a refusal document is not compared."""
     problems = []
     for relative, content in sorted(generated.items()):
         target = repo_root / relative
         if not target.is_file():
             problems.append(f"missing: {relative.as_posix()}")
-        elif relative in META_REFUSAL_GOLDENS:
-            if not (_is_refusal(target.read_bytes()) and _is_refusal(content)):
-                problems.append(f"differs: {relative.as_posix()}")
-        elif target.read_bytes() != content:
+        elif target.read_bytes() != content and not left_to_the_service(target):
             problems.append(f"differs: {relative.as_posix()}")
     problems.extend(f"stale: {path.relative_to(repo_root).as_posix()}" for path in stale_goldens(repo_root, generated))
     return problems
 
 
-def write_all(repo_root: Path, generated: Mapping[Path, bytes]) -> None:
+def write_all(repo_root: Path, generated: Mapping[Path, bytes]) -> int:
+    """Write every generated file but one whose place holds a refusal document, delete the stale goldens, return the number written."""
     for path in stale_goldens(repo_root, generated):
         path.unlink()
+    written = 0
     for relative, content in generated.items():
         target = repo_root / relative
+        if left_to_the_service(target):
+            continue
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
+        written += 1
+    return written
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -801,8 +824,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         tools = payloads.load_contract_tools(patch, REPO_ROOT)
         generated = generate(root / CONFORMANCE_DIR, tools)
     if arguments.write:
-        write_all(root, generated)
-        print(f"wrote {len(generated)} files")
+        print(f"wrote {write_all(root, generated)} files")
         return 0
     problems = differences(root, generated)
     for problem in problems:

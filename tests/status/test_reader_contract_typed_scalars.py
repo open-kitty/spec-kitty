@@ -1,9 +1,8 @@
 """Core's status reader refuses the scalars the Events contract does not type.
 
-Core's reader (``store.read_event_stream`` / ``read_events``) is the conformance
-oracle for the Events Java read service, so it must refuse the rows the Events
-package reader refuses since spec-kitty-events #298 (operator rulings 2026-11-29
-and 2026-12-01; read side spec-kitty-events #328, "Read side follows"):
+Core's reader (``store.read_event_stream`` / ``read_events``) refuses the rows the
+Events package reader refuses since spec-kitty-events #298 (operator rulings
+2026-11-29 and 2026-12-01; read side spec-kitty-events #328, "Read side follows"):
 
 * a JSON float in a transition's ``event_id``, ``wp_id`` or ``at``, or in an
   annotation's ``wp_id`` or ``at``;
@@ -11,7 +10,10 @@ and 2026-12-01; read side spec-kitty-events #328, "Read side follows"):
 * a ``delta.release_runtime_claim`` that is neither a boolean nor ``null``.
 
 A refused row fails the whole read with ``StoreError`` naming its line, the
-reader's existing behaviour for any undecodable row.
+reader's existing behaviour for any undecodable row. These tests are where that
+is held: the Mission Status conformance test does not compare refusals with the
+Events Java read service, whose own failure table is the authority for what the
+service answers.
 """
 
 from __future__ import annotations

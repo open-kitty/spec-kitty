@@ -1,11 +1,17 @@
 """The golden-honesty test of the Mission Status API conformance gate (spec FR-008 (ii), AC-8a/8b/8d, AC-5d, AC-1f, AC-6e).
 
-The goldens under ``conformance/`` of the pinned ``conformance-fixtures`` asset (spec-kitty-events, ``make sync-services``) must equal live output of the Python
-reference helpers, byte for byte. Every fixture is provisioned into a temporary directory (a git repository only where the class
-needs one) by ``_mission_status_conformance``; nothing reads the committed trees in place.
+The served goldens under ``conformance/`` of the pinned ``conformance-fixtures`` asset (spec-kitty-events, ``make sync-services``) must equal
+live output of the Python reference helpers, byte for byte. Every fixture is provisioned into a temporary directory (a git repository
+only where the class needs one) by ``_mission_status_conformance``; nothing reads the committed trees in place.
 
-Each guarantee has a control that turns it red: a planted trivial golden, an edited golden value, a monkeypatched derivation, a
-skipped or misplaced worktree registration, a disagreeing HEAD text, an unsorted writer, a removed leak pattern.
+The asset's refusal documents are not compared and no exception class is read from them: on malformed input the authority is the
+failure table of the read service in spec-kitty-events, not Core's Python (operator ruling). The rule is one shape test,
+``gen.is_refusal_document``, with no list of fixtures; a served golden the oracle cannot produce is still a reported difference. What
+Core's own readers refuse is asserted at those readers, not here.
+
+Each guarantee has a control that turns it red: a planted trivial golden, an edited golden value, a monkeypatched derivation, an
+oracle that raises for a served golden, a skipped or misplaced worktree registration, a disagreeing HEAD text, an unsorted writer, a
+removed leak pattern.
 """
 
 from __future__ import annotations
@@ -61,16 +67,6 @@ CLASS_FLOORS: Mapping[str, int] = {
     "projection": 3,
     "secret-canaries": 1,
     "symlink": 3,
-}
-REFUSAL = "refusal"
-ALLOWED_REFUSALS = frozenset({"StoreError", "DiaryError", "UnicodeDecodeError", "ValueError", "JSONDecodeError", "MissionMetaReadError", "ProjectionError"})
-REFUSAL_CLASS_OF_MALFORMED = {
-    "invalid-json-line": {"JSONDecodeError"},
-    "non-object-line": {"StoreError"},
-    "missing-required-key": {"StoreError"},
-    "unknown-lane": {"StoreError"},
-    "unknown-kind": {"StoreError"},
-    "invalid-utf8-ledger": {"UnicodeDecodeError"},
 }
 CANARY_PREFIX = "CANARY-NOT-A-SECRET-"
 
@@ -322,17 +318,6 @@ def test_every_generated_file_equals_the_committed_file_byte_for_byte(generated:
     assert gen.differences(FIXTURES_ROOT, generated) == []
 
 
-def test_a_meta_refusal_golden_still_fails_when_the_oracle_serves_a_document(tmp_path: Path) -> None:
-    """The three malformed-meta goldens no longer compare a Python class name, but a served document still fails (#8399)."""
-    relative = sorted(gen.META_REFUSAL_GOLDENS)[0]
-    (tmp_path / relative).parent.mkdir(parents=True)
-    (tmp_path / relative).write_bytes(gen.canonical_bytes({"refusal": {"exception": "ValueError", "line": None}}))
-    refused = gen.canonical_bytes({"refusal": {"exception": "MetaFileDecodeError", "line": None}})
-    assert gen.differences(tmp_path, {relative: refused}) == []
-    served = gen.canonical_bytes({"items": []})
-    assert gen.differences(tmp_path, {relative: served}) == [f"differs: {relative.as_posix()}"]
-
-
 def test_every_non_java_only_fixture_has_exactly_its_goldens(fixtures: list[gen.Fixture]) -> None:
     for fixture in fixtures:
         names = {path.name for path in (fixture.path / gen.GOLDEN_DIR).glob("*.json")} if (fixture.path / gen.GOLDEN_DIR).is_dir() else set()
@@ -551,7 +536,7 @@ def blank_line_resume_problems(ledger: Path, cursor: Mapping[str, Any]) -> list[
 def blank_line_overview_problems(document: Mapping[str, Any], fixture: gen.Fixture) -> list[str]:
     """The blank line is stream-only (spec L10, S4): ``read_events_raw`` skips it, so the overview is served from all three events."""
     served = document.get("items", [])
-    if REFUSAL in document or len(served) != 1:
+    if len(served) != 1:
         return ["blank-line: the overview is not served; only poll_once refuses a blank line, and that is the stream scenario"]
     if served[0]["eventCount"] != 3:
         return [f"blank-line: eventCount {served[0]['eventCount']}, not the 3 events around the blank line"]
@@ -567,6 +552,7 @@ def blank_line_overview_problems(document: Mapping[str, Any], fixture: gen.Fixtu
 
 
 def malformed_problems(fixtures: list[gen.Fixture], found: Mapping[str, Mapping[str, Any]], scratch: Path) -> list[str]:
+    """The fixtures of the class that are served although a row or a directory is off-shape; what the others are refused with is the service's."""
     problems: list[str] = []
     for fixture in (item for item in fixtures if item.tag == "malformed-rows"):
         document = found[fixture.name].get(MISSIONS, {})
@@ -574,35 +560,23 @@ def malformed_problems(fixtures: list[gen.Fixture], found: Mapping[str, Mapping[
             problems += blank_line_overview_problems(document, fixture)
             continue
         if fixture.name == "dir-without-meta":
-            if REFUSAL in document or [item["slug"] for item in items_of(found[fixture.name])] != ["with-meta"]:
-                problems.append("dir-without-meta: the directory without meta.json is listed or refused")
+            if [item["slug"] for item in items_of(found[fixture.name])] != ["with-meta"]:
+                problems.append("dir-without-meta: the directory without meta.json is listed, or the Mission beside it is not served")
             continue
         if fixture.name in SERVED_MALFORMED_FIXTURES:
             served = {mission.name for mission in (fixture.path / "kitty-specs").iterdir() if mission.is_dir()}
             items = document.get("items") or []
             if not served or any("slug" not in item for item in items):
                 problems.append(f"{fixture.name}: the fixture has no Missions, or an item lists no slug")
-            elif REFUSAL in document or {item["slug"] for item in items} != served or not all(item.get("eventCount") for item in items):
-                problems.append(f"{fixture.name}: the fixture is refused or does not list its Missions with their events, but events 11.5.0 serves it")
-            continue
-        refusal = document.get(REFUSAL)
-        if refusal is None:
-            problems.append(f"{fixture.name}: no refusal recorded")
-        elif refusal["exception"] not in REFUSAL_CLASS_OF_MALFORMED.get(fixture.name, ALLOWED_REFUSALS):
-            problems.append(f"{fixture.name}: unexpected exception class {refusal['exception']}")
-    for name in BLANK_LINE_FIXTURES:
-        blank = found.get(name, {}).get(STREAM, {}).get("scenarios", {})
-        if not any(REFUSAL in scenario for scenario in blank.values()):
-            problems.append(f"{name}: the stream scenario does not record poll_once refusing the blank line")
+            elif {item["slug"] for item in items} != served or not all(item.get("eventCount") for item in items):
+                problems.append(f"{fixture.name}: the fixture does not list its Missions with their events, but events 11.5.0 serves it")
     return problems
 
 
 def torn_problems(fixtures: list[gen.Fixture], found: Mapping[str, Mapping[str, Any]], scratch: Path) -> list[str]:
     problems: list[str] = []
-    unparseable, valid = found.get("unparseable-final-line", {}).get(MISSIONS, {}), found.get("valid-json-final-line", {}).get(MISSIONS, {})
-    if unparseable.get(REFUSAL, {}).get("exception") != "StoreError":
-        problems.append("the unparseable final line is not a StoreError refusal")
-    if REFUSAL in valid or not valid.get("items"):
+    valid = found.get("valid-json-final-line", {}).get(MISSIONS, {})
+    if not valid.get("items"):
         problems.append("the valid-JSON final line is not served")
     for fixture in (item for item in fixtures if item.tag == "torn-final-line"):
         for ledger in (fixture.path / "kitty-specs").glob(f"*/{LEDGER}"):
@@ -664,12 +638,8 @@ def projection_problems(fixtures: list[gen.Fixture], found: Mapping[str, Mapping
         problems.append("non-rfc3339-instants-nulled: an off-shape instant or event id is served")
     elif instants[0]["lifecycleStatus"] != "active":
         problems.append("non-rfc3339-instants-nulled: an off-shape instant decided the lifecycle (ruling 1 of 2026-10-13)")
-    named = found.get("project-name-refused", {})
-    if named.get(PROJECT, {}).get(REFUSAL, {}).get("exception") != "ProjectionError" or not items_of(named):
-        problems.append("project-name-refused: the project name was not refused while its Missions were served")
-    refused = found.get("strict-field-refused", {}).get(MISSIONS, {})
-    if refused.get(REFUSAL, {}).get("exception") != "ProjectionError":
-        problems.append("strict-field-refused: the oracle did not refuse with ProjectionError")
+    if not items_of(found.get("project-name-refused", {})):
+        problems.append("project-name-refused: the Missions of a project whose name is refused are not served")
     return problems
 
 
@@ -741,6 +711,45 @@ def test_an_edited_stale_or_missing_golden_in_a_temp_copy_is_reported(generated:
     assert any(problem.startswith("differs:") and "two-missions" in problem for problem in problems)
     assert any(problem.startswith("stale:") for problem in problems)
     assert any(problem.startswith("missing:") for problem in problems)
+
+
+def test_a_served_golden_the_oracle_cannot_produce_is_reported_and_a_refusal_document_is_not_compared(
+    generated: dict[Path, bytes], tools: payloads.ContractTools, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The two edges of ``gen.is_refusal_document``, and the stream golden that falls between them."""
+    served_missions = gen.CONFORMANCE_DIR / "interleaved" / "two-missions" / gen.GOLDEN_DIR / MISSIONS
+    served_stream = gen.CONFORMANCE_DIR / "log-truncated" / "shrunk-and-rewritten" / gen.GOLDEN_DIR / STREAM
+    refused = {"refusal": {"exception": "AnyClass", "line": None}}
+    left = [path for path in sorted(CONFORMANCE.glob(f"*/*/{gen.GOLDEN_DIR}/*.json")) if gen.left_to_the_service(path)]
+    assert left, "control: the asset holds refusal documents"
+    assert not any(path.relative_to(FIXTURES_ROOT) in generated for path in left), "control: no generated file stands for a refusal document"
+    assert served_missions in generated and served_stream in generated, "control: both chosen goldens are served"
+
+    # (i) The oracle raises while it builds a served document: nothing is generated for it, and the served golden is reported.
+    real_load = payloads.load_source
+
+    def raising_for_one_mission(root: Path, name: str) -> Any:
+        if name == "interleaved-alpha":
+            raise RuntimeError("planted")
+        return real_load(root, name)
+
+    monkeypatch.setattr(payloads, "load_source", raising_for_one_mission)
+    assert gen.differences(FIXTURES_ROOT, gen.generate(CONFORMANCE, tools)) == [f"stale: {served_missions.as_posix()}"]
+    monkeypatch.undo()
+
+    # (ii) A refusal document where Core serves one is not compared: this is the check the rule withdraws.
+    scratch = copy_conformance(tmp_path / "copy")
+    (scratch / served_missions).write_bytes(gen.canonical_bytes(refused))
+    stream = json.loads((scratch / served_stream).read_text(encoding="utf-8"))
+    assert len(stream["scenarios"]) >= 2, "control: the stream golden holds more than one scenario"
+    (scratch / served_stream).write_bytes(gen.canonical_bytes({"scenarios": dict.fromkeys(stream["scenarios"], refused)}))
+    assert gen.differences(scratch, generated) == []
+
+    # Between the two: a stream golden with a served scenario beside a refused one is compared as bytes, so it is reported.
+    mixed = dict(stream["scenarios"])
+    mixed[next(iter(mixed))] = refused
+    (scratch / served_stream).write_bytes(gen.canonical_bytes({"scenarios": mixed}))
+    assert gen.differences(scratch, generated) == [f"differs: {served_stream.as_posix()}"]
 
 
 def test_monkeypatching_one_derivation_helper_turns_the_goldens_red(
