@@ -77,7 +77,7 @@ _DECISION_MISSION_SLUG = "decision-reader-test"
 def _seed_decision_mission(repo_root: Path) -> Path:
     mission_dir = repo_root / "kitty-specs" / _DECISION_MISSION_SLUG
     mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": _DECISION_MISSION_ID, "mission_slug": _DECISION_MISSION_SLUG}
+    meta = {"mission_id": _DECISION_MISSION_ID, "mission_slug": _DECISION_MISSION_SLUG, "mission_type": "software-dev"}
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return mission_dir
 

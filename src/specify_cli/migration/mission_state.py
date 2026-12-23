@@ -275,8 +275,9 @@ MISSION_TYPE_FROM_RECORDED_DEFINITION_ACTION = "mission_type_from_recorded_defin
 #: What the repair tells the Operator about a Mission whose type no evidence establishes.
 MISSION_TYPE_INDETERMINATE_ROUTE = (
     "its Mission Type cannot be determined: meta.json records no mission_type and no legacy `mission` field, "
-    "and the Mission holds no recorded definition (mission-type/). It does not run until its type is known: "
-    "record the Mission Type it was planned under as `mission_type` in its meta.json"
+    "and the Mission holds no readable recorded definition (mission-type/). It does not run until its type is known. "
+    "Record the definition it was planned under with `spec-kitty mission-type record <mission> <definition>`, "
+    "or restore an unreadable mission-type/ from git; a later repair then takes the type from it"
 )
 _MISSION_TYPE_EXEMPT = frozenset({"mission_type"})
 META_LEGACY_ALIASES = frozenset({"feature_slug", "feature_number", "mission_key", "legacy_aggregate_id", "mission"})

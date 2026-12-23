@@ -178,6 +178,8 @@ def build_mission(root: Path, shape: str, monkeypatch: pytest.MonkeyPatch) -> Bu
             mission_commands.app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "demo",
                 "--json",
                 "--friendly-name",

@@ -619,7 +619,7 @@ def test_the_topology_names_the_mission_branch_for_the_planning_entry(tmp_path: 
         base_branch="abc123",
         review_paths=["kitty-specs/x.md"],
     )
-    topology = FeatureTopology(mission_slug=_SLUG, target_branch=_TARGET, mission_branch=_MISSION_BRANCH, entries=[entry])
+    topology = FeatureTopology(mission_type="software-dev", mission_slug=_SLUG, target_branch=_TARGET, mission_branch=_MISSION_BRANCH, entries=[entry])
 
     assert topology.get_actual_base_for_wp(_PLANNING_WP) == "abc123"
     assert (

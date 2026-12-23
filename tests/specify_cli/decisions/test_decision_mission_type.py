@@ -89,3 +89,18 @@ def test_resolving_in_a_mission_that_records_no_type_is_refused_before_the_index
     assert excinfo.value.details["reason"] == "mission_type_unrecorded"
     assert index_path(_mission_dir(tmp_path)).read_bytes() == index_before
     assert [event["event_type"] for event in _events(tmp_path)] == ["DecisionPointOpened"]
+
+
+def test_a_dry_run_resolve_refuses_an_untyped_mission_as_the_real_run_does(tmp_path: Path) -> None:
+    """A dry run answers what the real run would: refused, not a would-succeed."""
+    from specify_cli.decisions.service import resolve_decision
+
+    _setup(tmp_path, mission_type="software-dev")
+    _open(tmp_path)
+    decision_id = _events(tmp_path)[0]["payload"]["decision_point_id"]
+    _setup(tmp_path)
+
+    with pytest.raises(DecisionError) as excinfo:
+        resolve_decision(tmp_path, MISSION_SLUG, decision_id, final_answer="narrow", actor="bob", dry_run=True)
+
+    assert excinfo.value.details["reason"] == "mission_type_unrecorded"

@@ -967,6 +967,9 @@ def _terminal_command(
         DecisionEventLogReadError: the log is unreadable (opening check or
             idempotent retry).
     """
+    # The terminal event names the Mission's recorded type: refuse an untyped Mission first, before
+    # a dry run answers and before the write surface is resolved (as ``open_decision`` does).
+    _emit.recorded_mission_type(repo_root, mission_slug, owned=owned)
     if dry_run:
         return _terminal_response(decision_id, target_status, terminal_outcome, idempotent=False, lamport=None)
 
@@ -976,10 +979,6 @@ def _terminal_command(
     # route through here). The same path is what the opening and terminal
     # repair checks read.
     events_path = _write_events_path(repo_root, mission_slug, owned=owned)  # pre-resolve: any placement failure fails before write
-
-    # The terminal event names the Mission's recorded type: refuse an untyped
-    # Mission before the index or artifact is written (as ``open_decision`` does).
-    _emit.recorded_mission_type(repo_root, mission_slug, owned=owned)
 
     # #4966 AC-D2: the ledger dir is PRIMARY-partition-resolved (see
     # ``_ledger_dir``) -- NOT the write-side ``_write_events_path``.

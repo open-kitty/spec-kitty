@@ -343,7 +343,7 @@ class TestCreateFeatureCommand:
         # The real repository, real preflight and real commit (on protected
         # ``main`` the scaffold commit is the disclosed bootstrap skip); the
         # identity is the real mint, read back from the output below.
-        result = runner.invoke(app, ["create", "test-feature", "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
         # Verify
         assert result.exit_code == 0, f"Command failed: {result.output}"
@@ -409,7 +409,7 @@ class TestCreateFeatureCommand:
         # The real repository, real preflight and real commit (on protected
         # ``main`` the scaffold commit is the disclosed bootstrap skip); the
         # identity is the real mint, read back from the output below.
-        result = runner.invoke(app, ["create", "test-feature"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature"])
 
         # Verify
         assert result.exit_code == 0, f"Command failed: {result.output}"
@@ -428,7 +428,7 @@ class TestCreateFeatureCommand:
         mock_cli_locate.return_value = None
 
         # Execute
-        result = runner.invoke(app, ["create", "test-feature", "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
         # Verify
         assert result.exit_code == 1
@@ -449,7 +449,7 @@ class TestCreateFeatureCommand:
         mock_cli_locate.return_value = None
 
         # Execute
-        result = runner.invoke(app, ["create", "test-feature"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature"])
 
         # Verify
         assert result.exit_code == 1
@@ -475,7 +475,7 @@ class TestCreateFeatureCommand:
         monkeypatch.chdir(tmp_path / "external-worktree")
         mock_locate.return_value = main_repo
 
-        result = runner.invoke(app, ["create", "test-feature"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature"])
 
         assert result.exit_code == 1
         assert "Cannot create missions from inside a worktree" in result.stdout
@@ -497,7 +497,7 @@ class TestCreateFeatureCommand:
         monkeypatch.chdir(lane_checkout)
         mock_locate.return_value = None
 
-        result = runner.invoke(app, ["create", "test-feature"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature"])
 
         assert result.exit_code == 1
         assert "Cannot create missions from inside a worktree" in result.stdout
@@ -513,7 +513,7 @@ class TestCreateFeatureCommand:
         mock_locate.return_value = tmp_path
 
         # Execute
-        result = runner.invoke(app, ["create", "test-feature", "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
         # Verify
         assert result.exit_code == 1
@@ -544,7 +544,7 @@ class TestCreateFeatureCommand:
         # The real repository, real preflight and real commit (on protected
         # ``main`` the scaffold commit is the disclosed bootstrap skip); the
         # identity is the real mint, read back from the output below.
-        result = runner.invoke(app, ["create", "test-feature", "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
         # Verify — should succeed, recording "develop" as target_branch
         assert result.exit_code == 0, f"Command failed: {result.output}"
@@ -573,7 +573,7 @@ class TestCreateFeatureCommand:
         # The real repository, real preflight and real commit (on protected
         # ``main`` the scaffold commit is the disclosed bootstrap skip); the
         # identity is the real mint, read back from the output below.
-        result = runner.invoke(app, ["create", "test-feature", "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", "test-feature", "--json"])
 
         # Verify
         assert result.exit_code == 0, f"Command failed: {result.output}"
@@ -600,6 +600,8 @@ class TestCreateFeatureCommand:
             app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "owned-feature",
                 "--owned-checkout",
                 str(linked),
@@ -644,6 +646,8 @@ class TestCreateFeatureCommand:
             app,
             [
                 "create",
+                "--mission-type",
+                "software-dev",
                 "owned-feature-default-topology",
                 "--owned-checkout",
                 str(linked),
@@ -680,6 +684,8 @@ class TestCreateFeatureCommand:
                 app,
                 [
                     "create",
+                    "--mission-type",
+                    "software-dev",
                     "foreign-feature",
                     "--owned-checkout",
                     str(foreign),
@@ -717,6 +723,8 @@ class TestCreateFeatureCommand:
                 app,
                 [
                     "create",
+                    "--mission-type",
+                    "software-dev",
                     "nested-feature",
                     "--owned-checkout",
                     str(nested),

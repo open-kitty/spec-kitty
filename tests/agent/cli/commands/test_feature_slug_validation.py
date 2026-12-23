@@ -18,7 +18,7 @@ def test_mission_slug_with_spaces_rejected():
     # Assumption check
     assert " " in slug
     # Act
-    result = runner.invoke(app, ["create", slug, "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", slug, "--json"])
     # Assert
     assert result.exit_code != 0, "Should reject slug with spaces"
     output = result.stdout
@@ -33,7 +33,7 @@ def test_mission_slug_with_underscores_rejected():
     # Assumption check
     assert "_" in slug
     # Act
-    result = runner.invoke(app, ["create", slug, "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", slug, "--json"])
     # Assert
     assert result.exit_code != 0, "Should reject slug with underscores"
     assert "kebab-case" in result.stdout.lower()
@@ -51,7 +51,7 @@ def test_mission_slug_starting_with_number_accepted(tmp_path, monkeypatch):
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(tmp_path))
     # The slug itself is valid; the CLI may reject for other reasons (not in a git repo,
     # worktree context, etc.) but NOT for the slug format.
-    result = runner.invoke(app, ["create", slug, "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", slug, "--json"])
     # Assert: error must NOT be about the slug format
     assert "Invalid feature slug" not in result.stdout, "Digit-prefixed slug '123-test-feature' must no longer be rejected for slug format"
 
@@ -63,7 +63,7 @@ def test_mission_slug_with_uppercase_rejected():
     # Assumption check
     assert any(c.isupper() for c in slug)
     # Act
-    result = runner.invoke(app, ["create", slug, "--json"])
+    result = runner.invoke(app, ["create", "--mission-type", "software-dev", slug, "--json"])
     # Assert
     assert result.exit_code != 0, "Should reject slug with uppercase"
     assert "lowercase" in result.stdout.lower()
@@ -101,7 +101,7 @@ def test_valid_kebab_case_slugs_accepted(tmp_path, monkeypatch):
         repo = tmp_path / f"repo-{index}"
         _init_protected_main_repo(repo)
         monkeypatch.chdir(repo)
-        result = runner.invoke(app, ["create", slug, "--json"])
+        result = runner.invoke(app, ["create", "--mission-type", "software-dev", slug, "--json"])
         assert result.exit_code == 0, f"Valid slug '{slug}' should be accepted. Output: {result.stdout}"
 
 
