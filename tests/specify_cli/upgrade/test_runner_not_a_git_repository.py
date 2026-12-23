@@ -248,8 +248,6 @@ def test_apply_time_repository_error_is_a_recorded_failure(tmp_path: Path, error
     assert migration.migration_id in _ledger_ids(project)
 
 
-
-
 @pytest.mark.parametrize("subdir", ["", "sub/dir"], ids=["repository-root", "subdirectory"])
 def test_flagged_migration_runs_normally_inside_a_repository(tmp_path: Path, subdir: str) -> None:
     import subprocess

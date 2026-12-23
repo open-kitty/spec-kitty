@@ -182,7 +182,6 @@ def test_get_applicable_version_stamp_is_irrelevant(registry: type[MigrationRegi
     assert _ids(registry.get_applicable("4.1.0", "4.1.0", project_path=project)) == ["planted_sub"]
 
 
-
 # --------------------------------------------------------------------------------------
 # Clone-local selection is the per-clone PARTITION's job (replaces #6233 machinery)
 # --------------------------------------------------------------------------------------
@@ -296,10 +295,6 @@ def _run(project: Path) -> tuple[list[str], list[str]]:
     result = MigrationRunner(project).upgrade("4.2.0", include_worktrees=False)
     assert result.success, result.errors
     return result.migrations_applied, result.migrations_skipped
-
-
-
-
 
 
 # --------------------------------------------------------------------------------------
