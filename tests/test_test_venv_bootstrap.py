@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import multiprocessing
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -511,6 +512,22 @@ def test_venv_python_uses_posix_layout_on_posix(tmp_path: Path) -> None:
 def test_venv_python_uses_scripts_layout_on_windows(tmp_path: Path) -> None:
     assert sys.platform == "win32"
     assert root_conftest._venv_python(tmp_path) == tmp_path / "Scripts" / "python.exe"
+
+
+def test_a_venv_without_the_cli_is_not_ready_whatever_the_run_exports(tmp_path: Path) -> None:
+    """The run puts this checkout's source on PYTHONPATH (#7760); readiness asks about the venv's own install."""
+    venv_dir = tmp_path / "venv"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(venv_dir)], check=True)
+    site_packages = root_conftest._venv_site_packages(venv_dir)
+    for dependency in ("typer", "rich", "httpx", "yaml"):
+        (site_packages / f"{dependency}.py").write_text("", encoding="utf-8")
+    # Non-vacuity: a child that inherits this run's environment does find the CLI.
+    assert (Path(os.environ["PYTHONPATH"].split(os.pathsep)[0]) / "specify_cli" / "__init__.py").is_file()
+
+    assert root_conftest._venv_has_required_runtime(venv_dir) is False
+
+    (site_packages / "specify_cli.py").write_text("", encoding="utf-8")
+    assert root_conftest._venv_has_required_runtime(venv_dir) is True
 
 
 @pytest.mark.windows_ci

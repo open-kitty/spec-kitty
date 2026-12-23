@@ -136,7 +136,8 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
             (
                 "import sys, specify_cli; "
                 "leaked = [k for k in sys.modules if 'spec_kitty_runtime' in k]; "
-                "assert not leaked, f'spec_kitty_runtime imported: {leaked}'"
+                "assert not leaked, f'spec_kitty_runtime imported: {leaked}'; "
+                "print(specify_cli.__file__)"
             ),
         ],
         capture_output=True,
@@ -144,6 +145,8 @@ def test_clean_install_next_runs_without_runtime(tmp_path: Path) -> None:
         env=clean_env,
     )
     assert check.returncode == 0, f"importing specify_cli pulled in spec_kitty_runtime: {check.stderr}"
+    imported = Path(check.stdout.splitlines()[-1]).resolve()
+    assert imported.is_relative_to(venv_dir.resolve()), f"the clean venv imported specify_cli from outside itself: {imported}"
 
     # ---- Assertion 2: spec-kitty next runs against the fixture mission.
     fixture_copy = tmp_path / "mission"
