@@ -167,16 +167,13 @@ message names the supply command.
     `research` Mission and `docs(...)` otherwise;
   - `.kittify/config.yaml` `project.path_conventions`, including a per-type section, takes precedence over the
     path conventions the Mission's recorded definition declares at acceptance.
-- **A Mission Type without work packages cannot yet be finished with Spec Kitty commands alone** (#8454). This
-  covers Open Packs' `research`, `plan` and `documentation` and project-defined types like them. They start and run
-  under `next`, but:
-  - `spec-kitty accept` refuses a type with no step named `review` ("The recorded runtime declares no review
-    step"), which includes `research` and `documentation`;
-  - an accepted Mission of such a type has no route to an end: `consolidate` asks for `lanes.json`,
-    `mission close` for a landing, and `archive` for a terminal state. Only `mission close --discard --force`
-    ends it, by deleting its branch;
-  - a step named `implement` in such a type still turns on work packages; with none to iterate, `next` stays
-    `blocked` at it ("No action mapped for WP step 'implement'") and never records it as completed.
+- **A Mission Type without work packages is finished with Spec Kitty commands** (#8454). Open Packs' `research`,
+  `plan` and `documentation`, and project-defined types like them, run under `next` to their definition's `end`;
+  `spec-kitty accept` accepts a Mission that reached its `end` (no step named `review` is needed); `consolidate`
+  lands it once accepted, refusing content changed after the acceptance; then `mission close` and `archive` end it
+  (see the [Mission Types reference](../../../api/missions.md#accepting-and-landing-without-work-packages)). A step
+  named `implement` in such a type still turns on work packages; with none to iterate, `next` stays `blocked` at it
+  ("No action mapped for WP step 'implement'") and never records it as completed.
 - **Step transitions are executed; their guards are not.** A step's declared `transitions` (to a step or
   `end`, on an event) are followed, back-edges included, and `next --result success --event <event>` reports
   the event (see the [Mission Types reference](../../../api/missions.md#step-transitions)). For JSON consumers,

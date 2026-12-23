@@ -218,6 +218,17 @@ def _committed_surface(repo_root: Path, mission_slug: str, owned: OwnedCheckout 
     return feature_dir
 
 
+def _iterates_no_work_packages(feature_dir: Path) -> bool:
+    """Whether the definition recorded in ``feature_dir`` iterates no work packages (unreadable: ``False``)."""
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
+
+    try:
+        definition = frozen_definition(feature_dir)
+    except MissionDefinitionError:
+        return False
+    return definition is not None and not definition.code_producing()
+
+
 def mission_terminal_verdict(repo_root: Path, mission_slug: str, owned: OwnedCheckout | None = None) -> TerminalVerdict:
     """Return the mission's committed-authority terminal verdict (IC-02).
 
@@ -241,13 +252,15 @@ def mission_terminal_verdict(repo_root: Path, mission_slug: str, owned: OwnedChe
     if feature_dir is None:
         return "none"
 
+    # A landed Mission whose recorded definition iterates no work packages has
+    # nothing left to settle: it is terminal (Crossroads Undertaking II, ruling C).
     if not has_event_log(feature_dir):
-        return "none"
+        return "terminal" if _iterates_no_work_packages(feature_dir) else "none"
 
     stream = read_event_stream(feature_dir)
     snapshot = reduce(stream.transitions, stream.annotations)
     if not snapshot.work_packages:
-        return "none"
+        return "terminal" if _iterates_no_work_packages(feature_dir) else "none"
 
     endings = [_fold_wp_state(state) for state in snapshot.work_packages.values()]
     return "terminal" if all(ending.acceptable for ending in endings) else "blocked_conflict"

@@ -46,7 +46,7 @@ def is_mission_event_log_path(path: str | Path) -> bool:
     return len(parts) == 3 and parts[0] == "kitty-specs" and parts[2] == MISSION_EVENTS_FILE
 
 
-def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path, surface_root: Path) -> str | None:
+def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path, surface_root: Path, extra_paths: tuple[Path, ...] = ()) -> str | None:
     """Commit a Mission's event log where it was appended, staging that one file only (#5938).
 
     ``spec-kitty next`` appends a ``MissionNextInvoked`` row to the coordination worktree's copy
@@ -82,7 +82,7 @@ def commit_mission_event_log(repo_root: Path, mission_slug: str, log_path: Path,
             worktree_root=surface_root,
             target=resolve_placement_only(repo_root, mission_slug, kind=MissionArtifactKind.STATUS_STATE),
             message=f"chore(next): record next invocation for {mission_slug}",
-            paths=(log_path,),
+            paths=(log_path, *extra_paths),
             capability=GuardCapability.STANDARD,
         )
     except (SafeCommitEmptyChangeset, SafeCommitStagedTreeUnchanged):
@@ -157,6 +157,31 @@ def has_uncommitted_progression(log_path: Path, surface_root: Path) -> bool:
     return False
 
 
+#: Files the end of a run writes beside the Mission's event log (the retrospective capture).
+_END_OF_RUN_FILES = ("retrospective.yaml", "status.events.jsonl")
+
+
+def end_of_run_paths(log_path: Path, surface_root: Path) -> tuple[Path, ...]:
+    """The files beside ``log_path`` that reaching a run's end changed and nothing committed yet.
+
+    Reaching the definition's end writes the retrospective record and its
+    ``RetrospectiveCaptured`` row into the Mission directory; committing them with
+    the record keeps the checkout clean for the next command (``accept``).
+    """
+    from kernel.git.listing import status_entries
+
+    mission_dir = log_path.parent
+    candidates = [mission_dir / name for name in _END_OF_RUN_FILES if (mission_dir / name).is_file()]
+    if not candidates:
+        return ()
+    try:
+        relative = {path.resolve().relative_to(surface_root.resolve()).as_posix(): path for path in candidates}
+    except ValueError:
+        return ()
+    changed = {str(entry.path) for entry in status_entries(surface_root, pathspecs=tuple(relative), untracked="all")}
+    return tuple(path for rel, path in relative.items() if rel in changed)
+
+
 def commit_event_row(
     repo_root: Path,
     mission_slug: str,
@@ -164,8 +189,12 @@ def commit_event_row(
     *,
     warn: Callable[[str], None],
     required: bool = False,
+    extra_paths: tuple[Path, ...] = (),
 ) -> bool:
     """Commit the row ``next`` wrote and hand every message the operator needs to ``warn``.
+
+    ``extra_paths`` are other files of the same Mission directory the same call wrote
+    (the end of a run's retrospective record), committed with the log.
 
     ``required``: the log also holds rows of the Mission's progression record that
     this call appended (Architect ruling of 23 Dec 2026). A refused or failed
@@ -184,7 +213,7 @@ def commit_event_row(
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
 
     try:
-        warning = commit_mission_event_log(repo_root, mission_slug, event_row.log_path, event_row.surface_root)
+        warning = commit_mission_event_log(repo_root, mission_slug, event_row.log_path, event_row.surface_root, extra_paths)
     except SafeCommitRecoveryFailed as exc:
         landed = f"Commit {exc.commit_sha} did land." if exc.commit_sha else "No commit landed."
         stash = (

@@ -1,0 +1,226 @@
+"""An unfamiliar Mission Type without work packages, end to end through Spec Kitty commands.
+
+Crossroads Undertaking II: a real consumer supplies a type Core has never seen
+(``evidence-review``: no work packages, no ``implement``, no ``review`` step),
+creates a Mission of it, runs it with ``next`` through two decisions held by
+different roles, a declared back-edge and the definition's ``end``, accepts it,
+lands it, closes it and archives it. Each gate refuses with a named code while its
+condition is absent, and the same command passes once it holds:
+
+* ``accept`` before the definition's end;
+* ``consolidate`` before acceptance (``ACCEPTANCE_NOT_RECORDED``) and before the end
+  (``UNDERTAKING_NOT_FULFILLED``);
+* ``consolidate`` after content changed on the Mission branch since acceptance
+  (``ACCEPTED_CONTENT_CHANGED``), until the Mission is accepted again
+  (Architect ruling C of 23 Dec 2026: what lands is what was accepted).
+
+The definition is the shape of Open Packs' decision-based research draft
+(``kitty-ops/research/c2-representative-definitions``) under its own step ids.
+
+What this does NOT show: that the ``authorize`` decision was taken with the authority
+its ``role: operator`` declares. Whoever runs ``next`` answers it; the record names that
+answerer (``--agent``), not a verified holder of the role. Who may exercise a declared
+authority is the governance arrangement's to establish (Charter #864); ruling C's
+"authorised" decision is recorded here, not verified.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(900)]
+
+_CLI = [sys.executable, "-m", "specify_cli"]
+_TYPE = "evidence-review"
+_DEFINITION = f"""\
+schema_version: '1.0'
+id: {_TYPE}
+title: Evidence review
+description: Collect evidence, judge whether it suffices, write it up, and authorise its publication.
+steps:
+- id: collect
+  title: Collect evidence
+  role: researcher
+  prompt_path: steps/collect.prompt.md
+  expected_output_artifacts:
+  - artifact_key: evidence.register
+    path_pattern: register.md
+    blocking: true
+- id: assess
+  title: Assess sufficiency
+  role: reviewer
+  prompt_path: steps/assess.prompt.md
+  transitions:
+  - to: write-up
+    event: sufficient
+  - to: collect
+    event: gather_more
+- id: write-up
+  title: Write up
+  role: researcher
+  prompt_path: steps/write-up.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.report
+    path_pattern: report.md
+    blocking: true
+- id: authorize
+  title: Authorise publication
+  role: operator
+  prompt_path: steps/authorize.prompt.md
+  transitions:
+  - to: end
+    event: approve
+  - to: write-up
+    event: revise
+"""
+
+
+class _Project:
+    def __init__(self, base: Path) -> None:
+        self.repo = base / "repo"
+        self.repo.mkdir()
+        self.env = dict(os.environ)
+        for key in ("home", "xc", "xcache", "xd"):
+            (base / key).mkdir(parents=True, exist_ok=True)
+        self.env.update(
+            HOME=str(base / "home"),
+            XDG_CONFIG_HOME=str(base / "xc"),
+            XDG_CACHE_HOME=str(base / "xcache"),
+            XDG_DATA_HOME=str(base / "xd"),
+            SPEC_KITTY_NO_UPGRADE_CHECK="1",
+            SPEC_KITTY_NON_INTERACTIVE="1",
+            COLUMNS="500",
+            NO_COLOR="1",
+        )
+        self.slug = ""
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True).stdout
+
+    def sk(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([*_CLI, *args], cwd=self.repo, env=self.env, capture_output=True, text=True, check=False)
+
+    def ok(self, *args: str) -> str:
+        proc = self.sk(*args)
+        assert proc.returncode == 0, f"{args}\nrc={proc.returncode}\n{proc.stdout[-3000:]}\n{proc.stderr[-3000:]}"
+        return proc.stdout
+
+    def advance(self, *event: str) -> dict[str, Any]:
+        args = ["next", "--agent", "claude", "--mission", self.slug, "--json", "--result", "success", *(("--event", event[0]) if event else ())]
+        return _json(self.ok(*args))
+
+    def produce(self, name: str) -> None:
+        (self.repo / "kitty-specs" / self.slug / name).write_text(f"# {name}\n", encoding="utf-8")
+
+    def commit(self, message: str) -> None:
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+    def accepted_commit(self) -> str:
+        meta = json.loads((self.repo / "kitty-specs" / self.slug / "meta.json").read_text(encoding="utf-8"))
+        assert meta.get("accepted_at"), meta
+        return str(meta["accept_commit"])
+
+    def refused(self, code: str, *args: str) -> None:
+        proc = self.sk(*args)
+        assert proc.returncode != 0, f"{args} was not refused:\n{proc.stdout[-2000:]}"
+        assert code in proc.stdout + proc.stderr, f"{args} refused without {code}:\n{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
+
+
+def _json(text: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.JSONDecoder().raw_decode(text[text.index("{") :])[0]
+    return loaded
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> _Project:
+    project = _Project(tmp_path)
+    for args in (
+        ("init", "-q", "-b", "main"),
+        ("config", "user.name", "QA"),
+        ("config", "user.email", "qa@example.invalid"),
+        ("config", "commit.gpgsign", "false"),
+        ("commit", "-q", "--allow-empty", "-m", "root"),
+    ):
+        project.git(*args)
+    project.ok("init", "--ai", "claude", "--non-interactive")
+    supplied = tmp_path / "supply" / _TYPE
+    (supplied / "steps").mkdir(parents=True)
+    (supplied / f"{_TYPE}.mission-type.yaml").write_text(_DEFINITION, encoding="utf-8")
+    for step in ("collect", "assess", "write-up", "authorize"):
+        (supplied / "steps" / f"{step}.prompt.md").write_text(f"# {step}\n\nDo the {step} step.\n", encoding="utf-8")
+    project.ok("mission-type", "add", str(supplied))
+    (project.repo / "notes.md").write_text("# Project notes\n", encoding="utf-8")
+    project.commit("supply")
+    project.slug = _json(project.ok("agent", "mission", "create", "evidence", "--mission-type", _TYPE, "--json"))["mission_slug"]
+    project.commit("create")
+    return project
+
+
+def test_an_unfamiliar_type_without_work_packages_runs_is_accepted_lands_and_ends(project: _Project) -> None:
+    accept = ("accept", "--mission", project.slug, "--mode", "local", "--json")
+    land = ("consolidate", "--mission", project.slug)
+
+    assert project.advance()["step_id"] == "collect"
+    project.produce("register.md")
+    assert project.advance()["step_id"] == "assess"
+    assert project.advance("gather_more")["step_id"] == "collect"
+    assert project.advance()["step_id"] == "assess"
+    assert project.advance("sufficient")["step_id"] == "write-up"
+    project.produce("report.md")
+    assert project.advance()["step_id"] == "authorize"
+    project.commit("work")
+
+    # Not at the definition's end yet: neither acceptance nor landing.
+    project.refused("acceptance refused", *accept)
+    project.refused("UNDERTAKING_NOT_FULFILLED", *land)
+
+    assert project.advance("approve")["kind"] == "terminal"
+    # Reaching end leaves nothing of the Mission to commit: the record and the retrospective
+    # capture are committed with the last advance, so accept (below) needs no manual commit.
+    assert project.git("status", "--porcelain", "--", "kitty-specs") == ""
+    # A record that does not parse proves nothing: the landing refuses it with its code.
+    log = project.repo / "kitty-specs" / project.slug / "mission-events.jsonl"
+    log.write_text(log.read_text(encoding="utf-8") + "<<<<<<< ours\n", encoding="utf-8")
+    project.commit("a merge left conflict markers in the record")
+    project.refused("PROGRESSION_RECORD_MALFORMED", *land)
+    project.git("revert", "--no-edit", "HEAD")
+    project.refused("ACCEPTANCE_NOT_RECORDED", *land)
+    project.ok(*accept)
+    first_acceptance = project.accepted_commit()
+
+    # Content changed on the Mission branch after acceptance: refused until accepted again.
+    project.produce("report.md")
+    (project.repo / "kitty-specs" / project.slug / "report.md").write_text("# report, revised after acceptance\n", encoding="utf-8")
+    project.commit("revise the report after acceptance")
+    project.refused("ACCEPTED_CONTENT_CHANGED", *land)
+    project.ok(*accept)
+    assert project.accepted_commit() != first_acceptance
+
+    # A dirty checkout refuses the landing before anything moves.
+    (project.repo / "notes.md").write_text("# Project notes\n\nan uncommitted edit\n", encoding="utf-8")
+    project.refused("LANDING_CHECKOUT_DIRTY", *land)
+    assert project.git("branch", "--show-current").strip() != "main"
+    project.git("checkout", "--", "notes.md")
+
+    project.ok(*land)
+    assert project.git("branch", "--show-current").strip() == "main"
+    # A Mission lands once.
+    project.refused("ALREADY_LANDED", *land)
+    landed = project.git("show", "-s", "--format=%P", "HEAD~1").split()
+    meta = json.loads(project.git("show", f"main:kitty-specs/{project.slug}/meta.json"))
+    assert meta["merged_commit"] == project.git("rev-parse", "HEAD~1").strip()
+    assert landed[1] == project.git("rev-parse", meta.get("mission_branch") or f"kitty/mission-{project.slug}").strip()
+    assert project.git("show", f"main:kitty-specs/{project.slug}/report.md") == "# report, revised after acceptance\n"
+
+    assert _json(project.ok("next", "--mission", project.slug, "--json"))["mission_state"] == "done"
+    assert _json(project.ok("agent", "status", "lifecycle", "--mission", project.slug, "--json"))["state"] == "recently_completed"
+    assert _json(project.ok("mission", "close", "--mission", project.slug, "--json"))["result"] == "closed"
+    project.ok("archive", "create", project.slug, "--by", "qa", "--reason", "published", "--json")

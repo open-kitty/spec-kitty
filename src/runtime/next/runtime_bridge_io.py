@@ -87,6 +87,7 @@ from runtime.next.mission_definition import (
     recorded_code_producing,
 )
 from runtime.next._internal_runtime.schema import (
+    END,
     MissionRuntimeError,
     MissionTemplate,
     load_mission_template_file,
@@ -793,16 +794,34 @@ class RuntimeAcceptanceFacts:
     completed_step_ids: tuple[str, ...]
     issued_step_id: str | None
     blocked_reason: str | None
+    #: The run reached its definition's terminal: a declared transition to ``end`` was taken
+    #: (a run that took no transition: every listed step completed, nothing issued).
+    reached_end: bool = False
 
 
 def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> RuntimeAcceptanceFacts | None:
-    """Never start, advance or repair a run while gathering acceptance facts."""
+    """Never start, advance or repair a run while gathering acceptance facts.
+
+    A clone with no run of its own reads the Mission's committed progression record
+    instead, rebuilt in a temporary store that is removed again (the record is the
+    authority; Architect ruling of 23 Dec 2026). ``None`` when neither exists.
+    """
+    run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug)
+    if run_dir is not None:
+        return _acceptance_facts_from_run(run_dir, mission_slug)
+    if not _record.recorded_run_rows(repo_root, mission_slug, mission_id=_run_mission_id(mission_slug, repo_root, None)):
+        return None
+    run_ref, store = _start_ephemeral_query_run(mission_slug, repo_root)
+    try:
+        return _acceptance_facts_from_run(Path(run_ref.run_dir), mission_slug)
+    finally:
+        remove_tool_owned_tree(store, tool_root=store, reason="ephemeral acceptance run store", best_effort=True)
+
+
+def _acceptance_facts_from_run(run_dir: Path, mission_slug: str) -> RuntimeAcceptanceFacts:
     from kernel.content_digest import sha256_digest
     from runtime.next import runtime_bridge_engine as engine
 
-    run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug)
-    if run_dir is None:
-        return None
     snapshot = engine._read_snapshot(run_dir)
     bound_slug = snapshot.mission_slug or snapshot.inputs.get("mission_slug")
     if bound_slug != mission_slug or snapshot.run_id != run_dir.name:
@@ -814,13 +833,16 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> Runtime
     if template.mission.key != snapshot.mission_key:
         raise MissionRuntimeError("Frozen runtime type does not match its recorded run")
     step_ids = tuple(step.id for step in template.steps)
+    completed = tuple(snapshot.completed_steps)
+    linear_done = snapshot.position is None and bool(step_ids) and set(step_ids) <= set(completed) and snapshot.issued_step_id is None
     return RuntimeAcceptanceFacts(
         mission_family=snapshot.mission_key,
         wp_driven=step_ids_declare_wp_iteration(step_ids),
         step_ids=step_ids,
-        completed_step_ids=tuple(snapshot.completed_steps),
+        completed_step_ids=completed,
         issued_step_id=snapshot.issued_step_id,
         blocked_reason=snapshot.blocked_reason,
+        reached_end=snapshot.position == END or linear_done,
     )
 
 

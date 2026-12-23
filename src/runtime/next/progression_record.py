@@ -51,6 +51,7 @@ __all__ = [
     "ProgressionRecorderCall",
     "progression_recorder",
     "recorded_run_rows",
+    "run_rows_from_log",
 ]
 
 
@@ -224,6 +225,11 @@ def recorded_run_rows(
             text = _read_log_text(repo_root, mission_slug, owned, surface)
         except Exception:  # noqa: BLE001 -- a read-only caller writes nothing; a door that cannot answer is "no history here"
             return []
+    return run_rows_from_log(text, mission_slug, mission_id=mission_id)
+
+
+def run_rows_from_log(text: str, mission_slug: str, *, mission_id: str | None) -> list[tuple[str, dict[str, Any]]]:
+    """The latest run's progression rows of ``mission_slug`` in the log ``text`` (see :func:`recorded_run_rows`)."""
     rows: list[tuple[str, dict[str, Any]]] = []
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
