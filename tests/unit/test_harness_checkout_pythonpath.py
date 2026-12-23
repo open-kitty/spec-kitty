@@ -7,7 +7,7 @@ in a lane worktree that shares the repository root checkout's ``.venv`` that is
 the root's source: a suite passed there against code it was not testing.
 
 The harness puts this checkout's ``src`` first on ``PYTHONPATH`` at configure
-time. The pure limbs are ``fast``. The nested run carries ``integration``: it
+time. The module is marked ``fast``. The nested run also carries ``integration``: it
 starts a pytest run that inherits *another* tree's source on ``PYTHONPATH`` and
 has one of its tests spawn a child, so it fails without the export wherever it
 runs, including a host whose install already points at this checkout. What it

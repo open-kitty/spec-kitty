@@ -237,7 +237,7 @@ Core fixtures are defined in `tests/conftest.py` and available everywhere:
 
 | Fixture | Scope | Description |
 | --------- | ------- | ------------- |
-| `isolated_env` | function | `os.environ` dict that blocks host `spec-kitty-cli`, sets `PYTHONPATH=src/` |
+| `isolated_env` | function | `os.environ` dict that blocks host `spec-kitty-cli`, and inherits `PYTHONPATH` with this checkout's `src` first (#7760) |
 | `run_cli` | function | Callable that runs `spec-kitty` via venv subprocess inside a project dir |
 | `temp_repo` | function | `tmp_path` with `git init`, user name/email configured |
 | `feature_repo` | function | `temp_repo` with a full `kitty-specs/001-demo-feature/` tree |
