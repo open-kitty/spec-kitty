@@ -243,9 +243,12 @@ def test_candidate_name_matches(name: str, base_slug: str, expected: tuple[bool,
 @pytest.mark.parametrize(
     ("meta", "mission_type", "expected"),
     [
-        ({}, "software-dev", True),  # absent type defaults to software-dev
-        ({"mission_type": None}, "software-dev", True),
-        ({"mission_type": ""}, "software-dev", True),
+        # An unrecorded type cannot be established, so it counts as the same type
+        # whatever the new Mission's type is (fail closed); it is not read as software-dev.
+        ({}, "software-dev", True),
+        ({}, "research", True),
+        ({"mission_type": None}, "research", True),
+        ({"mission_type": ""}, "research", True),
         ({"mission_type": "research"}, "software-dev", False),
         ({"mission_type": "research"}, "research", True),
     ],

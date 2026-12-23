@@ -341,6 +341,9 @@ def _family_7_runtime_backfill(tmp_path: Path) -> Path:
 
 def _family_8_decision_point(tmp_path: Path) -> Path:
     fd = _flat_mission(tmp_path)
+    # Decision events carry the Mission's recorded type, so the Mission records one.
+    with _unrecorded():
+        (fd / "meta.json").write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": fd.name, "mission_type": "software-dev"}), encoding="utf-8")
     entry = IndexEntry(
         decision_id="01AAAAAAAAAAAAAAAAAAAAAAAA",
         origin_flow=OriginFlow.CHARTER,

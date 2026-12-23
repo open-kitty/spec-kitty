@@ -1196,16 +1196,19 @@ _Mission lifecycle commands for AI agents_
  Creates mission directory in kitty-specs/ and commits to the current branch.
 
  Examples:
-     spec-kitty agent mission create "new-dashboard" --json
+     spec-kitty agent mission create dashboard --mission-type software-dev
+ --json
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    mission_slug      <str>  Mission slug (e.g., 'user-auth') [required]    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --mission-type                            <str>            Mission type      │
-│                                                            (e.g.,            │
-│                                                            'software-dev',   │
-│                                                            'plan')           │
+│ --mission-type                            <str>            Mission Type to   │
+│                                                            create (required; │
+│                                                            e.g.,             │
+│                                                            'software-dev').  │
+│                                                            None is chosen    │
+│                                                            for you.          │
 │ --json                                                     Output JSON       │
 │                                                            format            │
 │ --target-branch                           <str>            Target branch     │

@@ -755,6 +755,9 @@ def open_decision(
         )
 
     mission_id = _resolve_mission_id(repo_root, mission_slug, owned=owned)
+    # Refuse before any write when the Mission records no Mission Type: the
+    # opened event must carry the Mission's own type, and none is assumed.
+    _emit.recorded_mission_type(repo_root, mission_slug, owned=owned)
     # #4966 AC-D2: the ledger dir is PRIMARY-partition-resolved (see
     # ``_ledger_dir``) -- NOT the write-side ``_write_events_path`` used for
     # ``status.events.jsonl`` below.

@@ -35,13 +35,6 @@ AI_CHOICES = {
     "llxprt": "LLxprt Code",
 }
 
-MISSION_CHOICES = {
-    "software-dev": "Software Dev Kitty",
-    "research": "Deep Research Kitty",
-}
-
-DEFAULT_MISSION_KEY: str = "software-dev"
-
 AGENT_TOOL_REQUIREMENTS: dict[str, tuple[str, str]] = {
     "claude": ("claude", "https://docs.anthropic.com/en/docs/claude-code/setup"),
     "gemini": ("gemini", "https://github.com/google-gemini/gemini-cli"),
@@ -261,8 +254,6 @@ BANNER = """
 
 __all__ = [
     "AI_CHOICES",
-    "MISSION_CHOICES",
-    "DEFAULT_MISSION_KEY",
     "AGENT_TOOL_REQUIREMENTS",
     "SCRIPT_TYPE_CHOICES",
     "DEFAULT_TEMPLATE_REPO",

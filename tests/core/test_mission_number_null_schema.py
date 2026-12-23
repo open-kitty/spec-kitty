@@ -198,6 +198,7 @@ def test_create_mission_core_writes_null_mission_number(temp_repo: Path) -> None
         friendly_name="Foo Bar",
         purpose_tldr="Deliver foo bar cleanly for the team.",
         purpose_context="This mission delivers foo bar so product and engineering can move forward with a clear outcome and shared understanding.",
+        mission="software-dev",
     )
 
     meta_path = result.feature_dir / "meta.json"
@@ -226,6 +227,7 @@ def test_create_mission_core_mission_number_field_is_none_in_result(temp_repo: P
         friendly_name="Bar Baz",
         purpose_tldr="Deliver bar baz cleanly for the team.",
         purpose_context="This mission delivers bar baz so product and engineering can move forward with a clear outcome and shared understanding.",
+        mission="software-dev",
     )
 
     assert result.mission_number is None
@@ -250,6 +252,7 @@ def test_create_mission_core_backfills_mid8_from_mission_id(temp_repo: Path) -> 
         friendly_name="Mid8 Backfill",
         purpose_tldr="Deliver the mid8 backfill cleanly for the team.",
         purpose_context="This mission backfills the mid8 meta field so product and engineering have one canonical identity source.",
+        mission="software-dev",
     )
 
     meta = json.loads((result.feature_dir / "meta.json").read_text(encoding="utf-8"))
@@ -276,6 +279,7 @@ def test_new_mission_feature_dir_uses_human_slug_mid8(temp_repo: Path) -> None:
         friendly_name="My Feature",
         purpose_tldr="Deliver my feature cleanly for the team.",
         purpose_context="This mission delivers my feature so product and engineering can move forward with a clear outcome and shared understanding.",
+        mission="software-dev",
     )
 
     # Directory name must NOT start with a 3-digit prefix

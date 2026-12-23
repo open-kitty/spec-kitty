@@ -105,7 +105,7 @@ def _build_create_meta(
     mission_slug_formatted: str,
     normalized_friendly_name: str,
     purpose: _Purpose,
-    mission: str | None,
+    mission: str,
     planning_branch: str,
     pr_bound: bool,
     retain_branches: bool,
@@ -162,7 +162,7 @@ def _build_create_meta(
     meta.setdefault("friendly_name", normalized_friendly_name)
     meta.setdefault("purpose_tldr", purpose.tldr)
     meta.setdefault("purpose_context", purpose.context)
-    meta.setdefault(_META_KEY_MISSION_TYPE, mission or "software-dev")
+    meta.setdefault(_META_KEY_MISSION_TYPE, mission)
     meta.setdefault("target_branch", planning_branch)
     meta.setdefault(_META_KEY_CREATED_AT, created_at if created_at is not None else now_utc_iso())
     # #3131 FR-009 retention and #5100 FR-008 (WP08) override: written ONLY

@@ -143,7 +143,7 @@ def test_protected_create_refuses_switch_while_occupied(tmp_path: Path) -> None:
     repo = _repo(tmp_path, occupant_lane="in_progress")
 
     with pytest.raises(MissionCreationError) as excinfo:
-        create_mission_core(repo, "beta", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True)
+        create_mission_core(repo, "beta", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True, mission="software-dev")
 
     assert excinfo.value.error_code == "WRITE_CHECKOUT_OCCUPIED"
     assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
@@ -156,7 +156,7 @@ def test_protected_create_refuses_switch_when_dirty_with_code(tmp_path: Path) ->
     (repo / "README.md").write_text("operator edit\n", encoding="utf-8")
 
     with pytest.raises(MissionCreationError) as excinfo:
-        create_mission_core(repo, "beta", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True)
+        create_mission_core(repo, "beta", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True, mission="software-dev")
 
     assert excinfo.value.error_code == "WRITE_CHECKOUT_DIRTY"
 
@@ -184,7 +184,7 @@ def test_create_switches_through_the_one_switch_core(tmp_path: Path, monkeypatch
     monkeypatch.setattr(mint, "switch_write_checkout", spy)
     repo = _repo(tmp_path)
 
-    result = create_mission_core(repo, "beta", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True)
+    result = create_mission_core(repo, "beta", topology=MissionTopology.SINGLE_BRANCH, allow_worktree_context=True, mission="software-dev")
 
     minted = result.meta["mission_branch"]
     assert calls == [(minted, "main", (".kittify", f"kitty-specs/{result.mission_slug}"))]

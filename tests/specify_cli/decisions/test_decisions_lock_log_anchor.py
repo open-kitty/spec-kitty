@@ -68,7 +68,7 @@ def _checkout(tmp_path: Path, name: str) -> Path:
     mission_dir = _mission_dir(root)
     mission_dir.mkdir(parents=True)
     (mission_dir / "meta.json").write_text(
-        json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG}),
+        json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}),
         encoding="utf-8",
     )
     return root
@@ -321,7 +321,7 @@ def test_the_anchor_lock_is_taken_and_leaves_no_working_tree_residue(tmp_path: P
     mission_dir = _mission_dir(root)
     mission_dir.mkdir(parents=True)
     (mission_dir / "meta.json").write_text(
-        json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "topology": "single_branch"}),
+        json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev", "topology": "single_branch"}),
         encoding="utf-8",
     )
 

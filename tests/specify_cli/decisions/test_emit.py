@@ -16,7 +16,7 @@ from pathlib import Path
 
 
 from specify_cli.decisions.emit import emit_decision_opened, emit_decision_resolved
-from specify_cli.decisions.models import DecisionStatus, IndexEntry, OriginFlow
+from specify_cli.decisions.models import DecisionError, DecisionErrorCode, DecisionStatus, IndexEntry, OriginFlow
 from spec_kitty_events.decisionpoint import (
     DECISION_POINT_OPENED,
     DECISION_POINT_RESOLVED,
@@ -72,13 +72,23 @@ class _DirectMissionDirSeam:
         return _FakeWriteLocation(self._repo_root / "kitty-specs" / self._mission_slug)
 
 
+RECORDED_TYPE = "research"
+
+
 @pytest.fixture(autouse=True)
-def _direct_mission_dir(monkeypatch: pytest.MonkeyPatch) -> None:
-    """These emission tests target event serialization, not mission lookup."""
+def _direct_mission_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """These emission tests target event serialization, not mission lookup.
+
+    The Mission records ``research`` (not ``software-dev``) so the events can
+    only carry it by reading the record.
+    """
     monkeypatch.setattr(
         "specify_cli.decisions.emit.placement_seam",
         _DirectMissionDirSeam,
     )
+    mission_dir = tmp_path / "kitty-specs" / MISSION_SLUG
+    mission_dir.mkdir(parents=True, exist_ok=True)
+    (mission_dir / "meta.json").write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": RECORDED_TYPE}), encoding="utf-8")
 
 
 def _make_entry(
@@ -390,3 +400,38 @@ def test_emit_decision_resolved_survives_a_fanout_exception(tmp_path: Path, monk
     assert len(events) == 1
     assert events[0]["event_type"] == DECISION_POINT_RESOLVED
     assert "Lifecycle fan-out failed" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Tests: the Mission Type on the wire is the recorded one
+# ---------------------------------------------------------------------------
+
+
+def test_opened_and_resolved_events_carry_the_recorded_mission_type(tmp_path: Path) -> None:
+    """Both events name the Mission's recorded type, never an assumed one."""
+    decision_id = "01TTTTTTTTTTTTTTTTTTTTTTTT"
+    emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=decision_id, entry=_make_entry(decision_id), actor=ACTOR)
+    resolved = _make_entry(
+        decision_id,
+        status=DecisionStatus.RESOLVED,
+        final_answer="oauth2",
+        resolved_at=datetime(2026, 4, 23, 11, 0, 0, tzinfo=UTC),
+        resolved_by=ACTOR,
+    )
+    emit_decision_resolved(tmp_path, MISSION_SLUG, decision_id=decision_id, entry=resolved, actor=ACTOR)
+
+    assert [event["payload"]["mission_type"] for event in _read_events(tmp_path, MISSION_SLUG)] == [RECORDED_TYPE, RECORDED_TYPE]
+
+
+def test_a_mission_with_no_recorded_type_is_refused_and_nothing_is_appended(tmp_path: Path) -> None:
+    """An untyped legacy Mission is refused, naming the backfill; no event is written."""
+    meta_path = tmp_path / "kitty-specs" / MISSION_SLUG / "meta.json"
+    meta_path.write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG}), encoding="utf-8")
+    decision_id = "01UUUUUUUUUUUUUUUUUUUUUUUU"
+
+    with pytest.raises(DecisionError) as excinfo:
+        emit_decision_opened(tmp_path, MISSION_SLUG, decision_id=decision_id, entry=_make_entry(decision_id), actor=ACTOR)
+
+    assert excinfo.value.code == DecisionErrorCode.MISSION_NOT_FOUND
+    assert "backfill-mission-type" in str(excinfo.value)
+    assert _read_events(tmp_path, MISSION_SLUG) == []

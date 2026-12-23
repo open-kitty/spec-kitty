@@ -867,7 +867,7 @@ def create_mission(
         str | None,
         typer.Option(
             "--mission-type",
-            help="Mission type (e.g., 'software-dev', 'plan')",
+            help="Mission Type to create (required; e.g., 'software-dev'). None is chosen for you.",
         ),
     ] = None,
     mission: Annotated[
@@ -977,7 +977,7 @@ def create_mission(
     Creates mission directory in kitty-specs/ and commits to the current branch.
 
     Examples:
-        spec-kitty agent mission create "new-dashboard" --json
+        spec-kitty agent mission create dashboard --mission-type software-dev --json
     """
     # Deferred import keeps this leaf free of an import cycle while honoring the
     # ``mission.locate_project_root`` / ``mission.get_current_branch`` /

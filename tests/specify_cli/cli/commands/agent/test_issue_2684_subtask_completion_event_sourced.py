@@ -160,6 +160,7 @@ def _build_single_branch_mission_with_in_progress_wp(tmp_path: Path, monkeypatch
         # ordinary code-lane worktree path this test needs, without
         # tripping the new single_branch guard.
         topology=MissionTopology.LANES,
+        mission="software-dev",
     )
     feature_dir = result.feature_dir
     mission_slug = result.mission_slug

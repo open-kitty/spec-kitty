@@ -82,7 +82,7 @@ def _emit_create_events(
             mission_slug=mission_slug_formatted,
             mission_id=meta.get("mission_id"),
             mission_number=None,
-            mission_type=str(meta.get(_META_KEY_MISSION_TYPE) or "software-dev"),
+            mission_type=str(meta[_META_KEY_MISSION_TYPE]),  # set at create from the recorded definition
             target_branch=planning_branch,
             wp_count=0,
             friendly_name=normalized_friendly_name,
@@ -96,7 +96,7 @@ def _emit_create_events(
             mission_slug=mission_slug_formatted,
             mission_id=meta.get("mission_id"),
             mission_number=None,
-            mission_type=str(meta.get(_META_KEY_MISSION_TYPE) or "software-dev"),
+            mission_type=str(meta[_META_KEY_MISSION_TYPE]),  # set at create from the recorded definition
             target_branch=planning_branch,
             wp_count=0,
             project_uuid=str(_identity.project_uuid) if _identity.project_uuid else None,

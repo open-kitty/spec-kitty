@@ -106,6 +106,7 @@ def repo(tmp_path: Path) -> Path:
     meta = {
         "mission_id": MISSION_ID,
         "mission_slug": MISSION_SLUG,
+        "mission_type": "software-dev",
         "target_branch": "main",
         "coordination_branch": COORD_BRANCH,
     }
@@ -121,6 +122,7 @@ def bare_feature_dir(tmp_path: Path) -> Path:
     """A non-git mission tree: the lock degrades to ``.spec-kitty/spec-kitty-locks``."""
     fd = tmp_path / "kitty-specs" / MISSION_SLUG
     fd.mkdir(parents=True)
+    (fd / "meta.json").write_text(json.dumps({"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}), encoding="utf-8")
     return fd
 
 

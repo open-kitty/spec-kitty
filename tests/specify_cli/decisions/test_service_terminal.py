@@ -41,7 +41,7 @@ def _setup_meta(repo_root: Path) -> None:
     """Create meta.json so open_decision can resolve mission_id."""
     mission_dir = _mission_dir(repo_root)
     mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG}
+    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
 

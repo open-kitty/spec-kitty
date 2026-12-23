@@ -110,6 +110,7 @@ def make_default_mission(
         purpose_context="This mission exercises the S7 settlement at the first finalize end to end.",
         topology=MissionTopology(explicit) if explicit else MissionTopology.SINGLE_BRANCH,
         topology_source=source,
+        mission="software-dev",
     )
     _write_wps(result.feature_dir, owned, planning=planning)
     git(root, "add", "kitty-specs")

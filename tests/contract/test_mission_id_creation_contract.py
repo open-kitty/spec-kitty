@@ -104,6 +104,7 @@ def _create_mission(
         purpose_context=(
             f"This mission delivers {slug.replace('-', ' ')} so product and engineering can move forward with a clear outcome and shared understanding."
         ),
+        mission="software-dev",
     )
 
 
@@ -178,6 +179,7 @@ def test_t002_creation_succeeds_with_network_blocked(tmp_path: Path) -> None:
             friendly_name="Offline Feature",
             purpose_tldr="Deliver offline feature cleanly for the team.",
             purpose_context="This mission delivers offline feature so product and engineering can move forward with a clear outcome and shared understanding.",
+            mission="software-dev",
         )
 
     meta = _read_meta(result.feature_dir)

@@ -37,7 +37,7 @@ def _mission_dir(repo_root: Path) -> Path:
 def _setup(repo_root: Path) -> None:
     mission_dir = _mission_dir(repo_root)
     mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG}
+    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, "mission_type": "software-dev"}
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
 

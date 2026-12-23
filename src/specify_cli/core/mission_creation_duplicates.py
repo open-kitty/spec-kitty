@@ -174,7 +174,7 @@ def _find_live_duplicate_mission(
 def _refuse_live_duplicate(
     write_root: Path,
     mission_slug: str,
-    mission: str | None,
+    mission: str,
     allow_duplicate: bool,
     protected_mint_applies: Callable[[], bool] | None = None,
 ) -> None:
@@ -192,11 +192,10 @@ def _refuse_live_duplicate(
     """
     if allow_duplicate:
         return
-    effective_mission_type = mission or "software-dev"
     duplicate = _find_live_duplicate_mission(
         write_root,
         mission_slug=mission_slug,
-        mission_type=effective_mission_type,
+        mission_type=mission,
         protected_mint_applies=protected_mint_applies,
     )
     if duplicate is None:
@@ -204,7 +203,7 @@ def _refuse_live_duplicate(
     duplicate_dir_name, duplicate_mid8 = duplicate
     raise MissionAlreadyExistsError(
         f"A mission named '{strip_numeric_prefix(mission_slug)}' of type "
-        f"'{effective_mission_type}' already exists and is not "
+        f"'{mission}' already exists and is not "
         f"abandoned: {duplicate_dir_name} (mid8 {duplicate_mid8}). "
         "Refusing to silently create a duplicate (#4033).\n\n"
         "If the prior mission is genuinely abandoned (canceled, or "

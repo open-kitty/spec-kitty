@@ -82,7 +82,7 @@ def test_abandoned_prior_recreate(tmp_path: Path) -> None:
     slug = "flat-abandoned-prior"
     repo = build_repo(tmp_path)
     await_fresh_mid8_bucket()
-    first = create_mission_core(repo, slug, topology=MissionTopology.LANES, allow_worktree_context=True)
+    first = create_mission_core(repo, slug, topology=MissionTopology.LANES, allow_worktree_context=True, mission="software-dev")
     first_mid8 = first.meta["mid8"]
     # Wait out the first create's bucket so the second create mints a different mid8.
     await_mid8_bucket_after(first_mid8)

@@ -85,6 +85,7 @@ def _create_mission(repo: Path, slug: str, topology: MissionTopology) -> Mission
         purpose_tldr=f"Deliver {slug} for the WP03 partition-split lock.",
         purpose_context=(f"Exercises the {slug} issue-matrix partition split (#5171) end to end."),
         topology=topology,
+        mission="software-dev",
     )
 
 

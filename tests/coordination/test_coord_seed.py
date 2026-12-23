@@ -429,7 +429,7 @@ def test_coordless_topology_is_primary_and_side_effect_free(tmp_path: Path, topo
     subprocess.run(["git", "-C", str(repo), "add", ".kittify"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-m", "chore(fixture): provision charter"], check=True, capture_output=True)
     subprocess.run(["git", "-C", str(repo), "checkout", "-b", "topic"], check=True, capture_output=True)
-    create_mission_core(repo, "flat", topology=topology, target_branch="topic", allow_worktree_context=True)
+    create_mission_core(repo, "flat", topology=topology, target_branch="topic", allow_worktree_context=True, mission="software-dev")
 
     before = subprocess.run(["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True, check=True).stdout
 

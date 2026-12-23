@@ -216,6 +216,7 @@ from specify_cli.meta_keys import TopologySource
 from runtime.next.mission_definition import (
     SUPPLIED_DEFINITIONS_DIR,
     MissionDefinitionNotFoundError,
+    MissionTypeNotChosenError,
     load_mission_definition,
     supplied_definition,
 )
@@ -525,8 +526,9 @@ def _create_mission_core_impl(
     mission_slug:
         Bare slug such as ``"user-auth"`` or ``"068-feature"`` (kebab-case).
     mission:
-        Optional mission key (e.g. ``"documentation"``, ``"software-dev"``).
-        Defaults to ``"software-dev"`` when not provided.
+        The Mission Type to create (e.g. ``"documentation"``, ``"software-dev"``).
+        Required: an empty or absent value is refused with
+        ``MISSION_TYPE_NOT_CHOSEN`` (Afterimage Q1); no type is defaulted.
     target_branch:
         Explicit target branch for the feature.  When *None* the current
         git branch is used.
@@ -637,6 +639,14 @@ def _create_mission_core_impl(
         definition.
     """
     normalized_friendly_name = _validate_create_inputs(mission_slug, friendly_name)
+    if not mission:
+        # Afterimage Q1: Core selects no Mission Type on the operator's behalf. Refused
+        # before anything is resolved or written.
+        raise MissionTypeNotChosenError(
+            "No Mission Type was named. Name one with --mission-type <id> "
+            "(`spec-kitty mission-type list` shows the types this project supplies); "
+            "Spec Kitty does not choose one for you. Nothing was written."
+        )
     _refuse_inconsistent_topology_inputs(topology, topology_source, commit_to_target=commit_to_target)
     roots = _resolve_create_roots(repo_root, owned_create_root, allow_worktree_context)
     resolved_root = roots.repository_root
@@ -700,7 +710,7 @@ def _create_mission_core_impl(
     # FR-016 (#5009 1f42f76ea, re-expressed on the decomposed pipeline): the
     # validated write checkout owns the project's configuration.
     governance_root = roots.owned.checkout if roots.owned is not None else resolved_root
-    definition, provenance = _require_supplied_definition(governance_root, mission or "software-dev")
+    definition, provenance = _require_supplied_definition(governance_root, mission)
 
     # Mint the ULID first so we can derive mid8 for the directory name.
     # resolve_mid8 derives the mid8 from the declared mission_id (authoritative,
@@ -734,7 +744,8 @@ def _create_mission_core_impl(
         mission_slug_formatted=mission_slug_formatted,
         normalized_friendly_name=normalized_friendly_name,
         purpose=purpose,
-        mission=mission,
+        # The type the definition actually recorded declares (Afterimage Q1).
+        mission=definition.id,
         planning_branch=planning_branch,
         pr_bound=pr_bound,
         retain_branches=retain_branches,

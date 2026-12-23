@@ -70,18 +70,12 @@ _EXIT_PARITY = 0
 _EXIT_DIVERGENCE = 1
 _EXIT_ERROR = 2
 
-# The dossier pipeline's own default (see sync/dossier_pipeline.py); mission_type
-# only affects manifest-driven *missing* detection, never a present artifact's
-# content hash — and the projection below is present-only, so this default is
-# safe for the parity comparison regardless of the mission's real type.
-_DEFAULT_MISSION_TYPE = "software-dev"
-
 
 def reconcile_mission_dossier(
     mission_slug: str,
     *,
     repo_root: Path | None = None,
-    mission_type: str = _DEFAULT_MISSION_TYPE,
+    mission_type: str | None = None,
     reconciler: DossierReconciler | None = None,
 ) -> ReconciliationResult:
     """Rebuild a mission dossier from source and reconcile it against the record.
@@ -106,8 +100,9 @@ def reconcile_mission_dossier(
         mission_slug: The mission whose dossier is reconciled.
         repo_root: Project root; resolved via :func:`locate_project_root` when
             omitted.
-        mission_type: Mission type used for indexing (default matches the sync
-            dossier pipeline). Does not affect the present-only parity input.
+        mission_type: Label for the indexed dossier; defaults to the type the
+            Mission recorded (empty when it recorded none). Does not affect the
+            present-only parity input.
         reconciler: Optional :class:`DossierReconciler` (defaults to a fresh one
             over WP01's canonical hash) — injectable purely for testing.
 
@@ -151,11 +146,13 @@ def reconcile_mission_dossier(
     try:
         from specify_cli.dossier.indexer import Indexer
         from specify_cli.dossier.manifest import ManifestRegistry
+        from specify_cli.mission import get_mission_type
 
         # #3525 Fold C: thread the resolved project root through so a
         # configured org-pack expected-artifacts.yaml override is honored
         # by the dossier completeness index, not just the governance gate.
-        dossier = Indexer(ManifestRegistry()).index_feature(feature_dir, mission_type)
+        label = mission_type if mission_type is not None else get_mission_type(feature_dir)
+        dossier = Indexer(ManifestRegistry()).index_feature(feature_dir, label)
     except Exception as exc:  # noqa: BLE001 - fail-closed: any rebuild failure is an ERROR
         return ReconciliationResult(
             status=ReconciliationStatus.ERROR,

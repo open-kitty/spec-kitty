@@ -183,6 +183,7 @@ def test_create_mission_core_worktree_guard_default_still_blocks(tmp_path: Path,
             friendly_name="Guard Default",
             purpose_tldr="Deliver guard default cleanly for the team.",
             purpose_context="This mission proves the worktree guard still blocks by default.",
+            mission="software-dev",
         )
 
 
@@ -206,6 +207,7 @@ def test_create_mission_core_worktree_guard_bypass_is_behaviour_preserving(tmp_p
         friendly_name="Guard Bypass",
         purpose_tldr="Deliver guard bypass cleanly for the team.",
         purpose_context="This mission proves the worktree guard bypass is behaviour-preserving.",
+        mission="software-dev",
     )
 
     assert result.feature_dir.exists()

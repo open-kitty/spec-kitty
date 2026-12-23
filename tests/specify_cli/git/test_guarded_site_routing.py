@@ -263,7 +263,7 @@ def test_orphan_scaffold_outside_a_git_checkout_is_kept(tmp_path: Path) -> None:
 
 def _coord_surface(tmp_path: Path) -> tuple[Path, mc.MissionCreationResult]:
     repo = _init_repo_with_target(tmp_path, target_branch=_TOPIC, protected_primary=True)
-    result = mc.create_mission_core(repo, "route-coord", topology=MissionTopology.COORD, target_branch=_TOPIC, allow_worktree_context=True)
+    result = mc.create_mission_core(repo, "route-coord", topology=MissionTopology.COORD, target_branch=_TOPIC, allow_worktree_context=True, mission="software-dev")
     return repo, result
 
 

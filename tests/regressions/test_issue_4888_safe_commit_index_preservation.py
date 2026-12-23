@@ -400,6 +400,7 @@ def test_mission_create_preserves_partially_staged_unrelated_file(tmp_path: Path
         friendly_name="Issue 4888",
         purpose_tldr="Deliver issue 4888 cleanly for the team.",
         purpose_context="This mission delivers issue 4888 so product and engineering can move forward with a clear outcome and shared understanding.",
+        mission="software-dev",
     )
     assert result.feature_dir.exists()
 
