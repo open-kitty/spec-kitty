@@ -31,7 +31,7 @@ It is intentionally stricter than the human-facing CLI:
 
 ## Contract Version
 
-- `CONTRACT_VERSION`: `3.0.0`
+- `CONTRACT_VERSION`: `3.1.0`
 - `MIN_PROVIDER_VERSION`: `0.1.0`
 - Startup probe: `spec-kitty orchestrator-api contract-version`
 - A `--provider-version` below `MIN_PROVIDER_VERSION`, or one that does not
@@ -411,6 +411,9 @@ constant in `src/specify_cli/orchestrator_api/envelope.py`):
   are removed, and `rejected_requirement_refs` can carry the reason `undeclared_kind`. A declared
   removal of fields, so a major bump, as in 2.0.0; the `data` key set, the envelope and every
   `error_code` are unchanged.
+- `3.1.0` — #8455: the `next` verb's `data` gains `governance_gap` (`{code, activation, detail}`)
+  when the issued step goes on without the governance it is subject to (see [next](#next)).
+  Emitted only when a gap applies, so purely additive.
 
 ## Experimental verbs
 
@@ -443,7 +446,7 @@ Every command returns exactly one JSON object with these 7 top-level keys:
 
 ```json
 {
-  "contract_version": "3.0.0",
+  "contract_version": "3.1.0",
   "command": "orchestrator-api.mission-state",
   "timestamp": "2026-04-08T12:00:00+00:00",
   "correlation_id": "corr-0123456789abcdef",
@@ -1657,7 +1660,14 @@ preflight, run index and decisions remain authoritative.
 
 Typed native query/step/decision-required/terminal data is preserved. Issued
 steps include bounded `prompt: {content, sha256, bytes}`; host absolute
-`prompt_file` is not exposed. Native errors return `RUNTIME_NEXT_FAILED`;
+`prompt_file` is not exposed. When the step goes on without the governance it is
+subject to, `data.governance_gap` states the gap as `{code, activation, detail}`
+(contract `3.1.0`): `code` is `CHARTER_MISSION_TYPE_NOT_IN_FORCE` when the live
+activation no longer puts the Mission's type in force (the Mission continues under
+the definition recorded at its creation), or `CHARTER_NO_ANSWER` /
+`CHARTER_CONTRACT_MISMATCH` when Charter is unavailable under
+`"on_unavailable": "report"`. It is absent when no gap applies; the same gap is
+also warned on stderr. Native errors return `RUNTIME_NEXT_FAILED`;
 blocked outcomes return `RUNTIME_BLOCKED`, both with nonzero exit. A
 decision-required state is a successful typed response requiring client action.
 

@@ -174,6 +174,10 @@ class Decision:
     # with the step each goes to: ``{"event": ..., "to": ...}`` in authored order. Additive: emitted by
     # ``to_dict`` only when set, so a step left on no event keeps a byte-identical envelope.
     events: list[dict[str, str]] | None = None
+    # #8455: the governance gap an advancing ``next`` goes on with, ``{code, activation, detail}``
+    # (``governance_provider.gap_record``): the stderr warning, machine-readable. Additive: emitted
+    # by ``to_dict`` only when set, so every payload without a gap stays byte-identical.
+    governance_gap: dict[str, str] | None = None
     # INTERNAL ONLY -- never serialized (``to_dict`` does not emit it). A never-rewind gate answer
     # sets it so ``next_cmd`` does not pair a stale issued step as completed (FR-003).
     suppress_step_pairing: bool = False
@@ -242,6 +246,9 @@ class Decision:
             payload["next_command"] = self.next_command
         if self.events is not None:
             payload["events"] = self.events
+        # #8455: additive-only, like ``next_command``.
+        if self.governance_gap is not None:
+            payload["governance_gap"] = self.governance_gap
         return payload
 
 

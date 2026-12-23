@@ -100,6 +100,7 @@ def test_an_answered_step_question_is_asked_once_and_reaches_the_prompt(at_speci
     assert (payload["kind"], payload["action"]) == ("step", "plan"), payload
     assert _issued_step(repo) == "plan"
     assert "D-STEP" in Path(payload["prompt_file"]).read_text(encoding="utf-8")
+    assert "governance_gap" not in payload
     assert double.questions == [("software-dev", "plan")]
 
 
@@ -122,6 +123,8 @@ def test_a_mission_in_flight_advances_with_a_stated_gap_when_its_type_is_no_long
     prompt = Path(payload["prompt_file"]).read_text(encoding="utf-8")
     assert "NOT IN FORCE" in prompt and "recorded at its creation" in prompt
     assert "CHARTER_MISSION_TYPE_NOT_IN_FORCE" in result.output + capsys.readouterr().err
+    # The stderr warning, machine-readable in the JSON result, for an orchestrator reading stdout.
+    assert payload["governance_gap"] == {"code": "CHARTER_MISSION_TYPE_NOT_IN_FORCE", "activation": "proj", "detail": "mission type 'software-dev' is not in force"}
     assert double.questions == [("software-dev", "plan")]
 
 

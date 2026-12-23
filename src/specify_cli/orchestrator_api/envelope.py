@@ -338,7 +338,11 @@ from kernel.clock import now_utc_iso
 # ``rejected_requirement_refs`` can carry the new reason ``undeclared_kind``. A declared removal of
 # fields, so a major bump (the rule of the 2.0.0 entry); the verb's ``data`` key set, every envelope
 # field and every ``error_code`` are unchanged.
-CONTRACT_VERSION = "3.0.0"
+# 3.1.0 (#8455): the ``next`` verb's ``data`` (``Decision.to_dict()``) gains ``governance_gap``
+# (``{code, activation, detail}``) when the step goes on without the governance it is subject to:
+# the live activation no longer puts the Mission's type in force, or Charter is unavailable under
+# ``on_unavailable: report``. Emitted only when a gap applies, so purely additive.
+CONTRACT_VERSION = "3.1.0"
 MIN_PROVIDER_VERSION = "0.1.0"
 
 # Banned flags: enforced by parse_and_validate_policy() below (a policy whose

@@ -393,6 +393,20 @@ def gap_notice(guidance: Guidance, operation: str) -> str | None:
     )
 
 
+def gap_record(guidance: Guidance) -> dict[str, str] | None:
+    """The machine-readable form of :func:`gap_notice`: ``{code, activation, detail}``, or ``None``.
+
+    A JSON result carries it as ``governance_gap`` exactly when the operation goes on
+    without the governance it is subject to, so an orchestrator reading stdout sees the
+    gap the operator is warned of on stderr.
+    """
+    if isinstance(guidance, NotInForce):
+        return {"code": guidance.code, "activation": guidance.activation, "detail": guidance.detail}
+    if isinstance(guidance, Unavailable):
+        return {"code": guidance.code.value, "activation": guidance.activation, "detail": guidance.detail}
+    return None
+
+
 def render(guidance: Guidance) -> str | None:
     """The guidance section a performer receives, or ``None`` when no provider is established."""
     if isinstance(guidance, NotEstablished):

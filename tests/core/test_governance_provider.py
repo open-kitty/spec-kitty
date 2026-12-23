@@ -133,6 +133,8 @@ def test_a_hand_off_follows_the_project_statement_except_for_an_explicit_refusal
     notice = gp.gap_notice(guidance, "implement WP01")
     assert notice is not None and "WITHOUT the governance" in notice
     assert "The performer's prompt states the gap" in notice
+    record = gp.gap_record(guidance)
+    assert record is not None and record["code"] in notice and record["activation"] == "proj"
 
 
 @pytest.mark.parametrize("code", [gp.UnavailableCode.NO_ANSWER, gp.UnavailableCode.CONTRACT_MISMATCH])
@@ -165,6 +167,7 @@ def test_incompatibility_is_named_apart_from_unreachability(tmp_path: Path) -> N
 def test_nothing_is_announced_when_governance_is_delivered_or_not_established() -> None:
     for guidance in (gp.Answered("proj", "r1", "fp", "- D1"), gp.NothingApplies("proj", "r1", "fp"), gp.NotEstablished()):
         assert gp.gap_notice(guidance, "op") is None
+        assert gp.gap_record(guidance) is None
 
 
 def test_an_explicit_refusal_refuses_even_under_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -297,6 +300,7 @@ def test_work_in_flight_continues_with_a_stated_gap_when_its_type_is_no_longer_i
     assert isinstance(guidance, gp.NotInForce)
     notice = gp.gap_notice(guidance, "spec-kitty next for m (step gathering)")
     assert notice is not None and _NOT_IN_FORCE in notice and "recorded definition" in notice
+    assert gp.gap_record(guidance) == {"code": _NOT_IN_FORCE, "activation": "proj", "detail": "mission type 'research' is not in force"}
     section = gp.render(guidance)
     assert section is not None and "NOT IN FORCE" in section and "recorded at its creation" in section
 
