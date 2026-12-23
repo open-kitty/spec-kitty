@@ -13995,7 +13995,7 @@
       "test": "byte comparison of the Python class name in the malformed-meta refusal goldens (conformance/malformed-rows/{empty-meta,malformed-meta,non-utf8-meta}/golden/missions.json), and their REFUSAL_CLASS_OF_MALFORMED rows in test_mission_status_conformance.py",
       "kind": "retired",
       "subject": "the Python class the Mission Status oracle's own load_meta raised for malformed meta.json is \"ValueError\"",
-      "reason": "Operation Shattered Glass batch 8 (#8399), Operator disposition of 23 Dec: justified assurance, not reconciliation with historical assertions. The class name is an artefact of the test-side oracle, not a contract guarantee (the Mission Status contract carries only the refusal). Naming the error MetaFileDecodeError changed it. The guarantees are held at their boundaries: the read path refuses every malformed meta.json shape (tests/unit/status/test_mission_status_aggregate.py::test_every_unreadable_meta_shape_is_refused_not_served: empty, malformed JSON, non-UTF-8, non-object), and the reader raises a named GuardedReadError naming the file (tests/specify_cli/test_mission_metadata.py::test_contract_a_raise_is_a_named_guarded_read_error) that the CLI hook renders at exit 1 (tests/architectural/test_cli_error_surface_seam.py::test_error_hook_actually_intercepts_a_guarded_read_error). Core still requires both sides of those three goldens to be refusals (test_a_meta_refusal_golden_still_fails_when_the_oracle_serves_a_document). No class-name mapping, Events release or re-pin.",
+      "reason": "Operation Shattered Glass batch 8 (#8399), Operator disposition of 23 Dec: justified assurance, not reconciliation with historical assertions. The class name is an artefact of the test-side oracle, not a contract guarantee (the Mission Status contract carries only the refusal). Naming the error MetaFileDecodeError changed it. The guarantees are held at their boundaries: the read path refuses every malformed meta.json shape (tests/unit/status/test_mission_status_aggregate.py::test_every_unreadable_meta_shape_is_refused_not_served: empty, malformed JSON, non-UTF-8, non-object), and the reader raises a named GuardedReadError naming the file (tests/specify_cli/test_mission_metadata.py::test_contract_a_raise_is_a_named_guarded_read_error) that the CLI hook renders at exit 1 (tests/architectural/test_cli_error_surface_seam.py::test_error_hook_actually_intercepts_a_guarded_read_error). Core still requires both sides of those three goldens to be refusals (test_a_meta_refusal_golden_still_fails_when_the_oracle_serves_a_document). Withdrawn by #8489 (Golden Calf) under Operator ruling A (https://github.com/open-kitty/spec-kitty/pull/8489#issuecomment-7990865306): Core no longer requires this, and that test is removed. No class-name mapping, Events release or re-pin.",
       "work_package": "Shattered Glass batch 8"
     },
     {
@@ -14035,6 +14035,38 @@
       "subject": "the literal strings tests/fixtures/clean_install_fixture_mission and spec-kitty-runtime in ci-quality.yml",
       "reason": "#8457, Operator ruling 23 December 2026 (https://github.com/open-kitty/spec-kitty/issues/8457#issuecomment-7989284101). Text pins: the second was satisfied by a comment. The fixture and the runtime-absence check now live in tests/integration/test_clean_install_next.py, which the job runs.",
       "work_package": "Honest Witness batch 2 (#8457)"
+    },
+    {
+      "file": "tests/contract/test_mission_status_conformance.py",
+      "test": "test_a_meta_refusal_golden_still_fails_when_the_oracle_serves_a_document",
+      "kind": "retired",
+      "subject": "a served document where a malformed-meta golden records a refusal fails the gate",
+      "reason": "#8489 (Golden Calf), Operator ruling A of 23 Dec 2026 (https://github.com/open-kitty/spec-kitty/pull/8489#issuecomment-7990865306): the service's own failure table defines what the Mission Status read service does on malformed input; Core's Python oracle no longer does. The generator no longer produces or compares refusal documents, so META_REFUSAL_GOLDENS and the both-sides-refuse check it controlled are gone. Knowingly withdrawn: Core no longer detects the service serving where it should refuse, or refusing where it should serve; the service's failure table owns that.",
+      "work_package": "Golden Calf"
+    },
+    {
+      "file": "tests/ci/test_mission_status_corpus_compare.py",
+      "test": "test_the_refusal_library_function_agrees_on_the_same_class_and_not_on_another",
+      "kind": "retired",
+      "subject": "scripts.ci.mission_status_corpus_compare.refusal_classes_agree maps a Python exception class to the service's Problem code",
+      "reason": "#8489 (Golden Calf), Operator ruling A of 23 Dec 2026 (https://github.com/open-kitty/spec-kitty/pull/8489#issuecomment-7990865306): the service's own failure table defines what the Mission Status read service does on malformed input; Core's Python oracle no longer does. The function and its exception-class table are deleted: Core's exception classes are not mapped to the service's outcomes. Knowingly withdrawn: Core no longer detects the service serving where it should refuse, or refusing where it should serve; the service's failure table owns that.",
+      "work_package": "Golden Calf"
+    },
+    {
+      "file": "tests/contract/test_mission_status_conformance.py",
+      "test": "test_each_class_shows_its_distinguishing_property_in_its_golden_content[malformed-rows, torn-final-line, projection]",
+      "kind": "retired",
+      "subject": "refusal assertions of malformed_problems, torn_problems and projection_problems, with REFUSAL_CLASS_OF_MALFORMED and ALLOWED_REFUSALS: each malformed fixture records a refusal of an expected exception class, both blank-line stream scenarios record poll_once refusing, the unparseable final line is a StoreError, and project-name-refused and strict-field-refused are ProjectionError refusals",
+      "reason": "#8489 (Golden Calf), Operator ruling A of 23 Dec 2026 (https://github.com/open-kitty/spec-kitty/pull/8489#issuecomment-7990865306): the service's own failure table defines what the Mission Status read service does on malformed input; Core's Python oracle no longer does. The test stays and keeps its assertions on served documents. What Core's own readers refuse is asserted at those readers. Knowingly withdrawn: Core no longer detects the service serving where it should refuse, or refusing where it should serve; the service's failure table owns that.",
+      "work_package": "Golden Calf"
+    },
+    {
+      "file": "tests/contract/_mission_status_conformance.py",
+      "test": "byte comparison of the refusal documents (Python exception class and ledger line) under conformance/, within test_every_generated_file_equals_the_committed_file_byte_for_byte",
+      "kind": "retired",
+      "subject": "Core's Python refuses, with the same exception class and line, what the pinned refusal goldens refuse",
+      "reason": "#8489 (Golden Calf), Operator ruling A of 23 Dec 2026 (https://github.com/open-kitty/spec-kitty/pull/8489#issuecomment-7990865306): the service's own failure table defines what the Mission Status read service does on malformed input; Core's Python oracle no longer does. Refusal documents are selected by shape (is_refusal_document) and are neither generated, compared, written nor deleted; same-bytes agreement on the ledger line number is withdrawn too. Served documents are still compared byte for byte. Knowingly withdrawn: Core no longer detects the service serving where it should refuse, or refusing where it should serve; the service's failure table owns that.",
+      "work_package": "Golden Calf"
     }
   ]
 }
