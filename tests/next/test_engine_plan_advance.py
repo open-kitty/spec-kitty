@@ -23,7 +23,7 @@ from runtime.next._internal_runtime import (
     start_mission_run,
 )
 from runtime.next._internal_runtime.engine import _read_snapshot, apply_result, commit_advance, existing_template_path, plan_advance
-from runtime.next._internal_runtime.schema import MissionRunSnapshot
+from runtime.next._internal_runtime.schema import MissionRunSnapshot, MissionRuntimeError
 
 pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
@@ -153,3 +153,56 @@ def test_existing_template_path_is_the_live_template_only_while_it_exists(tmp_pa
     snapshot = MissionRunSnapshot(run_id="r", mission_key="m", template_path=template_path, template_hash="h")
 
     assert existing_template_path(snapshot) == (template_file if on_disk == "present" else None)
+
+
+def _start_branching_run(tmp_path: Path) -> Any:
+    """``decide`` is left on ``yes`` (to the end) or ``again`` (back to ``lead_in``)."""
+    steps: list[dict[str, Any]] = [
+        {"id": "lead_in", "title": "Lead-in", "prompt": "Do the lead-in."},
+        {
+            "id": "decide",
+            "title": "Decide",
+            "prompt": "Decide.",
+            "depends_on": ["lead_in"],
+            "transitions": [{"to": "end", "event": "yes"}, {"to": "lead_in", "event": "again"}],
+        },
+    ]
+    raw: dict[str, Any] = {"mission": {"key": "branching", "name": "Branching", "version": "1.0.0"}, "steps": steps}
+    yaml_path = tmp_path / "branching.yaml"
+    yaml_path.write_text(yaml.safe_dump(raw, sort_keys=True), encoding="utf-8")
+    run_ref = start_mission_run(
+        template=load_mission_template_file(yaml_path),
+        template_path=str(yaml_path),
+        inputs={},
+        policy_snapshot=MissionPolicySnapshot(),
+        run_store=tmp_path / "runs",
+        emitter=NullEmitter(),
+    )
+    assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter()).step_id == "lead_in"
+    assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter()).step_id == "decide"
+    return run_ref
+
+
+@pytest.mark.parametrize(
+    ("result", "event", "code"),
+    [("success", None, "NEXT_EVENT_REQUIRED"), ("success", "no", "NEXT_EVENT_NOT_DECLARED"), ("failed", "yes", "NEXT_EVENT_NOT_DECLARED")],
+)
+def test_an_event_that_takes_no_declared_transition_writes_nothing(tmp_path: Path, result: str, event: str | None, code: str) -> None:
+    run_ref = _start_branching_run(tmp_path)
+    before = _run_files(run_ref)
+
+    with pytest.raises(MissionRuntimeError) as refused:
+        next_step(run_ref, agent_id="agent-1", result=result, emitter=NullEmitter(), event=event)  # type: ignore[arg-type]
+
+    assert refused.value.error_code == code
+    assert _run_files(run_ref) == before
+
+
+def test_a_declared_event_takes_its_transition_back_edges_included(tmp_path: Path) -> None:
+    run_ref = _start_branching_run(tmp_path)
+
+    assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter(), event="again").step_id == "lead_in"
+    assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter()).step_id == "decide"
+    assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter(), event="yes").kind == "terminal"
+    assert _read_snapshot(Path(run_ref.run_dir)).position == "end"
+    assert next_step(run_ref, agent_id="agent-1", emitter=NullEmitter()).kind == "terminal"

@@ -434,7 +434,20 @@ _ENGINE_OWNED_CONSTRUCTIONS = frozenset(
 #: uses today. Anything else (``next_step``, ``_commit_advance``, ``apply_result``,
 #: a writer, a new planner) is a new door and must be added here deliberately.
 _ALLOWED_ENGINE_ACCESS: dict[str, frozenset[str]] = {
-    "_engine": frozenset({"_read_snapshot", "_load_frozen_template", "plan_advance", "commit_advance", "StaleAdvancePlan"}),
+    "_engine": frozenset(
+        {
+            "_read_snapshot",
+            "_load_frozen_template",
+            "plan_advance",
+            "commit_advance",
+            "StaleAdvancePlan",
+            # The reported-event check and the declared events (Mission-level transitions):
+            # engine reads the bridge refuses or presents with, never re-implemented here.
+            "TransitionEventError",
+            "check_reported_event",
+            "declared_event_transitions",
+        }
+    ),
     "_planner": frozenset({"plan_next"}),
 }
 #: Type-only imports the adapter may take from the engine submodule.

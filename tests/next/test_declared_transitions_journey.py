@@ -1,0 +1,221 @@
+"""A Mission runs the Mission-level transitions its recorded definition declares.
+
+Drives the real ``spec-kitty next`` in an isolated HOME over a project-supplied
+Mission Type that Core has never seen (``evidence-review``), with no work
+packages, no ``implement`` step and no ``review`` step. Two of its steps are
+decisions: ``assess`` is left on ``sufficient`` (forward) or ``gather_more``
+(back to ``collect``), and ``authorize`` on ``approve`` (to the reserved
+``end``) or ``revise`` (back to ``write-up``). The shape is that of Open Packs'
+decision-based research draft (``kitty-ops/research/c2-representative-definitions``),
+under neutral step ids, so no step-name check of Core's can be what moves it.
+
+What is verified is the consumer's contract: the issued step names the events
+that may complete it; a success that names none, or names one the step does not
+declare, is refused with a named code and leaves the run where it was; a
+declared event takes its transition, back-edges included; ``end`` is the
+terminal; and the run's journal records which event each decision was answered
+with. The positive control for every refusal is the same call with the right
+event, which advances.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.slow, pytest.mark.timeout(600)]
+
+_CLI = [sys.executable, "-m", "specify_cli"]
+_TYPE = "evidence-review"
+
+_DEFINITION = f"""\
+schema_version: '1.0'
+id: {_TYPE}
+title: Evidence review
+description: Collect evidence, judge whether it suffices, write it up, and authorise its publication.
+steps:
+- id: collect
+  title: Collect evidence
+  role: researcher
+  prompt_path: steps/collect.prompt.md
+  expected_output_artifacts:
+  - artifact_key: evidence.register
+    path_pattern: register.md
+    blocking: true
+- id: assess
+  title: Assess sufficiency
+  role: reviewer
+  prompt_path: steps/assess.prompt.md
+  transitions:
+  - to: write-up
+    event: sufficient
+  - to: collect
+    event: gather_more
+- id: write-up
+  title: Write up
+  role: researcher
+  prompt_path: steps/write-up.prompt.md
+  expected_output_artifacts:
+  - artifact_key: output.report
+    path_pattern: report.md
+    blocking: true
+- id: authorize
+  title: Authorise publication
+  role: operator
+  prompt_path: steps/authorize.prompt.md
+  transitions:
+  - to: end
+    event: approve
+  - to: write-up
+    event: revise
+"""
+
+
+def _supply(repo: Path) -> None:
+    directory = repo / ".kittify" / "mission-types" / _TYPE
+    (directory / "steps").mkdir(parents=True)
+    (directory / f"{_TYPE}.mission-type.yaml").write_text(_DEFINITION, encoding="utf-8")
+    for step in ("collect", "assess", "write-up", "authorize"):
+        (directory / "steps" / f"{step}.prompt.md").write_text(f"# {step}\n\nDo the {step} step.\n", encoding="utf-8")
+
+
+def _env(base: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    for key in ("home", "xc", "xcache", "xd"):
+        (base / key).mkdir(parents=True, exist_ok=True)
+    env.update(
+        HOME=str(base / "home"),
+        XDG_CONFIG_HOME=str(base / "xc"),
+        XDG_CACHE_HOME=str(base / "xcache"),
+        XDG_DATA_HOME=str(base / "xd"),
+        SPEC_KITTY_NO_UPGRADE_CHECK="1",
+        SPEC_KITTY_NON_INTERACTIVE="1",
+        COLUMNS="500",
+        NO_COLOR="1",
+    )
+    return env
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+
+def _run(repo: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([*_CLI, *args], cwd=repo, env=env, capture_output=True, text=True, check=False)
+
+
+def _json(text: str) -> dict[str, Any]:
+    loaded: dict[str, Any] = json.JSONDecoder().raw_decode(text[text.index("{") :])[0]
+    return loaded
+
+
+class _Mission:
+    def __init__(self, repo: Path, env: dict[str, str], slug: str) -> None:
+        self.repo, self.env, self.slug = repo, env, slug
+
+    def advance(self, *event: str, expect_rc: int = 0) -> dict[str, Any]:
+        args = ["next", "--agent", "claude", "--mission", self.slug, "--json", "--result", "success"]
+        if event:
+            args += ["--event", event[0]]
+        proc = _run(self.repo, self.env, *args)
+        assert proc.returncode == expect_rc, f"{args}\nrc={proc.returncode}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        return _json(proc.stdout)
+
+    def query(self) -> dict[str, Any]:
+        proc = _run(self.repo, self.env, "next", "--mission", self.slug, "--json")
+        assert proc.returncode == 0, proc.stderr
+        return _json(proc.stdout)
+
+    def produce(self, name: str) -> None:
+        (self.repo / "kitty-specs" / self.slug / name).write_text(f"# {name}\n", encoding="utf-8")
+
+    def journal(self) -> list[dict[str, Any]]:
+        (run_dir,) = (self.repo / ".kittify" / "runtime" / "runs").iterdir()
+        lines = (run_dir / "run.events.jsonl").read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines]
+
+
+@pytest.fixture
+def mission(tmp_path: Path) -> _Mission:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    env = _env(tmp_path)
+    for args in (
+        ("init", "-q", "-b", "trunk"),
+        ("config", "user.name", "QA"),
+        ("config", "user.email", "qa@example.invalid"),
+        ("config", "commit.gpgsign", "false"),
+        ("commit", "-q", "--allow-empty", "-m", "root"),
+    ):
+        _git(repo, *args)
+    _supply(repo)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "supply")
+    proc = _run(repo, env, "agent", "mission", "create", "evidence", "--mission-type", _TYPE, "--json")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    slug = _json(proc.stdout)["mission_slug"]
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "create")
+    return _Mission(repo, env, slug)
+
+
+def test_a_mission_follows_its_declared_transitions_to_end(mission: _Mission) -> None:
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+
+    assess = mission.advance()
+    assert assess["step_id"] == "assess"
+    assert assess["events"] == [{"event": "sufficient", "to": "write-up"}, {"event": "gather_more", "to": "collect"}]
+    prompt = Path(assess["prompt_file"]).read_text(encoding="utf-8")
+    assert "--event <event>" in prompt and "`gather_more`: goes to step `collect`" in prompt
+
+    # A success that names no event, or one the step does not declare, is refused and moves nothing.
+    required = mission.advance(expect_rc=1)
+    assert (required["kind"], required["error_code"]) == ("blocked", "NEXT_EVENT_REQUIRED")
+    undeclared = mission.advance("approve", expect_rc=1)
+    assert (undeclared["kind"], undeclared["error_code"]) == ("blocked", "NEXT_EVENT_NOT_DECLARED")
+    assert "sufficient" in undeclared["reason"] and "gather_more" in undeclared["reason"]
+    assert mission.query()["step_id"] == "assess"
+
+    # A declared back-edge re-issues a step already completed.
+    assert mission.advance("gather_more")["step_id"] == "collect"
+    assert mission.advance()["step_id"] == "assess"
+    assert mission.advance("sufficient")["step_id"] == "write-up"
+
+    # A step's blocking output still holds the step until it exists.
+    held = mission.advance(expect_rc=0)
+    assert held["step_id"] == "write-up" and held["guard_failures"], held
+    mission.produce("report.md")
+    assert mission.advance()["step_id"] == "authorize"
+    assert mission.advance("revise")["step_id"] == "write-up"
+    assert mission.advance()["step_id"] == "authorize"
+
+    done = mission.advance("approve")
+    assert done["kind"] == "terminal", done
+    assert mission.advance()["kind"] == "terminal"
+
+    rows = mission.journal()
+    answers = [row["payload"]["answer"] for row in rows if row["event_type"] == "DecisionInputAnswered"]
+    assert answers == ["gather_more", "sufficient", "revise", "approve"]
+    asked = {row["payload"]["decision_id"]: row["payload"] for row in rows if row["event_type"] == "DecisionInputRequested"}
+    answered = [row["payload"]["decision_id"] for row in rows if row["event_type"] == "DecisionInputAnswered"]
+    assert all(decision_id in asked for decision_id in answered)
+    assert [asked[d]["step_id"] for d in answered] == ["assess", "assess", "authorize", "authorize"]
+    assert [row["event_type"] for row in rows].count("MissionRunCompleted") == 1
+
+
+def test_an_event_needs_a_success_and_a_step_left_on_no_event_takes_none(mission: _Mission) -> None:
+    proc = _run(mission.repo, mission.env, "next", "--mission", mission.slug, "--json", "--event", "approve")
+    assert proc.returncode == 1 and "--event" in proc.stderr
+
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    refused = mission.advance("sufficient", expect_rc=1)
+    assert refused["error_code"] == "NEXT_EVENT_NOT_DECLARED"
+    assert mission.advance()["step_id"] == "assess"

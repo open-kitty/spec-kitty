@@ -27,6 +27,7 @@ from typing import Any
 # public-API inventory.
 from runtime.next._internal_runtime.schema import (
     MissionPolicySnapshot,
+    END,
     MissionRunSnapshot,
     MissionTemplate,
     NextDecision,
@@ -115,8 +116,27 @@ def plan_next(
                 reason=drift_reason,
             )
 
-    # DAG-based step resolution.
-    step = _resolve_next_step(mission_template, snapshot)
+    # A run that took a transition goes where it leads: the reserved end, or the
+    # step it names (issued again when it was completed before: a declared
+    # back-edge). A run that took none follows the listed order (the DAG).
+    if snapshot.position == END:
+        return NextDecision(
+            kind=DecisionKind.terminal.value,
+            run_id=snapshot.run_id,
+            mission_key=snapshot.mission_key,
+            reason="The run reached the definition's end",
+        )
+    if snapshot.position is not None:
+        step = next((candidate for candidate in mission_template.steps if candidate.id == snapshot.position), None)
+        if step is None:
+            return NextDecision(
+                kind=DecisionKind.blocked.value,
+                run_id=snapshot.run_id,
+                mission_key=snapshot.mission_key,
+                reason=f"The run's position {snapshot.position!r} is not a step of its frozen template.",
+            )
+    else:
+        step = _resolve_next_step(mission_template, snapshot)
 
     if step is None:
         # Distinguish true completion from unschedulable DAG.

@@ -417,6 +417,8 @@ class DecideNextContext:
     # Invariant (C-003): no status write happens inside a decision, so the carried board cannot go
     # stale; a future composed action that writes status must re-read the door instead.
     status_read: _mapping.StatusBoardRead | None = None
+    # The declared event the reported result names (``next --event``); ``None`` when it names none.
+    event: str | None = None
 
 
 def _with_remediation(decision: Decision, remediation: dict[str, str] | None) -> Decision:
@@ -1331,6 +1333,49 @@ def _dn_reissue_step_decision(ctx: DecideNextContext, step_id: str, guard_failur
     )
 
 
+def _dn_event_gate(ctx: DecideNextContext) -> Decision | None:
+    """Phase 1 of ``decide_next_via_runtime``: refuse a result whose event selects no transition.
+
+    The issued step's declared transitions say how it may be left (Charter
+    ADR-0050 decision 8). A ``success`` of a step left only on declared events
+    must name one (``NEXT_EVENT_REQUIRED``); an event the step does not declare,
+    or one reported with no step issued or another result, is refused
+    (``NEXT_EVENT_NOT_DECLARED``). Either way nothing is written and the run
+    stays where it is. Every other result falls through unchanged.
+    """
+    if ctx.event is None and ctx.result != "success":
+        return None
+    try:
+        _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event)
+    except _engine_adapter.TransitionEventError as exc:
+        return _event_refused_decision(ctx, exc)
+    except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
+        # An unreadable run is the later phases' to report, with their own semantics;
+        # the engine's advance re-checks the event, so an unchecked one is never taken.
+        logger.debug("event check unavailable for %s", ctx.mission_slug, exc_info=True)
+    return None
+
+
+def _event_refused_decision(ctx: DecideNextContext, exc: Exception) -> Decision:
+    """The ``blocked`` Decision for a reported event no declared transition takes; nothing was advanced."""
+    return _mapping._materialize_decision(
+        _cores.DecisionEnvelope(
+            kind=DecisionKind.blocked,
+            agent=ctx.agent,
+            mission_slug=ctx.mission_slug,
+            mission=ctx.mission_type,
+            mission_state=ctx.current_step_id or "unknown",
+            timestamp=ctx.now,
+            reason=f"{exc} The run was not advanced.",
+            progress=ctx.progress,
+            origin=ctx.origin,
+            run_id=ctx.run_ref.run_id,
+            step_id=ctx.current_step_id,
+            error_code=getattr(exc, "error_code", None),
+        )
+    )
+
+
 def _dn_dependency_gate(ctx: DecideNextContext) -> Decision | None:
     """Phase 2/4 of ``decide_next_via_runtime`` (FR-010) — the
     dependency/guard gate: the WP-iteration stay-in-step check (plus its
@@ -1508,7 +1553,10 @@ def _dn_preresolve_wp_workspace(ctx: DecideNextContext) -> tuple[Any, _mapping._
     resolution)``; ``(None, None)`` when no plan can be previewed. The plan is
     then COMMITTED by :func:`_dn_advance_engine` -- the engine plans once."""
     try:
-        plan = _engine_adapter.plan_advance(ctx.run_ref, ctx.agent, ctx.result, expected_issued_step=ctx.current_step_id)
+        named: dict[str, str] = {} if ctx.event is None else {"event": ctx.event}
+        plan = _engine_adapter.plan_advance(ctx.run_ref, ctx.agent, ctx.result, expected_issued_step=ctx.current_step_id, **named)
+    except _engine_adapter.TransitionEventError:
+        raise
     except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
         logger.debug("advance preview unavailable for %s; advancing without pre-resolution", ctx.mission_slug, exc_info=True)
         return None, None
@@ -1641,6 +1689,8 @@ def _dn_advance_engine(
             result=ctx.result,
             emitter=engine_emitter,
             before_run_completed=before_run_completed,
+            # Forwarded only when named, so a step left on no event sees the exact earlier call.
+            **({} if ctx.event is None else {"event": ctx.event}),
         )
     try:
         return _engine_adapter.commit_advance(ctx.run_ref, plan, ctx.agent, engine_emitter, before_run_completed=before_run_completed)
@@ -1672,7 +1722,10 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
 
     # T061 step 3: resolve a WP-iteration step's workspace BEFORE anything is
     # persisted; a failure propagates here with the run directory untouched.
-    preview_plan, preresolved = _dn_preresolve_wp_workspace(ctx)
+    try:
+        preview_plan, preresolved = _dn_preresolve_wp_workspace(ctx)
+    except _engine_adapter.TransitionEventError as exc:
+        return _event_refused_decision(ctx, exc)
     preview_step_id = preview_plan.decision.step_id if preview_plan is not None else None
     refused, notice = _dn_governance_gate(ctx, preview_plan)
     if refused is not None:
@@ -1698,6 +1751,9 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     except _retrospective_seam.RetrospectiveGateRefused as refusal:
         buffer.discard()
         return _retrospective_gate_refused_decision(ctx, refusal)
+    except _engine_adapter.TransitionEventError as exc:
+        buffer.discard()
+        return _event_refused_decision(ctx, exc)
     except Exception as exc:
         buffer.discard()
         return _mapping._materialize_decision(
@@ -1754,6 +1810,18 @@ def _dn_decision_materialize(ctx: DecideNextContext) -> Decision:
     )
 
 
+def _with_declared_events(decision: Decision, run_dir: Path) -> Decision:
+    """Name, on an issued step's Decision, the declared events that may complete it (if any)."""
+    if decision.kind != DecisionKind.step or not decision.step_id or decision.events is not None:
+        return decision
+    try:
+        events = _engine_adapter.declared_events(run_dir, decision.step_id)
+    except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
+        logger.debug("declared events unavailable for step %s", decision.step_id, exc_info=True)
+        return decision
+    return dataclasses.replace(decision, events=events) if events else decision
+
+
 @one_consultation_per_operation()
 def decide_next_via_runtime(
     agent: str,
@@ -1763,6 +1831,7 @@ def decide_next_via_runtime(
     *,
     owned: OwnedCheckout | None = None,
     analysis_currency: AnalysisCurrency | None = None,
+    event: str | None = None,
 ) -> Decision:
     """Main entry point replacing old decide_next().
 
@@ -1810,11 +1879,13 @@ def decide_next_via_runtime(
     assert ctx is not None  # _dn_bootstrap always pairs a ctx with None (or vice versa)
     if analysis_currency is not None:
         ctx = dataclasses.replace(ctx, analysis_currency=analysis_currency)
+    if event is not None:
+        ctx = dataclasses.replace(ctx, event=event)
 
-    for phase in (_dn_finalized_board_override, _dn_dependency_gate, _dn_decision_materialize):
+    for phase in (_dn_event_gate, _dn_finalized_board_override, _dn_dependency_gate, _dn_decision_materialize):
         decision = phase(ctx)
         if decision is not None:
-            return _with_remediation(decision, ctx.remediation)
+            return _with_remediation(_with_declared_events(decision, ctx.run_dir), ctx.remediation)
 
     raise AssertionError(  # pragma: no cover — decision-materialize always resolves
         "decide_next_via_runtime: no phase produced a Decision"

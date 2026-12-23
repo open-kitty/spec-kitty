@@ -24,6 +24,10 @@ from kernel.event_log_append import append_event_log_lines
 from kernel.clock import now_utc_iso
 from runtime.next.run_lock import run_cursor_lock
 from spec_kitty_events.mission_next import (
+    DECISION_INPUT_ANSWERED,
+    DECISION_INPUT_REQUESTED,
+    DecisionInputAnsweredPayload,
+    DecisionInputRequestedPayload,
     MissionRunCompletedPayload,
     MissionRunStartedPayload,
     NextStepAutoCompletedPayload,
@@ -46,11 +50,55 @@ from runtime.next._internal_runtime.schema import (
     MissionRuntimeError,
     MissionTemplate,
     NextDecision,
+    PromptTransition,
+    effective_transitions,
     load_mission_template_file,
 )
 
 
 ResultType = Literal["success", "failed", "blocked"]
+
+
+class TransitionEventError(MissionRuntimeError):
+    """A reported event does not select exactly one transition of the issued step; nothing was written."""
+
+    error_code = "NEXT_EVENT_INVALID"
+
+
+class TransitionEventRequiredError(TransitionEventError):
+    """The issued step declares only evented transitions and the result named none."""
+
+    error_code = "NEXT_EVENT_REQUIRED"
+
+
+class TransitionEventNotDeclaredError(TransitionEventError):
+    """The result named an event the issued step does not declare (or named one with no step issued)."""
+
+    error_code = "NEXT_EVENT_NOT_DECLARED"
+
+
+def declared_events(template: MissionTemplate, step_id: str) -> tuple[str, ...]:
+    """The events ``step_id`` may be completed on, in authored order; empty when it is left on no event only."""
+    return tuple(transition.event for transition in effective_transitions(template.steps, step_id) if transition.event)
+
+
+def select_transition(template: MissionTemplate, step_id: str, event: str | None) -> PromptTransition:
+    """The one transition of ``step_id`` that ``event`` takes (``None``: the transition on no event).
+
+    Raises :class:`TransitionEventRequiredError` when the step is left only on a
+    declared event and none was named, and :class:`TransitionEventNotDeclaredError`
+    when the named event (or no event) is not one the step declares.
+    """
+    transitions = effective_transitions(template.steps, step_id)
+    for transition in transitions:
+        if transition.event == event:
+            return transition
+    events = declared_events(template, step_id)
+    choices = ", ".join(repr(name) for name in events)
+    if event is None:
+        raise TransitionEventRequiredError(f"Step '{step_id}' is completed on one of its declared events ({choices}); report one with the result.")
+    accepted = choices + (", or none" if any(t.event is None for t in transitions) else "")
+    raise TransitionEventNotDeclaredError(f"Step '{step_id}' declares no transition on event {event!r}; the events it declares are: {accepted or 'none'}.")
 
 
 class MissionRunRef(BaseModel):
@@ -218,9 +266,21 @@ class AdvancePlan(BaseModel):
     # (#5682). ``None`` (the default) preserves the pre-existing contract for
     # callers that do not supply it.
     expected_issued_step: str | None = None
+    #: The event the result reported, and the id of the decision it answers (the
+    #: one asked when the completed step was issued); ``None`` when there is none.
+    event: str | None = None
+    answered_decision_id: str | None = None
+    #: The declared events the step this plan issues may be completed on.
+    requested_events: tuple[str, ...] = ()
 
 
-def apply_result(snapshot: MissionRunSnapshot, result: ResultType) -> tuple[MissionRunSnapshot, str | None]:
+def apply_result(
+    snapshot: MissionRunSnapshot,
+    result: ResultType,
+    *,
+    template: MissionTemplate | None = None,
+    event: str | None = None,
+) -> tuple[MissionRunSnapshot, str | None]:
     """The engine's one "complete the issued step" prelude (pure).
 
     Returns ``(snapshot, completed_step_id)``: the issued step moves to
@@ -228,13 +288,27 @@ def apply_result(snapshot: MissionRunSnapshot, result: ResultType) -> tuple[Miss
     ``failed`` / ``blocked``; either way the issued marker is cleared.
     ``completed_step_id`` is ``None`` (and the snapshot unchanged) when no
     step was issued.
+
+    With the run's ``template``, a ``success`` also takes the transition the
+    issued step declares on ``event`` (:func:`select_transition`) and records
+    where it goes in ``position``. An event that selects no transition raises a
+    :class:`TransitionEventError` before anything changes; an event reported
+    with no step issued, or with a result other than ``success``, is refused the
+    same way, never dropped.
     """
     completed_step_id = snapshot.issued_step_id
+    if event is not None and (result != "success" or not completed_step_id):
+        raise TransitionEventNotDeclaredError(
+            f"Event {event!r} was reported with result {result!r} and issued step {completed_step_id!r}; an event completes an issued step with result 'success'."
+        )
     if not completed_step_id:
         return snapshot, None
     completed_steps = list(snapshot.completed_steps)
     blocked_reason = snapshot.blocked_reason
+    position = snapshot.position
     if result == "success":
+        if template is not None:
+            position = select_transition(template, completed_step_id, event).to
         if completed_step_id not in completed_steps:
             completed_steps.append(completed_step_id)
     elif result == "failed":
@@ -242,9 +316,44 @@ def apply_result(snapshot: MissionRunSnapshot, result: ResultType) -> tuple[Miss
     elif result == "blocked":
         blocked_reason = f"Previous step '{completed_step_id}' reported blocked state."
     applied = snapshot.model_copy(
-        update={"issued_step_id": None, "completed_steps": completed_steps, "blocked_reason": blocked_reason},
+        update={
+            "issued_step_id": None,
+            "completed_steps": completed_steps,
+            "blocked_reason": blocked_reason,
+            "position": position,
+            "pending_decision_id": None if result == "success" else snapshot.pending_decision_id,
+        },
     )
     return applied, completed_step_id
+
+
+def check_reported_event(run_dir: Path, result: str, event: str | None) -> None:
+    """Refuse, writing nothing, a result whose event selects no transition of the run's issued step.
+
+    A ``success`` must name one of the issued step's declared events when it is
+    left only on declared events, and may name only one it declares; an event
+    with any other result, or with no step issued, is refused. The same rule
+    :func:`apply_result` applies when the advance is planned, read here so a
+    caller can refuse before its own gates run. Raises :class:`TransitionEventError`.
+    """
+    snapshot = _read_snapshot(run_dir)
+    issued = snapshot.issued_step_id
+    if event is not None and (result != "success" or issued is None):
+        raise TransitionEventNotDeclaredError(
+            f"Event {event!r} was reported with result {result!r} and issued step {issued!r}; an event completes an issued step with result 'success'."
+        )
+    if result == "success" and issued is not None:
+        select_transition(_load_frozen_template(run_dir), issued, event)
+
+
+def declared_event_transitions(run_dir: Path, step_id: str) -> list[dict[str, str]] | None:
+    """The events ``step_id`` of the run's frozen template may be completed on, each with the step it goes to.
+
+    ``None`` when the step is left on no event only.
+    """
+    template = _load_frozen_template(run_dir)
+    events = [{"event": t.event, "to": t.to} for t in effective_transitions(template.steps, step_id) if t.event]
+    return events or None
 
 
 def existing_template_path(snapshot: MissionRunSnapshot) -> Path | None:
@@ -263,6 +372,7 @@ def plan_advance(
     actor_context: dict[str, Any] | None = None,
     *,
     expected_issued_step: str | None = None,
+    event: str | None = None,
 ) -> AdvancePlan:
     """Compute what ``next_step`` will issue -- WITHOUT persisting or emitting.
 
@@ -284,7 +394,7 @@ def plan_advance(
     live_template_path = existing_template_path(snapshot)
     context = {**(actor_context or {}), "agent_id": agent_id}
 
-    snapshot, completed_step_id = apply_result(snapshot, result)
+    snapshot, completed_step_id = apply_result(snapshot, result, template=template, event=event)
     decision = plan_next(snapshot, template, policy, actor_context=context, live_template_path=live_template_path)
 
     return AdvancePlan(
@@ -294,6 +404,9 @@ def plan_advance(
         result=result,
         completed_step_id=completed_step_id,
         expected_issued_step=expected_issued_step,
+        event=event,
+        answered_decision_id=source.pending_decision_id if completed_step_id and result == "success" else None,
+        requested_events=declared_events(template, decision.step_id) if decision.kind == "step" and decision.step_id else (),
     )
 
 
@@ -313,6 +426,30 @@ def _record_step_issued(run_dir: Path, run_id: str, step_id: str, agent_id: str,
     payload = NextStepIssuedPayload(run_id=run_id, step_id=step_id, agent_id=agent_id, actor=_actor(agent_id))
     _append_event(run_dir, NEXT_STEP_ISSUED, payload.model_dump(mode="json"))
     emitter.emit_next_step_issued(payload)
+
+
+def _record_decision_answered(run_dir: Path, run_id: str, decision_id: str, event: str, agent_id: str) -> None:
+    """Journal the event a completed step was completed on, answering the decision its issue asked."""
+    payload = DecisionInputAnsweredPayload(run_id=run_id, decision_id=decision_id, answer=event, actor=_actor(agent_id), mission_id=None, mission_slug=None)
+    _append_event(run_dir, DECISION_INPUT_ANSWERED, payload.model_dump(mode="json"))
+
+
+def _record_decision_requested(run_dir: Path, run_id: str, step_id: str, events: tuple[str, ...], agent_id: str) -> str:
+    """Journal the decision an issued step asks for: which of its declared events completes it. Returns its id."""
+    decision_id = f"transition:{step_id}:{uuid4().hex}"
+    payload = DecisionInputRequestedPayload(
+        run_id=run_id,
+        decision_id=decision_id,
+        step_id=step_id,
+        question=f"Which declared event completes step '{step_id}'?",
+        options=events,
+        input_key=None,
+        actor=_actor(agent_id),
+        mission_id=None,
+        mission_slug=None,
+    )
+    _append_event(run_dir, DECISION_INPUT_REQUESTED, payload.model_dump(mode="json"))
+    return decision_id
 
 
 def _record_run_completed(run_dir: Path, run_id: str, mission_key: str, agent_id: str, emitter: RuntimeEventEmitter) -> None:
@@ -345,18 +482,23 @@ def _commit_advance(
     if before_run_completed is not None and decision.kind == "terminal" and plan.completed_step_id is not None:
         before_run_completed()
 
+    if plan.completed_step_id is not None and plan.answered_decision_id is not None and plan.event is not None:
+        _record_decision_answered(run_dir, snapshot.run_id, plan.answered_decision_id, plan.event, agent_id)
     if plan.completed_step_id is not None:
         _record_step_completed(run_dir, snapshot.run_id, plan.completed_step_id, agent_id, plan.result, emitter)
 
     issued_step_id: str | None = None
+    pending_decision_id = snapshot.pending_decision_id
     if decision.kind == "step" and decision.step_id:
         issued_step_id = decision.step_id
         _record_step_issued(run_dir, snapshot.run_id, decision.step_id, agent_id, emitter)
+        if plan.requested_events:
+            pending_decision_id = _record_decision_requested(run_dir, snapshot.run_id, decision.step_id, plan.requested_events, agent_id)
     elif decision.kind == "terminal" and plan.completed_step_id is not None:
         # Only on the transition into terminal (last step just completed), not on re-polls.
         _record_run_completed(run_dir, snapshot.run_id, snapshot.mission_key, agent_id, emitter)
 
-    _write_snapshot(run_dir, snapshot.model_copy(update={"issued_step_id": issued_step_id}))
+    _write_snapshot(run_dir, snapshot.model_copy(update={"issued_step_id": issued_step_id, "pending_decision_id": pending_decision_id}))
 
 
 def next_step(
@@ -368,6 +510,7 @@ def next_step(
     emitter: RuntimeEventEmitter | None = None,
     *,
     before_run_completed: Callable[[], None] | None = None,
+    event: str | None = None,
 ) -> NextDecision:
     """Advance current issued step and compute the next deterministic decision.
 
@@ -391,7 +534,7 @@ def next_step(
     # gate, #5884/FR-010) runs inside ``_commit_advance`` -- i.e. under the lock,
     # before completion is appended or emitted; if it raises nothing was written.
     with run_cursor_lock(Path(run_ref.run_dir)):
-        plan = plan_advance(run_ref, agent_id, result, policy_snapshot=policy_snapshot, actor_context=actor_context)
+        plan = plan_advance(run_ref, agent_id, result, policy_snapshot=policy_snapshot, actor_context=actor_context, event=event)
         _commit_advance(run_ref, plan, agent_id, emitter or NullEmitter(), before_run_completed=before_run_completed)
     return plan.decision
 

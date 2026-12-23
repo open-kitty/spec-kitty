@@ -170,6 +170,10 @@ class Decision:
     # caller runs next. Additive: emitted by ``to_dict`` only when set, so every other payload
     # stays byte-identical. Never reuse ``remediation`` for it (that is the materialization report).
     next_command: str | None = None
+    # The declared events the issued step may be completed on (``next --result success --event <e>``),
+    # with the step each goes to: ``{"event": ..., "to": ...}`` in authored order. Additive: emitted by
+    # ``to_dict`` only when set, so a step left on no event keeps a byte-identical envelope.
+    events: list[dict[str, str]] | None = None
     # INTERNAL ONLY -- never serialized (``to_dict`` does not emit it). A never-rewind gate answer
     # sets it so ``next_cmd`` does not pair a stale issued step as completed (FR-003).
     suppress_step_pairing: bool = False
@@ -236,6 +240,8 @@ class Decision:
         # NFR-002: additive-only. ``suppress_step_pairing`` is internal and never emitted.
         if self.next_command is not None:
             payload["next_command"] = self.next_command
+        if self.events is not None:
+            payload["events"] = self.events
         return payload
 
 
@@ -411,6 +417,7 @@ def decide_next(
     *,
     owned: OwnedCheckout | None = None,
     analysis_currency: AnalysisCurrency | None = None,
+    event: str | None = None,
 ) -> Decision:
     """Decide the next action for an agent in the mission loop.
 
@@ -435,7 +442,10 @@ def decide_next(
 
     # Forwarded only when injected, so a caller (or a test double) that never
     # supplies a check sees the exact pre-WP07 call.
-    injected: dict[str, AnalysisCurrency] = {} if analysis_currency is None else {"analysis_currency": analysis_currency}
+    injected: dict[str, Any] = {} if analysis_currency is None else {"analysis_currency": analysis_currency}
+    # The reported event (``next --event``), forwarded the same way: only when named.
+    if event is not None:
+        injected["event"] = event
     decision = decide_next_via_runtime(
         agent,
         mission_slug,

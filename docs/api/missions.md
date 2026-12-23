@@ -60,12 +60,14 @@ The reader is closed-world: a definition may carry only the fields Spec Kitty ex
   `on_demand_steps`, `requires_substantive_spec`, `path_conventions`,
   `expected_output_artifacts` and `requirement_kinds` (see [Requirement kinds](#requirement-kinds)).
 - **Per step:** `id`, `title`, `description`, `prompt_path`, `guidelines_path`, `role`,
-  `expected_input_artifacts` and `expected_output_artifacts`.
+  `expected_input_artifacts`, `expected_output_artifacts` and `transitions` (see
+  [Step transitions](#step-transitions)).
 - **Carried as written:** a step's `substeps`, kept as authored and rendered as prompt text.
 
 Any other key, at the top level or on a step, is refused and named. That includes a declared
-work-package lifecycle (`work_package_lifecycle`, `work_package_moves`, `completes_when`) and the
-decision-input keys retired in 4.0.0 (`requires_inputs`, `audit_steps`, `raci`). Files in the
+work-package lifecycle (`work_package_lifecycle`, `work_package_moves`, `completes_when`), a
+transition's `guard`, and the decision-input keys retired in 4.0.0 (`requires_inputs`,
+`audit_steps`, `raci`). Files in the
 directory that the definition does not name are not read.
 
 What the executor needs from a type comes from what its definition declares, not from its id:
@@ -73,6 +75,45 @@ a type that declares a step iterating work packages is code-producing (it gets t
 implementation-commit prerequisite and the pre-review gate); `requires_substantive_spec` is read
 from the definition. Step guards are keyed on the step id, so a step named like a guarded step
 gets that guard.
+
+## Step transitions
+
+A step may declare how it is left, as the packs contract's Mission-level transitions (Charter
+ADR-0050 decision 8). Each entry has a `to`, a step of `steps` or the reserved `end`, and an
+optional `event`, a token of lower-case letters, digits, `_` and `-`:
+
+```yaml
+- id: assess
+  title: Assess sufficiency
+  prompt_path: steps/assess.prompt.md
+  transitions:
+  - to: write-up
+    event: sufficient
+  - to: collect        # a back-edge: collect is issued again
+    event: gather_more
+```
+
+A step that declares no `transitions` goes to the next step in the list, and the last step to
+`end`. A Mission's run follows the transitions of its recorded definition:
+
+- `next` names, on the issued step's decision, the `events` that may complete it, each with the
+  step it goes to, and the step's prompt says the same.
+- `next --result success --event <event>` completes the step on that event and issues the step its
+  transition goes to, even a step completed before. A step's blocking outputs must exist first, as
+  for any step.
+- A success that names no event for a step left only on declared events is refused with
+  `NEXT_EVENT_REQUIRED`; an event the step does not declare, or an event with another result, with
+  `NEXT_EVENT_NOT_DECLARED`. Nothing is advanced, and the message lists the declared events.
+- A transition to `end` ends the run: `next` answers `terminal`. Reaching `end` is not acceptance.
+- The run's journal (`.kittify/runtime/runs/<run>/run.events.jsonl`) records each issued step's
+  question as `DecisionInputRequested` and the event it was completed on as
+  `DecisionInputAnswered`.
+
+Refused at load: a transition to an undeclared step, a step named `end`, transitions on an
+on-demand step, an empty `transitions` list, and two transitions of one step on the same event (or
+on no event). Choosing between two such transitions needs guards, and this Spec Kitty executes no
+guard a definition names yet, so a transition's `guard` is refused (`MISSION_DEFINITION_UNSUPPORTED_FIELD`)
+rather than taken unguarded.
 
 ## Requirement kinds
 

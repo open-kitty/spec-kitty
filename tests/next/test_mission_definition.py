@@ -476,3 +476,59 @@ def test_a_requirement_prefix_declared_twice_is_refused(tmp_path: Path) -> None:
         load_mission_definition(directory)
 
     assert "prefix 'FR' is declared twice" in str(refused.value)
+
+
+# -- Mission-level transitions (Charter ADR-0050 decision 8) ---------------------
+
+
+def _branching(data: dict) -> None:
+    """``plan`` decides: forward to ``tasks`` on ``ready``, back to ``specify`` on ``rework``."""
+    _step(data, "plan")["transitions"] = [{"to": "tasks", "event": "ready"}, {"to": "specify", "event": "rework"}]
+    _step(data, "accept")["transitions"] = [{"to": "end"}]
+
+
+def test_declared_transitions_are_read_and_undeclared_ones_are_implicit(checks: Path) -> None:
+    _edit(checks, _branching)
+    definition = load_mission_definition(checks)
+
+    assert [(t.to, t.event) for t in definition.transitions_from("plan")] == [("tasks", "ready"), ("specify", "rework")]
+    assert [(t.to, t.event) for t in definition.transitions_from("specify")] == [("plan", None)]
+    assert [(t.to, t.event) for t in definition.transitions_from("accept")] == [("end", None)]
+    template = definition.to_template()
+    assert [(t.to, t.event) for t in template.steps[1].transitions or []] == [("tasks", "ready"), ("specify", "rework")]
+    assert template.steps[0].transitions is None
+    assert "`rework`: goes to step `specify`" in render_step_prompt(definition, definition.step("plan"))
+    assert "Completing this step" not in render_step_prompt(definition, definition.step("specify"))
+
+
+@pytest.mark.parametrize(
+    ("transitions", "error", "message"),
+    [
+        ([{"to": "nowhere"}], MissionDefinitionMalformedError, "neither a step of 'steps' nor 'end'"),
+        ([{"to": "tasks", "event": "Ready"}], MissionDefinitionMalformedError, "'event' must be a token"),
+        ([{"to": "tasks", "event": True}], MissionDefinitionMalformedError, "'event' must be a token"),
+        ([{"to": "tasks", "event": "go"}, {"to": "specify", "event": "go"}], MissionDefinitionMalformedError, "second transition on event 'go'"),
+        ([{"to": "tasks"}, {"to": "specify"}], MissionDefinitionMalformedError, "second transition on no event"),
+        ([], MissionDefinitionMalformedError, "'transitions' is empty"),
+        ([{"event": "go"}], MissionDefinitionMalformedError, "'to' must be a non-empty string"),
+        ([{"to": "tasks", "guard": [{"ref": "review-approved"}]}], MissionDefinitionUnsupportedFieldError, "'guard' is not a field"),
+        ([{"to": "tasks", "action": "emit"}], MissionDefinitionUnsupportedFieldError, "'action'"),
+    ],
+)
+def test_a_transition_the_executor_cannot_take_is_refused(checks: Path, transitions: list, error, message) -> None:
+    _edit(checks, lambda data: _step(data, "plan").update(transitions=transitions))
+
+    with pytest.raises(error, match=message):
+        load_mission_definition(checks)
+
+
+def test_a_step_named_end_and_an_on_demand_step_with_transitions_are_refused(tmp_path: Path) -> None:
+    named_end = _pinned(tmp_path / "a", "research")
+    _edit_pinned(named_end, lambda data: data["steps"][0].update(id="end"))
+    with pytest.raises(MissionDefinitionMalformedError, match="reserved terminal"):
+        load_mission_definition(named_end)
+
+    on_demand = _pinned(tmp_path / "b", "research")
+    _edit_pinned(on_demand, lambda data: data["on_demand_steps"][0].update(transitions=[{"to": "end"}]))
+    with pytest.raises(MissionDefinitionMalformedError, match="on-demand step declares no transitions"):
+        load_mission_definition(on_demand)
