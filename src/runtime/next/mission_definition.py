@@ -630,9 +630,9 @@ def altered_message(directory: Path, integrity: RecordedIntegrity) -> str:
     if not integrity.recorded_sha256:
         return (
             f"The recorded Mission Type definition in {directory} carries no fingerprint (no sha256 in its "
-            "provenance), so what was recorded cannot be established and it is not run. If the record is "
-            f"incomplete, `spec-kitty mission-type record {mission} <definition>` explains how to replace it; "
-            f"inspect it with `spec-kitty mission-type current --mission {mission}`."
+            f"provenance), so what was recorded cannot be established and it is not run. Inspect it with "
+            f"`spec-kitty mission-type current --mission {mission}`, then restore {PROVENANCE_FILE} (or the whole "
+            f"record) from git (`git log -- {directory}` names the commit that recorded it)."
         )
     return (
         f"The recorded Mission Type definition in {directory} no longer matches the fingerprint recorded with it "

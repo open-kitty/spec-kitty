@@ -629,8 +629,10 @@ def check_recorded_definition(repo_root: Path, mission_slug: str) -> list[Findin
     """An ERROR when the Mission's recorded definition no longer matches its fingerprint (Afterimage Q4).
 
     Read where the runtime reads it (the PRIMARY metadata home), as it is, so the
-    mismatch is reported rather than refused. A Mission with no record, or whose
-    record cannot be located or read, gets no finding here: other commands refuse it.
+    mismatch is reported rather than refused. A record that cannot be read (a recorded
+    file deleted or unreadable) is reported too, with the refusal's code: operations
+    that run from the definition refuse it. A Mission with no record, or whose
+    metadata home cannot be located, gets no finding here: other commands refuse it.
     """
     from mission_runtime import MissionArtifactKind, placement_seam
     from runtime.next.mission_definition import (
@@ -643,9 +645,12 @@ def check_recorded_definition(repo_root: Path, mission_slug: str) -> list[Findin
 
     try:
         home = placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.PRIMARY_METADATA)
-        definition = frozen_definition(home, verify=False)
     except (MissionDefinitionError, OSError, ValueError, RuntimeError):
         return []
+    try:
+        definition = frozen_definition(home, verify=False)
+    except (MissionDefinitionError, OSError) as exc:
+        return [_unreadable_record_finding(home / FROZEN_DEFINITION_DIRNAME, exc)]
     if definition is None:
         return []
     integrity = recorded_integrity(definition)
@@ -660,6 +665,20 @@ def check_recorded_definition(repo_root: Path, mission_slug: str) -> list[Findin
             recommended_action="Restore the recorded files from the commit that recorded them; operations that run from the definition refuse until then.",
         )
     ]
+
+
+def _unreadable_record_finding(directory: Path, exc: Exception) -> Finding:
+    """An ERROR naming why the recorded definition in ``directory`` cannot be read, with the refusal's code."""
+    code = getattr(exc, "error_code", "MISSION_DEFINITION_UNREADABLE")
+    detail = str(exc)
+    message = detail if detail.startswith(f"{code}:") else f"{code}: {detail}"
+    return Finding(
+        severity=Severity.ERROR,
+        category=Category.RECORDED_DEFINITION_ALTERED,
+        wp_id=None,
+        message=f"The recorded Mission Type definition in {directory} cannot be read. {message}",
+        recommended_action="Restore the recorded files from the commit that recorded them; operations that run from the definition refuse until then.",
+    )
 
 
 def check_duplicate_frontmatter_keys(scan_dir: Path) -> list[Finding]:

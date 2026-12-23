@@ -314,6 +314,7 @@ def sanitize_directory(
     pattern: str = "**/*.md",
     backup: bool = False,
     dry_run: bool = False,
+    exclude_dirs: tuple[str, ...] = (),
 ) -> dict[str, tuple[bool, str | None]]:
     """Sanitize all markdown files in a directory.
 
@@ -322,6 +323,8 @@ def sanitize_directory(
         pattern: Glob pattern for files to sanitize (default: **/*.md)
         backup: If True, create .bak files before modifying
         dry_run: If True, only check and report, don't modify
+        exclude_dirs: Names of top-level subdirectories of ``directory`` whose
+            files are neither checked nor modified
 
     Returns:
         Dictionary mapping file paths to (was_modified, error_message) tuples
@@ -329,6 +332,8 @@ def sanitize_directory(
     results: dict[str, tuple[bool, str | None]] = {}
 
     for file_path in directory.glob(pattern):
+        if file_path.relative_to(directory).parts[0] in exclude_dirs:
+            continue
         if file_path.is_file():
             result = sanitize_file(file_path, backup=backup, dry_run=dry_run)
             results[str(file_path)] = result

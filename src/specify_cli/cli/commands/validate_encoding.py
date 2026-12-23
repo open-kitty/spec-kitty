@@ -11,6 +11,7 @@ from rich.panel import Panel
 from rich.table import Table
 
 from mission_runtime import MissionArtifactKind, placement_seam
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME
 
 from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit
@@ -117,8 +118,16 @@ def _validate_feature_dir(feature_dir: Path, *, fix: bool, backup: bool) -> tupl
     """
     console.print(f"[cyan]Checking:[/cyan] {feature_dir.name}")
 
-    # Scan all markdown files
-    results = sanitize_directory(feature_dir, pattern="**/*.md", backup=backup, dry_run=not fix)
+    # Scan all markdown files except the recorded Mission Type definition, which is
+    # immutable after create and verified against its recorded sha256: rewriting it
+    # would make every later run of the Mission refuse.
+    results = sanitize_directory(
+        feature_dir,
+        pattern="**/*.md",
+        backup=backup,
+        dry_run=not fix,
+        exclude_dirs=(FROZEN_DEFINITION_DIRNAME,),
+    )
 
     files_with_issues = []
     files_fixed = []

@@ -264,9 +264,12 @@ def _amended_record(record: Path, staging: Path, supplied: MissionDefinition, pr
     shutil.copytree(record, staged, symlinks=True)
     path = definition_file(staged)
     recorded_bytes = path.read_bytes()
-    separator = b"" if recorded_bytes.endswith(b"\n") or not recorded_bytes else b"\n"
+    # Keep the file's own line ending: a CRLF record (a ``core.autocrlf`` checkout) that gained
+    # LF lines would record a digest no checkout reproduces, and every clone would refuse it.
+    ending = b"\r\n" if b"\r\n" in recorded_bytes else b"\n"
+    separator = b"" if recorded_bytes.endswith(b"\n") or not recorded_bytes else ending
     entries = [{"prefix": kind.prefix, "term": kind.term, "coverage": kind.coverage} for kind in supplied.requirement_kinds]
-    block = yaml.safe_dump({"requirement_kinds": entries}, sort_keys=False, allow_unicode=True).encode("utf-8")
+    block = yaml.safe_dump({"requirement_kinds": entries}, sort_keys=False, allow_unicode=True).encode("utf-8").replace(b"\n", ending)
     path.write_bytes(recorded_bytes + separator + block)
     amended = load_mission_definition(staged)
     record_provenance = {**provenance, "superseded_sha256": provenance.get("sha256", ""), "sha256": amended.digest}
