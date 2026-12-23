@@ -109,8 +109,10 @@ def interpreter_install(direct_url: str | None, checkout: Path, interpreter: str
         f"  interpreter:         {interpreter}\n"
         f"  installed from:      {source}\n"
         f"  checkout under test: {checkout}\n"
-        f"Child processes the tests start (python -m specify_cli, spec-kitty) would run the source in {source}.\n"
+        f"Child processes the tests start (python -m specify_cli, spec-kitty) would get {source}'s install\n"
+        "(its metadata and entry points), and its source wherever this checkout's PYTHONPATH export does not reach them.\n"
         "Give the checkout under test its own environment and run with it:\n"
         f"  cd {checkout} && uv sync --frozen --all-extras && .venv/bin/python -m pytest ...\n"
-        "or run through uv (uv run --frozen pytest ..., make test-fast), which uses that checkout's own .venv."
+        "or run through uv (uv run --frozen pytest ..., make test-fast), which uses that checkout's own .venv\n"
+        "once UV_PROJECT_ENVIRONMENT and VIRTUAL_ENV are unset (either one points uv back at the shared environment)."
     )
