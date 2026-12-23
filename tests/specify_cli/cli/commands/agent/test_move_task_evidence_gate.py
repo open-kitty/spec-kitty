@@ -294,9 +294,10 @@ def test_an_unforced_self_approval_refuses_review_not_independent(implementer: l
 
     assert refused.value.code == "REVIEW_NOT_INDEPENDENT"
     assert str(refused.value) == (
-        "REVIEW_NOT_INDEPENDENT: WP02 cannot be approved by its implementer (claude::): the approver (claude::) is not provably "
-        "another identity (same agent, and no model or profile recorded on both sides that differs). Have a reviewer with a "
-        "different agent approve it, or pass the full --agent <tool>:<model>:<profile> of both implementer and reviewer."
+        "REVIEW_NOT_INDEPENDENT: WP02 cannot be approved by its implementer (claude::): the approver (claude::) is not a distinct "
+        "identity (same agent, and no model or profile recorded on both sides that differs). Have a distinct reviewer approve it "
+        "(another agent, model, or a reviewer in its own context under the review profile), passing its full "
+        "--agent <tool>:<model>:<profile>."
     )
 
 
@@ -626,3 +627,34 @@ def test_a_different_implementers_resubmission_still_completes_the_bare_claim(mo
 
     assert move_task_module._mt_implementer_identities(st) == ("claude::impl",)
     move_task_module._mt_require_independent_approval(st)
+
+
+class _Printed:
+    def __init__(self) -> None:
+        self.lines: list[str] = []
+
+    def print(self, text: str, *_args: object, **_kwargs: object) -> None:
+        self.lines.append(text)
+
+
+@pytest.mark.parametrize(
+    ("approver", "noted"),
+    [
+        pytest.param("claude:claude-opus:reviewer-renata", True, id="profile-only"),
+        pytest.param("codex:gpt-5:reviewer-renata", False, id="another-tool"),
+    ],
+)
+def test_a_profile_only_reviewer_is_admitted_and_reported_as_such(
+    implementer: list[str | None], monkeypatch: pytest.MonkeyPatch, approver: str, noted: bool
+) -> None:
+    """Afterimage Q3: a reviewer distinct only by self-stated profile is admitted, and said to be no more than that."""
+    implementer[0] = "claude:claude-opus:implementer-ivan"
+    printed = _Printed()
+    monkeypatch.setattr(move_task_module, "err_console", printed)
+
+    move_task_module._mt_require_independent_approval(_state(Lane.APPROVED, agent=approver))
+
+    notes = [line for line in printed.lines if "self-stated profile" in line]
+    assert bool(notes) is noted
+    if noted:
+        assert "not as an independent review" in notes[0]

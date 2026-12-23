@@ -28,12 +28,15 @@ from collections.abc import Sequence
 
 from specify_cli.status.actor import ActorRole
 from specify_cli.status.models import (
+    REVIEW_SEPARATIONS,
     Lane,
+    ReviewSeparation,
     StatusEvent,
     actor_full_identity,
     actor_identities_independent,
     actor_identity_str,
     refine_actor_identity,
+    review_separation,
 )
 from specify_cli.status.work_package_lifecycle import ActorClass, _actor_key, classify_actor, is_participant
 
@@ -44,6 +47,7 @@ __all__ = [
     "implementer_claim_target",
     "implementer_release_target",
     "independent_of_implementers",
+    "weakest_review_separation",
     "is_implementer_resubmission_hop",
     "is_latest_implementer",
     "latest_implementer_actor",
@@ -431,6 +435,21 @@ def independent_of_implementers(implementers: Sequence[str], approver: str | Non
     nothing, as :func:`~specify_cli.status.actor_identities_independent` treats an unknown identity.
     """
     return bool(implementers) and all(actor_identities_independent(implementer, approver) for implementer in implementers)
+
+
+def weakest_review_separation(implementers: Sequence[str], approver: str | None) -> ReviewSeparation | None:
+    """The weakest basis on which *approver* is distinct from every implementer, or ``None`` (Afterimage Q3).
+
+    ``None`` exactly when :func:`independent_of_implementers` is False. Otherwise the weakest of
+    :func:`~specify_cli.status.review_separation` over *implementers*: an approval that differs
+    from one implementer only by its self-stated profile rests on ``"profile"``.
+    """
+    if not implementers:
+        return None
+    bases = [review_separation(implementer, approver) for implementer in implementers]
+    if any(basis is None for basis in bases):
+        return None
+    return max((basis for basis in bases if basis is not None), key=REVIEW_SEPARATIONS.index)
 
 
 def profileless_claim_warning(event: StatusEvent | None) -> str | None:

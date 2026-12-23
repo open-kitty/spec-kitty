@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from specify_cli.status import actor_compact_identity, actor_full_identity, actor_identities_independent
+from specify_cli.status import actor_compact_identity, actor_full_identity, actor_identities_independent, review_separation, weakest_review_separation
 
 pytestmark = pytest.mark.fast
 
@@ -74,3 +74,30 @@ def test_compact_identity_is_the_agent_form_of_the_full_identity(actor: object, 
     assert actor_compact_identity(actor) == compact
     if compact is not None:
         assert actor_full_identity(compact) == actor_full_identity(actor), "the compact form round-trips to the same full identity"
+
+
+@pytest.mark.parametrize(
+    ("left", "right", "basis"),
+    [
+        pytest.param("claude:claude-opus:implementer-ivan", "codex:gpt-5:reviewer-renata", "tool", id="tool"),
+        pytest.param("claude:claude-opus:reviewer-renata", "claude:claude-sonnet:reviewer-renata", "model", id="model"),
+        pytest.param("claude:claude-opus:implementer-ivan", "claude:claude-sonnet:reviewer-renata", "model", id="model-before-profile"),
+        pytest.param("claude:claude-opus:implementer-ivan", "claude:claude-opus:reviewer-renata", "profile", id="profile-only"),
+        pytest.param("claude:claude-opus:implementer-ivan", "claude::", None, id="not-distinct"),
+        pytest.param(None, "codex::", None, id="unknown"),
+    ],
+)
+def test_review_separation_names_what_the_identities_differ_in(left: str | None, right: str | None, basis: str | None) -> None:
+    """Afterimage Q3: the basis is reported; a profile-only basis is the self-stated profile name alone."""
+    assert review_separation(left, right) == basis
+    assert actor_identities_independent(left, right) is (basis is not None)
+
+
+def test_the_weakest_basis_across_implementers_is_the_one_reported() -> None:
+    """A reviewer of another tool than one implementer but only another profile than the other rests on ``profile``."""
+    implementers = ("codex:gpt-5:implementer-ivan", "claude:claude-opus:implementer-ivan")
+
+    assert weakest_review_separation(implementers, "claude:claude-opus:reviewer-renata") == "profile"
+    assert weakest_review_separation(implementers[:1], "claude:claude-opus:reviewer-renata") == "tool"
+    assert weakest_review_separation((*implementers, "claude:claude-opus:reviewer-renata"), "claude:claude-opus:reviewer-renata") is None
+    assert weakest_review_separation((), "claude:claude-opus:reviewer-renata") is None

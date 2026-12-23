@@ -68,7 +68,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from kernel.clock import format_stamp, now_utc
 from kernel.git import GitCommandError, GitPath, StatusEntry, status_entries
@@ -1562,16 +1562,35 @@ def _mt_require_independent_approval(st: _MoveTaskState) -> None:
             f"placeholder '{key or _PLACEHOLDER_HOP_ACTOR}'. Pass --agent <your identity> (a reviewer other than the implementer).",
         )
     approver = actor_full_identity(actor)
-    implementer = next((identity for identity in _mt_implementer_identities(st) if not actor_identities_independent(identity, approver)), None)
+    implementers = _mt_implementer_identities(st)
+    implementer = next((identity for identity in implementers if not actor_identities_independent(identity, approver)), None)
     if implementer is None:
+        _mt_note_profile_only_separation(st, implementers, approver)
         return
     code = _mt_review_code(st)
     raise ActionContextError(
         code,
-        f"{code}: {st.task_id} cannot be approved by its implementer ({implementer}): the approver ({approver}) is not provably "
-        "another identity (same agent, and no model or profile recorded on both sides that differs). Have a reviewer with a "
-        "different agent approve it, or pass the full --agent <tool>:<model>:<profile> of both implementer and reviewer.",
+        f"{code}: {st.task_id} cannot be approved by its implementer ({implementer}): the approver ({approver}) is not a distinct "
+        "identity (same agent, and no model or profile recorded on both sides that differs). Have a distinct reviewer approve it "
+        "(another agent, model, or a reviewer in its own context under the review profile), passing its full "
+        "--agent <tool>:<model>:<profile>.",
     )
+
+
+def _mt_note_profile_only_separation(st: _MoveTaskState, implementers: Sequence[str], approver: str | None) -> None:
+    """Say when an admitted approval is distinct from its implementer only by self-stated profile (Afterimage Q3).
+
+    Such a reviewer is admitted (a subagent in its own context under the review profile is a
+    distinct reviewer), but the recorded identities show no more than that: same tool and model,
+    another profile name. Both identities stay on the event log, so the basis is re-derivable.
+    """
+    from specify_cli.status import weakest_review_separation
+
+    if weakest_review_separation(implementers, approver) == "profile":
+        err_console.print(
+            f"Note: {st.task_id} is approved by {approver}, which differs from its implementer only by its self-stated "
+            "profile (same tool and model). That is recorded as a distinct reviewer, not as an independent review."
+        )
 
 
 def _mt_shared_checkout_phrase(workspace: ResolvedWorkspace) -> str:
