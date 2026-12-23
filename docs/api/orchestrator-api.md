@@ -412,8 +412,9 @@ constant in `src/specify_cli/orchestrator_api/envelope.py`):
   removal of fields, so a major bump, as in 2.0.0; the `data` key set, the envelope and every
   `error_code` are unchanged.
 - `3.1.0` — #8455: the `next` verb's `data` gains `governance_gap` (`{code, activation, detail}`)
-  when the issued step goes on without the governance it is subject to (see [next](#next)).
-  Emitted only when a gap applies, so purely additive.
+  when the issued step goes on without the governance it is subject to (see [next](#next)), and
+  `design-context`'s `data.governance` gains the same object (see
+  [design-context](#design-context)). Emitted only when a gap applies, so purely additive.
 
 ## Experimental verbs
 
@@ -1539,6 +1540,13 @@ below. Each template includes bounded UTF-8 `content` and a SHA-256 revision. Th
 context digest covers semantic template/governance inputs rather than session
 metadata or local absolute paths. Reading it does not mark doctrine as loaded
 or complete a workflow phase.
+
+For an existing Mission, `governance` is read as `next` reads it: when the live
+Charter activation no longer puts the Mission's type in force, `provider` is
+`NotInForce`, `text` states that no live governance is delivered, and
+`governance.governance_gap` carries `{code, activation, detail}` (contract
+`3.1.0`). Before creation the same answer stays a refusal (`ProviderRefused`),
+as creating the Mission refuses. `governance_gap` is absent when no gap applies.
 
 ### interview-record
 

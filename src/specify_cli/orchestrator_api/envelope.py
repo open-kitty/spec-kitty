@@ -341,7 +341,9 @@ from kernel.clock import now_utc_iso
 # 3.1.0 (#8455): the ``next`` verb's ``data`` (``Decision.to_dict()``) gains ``governance_gap``
 # (``{code, activation, detail}``) when the step goes on without the governance it is subject to:
 # the live activation no longer puts the Mission's type in force, or Charter is unavailable under
-# ``on_unavailable: report``. Emitted only when a gap applies, so purely additive.
+# ``on_unavailable: report``. ``design-context``'s ``data.governance`` gains the same object, and
+# for an existing Mission reads a type no longer in force as that gap (``provider: NotInForce``)
+# rather than ``ProviderRefused``. Emitted only when a gap applies, so purely additive.
 CONTRACT_VERSION = "3.1.0"
 MIN_PROVIDER_VERSION = "0.1.0"
 
