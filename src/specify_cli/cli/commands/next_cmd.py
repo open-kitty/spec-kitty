@@ -463,6 +463,8 @@ def _latest_issuance_is_board_action(agent: str, mission_slug: str, repo_root: o
 
 #: The code of an advance whose progression record is not committed (Operator ruling of 23 Dec 2026).
 _PROGRESSION_RECORD_UNCOMMITTED = "PROGRESSION_RECORD_UNCOMMITTED"
+#: The code of an advance refused because its record could never be committed where it is written.
+_PROGRESSION_RECORD_UNCOMMITTABLE = "PROGRESSION_RECORD_UNCOMMITTABLE"
 
 
 def _dispatch_advancing_mode(
@@ -485,13 +487,21 @@ def _dispatch_advancing_mode(
     if owned is None:
         _commit_pending_progression_or_exit(agent, mission_slug, repo_root, json_output)
     decision = _decide_and_pair(agent, mission_slug, result, repo_root, json_output, owned=owned, **({} if event is None else {"event": event}))
-    event_row = _emit_mission_next_invoked(
-        agent,
-        result,
-        mission_slug,
-        repo_root,
-        decision,
-        owned=owned,
+    # A refusal because the log cannot be committed where it is written (a protected branch,
+    # a detached HEAD) writes nothing to it, its MissionNextInvoked row included: a row there
+    # would be left uncommitted, and the refusal says nothing was advanced.
+    uncommittable = getattr(decision, "error_code", None) == _PROGRESSION_RECORD_UNCOMMITTABLE
+    event_row = (
+        None
+        if uncommittable
+        else _emit_mission_next_invoked(
+            agent,
+            result,
+            mission_slug,
+            repo_root,
+            decision,
+            owned=owned,
+        )
     )
     recorded = bool(getattr(decision, "progression_recorded", False))
     if owned is None and recorded and (event_row is None or not event_row.should_commit):

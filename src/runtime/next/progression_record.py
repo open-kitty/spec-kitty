@@ -153,7 +153,7 @@ def progression_recorder(
         if refusal is not None:
             raise ProgressionRecordUncommittable(
                 f"The progression record of {mission_slug} ({log}) could not be committed where it is written, so nothing was advanced: "
-                f"{refusal}. Record the Mission on a branch its writes may reach: a Mission created by "
+                f"{refusal.rstrip('.')}. Record the Mission on a branch its writes may reach: a Mission created by "
                 "`spec-kitty agent mission create` works on its own topic branch, and `--commit-to-target` lets a "
                 "single_branch Mission's writes reach its own target."
             )

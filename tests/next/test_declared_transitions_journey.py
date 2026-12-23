@@ -394,9 +394,7 @@ def test_a_mission_recorded_on_protected_main_is_refused_before_anything_is_writ
     refused = mission.advance(expect_rc=1)
     assert refused["error_code"] == "PROGRESSION_RECORD_UNCOMMITTABLE", refused
     assert "--commit-to-target" in refused["reason"]
-    assert not (repo / "kitty-specs" / slug / "mission-events.jsonl").exists() or "NextStepIssued" not in (
-        repo / "kitty-specs" / slug / "mission-events.jsonl"
-    ).read_text(encoding="utf-8")
+    assert not (repo / "kitty-specs" / slug / "mission-events.jsonl").exists(), "nothing is written, the MissionNextInvoked row included"
 
     meta.write_text(json.dumps(direct_on_main_meta("software-dev")), encoding="utf-8")
     _git(repo, "commit", "-qam", "commit_to_target")
@@ -577,3 +575,25 @@ def test_two_clones_records_union_through_the_merge_driver_and_two_runs_are_refu
     assert _json(proc.stdout)["error_code"] == "PROGRESSION_HISTORY_MULTIPLE_RUNS", proc.stdout
     refused = ours.advance(expect_rc=1)
     assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_HISTORY_MULTIPLE_RUNS"), refused
+
+
+def test_an_advance_on_a_detached_head_is_refused_and_leaves_the_log_untouched(mission: _Mission) -> None:
+    """The commit door refuses a detached HEAD: the advance is refused
+    ``PROGRESSION_RECORD_UNCOMMITTABLE`` and, as the refusal says, nothing is written to the
+    Mission's log, not even its ``MissionNextInvoked`` row. Back on the branch it advances."""
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    _git(mission.repo, "checkout", "-q", "--detach")
+    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    before = log.read_text(encoding="utf-8")
+
+    refused = mission.advance(expect_rc=1)
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_RECORD_UNCOMMITTABLE"), refused
+    assert "nothing was advanced" in refused["reason"] and ".." not in refused["reason"]
+    assert log.read_text(encoding="utf-8") == before
+
+    _git(mission.repo, "checkout", "-q", branch)
+    assert mission.advance()["step_id"] == "assess"
