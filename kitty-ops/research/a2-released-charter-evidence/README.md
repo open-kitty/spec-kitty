@@ -195,3 +195,8 @@ Per the Operator's 22 Dec clarification of #8410, the interim Charter RC is exer
 - Core's CI on the adoption branch, which is still to run.
 
 Log: `journey-run-20261222T231258Z-c059c4df-client-rc8-service-rc8-registered.log`.
+
+### Re-run on #8478 merged with main `7d949cf7` (#8446 landed), Core `f47e43bd`, 2026-12-23 01:11 UTC: 18/18. **Interim evidence.**
+**Why re-run:** #8446 (requirement kinds; setup-plan refusals) landed on main under the adoption branch, and `f47e43bd` is its merge.
+**Setup:** the same composition as the run at `c059c4df`, except Core: a wheel built from `f47e43bd`, sha256 in `core-wheel-f47e43bd.sha256`. Packs were registered through the service again, all seven `created` and `registered`.
+Log: `journey-run-20261223T011157Z-f47e43bd-client-rc8-service-rc8-registered.log`.
