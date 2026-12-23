@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from tests._support.mission_definition import record_mission_type
 from tests.lane_test_utils import lane_branch_name, lane_worktree_path, write_single_lane_manifest
 from tests.utils import run
 
@@ -33,6 +34,8 @@ def _init_repo(tmp_path: Path) -> tuple[Path, Path]:
         '{"mission_type": "software-dev", "target_branch": "main"}\n',
         encoding="utf-8",
     )
+    # A Mission runs only from the definition recorded in it.
+    record_mission_type(feature_dir)
     write_single_lane_manifest(feature_dir, wp_ids=(WP_ID,))
     run(["git", "add", "kitty-specs"], cwd=repo)
     run(["git", "commit", "-m", "add feature"], cwd=repo)
