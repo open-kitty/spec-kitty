@@ -12,7 +12,8 @@ Verified here:
   (``tests/runtime/test_governance_gate_composition.py``,
   ``tests/integration/test_governance_provider_journey.py``).
 * ``agent action implement`` and ``review`` ask once, and the prompt carries
-  that answer.
+  that answer; when the live activation no longer puts the Mission's type in
+  force, both go on with the gap stated on stderr and in the prompt (#8455).
 * An unavailable provider with ``on_unavailable`` absent refuses exactly as with
   ``refuse``; ``status`` and ``doctor`` run on the same fixture (T032).
 * ``agent profile show`` passes the provider's profile through, says no provider
@@ -197,21 +198,35 @@ def _move_to_for_review(repo: Path, slug: str) -> None:
     _commit(repo, "WP01 ready for review")
 
 
-def test_implement_and_review_each_ask_once_and_render_that_answer(ready: tuple[Path, str], monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("responder", "in_prompt", "gap"),
+    [
+        (answers("- directive D-WORK [required]"), "D-WORK", False),
+        # #8455, the Architect's ruling of 23 Dec 2026: the live activation dropped the Mission's type.
+        # The hand-off goes on under the recorded definition; the operator is warned, the prompt states the gap.
+        (refuses("CHARTER_MISSION_TYPE_NOT_IN_FORCE", "mission type 'checks' is not in force"), "NOT IN FORCE", True),
+    ],
+    ids=["answered", "not-in-force"],
+)
+def test_implement_and_review_each_ask_once_and_render_that_answer(
+    ready: tuple[Path, str], monkeypatch: pytest.MonkeyPatch, responder: Any, in_prompt: str, gap: bool
+) -> None:
     repo, slug = ready
     establish(repo)
     _commit(repo, "govern")
-    double = ProviderDouble(answers("- directive D-WORK [required]")).install(monkeypatch)
+    double = ProviderDouble(responder).install(monkeypatch)
 
     implement = _cli(repo, "agent", "action", "implement", "WP01", "--mission", slug, "--agent", "claude")
     assert implement.exit_code == 0, implement.output
-    assert "D-WORK" in _prompt_of(implement.output)
+    assert in_prompt in _prompt_of(implement.output)
+    assert ("Warning: CHARTER_MISSION_TYPE_NOT_IN_FORCE" in implement.stderr) is gap, implement.stderr
     assert double.questions == [("checks", "implement")]
 
     _move_to_for_review(repo, slug)
     review = _cli(repo, "agent", "action", "review", "WP01", "--mission", slug, "--agent", "reviewer")
     assert review.exit_code == 0, review.output
-    assert "D-WORK" in _prompt_of(review.output)
+    assert in_prompt in _prompt_of(review.output)
+    assert ("Warning: CHARTER_MISSION_TYPE_NOT_IN_FORCE" in review.stderr) is gap, review.stderr
     assert double.questions == [("checks", "implement"), ("checks", "review")]
 
 
