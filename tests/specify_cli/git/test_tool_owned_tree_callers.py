@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from kernel.tree_removal import ToolOwnedPathUnproven
-from specify_cli.template import asset_generator, manager
+from specify_cli.template import manager
 
 pytestmark = pytest.mark.fast
 
@@ -73,27 +73,6 @@ def test_copy_package_tree_refuses_git_checkout_destination(tmp_path: Path) -> N
     with pytest.raises(ToolOwnedPathUnproven):
         manager.copy_package_tree(resource, dest)
     assert (dest / ".git").exists()
-
-
-def test_prepare_command_templates_replaces_merged_dir(tmp_path: Path) -> None:
-    base = _tree(tmp_path / "base")
-    (base / "x.md").write_text("base", encoding="utf-8")
-    mission = tmp_path / "m1" / "templates"
-    mission.mkdir(parents=True)
-    merged = asset_generator.prepare_command_templates(base, mission)
-    (merged / "leftover.txt").write_text("old", encoding="utf-8")
-    again = asset_generator.prepare_command_templates(base, mission)
-    assert again == merged and not (again / "leftover.txt").exists()
-
-
-def test_prepare_command_templates_refuses_git_merged_dir(tmp_path: Path) -> None:
-    base = _tree(tmp_path / "base")
-    mission = tmp_path / "m1" / "templates"
-    mission.mkdir(parents=True)
-    merged = asset_generator.prepare_command_templates(base, mission)
-    _plant_git(merged)
-    with pytest.raises(ToolOwnedPathUnproven):
-        asset_generator.prepare_command_templates(base, mission)
 
 
 # --- runtime bridge + charter pack assembler ----------------------------------

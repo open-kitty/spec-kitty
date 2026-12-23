@@ -14,11 +14,7 @@ from .renderer import (
     render_template,
     rewrite_paths,
 )
-from .asset_generator import (
-    generate_agent_assets,
-    prepare_command_templates,
-    render_command_template,
-)
+from .asset_generator import render_command_template
 
 __all__ = [
     "TemplateCopyResult",
@@ -27,10 +23,8 @@ __all__ = [
     "copy_specify_base_from_local",
     "copy_specify_base_from_package",
     "DEFAULT_PATH_PATTERNS",
-    "generate_agent_assets",
     "get_local_repo_root",
     "parse_frontmatter",
-    "prepare_command_templates",
     "render_command_template",
     "render_template",
     "rewrite_paths",

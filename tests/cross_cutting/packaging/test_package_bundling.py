@@ -55,8 +55,8 @@ def test_sdist_bundles_templates(build_artifacts: dict[str, Path]):
         members = tar.getnames()
 
         # Should have templates under src/specify_cli/
-        templates = [m for m in members if "/src/specify_cli/templates/" in m]
-        assert len(templates) > 0, "specify_cli/templates/ not found in sdist"
+        templates = [m for m in members if "/src/specify_cli/assets/templates/" in m]
+        assert len(templates) > 0, "specify_cli/assets/templates/ not found in sdist"
 
         # WP10: non-canonical command-templates must NOT be in sdist.
         # Exception: software-dev/command-templates/ is the canonical source
@@ -86,7 +86,7 @@ def test_wheel_bundles_templates_correctly(installed_wheel_venv: dict[str, Path]
         [
             str(python),
             "-c",
-            "from importlib.resources import files; t = files('specify_cli').joinpath('templates'); print(t); print(list(t.iterdir()))",
+            "from importlib.resources import files; t = files('specify_cli').joinpath('assets', 'templates'); print(t); print(list(t.iterdir()))",
         ],
         capture_output=True,
         text=True,

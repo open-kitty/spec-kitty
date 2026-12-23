@@ -134,7 +134,6 @@ _SHIPPED_SURFACE_ROOTS = (
     "src/charter",
     "src/doctrine",
     "packs",
-    "src/specify_cli/templates",
     "src/specify_cli/missions",
     "docs/api",
     "README.md",

@@ -447,10 +447,16 @@ def _handle_event_log_read_error(exc: DecisionEventLogReadError) -> None:
 # ---------------------------------------------------------------------------
 
 
+#: The flows a Decision Moment can be opened in. ``charter`` stays a readable value of
+#: ``OriginFlow`` for existing records, but Core runs no charter interview now, so it
+#: opens none (Operation Afterimage R5).
+_OPENABLE_FLOWS: tuple[OriginFlow, ...] = (OriginFlow.SPECIFY, OriginFlow.PLAN)
+
+
 @decision_app.command("open")
 def cmd_open(  # noqa: PLR0913
     mission: str = typer.Option(..., "--mission", help="Mission handle (slug, mission_id, or mid8)"),
-    flow: str = typer.Option(..., "--flow", help="Origin flow: charter | specify | plan"),
+    flow: str = typer.Option(..., "--flow", help="Origin flow: specify | plan"),
     input_key: str = typer.Option(..., "--input-key", help="The input key this decision governs"),
     question: str = typer.Option(..., "--question", help="Human-readable question text"),
     step_id: str | None = typer.Option(None, "--step-id", help="Interview step identifier"),
@@ -465,8 +471,10 @@ def cmd_open(  # noqa: PLR0913
     # Validate flow
     try:
         origin_flow = OriginFlow(flow)
+        if origin_flow not in _OPENABLE_FLOWS:
+            raise ValueError(flow)
     except ValueError:
-        valid = ", ".join(f.value for f in OriginFlow)
+        valid = ", ".join(f.value for f in _OPENABLE_FLOWS)
         err = DecisionError(
             code=DecisionErrorCode.MISSING_STEP_OR_SLOT,
             details={"flow": flow, "valid_values": valid},

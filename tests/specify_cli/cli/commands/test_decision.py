@@ -91,7 +91,7 @@ def _open_decision(
         "--mission",
         MISSION_SLUG,
         "--flow",
-        "charter",
+        "specify",
         "--input-key",
         input_key,
         "--question",
@@ -132,7 +132,7 @@ def test_open_dry_run_recovery_is_not_rerun_safe(tmp_path: Path) -> None:
             "--mission",
             MISSION_SLUG,
             "--flow",
-            "charter",
+            "specify",
             "--step-id",
             "dry-run-step",
             "--input-key",
@@ -245,7 +245,7 @@ def test_open_missing_step_and_slot_exits_1(tmp_path: Path) -> None:
             "--mission",
             MISSION_SLUG,
             "--flow",
-            "charter",
+            "specify",
             "--input-key",
             "team_size",
             "--question",
@@ -279,7 +279,7 @@ def test_open_already_closed_exits_1(tmp_path: Path) -> None:
                 "--mission",
                 MISSION_SLUG,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "s1",
                 "--input-key",
@@ -509,6 +509,19 @@ def test_verify_no_fail_on_stale_exits_0(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_open_refuses_the_charter_flow(tmp_path: Path) -> None:
+    """Afterimage R5: Core runs no charter interview, so ``--flow charter`` opens nothing."""
+    _setup_mission(tmp_path)
+    result = _invoke(
+        ["decision", "open", "--mission", MISSION_SLUG, "--flow", "charter", "--input-key", "team_size", "--question", "How large is the team?", "--step-id", "s1"],
+        cwd=tmp_path,
+    )
+
+    assert result.exit_code == 1
+    assert "charter" in result.output and "specify, plan" in result.output
+    assert _list_decisions(tmp_path)["count"] == 0
+
+
 def test_open_invalid_flow_exits_1(tmp_path: Path) -> None:
     _setup_mission(tmp_path)
     result = _invoke(
@@ -604,7 +617,7 @@ def test_open_idempotent_second_call(tmp_path: Path) -> None:
                 "--mission",
                 MISSION_SLUG,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "s-idem",
                 "--input-key",
@@ -621,7 +634,7 @@ def test_open_idempotent_second_call(tmp_path: Path) -> None:
                 "--mission",
                 MISSION_SLUG,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "s-idem",
                 "--input-key",
@@ -651,7 +664,7 @@ def test_open_idempotent_single_json_uses_persisted_decision_id(tmp_path: Path) 
                 "--mission",
                 MISSION_SLUG,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "s-idem-minted",
                 "--input-key",
@@ -668,7 +681,7 @@ def test_open_idempotent_single_json_uses_persisted_decision_id(tmp_path: Path) 
                 "--mission",
                 MISSION_SLUG,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "s-idem-minted",
                 "--input-key",
@@ -742,7 +755,7 @@ def test_open_mission_path_traversal_rejected(tmp_path: Path) -> None:
                 "--mission",
                 bad_mission,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "s1",
                 "--input-key",
@@ -771,7 +784,7 @@ def test_open_emits_single_parseable_json_object(tmp_path: Path) -> None:
                 "--mission",
                 MISSION_SLUG,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "fr003-step",
                 "--input-key",
@@ -856,7 +869,7 @@ def test_list_after_open_shows_entry(tmp_path: Path) -> None:
     entry = data["decisions"][0]
     assert entry["decision_id"] == decision_id
     assert entry["status"] == "open"
-    assert entry["origin_flow"] == "charter"
+    assert entry["origin_flow"] == "specify"
     assert entry["input_key"] == "team_size"
     assert entry["question"] == "How large is the team?"
     assert entry["final_answer"] is None
@@ -1030,7 +1043,7 @@ def test_open_corrupt_index_exits_1_no_traceback(tmp_path: Path) -> None:
             "--mission",
             MISSION_SLUG,
             "--flow",
-            "charter",
+            "specify",
             "--step-id",
             "step-1",
             "--input-key",
@@ -1121,7 +1134,7 @@ def test_open_corrupt_events_log_exits_1_structured_no_traceback(tmp_path: Path)
                 "--mission",
                 MISSION_SLUG,
                 "--flow",
-                "charter",
+                "specify",
                 "--step-id",
                 "step-1",
                 "--input-key",

@@ -207,31 +207,22 @@ class TestGovernedVarRedaction:
         assert entry["tier"] == "real_env"
         assert entry["value"] == "1"
 
-    def test_secret_var_from_real_env_never_shows_value(self, tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_retired_org_pack_credentials_are_not_reported(self, tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Afterimage R5: the org doctrine-pack credentials have no reader, so they are not reported, even when set.
+
+        Their values never appear in the output either way.
+        """
         monkeypatch.setenv("SPEC_KITTY_ORG_TOKEN", "tok_fixture_supersecret_notreal")
-        monkeypatch.setattr(_env_file_doctor, "locate_project_root", lambda *a, **k: tmp_path)
-
-        result = runner.invoke(doctor_module.app, ["env-file", "--json"])
-        payload = json.loads(result.output)
-
-        entry = next(v for v in payload["governed_vars"] if v["name"] == "SPEC_KITTY_ORG_TOKEN")
-        assert entry["present"] is True
-        assert entry["value"] is None
-        assert "tok_fixture_supersecret_notreal" not in result.output
-
-    def test_second_secret_var_from_real_env_never_shows_value(self, tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """C-SEC-1 holds for every GOVERNED_SECRET_VARS member, not just the first:
-        SPEC_KITTY_ORG_AUTH_HEADER is also redacted (#6164 hosted->org retirement)."""
         monkeypatch.setenv("SPEC_KITTY_ORG_AUTH_HEADER", "Bearer fixture_header_notreal")
         monkeypatch.setattr(_env_file_doctor, "locate_project_root", lambda *a, **k: tmp_path)
 
         result = runner.invoke(doctor_module.app, ["env-file", "--json"])
         payload = json.loads(result.output)
 
-        entry = next(v for v in payload["governed_vars"] if v["name"] == "SPEC_KITTY_ORG_AUTH_HEADER")
-        assert entry["present"] is True
-        assert entry["value"] is None
-        assert "fixture_header_notreal" not in result.output
+        names = {v["name"] for v in payload["governed_vars"]}
+        assert "SPEC_KITTY_NON_INTERACTIVE" in names
+        assert not names & {"SPEC_KITTY_ORG_TOKEN", "SPEC_KITTY_ORG_AUTH_HEADER"}
+        assert "supersecret" not in result.output and "fixture_header_notreal" not in result.output
 
     def test_var_set_only_in_repo_tier_shows_repo_tier(self, tmp_path: Path, isolated_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         env_path = _repo_env_path(tmp_path)

@@ -35,7 +35,11 @@ __all__ = [
 
 
 class OriginFlow(StrEnum):
-    """The CLI workflow that opened this decision."""
+    """The CLI workflow that opened this decision.
+
+    ``CHARTER`` is kept so that records opened by earlier releases still read; Core opens
+    no new charter decision (``decision open`` refuses it, Operation Afterimage R5).
+    """
 
     CHARTER = "charter"
     SPECIFY = "specify"
