@@ -132,31 +132,47 @@ def _mission_row(kind: str, at: str, **payload: str) -> str:
     return json.dumps({"mission": "m", "payload": payload, "timestamp": at, "type": kind}, sort_keys=True)
 
 
+def _drive(tmp_path: Path, base_lines: list[str], ours_lines: list[str], theirs_lines: list[str]) -> list[str]:
+    base, ours, theirs = tmp_path / "O", tmp_path / "A", tmp_path / "B"
+    for path, lines in ((base, base_lines), (ours, ours_lines), (theirs, theirs_lines)):
+        path.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    assert run_mission_events_driver(str(base), str(ours), str(theirs)) == MergeDriverOutcome()
+    return ours.read_text(encoding="utf-8").splitlines()
+
+
 def test_mission_events_driver_unions_both_sides_once_in_a_deterministic_order(tmp_path: Path) -> None:
     """Append-only union: the ancestor's rows first, then both sides' added rows by timestamp,
-    each side's own order kept, identical rows once; swapping the sides changes nothing."""
+    each side's own order kept, identical rows once; swapping the sides changes nothing. Only
+    one side advanced the run; the other added invocation rows."""
     base_rows = [_mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r")]
     shared = _mission_row("MissionNextInvoked", "2026-12-23T10:05:00Z", agent="a")
-    ours_rows = [*base_rows, _mission_row("NextStepIssued", "2026-12-23T10:01:00Z", step_id="x"), shared]
+    ours_rows = [*base_rows, _mission_row("NextStepIssued", "2026-12-23T10:01:00Z", run_id="r", step_id="x"), shared]
     # Out of timestamp order within one side: that side's order is causal and kept.
     theirs_rows = [
         *base_rows,
-        _mission_row("NextStepIssued", "2026-12-23T10:03:00Z", step_id="y"),
-        _mission_row("NextStepIssued", "2026-12-23T10:02:00Z", step_id="z"),
+        _mission_row("MissionNextInvoked", "2026-12-23T10:03:00Z", agent="y"),
+        _mission_row("MissionNextInvoked", "2026-12-23T10:02:00Z", agent="z"),
         shared,
     ]
 
-    def merge(ours_lines: list[str], theirs_lines: list[str]) -> list[str]:
-        base, ours, theirs = tmp_path / "O", tmp_path / "A", tmp_path / "B"
-        base.write_text("\n".join(base_rows) + "\n", encoding="utf-8")
-        ours.write_text("\n".join(ours_lines) + "\n", encoding="utf-8")
-        theirs.write_text("\n".join(theirs_lines) + "\n", encoding="utf-8")
-        assert run_mission_events_driver(str(base), str(ours), str(theirs)) == MergeDriverOutcome()
-        return ours.read_text(encoding="utf-8").splitlines()
-
-    merged = merge(ours_rows, theirs_rows)
+    merged = _drive(tmp_path, base_rows, ours_rows, theirs_rows)
     assert merged == [base_rows[0], ours_rows[1], theirs_rows[1], theirs_rows[2], shared]
-    assert merge(theirs_rows, ours_rows) == merged
+    assert _drive(tmp_path, base_rows, theirs_rows, ours_rows) == merged
+
+
+def test_mission_events_driver_refuses_both_sides_advancing_one_run_and_unions_two_runs(tmp_path: Path) -> None:
+    """Both sides added progression rows of run ``r`` after the ancestor: refused, and ``ours``
+    is left as one marked conflict holding each side whole. Progression of two different runs
+    still unions; the reader refuses the two runs."""
+    base_rows = [_mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r")]
+    ours_rows = [*base_rows, _mission_row("NextStepIssued", "2026-12-23T10:01:00Z", run_id="r", step_id="x")]
+    theirs_rows = [*base_rows, _mission_row("NextStepIssued", "2026-12-23T10:02:00Z", run_id="r", step_id="y")]
+    with pytest.raises(MergeDriverError, match="both sides advanced run r after their common ancestor"):
+        _drive(tmp_path, base_rows, ours_rows, theirs_rows)
+    assert (tmp_path / "A").read_text(encoding="utf-8").splitlines() == ["<<<<<<< ours", *ours_rows, "=======", *theirs_rows, ">>>>>>> theirs"]
+
+    other_run = [_mission_row("MissionRunStarted", "2026-12-23T10:03:00Z", run_id="s")]
+    assert _drive(tmp_path, [], ours_rows, other_run) == [*ours_rows, *other_run]
 
 
 def test_mission_events_driver_refuses_a_line_that_is_not_a_json_object(tmp_path: Path) -> None:

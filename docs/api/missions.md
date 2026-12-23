@@ -174,9 +174,12 @@ Mission (`mission_id`, `mission_slug`).
   once. The same holds when a Mission branch's log is merged into its target. A merged record
   that holds more than one `MissionRunStarted` for the Mission (two clones each started it) is
   refused with `PROGRESSION_HISTORY_MULTIPLE_RUNS`: one run is never chosen silently. Keep one
-  run's rows, commit the log, and remove `.kittify/runtime`. Two clones that advanced the same
-  run independently produce a merged history that does not replay, refused as
-  `PROGRESSION_HISTORY_INVALID`. A line that is not a JSON object, such as the conflict markers a
+  run's rows, commit the log, and remove `.kittify/runtime`. Concurrent advancing of one run is
+  refused at the merge: when both sides added progression rows of the same run after their
+  common ancestor, the driver leaves the merge conflicted (each side whole between markers)
+  and names the run, whatever the clocks say, because an interleaving of two histories of one
+  run can replay into steps neither clone took. Keep one side's log, commit the merge, and
+  repeat the dropped advances in the other clone after removing its `.kittify/runtime`. A line that is not a JSON object, such as the conflict markers a
   merge without the driver leaves, is refused with `PROGRESSION_RECORD_MALFORMED`; it is never
   skipped.
 - **Limit: Missions started before the record existed.** Their runs have no recorded
