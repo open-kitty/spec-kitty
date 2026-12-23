@@ -181,31 +181,57 @@ def _invoke_merge(tmp_path: Path, slug: str, *, remove_worktree: bool, delete_br
     )
 
 
+_USER_META = "src/app/meta.json"
+
+# Each case: files committed on the lane branch first, then the local dirt
+# written in the lane worktree. ``user_meta_json`` is #4933: an operator's own
+# ``meta.json`` is real dirt, never a disposable Spec Kitty file, so the
+# removal must refuse before ``git worktree remove --force`` destroys it.
+_DIRT_CASES = {
+    "tracked_edit_and_untracked": (
+        {},
+        {"src/foo.py": "def foo():\n    return 2  # uncommitted\n", "scratch.txt": "implementer's in-progress notes\n"},
+    ),
+    "user_meta_json": (
+        {_USER_META: '{"v": 1}\n'},
+        {_USER_META: '{"v": 2, "dirty": true}\n'},
+    ),
+}
+
+
 class TestLaneWorktreeSafety:
     """#4753 core: a dirty lane worktree must never be force-removed."""
 
-    def test_dirty_lane_worktree_refuses_fail_closed_before_removal(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    @pytest.mark.parametrize("case", list(_DIRT_CASES))
+    def test_dirty_lane_worktree_refuses_fail_closed_before_removal(
+        self, case: str, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("COLUMNS", "400")
+        committed, dirt = _DIRT_CASES[case]
         slug = "test-lane-worktree-dirty"
         _bootstrap_mission(tmp_path, slug)
         lane_branch = code_lane_branch_name(slug, "lane-a")
+        for relpath, content in committed.items():
+            _commit_file(tmp_path, branch=lane_branch, relpath=relpath, content=content, message=f"track {relpath} on the lane branch")
+        _git(tmp_path, "checkout", "main")
         wt_path = _add_lane_worktree(tmp_path, slug, lane_branch)
 
-        # Uncommitted TRACKED edit + an untracked file, never on the lane branch.
-        (wt_path / "src" / "foo.py").write_text("def foo():\n    return 2  # uncommitted\n")
-        (wt_path / "scratch.txt").write_text("implementer's in-progress notes\n")
+        # Local changes never committed on the lane branch.
+        for relpath, content in dirt.items():
+            (wt_path / relpath).write_text(content, encoding="utf-8")
 
         with pytest.raises(typer.Exit) as excinfo:
             _invoke_merge(tmp_path, slug, remove_worktree=True, delete_branch=False)
 
         assert excinfo.value.exit_code == 1
-        captured = capsys.readouterr()
-        assert MERGE_UNSAFE_WORKTREE_DIRTY in captured.out
+        out = capsys.readouterr().out.replace("\n", " ")
+        assert MERGE_UNSAFE_WORKTREE_DIRTY in out
+        assert all(relpath in out for relpath in dirt)
 
         # NFR-001: the worktree survives, untouched, and the mission never
         # reached the target-ref advance.
         assert wt_path.exists()
-        assert (wt_path / "src" / "foo.py").read_text() == ("def foo():\n    return 2  # uncommitted\n")
-        assert (wt_path / "scratch.txt").read_text() == "implementer's in-progress notes\n"
+        assert all((wt_path / relpath).read_text(encoding="utf-8") == content for relpath, content in dirt.items())
         assert _git(tmp_path, "ls-tree", "--name-only", "-r", "main", "--", "src/foo.py").stdout.strip() == ""
 
 
