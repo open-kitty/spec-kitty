@@ -17,11 +17,11 @@ failure is logged and dropped,
 never raised, and can never roll back or affect the local write that already
 happened above it.
 
-Defaults applied when the IndexEntry doesn't supply a value:
+Values applied when the IndexEntry doesn't supply a value:
     - ``phase``:        ``entry.origin_flow.value.upper()``   (e.g. "CHARTER")
     - ``run_id``:       ``decision_id``                       (no run context in V1)
     - ``actor_type``:   ``"human"``
-    - ``mission_type``: ``"software-dev"``
+    - ``mission_type``: the Mission Type recorded in ``meta.json`` (never assumed)
     - ``step_id`` (wire): ``entry.step_id`` if set, else ``entry.slot_key``
       (wire field name is always ``step_id`` for 4.0.0 compat)
 
@@ -41,7 +41,9 @@ from typing import Any, Literal
 import ulid as _ulid_mod
 
 from kernel.clock import now_utc
-from specify_cli.decisions.models import IndexEntry
+from kernel.mission_type_key import read_mission_type
+from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
+from specify_cli.decisions.models import DecisionError, DecisionErrorCode, IndexEntry
 from spec_kitty_events.decisionpoint import (
     DECISION_POINT_OPENED,
     DECISION_POINT_RESOLVED,
@@ -63,7 +65,6 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 _EVENTS_FILENAME = "status.events.jsonl"
-_MISSION_TYPE = "software-dev"  # default; V1 always software-dev
 _ACTOR_TYPE: Literal["human", "llm", "service"] = "human"  # default; override for automated actors
 
 
@@ -100,6 +101,35 @@ def _mission_dir(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | N
     """
     mission_dir: Path = placement_seam(repo_root, mission_slug, owned=owned).write_dir(MissionArtifactKind.STATUS_STATE).path
     return mission_dir
+
+
+def recorded_mission_type(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> str:
+    """Return the Mission Type recorded in the Mission's ``meta.json``.
+
+    Decision events carry the Mission's own type; none is assumed. A Mission
+    whose ``meta.json`` records no type (a legacy Mission that was never
+    backfilled) is refused with ``MISSION_NOT_FOUND`` naming the backfill.
+    """
+    primary_dir: Path = placement_seam(repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.PRIMARY_METADATA)
+    try:
+        meta = load_meta_fail_closed(primary_dir)
+    except MissionMetaReadError as exc:
+        raise DecisionError(
+            code=DecisionErrorCode.MISSION_NOT_FOUND,
+            details={"mission_slug": mission_slug},
+            message=f"Failed to read meta.json for mission {mission_slug!r}: {exc}",
+        ) from exc
+    mission_type = read_mission_type(meta) if meta is not None else None
+    if mission_type is None:
+        raise DecisionError(
+            code=DecisionErrorCode.MISSION_NOT_FOUND,
+            details={"mission_slug": mission_slug},
+            message=(
+                f"Mission {mission_slug!r} records no Mission Type, so its decision events cannot name one. "
+                "Record it with `spec-kitty migrate backfill-mission-type`."
+            ),
+        )
+    return mission_type
 
 
 def _events_path(repo_root: Path, mission_slug: str, *, owned: OwnedCheckout | None = None) -> Path:
@@ -225,10 +255,11 @@ def emit_decision_opened(
         - phase      → ``entry.origin_flow.value.upper()``
         - run_id     → ``decision_id``
         - actor_type → ``"human"``
-        - mission_type → ``"software-dev"``
+        - mission_type → the Mission Type recorded in ``meta.json``
         - step_id (wire) → ``entry.step_id or entry.slot_key``
     """
     now = now_utc()
+    mission_type = recorded_mission_type(repo_root, mission_slug, owned=owned)
     wire_step_id = entry.step_id if entry.step_id is not None else (entry.slot_key or "")
 
     payload = DecisionPointOpenedInterviewPayload(
@@ -237,7 +268,7 @@ def emit_decision_opened(
         mission_id=entry.mission_id,
         run_id=decision_id,  # default: use decision_id as run_id in V1
         mission_slug=entry.mission_slug,
-        mission_type=_MISSION_TYPE,
+        mission_type=mission_type,
         phase=entry.origin_flow.value.upper(),  # default: flow name uppercased
         origin_flow=_EventOriginFlow(entry.origin_flow.value),
         question=entry.question,
@@ -291,13 +322,14 @@ def emit_decision_resolved(
 
     Defaults:
         - run_id       → ``decision_id``
-        - mission_type → ``"software-dev"``
+        - mission_type → the Mission Type recorded in ``meta.json``
         - summary      → ``None``  (transport concern; slot reserved in V1)
         - actual_participants → ``()``
         - closed_locally_while_widened → ``False``
         - closure_message → ``None``
     """
     now = now_utc()
+    mission_type = recorded_mission_type(repo_root, mission_slug, owned=owned)
     outcome = TerminalOutcome(entry.status.value)
     resolved_by = entry.resolved_by or actor
 
@@ -308,7 +340,7 @@ def emit_decision_resolved(
             mission_id=entry.mission_id,
             run_id=decision_id,  # default: use decision_id as run_id in V1
             mission_slug=entry.mission_slug,
-            mission_type=_MISSION_TYPE,
+            mission_type=mission_type,
             terminal_outcome=outcome,
             final_answer=entry.final_answer or "",
             other_answer=entry.other_answer,
@@ -325,7 +357,7 @@ def emit_decision_resolved(
             mission_id=entry.mission_id,
             run_id=decision_id,
             mission_slug=entry.mission_slug,
-            mission_type=_MISSION_TYPE,
+            mission_type=mission_type,
             terminal_outcome=outcome,
             rationale=entry.rationale or "no rationale",
             resolved_by=resolved_by,

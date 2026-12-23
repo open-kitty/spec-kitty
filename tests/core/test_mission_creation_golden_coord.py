@@ -67,6 +67,7 @@ def test_coord_force_recreate(tmp_path: Path) -> None:
             topology=MissionTopology.COORD,
             force_recreate_coordination_branch=True,
             allow_worktree_context=True,
+            mission="software-dev",
         ),
         slugs=[slug],
     )

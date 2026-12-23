@@ -75,7 +75,7 @@ def _create(repo: Path, slug: str, *, topology: MissionTopology, target_branch: 
     """Create through the public entry, or, when ``mission_id`` fixes the identity, through
     its failure-atomic body's private identity input (no patch)."""
     if mission_id is None:
-        return create_mission_core(repo, slug, topology=topology, target_branch=target_branch, allow_worktree_context=True)
+        return create_mission_core(repo, slug, topology=topology, target_branch=target_branch, allow_worktree_context=True, mission="software-dev")
     return mission_creation._create_mission_core_failure_atomic(
         repo,
         slug,

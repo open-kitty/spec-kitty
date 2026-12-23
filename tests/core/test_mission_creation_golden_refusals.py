@@ -87,7 +87,7 @@ def _protected_main(root: Path) -> Path:
 def test_live_duplicate(tmp_path: Path) -> None:
     slug = "ref-live-duplicate"
     repo = build_repo(tmp_path)
-    first = create_mission_core(repo, slug, topology=MissionTopology.LANES, allow_worktree_context=True)
+    first = create_mission_core(repo, slug, topology=MissionTopology.LANES, allow_worktree_context=True, mission="software-dev")
     commit_spec(repo, first.feature_dir)
     observed = run_cell(repo, tmp_path, _create(repo, slug, MissionTopology.LANES), slugs=[slug])
     assert_golden(_FAMILY, "live_duplicate", observed)

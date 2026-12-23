@@ -126,6 +126,7 @@ def _commit_to_target_mission(tmp_path: Path) -> DefaultMission:
         topology=MissionTopology.SINGLE_BRANCH,
         topology_source=TopologySource.EXPLICIT,
         commit_to_target=True,
+        mission="software-dev",
     )
     _write_wps(result.feature_dir, _TWO_WPS)
     git(root, "add", "kitty-specs")

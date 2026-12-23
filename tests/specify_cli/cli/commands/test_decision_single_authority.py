@@ -66,7 +66,7 @@ def _init_repo(repo: Path) -> None:
 
 def _write_meta(mission_dir: Path, *, coordination_branch: str | None) -> None:
     mission_dir.mkdir(parents=True, exist_ok=True)
-    meta: dict[str, object] = {"mission_id": MISSION_ID, "mission_slug": SLUG}
+    meta: dict[str, object] = {"mission_id": MISSION_ID, "mission_slug": SLUG, "mission_type": "software-dev"}
     if coordination_branch is not None:
         meta["coordination_branch"] = coordination_branch
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from kernel.mission_type_key import read_mission_type
 from mission_runtime import MissionTopology
 from specify_cli.meta_keys import PR_BOUND_KEY
 
@@ -65,7 +66,6 @@ __all__ = [
 # guard's refusal message can name it without a second (possibly-failing)
 # meta.json read (FR-002).
 _MID8_DIR_SUFFIX_PATTERN = r"-([0-9A-Za-z]{8})"
-_DEFAULT_MISSION_TYPE = "software-dev"
 
 
 # ---------------------------------------------------------------------------
@@ -269,8 +269,15 @@ def candidate_name_matches(name: str, base_slug: str) -> tuple[bool, str]:
 
 
 def is_same_mission_type(candidate_meta: Mapping[str, object], mission_type: str) -> bool:
-    """True when the candidate's ``mission_type`` (default ``software-dev``) is *mission_type*."""
-    return str(candidate_meta.get("mission_type") or _DEFAULT_MISSION_TYPE) == mission_type
+    """True when the candidate may share *mission_type* with the new Mission.
+
+    A candidate that records no type is not assumed to be ``software-dev`` or
+    any other type: its type cannot be established, so it counts as the same
+    type and the duplicate guard fails closed (C-002), as it does for a missing
+    or unreadable ``meta.json``.
+    """
+    recorded = read_mission_type(dict(candidate_meta))
+    return recorded is None or recorded == mission_type
 
 
 def is_abandoned(

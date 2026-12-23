@@ -120,6 +120,7 @@ def make_mission(tmp_path: Path, wps: Sequence[WorkPackage]) -> Mission:
         purpose_context="This mission exercises docs work package placement at the first finalize end to end.",
         topology=MissionTopology.SINGLE_BRANCH,
         topology_source=TopologySource.DEFAULT,
+        mission="software-dev",
     )
     _write_wps(result.feature_dir, result.mission_slug, wps)
     git(root, "add", "kitty-specs")

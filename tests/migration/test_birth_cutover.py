@@ -308,7 +308,7 @@ def _bootstrap_born_mission(
     _git(repo, "add", ".gitignore")
     _git(repo, "commit", "-m", "chore: ignore worktrees + sync-state churn")
 
-    result = create_mission_core(repo, "birth-cutover-demo", topology=topology)
+    result = create_mission_core(repo, "birth-cutover-demo", topology=topology, mission="software-dev")
     feature_dir = result.feature_dir
     slug = feature_dir.name
 
@@ -1075,7 +1075,7 @@ def _coord_seed_run_real_meta(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     _git(repo, "add", ".gitignore")
     _git(repo, "commit", "-m", "chore: ignore worktrees + sync-state churn")
 
-    result = create_mission_core(repo, "coord-seed-real-meta-demo", topology=MissionTopology.COORD)
+    result = create_mission_core(repo, "coord-seed-real-meta-demo", topology=MissionTopology.COORD, mission="software-dev")
     feature_dir = result.feature_dir
     slug = feature_dir.name
     assert result.coordination_branch is not None, "COORD topology must mint a coord branch"

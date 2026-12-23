@@ -96,7 +96,7 @@
        "deprecated": false
       },
       "create": {
-       "help": "Create new mission directory structure in the project root checkout.\n\nThis command is designed for AI agents to call programmatically.\nCreates mission directory in kitty-specs/ and commits to the current branch.\n\nExamples:\n    spec-kitty agent mission create \"new-dashboard\" --json",
+       "help": "Create new mission directory structure in the project root checkout.\n\nThis command is designed for AI agents to call programmatically.\nCreates mission directory in kitty-specs/ and commits to the current branch.\n\nExamples:\n    spec-kitty agent mission create dashboard --mission-type software-dev --json",
        "hidden": false,
        "deprecated": false
       },

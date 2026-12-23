@@ -493,6 +493,7 @@ def test_single_branch_mission_survives_implement_and_merge_end_to_end(tmp_path:
         "two-wp-single-branch",
         topology=MissionTopology.SINGLE_BRANCH,
         commit_to_target=True,
+        mission="software-dev",
     )
     feature_dir = result.feature_dir
     slug = feature_dir.name
@@ -633,7 +634,7 @@ def test_single_branch_hand_written_code_lanes_fail_closed_at_implement(tmp_path
     repo = _init_project(tmp_path)
     monkeypatch.chdir(repo)
     monkeypatch.setenv("SPEC_KITTY_SUPPRESS_MISSION_TYPE_DEPRECATION", "1")
-    result = create_mission_core(repo, "hand-written-code-lanes", topology=MissionTopology.SINGLE_BRANCH, commit_to_target=True)
+    result = create_mission_core(repo, "hand-written-code-lanes", topology=MissionTopology.SINGLE_BRANCH, commit_to_target=True, mission="software-dev")
     feature_dir = result.feature_dir
     slug = feature_dir.name
     _write_lanes(feature_dir, slug, f"kitty/mission-{slug}")

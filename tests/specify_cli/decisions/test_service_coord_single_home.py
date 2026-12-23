@@ -384,7 +384,7 @@ def test_decision_open_coord_less_topology_unchanged(tmp_path: Path, topology: M
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
     subprocess.run(["git", "commit", "-q", "-m", "charter"], cwd=repo, check=True)
 
-    result = create_mission_core(repo, "coord-less-demo", topology=topology, target_branch="topic", allow_worktree_context=True)
+    result = create_mission_core(repo, "coord-less-demo", topology=topology, target_branch="topic", allow_worktree_context=True, mission="software-dev")
 
     resp = _decision_open(result.meta["mission_slug"], repo, slot_key="s.a", input_key="a", question="A?")
 

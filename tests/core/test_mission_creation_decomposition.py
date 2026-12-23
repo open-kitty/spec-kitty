@@ -110,7 +110,7 @@ def test_invalid_slug_raises_mission_creation_error(repo: Path) -> None:
 
 def test_explicitly_empty_friendly_name_raises(repo: Path) -> None:
     with pytest.raises(MissionCreationError, match="friendly_name"):
-        create_mission_core(repo, "empty-friendly", friendly_name="   ")
+        create_mission_core(repo, "empty-friendly", friendly_name="   ", mission="software-dev")
 
 
 def _chdir_into_linked_worktree(repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -201,7 +201,7 @@ def test_live_duplicate_allowed_with_flag(repo: Path) -> None:
 
 def test_invalid_purpose_summary_raises(repo: Path) -> None:
     with pytest.raises(MissionCreationError):
-        create_mission_core(repo, "bad-purpose", friendly_name="Bad Purpose", purpose_tldr="", purpose_context="")
+        create_mission_core(repo, "bad-purpose", friendly_name="Bad Purpose", purpose_tldr="", purpose_context="", mission="software-dev")
 
 
 # ---------------------------------------------------------------------------

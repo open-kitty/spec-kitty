@@ -6,9 +6,7 @@ from specify_cli.core import (
     AGENT_COMMAND_CONFIG,
     AGENT_TOOL_REQUIREMENTS,
     BANNER,
-    DEFAULT_MISSION_KEY,
     DEFAULT_TEMPLATE_REPO,
-    MISSION_CHOICES,
     SCRIPT_TYPE_CHOICES,
 )
 
@@ -50,7 +48,7 @@ def test_agent_command_config_shapes():
 
 
 def test_defaults_and_banner_present():
-    """Default mission key, template repo, and banner are all non-empty strings."""
+    """Template repo and banner are non-empty strings."""
     # Arrange
     # (no precondition)
 
@@ -58,7 +56,6 @@ def test_defaults_and_banner_present():
     # (no precondition)
 
     # Act / Assert
-    assert DEFAULT_MISSION_KEY in MISSION_CHOICES
     assert isinstance(DEFAULT_TEMPLATE_REPO, str) and DEFAULT_TEMPLATE_REPO
     assert isinstance(BANNER, str) and BANNER.strip()
 

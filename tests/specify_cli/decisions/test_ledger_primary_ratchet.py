@@ -55,7 +55,7 @@ def _mission_dir_and_root_for(tmp_path: Path, topology: MissionTopology) -> tupl
         capture_output=True,
     )
     subprocess.run(["git", "-C", str(repo), "checkout", "-b", _TOPIC_BRANCH], check=True, capture_output=True)
-    result = create_mission_core(repo, "ratchet-lanes", topology=topology, target_branch=_TOPIC_BRANCH, allow_worktree_context=True)
+    result = create_mission_core(repo, "ratchet-lanes", topology=topology, target_branch=_TOPIC_BRANCH, allow_worktree_context=True, mission="software-dev")
     mission_dir_name = result.meta["mission_slug"]
     assert isinstance(mission_dir_name, str)
     return repo, mission_dir_name

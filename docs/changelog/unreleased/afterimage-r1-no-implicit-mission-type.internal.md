@@ -1,0 +1,1 @@
+- **The built-in Mission Type catalog and default are gone** (Operation Afterimage R1). `specify_cli.core.MISSION_CHOICES` and `DEFAULT_MISSION_KEY` are removed, and the dossier rebaseline and `reconcile_mission_dossier` label a dossier with the Mission's recorded type instead of `software-dev` (the label is not part of the snapshot hash).

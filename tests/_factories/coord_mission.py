@@ -325,6 +325,7 @@ def _make_coord_mission_via_core(tmp_path: Path, topology: MissionTopology, *, s
         topology=topology,
         target_branch=_TOPIC_BRANCH,
         allow_worktree_context=True,
+        mission="software-dev",
     )
     meta: dict[str, object] = result.meta
     return _coord_mission_from_meta(repo, slug=slug, meta=meta, topology=topology, creation_base_sha=creation_base_sha)

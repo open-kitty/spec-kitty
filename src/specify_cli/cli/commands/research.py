@@ -19,7 +19,6 @@ from specify_cli.cli.commands._owned_checkout import (
 from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit, show_banner
 from specify_cli.context.mission_resolver import mission_not_found_message
-from specify_cli.core import MISSION_CHOICES
 from specify_cli.core.paths import UnsafePathSegmentError
 from specify_cli.mission import get_mission_type
 from specify_cli.missions._substantive import describe_plan_gap
@@ -294,8 +293,7 @@ def research(
     # Get mission from feature's meta.json (not project-level default).
     # meta.json is a PRIMARY-partition kind, so it co-locates on `planning_dir`.
     mission_type = get_mission_type(planning_dir)
-    mission_display = MISSION_CHOICES.get(mission_type, mission_type)
-    tracker.complete("feature", f"{planning_dir} ({mission_display})")
+    tracker.complete("feature", f"{planning_dir} ({mission_type or 'no Mission Type recorded'})")
 
     # Validate that plan.md has been filled out before proceeding. plan.md is a
     # PRIMARY-partition kind (FINALIZED_EXECUTION_PLAN) — read it via the seam so

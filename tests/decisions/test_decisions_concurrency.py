@@ -57,7 +57,7 @@ N_ITERATIONS = 5
 
 def _setup_meta(mission_dir: Path, *, mission_id: str, mission_slug: str) -> None:
     mission_dir.mkdir(parents=True, exist_ok=True)
-    meta = {"mission_id": mission_id, "mission_slug": mission_slug}
+    meta = {"mission_id": mission_id, "mission_slug": mission_slug, "mission_type": "software-dev"}
     (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
 
 

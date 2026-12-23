@@ -145,6 +145,7 @@ def _create_mission(repo: Path, slug: str, topology: MissionTopology) -> Mission
         purpose_tldr=f"Deliver {slug} for the golden-path lock.",
         purpose_context=(f"This mission exercises the {slug} golden path end to end so the placement partition stays proven under CI."),
         topology=topology,
+        mission="software-dev",
     )
 
 

@@ -1,0 +1,72 @@
+"""Decision events carry the Mission's recorded type (Operation Afterimage R1).
+
+They used to name ``software-dev`` whatever the Mission was. A research
+Mission's opened event now says ``research``, and a Mission that records no
+type is refused before the decision is written anywhere.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from specify_cli.decisions.models import DecisionError, DecisionErrorCode, OriginFlow
+from specify_cli.decisions.service import open_decision
+
+pytestmark = [pytest.mark.unit]
+
+MISSION_ID = "01KTEST_MISSION_ID_000009"
+MISSION_SLUG = "decision-type-mission"
+
+
+def _mission_dir(repo_root: Path) -> Path:
+    return repo_root / "kitty-specs" / MISSION_SLUG
+
+
+def _setup(repo_root: Path, **extra: str) -> None:
+    mission_dir = _mission_dir(repo_root)
+    mission_dir.mkdir(parents=True, exist_ok=True)
+    meta = {"mission_id": MISSION_ID, "mission_slug": MISSION_SLUG, **extra}
+    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+def _open(repo_root: Path) -> None:
+    open_decision(
+        repo_root,
+        MISSION_SLUG,
+        origin_flow=OriginFlow.SPECIFY,
+        step_id="step-scope",
+        input_key="scope",
+        question="Which scope?",
+        options=("narrow", "wide"),
+        actor="alice",
+    )
+
+
+def _events(repo_root: Path) -> list[dict[str, Any]]:
+    path = _mission_dir(repo_root) / "status.events.jsonl"
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def test_a_research_missions_opened_event_says_research(tmp_path: Path) -> None:
+    _setup(tmp_path, mission_type="research")
+
+    _open(tmp_path)
+
+    assert [event["payload"]["mission_type"] for event in _events(tmp_path)] == ["research"]
+
+
+def test_a_mission_with_no_recorded_type_is_refused_before_anything_is_written(tmp_path: Path) -> None:
+    _setup(tmp_path)
+
+    with pytest.raises(DecisionError) as excinfo:
+        _open(tmp_path)
+
+    assert excinfo.value.code == DecisionErrorCode.MISSION_NOT_FOUND
+    assert "backfill-mission-type" in str(excinfo.value)
+    assert sorted(path.name for path in _mission_dir(tmp_path).iterdir()) == ["meta.json"]

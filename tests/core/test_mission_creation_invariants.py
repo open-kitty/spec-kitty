@@ -67,6 +67,7 @@ def _create(repo: Path, slug: str, *, topology: MissionTopology, target_branch: 
         topology=topology,
         target_branch=target_branch,
         allow_worktree_context=True,
+        mission="software-dev",
     )
 
 

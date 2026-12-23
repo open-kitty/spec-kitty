@@ -225,7 +225,13 @@ def test_public_live_duplicate_refusal_never_remints(tmp_path: Path, monkeypatch
 
     def create(*, allow_duplicate: bool = False) -> MissionCreationResult:
         return mission_creation.create_mission_core(
-            repo, slug, topology=MissionTopology.SINGLE_BRANCH, target_branch="main", allow_worktree_context=True, allow_duplicate=allow_duplicate
+            repo,
+            slug,
+            topology=MissionTopology.SINGLE_BRANCH,
+            target_branch="main",
+            allow_worktree_context=True,
+            allow_duplicate=allow_duplicate,
+            mission="software-dev",
         )
 
     create(allow_duplicate=True)
@@ -589,7 +595,7 @@ def _create_minted_via_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name
     if from_branch != "main":
         _git(repo, "checkout", "-b", from_branch)
     monkeypatch.chdir(repo)
-    args = ["agent", "mission", "create", f"{name}-m", "--topology", "single_branch", "--target-branch", "main"]
+    args = ["agent", "mission", "create", "--mission-type", "software-dev", f"{name}-m", "--topology", "single_branch", "--target-branch", "main"]
     args += ["--friendly-name", "Minted", "--purpose-tldr", "tldr", "--purpose-context", "context"]
     if json_output:
         args.append("--json")

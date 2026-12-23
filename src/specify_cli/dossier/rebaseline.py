@@ -66,10 +66,6 @@ SNAPSHOT_FILENAME = "snapshot-latest.json"
 #: Prefix that marks the canonical dossier snapshot hash (WP01/WP02, FR-003).
 _CANONICAL_PREFIX = "sha256:"
 
-#: Fallback mission type when a mission's ``meta.json`` is typeless/absent —
-#: the same default the deleted sync dossier pipeline used.
-_DEFAULT_MISSION_TYPE = "software-dev"
-
 
 @dataclass(frozen=True)
 class RebaselineOutcome:
@@ -210,7 +206,8 @@ def rebaseline_snapshot_file(snapshot_path: Path, *, dry_run: bool = False) -> R
     try:
         from specify_cli.mission import get_mission_type
 
-        mission_type = get_mission_type(feature_dir) or _DEFAULT_MISSION_TYPE
+        # The recorded type labels the dossier; none is assumed ("" when untyped).
+        mission_type = get_mission_type(feature_dir)
         dossier = Indexer(ManifestRegistry()).index_feature(feature_dir, mission_type)
         snapshot = compute_snapshot(dossier)
     except Exception as exc:  # noqa: BLE001 - one bad mission must not abort the backlog sweep
