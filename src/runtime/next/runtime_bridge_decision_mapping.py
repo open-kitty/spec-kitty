@@ -1091,6 +1091,7 @@ def _map_runtime_decision(
                 origin=origin,
                 run_id=run_id,
                 step_id=step_id,
+                error_code=decision.error_code,
             )
         )
 

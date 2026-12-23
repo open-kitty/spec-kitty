@@ -212,7 +212,9 @@ def test_a_mission_follows_its_declared_transitions_to_end(mission: _Mission) ->
 
 def test_an_event_needs_a_success_and_a_step_left_on_no_event_takes_none(mission: _Mission) -> None:
     proc = _run(mission.repo, mission.env, "next", "--mission", mission.slug, "--json", "--event", "approve")
-    assert proc.returncode == 1 and "--event" in proc.stderr
+    assert proc.returncode == 1 and _json(proc.stdout)["error_code"] == "NEXT_EVENT_RESULT_REQUIRED"
+    proc = _run(mission.repo, mission.env, "next", "--mission", mission.slug, "--event", "approve")
+    assert proc.returncode == 1 and "Error (NEXT_EVENT_RESULT_REQUIRED)" in proc.stderr
 
     assert mission.advance()["step_id"] == "collect"
     mission.produce("register.md")
