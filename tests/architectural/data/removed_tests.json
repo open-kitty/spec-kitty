@@ -14432,6 +14432,46 @@
       "subject": "specify_cli.retrospective.policy.PolicyResolutionError and the paths that caught it (retrospect create POLICY_RESOLUTION_ERROR, the runtime retrospective facilitator)",
       "reason": "resolve_policy returns Core's default and reads no project file (Mission core-consumes-only R-11), so nothing raised PolicyResolutionError; the class, the facilitator's catch and retrospect create's POLICY_RESOLUTION_ERROR refusal were dead and are deleted (Afterimage R5 part 2, Q9 dead error path)",
       "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_default_permissions_all_correct",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_apply_structural_changes_c005_invariant",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_permissions_can_opt_in_structural",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_permissions_independence",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_retrospective_permissions_dataclass_defaults",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
     }
   ]
 }

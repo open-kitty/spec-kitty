@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://spec-kitty.example/contracts/retrospective-default-policy-01KS049J/retrospective-policy.schema.json",
   "title": "RetrospectivePolicy",
-  "description": "Durable policy controlling retrospective generation behavior. Resolved from charter frontmatter and .kittify/config.yaml at mission boundaries.",
+  "description": "Policy controlling retrospective generation behavior. Core applies its built-in default and reads no project file for it (Mission core-consumes-only-01MA3P9W, R-11). Amended 2026-12-23 (Operation Afterimage): the permissions flags and precedence, which nothing read, are removed.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,8 +11,7 @@
     "failure_policy",
     "write_record",
     "generate_proposals",
-    "apply_proposals",
-    "permissions"
+    "apply_proposals"
   ],
   "properties": {
     "enabled": {
@@ -47,41 +46,6 @@
       "enum": ["require_human", "low_risk_auto"],
       "default": "require_human",
       "description": "Whether the runtime may auto-apply low-risk proposals."
-    },
-    "permissions": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "write_record",
-        "inspect_mission_artifacts",
-        "propose_glossary_changes",
-        "propose_drg_changes",
-        "propose_doctrine_changes",
-        "apply_low_risk_changes",
-        "apply_structural_changes"
-      ],
-      "properties": {
-        "write_record": {"type": "boolean", "default": true},
-        "inspect_mission_artifacts": {"type": "boolean", "default": true},
-        "propose_glossary_changes": {"type": "boolean", "default": true},
-        "propose_drg_changes": {"type": "boolean", "default": true},
-        "propose_doctrine_changes": {"type": "boolean", "default": true},
-        "apply_low_risk_changes": {
-          "type": "boolean",
-          "default": false,
-          "description": "If true, the runtime may auto-apply proposals whose risk_class == 'low'. Currently only flag_not_helpful qualifies."
-        },
-        "apply_structural_changes": {
-          "type": "boolean",
-          "default": false,
-          "description": "MUST stay false unless the operator explicitly opts in. Built-in defaults never set this true."
-        }
-      }
-    },
-    "precedence": {
-      "type": "string",
-      "enum": ["charter", "config"],
-      "description": "Only meaningful in charter frontmatter. Default behavior: charter wins. Set 'config' to delegate authority to .kittify/config.yaml."
     },
     "generator": {
       "type": "string",
