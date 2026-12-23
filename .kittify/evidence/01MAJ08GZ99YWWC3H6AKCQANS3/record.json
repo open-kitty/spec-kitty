@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAJ08GZ99YWWC3H6AKCQANS3",
+  "completed_at": "2026-12-23T20:48:07.321354+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "/home/user/spec-kitty/work/honest-witness/op-evidence-stage2.md"
+}
