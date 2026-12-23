@@ -3,7 +3,7 @@ title: Run Mutation Tests Locally
 description: 'How to run mutation tests locally with mutmut: mutation testing answers "if I introduced a bug here, would my tests fail?" where line coverage cannot.'
 doc_status: active
 kind: How-To
-updated: '2026-09-30T00:00:00Z'
+updated: '2026-12-23T00:00:00Z'
 audience:
 - profile: internal/lead-developer
   guidance_text: Written for the Lead Developer reader.
@@ -40,6 +40,11 @@ uv run mutmut run
 # Pipe results somewhere durable (mutmut's results are in-memory)
 uv run mutmut results > mutmut-results.txt
 ```
+
+mutmut runs pytest inside the generated `mutants/` tree with the interpreter it was
+started from. Start it from the checkout's own environment, as above: the
+harness-start check accepts `<checkout>/mutants` for that checkout's interpreter and
+refuses any other ([one environment per checkout](testing-parallel.md#one-environment-per-checkout)).
 
 ## Scope a run to one module
 
