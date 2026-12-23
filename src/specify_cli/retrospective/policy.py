@@ -3,7 +3,6 @@
 Public API:
     RetrospectivePermissions — granular boolean permission flags
     RetrospectivePolicy      — top-level policy dataclass (schema_version=1 contract)
-    PolicyResolutionError    — structured error for a policy that cannot be resolved
     default_policy()         — factory returning built-in defaults
     resolve_policy()         — Core's default plus env observation, returns (policy, source_map)
 
@@ -32,27 +31,6 @@ from specify_cli.retrospective.deprecation import (
 )
 
 _log = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# PolicyResolutionError (T004)
-# ---------------------------------------------------------------------------
-
-
-class PolicyResolutionError(Exception):
-    """Structured error for malformed policy input.
-
-    Attributes:
-        source:  Where the malformed data was found (e.g. ".kittify/config.yaml").
-        reason:  Machine-readable failure code (see data-model.md § FR-024).
-        detail:  Human-readable elaboration — parser message, bad key list, etc.
-    """
-
-    def __init__(self, source: str, reason: str, detail: str) -> None:
-        self.source = source
-        self.reason = reason
-        self.detail = detail
-        super().__init__(f"[{reason}] in {source}: {detail}")
-
 
 # ---------------------------------------------------------------------------
 # Permission + policy dataclasses (T001)
