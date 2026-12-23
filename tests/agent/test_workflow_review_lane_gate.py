@@ -767,6 +767,13 @@ def test_implement_prompt_and_finalize_summary_name_lane_branch_in_to_branch(wor
         for argv in recipes:
             assert argv[argv.index("--wp") + 1] == "WP01"
             assert argv[argv.index("--mission") + 1] == mission_slug
+        # The submit command an agent runs next moves this work package of this Mission to for_review.
+        submit_lines = [line for line in emitted.splitlines() if "move-task " in line and "--to for_review" in line]
+        submits = [shlex.split("spec-kitty" + line.partition("spec-kitty")[2]) for line in submit_lines]
+        assert submits
+        for argv in submits:
+            assert argv[argv.index("move-task") + 1] == "WP01"
+            assert argv[argv.index("--mission") + 1] == mission_slug
 
 
 def test_implement_prompt_includes_commit_message_conventions(workflow_repo: Path) -> None:

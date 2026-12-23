@@ -80,7 +80,9 @@ def test_implement_profile_is_recorded_on_the_fresh_lane_claim(tmp_path: Path, t
 
 def test_implementer_resubmission_refines_a_bare_claim(tmp_path: Path) -> None:
     mission = setup_mission(tmp_path, "lanes")
-    _sk(mission, "agent", "action", "implement", "WP02", "--agent", "claude", "--mission", mission.slug, check=True)
+    claimed = _sk(mission, "agent", "action", "implement", "WP02", "--agent", "claude", "--mission", mission.slug, check=True)
+    # #7712: a claim that records the tool alone says so at claim time, naming the refusal it leads to.
+    assert "WP02" in claimed.stderr and "REVIEW_NOT_INDEPENDENT" in claimed.stderr, claimed.stderr[-2000:]
     _sk(mission, "agent", "tasks", "mark-status", "T2", "--status", "done", "--mission", mission.slug)
     _commit_owned(mission, "WP02", "tools/check.sh")
     _commit_specs(mission.repo)
