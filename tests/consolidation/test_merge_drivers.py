@@ -17,6 +17,7 @@ from __future__ import annotations
 import ast
 import json
 import random
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -191,6 +192,15 @@ def test_mission_events_driver_refuses_a_side_that_deleted_ancestor_rows(tmp_pat
         assert (tmp_path / "A").read_text(encoding="utf-8").startswith("<<<<<<< ours\n")
 
 
+def test_mission_events_driver_keeps_a_line_repeated_within_one_side(tmp_path: Path) -> None:
+    """Identical rows are kept once only across the two sides; a line repeated within the
+    ancestor or within one side is that side's, and stays repeated."""
+    started = _mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r")
+    invoked = _mission_row("MissionNextInvoked", "2026-12-23T10:02:00Z", agent="a")
+    merged = _drive(tmp_path, [started, started], [started, started, invoked, invoked], [started, started, invoked])
+    assert merged == [started, started, invoked, invoked]
+
+
 def _property_row(**entry: object) -> tuple[str, str, str]:
     line = json.dumps(entry, sort_keys=True)
     return (line, line, str(entry.get("timestamp") or ""))
@@ -218,6 +228,11 @@ def test_mission_events_union_does_not_depend_on_which_side_is_ours() -> None:
         merged = drivers._union_mission_event_rows(base, ours, theirs)
         assert merged == drivers._union_mission_event_rows(base, theirs, ours), f"trial {trial}: depends on which side is ours"
         assert {row[0] for row in base + ours + theirs} <= set(merged), f"trial {trial}: a row was dropped"
+        # Only a row on both sides is deduplicated: a line repeated within one side stays repeated.
+        counts = Counter(merged)
+        assert all(counts[row[0]] == max(Counter(r[0] for r in ours)[row[0]], Counter(r[0] for r in theirs)[row[0]]) for row in ours + theirs), (
+            f"trial {trial}: a row repeated within one side was deduplicated"
+        )
         base_keys = {row[1] for row in base}
         shared = {row[1] for row in ours} & {row[1] for row in theirs} - base_keys
         common = len(dict.fromkeys(row[1] for row in base)) + len(shared)

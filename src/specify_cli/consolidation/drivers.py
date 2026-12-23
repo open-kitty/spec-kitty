@@ -1639,12 +1639,10 @@ class _MissionEventsConflict(MergeDriverError):
     """Two sides whose union the driver will not decide: the merge is left conflicted, with markers."""
 
 
-def _advanced_runs(rows: list[tuple[str, str, str]], other: set[str]) -> set[str]:
-    """The runs whose progression rows (any row but ``MissionNextInvoked``) ``rows`` hold and ``other`` does not."""
+def _advanced_runs(rows: list[tuple[str, str, str]]) -> set[str]:
+    """The runs whose progression rows (any row but ``MissionNextInvoked``) ``rows`` hold."""
     runs: set[str] = set()
     for _line, canonical, _timestamp in rows:
-        if canonical in other:
-            continue
         entry = json.loads(canonical)
         payload = entry.get("payload")
         if entry.get("type") != _INVOCATION_ROW_TYPE and isinstance(payload, dict):
@@ -1672,12 +1670,13 @@ def _refuse_deleted_rows(base: list[tuple[str, str, str]], side_rows: list[tuple
 def _refuse_concurrent_advance(left: list[tuple[str, str, str]], right: list[tuple[str, str, str]]) -> None:
     """Refuse when both sides added progression rows of one run after the common ancestor.
 
-    Two clones that each advanced the same run made two histories of it; any interleaving of
-    them may replay into steps neither clone took, and which one replays depends on their
-    clocks. Neither is chosen: the merge is left conflicted (fail-closed). Rows both sides hold
-    (a third clone's advance each pulled) are common, not concurrent.
+    ``left`` and ``right`` are the rows only that side added. Two clones that each advanced
+    the same run made two histories of it; any interleaving of them may replay into steps
+    neither clone took, and which one replays depends on their clocks. Neither is chosen: the
+    merge is left conflicted (fail-closed). Rows both sides hold (a third clone's advance each
+    pulled) are common, not concurrent.
     """
-    concurrent = _advanced_runs(left, {row[1] for row in right}) & _advanced_runs(right, {row[1] for row in left})
+    concurrent = _advanced_runs(left) & _advanced_runs(right)
     if concurrent:
         raise _MissionEventsConflict(
             f"mission-events.jsonl: both sides advanced run {', '.join(sorted(concurrent))} after their common ancestor; "
@@ -1685,6 +1684,32 @@ def _refuse_concurrent_advance(left: list[tuple[str, str, str]], right: list[tup
             "(git checkout --ours or --theirs on it), commit the merge, remove .kittify/runtime in the clone whose "
             "advances were dropped, and repeat them there."
         )
+
+
+def _added(base: list[tuple[str, str, str]], side_rows: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    """The rows ``side_rows`` holds beyond the ancestor's, as a multiset, in the side's order."""
+    remaining = Counter(row[1] for row in base)
+    added: list[tuple[str, str, str]] = []
+    for row in side_rows:
+        if remaining[row[1]]:
+            remaining[row[1]] -= 1
+        else:
+            added.append(row)
+    return added
+
+
+def _split_shared(rows: list[tuple[str, str, str]], shared: Counter[str]) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+    """``rows`` split into the side's own and the copies the other side holds too (``shared``)."""
+    remaining = Counter(shared)
+    own: list[tuple[str, str, str]] = []
+    common: list[tuple[str, str, str]] = []
+    for row in rows:
+        if remaining[row[1]]:
+            remaining[row[1]] -= 1
+            common.append(row)
+        else:
+            own.append(row)
+    return own, common
 
 
 def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple[str, str, str]], theirs: list[tuple[str, str, str]]) -> list[str]:
@@ -1696,56 +1721,43 @@ def _union_mission_event_rows(base: list[tuple[str, str, str]], ours: list[tuple
     * the common rows come first: the ancestor's, in its order, then the rows both sides
       added (both pulled a third clone's rows), in the order both sides agree on, or by
       ``(timestamp, canonical JSON)`` when they disagree. Such a row is written as the
-      lesser of its two texts;
+      lesser of its texts;
     * the rows only one side added follow, the two sides interleaved by ``timestamp``
       (ties by canonical JSON) without reordering either side's own rows (one side's rows
       of an advance are causal: an issue before the decision it asks).
 
-    A row that both sides added is kept once. Nothing is dropped. A side that deleted
-    ancestor rows (:func:`_refuse_deleted_rows`), and both sides having advanced one run
-    (:func:`_refuse_concurrent_advance`), raise :class:`_MissionEventsConflict`;
-    whether a union is otherwise still one replayable run (two runs, for instance) is the
-    reader's to refuse (``runtime.next.progression_record``).
+    Only rows that both sides added are deduplicated, as a multiset (a row twice on one side
+    and once on the other is kept twice); a line repeated within the ancestor or within one
+    side stays repeated. Nothing is dropped. A side that deleted ancestor rows
+    (:func:`_refuse_deleted_rows`), and both sides having advanced one run
+    (:func:`_refuse_concurrent_advance`), raise :class:`_MissionEventsConflict`; whether a
+    union is otherwise still one replayable run (two runs, for instance) is the reader's to
+    refuse (``runtime.next.progression_record``).
     """
-    seen: set[str] = set()
-    merged: list[str] = []
-
-    def keep(line: str, canonical: str) -> None:
-        if canonical not in seen:
-            seen.add(canonical)
-            merged.append(line)
-
     _refuse_deleted_rows(base, ours, "ours")
     _refuse_deleted_rows(base, theirs, "theirs")
-    for line, canonical, _timestamp in base:
-        keep(line, canonical)
-    base_keys = set(seen)
-    left = [row for row in ours if row[1] not in base_keys]
-    right = [row for row in theirs if row[1] not in base_keys]
+    merged = [line for line, _canonical, _timestamp in base]
+    left, right = _added(base, ours), _added(base, theirs)
+    shared = Counter(row[1] for row in left) & Counter(row[1] for row in right)
+    left, left_shared = _split_shared(left, shared)
+    right, right_shared = _split_shared(right, shared)
     _refuse_concurrent_advance(left, right)
-    shared = {row[1] for row in left} & {row[1] for row in right}
     texts: dict[str, list[str]] = {}
-    for line, canonical, _timestamp in left + right:
-        if canonical in shared:
-            texts.setdefault(canonical, []).append(line)
-    left_order = list(dict.fromkeys(row[1] for row in left if row[1] in shared))
-    right_order = list(dict.fromkeys(row[1] for row in right if row[1] in shared))
-    if left_order != right_order:
-        stamps = {row[1]: row[2] for row in left + right}
-        left_order = sorted(shared, key=lambda canonical: (stamps[canonical], canonical))
-    for canonical in left_order:
-        keep(min(texts[canonical]), canonical)
-    left = [row for row in left if row[1] not in shared]
-    right = [row for row in right if row[1] not in shared]
+    for line, canonical, _timestamp in left_shared + right_shared:
+        texts.setdefault(canonical, []).append(line)
+    order = [row[1] for row in left_shared]
+    if order != [row[1] for row in right_shared]:
+        stamps = {row[1]: row[2] for row in left_shared}
+        order = sorted(order, key=lambda canonical: (stamps[canonical], canonical))
+    merged.extend(min(texts[canonical]) for canonical in order)
     i = j = 0
     while i < len(left) or j < len(right):
         take_left = j >= len(right) or (i < len(left) and (left[i][2], left[i][1]) <= (right[j][2], right[j][1]))
-        line, canonical, _timestamp = left[i] if take_left else right[j]
+        merged.append((left[i] if take_left else right[j])[0])
         if take_left:
             i += 1
         else:
             j += 1
-        keep(line, canonical)
     return merged
 
 
