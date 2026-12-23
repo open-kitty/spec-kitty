@@ -1,0 +1,1 @@
+- Three test fixtures that no CI lane collects (#8204), and the shared `create_mission_fast` fixture, now record a Mission Type, so the 15 tests that failed on main with `MISSION_DEFINITION_NOT_FOUND` (a Mission runs only from its recorded definition) pass again (#8485).
