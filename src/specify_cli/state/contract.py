@@ -262,14 +262,12 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         format=StateFormat.JSON,
         authority=AuthorityClass.LOCAL_RUNTIME,
         git_class=GitClass.IGNORED,
-        owner_module="charter_runtime/lint/engine",
-        creation_trigger="spec-kitty charter lint",
+        owner_module="legacy",
+        creation_trigger="historical",
         notes=(
-            "Machine-local decay-scan diagnostic; never commit (#3435). "
-            "sync/lint_report_staging.py copies its contents into the "
-            "TRACKED kitty-specs/<mission>/ dossier on record — that staged "
-            "copy is a separate, intentionally-committed artifact, not this "
-            "surface."
+            "Historical residue: previously written by `spec-kitty charter lint` "
+            "(charter_runtime/lint/engine), deleted with the governance package "
+            "in 4.0.0. Machine-local decay-scan diagnostic; never commit (#3435)."
         ),
         cleanup_policy=CleanupPolicy(RetentionRule.MANUAL),
     ),
@@ -298,9 +296,13 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         format=StateFormat.JSONL,
         authority=AuthorityClass.LOCAL_RUNTIME,
         git_class=GitClass.IGNORED,
-        owner_module="charter/_io",
-        creation_trigger="charter file decoding outside kitty-specs/<mission>/",
-        notes="Machine-local encoding audit log; never commit.",
+        owner_module="legacy",
+        creation_trigger="historical",
+        notes=(
+            "Historical residue: previously written by charter/_io when decoding "
+            "files outside kitty-specs/<mission>/, deleted with the governance "
+            "package in 4.0.0. Machine-local encoding audit log; never commit."
+        ),
         cleanup_policy=CleanupPolicy(RetentionRule.MANUAL),
     ),
     StateSurface(
