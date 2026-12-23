@@ -464,8 +464,9 @@ def refine_actor_identity(recorded: str, submitted: str | None) -> str:
 
 
 #: What a reviewer's recorded identity differs from an implementer's in (Afterimage Q3), strongest first.
-#: ``profile`` means same tool and model with a different self-stated profile: a distinct reviewer
-#: (for example a subagent in its own context loading the review profile), not shown independent.
+#: ``profile`` means same tool and model with a different self-declared profile: a distinct reviewer
+#: (for example a subagent in its own context loading the review profile); the profile is self-declared,
+#: not independently verified.
 ReviewSeparation: TypeAlias = Literal["tool", "model", "profile"]
 REVIEW_SEPARATIONS: tuple[ReviewSeparation, ...] = ("tool", "model", "profile")
 
@@ -479,7 +480,7 @@ def review_separation(left: str | None, right: str | None) -> ReviewSeparation |
     separates them (unknown counts as the same), and an unknown identity (``None`` or blank) is
     separated from nothing. The role is not part of the identity, so it is never compared.
 
-    Every segment is self-stated by the actor that recorded it; nothing here verifies one.
+    Every segment is self-declared by the actor that recorded it; nothing here verifies one.
     ``"profile"`` is the weakest basis: the same tool and model under another profile name.
     """
     if not (left and left.strip(":")) or not (right and right.strip(":")):
@@ -499,8 +500,8 @@ def actor_identities_independent(left: str | None, right: str | None) -> bool:
 
     The one comparison the accept/consolidate evidence axis and ``move-task`` both apply:
     :func:`review_separation` finds a basis. Despite the name, a ``"profile"`` basis (same tool
-    and model, another self-stated profile) admits a distinct reviewer without showing the
-    review independent (Afterimage Q3); callers report that basis rather than claim more.
+    and model, another profile) admits a distinct reviewer whose profile is self-declared, not
+    independently verified (Afterimage Q3); callers report that basis rather than claim more.
     """
     return review_separation(left, right) is not None
 

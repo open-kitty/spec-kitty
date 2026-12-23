@@ -1696,7 +1696,7 @@ def collect_feature_summary(
         path_violations=path_violations,
         path_convention_warning=path_convention_warning,
     )
-    # Afterimage Q3: name each approval whose reviewer is distinct only by self-stated profile.
+    # Afterimage Q3: name each approval whose reviewer is distinct only by self-declared profile.
     from specify_cli.consolidation.preflight import profile_only_review_notes
 
     warnings.extend(profile_only_review_notes(status_feature_dir, [state.work_package_id for state in gathered.work_packages]))

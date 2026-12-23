@@ -375,7 +375,7 @@ class _MoveTaskState:
     pre_review_gate_metadata: dict[str, Any] | None = None
     #: #7876: the files this move's pre-review test run created in the lane checkout (relative -> absolute path).
     gate_byproducts: dict[str, Path] = field(default_factory=dict)
-    # Afterimage Q3: printed after the move succeeds, when the approval rests on a self-stated profile only.
+    # Afterimage Q3: printed after the move succeeds, when the approval rests on a self-declared profile only.
     review_separation_note: str | None = None
     #: #7876: the lane files the for_review auto-commit left in place (not owned by this work package).
     lane_files_left: LaneFilesLeftUncommitted | None = None
@@ -1581,7 +1581,7 @@ def _mt_require_independent_approval(st: _MoveTaskState) -> None:
 
 
 def _mt_note_profile_only_separation(st: _MoveTaskState, implementers: Sequence[str], approver: str | None) -> None:
-    """Prepare the note for an admitted approval distinct from its implementer only by self-stated profile (Afterimage Q3).
+    """Prepare the note for an admitted approval distinct from its implementer only by self-declared profile (Afterimage Q3).
 
     The note is printed once the move has succeeded, never for a move that then fails.
 
@@ -1596,9 +1596,8 @@ def _mt_note_profile_only_separation(st: _MoveTaskState, implementers: Sequence[
         return
     if weakest_review_separation(implementers, approver) == "profile":
         st.review_separation_note = (
-            f"Note: {st.task_id} is approved by {approver}, which differs from its implementer only by its self-stated "
-            "profile (no tool or model recorded as different). That is recorded as a distinct reviewer, not as an "
-            "independent review."
+            f"Note: {st.task_id} is approved by {approver}, a distinct reviewer that differs from its implementer only by "
+            "its profile (no tool or model recorded as different). The profile is self-declared, not independently verified."
         )
 
 
