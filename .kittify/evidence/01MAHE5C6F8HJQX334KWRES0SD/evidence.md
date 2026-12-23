@@ -1,0 +1,11 @@
+Op 01MAHE5C6F8HJQX334KWRES0SD: retire the WP08-era implement output golden (#8482), Operation Shattered Glass II.
+
+Cause of the flake, shown by construction: implement prints a 7-character abbreviated SHA; the test's SHA pattern requires a digit, so an all-letter abbreviation (about 0.1% of SHAs) is left unreplaced and two runs differ.
+Ruling (Operator, 23 December 2026): retire after mapping; port what has no other holder as a behavioural assertion, no golden.
+
+Mapping (delegated, disposable clone, one outcome-changing break per behaviour, 24 named files): exit 0, the recorded claim and resume refresh, the claim commit, the printed workspace path, the safe-commit branch and mark-status command, the commit receipts, the prompt file and its path, and "no incorporation without the flag" each made a named test other than the golden fail. The golden itself did not go red when the claim or the resume refresh was not recorded, or when the prompt file was missing. No other holder for: the printed submit command (work package, Mission, for_review), review feedback reaching the claim, and the stderr warning for a claim with no profile or model; each now has one assertion in an existing test. Withdrawn: the wording of the advisory lines, the printed lane id, the stdout feedback line, byte equality of two runs.
+
+Run by me under controlled conditions (the checkout's own interpreter, brought in step with its lock first; an own pytest temp directory per run): the three edited files and the ledger reader 128 passed; make test-fast 3062 passed, 8 skipped; ruff, changelog style and spelling clean. Planted break of my own in a clone with its own install: the submit command made to name WP99 -> the new assertion fails, the other 40 tests of tests/lanes/test_incorporate_sibling_lane.py pass.
+
+Compromised conditions disclosed: during the delegated mapping another task deleted the machine's shared pytest temp root; one combined run lost three workers' temp trees (25 errors). No table row relies on that run, and I re-ran the final verification afterwards.
+Not established: "lane worktree not created" was not planted (the lane already exists on this route); the lane sync implement performs was not examined; the receipts holder is a function-level test.
