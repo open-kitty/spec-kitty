@@ -1,11 +1,11 @@
 """Health checks for spec-kitty doctor.
 
-Provides reusable check functions that detect:
-- Stale legacy shared assets in project .kittify/ (1A-10)
-- Unhealthy agent command files, and leftovers under a previous user-global root
+Provides reusable check functions that detect unhealthy agent command files, and
+leftovers under a previous user-global root.
 
 The global runtime checks (1A-11..13) left with the global runtime-asset
-bootstrap (ADR-0007 I-2).
+bootstrap (ADR-0007 I-2); the stale-shared-assets check (1A-10) and
+``run_global_checks`` left with Operation Afterimage R3.
 """
 
 from __future__ import annotations
@@ -14,42 +14,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from specify_cli.runtime.home import get_kittify_home
-
-
-@dataclass
-class DoctorCheck:
-    """Result of a single doctor health check."""
-
-    name: str
-    passed: bool
-    message: str
-    severity: str  # "error", "warning", "info"
-
-
-def check_stale_legacy_assets(project_dir: Path) -> DoctorCheck:
-    """Count legacy shared assets in project .kittify/ (1A-10)."""
-    kittify = project_dir / ".kittify"
-    if not kittify.exists():
-        return DoctorCheck("stale_legacy", True, "No .kittify/ directory", "info")
-
-    stale_count = 0
-    shared_dirs = {"templates", "missions", "scripts", "command-templates"}
-    shared_files = {"AGENTS.md"}
-
-    for item in kittify.iterdir():
-        if item.name in shared_dirs and item.is_dir():
-            stale_count += sum(1 for f in item.rglob("*") if f.is_file())
-        elif item.name in shared_files and item.is_file():
-            stale_count += 1
-
-    if stale_count == 0:
-        return DoctorCheck("stale_legacy", True, "No stale shared assets", "info")
-    return DoctorCheck(
-        "stale_legacy",
-        False,
-        f"{stale_count} shared assets could be migrated. Run 'spec-kitty migrate'.",
-        "warning",
-    )
 
 
 _VERSION_MARKER_HEAD_LINES = 15
@@ -206,25 +170,6 @@ def check_command_file_health(project_path: Path) -> list[dict[str, str]]:
                 )
 
     return issues
-
-
-def run_global_checks(
-    project_dir: Path | None = None,
-) -> list[DoctorCheck]:
-    """Run all global runtime health checks.
-
-    Args:
-        project_dir: Optional project directory for legacy asset detection.
-
-    Returns:
-        List of DoctorCheck results.
-    """
-    # The global runtime-asset bootstrap is gone (ADR-0007 I-2): ``~/.kittify`` holds no
-    # mission assets and no ``cache/version.lock``, so there is no global runtime to check.
-    checks: list[DoctorCheck] = []
-    if project_dir:
-        checks.append(check_stale_legacy_assets(project_dir))
-    return checks
 
 
 # --- leftovers under a previous user-global root (#7723) ----------------------

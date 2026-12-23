@@ -76,7 +76,6 @@ TOOL_LABELS = [
 def verify_setup(
     mission: Annotated[str | None, typer.Option("--mission", help="Mission slug to verify")] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Output in JSON format for AI agents")] = False,
-    check_files: Annotated[bool, typer.Option("--check-files", help="Check mission file integrity")] = True,
     check_tools: Annotated[bool, typer.Option("--check-tools", help="Check for installed development tools")] = True,
     diagnostics: Annotated[bool, typer.Option("--diagnostics", help="Show detailed project diagnostics")] = False,
 ) -> None:
@@ -144,7 +143,6 @@ def verify_setup(
         cwd=cwd,
         feature=mission_slug,
         json_output=json_output,
-        check_files=check_files,
         console=console,
         feature_dir=feature_dir,
     )
@@ -236,30 +234,6 @@ def _print_diagnostics(diag: dict[str, Any], check_tools: bool) -> None:  # noqa
 [bold]Active Mission:[/bold] {diag.get("active_mission") or "[yellow]None[/yellow]"}
 """
     console.print(Panel(project_info.strip(), title="Project Information", border_style="cyan"))
-
-    # File integrity
-    file_integrity = diag.get("file_integrity", {})
-    total_expected = file_integrity.get("total_expected", 0)
-    total_present = file_integrity.get("total_present", 0)
-    total_missing = file_integrity.get("total_missing", 0)
-
-    if total_missing == 0:
-        integrity_status = "[green]✓ All files present[/green]"
-    else:
-        integrity_status = f"[yellow]⚠ {total_missing} files missing[/yellow]"
-
-    file_info = f"""
-[bold]Files:[/bold] {total_present}/{total_expected} present {integrity_status}
-"""
-
-    if file_integrity.get("missing_files"):
-        file_info += "\n[red]Missing:[/red]\n"
-        for missing in file_integrity.get("missing_files", [])[:5]:
-            file_info += f"  • {missing}\n"
-        if len(file_integrity.get("missing_files", [])) > 5:
-            file_info += f"  ... and {len(file_integrity.get('missing_files', [])) - 5} more\n"
-
-    console.print(Panel(file_info.strip(), title="File Integrity", border_style="cyan"))
 
     # Worktree overview
     worktree_overview = diag.get("worktree_overview", {})

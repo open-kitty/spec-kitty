@@ -344,7 +344,6 @@ def test_verify_enhanced_feature_detection_emits_canonical_mission_fields(tmp_pa
         cwd=project_root,
         feature=mission_dir.name,
         json_output=True,
-        check_files=False,
         console=console,
         feature_dir=mission_dir,
     )

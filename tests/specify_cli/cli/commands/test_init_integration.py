@@ -472,10 +472,8 @@ def test_no_charter_dir_created(
 ) -> None:
     """FR-015: init completes successfully and .kittify/ is created.
 
-    After WP02 the charter/ subdirectory should not be created by init (that is
-    the charter command's responsibility).  In the current pre-WP02 codebase,
-    _prepare_project_minimal creates charter/.  This test validates init completes
-    and records the target state for verification after WP02 lands.
+    The charter/ subdirectory is not created by init (that was the charter
+    command's responsibility, and Core no longer carries it).
     """
     app, console = cli_app
     monkeypatch.chdir(tmp_path)

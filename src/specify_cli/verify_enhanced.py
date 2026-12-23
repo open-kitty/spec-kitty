@@ -10,7 +10,7 @@ from pathlib import Path
 from rich.console import Console
 from rich.table import Table
 
-from .manifest import FileManifest, WorktreeStatus
+from .manifest import WorktreeStatus
 from .mission_metadata import load_meta_or_empty, resolve_mission_identity
 from .skills.manifest import load_manifest as load_skill_manifest
 from .skills.verifier import verify_installed_skills
@@ -59,7 +59,6 @@ def run_enhanced_verify(
     cwd: Path,
     feature: str | None,
     json_output: bool,
-    check_files: bool,
     console: Console,
     feature_dir: Path | None = None,
 ) -> dict:
@@ -68,7 +67,7 @@ def run_enhanced_verify(
 
     Returns a dict suitable for JSON output if needed.
     """
-    output_data = {"environment": {}, "feature_detection": {}, "worktree_status": {}, "file_integrity": {}, "feature_analysis": {}, "recommendations": []}
+    output_data = {"environment": {}, "feature_detection": {}, "worktree_status": {}, "feature_analysis": {}, "recommendations": []}
 
     # Resolve mission from feature-level meta.json when available
     mission_type: str | None = None
@@ -85,8 +84,6 @@ def run_enhanced_verify(
             mission_type = _resolve_mission_from_feature(candidate)
 
     # Initialize helpers
-    kittify_dir = project_root / ".kittify"
-    manifest = FileManifest(kittify_dir, mission_type=mission_type)
     worktree_status = WorktreeStatus(repo_root)
 
     # 1. Environment Information
@@ -127,53 +124,6 @@ def run_enhanced_verify(
                 console.print(f"   [yellow]⚠[/yellow] On {current_branch} branch")
         else:
             console.print("   [yellow]⚠[/yellow] Could not detect branch")
-
-    # 2. File Integrity Check
-    total_missing = 0
-    if check_files:
-        file_check = manifest.check_files()
-        expected_files = manifest.get_expected_files()
-
-        total_expected = sum(len(files) for files in expected_files.values())
-        total_present = len(file_check["present"])
-        total_missing = len(file_check["missing"])
-
-        output_data["file_integrity"] = {
-            "active_mission": mission_type or "no mission context",
-            "total_expected": total_expected,
-            "total_present": total_present,
-            "total_missing": total_missing,
-            "missing_files": file_check["missing"],
-            "categories": {},
-        }
-
-        # Count by category
-        for category, files in expected_files.items():
-            present_in_category = sum(1 for f in files if f in file_check["present"])
-            output_data["file_integrity"]["categories"][category] = {
-                "expected": len(files),
-                "present": present_in_category,
-                "missing": len(files) - present_in_category,
-            }
-
-        if not json_output:
-            console.print("\n[cyan]2. Mission File Integrity[/cyan]")
-            console.print(f"   Active mission: {mission_type or 'no mission context'}")
-
-            if total_missing == 0:
-                console.print(f"   [green]✓[/green] All {total_expected} expected files present")
-            else:
-                console.print(f"   [yellow]⚠[/yellow] {total_missing} of {total_expected} files missing")
-
-                # Show missing by category
-                for category in ["commands", "templates", "scripts"]:
-                    cat_missing = [f for f, c in file_check["missing"].items() if c == category]
-                    if cat_missing:
-                        console.print(f"   Missing {category}:")
-                        for file in cat_missing[:3]:  # Show first 3
-                            console.print(f"     - {file}")
-                        if len(cat_missing) > 3:
-                            console.print(f"     ... and {len(cat_missing) - 3} more")
 
     # 3. Worktree Status Overview
     worktree_summary = worktree_status.get_worktree_summary()
@@ -416,9 +366,6 @@ def run_enhanced_verify(
     if output_data.get("feature_analysis", {}).get("state") == "in_development":
         if not output_data["feature_analysis"].get("worktree_exists"):
             observations.append(f"Feature {mission_slug} has no worktree but has development artifacts")
-
-    if total_missing > 0 and check_files:
-        observations.append(f"Mission integrity: {total_missing} expected files not found")
 
     if skill_has_issues:
         observations.append("Managed skills: some files are missing or drifted (run spec-kitty init --here to restore)")

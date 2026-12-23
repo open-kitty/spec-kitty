@@ -1,135 +1,15 @@
-"""
-Manifest system for spec-kitty file verification.
-This module generates and checks expected files based on the mission context.
+"""Worktree and Mission branch status for ``verify-setup`` and diagnostics.
+
+The per-Mission-Type file manifest that once lived here read the pre-4.0
+``.kittify/missions/<type>/`` catalogue, which nothing writes now; it was retired
+with Operation Afterimage R3.
 """
 
-from kernel.paths import is_windows
 from specify_cli.core.constants import KITTY_SPECS_DIR
 from specify_cli.missions._read_path_resolver import candidate_feature_dir_for_mission
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 import subprocess
-
-
-class FileManifest:
-    """Manages the expected file manifest for spec-kitty missions.
-
-    The mission context must be provided explicitly via *mission_type*.
-    There is no project-level fallback -- callers should resolve the
-    mission from feature-level ``meta.json`` before constructing a
-    manifest.
-    """
-
-    def __init__(self, kittify_dir: Path, *, mission_type: str | None = None):
-        self.kittify_dir = kittify_dir
-        self.mission_dir = kittify_dir / "missions" / mission_type if mission_type else None
-
-    def get_expected_files(self) -> dict[str, list[str]]:
-        """
-        Get a categorized list of expected files for the active mission.
-
-        Returns:
-            Dict with categories as keys and file paths as values
-        """
-        if not self.mission_dir or not self.mission_dir.exists():
-            return {}
-
-        manifest = {"commands": [], "templates": [], "scripts": [], "mission_files": []}
-
-        # Mission config file
-        mission_yaml = self.mission_dir / "mission.yaml"
-        if mission_yaml.exists():
-            manifest["mission_files"].append(str(mission_yaml.relative_to(self.kittify_dir)))
-
-        # Commands
-        commands_dir = self.mission_dir / "command-templates"
-        if commands_dir.exists():
-            for cmd_file in commands_dir.glob("*.md"):
-                manifest["commands"].append(str(cmd_file.relative_to(self.kittify_dir)))
-
-        # Templates
-        templates_dir = self.mission_dir / "templates"
-        if templates_dir.exists():
-            for tmpl_file in templates_dir.glob("*.md"):
-                manifest["templates"].append(str(tmpl_file.relative_to(self.kittify_dir)))
-
-        # Scripts referenced in commands
-        manifest["scripts"] = self._get_referenced_scripts()
-
-        return manifest
-
-    @staticmethod
-    def _canonical_script_path(script_path: str) -> str | None:
-        """Return a canonical scripts-relative path, or reject unsafe input."""
-        prefix = ".kittify/scripts/"
-        if not script_path.startswith(prefix):
-            return None
-
-        relative_path = script_path.removeprefix(prefix)
-        parsed_path = PurePosixPath(relative_path)
-        if not relative_path or "\\" in relative_path or parsed_path.is_absolute() or any(part in {".", ".."} for part in parsed_path.parts):
-            return None
-        return str(PurePosixPath("scripts") / parsed_path)
-
-    @staticmethod
-    def _parse_frontmatter_scripts(content: str, script_key: str) -> set[str]:
-        """Extract .kittify/scripts/ paths from a command file's YAML frontmatter."""
-        scripts: set[str] = set()
-        in_frontmatter = False
-        for line in content.split("\n"):
-            if line.strip() == "---":
-                if in_frontmatter:
-                    break  # end of frontmatter
-                in_frontmatter = True
-                continue
-            if not in_frontmatter or script_key not in line:
-                continue
-            parts = line.split(":", 1)
-            if len(parts) != 2:
-                continue
-            script_path = parts[1].strip().strip('"').strip("'").split()[0] if parts[1].strip() else ""
-            canonical_path = FileManifest._canonical_script_path(script_path)
-            if canonical_path is not None:
-                scripts.add(canonical_path)
-        return scripts
-
-    def _get_referenced_scripts(self) -> list[str]:
-        """Extract script references from command files, filtered by platform."""
-        if not self.mission_dir:
-            return []
-        commands_dir = self.mission_dir / "command-templates"
-        if not commands_dir.exists():
-            return []
-
-        script_key = "ps:" if is_windows() else "sh:"
-        scripts: set[str] = set()
-        for cmd_file in commands_dir.glob("*.md"):
-            scripts |= self._parse_frontmatter_scripts(cmd_file.read_text(encoding="utf-8-sig"), script_key)
-        return sorted(scripts)
-
-    def check_files(self) -> dict[str, dict[str, str]]:
-        """
-        Check which expected files exist and which are missing.
-
-        Returns:
-            Dict with 'present', 'missing', and 'extra' keys
-        """
-        expected = self.get_expected_files()
-        result = {"present": {}, "missing": {}, "modified": {}, "extra": []}
-
-        # Check each category
-        for category, files in expected.items():
-            for file_path in files:
-                full_path = self.kittify_dir / file_path
-                if full_path.exists():
-                    result["present"][file_path] = category
-                else:
-                    result["missing"][file_path] = category
-
-        # TODO: Check for modifications using git or checksums
-        # TODO: Find extra files not in manifest
-
-        return result
 
 
 class WorktreeStatus:

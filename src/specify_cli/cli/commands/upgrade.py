@@ -3228,6 +3228,9 @@ def _run_planner_json(
     else:
         payload["pending_migrations"] = _real_pending_migrations_contract(project_path, target_version)
         payload.update(_in_flight_preview(project_path, current_version, target_version))
+        # #8486: the preview carries the incumbent-paths notice the real run reports
+        # (FR-008). Generated copies are left out: the preview removes none, as at a stop.
+        payload.update(collect_notice(project_path, crosses_release=stop_applies(current_version, target_version), include_generated=False).to_json())
 
     # This preview exits 0 with its verdict in the document, except for the two coded
     # eligibility refusals, which exit as the real run does: a project too new for this

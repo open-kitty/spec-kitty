@@ -5752,7 +5752,6 @@ _Emit the open-Ops reminder for the Claude Code Stop hook._
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --mission              <str>  Mission slug to verify                         │
 │ --json                        Output in JSON format for AI agents            │
-│ --check-files                 Check mission file integrity [default: True]   │
 │ --check-tools                 Check for installed development tools          │
 │                               [default: True]                                │
 │ --diagnostics                 Show detailed project diagnostics              │

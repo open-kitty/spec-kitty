@@ -82,7 +82,6 @@ def _build_observations(
     diagnostics: dict[str, Any],
     primary: str,
     worktree_summary: dict[str, Any],
-    total_missing: int,
 ) -> list[str]:
     """Return a list of human-readable observations about the project state."""
     observations: list[str] = []
@@ -92,8 +91,6 @@ def _build_observations(
     in_development = current_feature.get("detected") and current_feature.get("state") == "in_development"
     if in_development and not current_feature.get("worktree_exists"):
         observations.append(f"Mission {current_feature.get('name')} has no worktree but has development artifacts")
-    if total_missing > 0:
-        observations.append(f"Mission integrity: {total_missing} expected files not found")
     if worktree_summary.get("active_worktrees", 0) > 5:
         observations.append(f"Multiple worktrees active: {worktree_summary['active_worktrees']}")
     return observations
@@ -102,12 +99,10 @@ def _build_observations(
 def run_diagnostics(project_dir: Path, *, feature_dir: Path | None = None) -> dict[str, Any]:
     """Run comprehensive diagnostics on the project setup using enhanced verification."""
     # Imported lazily so callers (and tests) can substitute lightweight stubs.
-    from specify_cli.manifest import FileManifest, WorktreeStatus
+    from specify_cli.manifest import WorktreeStatus
 
-    kittify_dir = project_dir / ".kittify"
     mission_type = _resolve_mission_from_feature(feature_dir) if feature_dir is not None else None
 
-    manifest = FileManifest(kittify_dir, mission_type=mission_type)
     worktree_status = WorktreeStatus(project_dir)
 
     diagnostics: dict[str, Any] = {
@@ -117,7 +112,6 @@ def run_diagnostics(project_dir: Path, *, feature_dir: Path | None = None) -> di
         "in_worktree": ".worktrees" in str(Path.cwd()),
         "worktrees_exist": (project_dir / ".worktrees").exists(),
         "active_mission": mission_type or "no mission context",
-        "file_integrity": {},
         "worktree_overview": {},
         "current_feature": {},
         "all_features": [],
@@ -126,16 +120,6 @@ def run_diagnostics(project_dir: Path, *, feature_dir: Path | None = None) -> di
     }
 
     _detect_git_branch(project_dir, diagnostics)
-
-    file_check = manifest.check_files()
-    expected_files = manifest.get_expected_files()
-    total_missing = len(file_check["missing"])
-    diagnostics["file_integrity"] = {
-        "total_expected": sum(len(f) for f in expected_files.values()),
-        "total_present": len(file_check["present"]),
-        "total_missing": total_missing,
-        "missing_files": list(file_check["missing"].keys()) if file_check["missing"] else [],
-    }
 
     worktree_summary = worktree_status.get_worktree_summary()
     diagnostics["worktree_overview"] = worktree_summary
@@ -159,6 +143,6 @@ def run_diagnostics(project_dir: Path, *, feature_dir: Path | None = None) -> di
     from specify_cli.core.git_ops import resolve_primary_branch
 
     primary = resolve_primary_branch(project_dir)
-    diagnostics["observations"] = _build_observations(diagnostics, primary, worktree_summary, total_missing)
+    diagnostics["observations"] = _build_observations(diagnostics, primary, worktree_summary)
 
     return diagnostics

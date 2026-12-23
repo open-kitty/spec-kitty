@@ -29,6 +29,9 @@ pytestmark = [pytest.mark.git_repo]
 _FIXTURE = Path(__file__).resolve().parent / "fixtures" / "retirement" / "project-3.2.7.tgz"
 _OVERRIDE = ".kittify/overrides/missions/software-dev/templates/spec-template.md"
 _WORKFLOW = ".kittify/overrides/workflows/team-flow.yaml"
+_OLD_CATALOGUE = ".kittify/missions/software-dev/mission.yaml"
+#: A pre-#1771 retrospective record, which ``retrospect`` still reads: never listed.
+_OLD_RETROSPECTIVE = ".kittify/missions/01KQ0000000000000000000000/retrospective.yaml"
 _HEADING = "no longer consumed by Spec Kitty"
 
 
@@ -40,7 +43,7 @@ def _project(tmp_path: Path, *, keep_incumbent: bool = True) -> tuple[Path, dict
     with tarfile.open(_FIXTURE) as archive:
         archive.extractall(project, filter="data")
     if keep_incumbent:
-        for relative in (_OVERRIDE, _WORKFLOW):
+        for relative in (_OVERRIDE, _WORKFLOW, _OLD_CATALOGUE, _OLD_RETROSPECTIVE):
             (project / relative).parent.mkdir(parents=True, exist_ok=True)
             (project / relative).write_text("team-authored\n", encoding="utf-8")
     else:
@@ -59,12 +62,15 @@ def _project(tmp_path: Path, *, keep_incumbent: bool = True) -> tuple[Path, dict
 
 
 def _existing(project: Path) -> list[str]:
-    """The fixed list, filtered by existence on disk (computed independently of the notice)."""
+    """The fixed list, filtered by existence on disk, then the old catalog's type directories (computed independently of the notice)."""
     found = []
     for path in _INCUMBENT_GOVERNANCE_PATHS:
         target = project / path.rstrip("/")
         if target.is_dir() if path.endswith("/") else target.exists():
             found.append(path)
+    catalogue = project / ".kittify" / "missions"
+    if catalogue.is_dir():
+        found += [f".kittify/missions/{d.name}/" for d in sorted(catalogue.iterdir()) if (d / "mission.yaml").is_file()]
     return found
 
 
@@ -80,7 +86,8 @@ def _bytes_under(project: Path, roots: list[str]) -> dict[str, bytes]:
 def test_the_notice_lists_exactly_the_existing_paths_and_changes_nothing(tmp_path: Path) -> None:
     project, env = _project(tmp_path)
     expected = _existing(project)
-    assert {".kittify/charter/charter.md", ".kittify/charter-packs/", ".kittify/glossaries/", ".kittify/doctrine/"} <= set(expected), expected
+    assert {".kittify/charter/charter.md", ".kittify/charter-packs/", ".kittify/glossaries/", ".kittify/doctrine/", ".kittify/missions/software-dev/"} <= set(expected), expected
+    assert not any(path.startswith(".kittify/missions/01KQ") for path in expected), "retrospective records are still read"
     watched = [*expected, ".kittify/overrides/"]
     before = _bytes_under(project, watched)
 
@@ -105,9 +112,33 @@ def test_the_notice_lists_exactly_the_existing_paths_and_changes_nothing(tmp_pat
     assert _bytes_under(project, watched) == before
 
 
+def test_the_json_preview_lists_the_same_paths_as_the_run(tmp_path: Path) -> None:
+    """#8486: ``upgrade --dry-run --json`` carries the notice the real run reports, and writes nothing."""
+    project, env = _project(tmp_path)
+    expected = _existing(project)
+    watched = [*expected, ".kittify/overrides/"]
+    before = _bytes_under(project, watched)
+
+    preview = run_upgrade(project, env, "--dry-run", "--json")
+
+    assert preview.returncode == 0, preview.stdout + preview.stderr
+    payload = json.loads(preview.stdout)
+    assert payload["incumbent_governance_paths"] == expected
+    assert payload["overrides_no_longer_read"] == [_OVERRIDE]
+    assert payload["incumbent_notice_guide"] == _GUIDE
+    assert payload["release_notes"] == list(_RELEASE_NOTES), "a 3.2.7 -> 4.0.0rc10 preview carries the note too"
+    assert payload["generated_copies_kept"] == [], "a preview removes nothing, so it names no kept copy"
+    assert _bytes_under(project, watched) == before
+
+    real = json.loads(run_upgrade(project, env, "--json").stdout)
+    assert real["incumbent_governance_paths"] == payload["incumbent_governance_paths"]
+
+
 def test_control_without_the_paths_lists_nothing(tmp_path: Path) -> None:
     project, env = _project(tmp_path, keep_incumbent=False)
     assert _existing(project) == []
+    preview = json.loads(run_upgrade(project, env, "--dry-run", "--json").stdout)
+    assert preview["incumbent_governance_paths"] == [] and preview["incumbent_notice_guide"] is None
 
     result = run_upgrade(project, env, "--json")
 

@@ -235,6 +235,43 @@
       "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
       "description": "UPGRADE_IN_FLIGHT_MISSIONS when a real run without --in-flight would stop on in_flight_missions; null otherwise."
     },
+    "incumbent_governance_paths": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The incumbent governance paths (FR-008) that exist in the project and that this release no longer consumes, by existence only; the list the real run reports (#8486). Present when the target is not refused."
+    },
+    "overrides_no_longer_read": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Files under .kittify/overrides/ the runtime no longer reads (never workflows/). Present when the target is not refused."
+    },
+    "generated_copies_kept": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Generated copies the upgrade keeps; always empty in the preview, which removes nothing."
+    },
+    "incumbent_notice_guide": {
+      "type": ["string", "null"],
+      "description": "The re-authoring guide URL when a path is listed; null otherwise."
+    },
+    "incumbent_notice_caveat": {
+      "type": ["string", "null"],
+      "description": "The fixed caveat text when a path is listed; null otherwise."
+    },
+    "release_notes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Release notes for a run that crosses into 4.0.0rc10; empty otherwise."
+    },
+    "settled_unlanded_missions": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Missions that record no definition, have not landed and have no outstanding work, named for a run that crosses into 4.0.0rc10."
+    },
+    "settled_unlanded_remedy": {
+      "type": ["string", "null"],
+      "description": "The command that records a definition for settled_unlanded_missions; null when none is named."
+    },
     "rendered_human": {
       "type": "string",
       "maxLength": 1024,

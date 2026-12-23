@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 from pathlib import Path
 
 import typer
@@ -332,13 +331,6 @@ def _create_project_agent_dir(repo_root: Path, config: AgentConfig, agent_key: s
 
     try:
         agent_dir.mkdir(parents=True, exist_ok=True)
-        missions_dir = repo_root / ".kittify" / "missions" / "software-dev" / "command-templates"
-
-        if missions_dir.exists():
-            for template_file in missions_dir.glob("*.md"):
-                dest_file = agent_dir / f"spec-kitty.{template_file.name}"
-                shutil.copy2(template_file, dest_file)
-
         config.available.append(agent_key)
         console.print(f"[green]✓[/green] Added {agent_root}/{subdir}/")
         return True, None
@@ -435,7 +427,6 @@ def _check_or_create_configured_agent_dirs(
     """
     console.print("\n[cyan]Checking for missing directories...[/cyan]")
     changes_made = False
-    missions_dir = repo_root / ".kittify" / "missions" / "software-dev" / "command-templates"
 
     global_command_agents = [agent_key for agent_key in config.available if agent_key in GLOBAL_COMMAND_AGENTS]
     errors_found = not _install_global_agent_assets(global_command_agents, list(config.available))
@@ -480,11 +471,6 @@ def _check_or_create_configured_agent_dirs(
 
         try:
             agent_dir.mkdir(parents=True, exist_ok=True)
-            if missions_dir.exists():
-                for template_file in missions_dir.glob("*.md"):
-                    dest_file = agent_dir / f"spec-kitty.{template_file.name}"
-                    shutil.copy2(template_file, dest_file)
-
             console.print(f"  [green]✓[/green] Created {agent_root}/{subdir}/")
             changes_made = True
         except OSError as exc:
