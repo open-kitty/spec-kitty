@@ -306,16 +306,26 @@ def cache_against_record(
       ``state.json`` does not hold the record's cursor (an advance crashed after journaling
       and before writing it, or the file was edited). The cache never overrides the record.
 
-    A journal holding rows the record lacks is the cache's to commit first (``same``).
-    A journal that departs from the record raises :class:`RecordedHistoryDiverged`; a
-    record that does not replay raises :class:`RecordedHistoryError`.
+    A journal holding rows the record lacks (the record's uncommitted rows were discarded,
+    for instance by ``git checkout`` of the log after a failed commit) raises
+    :class:`RecordedHistoryDiverged`: continuing would commit a record with rows missing.
+    So does a journal that departs from the record. A record that does not replay raises
+    :class:`RecordedHistoryError`.
     """
     cached = journal_rows(run_dir)
     cache_keys = [_row_key(t, p) for t, p in cached]
     record_keys = [_row_key(t, p) for t, p in recorded]
     if record_keys[: len(cache_keys)] != cache_keys:
         if cache_keys[: len(record_keys)] == record_keys:
-            return "same"  # rows the record has not committed yet: the caller commits them first
+            raise RecordedHistoryDiverged(
+                f"The run's local cache holds {len(cache_keys) - len(record_keys)} progression row(s) the Mission's "
+                "progression record (mission-events.jsonl) does not: the record lost rows an earlier advance wrote "
+                "(for instance its uncommitted rows were discarded after a failed commit). Nothing was advanced, so "
+                "a record with rows missing is never committed. If the discarded rows can be recovered (for instance "
+                "with `git stash pop`), restore them to mission-events.jsonl and commit it; if the record is right, "
+                "remove this clone's run cache (.kittify/runtime) so the run is rebuilt from the record, and repeat "
+                "the advance whose rows were lost. Then run next again."
+            )
         raise RecordedHistoryDiverged(
             "The run's local cache and the Mission's committed progression record disagree "
             f"({len(cache_keys)} cached rows, {len(record_keys)} recorded, differing from row "

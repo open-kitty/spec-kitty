@@ -182,6 +182,7 @@ def _complete_all_steps(
             agent_id=agent,
             result="success",
             emitter=NullEmitter(),
+            record=recorded_walk(repo_root, mission_slug, run_ref),
         )
         if decision.kind == "terminal":
             return

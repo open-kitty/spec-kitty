@@ -468,3 +468,33 @@ def test_the_record_overrides_the_cached_cursor_and_a_crashed_advance_is_not_com
     clone = tmp_path / "clone"
     _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(clone))
     assert _Mission(clone, mission.env, mission.slug).query()["step_id"] == "authorize"
+
+
+def _hook(repo: Path, *, fails: bool) -> None:
+    hook = repo / ".git" / "hooks" / "pre-commit"
+    if not fails:
+        hook.unlink(missing_ok=True)
+        return
+    hook.write_text("#!/bin/sh\necho 'pre-commit: refused for the test' >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+
+
+def test_a_record_that_lost_rows_the_cache_holds_is_refused_not_committed_with_a_gap(mission: _Mission) -> None:
+    """The record's commit fails, and the user discards its uncommitted rows. The cache now
+    holds rows the record lacks: the next advance is refused ``PROGRESSION_HISTORY_DIVERGED``
+    and names the remediation, instead of committing a record with rows missing."""
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    _hook(mission.repo, fails=True)
+    mission.advance(expect_rc=1)
+    _hook(mission.repo, fails=False)
+    _git(mission.repo, "checkout", "--", str(log))
+    committed = _progression(log)
+
+    refused = mission.advance("sufficient", expect_rc=1)
+    assert (refused["kind"], refused["error_code"]) == ("blocked", "PROGRESSION_HISTORY_DIVERGED"), refused
+    assert "mission-events.jsonl" in refused["reason"] and ".kittify/runtime" in refused["reason"]
+    assert _progression(log) == committed, "no progression is recorded past the gap"
