@@ -501,6 +501,23 @@ def test_declared_transitions_are_read_and_undeclared_ones_are_implicit(checks: 
     assert "Completing this step" not in render_step_prompt(definition, definition.step("specify"))
 
 
+def test_an_authored_model_tier_is_carried_not_refused(checks: Path) -> None:
+    # Charter ADR-0080's advisory tier: carried as written (operator ruling 2026-12-24), as on the Charter route.
+    _edit(checks, lambda data: _step(data, "plan").update(model_tier="low"))
+
+    assert load_mission_definition(checks).step("plan") is not None
+
+
+def test_an_authored_next_event_is_the_transition_on_no_event(checks: Path) -> None:
+    # Charter ADR-0050: an absent event counts as `next`. Charter serves both spellings as `next` and
+    # Core records that as no event (#8524), so the locally supplied copy must read it the same way.
+    _edit(checks, lambda data: _step(data, "plan").update(transitions=[{"to": "tasks", "event": "next"}, {"to": "specify", "event": "rework"}]))
+
+    definition = load_mission_definition(checks)
+
+    assert [(t.to, t.event) for t in definition.transitions_from("plan")] == [("tasks", None), ("specify", "rework")]
+
+
 @pytest.mark.parametrize(
     ("transitions", "error", "message"),
     [
@@ -509,6 +526,7 @@ def test_declared_transitions_are_read_and_undeclared_ones_are_implicit(checks: 
         ([{"to": "tasks", "event": True}], MissionDefinitionMalformedError, "'event' must be a token"),
         ([{"to": "tasks", "event": "go"}, {"to": "specify", "event": "go"}], MissionDefinitionMalformedError, "second transition on event 'go'"),
         ([{"to": "tasks"}, {"to": "specify"}], MissionDefinitionMalformedError, "second transition on no event"),
+        ([{"to": "tasks", "event": "next"}, {"to": "specify"}], MissionDefinitionMalformedError, "second transition on no event"),
         ([], MissionDefinitionMalformedError, "'transitions' is empty"),
         ([{"event": "go"}], MissionDefinitionMalformedError, "'to' must be a non-empty string"),
         ([{"to": "tasks", "guard": [{"ref": "review-approved"}]}], MissionDefinitionUnsupportedFieldError, "'guard' is not a field"),
