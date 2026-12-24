@@ -274,7 +274,7 @@ nothing is written or advanced. The protected-branch policy is not bypassed. Con
 
 The upgrade also installs a merge driver for `mission-events.jsonl` (`spec-kitty-mission-events`). When only
 one side of a merge advanced the Mission's run, both sides' rows are kept, instead of a conflict. When both sides
-advanced the same run, the merge is refused and left conflicted: concurrent advancing of one run is not supported.
+advanced the same run, the merge is refused and left conflicted: concurrent advancing of one run is not supported. Only merges the driver resolves are checked: a conflict resolved by hand, a plain `merge=union`, or a rebase can still interleave one run's advances without error, so let one clone advance a Mission at a time and resolve a conflict in `mission-events.jsonl` by keeping one side's log.
 
 ### What else the upgrade reports
 
