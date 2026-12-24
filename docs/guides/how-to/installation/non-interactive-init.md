@@ -70,6 +70,7 @@ spec-kitty init .
 | `vibe` | Mistral Vibe |
 | `pi` | Pi |
 | `letta` | Letta Code |
+| `devin` | Devin CLI / Devin Local |
 
 **Case-sensitive**: Use lowercase exactly as shown
 
@@ -267,7 +268,7 @@ spec-kitty init proj --ai CODEX
 spec-kitty init proj --ai codex
 ```
 
-Valid keys are lowercase: `codex`, `claude`, `gemini`, `cursor`, `qwen`, `opencode`, `windsurf`, `kilocode`, `auggie`, `copilot`, `q`, `kiro`, `vibe`, `pi`, `letta`, `llxprt`
+Valid keys are lowercase: `codex`, `claude`, `gemini`, `cursor`, `qwen`, `opencode`, `windsurf`, `devin`, `kilocode`, `auggie`, `copilot`, `q`, `kiro`, `vibe`, `pi`, `letta`, `llxprt`
 
 ## Complete Reference
 

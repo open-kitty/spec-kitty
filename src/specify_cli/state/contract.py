@@ -575,7 +575,7 @@ STATE_SURFACES: tuple[StateSurface, ...] = (
         owner_module="skills/installer",
         creation_trigger="spec-kitty init/upgrade skill projection",
         notes=(
-            "Shared Agent-Skills projection root for codex/vibe/pi/letta. "
+            "Shared Agent-Skills projection root for codex/vibe/pi/letta/antigravity/devin. "
             "Files are projected from the user-global canonical root as "
             "copies (delivery_mode: copy) -- absolute symlinks were retired "
             "because they dangle in dev-containers and defeat sandboxed "

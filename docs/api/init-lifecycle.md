@@ -28,7 +28,7 @@ spec-kitty init [PROJECT_NAME] [OPTIONS]
 
 | Option | Description |
 |---|---|
-| `--ai <keys>` | Comma-separated agent keys (`claude`, `codex`, `gemini`, `cursor`, `qwen`, `opencode`, `windsurf`, `kilocode`, `auggie`, `copilot`, `q`, `kiro`, `antigravity`, `vibe`, `pi`, `letta`). Required in non-interactive mode. (`roo` is deprecated and rejected — Roo Code shut down 2026-05-15.) |
+| `--ai <keys>` | Comma-separated agent keys (`claude`, `codex`, `gemini`, `cursor`, `qwen`, `opencode`, `windsurf`, `devin`, `kilocode`, `auggie`, `copilot`, `q`, `kiro`, `antigravity`, `vibe`, `pi`, `letta`, `llxprt`). Required in non-interactive mode. (`roo` is deprecated and rejected — Roo Code shut down 2026-05-15.) |
 | `--non-interactive` / `--yes` / `-y` | Skip all prompts. Equivalent to setting `SPEC_KITTY_NON_INTERACTIVE=1`. |
 | `--help` | Show full help (this page is a curated summary). |
 
@@ -55,7 +55,7 @@ Empty at init time. Populated by `/spec-kitty.specify`, `/spec-kitty.plan`, and 
 
 ### Agent command directories
 
-One directory per agent selected via `--ai`. Spec Kitty supports 17 agents total — 12 command-surface agents and 5 command-skill agents. (Roo Code shut down on 2026-05-15 and can no longer be selected; existing `.roo/` directories are preserved on upgrade.)
+One directory per agent selected via `--ai`. Spec Kitty supports 18 agents total — 12 command-surface agents and 6 command-skill agents. (Roo Code shut down on 2026-05-15 and can no longer be selected; existing `.roo/` directories are preserved on upgrade.)
 
 | Agent key | Directory created | Command surface |
 |---|---|---|
@@ -76,8 +76,9 @@ One directory per agent selected via `--ai`. Spec Kitty supports 17 agents total
 | `pi` | `.agents/skills/spec-kitty-<command>/` | `/skill:spec-kitty-<command>` |
 | `letta` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
 | `antigravity` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
+| `devin` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
 
-Codex, Vibe, Pi, Letta, and Antigravity share a single installation tree under `.agents/skills/`; Vibe also gets a `.vibe/config.toml` `skill_paths` entry pointing at that tree. Only the agents you list in `--ai` get directories.
+Codex, Vibe, Pi, Letta, Antigravity, and Devin share a single installation tree under `.agents/skills/`; Vibe also gets a `.vibe/config.toml` `skill_paths` entry pointing at that tree. Only the agents you list in `--ai` get directories.
 
 ### Ignore files
 
