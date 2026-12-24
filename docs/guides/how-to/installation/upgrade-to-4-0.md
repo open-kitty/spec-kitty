@@ -3,7 +3,7 @@ title: Upgrade a project to Spec Kitty 4.0
 description: Supply the Mission Types a project runs, upgrade a project that has unfinished Missions, and re-author governance and template overrides that Spec Kitty 4.0 no longer reads.
 doc_status: active
 kind: How-To
-updated: '2026-12-22T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 related:
 - guides/how-to/installation/upgrade-project
 - guides/how-to/installation/install-and-upgrade
@@ -55,7 +55,8 @@ Three words are used precisely here:
   only that exact contract version: a Charter `service-v0.1.0-rc.8` service (contract `0.2.0-rc.8`), or any other
   version, is refused with `CHARTER_CONTRACT_MISMATCH`. A project running an earlier service upgrades it to
   `service-v0.1.0-rc.10`, and registers its packs again as `schema_version` `"2.0"` packs: rc.10 refuses a stored pack
-  whose `pack.yaml` predates 2.0 (`pack_unreadable`), which includes every pack of Open Packs v0.3.0.
+  whose `pack.yaml` predates 2.0 (`pack_unreadable`), which includes every pack of Open Packs v0.3.0; Open Packs v0.4.0
+  publishes 2.0 packs.
 - **Files the earlier governance machinery wrote are no longer read.** They stay on disk unchanged.
 - **Two diagnostics lost options and keys.** `spec-kitty verify-setup` no longer has `--check-files`, and its
   output no longer has the `file_integrity` key; the `spec-kitty agent status doctor` JSON no longer has `global_runtime`.
@@ -195,11 +196,11 @@ message names the supply command.
     `source_documented` sources, and its `output` step no longer needs a recorded `publication_approved` gate.
     Both gates are withdrawn, not moved into the definition (#4221, rescoped). The research prompts still ask
     for these rows ([open-kitty/open-packs#495](https://github.com/open-kitty/open-packs/issues/495)).
-  - **Documentation's `generate` is unheld with released packs.** Open Packs v0.2.0, v0.2.1 and v0.3.0 declare
-    documentation's `docs/**/*.md` output without `blocking`, so with them a documentation Mission's `generate`
-    step advances with no docs at all. Only Open Packs main (d3eeb02,
-    [open-kitty/open-packs#482](https://github.com/open-kitty/open-packs/pull/482)) marks it blocking; the gap
-    closes with the first Open Packs release that contains that change.
+  - **Documentation's `generate` is unheld with packs before Open Packs v0.4.0.** Open Packs v0.2.0, v0.2.1 and v0.3.0
+    declare documentation's `docs/**/*.md` output without `blocking`, so with them a documentation Mission's `generate`
+    step advances with no docs at all. Open Packs v0.4.0 marks it blocking (d3eeb02,
+    [open-kitty/open-packs#482](https://github.com/open-kitty/open-packs/pull/482)); a documentation Mission recorded
+    from an earlier release keeps its recorded definition.
 
 ---
 
