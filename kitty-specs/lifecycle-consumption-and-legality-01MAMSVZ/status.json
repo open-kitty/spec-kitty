@@ -144,7 +144,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T22:40:45Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=11922 – Implemented in lane-e commit 730f1e88. Tests (lane .venv): tests/next/test_guarded_step_transitions.py 3 passed (negative control: replay without the recorded choice fails the record test); tests/next+tests/runtime -n auto --dist loadfile 2508 passed, 2 skipped; tests/architectural/test_layer_rules.py + test_no_legacy_terminology.py 163 passed; make test-fast 3107 passed, 9 skipped. ruff check, ruff format --check, mypy clean on 7 touched files. Outside owned_files: mission_definition.py (to_template projects guards), runtime_bridge.py (passes agent to check_reported_event).",
-        "Ready for review: guarded step transitions + recorded transition taken (730f1e88)"
+        "Ready for review: guarded step transitions + recorded transition taken (730f1e88)",
+        "Review passed: guarded choice exactly-one with named refusals and nothing written; D1 recording in existing mission_next rows; replay follows record. Tests: guarded 3/3, tests/next+tests/runtime+test_layer_rules 2577 passed 2 skipped, make test-fast 3107 passed 9 skipped; ruff/format/mypy clean. Follow-ups: replay refusal test, drift-to-end record gap, blocking review-ref on a step, fallback guard_check (WP06)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
