@@ -225,16 +225,19 @@ def resolve_terminal_state(feature_dir: Path) -> str | None:
     * every WP ``done`` → ``merged`` (terminal-by-completion)
     * every WP terminal with at least one ``canceled`` → ``canceled``
       (terminal-by-abandonment)
-    * no WPs at all → ``merged`` once the Mission landed (its ``merged_at`` marker), else ``None``
+    * no WPs, and a recorded definition that iterates none → ``merged`` once the Mission
+      landed (its ``merged_at`` marker), else ``None``; a Mission of a type that iterates
+      work packages, or that recorded no definition, is not terminal with none
     * any WP in a non-terminal lane → ``None`` (not terminal)
     """
     snapshot = materialize_snapshot(feature_dir)
     lanes = [str(wp.get("lane", "")) for wp in snapshot.work_packages.values()]
     if not lanes:
-        # A Mission with no work packages is terminal once it landed (its merge marker).
+        # A Mission whose definition iterates no work packages is terminal once it landed (its merge marker).
+        from runtime.next.mission_definition import recorded_iterates_no_work_packages  # noqa: PLC0415
         from specify_cli.status import is_mission_merged  # noqa: PLC0415
 
-        return MERGED if is_mission_merged(feature_dir) else None
+        return MERGED if recorded_iterates_no_work_packages(feature_dir) and is_mission_merged(feature_dir) else None
     if all(lane == "done" for lane in lanes):
         return MERGED
     if all(lane in {"done", "canceled"} for lane in lanes) and any(lane == "canceled" for lane in lanes):
