@@ -1,0 +1,64 @@
+Current version: 4.0.0rc9
+Target version:  4.0.0rc10
+
+                                                                Migration Plan: 5 of 5 would apply                                                                
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━┓
+┃ Migration                             ┃ Description                                                                                  ┃ Target    ┃ Forecast    ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━┩
+│ 0.13.1_exclude_worktrees              │ Exclude .worktrees/ from git index                                                           │ 0.13.1    │ would apply │
+│ 4_0_0rc5_install_lane_tip_recorder    │ Install the lane work-tip recorder (post-commit + post-rewrite) for existing clones (#5115). │ 4.0.0rc5  │ would apply │
+│ 4.0.0rc7_exclude_spec_kitty           │ Exclude .spec-kitty/ from git index                                                          │ 4.0.0rc7  │ would apply │
+│ 4.0.0_remove_pack_rendered_commands   │ Remove unchanged generated copies of the charter command skill and agent profiles            │ 4.0.0rc10 │ would apply │
+│ 4.0.0rc10_mission_events_merge_driver │ Install an append-only union git merge driver for mission-events.jsonl                       │ 4.0.0rc10 │ would apply │
+└───────────────────────────────────────┴──────────────────────────────────────────────────────────────────────────────────────────────┴───────────┴─────────────┘
+
+Would repair 151 supporting surface paths (including 1 manifests). Use --plan-json for full repair details.
+
+╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ DRY RUN - No changes were made                                                                                                                                                                                                                         │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+Migrations that would be applied:
+  → 0.13.1_exclude_worktrees
+  → 4_0_0rc5_install_lane_tip_recorder
+  → 4.0.0rc7_exclude_spec_kitty
+  → 4.0.0_remove_pack_rendered_commands
+  → 4.0.0rc10_mission_events_merge_driver
+
+Upgrade notice
+These files are kept unchanged but are no longer consumed by Spec Kitty:
+  - .kittify/charter/activation.yaml
+Governance now comes from an established Charter provider; without one the project runs ungoverned. What to do with this material depends on the project; see https://open-kitty.github.io/spec-kitty/guides/how-to/installation/upgrade-to-4-0/.
+Release candidates could overwrite some of these files; if one does not hold what your team wrote, recover the earlier content from git history (and .kittify/backups/, where present).
+Copies of surfaces Spec Kitty no longer generates are still on disk (an upgrade removes only copies it can prove unchanged):
+  - .claude/agents/analyst-annie.md
+  - .claude/agents/architect-alphonso.md
+  - .claude/agents/comms-cleo.md
+  - .claude/agents/curator-carla.md
+  - .claude/agents/debugger-debbie.md
+  - .claude/agents/designer-dagmar.md
+  - .claude/agents/diagram-daisy.md
+  - .claude/agents/doctrine-daphne.md
+  - .claude/agents/drupal-dries.md
+  - .claude/agents/frontend-freddy.md
+  - .claude/agents/generic-agent.md
+  - .claude/agents/implementer-ivan.md
+  - .claude/agents/java-jenny.md
+  - .claude/agents/lexical-larry.md
+  - .claude/agents/minutes-mahad.md
+  - .claude/agents/node-norris.md
+  - .claude/agents/paula-patterns.md
+  - .claude/agents/planner-priti.md
+  - .claude/agents/python-pedro.md
+  - .claude/agents/randy-reducer.md
+  - .claude/agents/researcher-robbie.md
+  - .claude/agents/retrospective-facilitator.md
+  - .claude/agents/reviewer-renata.md
+  - .claude/agents/scribe-sally.md
+  - .claude/agents/synthesizer-sam.md
+Mission Types are no longer bundled: Core defines none by default, and an existing `mission_type_activations` list in .kittify/config.yaml is no longer read. A Mission is created only from a definition supplied explicitly: by the project's Charter 
+provider in governed use, or to Core directly in standalone use (`spec-kitty mission-type add <path>` or `spec-kitty init --mission-type <path>`); `spec-kitty agent mission create` refuses a Mission Type no one supplies. See 
+https://open-kitty.github.io/spec-kitty/guides/how-to/installation/upgrade-to-4-0/.
+Custom Mission Types: the runtime decision-input mechanism is withdrawn with no replacement. A definition declaring `requires_inputs`, `audit_steps` or `raci` is refused (MISSION_DEFINITION_UNSUPPORTED_FIELD), `next --answer` / `--decision-id` and 
+`orchestrator-api answer-decision` are gone, and the orchestrator-api contract is now 2.0.0 (a major version).
+
+Dry run complete — no changes applied. (4.0.0rc9 -> 4.0.0rc10 previewed)

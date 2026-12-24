@@ -1,0 +1,16 @@
+WARNING: spec-kitty-cli 4.0.0rc9 does not provide the extra 'charter'
+WARNING: httpx 1.0.dev6 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev6 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev5 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev5 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev4 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev4 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev3 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev3 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev2 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev2 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev1 does not provide the extra 'socks'
+WARNING: httpx 1.0.dev1 does not provide the extra 'socks'
+
+[notice] A new release of pip is available: 24.0 -> 26.3.1
+[notice] To update, run: python3.11 -m pip install --upgrade pip

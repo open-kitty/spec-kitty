@@ -1,0 +1,55 @@
+== packs: registered from /tmp/claude-0/s/236168811837/scratchpad/a2/op4/dl (v0.4.0): foundation writing testing refactoring architecture planning-analysis general-purpose
+== standalone definition: /tmp/claude-0/s/236168811837/scratchpad/a2/op4/x/foundation/missions/software-dev
+== service: java -jar /tmp/claude-0/s/236168811837/scratchpad/a2/rc10/jar/spec-kitty-charter-service-0.1.0-rc.10.jar
+== service info: {"contractVersion":"0.2.0-rc.10","packsContractVersion":"0.1.0-rc.5","packSchemaVersions":[{"schema":"anti-pattern","schemaVersion":"1.0"},{"schema":"directive","schemaVersion":"1.0"},{"schema":"facets","schemaVersion":"1.0"},{"schema":"glossary","schemaVersion":"1.0"},{"schema":"graph-shard","schemaVersion":"1.0"},{"schema":"guard","schemaVersion":"1.0"},{"schema":"lifecycle","schemaVersion":"1.0"},{"schema":"mission-type","schemaVersion":"1.0"},{"schema":"pack-descriptor","schemaVersion":"2.0"},{"schema":"pack-manifest","schemaVersion":"1.0"},{"schema":"paradigm","schemaVersion":"1.0"},{"schema":"policy","schemaVersion":"1"},{"schema":"preset","schemaVersion":"1.0"},{"schema":"procedure","schemaVersion":"1.0"},{"schema":"skill","schemaVersion":"1.0"},{"schema":"step-enhancement","schemaVersion":"1.0"},{"schema":"styleguide","schemaVersion":"1.0"},{"schema":"tactic","schemaVersion":"1.0"},{"schema":"toolguide","schemaVersion":"1.0"}],"serviceVersion":"0.1.0-rc.10","worktree":"c8e5c0215ba715fe","sourceFingerprint":"sha256:8091474de8541f928d11e5025ce3b40f8216b47a540544dade71adfa8098940d","_links":{"self":{"href":"/api/v1/info"},"service-desc":{"href":"/api/v1/openapi.yaml"}}}
+== offering before registration: []
+== REGISTER foundation: HTTP/1.1 202  -> succeeded {'outcome': 'created', 'registrationState': 'registered', 'problem': None}
+==   pack foundation: {'packId': 'foundation', 'version': '4.0.0', 'registrationState': 'registered', 'registeredRevision': 'sha256:b67f857c955244523052e8f34de4c5a703803fb9613dd30d0ca653a3e788a32c'}
+== REGISTER writing: HTTP/1.1 202  -> succeeded {'outcome': 'created', 'registrationState': 'registered', 'problem': None}
+==   pack writing: {'packId': 'writing', 'version': '4.0.0', 'registrationState': 'registered', 'registeredRevision': 'sha256:5a1484dc44ffb16b00f00bc4f0dc36673bbde54dc8ce70180e72ec6fafc288f5'}
+== REGISTER testing: HTTP/1.1 202  -> succeeded {'outcome': 'created', 'registrationState': 'registered', 'problem': None}
+==   pack testing: {'packId': 'testing', 'version': '4.0.0', 'registrationState': 'registered', 'registeredRevision': 'sha256:2913058001231f1cd93cab47dc9c958dbe722b997c5883469b8bc4ea65a48b94'}
+== REGISTER refactoring: HTTP/1.1 202  -> succeeded {'outcome': 'created', 'registrationState': 'registered', 'problem': None}
+==   pack refactoring: {'packId': 'refactoring', 'version': '4.0.0', 'registrationState': 'registered', 'registeredRevision': 'sha256:f5d266d9d8cc8a780a9b1087ba081b072fb0b19c131fa90a99abc518691f396f'}
+== REGISTER architecture: HTTP/1.1 202  -> succeeded {'outcome': 'created', 'registrationState': 'registered', 'problem': None}
+==   pack architecture: {'packId': 'architecture', 'version': '4.0.0', 'registrationState': 'registered', 'registeredRevision': 'sha256:3ad851481c1b279365fde209d4ca9fca3ff173a491921457afecce28af1efe93'}
+== REGISTER planning-analysis: HTTP/1.1 202  -> succeeded {'outcome': 'created', 'registrationState': 'registered', 'problem': None}
+==   pack planning-analysis: {'packId': 'planning-analysis', 'version': '4.0.0', 'registrationState': 'registered', 'registeredRevision': 'sha256:de4c2372140c00bd4b0c989cd5b222b82774d2c885d904acb6245cff6ee799d0'}
+== REGISTER general-purpose: HTTP/1.1 202  -> succeeded {'outcome': 'created', 'registrationState': 'registered', 'problem': None}
+==   pack general-purpose: {'packId': 'general-purpose', 'version': '6.0.0', 'registrationState': 'registered', 'registeredRevision': 'sha256:b28e76f81990e281b8a924fa2c06c18e2977ddecfde266d5ae2ec572b1b865d0'}
+== offering after registration: [('foundation', 'registered'), ('testing', 'registered'), ('refactoring', 'registered'), ('writing', 'registered'), ('architecture', 'registered'), ('planning-analysis', 'registered'), ('general-purpose', 'registered')]
+== establish activation sg3-rel over general-purpose, then preset minimal
+== activation: HTTP/1.1 201  etag "sha256:1f6494a82949e98591ffeef82410b3539bf8e990cadb655c78ddc0db96e14ff7"
+== preset: HTTP/1.1 200  {"revision":"sha256:9cf245ebcf858be78a5776d54521a85d5a6bdbb3f751566fae0379c271d50bc9","applied":[{"kind":"directive","artifactId":"DIRECTIVE_001","change":"added"},{"kind":"directive","artifactId":"DIRECTIVE_010","change":"added"},{"kind":"directive","artifactId":"DIRECTIVE_024","change":"added"},{"
+== install Core wheel with [charter] from the published index (pip --extra-index-url)
+== installed: client 0.2.0rc10 cli 4.0.0rc10 events 12.0.0
+== governed journey
+PASS create software-dev from Charter: created
+PASS provenance records the activation: id: software-dev | sha256: d52f633bf4d8dfe239c5313ba62c9a3bfa9b52317d7561809cd8096f49fad7d3 | source: charter | activation: sg3-rel | revision: sha256:9cf245ebcf858be78a5776d54521a85d5a6bdbb3f751566fae0379c271d50bc9 | governance_fingerprint: sha256:b43d85109ba6a355c39a9b69f02906e7dcd9ca85dc7cc9cbc4a
+PASS provenance names the revision and fingerprints Charter serves: recorded sha256:9cf245ebcf858be78a5776d54521a85d5a6bdbb3f751566fae0379c271d50bc9 | served sha256:9cf245ebcf858be78a5776d54521a85d5a6bdbb3f751566fae0379c271d50bc9
+PASS the Mission runs from the definition Charter serves: 13 steps, pack foundation
+PASS the recorded requirement kinds are the ones Charter serves: FR:gated NFR:untracked C:untracked SC:reported
+PASS next step discovery carries Charter governance: Governance: Charter activation sg3-rel (revision sha256:9cf245ebcf858be78a5776d54521a85d5a6bdbb3f751566fae0379c271d50bc9, governance sha256:b43d85109ba6a355c39a9b69f02906e7dcd9ca85dc7cc9cbc4a9cb793c16
+PASS next step specify carries Charter governance: Governance from Charter activation sg3-rel (revision sha256:9cf245ebcf858be78a5776d54521a85d5a6bdbb3f751566fae0379c271d50bc9, governance sha256:b43d85109ba6a355c39a9b69f02906e7dcd9ca85dc7cc9cbc4a9cb79
+PASS next step plan carries Charter governance: Governance from Charter activation sg3-rel (revision sha256:9cf245ebcf858be78a5776d54521a85d5a6bdbb3f751566fae0379c271d50bc9, governance sha256:b43d85109ba6a355c39a9b69f02906e7dcd9ca85dc7cc9cbc4a9cb79
+PASS Charter refuses: advancing next refused, the run stays at its step: CHARTER_ACTIVATION_NOT_FOUND; state not_started
+PASS qa refused not in force, nothing changed: hrough Charter activation sg3-rel, which must supply the qa Mission Type definition, and it did not (CHARTER_MISSION_TYPE_NOT_IN_FORCE: mission type 'qa' is not in force under activation sg3-rel). A local definition is not used in its place. Nothing was changed.", "spec_kitty_version": "4.0.0rc10"}
+
+PASS without the client, governed create refused: the software-dev Mission Type definition, and it did not (CHARTER_CLIENT_MISSING: the Charter client (openkitty-charter-client) is not installed). A local definition is not used in its place. Nothing was changed.", "spec_kitty_version": "4.0.0rc10"}
+
+PASS ungoverned project supplies a Mission Type definition (mission-type add): /tmp/claude-0/s/236168811837/scratchpad/a2/op4/x/foundation/missions/software-dev
+PASS ungoverned project creates a Mission without Charter: created
+PASS ungoverned status works: rc 0
+== stop service
+PASS service stopped: advancing next refused, the run stays at its step: _path": "/tmp/claude-0/s/236168811837/scratchpad/a2/released/run-20261224T143502Z/live/governed/repo/kitty-specs/refusals-01MAM7PS/mission-type"
+  },
+  "run_id": "602751b5cfc948cea58159b9685c8a01",
+  "step_id": null,
+  "is_query": false,
+  "preview_step": null,
+  "error_code": "CHARTER_NO_ANSWER"
+}
+
+PASS service stopped: query-mode next still works: rc 0
+PASS service stopped: status still works: rc 0
+PASS service stopped, report: next advances and says the governance is missing: Warning: CHARTER_NO_ANSWER: spec-kitty next for refusals-01MAM7PS (step discovery) continues WITHOUT the governance of Charter activation sg3-rel: it could not be asked (NewConnectionError: HTTPConnec

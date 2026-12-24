@@ -1,0 +1,5 @@
+Error [UPGRADE_ON_MISSION_BRANCH]: Refusing to upgrade: kitty/mission-legacy-two-01MAM7WR is the branch of Mission legacy-two-01MAM7WR, and no work package is claimed or in progress: consolidate refuses content committed outside every work package's review window. Keep the merge free of edits of its own: resolve any conflict without changing content. Run from the repository root checkout instead:
+  git switch main
+  spec-kitty upgrade
+  git switch kitty/mission-legacy-two-01MAM7WR
+  git merge main
