@@ -150,6 +150,8 @@ def _build_wp_prompt(
     if governance is not None:
         lines.append(governance)
     lines.append("")
+    if action == "implement" and owned is None:
+        lines.extend(_claim_lines(wp_id, agent, mission_slug))
     lines.extend(_isolation_rule_lines(wp_id, action))
 
     # Working directory
@@ -213,6 +215,26 @@ def _workspace_header_lines(
         lines.append("Workspace contract: repository root planning workspace")
     lines.append("")
     return lines
+
+
+def _claim_lines(wp_id: str, agent: str, mission_slug: str) -> list[str]:
+    """The claim step that opens the implement prompt (#8525).
+
+    ``next`` previews the work package and claims nothing (``runtime.next.discovery``), so the
+    performer claims it before any work is committed: the claim records the claim base the
+    ``for_review`` gate counts from and opens the review window consolidate bounds the branch by.
+    A commit made before it lies in no window. Re-running it on a claimed work package resumes.
+    An owned checkout claims through its own route (``agent action implement`` refuses it).
+    """
+    from runtime.next.runtime_bridge_cores import RESUME_COMMAND  # lazy: runtime_bridge_cores imports decision, which builds prompts
+
+    return [
+        "BEFORE YOU START: claim the work package, before you commit anything for it:",
+        _RUN_AS_WRITTEN_LINE,
+        "  " + RESUME_COMMAND.format(action="implement", wp_id=wp_id, agent=agent, mission_slug=mission_slug),
+        "  A commit made before the claim lies in no review window: the WP cannot then move to for_review, and consolidate refuses it.",
+        "",
+    ]
 
 
 def _isolation_rule_lines(wp_id: str, action: str) -> list[str]:

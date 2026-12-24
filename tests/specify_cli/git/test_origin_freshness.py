@@ -771,6 +771,30 @@ def test_diverged_status_with_a_merge_record_still_aborts_first() -> None:
     assert lines[4] == "    spec-kitty consolidate"
 
 
+@pytest.mark.parametrize("merge_record_exists", [False, True], ids=["no-record", "record"])
+def test_diverged_status_names_the_publish_route_for_a_branch_rebuilt_on_purpose(merge_record_exists: bool) -> None:
+    # #8525: a branch rebuilt to take a refused commit off it diverges from its remote; merging it
+    # back reintroduces the commit, so the remedy names the publish route beside the merge.
+    with pytest.raises(OriginFreshnessRefused) as caught:
+        _gate(
+            evidence=_verdict(FreshnessState.DIVERGED, "kitty/mission-x", behind=2, ahead=2),
+            merge_record_exists=merge_record_exists,
+            evidence_checkout=Path("/work/repo"),
+        )
+
+    text = str(caught.value)
+    assert "git push --force-with-lease origin kitty/mission-x" in text
+    assert text.index("pull --no-rebase") < text.index("--force-with-lease")
+
+
+def test_a_behind_status_has_no_publish_route() -> None:
+    # Strictly behind: nothing was rebuilt locally, so a fast-forward is the whole remedy.
+    with pytest.raises(OriginFreshnessRefused) as caught:
+        _gate(evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1), evidence_checkout=Path("/work/repo"))
+
+    assert "--force-with-lease" not in str(caught.value)
+
+
 def test_lane_refusal_text_gives_fetch_and_branch_force_remedy() -> None:
     with pytest.raises(OriginFreshnessRefused) as caught:
         _gate(lanes=(_verdict(FreshnessState.BEHIND, "kitty/lane-a", behind=1),))

@@ -93,7 +93,12 @@ def _assert_task_prompt(decision: Decision, *, action: str, repo_root: Path, mis
 
     if action == "implement":
         assert f"mark-status WP01.1 WP01.2 --wp WP01 --status done --mission {mission_slug}" in prompt
+        # #8525: next claims nothing, so its prompt opens with the claim, before the work and the commit step.
+        claim = f"spec-kitty agent action implement WP01 --agent {decision.agent} --mission {mission_slug}"
+        assert claim in prompt
+        assert prompt.index(claim) < prompt.index(_WP_PROMPT_START) < prompt.index("WHEN DONE:")
     else:
+        assert "agent action implement" not in prompt
         assert "REVIEW COMMANDS:" in prompt
         assert "APPROVE:" in prompt
     return prompt
