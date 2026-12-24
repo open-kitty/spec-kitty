@@ -13,7 +13,7 @@ from kernel.site_urls import INSTALL_AND_UPGRADE_URL
 from specify_cli.compat._detect.install_method import InstallMethod
 from specify_cli.compat.provider import NoNetworkProvider
 from specify_cli.compat.upgrade_hint import UpgradeHint, build_upgrade_hint
-from specify_cli.distribution.profile import DegradedDistributionProfile
+from specify_cli.distribution.profile import DegradedDistributionProfile, DistributionProfile
 
 
 # ---------------------------------------------------------------------------
@@ -234,6 +234,19 @@ class TestBuildUpgradeHintPackageArg:
         pipx_tokens = hint.command.split()
         assert "--extra-index-url" not in pipx_tokens
         assert not any(t.startswith("--extra-index-url") for t in pipx_tokens)
+
+    @pytest.mark.parametrize("method", [InstallMethod.PIPX, InstallMethod.PIP_USER, InstallMethod.PIP_SYSTEM])
+    def test_unrenderable_index_command_never_falls_back_to_a_pypi_only_command(self, method: InstallMethod, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A profile's index the sanitiser refuses gets the guide note, not the table's index-less command (#8547)."""
+        profile = DistributionProfile(package_name="spec-kitty-cli", extra_index_url="https://example.test/~releases/simple/")
+        monkeypatch.setattr("specify_cli.distribution.resolve_distribution_profile", lambda: profile)
+
+        hint = build_upgrade_hint(method)
+
+        assert hint.command is None
+        assert hint.note is not None
+        assert "release index" in hint.note
+        assert INSTALL_AND_UPGRADE_URL in hint.note
 
 
 # ---------------------------------------------------------------------------
