@@ -1,16 +1,17 @@
 ---
 work_package_id: WP02
 title: The Charter route writes the served lifecycle and guards into the record
-dependencies: [WP01]
+dependencies:
+- WP01
 requirement_refs:
 - FR-001
 - FR-002
+planning_base_branch: main
+merge_target_branch: main
+branch_strategy: Planning artifacts for this mission were generated on main. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into main unless the human explicitly redirects the landing branch.
 subtasks:
 - WP02-T1
 phase: S1
-assignee: ''
-agent: claude
-shell_pid: ''
 history:
 - at: '2026-12-24T20:20:00Z'
   actor: claude
@@ -24,7 +25,9 @@ owned_files:
 - tests/core/test_charter_provider.py
 - tests/core/test_governed_mission_create.py
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP02 – The Charter route writes the served lifecycle and guards into the record
 

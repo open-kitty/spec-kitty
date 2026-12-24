@@ -1,16 +1,18 @@
 ---
 work_package_id: WP05
 title: Guarded Mission-level step transitions; the transition taken is recorded
-dependencies: [WP01, WP03]
+dependencies:
+- WP01
+- WP03
 requirement_refs:
 - FR-005
 - FR-006
+planning_base_branch: main
+merge_target_branch: main
+branch_strategy: Planning artifacts for this mission were generated on main. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into main unless the human explicitly redirects the landing branch.
 subtasks:
 - WP05-T1
 phase: S1
-assignee: ''
-agent: claude
-shell_pid: ''
 history:
 - at: '2026-12-24T20:20:00Z'
   actor: claude
@@ -27,7 +29,9 @@ owned_files:
 - src/runtime/next/progression_record.py
 - tests/next/test_guarded_step_transitions.py
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP05 – Guarded Mission-level step transitions; the transition taken is recorded
 

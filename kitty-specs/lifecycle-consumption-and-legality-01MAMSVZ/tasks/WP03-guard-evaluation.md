@@ -1,15 +1,16 @@
 ---
 work_package_id: WP03
 title: Core evaluates the six contract builtins; decide() applies blocking and on_indeterminate
-dependencies: [WP01]
+dependencies:
+- WP01
 requirement_refs:
 - FR-004
+planning_base_branch: main
+merge_target_branch: main
+branch_strategy: Planning artifacts for this mission were generated on main. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into main unless the human explicitly redirects the landing branch.
 subtasks:
 - WP03-T1
 phase: S1
-assignee: ''
-agent: claude
-shell_pid: ''
 history:
 - at: '2026-12-24T20:20:00Z'
   actor: claude
@@ -24,7 +25,9 @@ owned_files:
 - src/specify_cli/status/guards/**
 - tests/status/guards/**
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP03 – Core evaluates the six contract builtins; decide() applies blocking and on_indeterminate
 

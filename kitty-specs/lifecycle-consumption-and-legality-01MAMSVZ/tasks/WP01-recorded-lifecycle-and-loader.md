@@ -7,12 +7,12 @@ requirement_refs:
 - FR-002
 - FR-007
 - NFR-001
+planning_base_branch: main
+merge_target_branch: main
+branch_strategy: Planning artifacts for this mission were generated on main. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into main unless the human explicitly redirects the landing branch.
 subtasks:
 - WP01-T1
 phase: S1
-assignee: ''
-agent: claude
-shell_pid: ''
 history:
 - at: '2026-12-24T20:20:00Z'
   actor: claude
@@ -35,7 +35,9 @@ owned_files:
 - docs/guides/how-to/installation/upgrade-to-4-0.md
 - docs/changelog/unreleased/8538.added.md
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP01 – The recorded definition carries its lifecycle and guards; the loader accepts, validates and refuses by name
 

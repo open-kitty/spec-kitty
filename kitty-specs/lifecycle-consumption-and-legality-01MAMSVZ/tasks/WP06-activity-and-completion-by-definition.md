@@ -1,19 +1,21 @@
 ---
 work_package_id: WP06
 title: Activity selection and step completion from the definition; no step id selects behaviour
-dependencies: [WP04, WP05]
+dependencies:
+- WP04
+- WP05
 requirement_refs:
 - FR-005
 - FR-003
 - SC-001
 - SC-002
 - SC-003
+planning_base_branch: main
+merge_target_branch: main
+branch_strategy: Planning artifacts for this mission were generated on main. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into main unless the human explicitly redirects the landing branch.
 subtasks:
 - WP06-T1
 phase: S1
-assignee: ''
-agent: claude
-shell_pid: ''
 history:
 - at: '2026-12-24T20:20:00Z'
   actor: claude
@@ -42,7 +44,9 @@ owned_files:
 - tests/kernel/test_mission_runtime_shape.py
 - docs/architecture/definition-driven-execution.md
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP06 – Activity selection and step completion from the definition; no step id selects behaviour
 

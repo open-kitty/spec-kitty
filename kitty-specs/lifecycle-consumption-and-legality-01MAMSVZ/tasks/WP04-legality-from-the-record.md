@@ -1,16 +1,18 @@
 ---
 work_package_id: WP04
 title: A WP's moves are the recorded lifecycle's edges whose guards pass; legacy Missions in one function
-dependencies: [WP01, WP03]
+dependencies:
+- WP01
+- WP03
 requirement_refs:
 - FR-003
 - NFR-002
+planning_base_branch: main
+merge_target_branch: main
+branch_strategy: Planning artifacts for this mission were generated on main. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into main unless the human explicitly redirects the landing branch.
 subtasks:
 - WP04-T1
 phase: S1
-assignee: ''
-agent: claude
-shell_pid: ''
 history:
 - at: '2026-12-24T20:20:00Z'
   actor: claude
@@ -34,7 +36,9 @@ owned_files:
 - tests/specify_cli/status/test_wp_state.py
 - tests/status/test_bootstrap.py
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP04 – A WP's moves are the recorded lifecycle's edges whose guards pass; legacy Missions in one function
 
