@@ -14305,6 +14305,22 @@
       "subject": "the presence snapshot carries has_generated_docs and a generated_docs tag",
       "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
       "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_doctrine_paths.py",
+      "test": "test_boundary_escape_live_count_has_a_floor",
+      "kind": "retired",
+      "subject": "Gate C's live count of boundary-escaping cross-links (floor 3)",
+      "reason": "the live count fell to 0: Afterimage R4 (Q10) deleted the scaffolded .kittify/AGENTS.md template, the only shipped asset whose links crossed the asset boundary; Operator ruling 24 Dec 2026, relayed by the Core lander: retire the count floor rather than re-pin it. Non-vacuity stays with the planted-site tests in the same file: test_boundary_escaping_link_would_false_red_without_its_discriminator, test_gate_c_boundary_discriminator_does_not_swallow_an_in_boundary_violation, test_gate_c_boundary_discriminator_treats_sibling_shipped_roots_as_in_boundary and test_gate_c_rejects_a_planted_broken_link",
+      "work_package": "Afterimage R4"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_doctrine_paths.py",
+      "test": "test_cross_link_scope_is_pinned",
+      "kind": "retired",
+      "subject": "Gate C's in-scope markdown file count under src/specify_cli/assets (floor 65)",
+      "reason": "the in-scope count fell to 64 with that template: Afterimage R4 (Q10) deleted the scaffolded .kittify/AGENTS.md template, the only shipped asset whose links crossed the asset boundary; Operator ruling 24 Dec 2026, relayed by the Core lander: retire the count floor rather than re-pin it. Non-vacuity stays with the planted-site tests in the same file: test_boundary_escaping_link_would_false_red_without_its_discriminator, test_gate_c_boundary_discriminator_does_not_swallow_an_in_boundary_violation, test_gate_c_boundary_discriminator_treats_sibling_shipped_roots_as_in_boundary and test_gate_c_rejects_a_planted_broken_link",
+      "work_package": "Afterimage R4"
     }
   ]
 }
