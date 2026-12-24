@@ -96,7 +96,7 @@ Spec Kitty from a Git revision as that guide's pre-release route shows. Upgradin
 Install the CLI:
 
 ```bash
-pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 ```
 
 > **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the CLI's `spec-kitty-events` dependency, which is released on GitHub only since 12.0.0, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the recommended route: its `--index` takes `spec-kitty-cli` and `spec-kitty-events` from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of either package if one ever appeared on PyPI.
@@ -105,14 +105,14 @@ pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/sp
 own virtual environment and avoids the `externally-managed-environment` errors
 common on modern Linux distributions.
 
-> **Installing 4.0.0rc9?** The commands in this section do not install it today. Use the [verified RC9 route](docs/guides/how-to/installation/install-spec-kitty.md#install-the-rc9-release).
+> **Installing 4.0.0rc9.** The commands in this section install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](docs/guides/how-to/installation/install-spec-kitty.md#install-the-rc9-release).
 
-> **4.x is in release candidate.** Until 4.0.0 is released, a plain install gets the latest stable 3.x release, which has no `consolidate` command. The pre-release flag in each install command on this page (`--pip-args=--pre` for pipx, `--prerelease=allow` for uv, `--pre` for pip) installs the latest 4.x release candidate.
+> **4.x is in release candidate.** Until 4.0.0 is released, a plain install gets the latest stable 3.x release, which has no `consolidate` command. The pre-release flag in each install command on this page (`--pip-args=--pre` for pipx, `--pre` for pip, and for uv the exact `==4.0.0rc9` pin) installs the latest 4.x release candidate.
 
 Other supported install methods:
 
 ```bash
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 # or, inside an activated virtual environment
 python -m pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
 ```

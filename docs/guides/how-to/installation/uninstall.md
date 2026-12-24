@@ -3,7 +3,7 @@ title: Uninstall Spec Kitty
 description: 'How to uninstall spec kitty with Spec Kitty 3.2: Remove the spec-kitty CLI and, optionally, the project files it generated. This page also covers rollback.'
 doc_status: active
 kind: How-To
-updated: '2026-12-18T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 related:
 - guides/how-to/installation/install-macos
 - guides/how-to/installation/upgrade-cli
@@ -124,7 +124,7 @@ If a CLI upgrade or project migration left you in a bad state, roll back in two 
 pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli==<previous-version>
 
 # uv tool
-uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli==<previous-version>
+uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match spec-kitty-cli==<previous-version>
 
 # pip in venv
 pip install --force-reinstall --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ 'spec-kitty-cli==<previous-version>'
@@ -159,7 +159,7 @@ git revert <upgrade-commit-sha>
 Uninstalling does not lock you out. To reinstall:
 
 ```bash
-pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 cd /path/to/project
 spec-kitty init . --ai claude   # idempotent; re-creates agent dirs only for configured agents
 ```

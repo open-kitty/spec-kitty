@@ -3,7 +3,7 @@ title: How to Install and Upgrade Spec Kitty
 description: 'How to install and upgrade spec kitty with Spec Kitty 3.2: Spec Kitty has two distinct upgrade concepts:.'
 doc_status: active
 kind: How-To
-updated: '2026-12-18T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -30,12 +30,12 @@ Spec Kitty never silently upgrades itself and never touches projects you are not
 
 ## Install the CLI
 
-> **Installing 4.0.0rc9?** The uv and pipx commands on this page do not install it today. Use the [verified RC9 route](install-spec-kitty.md#install-the-rc9-release).
+> **Installing 4.0.0rc9.** The commands on this page install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](install-spec-kitty.md#install-the-rc9-release).
 
 For new installations, prefer `pipx`:
 
 ```bash
-pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 pipx ensurepath
 spec-kitty --version
 ```
@@ -49,7 +49,7 @@ installations.
 Other supported install methods:
 
 ```bash
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 ```
 
 ```bash

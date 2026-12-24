@@ -3,7 +3,7 @@ title: Pip vs pipx vs uv — which installer should you use?
 description: "Choosing a Python installer for the Spec Kitty CLI: pipx by default, uv tool for uv teams, pip in a venv for contributors, and why per-tool isolation and PEP 668 matter."
 doc_status: active
 kind: Explanation
-updated: '2026-09-30T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -108,9 +108,9 @@ For most users, **pipx** is the right default. It is:
 
 - Officially blessed by the Python packaging ecosystem.
 - Available on every major distribution.
-- Self-contained — `pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli` is one command.
+- Self-contained — `pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli` is one command.
 
-If your team has already standardized on uv, prefer `uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli` so all your Python tooling lives in the same place.
+If your team has already standardized on uv, prefer `uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"` so all your Python tooling lives in the same place.
 
 Only fall back to `pip in a venv` when you are managing the venv intentionally (contributors, CI/CD, special interpreters).
 

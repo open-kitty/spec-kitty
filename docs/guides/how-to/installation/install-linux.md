@@ -3,7 +3,7 @@ title: Install Spec Kitty on Linux
 description: Install the Spec Kitty 3.2 CLI on Linux with pipx, uv, or a virtual environment and verify the command works.
 doc_status: active
 kind: How-To
-updated: '2026-12-18T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 related:
 - guides/how-to/installation/install-macos
 - guides/how-to/installation/install-windows
@@ -44,7 +44,7 @@ Install the `spec-kitty` CLI on a Linux distribution using your preferred Python
 
 - On modern distros (Ubuntu 24.04, Debian 12, Fedora 39+) the system Python is "externally managed" per PEP 668. Use pipx or uv tool to avoid `--break-system-packages`.
 
-> **Installing 4.0.0rc9?** The uv and pipx commands on this page do not install it today. Use the [verified RC9 route](install-spec-kitty.md#install-the-rc9-release).
+> **Installing 4.0.0rc9.** The commands on this page install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](install-spec-kitty.md#install-the-rc9-release).
 
 ## Method 1: pipx (recommended for global tool install)
 
@@ -65,7 +65,7 @@ pipx ensurepath
 Then install Spec Kitty:
 
 ```bash
-pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 spec-kitty --version
 ```
 
@@ -78,7 +78,7 @@ spec-kitty --version
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
 # install spec-kitty
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 spec-kitty --version
 ```
 
