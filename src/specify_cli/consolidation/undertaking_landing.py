@@ -27,7 +27,12 @@ So a landing here requires, each refused with its own code:
   commit on the Mission branch after ``accept_commit`` changes only the Mission's
   own bookkeeping (its ``mission-events.jsonl``, and in its ``meta.json`` only the
   keys ``spec-kitty accept`` writes), so the tree integrated is the tree accepted;
-* a clean merge into the target (``LANDING_CONFLICT``).
+* the target's record of the Mission, if it holds one, is one the Mission branch's
+  continues (``PROGRESSION_HISTORY_DIVERGED``);
+* a clean merge into the target (``LANDING_CONFLICT``), whose copy of the Mission's
+  own files is the accepted copy, under the same bookkeeping allowance
+  (``ACCEPTED_CONTENT_CHANGED``; Operator ruling of 24 December 2026, "Refuse it":
+  a target that changed them after the acceptance would land content nobody accepted).
 
 The landing is one merge commit of the target and the Mission branch, plus one
 commit stamping ``merged_at`` / ``merged_commit`` in the Mission's ``meta.json``,
@@ -248,7 +253,8 @@ def _meta_changed_beyond_acceptance(repo_root: Path, mission_slug: str, accept_c
     return [f"kitty-specs/{mission_slug}/meta.json ({key})" for key in keys]
 
 
-def _merge_commit(repo_root: Path, target_tip: str, mission_tip: str, message: str) -> str:
+def _merged_tree(repo_root: Path, target_tip: str, mission_tip: str) -> str:
+    """The tree of merging the Mission branch into the target, written without touching any checkout."""
     from kernel.git import GitCommandError, merge_tree
 
     try:
@@ -260,7 +266,37 @@ def _merge_commit(repo_root: Path, target_tip: str, mission_tip: str, message: s
         raise UndertakingLandingRefused(
             "LANDING_CONFLICT", f"the Mission branch does not merge cleanly into the target; conflicting: {detail}. Nothing was changed."
         )
-    tree = merged.tree
+    return merged.tree
+
+
+def _check_merged_content_is_accepted(repo_root: Path, mission_slug: str, accept_commit: str, tree: str, target_branch: str) -> None:
+    """The merge result's copy of the Mission's own files is the accepted copy (Operator ruling, 24 Dec 2026: "Refuse it").
+
+    The branch-tip check proves the Mission branch adds nothing unaccepted; this one
+    proves the merge does not either: a target that cleanly changed the Mission's
+    files after the acceptance would otherwise land content nobody accepted. The same
+    bookkeeping allowance holds: in ``meta.json`` only the acceptance's keys may
+    differ. The record is not compared here: :func:`_check_target_record_agrees`
+    has already refused a target whose record the Mission branch's does not continue.
+    """
+    from kernel.git.listing import changed_paths
+
+    prefix = f"kitty-specs/{mission_slug}/"
+    meta_path, log_path = f"{prefix}meta.json", f"{prefix}mission-events.jsonl"
+    paths = {str(path) for path in changed_paths(repo_root, accept_commit, tree, pathspecs=(prefix,))}
+    changed = sorted(paths - {meta_path, log_path})
+    if meta_path in paths:
+        changed.extend(_meta_changed_beyond_acceptance(repo_root, mission_slug, accept_commit, tree))
+    if changed:
+        raise UndertakingLandingRefused(
+            "ACCEPTED_CONTENT_CHANGED",
+            f"merging into {target_branch!r} changes the Mission's own files from what was accepted at {accept_commit[:12]}: "
+            f"{', '.join(changed)}. {target_branch!r} changed them after the acceptance; merge {target_branch!r} into the "
+            "Mission branch, accept the Mission again so what lands is what was accepted, then land. Nothing was changed.",
+        )
+
+
+def _merge_commit(repo_root: Path, tree: str, target_tip: str, mission_tip: str, message: str) -> str:
     made = _git(repo_root, "commit-tree", tree, "-p", target_tip, "-p", mission_tip, "-m", message)
     if made.returncode != 0:
         raise UndertakingLandingRefused("LANDING_FAILED", made.stderr.strip())
@@ -316,7 +352,9 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
     target_tip = _tip(repo_root, target_branch)
     mission_tip = _tip(repo_root, mission_branch)
     _check_target_record_agrees(repo_root, mission_slug, meta.get("mission_id"), target_branch, target_tip, rows)
-    merge = _merge_commit(repo_root, target_tip, mission_tip, f"Land {mission_slug} ({mission_branch}, accepted at {accept_commit[:12]})")
+    tree = _merged_tree(repo_root, target_tip, mission_tip)
+    _check_merged_content_is_accepted(repo_root, mission_slug, accept_commit, tree, target_branch)
+    merge = _merge_commit(repo_root, tree, target_tip, mission_tip, f"Land {mission_slug} ({mission_branch}, accepted at {accept_commit[:12]})")
     # Asked before the dry run answers, so a dry run that passes is a landing that proceeds.
     if head == mission_branch and _has_tracked_changes(repo_root):
         raise UndertakingLandingRefused(
