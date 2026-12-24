@@ -1,7 +1,7 @@
 {
-  "event_count": 21,
-  "last_event_id": "01MAN1NC2Z44KQ7F7CZZGHHNVQ",
-  "materialized_at": "2026-12-24T22:10:05.535775+00:00",
+  "event_count": 22,
+  "last_event_id": "01MAN1PTTFN7NXP5HSA6J7N10K",
+  "materialized_at": "2026-12-24T22:10:53.391682+00:00",
   "mission_number": "",
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
-    "in_progress": 1,
+    "for_review": 2,
+    "in_progress": 0,
     "in_review": 0,
     "planned": 3
   },
@@ -79,9 +79,9 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01MAN0W9ZEDGDYN0SSZDWFNK41",
-      "last_transition_at": "2026-12-24T21:56:23.060786+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MAN1PTTFN7NXP5HSA6J7N10K",
+      "last_transition_at": "2026-12-24T22:10:53.391682+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T22:05:59Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=19376 – Implemented in lane-c commit d81beeda. Tests (lane .venv): pytest tests/status/guards -> 30 passed; pytest tests/status -n auto --dist loadfile -> 2319 passed, 7 skipped; pytest tests/architectural/test_layer_rules.py -> 69 passed; make test-fast -> 3107 passed, 9 skipped. ruff check, ruff format --check, mypy --strict clean on touched files. Mutation spot-checks: review-approved source keying and dependency-ready readiness each turn tests red."
