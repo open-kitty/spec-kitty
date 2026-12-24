@@ -114,16 +114,13 @@ class BaseMigration(ABC):
 
     #: The migration's effect lives OUTSIDE version control -- clone-local state
     #: such as ``.git/info/exclude``, ``git config --local`` or ``.git/hooks``.
-    #: The tracked, pushed ``metadata.yaml`` ledger records one clone's local
-    #: state yet propagates to every clone, so a recorded ledger is NOT
-    #: authoritative for these: a pulled clone that lacks the effect would
-    #: otherwise skip the migration forever (#6233). When True,
-    #: the skip decision went to this checkout's own ``detect()`` instead of
-    #: trusting the ledger. The default
-    #: is False, so a TRACKED-effect migration stays recorded-once-and-skipped.
-    #: Requires an idempotent ``apply()`` (reselection re-applies it): see
-    #: ADR ``2026-07-07-1`` and the ``test_clone_local_migration_idempotent``
-    #: gate.
+    #: This is the routing key for the ledger partition (ADR ``2026-10-17-1``):
+    #: True records the migration in the gitignored clone-local partition
+    #: (``.kittify/migrations/clone-local.jsonl``), False (the default) in the
+    #: tracked ``.kittify/migration-ledger.jsonl``. A clone-local record does
+    #: not propagate, so a fresh clone sees the migration as pending and applies
+    #: it again; a clone-local migration's ``apply()`` must therefore be
+    #: idempotent (gate: ``tests/upgrade/test_clone_local_migration_idempotent.py``).
     clone_local_effect: ClassVar[bool] = False
 
     #: The ``migration_id`` of the shipped migration this one replaces, when this
