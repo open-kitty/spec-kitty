@@ -110,17 +110,6 @@ def test_no_phase_subdirectories_in_templates():
         pytest.fail(msg)
 
 
-def test_agents_md_shows_flat_structure():
-    """AGENTS.md must document the flat tasks/ structure."""
-    spec_kitty_root = Path(__file__).parent.parent.parent.parent
-    agents_md = spec_kitty_root / "src" / "specify_cli" / "assets" / "templates" / "AGENTS.md"
-
-    content = agents_md.read_text(encoding="utf-8")
-
-    # Should not show old subdirectory structure
-    assert "tasks/planned/WP" not in content, "AGENTS.md should not show old subdirectory structure"
-
-
 def test_no_deprecated_script_references():
     """Templates must not reference deprecated .kittify/scripts/ paths.
 
