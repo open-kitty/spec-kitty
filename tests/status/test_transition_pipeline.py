@@ -40,6 +40,10 @@ from specify_cli.status.models import (
 )
 from specify_cli.status.transition_pipeline import PreparedTransition, prepare_transition
 from tests.status.conftest import seed_wp_to_planned as _seed_planned
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = pytest.mark.fast
 
@@ -111,6 +115,7 @@ def _prepare(feature_dir: Path, request: TransitionRequest, from_lane: str, **ex
         mission_id=_MISSION_ID,
         from_lane=from_lane,
         **extra,
+        lifecycle=LEGACY_LIFECYCLE,
     )
 
 

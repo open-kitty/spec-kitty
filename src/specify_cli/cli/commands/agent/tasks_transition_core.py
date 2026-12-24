@@ -76,7 +76,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from specify_cli.cli.commands.agent.tasks_finalize_validation import (
     _is_backward_transition,
@@ -89,6 +89,7 @@ from specify_cli.core.subtask_recipe import mark_status_recipe
 from specify_cli.status import (
     GuardContext,
     Lane,
+    lifecycle_allows_edge,
     requires_review_ref,
     resolve_lane_alias,
     validate_transition,
@@ -96,6 +97,9 @@ from specify_cli.status import (
 )
 from specify_cli.status import _actor_key, is_latest_implementer, is_participant, is_stand_in
 from specify_cli.review.cycle import OPERATOR_REWIND_SENTINEL, is_operator_rewind_sentinel
+
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
 
 # Terminal lanes that build approval evidence + run the rejected-verdict guard.
 _APPROVAL_LANES: tuple[str, ...] = (Lane.APPROVED, Lane.DONE)
@@ -206,6 +210,12 @@ class MoveTaskRequest:
     # #7601: the branch the WP-file commit runs on (the branch the protected-branch
     # checks judged). ``None`` (default) means ``target_branch``, as before.
     commit_branch: str | None = None
+    # FR-003: the lifecycle the Mission's moves are decided by, read by the shell
+    # (``runtime.next.lifecycle_definition.recorded_work_package_lifecycle``).
+    # ``None`` means the shell holds none: the plan is decided under Core's
+    # incumbent machine, and the transition pipeline still decides the move by the
+    # Mission's own lifecycle.
+    lifecycle: RecordedLifecycle | None = None
 
 
 @dataclass(frozen=True)
@@ -302,6 +312,7 @@ def build_transition_plan(
     arb_review_ref: str | None,
     note_text: str | None,
     review_result: object | None = None,
+    lifecycle: RecordedLifecycle | None = None,
 ) -> TransitionPlan:
     """Compute the canonical lane, hop list, force flag, reason, and review_ref.
 
@@ -333,6 +344,12 @@ def build_transition_plan(
     (reviewer + verdict + reference) into for the two ``in_review -> *`` edges; it
     still feeds the internal FSM verdict, but the shared wire contract is now the
     binding gate for the family's force flag.
+
+    ``lifecycle`` is the Mission's (FR-003): the force-free question is asked of it.
+    ``None`` (a plan built without a Mission) asks Core's incumbent machine. The
+    force this plan adds to a rollback is for the wire contract only; in a Mission
+    with a recorded lifecycle, :func:`_guard_lifecycle_edge` has already refused a
+    rollback along an edge the lifecycle does not declare, so it never bridges one.
     """
     canonical_lane = resolve_lane_alias(target_lane)
 
@@ -383,7 +400,7 @@ def build_transition_plan(
             review_ref=emit_review_ref,
             review_result=review_result,
         )
-        legal_force_free, _ = validate_transition(old_lane, canonical_lane, ctx_with_evidence)
+        legal_force_free, _ = validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=_decided_by(lifecycle))
         # #3307: stay force-free ONLY when the internal FSM *and* the shared
         # wire contract (the one the SaaS ingestion endpoint enforces) both
         # accept the edge force-free. When the wire contract requires force —
@@ -809,6 +826,45 @@ def _feedback_usable(req: MoveTaskRequest) -> bool:
     return req.feedback_provided and req.feedback_exists and req.feedback_is_file and bool((req.feedback_content or "").strip())
 
 
+def _decided_by(lifecycle: RecordedLifecycle | None) -> RecordedLifecycle:
+    """The lifecycle a plan's questions are asked of: the Mission's, else Core's incumbent machine."""
+    if lifecycle is not None:
+        return lifecycle
+    from runtime.next.lifecycle_definition import work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
+
+    return work_package_lifecycle(None)
+
+
+def _guard_lifecycle_edge(req: MoveTaskRequest) -> RefuseExit1 | None:
+    """Refuse an unforced move along an edge the Mission's recorded lifecycle does not declare (FR-003).
+
+    Every hop the plan would emit (:func:`_lane_targets_for_emit`) must be an edge of
+    the lifecycle. It runs before any guard whose proceed arm persists anything, so a
+    refused move writes nothing, and before :func:`build_transition_plan` adds the
+    wire contract's force to a rollback, which must not bridge a missing edge. A
+    Mission without a recorded lifecycle (``req.lifecycle`` ``None``, or the
+    incumbent machine) is left to the transition pipeline, as before; so is a
+    ``--force`` move, which bridges a missing edge as it always has.
+    """
+    from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads this one
+
+    lifecycle = req.lifecycle
+    if req.force or lifecycle is None or isinstance(lifecycle, LegacyLifecycle):
+        return None
+    source = resolve_lane_alias(req.old_lane)
+    if resolve_lane_alias(req.target_lane) == source:
+        return None  # an alias of the current lane collapses to no move
+    for target in _lane_targets_for_emit(req.old_lane, req.target_lane):
+        if not lifecycle_allows_edge(lifecycle, source, target):
+            onward = ", ".join(f"--to {edge_target}" for _edge_source, edge_target in lifecycle.edges_from(source)) or "none"
+            return RefuseExit1(
+                f"Cannot move {req.task_id} from '{source}' to '{target}': {source} -> {target} is not an edge of this "
+                f"Mission's lifecycle {lifecycle.id!r} (recorded in its mission-type definition). Moves from '{source}': {onward}."
+            )
+        source = target
+    return None
+
+
 def _guard_done_exit(req: MoveTaskRequest) -> RefuseExit1 | None:
     """Refuse an unforced move out of ``done`` before anything is recorded (#5447).
 
@@ -937,6 +993,7 @@ _GUARDS = (
     _guard_protected_branch,
     _guard_agent_ownership,
     _guard_done_exit,
+    _guard_lifecycle_edge,
     _guard_rejected_verdict,
     _guard_feedback_file,
     _guard_planned_rollback,
@@ -1063,6 +1120,7 @@ def decide_transition(req: MoveTaskRequest) -> TransitionOutcome:
         review_feedback_pointer=req.feedback_source if req.feedback_provided and _is_approved_reopen(req.old_lane, req.target_lane) else None,
         arb_review_ref=None,
         note_text=note_text,
+        lifecycle=req.lifecycle,
     )
     return Emit(
         plan=plan,

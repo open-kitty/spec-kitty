@@ -1,0 +1,52 @@
+schema_version: '1.0'
+id: research-inquiry
+title: Research line of inquiry
+description: 'The states a line of inquiry moves through: it is investigated, challenged, and sent back for more
+  evidence until it is accepted or rejected.'
+initial: proposed
+states:
+- id: proposed
+  title: Proposed
+- id: investigating
+  title: Investigating
+  description: Evidence is being gathered.
+- id: challenged
+  title: Challenged
+  description: An opposed reviewer is attacking the finding.
+- id: accepted
+  title: Accepted
+  description: The finding survived challenge.
+  terminal: true
+- id: rejected
+  title: Rejected
+  description: Refuted, or out of scope.
+  terminal: true
+transitions:
+- from: proposed
+  to: investigating
+  event: start
+- from: proposed
+  to: rejected
+  event: out_of_scope
+- from: investigating
+  to: challenged
+  event: submit
+  guard:
+  - ref: evidence-cited
+- from: challenged
+  to: investigating
+  event: more_evidence
+- from: challenged
+  to: accepted
+  event: sufficient
+  guard:
+  - ref: opposed-review-recorded
+    config:
+      min_opposed: 1
+- from: challenged
+  to: rejected
+  event: refuted
+  guard:
+  - ref: opposed-review-recorded
+    config:
+      min_opposed: 1
