@@ -248,14 +248,15 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
     target_tip = _tip(repo_root, target_branch)
     mission_tip = _tip(repo_root, mission_branch)
     merge = _merge_commit(repo_root, target_tip, mission_tip, f"Land {mission_slug} ({mission_branch}, accepted at {accept_commit[:12]})")
-    if dry_run:
-        report.notes.append("dry run: every landing condition holds; nothing was changed")
-        return report
+    # Asked before the dry run answers, so a dry run that passes is a landing that proceeds.
     if head == mission_branch and _has_tracked_changes(repo_root):
         raise UndertakingLandingRefused(
             "LANDING_CHECKOUT_DIRTY",
             f"the repository root checkout (on {mission_branch!r}) has uncommitted changes; commit or stash them, then land again. Nothing was changed.",
         )
+    if dry_run:
+        report.notes.append("dry run: every landing condition holds; nothing was changed")
+        return report
     stamped = _stamp_commit(repo_root, merge, mission_slug, merge)
     # The target moves first, by compare-and-swap; a checkout of the target elsewhere is
     # dirty-checked before it moves and resynced after. Only then does the repository root
