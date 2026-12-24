@@ -1038,7 +1038,7 @@ def test_committed_attributes_source_reads_the_target_tip(conflict: Conflict) ->
 
 
 # ---------------------------------------------------------------------------
-# One live read of every merge.* key per guard call (#5604 spawn ceiling, #7689)
+# One live read of every merge.* key per guard call (#5604, #7689)
 # ---------------------------------------------------------------------------
 
 

@@ -358,9 +358,9 @@ def test_the_job_is_required_by_the_terminal_gate() -> None:
     assert JOB not in router_gate.ADVISORY_JOB_NAMES, "a required job is never advisory"
 
 
-def test_the_advisory_set_is_the_one_ruled_entry() -> None:
-    """An advisory job is priced debt (Standing Order #5); the spawn-budget lane is one by operator ruling (#8003)."""
-    assert frozenset({"tests (consolidate git-spawn budget)"}) == router_gate.ADVISORY_JOB_NAMES
+def test_the_advisory_set_is_empty() -> None:
+    """An advisory job is priced debt (Standing Order #5); the one ruled entry (#8003) was retired with its lane."""
+    assert frozenset() == router_gate.ADVISORY_JOB_NAMES
 
 
 CALLER_ROW = "docs site (doc-kitty build)"  # a called job's rows are reported as `<caller> / <callee>`

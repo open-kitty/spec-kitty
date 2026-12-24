@@ -14472,6 +14472,54 @@
       "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
       "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
       "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/integration/test_7689_consolidate_git_spawn_ceiling.py",
+      "test": "test_consolidate_of_one_approved_work_package_stays_under_the_git_spawn_ceiling",
+      "kind": "retired",
+      "subject": "one consolidate run of the acceptance scenario starts at most SPAWN_CEILING git processes",
+      "reason": "Retired by the Operator's ruling of 24 December 2026 (relayed in the landing session of #8497): retire ratchet gates rather than accommodate them; the git-spawn budget is 'likely a left over from an earlier remediation mission, not a hard constraint. Why would we care about the git interaction count?' The count stood in for a user-visible consequence (#7689): the nightly acceptance-bdd scenario 'Consolidating lands the approved work and leaves my untracked files alone' (tests/scenarios/consolidate/consolidate.feature) timed out running spec-kitty consolidate on a Windows runner. That scenario still runs in the gating pass of ci-nightly.yml's acceptance-bdd job on windows-latest, under CliProcessDriver.CONSOLIDATE_TIMEOUT (4 minutes; tests/ci/test_acceptance_cli_ceilings.py keeps it bounded), so a slow consolidate still fails there. The run-scoped git read cache (#7689) keeps its own behaviour tests. Removed with it: the advisory per-PR lane 'tests (consolidate git-spawn budget)', its router group consolidate_spawn_budget and scrub row, and its router_gate.ADVISORY_JOB_NAMES entry (#8003, #8060).",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/ci/test_consolidate_spawn_budget_routing.py",
+      "test": "test_a_path_that_can_change_the_spawn_count_selects_the_lane",
+      "kind": "retired",
+      "subject": "a change under consolidate's git-reading packages selects the consolidate git-spawn budget lane",
+      "reason": "Retired by the Operator's ruling of 24 December 2026 (relayed in the landing session of #8497): retire ratchet gates rather than accommodate them; the git-spawn budget is 'likely a left over from an earlier remediation mission, not a hard constraint. Why would we care about the git interaction count?' The count stood in for a user-visible consequence (#7689): the nightly acceptance-bdd scenario 'Consolidating lands the approved work and leaves my untracked files alone' (tests/scenarios/consolidate/consolidate.feature) timed out running spec-kitty consolidate on a Windows runner. That scenario still runs in the gating pass of ci-nightly.yml's acceptance-bdd job on windows-latest, under CliProcessDriver.CONSOLIDATE_TIMEOUT (4 minutes; tests/ci/test_acceptance_cli_ceilings.py keeps it bounded), so a slow consolidate still fails there. The run-scoped git read cache (#7689) keeps its own behaviour tests. Removed with it: the advisory per-PR lane 'tests (consolidate git-spawn budget)', its router group consolidate_spawn_budget and scrub row, and its router_gate.ADVISORY_JOB_NAMES entry (#8003, #8060).",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/ci/test_consolidate_spawn_budget_routing.py",
+      "test": "test_an_unrelated_diff_does_not_select_the_lane",
+      "kind": "retired",
+      "subject": "an unrelated diff does not select the consolidate git-spawn budget lane",
+      "reason": "Retired by the Operator's ruling of 24 December 2026 (relayed in the landing session of #8497): retire ratchet gates rather than accommodate them; the git-spawn budget is 'likely a left over from an earlier remediation mission, not a hard constraint. Why would we care about the git interaction count?' The count stood in for a user-visible consequence (#7689): the nightly acceptance-bdd scenario 'Consolidating lands the approved work and leaves my untracked files alone' (tests/scenarios/consolidate/consolidate.feature) timed out running spec-kitty consolidate on a Windows runner. That scenario still runs in the gating pass of ci-nightly.yml's acceptance-bdd job on windows-latest, under CliProcessDriver.CONSOLIDATE_TIMEOUT (4 minutes; tests/ci/test_acceptance_cli_ceilings.py keeps it bounded), so a slow consolidate still fails there. The run-scoped git read cache (#7689) keeps its own behaviour tests. Removed with it: the advisory per-PR lane 'tests (consolidate git-spawn budget)', its router group consolidate_spawn_budget and scrub row, and its router_gate.ADVISORY_JOB_NAMES entry (#8003, #8060).",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/ci/test_consolidate_spawn_budget_routing.py",
+      "test": "test_the_lane_runs_exactly_the_budget_test_and_only_reports",
+      "kind": "retired",
+      "subject": "the budget lane runs exactly the spawn-ceiling test and is advisory",
+      "reason": "Retired by the Operator's ruling of 24 December 2026 (relayed in the landing session of #8497): retire ratchet gates rather than accommodate them; the git-spawn budget is 'likely a left over from an earlier remediation mission, not a hard constraint. Why would we care about the git interaction count?' The count stood in for a user-visible consequence (#7689): the nightly acceptance-bdd scenario 'Consolidating lands the approved work and leaves my untracked files alone' (tests/scenarios/consolidate/consolidate.feature) timed out running spec-kitty consolidate on a Windows runner. That scenario still runs in the gating pass of ci-nightly.yml's acceptance-bdd job on windows-latest, under CliProcessDriver.CONSOLIDATE_TIMEOUT (4 minutes; tests/ci/test_acceptance_cli_ceilings.py keeps it bounded), so a slow consolidate still fails there. The run-scoped git read cache (#7689) keeps its own behaviour tests. Removed with it: the advisory per-PR lane 'tests (consolidate git-spawn budget)', its router group consolidate_spawn_budget and scrub row, and its router_gate.ADVISORY_JOB_NAMES entry (#8003, #8060).",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/ci/test_consolidate_spawn_budget_routing.py",
+      "test": "test_the_group_is_a_lane_trigger_and_not_a_code_shard_group",
+      "kind": "retired",
+      "subject": "the consolidate_spawn_budget router group is a non-src lane trigger, not a code-shard group",
+      "reason": "Retired by the Operator's ruling of 24 December 2026 (relayed in the landing session of #8497): retire ratchet gates rather than accommodate them; the git-spawn budget is 'likely a left over from an earlier remediation mission, not a hard constraint. Why would we care about the git interaction count?' The count stood in for a user-visible consequence (#7689): the nightly acceptance-bdd scenario 'Consolidating lands the approved work and leaves my untracked files alone' (tests/scenarios/consolidate/consolidate.feature) timed out running spec-kitty consolidate on a Windows runner. That scenario still runs in the gating pass of ci-nightly.yml's acceptance-bdd job on windows-latest, under CliProcessDriver.CONSOLIDATE_TIMEOUT (4 minutes; tests/ci/test_acceptance_cli_ceilings.py keeps it bounded), so a slow consolidate still fails there. The run-scoped git read cache (#7689) keeps its own behaviour tests. Removed with it: the advisory per-PR lane 'tests (consolidate git-spawn budget)', its router group consolidate_spawn_budget and scrub row, and its router_gate.ADVISORY_JOB_NAMES entry (#8003, #8060).",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/ci/test_consolidate_spawn_budget_routing.py",
+      "test": "test_the_scrub_row_matches_the_router_group",
+      "kind": "retired",
+      "subject": "the consolidate_spawn_budget scrub row matches its router group",
+      "reason": "Retired by the Operator's ruling of 24 December 2026 (relayed in the landing session of #8497): retire ratchet gates rather than accommodate them; the git-spawn budget is 'likely a left over from an earlier remediation mission, not a hard constraint. Why would we care about the git interaction count?' The count stood in for a user-visible consequence (#7689): the nightly acceptance-bdd scenario 'Consolidating lands the approved work and leaves my untracked files alone' (tests/scenarios/consolidate/consolidate.feature) timed out running spec-kitty consolidate on a Windows runner. That scenario still runs in the gating pass of ci-nightly.yml's acceptance-bdd job on windows-latest, under CliProcessDriver.CONSOLIDATE_TIMEOUT (4 minutes; tests/ci/test_acceptance_cli_ceilings.py keeps it bounded), so a slow consolidate still fails there. The run-scoped git read cache (#7689) keeps its own behaviour tests. Removed with it: the advisory per-PR lane 'tests (consolidate git-spawn budget)', its router group consolidate_spawn_budget and scrub row, and its router_gate.ADVISORY_JOB_NAMES entry (#8003, #8060).",
+      "work_package": "Core #8497 landing (gate retirements)"
     }
   ]
 }
