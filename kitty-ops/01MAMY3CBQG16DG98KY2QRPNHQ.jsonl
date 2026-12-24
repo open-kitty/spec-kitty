@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAMY3CBQG16DG98KY2QRPNHQ", "profile_id": "python-pedro", "action": "generate", "request_text": "Fix #8542: charter_provider.list_mission_types repeats _in_force's paging loop", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "7f76bbd2085e02d5", "governance_context_available": true, "started_at": "2026-12-24T21:07:53.152010+00:00"}
+{"event": "completed", "invocation_id": "01MAMY3CBQG16DG98KY2QRPNHQ", "completed_at": "2026-12-24T21:09:51.514440+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAMY3CBQG16DG98KY2QRPNHQ", "at": "2026-12-24T21:09:51.520813+00:00", "sha": "402fc21b9e23aedc7aa2e725ace22157f9c19f80"}
