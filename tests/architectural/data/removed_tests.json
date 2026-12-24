@@ -13491,6 +13491,14 @@
       "work_package": "pre-PR review"
     },
     {
+      "file": "tests/cross_cutting/misc/test_template_compliance.py",
+      "test": "test_agents_md_shows_flat_structure",
+      "kind": "subject_deleted",
+      "subject": "src/specify_cli/assets/templates/AGENTS.md",
+      "reason": "Guarantee: the .kittify/AGENTS.md scaffold template documented the flat tasks/ structure. Consumers: none; Afterimage R4 (#8506, Q10) deleted the template and init writes no .kittify/AGENTS.md (pinned in tests/test_template/test_manager.py), so the test read a missing path (#8517). Consequence: retired; the flat tasks/ check over Core's remaining command shells and templates stays in test_no_lane_subdirectories_in_templates.",
+      "work_package": "pre-PR review"
+    },
+    {
       "file": "tests/runtime/test_frozen_migration_template_sources.py",
       "kind": "retired",
       "subject": "specify_cli.mission.Mission (the mission.yaml loader)",
