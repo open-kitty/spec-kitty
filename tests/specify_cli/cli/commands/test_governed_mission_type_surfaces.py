@@ -2,8 +2,7 @@
 
 Commission Q6 and the Operator's rulings of 24 December 2026: ``mission-type list`` and
 ``show`` present what the Charter activation puts in force, ``add`` refuses,
-``record`` and ``--amend-requirement-kinds`` record what Charter supplies (a local path
-is refused), and ``design-context`` before creation reads the definition create would
+``record`` records what Charter supplies (a local path is refused), and ``design-context`` before creation reads the definition create would
 record. When Charter refuses or cannot answer, the operation refuses with its code and
 nothing is written. The commands run for real; only the Charter client is the double of
 ``tests/core/test_charter_provider.py`` (it is consumed, not owned).
@@ -25,7 +24,6 @@ from specify_cli.core import charter_provider as cp
 from specify_cli.core.governance_provider import POINTER_PATH, Established, provider_state
 from specify_cli.design.context import DesignContextError, build_design_context
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
-from tests._support.requirement_kinds import with_requirement_kinds
 from tests.core.test_charter_provider import _install, _Service
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
 
@@ -169,7 +167,7 @@ def test_add_is_unchanged_without_a_provider(repo: Path, monkeypatch: pytest.Mon
     assert (repo / ".kittify" / "mission-types" / _TYPE).is_dir()
 
 
-# --- record / amend ----------------------------------------------------------------------------
+# --- record ------------------------------------------------------------------------------------
 
 
 def test_record_records_the_definition_charter_supplies(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -237,101 +235,6 @@ def test_record_needs_the_type_for_a_mission_whose_meta_names_none(repo: Path, m
 
 
 #: The provenance ``agent mission create`` records from the test double's Charter (pack and source it serves).
-_CHARTER_PROVENANCE = {
-    "source": "charter",
-    "activation": "proj",
-    "revision": "sha256:listed",
-    "governance_fingerprint": "fp-listed",
-    "source_fingerprint": "sha256:source",
-    "pack": "foundation",
-}
-
-
-def _recorded_without_kinds(repo: Path, tmp_path: Path, provenance: dict[str, str] | None = None) -> Path:
-    """Record a definition without requirement_kinds into the Mission, as an earlier release did.
-
-    ``provenance`` is what that release recorded; by default a project-supplied (local) definition.
-    """
-    from runtime.next.mission_definition import freeze_definition
-
-    from specify_cli.requirement_mapping import RequirementKinds
-
-    source = tmp_path / "pre-rc7" / _TYPE
-    shutil.copytree(PINNED_DEFINITIONS / _TYPE, source)
-    with_requirement_kinds(source, RequirementKinds())
-    mission_dir = repo / "kitty-specs" / _SLUG
-    if provenance is None:
-        record_mission_type(mission_dir, _TYPE, source=source)
-    else:
-        freeze_definition(load_mission_definition(source), mission_dir, provenance)
-    commit_all(repo, "a definition recorded before requirement kinds")
-    return mission_dir
-
-
-def test_amend_recovers_the_kinds_of_the_definition_the_mission_was_created_under(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Case 1: recorded from Charter, and Charter serves the same pack from the same source: the kinds are recovered."""
-    mission_dir = _recorded_without_kinds(repo, tmp_path, _CHARTER_PROVENANCE)
-    _govern(repo, monkeypatch)
-
-    code, payload = _run(repo, monkeypatch, "record", _SLUG, "--amend-requirement-kinds")
-
-    assert code == 0, payload
-    definition = load_mission_definition(mission_dir / FROZEN_DEFINITION_DIRNAME)
-    assert {kind.prefix for kind in definition.requirement_kinds} == {"FR", "NFR"}
-    provenance = yaml.safe_load((mission_dir / FROZEN_DEFINITION_DIRNAME / PROVENANCE_FILE).read_text(encoding="utf-8"))
-    assert provenance["requirement_kinds_source"] == "Charter activation proj (revision sha256:listed)"
-    assert (provenance["pack"], provenance["source_fingerprint"]) == ("foundation", "sha256:source")
-
-
-@pytest.mark.parametrize(
-    ("provenance", "answering"),
-    [
-        ({**_CHARTER_PROVENANCE, "source_fingerprint": "sha256:earlier"}, True),
-        ({**_CHARTER_PROVENANCE, "pack": "another-pack"}, True),
-        (None, True),
-        (None, False),
-    ],
-    ids=["revised-since", "another-pack", "local-provenance", "local-provenance-charter-down"],
-)
-def test_an_amendment_that_would_introduce_kinds_is_refused_and_writes_nothing(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provenance: dict[str, str] | None, answering: bool
-) -> None:
-    """Cases 2 and 3: a revised definition, or one of local or unknown provenance, is not amended from Charter.
-
-    A local provenance is refused before Charter is asked, so it refuses the same way when Charter is down.
-    """
-    mission_dir = _recorded_without_kinds(repo, tmp_path, provenance)
-    digest = frozen_definition(mission_dir).digest  # type: ignore[union-attr]
-    _govern(repo, monkeypatch, answering=answering)
-    before = _tree(repo)
-    progression = (mission_dir / _PROGRESSION).read_bytes()
-
-    code, payload = _run(repo, monkeypatch, "record", _SLUG, "--amend-requirement-kinds")
-
-    assert code == 1
-    assert _error_code(payload) == "AMEND_PROVENANCE_NOT_ESTABLISHED"
-    _assert_untouched(repo, before, progression, digest)
-
-
-@pytest.mark.parametrize("supplied_path", [False, True], ids=["charter-unavailable", "local-path"])
-def test_a_refused_amendment_leaves_the_recorded_definition_and_its_digest_untouched(
-    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, supplied_path: bool
-) -> None:
-    """Q4 and #8497: a refused write leaves the record, its digest and the progression record (mission-events.jsonl) as they were."""
-    mission_dir = _recorded_without_kinds(repo, tmp_path, _CHARTER_PROVENANCE)
-    digest = frozen_definition(mission_dir).digest  # type: ignore[union-attr]
-    _govern(repo, monkeypatch, answering=supplied_path)
-    before = _tree(repo)
-    progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
-    args = ["record", _SLUG, *([str(PINNED_DEFINITIONS / _TYPE)] if supplied_path else []), "--amend-requirement-kinds"]
-
-    code, payload = _run(repo, monkeypatch, *args)
-
-    assert code == 1
-    assert _error_code(payload) == ("MISSION_DEFINITION_GOVERNED" if supplied_path else "CHARTER_NOT_CONFIGURED")
-    _assert_untouched(repo, before, progression, digest)
-
-
 def test_record_without_a_path_is_refused_without_a_provider(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     before = _tree(repo)
     progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
@@ -394,15 +297,13 @@ def test_design_context_of_a_mission_in_flight_continues_under_its_recorded_defi
 def test_setup_plan_names_the_record_command_the_project_accepts(repo: Path, monkeypatch: pytest.MonkeyPatch, governed: bool) -> None:
     """In a governed project the printed command carries no path, which record would refuse."""
     from specify_cli.cli.commands.agent.mission_setup_plan import _requirement_kinds_gap_remediation
-    from specify_cli.missions._substantive import GAP_KINDS_NOT_RECORDED, GAP_NO_DEFINITION
+    from specify_cli.missions._substantive import GAP_NO_DEFINITION
 
     _local_copy(repo)
     if governed:
         _govern(repo, monkeypatch)
 
     _, salvage = _requirement_kinds_gap_remediation(GAP_NO_DEFINITION, _SLUG, _TYPE, repo)
-    _, amend = _requirement_kinds_gap_remediation(GAP_KINDS_NOT_RECORDED, _SLUG, _TYPE, repo)
 
     path = "" if governed else f" .kittify/mission-types/{_TYPE}"
     assert salvage[0] == f"spec-kitty mission-type record {_SLUG}{path}"
-    assert amend[0] == f"spec-kitty mission-type record {_SLUG}{path} --amend-requirement-kinds"

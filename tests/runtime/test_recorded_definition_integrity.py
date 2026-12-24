@@ -8,20 +8,17 @@ distinct and must preserve truthful provenance." (retirement commission, 23 Dece
 Verified through the public entry points: ``setup-plan`` (an operation that runs from the
 recorded definition) refuses with ``MISSION_DEFINITION_ALTERED``; ``mission-type current`` and
 ``agent status doctor`` (inspection) report it; restoring the recorded files is the
-recovery; the requirement-kinds amendment (#8446) refuses on an altered record and, on an
-intact one, leaves a record that verifies.
+recovery.
 """
 
 from __future__ import annotations
 
 import json
 import shutil
-import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import yaml
 from typer.testing import CliRunner
 
 from runtime.next.mission_definition import frozen_definition
@@ -29,10 +26,8 @@ from specify_cli import app as cli_app
 from specify_cli.cli.commands.agent import mission as mission_mod
 from specify_cli.status.doctor import Category, run_doctor
 from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
-from tests._support.requirement_kinds import with_requirement_kinds
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
 
-from specify_cli.requirement_mapping import RequirementKinds
 
 pytestmark = [pytest.mark.git_repo]
 
@@ -110,30 +105,6 @@ def test_inspection_reports_an_altered_record_and_still_shows_it(tmp_path: Path,
     assert len(findings) == 1 and "no longer matches the fingerprint" in findings[0].message
 
 
-def test_the_amendment_refuses_an_altered_record_and_leaves_an_intact_one_verifiable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "definitions").mkdir()
-    pre_kinds = with_requirement_kinds(
-        Path(shutil.copytree(PINNED_DEFINITIONS / "software-dev", Path(tempfile.mkdtemp(dir=tmp_path / "definitions")) / "software-dev")),
-        RequirementKinds(),
-    )
-    repo, mission_dir = _mission(tmp_path, record=pre_kinds)
-    monkeypatch.chdir(repo)
-    amend = ["mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--amend-requirement-kinds", "--json"]
-
-    prompt, original = _alter(mission_dir)
-    refused = CliRunner().invoke(cli_app, amend)
-    assert refused.exit_code != 0
-    assert _ALTERED in refused.output
-
-    prompt.write_bytes(original)
-    amended = CliRunner().invoke(cli_app, amend)
-    assert amended.exit_code == 0, amended.output
-    provenance = yaml.safe_load((mission_dir / "mission-type" / "provenance.yaml").read_text(encoding="utf-8"))
-    assert provenance["superseded_sha256"] != provenance["sha256"]
-    # The amended record verifies: the provenance names what is recorded now.
-    assert RequirementKinds.for_mission(mission_dir).gated == frozenset({"FR"})
-
-
 def test_next_query_mode_reports_an_altered_record_without_a_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """``next`` with no ``--result`` (query mode) refuses with the code, as the ``--result`` path does."""
     repo, mission_dir = _mission(tmp_path)
@@ -171,42 +142,6 @@ def test_validate_encoding_fix_leaves_the_recorded_definition_byte_identical(tmp
     assert "\u2014" not in (mission_dir / "spec.md").read_text(encoding="utf-8")  # control: --fix ran
     assert {path: path.read_bytes() for path in record.rglob("*") if path.is_file()} == before
     assert frozen_definition(mission_dir) is not None  # verifies; raises MISSION_DEFINITION_ALTERED otherwise
-
-
-def test_the_amendment_keeps_a_crlf_record_crlf_and_verifiable_in_either_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A record checked out with CRLF line endings (``core.autocrlf``) is amended in CRLF (#8446).
-
-    Mixed bytes would record a digest neither an LF nor a CRLF checkout reproduces.
-    """
-    (tmp_path / "definitions").mkdir()
-    pre_kinds = with_requirement_kinds(
-        Path(shutil.copytree(PINNED_DEFINITIONS / "software-dev", Path(tempfile.mkdtemp(dir=tmp_path / "definitions")) / "software-dev")),
-        RequirementKinds(),
-    )
-    repo, mission_dir = _mission(tmp_path, record=pre_kinds)
-    record = mission_dir / "mission-type"
-    for path in record.rglob("*"):
-        if path.is_file() and path.name != "provenance.yaml":
-            path.write_bytes(_with_ending(path.read_bytes(), b"\r\n"))
-    monkeypatch.chdir(repo)
-
-    amended = CliRunner().invoke(cli_app, ["mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--amend-requirement-kinds", "--json"])
-
-    assert amended.exit_code == 0, amended.output
-    definition_bytes = next(record.glob("*.mission-type.yaml")).read_bytes()
-    assert b"requirement_kinds" in definition_bytes
-    assert definition_bytes.count(b"\n") == definition_bytes.count(b"\r\n")  # uniformly CRLF
-    for ending in (b"\n", b"\r\n"):
-        clone = tmp_path / f"clone-{len(ending)}" / _SLUG
-        shutil.copytree(record, clone / "mission-type")
-        for path in (clone / "mission-type").rglob("*"):
-            if path.is_file() and path.name != "provenance.yaml":
-                path.write_bytes(_with_ending(path.read_bytes(), ending))
-        assert frozen_definition(clone) is not None  # verifies; raises MISSION_DEFINITION_ALTERED otherwise
-
-
-def _with_ending(data: bytes, ending: bytes) -> bytes:
-    return data.replace(b"\r\n", b"\n").replace(b"\n", ending)
 
 
 def test_doctor_reports_a_record_with_a_deleted_file(tmp_path: Path) -> None:

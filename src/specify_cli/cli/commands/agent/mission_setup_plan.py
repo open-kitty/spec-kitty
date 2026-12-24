@@ -492,18 +492,19 @@ def _requirement_kinds_gap_remediation(gap: str, mission_slug: str, mission_type
             [f"spec-kitty mission-type record {mission_slug}{source}", f"{SETUP_PLAN_COMMAND_NAME} --mission {mission_slug} --json"],
         )
     if gap == GAP_KINDS_NOT_RECORDED:
+        # A recorded definition is never amended (Afterimage R2, Operator ruling 24 Dec 2026):
+        # the Mission is created again from a definition that declares its requirement kinds.
         return (
-            f"Mission {mission_slug!r} recorded its {mission_type or 'Mission Type'} definition before requirement kinds existed "
-            "(Charter rc.7 / Open Packs v0.3.0): the type requires a substantive spec, but the record declares no requirement kind.",
-            [
-                f"spec-kitty mission-type record {mission_slug}{source} --amend-requirement-kinds",
-                f"{SETUP_PLAN_COMMAND_NAME} --mission {mission_slug} --json",
-            ],
+            f"Mission {mission_slug!r} recorded a {mission_type or 'Mission Type'} definition that declares no requirement kind "
+            "(from before Charter rc.7 / Open Packs v0.3.0): the type requires a substantive spec, so its spec cannot be judged. "
+            "A recorded definition is never changed: create the Mission again from a definition that declares requirement kinds, "
+            "and carry its spec over.",
+            [],
         )
     return (
         f"Mission Type {mission_type or '(unknown)'!r} requires a substantive spec but declares no gated requirement kind, "
         "so no spec can satisfy it. The type itself must declare a gated kind: fix its definition in its pack and supply it "
-        "again; amending this Mission cannot help.",
+        "again, then create the Mission again from it.",
         [],
     )
 
