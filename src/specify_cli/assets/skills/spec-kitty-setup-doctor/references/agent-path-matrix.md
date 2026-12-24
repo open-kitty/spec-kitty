@@ -19,6 +19,7 @@ fresh per-repo snapshots of `spec-kitty-*` skills.
 | Qwen Code | `qwen` | native-root-required | `~/.qwen/skills/` | `.qwen/skills/` | `.qwen/commands/` |
 | opencode | `opencode` | shared-root-capable | `~/.agents/skills/` | `.agents/skills/`, `.opencode/skills/` | `.opencode/command/` |
 | Windsurf | `windsurf` | shared-root-capable | `~/.agents/skills/` | `.agents/skills/`, `.windsurf/skills/` | `.windsurf/workflows/` |
+| Devin CLI / Devin Local | `devin` | shared-root-capable | `~/.agents/skills/` | `.agents/skills/`, `.devin/skills/` | _(none; command skills)_ |
 | Codex CLI | `codex` | shared-root-capable | `~/.agents/skills/` | `.agents/skills/` | _(none; command skills)_ |
 | Mistral Vibe | `vibe` | shared-root-capable | `~/.agents/skills/` | `.agents/skills/` | _(none; command skills)_ |
 | Pi | `pi` | shared-root-capable | `~/.agents/skills/` | `.agents/skills/`, `.pi/skills/` | _(none; command skills)_ |
@@ -46,7 +47,8 @@ addition to their agent-specific skill root. When both exist, the agent-specific
 root takes precedence.
 
 **Agents:** GitHub Copilot, Gemini CLI, LLxprt Code, Cursor, opencode, Windsurf,
-Codex CLI, Mistral Vibe, Pi, Letta Code, Auggie CLI, Roo Code, Kiro CLI, Google Antigravity
+Codex CLI, Mistral Vibe, Pi, Letta Code, Auggie CLI, Roo Code, Kiro CLI, Google Antigravity,
+Devin CLI / Devin Local
 
 (LLxprt Code is the exception on precedence: its workspace `.agents/skills/`
 outranks `.llxprt/skills/`.)

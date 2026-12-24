@@ -12,8 +12,10 @@ related:
 ---
 # Use Spec Kitty in Windsurf
 
-> **Tier:** supported. Workflow mechanism.
+> **Tier:** supported. Workflow mechanism (Devin Desktop / Cascade compatibility).
 > **Citation (accessed 2026-05-21):** <https://docs.windsurf.com/windsurf/cascade/workflows>
+>
+> **Devin Desktop / Devin Local / Devin CLI note:** Windsurf was rebranded to Devin Desktop, and new conversations start on Devin Local rather than Cascade. Devin Local and Devin CLI do not support `.windsurf/workflows/` — initialize with `spec-kitty init --ai devin` to install shared `.agents/skills/` packages and root `AGENTS.md` orientation (auto-loaded at session start). Keep `--ai windsurf` for existing Cascade workflow projects. Devin Cloud is a separate remote/API surface that would require an API/MCP provider.
 
 ## Prerequisites
 

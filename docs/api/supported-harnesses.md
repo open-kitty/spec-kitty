@@ -42,7 +42,8 @@ Full tier criteria and promotion rules are maintained in `docs/archive/plans/3-2
 | Augment Code (Auggie) | `auggie` | `.augment/commands/` | slash_command | **supported** | https://docs.augmentcode.com/auggie/overview | `/spec-kitty.*` command set installed via standard installer. |
 | Roo Cline | `roo` | `.roo/commands/` (existing projects only) | slash_command | **deprecated** | https://docs.roocode.com/ | Roo Code shut down on 2026-05-15. `spec-kitty init --ai roo` is rejected; existing `.roo/` dirs are preserved and a deprecation notice is shown on `spec-kitty upgrade`. |
 | Kilo Code | `kilocode` | `.kilocode/workflows/` | workflow | **supported** | https://kilocode.ai/docs | Workflow mechanism; `/spec-kitty.*` set installed. |
-| Windsurf | `windsurf` | `.windsurf/workflows/` | workflow | **supported** | https://docs.windsurf.com/windsurf/cascade/workflows | Workflow mechanism; `/spec-kitty.*` set installed. |
+| Windsurf (Devin Desktop / Cascade) | `windsurf` | `.windsurf/workflows/` | workflow | **supported** | https://docs.windsurf.com/windsurf/cascade/workflows | Legacy Cascade workflow mechanism; retained for backward compatibility. Use `devin` for Devin CLI / Devin Local. |
+| Devin CLI / Devin Local | `devin` | `.agents/skills/spec-kitty-*/SKILL.md` + `AGENTS.md` | skill | **partial** | https://docs.devin.ai/cli | Uses shared `.agents/skills/spec-kitty-*` command-skill packages and root `AGENTS.md` (auto-loaded at session start). Devin Cloud is separate and would require an API/MCP provider. |
 | Kiro | `kiro` | `.kiro/prompts/` | prompt | **partial** | https://kiro.dev/docs | Prompt-file surface only for Spec Kitty 3.3 plugin-install scoping; not a plugin/Powers bundle candidate until upstream exposes and verifies a package primitive. |
 | Google Antigravity | `antigravity` | `.agents/skills/spec-kitty-*/SKILL.md` | skill | **partial** | https://www.antigravity.google/docs/rules-workflows | Antigravity stopped reading `.agent/workflows/` on 2026-10-19; since 4.0.0rc8 its commands install as the shared command-skill packages (`/spec-kitty-<command>`) and old workflow files are archived by `spec-kitty upgrade`. Partial until a real-session smoke test is recorded. |
 | Pi TUI | `pi` | `.agents/skills/spec-kitty-*/SKILL.md` | skill | **partial** | https://pi.dev/docs/latest/skills | Installer-supported command-skill packages; keep partial until a real-session smoke test is recorded. |
@@ -57,11 +58,11 @@ Full tier criteria and promotion rules are maintained in `docs/archive/plans/3-2
 |------|-------|---------|
 | first_class | 2 | Claude Code, Codex CLI |
 | supported | 9 | OpenCode, Cursor, Gemini CLI, Qwen Code, Amazon Q CLI, GitHub Copilot, Augment Code, Kilo Code, Windsurf |
-| partial | 4 | Kiro, Google Antigravity, Pi TUI, Letta Code |
+| partial | 5 | Kiro, Google Antigravity, Pi TUI, Letta Code, Devin CLI / Devin Local |
 | experimental | 1 | Mistral Vibe |
 | deprecated | 1 | Roo Cline (shut down 2026-05-15) |
 | archived | 0 | |
-| **Total** | **17** | |
+| **Total** | **18** | |
 
 ---
 

@@ -2,7 +2,7 @@
 
 Covers:
 - AgentsMdWriter functional behaviour (can_write, has_presence, write, remove)
-- Registry completeness: all 17 expected harness keys present (roo removed 2026-05-15; llxprt added)
+- Registry completeness: all 18 expected harness keys present (roo removed 2026-05-15; llxprt and devin added)
 - Pattern B harness registry spot-checks
 - check_dir refinement to MarkdownRulesWriter.can_write()
 """
@@ -42,6 +42,7 @@ EXPECTED_REGISTRY_KEYS = frozenset(
         "codex",
         "opencode",
         "antigravity",
+        "devin",
         # Pattern D
         "pi",
         "vibe",

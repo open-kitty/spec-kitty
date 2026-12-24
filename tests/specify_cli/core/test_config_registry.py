@@ -44,6 +44,10 @@ def test_pi_and_letta_in_ai_choices() -> None:
     assert AI_CHOICES["letta"] == "Letta Code"
 
 
+def test_devin_in_ai_choices() -> None:
+    assert AI_CHOICES["devin"] == "Devin CLI / Devin Local"
+
+
 def test_llxprt_in_ai_choices() -> None:
     assert AI_CHOICES["llxprt"] == "LLxprt Code"
 
@@ -61,6 +65,12 @@ def test_vibe_tool_requirement() -> None:
 def test_pi_and_letta_tool_requirements() -> None:
     assert AGENT_TOOL_REQUIREMENTS["pi"][0] == "pi"
     assert AGENT_TOOL_REQUIREMENTS["letta"][0] == "letta"
+
+
+def test_devin_tool_requirement() -> None:
+    binary, install_url = AGENT_TOOL_REQUIREMENTS["devin"]
+    assert binary == "devin"
+    assert install_url == "https://docs.devin.ai/cli"
 
 
 def test_llxprt_tool_requirement() -> None:
@@ -85,6 +95,20 @@ def test_vibe_not_in_command_config() -> None:
 def test_pi_and_letta_not_in_command_config() -> None:
     assert "pi" not in AGENT_COMMAND_CONFIG
     assert "letta" not in AGENT_COMMAND_CONFIG
+
+
+def test_devin_is_a_command_skill_agent_not_a_slash_agent() -> None:
+    from specify_cli.core.config import IDE_AGENTS
+    from specify_cli.skills._agent_roster import SUPPORTED_AGENTS
+
+    assert "devin" not in AGENT_COMMAND_CONFIG
+    assert "devin" in SUPPORTED_AGENTS
+    assert "devin" in AI_CHOICES
+    assert "devin" not in IDE_AGENTS
+    assert AGENT_SKILL_CONFIG["devin"] == {
+        "class": SKILL_CLASS_SHARED,
+        "skill_roots": [".agents/skills/", ".devin/skills/"],
+    }
 
 
 def test_llxprt_command_config_matches_gemini_shape() -> None:

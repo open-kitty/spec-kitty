@@ -14,7 +14,7 @@ state: it verifies the configured agents' skill surfaces, additively restoring
 missing per-agent skill roots (e.g. .claude/skills/) through the canonical
 installer, and exits 1 with the recovery command
 `spec-kitty agent config sync --create-missing --keep-orphaned` when shared
-command skills (codex/vibe/pi/letta) are missing or empty. An existing
+command skills (codex/vibe/pi/letta/antigravity/devin) are missing or empty. An existing
 per-agent skill file that is empty, a directory, or a symlink exits 1 naming
 its path and is preserved untouched — rename or remove it and re-run init.
 
@@ -37,7 +37,7 @@ What Gets Created:
 Specifying AI Assistants (--ai flag):
 Use comma-separated agent keys (no spaces). Valid keys include:
 codex, claude, gemini, cursor, qwen, opencode, windsurf, kilocode,
-auggie, copilot, q, kiro, antigravity, vibe, pi, letta, llxprt.
+auggie, copilot, q, kiro, antigravity, vibe, pi, letta, llxprt, devin.
 
 Template Discovery (Development Mode):
 Set SPEC_KITTY_TEMPLATE_ROOT to override bundled templates for local development.

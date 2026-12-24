@@ -11,9 +11,9 @@ related:
 ---
 # Supported AI Agents Reference
 
-Spec Kitty currently exposes **17 agent surfaces**: 12 slash-command or prompt-file hosts and 5 project-local command-skill hosts.
+Spec Kitty currently exposes **18 agent surfaces**: 12 slash-command or prompt-file hosts and 6 project-local command-skill hosts.
 
-Slash-command agents get user-global command directories such as `~/.claude/commands/` or `~/.opencode/command/`, written for the slash-command agents configured in the current project. Codex CLI, Vibe, Pi, Letta Code, and Google Antigravity use shared project-local agent skills under `.agents/skills/spec-kitty-<command>/`.
+Slash-command agents get user-global command directories such as `~/.claude/commands/` or `~/.opencode/command/`, written for the slash-command agents configured in the current project. Codex CLI, Vibe, Pi, Letta Code, Google Antigravity, and Devin CLI / Devin Local use shared project-local agent skills under `.agents/skills/spec-kitty-<command>/`.
 
 ---
 
@@ -30,7 +30,7 @@ Slash-command agents get user-global command directories such as `~/.claude/comm
 | Cursor | `~/.cursor/` | `commands/` | `/spec-kitty.*` |
 | Qwen Code | `~/.qwen/` | `commands/` | `/spec-kitty.*` |
 | OpenCode | `~/.opencode/` | `command/` | `/spec-kitty.*` |
-| Windsurf | `~/.windsurf/` | `workflows/` | `/spec-kitty.*` |
+| Windsurf (Devin Desktop / Cascade) | `~/.windsurf/` | `workflows/` | `/spec-kitty.*` |
 | Kilocode | `~/.kilocode/` | `workflows/` | `/spec-kitty.*` |
 | Augment Code | `~/.augment/` | `commands/` | `/spec-kitty.*` |
 | Amazon Q (legacy) | `~/.amazonq/` | `prompts/` | `/spec-kitty.*` |
@@ -45,6 +45,7 @@ Slash-command agents get user-global command directories such as `~/.claude/comm
 | Pi | `pi` | `.agents/skills/spec-kitty-<command>/` | `/skill:spec-kitty-<command>` |
 | Letta Code | `letta` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
 | Google Antigravity | `antigravity` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
+| Devin CLI / Devin Local | `devin` | `.agents/skills/spec-kitty-<command>/` | `/spec-kitty-<command>` |
 
 Command-skill packages share the same `SKILL.md` files. Before 4.0.0rc8 they were named `spec-kitty.<command>`; see [Command skills renamed for the Agent Skills specification](../migrations/command-skill-hyphen-names.md). `.kittify/command-skills-manifest.json` records which configured agents own each package so removing one agent does not delete skills still used by another agent.
 
@@ -223,20 +224,41 @@ spec-kitty init my-project --ai opencode
 
 ---
 
-### Windsurf
+### Windsurf (Devin Desktop / Cascade)
 
 | Property | Value |
 |----------|-------|
 | Directory | `.windsurf/` |
 | Commands subdirectory | `workflows/` |
 | CLI flag | `--ai windsurf` |
-| Status | Supported |
+| Status | Supported (legacy Cascade workflow surface) |
 
-**Note**: Windsurf uses `workflows/` instead of `commands/`.
+**Note**: Windsurf uses `workflows/` instead of `commands/`. Retained for backward compatibility with Devin Desktop / Cascade workflows; for Devin CLI and Devin Local (which do not support Cascade workflows), use `--ai devin`.
 
 **Usage**:
 ```bash
 spec-kitty init my-project --ai windsurf
+```
+
+---
+
+### Devin CLI / Devin Local
+
+| Property | Value |
+|----------|-------|
+| Directory | `.agents/skills/` (shared root) |
+| Commands subdirectory | `spec-kitty-<command>/SKILL.md` |
+| Orientation file | `AGENTS.md` (auto-loaded at session start) |
+| CLI flag | `--ai devin` |
+| Status | Partial (shared command-skill surface + root `AGENTS.md`) |
+
+Devin CLI and Devin Local discover shared Agent Skills under `.agents/skills/spec-kitty-<command>/` and automatically load root `AGENTS.md` at session start. Unlike Cascade's `.windsurf/rules/spec-kitty.md` (which Devin CLI classifies as manual), root `AGENTS.md` ensures Spec Kitty orientation is active without manual invocation.
+
+> **Devin Cloud** is a separate remote/API surface and is not covered by the local `devin` or `windsurf` harness adapters; it would require a dedicated API/MCP provider.
+
+**Usage**:
+```bash
+spec-kitty init my-project --ai devin
 ```
 
 ---

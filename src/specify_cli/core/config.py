@@ -22,7 +22,8 @@ AI_CHOICES = {
     "qwen": "Qwen Code",
     "opencode": "opencode",
     "codex": "Codex CLI",
-    "windsurf": "Windsurf",
+    "windsurf": "Windsurf (Devin Desktop / Cascade)",
+    "devin": "Devin CLI / Devin Local",
     "kilocode": "Kilo Code",
     "auggie": "Auggie CLI",
     # "roo" was removed — Roo Code shut down on 2026-05-15 (C-007)
@@ -47,6 +48,7 @@ AGENT_TOOL_REQUIREMENTS: dict[str, tuple[str, str]] = {
     "kiro": ("kiro-cli", "https://kiro.dev/docs/cli/"),
     "pi": ("pi", "https://pi.dev/docs/latest"),
     "letta": ("letta", "https://docs.letta.com/letta-code/cli/"),
+    "devin": ("devin", "https://docs.devin.ai/cli"),
     "llxprt": ("llxprt", "https://github.com/vybestack/llxprt-code"),
 }
 
@@ -208,6 +210,9 @@ AGENT_SKILL_CONFIG: dict[str, dict[str, str | list[str] | None]] = {
     "qwen": {"class": SKILL_CLASS_NATIVE, "skill_roots": [".qwen/skills/"]},
     "opencode": {"class": SKILL_CLASS_SHARED, "skill_roots": [".agents/skills/", ".opencode/skills/"]},
     "windsurf": {"class": SKILL_CLASS_SHARED, "skill_roots": [".agents/skills/", ".windsurf/skills/"]},
+    # Devin CLI / Devin Local reads the shared .agents/skills/ root alongside
+    # .devin/skills/ and auto-loads root AGENTS.md at session start (#2551).
+    "devin": {"class": SKILL_CLASS_SHARED, "skill_roots": [".agents/skills/", ".devin/skills/"]},
     "codex": {"class": SKILL_CLASS_SHARED, "skill_roots": [".agents/skills/"]},
     "vibe": {"class": SKILL_CLASS_SHARED, "skill_roots": [".agents/skills/"]},
     "pi": {"class": SKILL_CLASS_SHARED, "skill_roots": [".agents/skills/", ".pi/skills/"]},

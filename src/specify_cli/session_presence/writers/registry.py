@@ -11,7 +11,7 @@ Registry shape (see data-model.md):
 | A         | ClaudeCodeWriter      | claude                                    |
 | B         | MarkdownRulesWriter   | cursor, windsurf, copilot, kiro, gemini,  |
 |           | (parameterised)       | llxprt (roo removed 2026-05-15, C-007)    |
-| C         | AgentsMdWriter        | codex, opencode, antigravity              |
+| C         | AgentsMdWriter        | codex, opencode, antigravity, devin       |
 | D         | SkillsPreambleWriter  | pi, vibe, letta                           |
 | E (stub)  | NullWriter            | qwen, kilocode, auggie, q                 |
 +-----------+-----------------------+-------------------------------------------+
@@ -49,6 +49,7 @@ WRITER_REGISTRY: dict[str, Writer] = {
     "codex": AgentsMdWriter("codex"),
     "opencode": AgentsMdWriter("opencode"),
     "antigravity": AgentsMdWriter("antigravity"),
+    "devin": AgentsMdWriter("devin"),
     # Pattern D — SkillsPreambleWriter (defaults to AGENTS.md; upgradeable per-harness)
     "pi": SkillsPreambleWriter("pi"),
     "vibe": SkillsPreambleWriter("vibe"),
