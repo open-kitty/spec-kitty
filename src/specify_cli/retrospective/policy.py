@@ -6,7 +6,9 @@ Public API:
     resolve_policy()         — Core's default plus env observation, returns (policy, source_map)
 
 Source-of-truth spec: kitty-specs/retrospective-default-policy-01KS049J/data-model.md
-Contract:             kitty-specs/retrospective-default-policy-01KS049J/contracts/retrospective-policy.schema.json
+Archived contract:    kitty-specs/retrospective-default-policy-01KS049J/contracts/retrospective-policy.schema.json
+                      (the Mission's historical record; it still lists ``permissions`` and
+                      ``precedence``, which were removed on 23 Dec 2026 because nothing read them)
 
 The policy is Core's default with no override (Mission core-consumes-only-01MA3P9W,
 research R-11): the incumbent governance files that carried a ``retrospective``
@@ -42,7 +44,8 @@ class RetrospectivePolicy:
 
     Constructed by :func:`resolve_policy` or :func:`default_policy`.
 
-    Fields match ``contracts/retrospective-policy.schema.json`` field-for-field.
+    Fields match the archived ``retrospective-policy.schema.json``, less its
+    ``permissions`` and ``precedence`` properties.
     """
 
     enabled: bool = True
