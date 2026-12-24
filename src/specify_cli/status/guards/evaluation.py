@@ -81,4 +81,4 @@ def decide(outcomes: Iterable[GuardOutcome]) -> tuple[bool, tuple[GuardOutcome, 
     return not refusals, refusals
 
 
-__all__ = ["INDETERMINATE_PASSES", "GuardOutcome", "decide", "evaluate"]
+__all__ = ["GuardOutcome", "decide", "evaluate"]
