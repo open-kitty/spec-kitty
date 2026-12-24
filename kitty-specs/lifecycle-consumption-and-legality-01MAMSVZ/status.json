@@ -1,7 +1,7 @@
 {
-  "event_count": 37,
-  "last_event_id": "01MAN68KGYA7DJK2CT9H2F1V4B",
-  "materialized_at": "2026-12-24T23:30:30.048353+00:00",
+  "event_count": 39,
+  "last_event_id": "01MAN6A3SJ6DMF9S3M0BRSA9QS",
+  "materialized_at": "2026-12-24T23:31:18.547158+00:00",
   "mission_number": "",
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 2
+    "planned": 1
   },
   "work_packages": {
     "WP01": {
@@ -81,14 +81,14 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": null,
+      "agent": "claude:claude-opus-5-5:implementer-ivan:implementer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "planned",
-      "last_event_id": "01MAN68KGYA7DJK2CT9H2F1V4B",
-      "last_transition_at": "2026-12-24T23:30:30.048353+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAN6A3SJ6DMF9S3M0BRSA9QS",
+      "last_transition_at": "2026-12-24T23:31:18.547158+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T22:05:59Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=19376 – Implemented in lane-c commit d81beeda. Tests (lane .venv): pytest tests/status/guards -> 30 passed; pytest tests/status -n auto --dist loadfile -> 2319 passed, 7 skipped; pytest tests/architectural/test_layer_rules.py -> 69 passed; make test-fast -> 3107 passed, 9 skipped. ruff check, ruff format --check, mypy --strict clean on touched files. Mutation spot-checks: review-approved source keying and dependency-ready readiness each turn tests red.",
@@ -103,9 +103,9 @@
         "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "role": "implementer",
+      "shell_pid": 29915,
+      "shell_pid_created_at": "1798155062.97",
       "subtasks": {
         "WP03-T1": "planned"
       }
