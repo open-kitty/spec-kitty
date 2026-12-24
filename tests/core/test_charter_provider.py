@@ -21,7 +21,9 @@ import pydantic
 import pytest
 import urllib3
 
-from runtime.next.mission_definition import load_mission_definition
+from openkitty_charter_client import models
+
+from runtime.next.mission_definition import DEFINITION_SUFFIX, MissionDefinitionUnsupportedFieldError, load_mission_definition
 from specify_cli.core import charter_provider as cp
 from specify_cli.core import governance_provider as gp
 
@@ -95,6 +97,14 @@ class _Service:
     list_reads: int = 0
     #: The Mission Type the list puts in force (on its last page).
     in_force_id: str = "checks"
+    #: The transitions each step serves (real client models); a step not named serves the implicit one.
+    transitions: dict[str, list[Any]] = field(default_factory=dict)
+    #: The work-package moves and completion condition each step serves.
+    moves: dict[str, list[Any]] = field(default_factory=dict)
+    completes: dict[str, Any] = field(default_factory=dict)
+    #: The work-package lifecycle the type serves, and the guards it names.
+    lifecycle: Any = None
+    guards: list[Any] = field(default_factory=list)
 
 
 def _answer(service: _Service, read: str, data: Any) -> Any:
@@ -129,6 +139,7 @@ class _EffectiveMissionTypesApi:
             requires_substantive_spec=True, path_conventions=None, expected_output_artifacts=[artifact("output.report", "report.md", False)],
             steps=steps, skeletons=[types.SimpleNamespace(path=self.service.skeleton_path)],
             requirement_kinds=[types.SimpleNamespace(prefix=p, term=t, coverage=c) for p, t, c in self.service.requirement_kinds],
+            work_package_lifecycle=self.service.lifecycle, guards=self.service.guards,
         )  # fmt: skip
         return types.SimpleNamespace(mission_type=definition, pack_id="foundation")
 
@@ -141,7 +152,26 @@ class _EffectiveMissionTypesApi:
             id=step_id, title=step_id.title(), description=None, role=None, on_demand=step_id == "retro",
             prompt=f"PROMPT-{step_id}", guidelines="GUIDE" if step_id == "specify" else None,
             expected_input_artifacts=[], expected_output_artifacts=outputs.get(step_id, []), substeps=[],
+            transitions=None if step_id == "retro" else self.service.transitions.get(step_id, [_implicit(self.service.step_ids, step_id)]),
+            work_package_moves=self.service.moves.get(step_id), completes_when=self.service.completes.get(step_id),
         )  # fmt: skip
+
+
+def _implicit(step_ids: tuple[str, ...], step_id: str) -> Any:
+    """The one transition Charter serves for a step that authors none (ADR-0050 decision 9)."""
+    listed = [s for s in step_ids if s != "retro"]
+    index = listed.index(step_id)
+    return models.MissionStepTransition(to=listed[index + 1] if index + 1 < len(listed) else "end", event="next", guards=[], implicit=True)
+
+
+def _authored(to: str, event: str = "next", guards: tuple[Any, ...] = ()) -> Any:
+    return models.MissionStepTransition(to=to, event=event, guards=list(guards), implicit=False)
+
+
+def _guard_entry(source_kind: str = "mission_type") -> Any:
+    return models.MissionGuardEntry(
+        guard="evidence-present", pack="xbase", blocking=True, source=models.MissionGuardSource(kind=source_kind, pack="xdefs", id="checks")
+    )
 
 
 def _client_module(service: _Service, version: str = "0.2.0rc10") -> types.ModuleType:
@@ -414,6 +444,60 @@ def test_the_recorded_definition_carries_the_requirement_kinds_charter_serves(
     # A type that declares none records no key at all (ADR-0092 decision 3), never an empty list.
     recorded_text = "".join(path.read_text(encoding="utf-8") for path in recorded.directory.iterdir() if path.is_file())
     assert ("requirement_kinds" in recorded_text) == bool(declared)
+
+
+def test_the_recorded_definition_keeps_the_step_transitions_charter_serves(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # #8524: a back-edge Charter serves is the decision the author made; recorded, it runs as authored.
+    transitions = {"plan": [_authored("specify", "more_evidence"), _authored("end")]}
+    _install(monkeypatch, _Service(transitions=transitions))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    definition = load_mission_definition(recorded.directory)
+    assert [(t.to, t.event) for t in definition.transitions_from("plan")] == [("specify", "more_evidence"), ("end", None)]
+    # A step that authors none is served its implicit transition; it is recorded as authored, with none.
+    assert [(t.to, t.event) for t in definition.transitions_from("specify")] == [("plan", None)]
+    assert "transitions" not in next(s for s in _recorded(recorded)["steps"] if s["id"] == "specify")
+
+
+def _recorded(recorded: cp.RecordedDefinition) -> dict[str, Any]:
+    import yaml
+
+    return yaml.safe_load((recorded.directory / f"checks{DEFINITION_SUFFIX}").read_text(encoding="utf-8"))
+
+
+def _lifecycle() -> Any:
+    state = lambda sid, terminal=False: models.MissionLifecycleState(id=sid, title=sid, terminal=terminal)  # noqa: E731
+    return models.MissionWorkPackageLifecycle(
+        ref="research-inquiry", pack="xbase", id="research-inquiry", title="Inquiry", initial="proposed",
+        states=[state("proposed"), state("investigating"), state("accepted", terminal=True)],
+        transitions=[models.MissionLifecycleTransition(var_from="proposed", to="investigating", event="next", guards=[])],
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("served", "field_named"),
+    [
+        ({"lifecycle": _lifecycle()}, "work_package_lifecycle"),
+        ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, "work_package_moves"),
+        ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, "completes_when"),
+        ({"transitions": {"plan": [_authored("end", guards=(_guard_entry(),))]}}, "guard"),
+    ],
+    ids=["lifecycle", "moves", "completes-when", "transition-guard"],
+)
+def test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is(
+    established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, served: dict[str, Any], field_named: str
+) -> None:
+    # #8524: never record a different definition from the one Charter put in force. The recorded copy
+    # carries the field, so the one reader refuses it with the code a locally supplied copy gets.
+    _install(monkeypatch, _Service(**served))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    with pytest.raises(MissionDefinitionUnsupportedFieldError, match=repr(field_named)):
+        load_mission_definition(recorded.directory)
 
 
 def test_a_definition_not_in_force_is_refused(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

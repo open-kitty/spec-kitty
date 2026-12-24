@@ -59,6 +59,8 @@ MISSION_TYPE_KIND = "mission_type"
 SOURCE_FINGERPRINT_HEADER = "Charter-Source-Fingerprint"
 #: The largest page the contract allows for the effective list.
 _PAGE_SIZE = 200
+#: The event Charter serves for a step transition that states none (ADR-0050 decision 8).
+_DEFAULT_EVENT = "next"
 
 
 # 408 and 429 say the provider cannot answer now; they are not its answer.
@@ -406,6 +408,11 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         record["content"] = definition.content
     if definition.path_conventions is not None:
         record["path_conventions"] = {k: v for k, v in definition.path_conventions.to_dict().items() if v is not None}
+    # Recorded in its authored form, so the one reader judges it as it judges a locally supplied copy:
+    # this Core runs no authored work-package lifecycle yet and refuses it by name
+    # (MISSION_DEFINITION_UNSUPPORTED_FIELD), never records the type without it (#8524).
+    if definition.work_package_lifecycle is not None:
+        record["work_package_lifecycle"] = {"lifecycle": definition.work_package_lifecycle.ref}
     for skeleton in skeletons:
         files.add(skeleton.path, skeleton.content.encode("utf-8") if skeleton.encoding == "text" else base64.b64decode(skeleton.content), "a skeleton")
     files.add(f"{definition.id}{DEFINITION_SUFFIX}", yaml.safe_dump(record, sort_keys=False, allow_unicode=True).encode("utf-8"), "the definition")
@@ -547,4 +554,26 @@ def _step(step: Any, files: _Files) -> dict[str, Any]:
         entry["expected_output_artifacts"] = [_artifact(a) for a in step.expected_output_artifacts]
     if step.substeps:
         entry["substeps"] = [s.to_dict() for s in step.substeps]
+    authored = [_transition(transition) for transition in step.transitions or () if not transition.implicit]
+    if authored:
+        entry["transitions"] = authored
+    if step.work_package_moves:
+        entry["work_package_moves"] = [{"transition": {"from": move.var_from, "to": move.to}} for move in step.work_package_moves]
+    if step.completes_when is not None:
+        entry["completes_when"] = {"work_packages_in": list(step.completes_when.work_packages_in)}
+    return entry
+
+
+def _transition(transition: Any) -> dict[str, Any]:
+    """A served step transition in its authored form: ``to``, ``event`` unless it is the default, ``guard``.
+
+    Charter serves ``next`` for a transition that states no event (ADR-0050 decision 8),
+    which the reader takes as the plain success; a guard entry is kept so the reader
+    refuses the transition it cannot guard rather than taking it unguarded.
+    """
+    entry: dict[str, Any] = {"to": transition.to}
+    if transition.event != _DEFAULT_EVENT:
+        entry["event"] = transition.event
+    if transition.guards:
+        entry["guard"] = [{"guard": guard.guard, "pack": guard.pack} for guard in transition.guards]
     return entry
