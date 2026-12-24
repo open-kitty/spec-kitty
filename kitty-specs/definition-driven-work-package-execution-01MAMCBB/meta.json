@@ -1,0 +1,20 @@
+{
+  "create_return_branch": "main",
+  "created_at": "2026-12-24T15:57:38.845188+00:00",
+  "flattened": false,
+  "friendly_name": "definition driven work package execution",
+  "mid8": "01MAMCBB",
+  "mission_base_sha": "f5f09b34257b1553acb21299f742845a6338b498",
+  "mission_branch": "kitty/mission-definition-driven-work-package-execution-01MAMCBB",
+  "mission_id": "01MAMCBBY3QBFHXRD8MXMJ6WCW",
+  "mission_number": null,
+  "mission_slug": "definition-driven-work-package-execution-01MAMCBB",
+  "mission_type": "software-dev",
+  "purpose_context": "This mission advances definition driven work package execution on main so stakeholders can track the work from mission creation onward.",
+  "purpose_tldr": "definition driven work package execution",
+  "slug": "definition-driven-work-package-execution-01MAMCBB",
+  "target_branch": "main",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
