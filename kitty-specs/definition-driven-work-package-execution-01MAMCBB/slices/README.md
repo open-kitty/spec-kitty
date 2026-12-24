@@ -1,4 +1,20 @@
-# Tasks: Definition-driven work-package execution
+# Slice briefs: Definition-driven work-package execution
+
+**This Mission is the umbrella** (Operator ruling Q-P, 24 Dec 2026: "Umbrella + slices"). It carries the spec, plan and research, and lands them on main as a planning PR. It has no work packages of its own. Each slice runs as its own small Mission:
+- it cites this Mission's requirements as `definition-driven-work-package-execution-01MAMCBB#FR-001` and so on;
+- it has its own review, consolidation and PR.
+
+The `WP*` files here are **briefs** for those slice Missions, not this Mission's work packages. A slice Mission's tasks step turns them into its own work packages.
+
+| Slice Mission | Briefs | Gate |
+|---|---|---|
+| S1: definition consumption and legality | WP01–WP04 | #8529 merged |
+| S3: steps by definition | WP05 | S1 landed |
+| S2b: operational facts | WP06 | spec-kitty-events 13.0.0 and its service release, and the Operator's bump |
+| S4: consolidation, acceptance, legacy Missions | WP07–WP09 | S2b |
+| S5: authored states and the write transport | WP10 | S2b |
+| S6: demonstrations and records | WP11 | S1–S5 |
+
 
 These are the work packages for slice **S1, definition consumption and legality** (plan.md, research R-9 decision D-8). The later slices get their work packages when their dependencies are met:
 - S3 (steps by definition) once S1 is reviewed;

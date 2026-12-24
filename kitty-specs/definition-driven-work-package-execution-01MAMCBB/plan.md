@@ -91,6 +91,9 @@ src/specify_cli/upgrade/migrations/            # derive-once migration of in-fli
 
 ## Slices (mainline PRs; each one is independently useful)
 
+Per Operator ruling Q-P ("Umbrella + slices", 24 Dec 2026), this Mission is the umbrella. Each slice is its own Mission, citing these requirements, with its own review, consolidation and PR. The briefs are in [slices/](./slices/README.md).
+
+
 | Slice | Delivers | Depends on | Requirements |
 |---|---|---|---|
 | S0 | Open Packs: software-dev references the foundation `work-package` lifecycle and declares moves and `completes_when` (through the Open Packs lander), then an Open Packs release | none | FR-011 |
