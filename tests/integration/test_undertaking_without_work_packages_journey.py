@@ -406,3 +406,62 @@ def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
     restore()
 
     project.ok(*land, "--dry-run")
+
+
+def _target_checkout(project: _Project) -> tuple[Path, Any]:
+    """A checkout of the target, ``main``, beside the repository, and a git runner for it."""
+    target = project.repo.parent / "target"
+    project.git("worktree", "add", "-q", str(target), "main")
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=target, check=True, capture_output=True, text=True).stdout
+
+    return target, git
+
+
+def test_landing_refuses_a_target_whose_record_of_the_run_diverges(project: _Project) -> None:
+    """Another clone advanced the same run differently and landed its record: a coded refusal, not a raw conflict."""
+    land = ("consolidate", "--mission", project.slug)
+    _run_to_end(project)
+    project.ok(*_accept(project))
+    rows = _record(project).read_text(encoding="utf-8").splitlines()
+    run_id = next(json.loads(line)["payload"]["run_id"] for line in rows if '"MissionRunStarted"' in line)
+    # The target's record holds the run's start and then a step this branch never completed.
+    started = next(index for index, line in enumerate(rows) if '"MissionRunStarted"' in line)
+    diverging = json.loads(next(line for line in rows[started + 1 :] if '"NextStepIssued"' in line))
+    diverging["payload"]["step_id"] = "write-up"
+    target, git = _target_checkout(project)
+    mission_dir = target / "kitty-specs" / project.slug
+    mission_dir.mkdir(parents=True)
+    (mission_dir / "mission-events.jsonl").write_text("\n".join([*rows[: started + 1], json.dumps(diverging, sort_keys=True)]) + "\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "another clone landed its own advance of the run")
+    main = project.git("rev-parse", "main").strip()
+
+    proc = project.sk(*land)
+    assert proc.returncode != 0, proc.stdout[-2000:]
+    out = proc.stdout + proc.stderr
+    assert "PROGRESSION_HISTORY_DIVERGED" in out, out[-2000:]
+    assert run_id in out, out[-2000:]
+    assert "LANDING_CONFLICT" not in out, out[-2000:]
+    assert project.git("rev-parse", "main").strip() == main
+
+    # A target that records another run of the Mission would union into two runs: refused alike.
+    other = json.loads(rows[started])
+    other["payload"]["run_id"] = "another-clones-run"
+    (mission_dir / "mission-events.jsonl").write_text(json.dumps(other, sort_keys=True) + "\n", encoding="utf-8")
+    git("commit", "-q", "-am", "another clone landed a run of its own")
+    proc = project.sk(*land)
+    out = proc.stdout + proc.stderr
+    assert proc.returncode != 0 and "PROGRESSION_HISTORY_DIVERGED" in out and "another-clones-run" in out, out[-2000:]
+
+    # Any other conflict is named by its paths, not by merge-tree's stage lines.
+    git("reset", "-q", "--hard", "HEAD~2")
+    mission_dir.mkdir(parents=True)
+    (mission_dir / "report.md").write_text("# a report the target wrote\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "the target wrote the Mission's report")
+    proc = project.sk(*land)
+    out = proc.stdout + proc.stderr
+    assert proc.returncode != 0 and "LANDING_CONFLICT" in out, out[-2000:]
+    assert f"kitty-specs/{project.slug}/report.md" in out and "100644" not in out, out[-2000:]
