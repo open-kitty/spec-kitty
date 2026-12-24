@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-24T15:59:14.694801Z",
+      "decision_id": "01MAMCEAR6QNBJCZFBVH3F1KQ8",
+      "final_answer": "Confirm as written",
+      "input_key": "requirement_set_confirmation",
+      "mission_id": "01MAMCBBY3QBFHXRD8MXMJ6WCW",
+      "mission_slug": "definition-driven-work-package-execution-01MAMCBB",
+      "opened_by": "cli",
+      "options": [
+        "Confirm as written",
+        "Confirm with changes",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Confirm the requirement set extracted from the commission (FR-001..013, NFR-001..004, C-001..007)?",
+      "rationale": null,
+      "resolved_at": "2026-12-24T16:15:40.260726Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.requirement-set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAMCBBY3QBFHXRD8MXMJ6WCW",
+  "version": 1
+}
