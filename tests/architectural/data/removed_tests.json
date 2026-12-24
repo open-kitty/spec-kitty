@@ -14520,6 +14520,38 @@
       "subject": "the consolidate_spawn_budget scrub row matches its router group",
       "reason": "Retired by the Operator's ruling of 24 December 2026 (relayed in the landing session of #8497): retire ratchet gates rather than accommodate them; the git-spawn budget is 'likely a left over from an earlier remediation mission, not a hard constraint. Why would we care about the git interaction count?' The count stood in for a user-visible consequence (#7689): the nightly acceptance-bdd scenario 'Consolidating lands the approved work and leaves my untracked files alone' (tests/scenarios/consolidate/consolidate.feature) timed out running spec-kitty consolidate on a Windows runner. That scenario still runs in the gating pass of ci-nightly.yml's acceptance-bdd job on windows-latest, under CliProcessDriver.CONSOLIDATE_TIMEOUT (4 minutes; tests/ci/test_acceptance_cli_ceilings.py keeps it bounded), so a slow consolidate still fails there. The run-scoped git read cache (#7689) keeps its own behaviour tests. Removed with it: the advisory per-PR lane 'tests (consolidate git-spawn budget)', its router group consolidate_spawn_budget and scrub row, and its router_gate.ADVISORY_JOB_NAMES entry (#8003, #8060).",
       "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_modules.py",
+      "test": "test_no_new_dead_modules_under_src",
+      "kind": "retired",
+      "subject": "every src module has a non-test src importer or an allowlisted category",
+      "reason": "Retired by the Operator's ruling of 21 December 2026 (#2913, 'Remove the no-dead-modules architectural gate'), carried out in the landing of #8497 under his 24 December 2026 direction to retire ratchet gates rather than accommodate them. The gate was a two-way allowlist ratchet: every new auto-discovered migration, argv-launched entry point or shim had to be added to its allowlist, and an entry that gained a caller had to be removed. Removed with it: its allowlists (including the entry #8497 had added for m_4_0_0rc10_mission_events_merge_driver). Kept: test_no_dead_symbols.py still fails on a public name with no src caller, and test_migration_chain_integrity.py still runs auto_discover_migrations(), which raises on a migration that does not import.",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_modules.py",
+      "test": "test_drained_dead_module_categories_stay_empty",
+      "kind": "retired",
+      "subject": "the drained dead-module allowlist categories 4 and 6 stay empty",
+      "reason": "Retired by the Operator's ruling of 21 December 2026 (#2913, 'Remove the no-dead-modules architectural gate'), carried out in the landing of #8497 under his 24 December 2026 direction to retire ratchet gates rather than accommodate them. The gate was a two-way allowlist ratchet: every new auto-discovered migration, argv-launched entry point or shim had to be added to its allowlist, and an entry that gained a caller had to be removed. Removed with it: its allowlists (including the entry #8497 had added for m_4_0_0rc10_mission_events_merge_driver). Kept: test_no_dead_symbols.py still fails on a public name with no src caller, and test_migration_chain_integrity.py still runs auto_discover_migrations(), which raises on a migration that does not import.",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_modules.py",
+      "test": "test_no_package_is_only_imported_by_itself",
+      "kind": "retired",
+      "subject": "no src package is imported only by its own files, unless allowlisted",
+      "reason": "Retired by the Operator's ruling of 21 December 2026 (#2913, 'Remove the no-dead-modules architectural gate'), carried out in the landing of #8497 under his 24 December 2026 direction to retire ratchet gates rather than accommodate them. The gate was a two-way allowlist ratchet: every new auto-discovered migration, argv-launched entry point or shim had to be added to its allowlist, and an entry that gained a caller had to be removed. Removed with it: its allowlists (including the entry #8497 had added for m_4_0_0rc10_mission_events_merge_driver). Kept: test_no_dead_symbols.py still fails on a public name with no src caller, and test_migration_chain_integrity.py still runs auto_discover_migrations(), which raises on a migration that does not import.",
+      "work_package": "Core #8497 landing (gate retirements)"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_modules.py",
+      "test": "test_closed_packages_detects_self_importing_package",
+      "kind": "retired",
+      "subject": "the package-closure scan flags a self-importing package",
+      "reason": "Retired by the Operator's ruling of 21 December 2026 (#2913, 'Remove the no-dead-modules architectural gate'), carried out in the landing of #8497 under his 24 December 2026 direction to retire ratchet gates rather than accommodate them. The gate was a two-way allowlist ratchet: every new auto-discovered migration, argv-launched entry point or shim had to be added to its allowlist, and an entry that gained a caller had to be removed. Removed with it: its allowlists (including the entry #8497 had added for m_4_0_0rc10_mission_events_merge_driver). Kept: test_no_dead_symbols.py still fails on a public name with no src caller, and test_migration_chain_integrity.py still runs auto_discover_migrations(), which raises on a migration that does not import.",
+      "work_package": "Core #8497 landing (gate retirements)"
     }
   ]
 }

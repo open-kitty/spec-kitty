@@ -5,20 +5,16 @@ The Mission B post-merge architecture review surfaced that:
 * 78 migration files at ``src/specify_cli/upgrade/migrations/m_*.py`` are
   auto-discovered via ``pkgutil.iter_modules`` and self-register via
   ``@MigrationRegistry.register``.
-* They are grandfathered as "glue, not active code" by
-  ``tests/architectural/test_no_dead_modules.py`` (category 1).
+* They were grandfathered as "glue, not active code" by the dead-module
+  gate (category 1; retired, #2913).
 * But there is **no systematic gate** that proves the migration chain is
   consistent -- that walking from the oldest supported migration through
   every migration in semver order lands on a version aligned with the
   current ``pyproject.toml`` baseline.
 
-This test is that gate. It complements ``test_no_dead_modules.py``:
-
-* That gate proves every migration module is importable (auto-discovery
-  fires, the registry populates).
-* This gate proves the registered migrations form an uninterrupted chain
-  of monotonically increasing target versions, with no major-version gap
-  that would silently break a long upgrade hop.
+This test is that gate: it proves the registered migrations form an
+uninterrupted chain of monotonically increasing target versions, with no
+major-version gap that would silently break a long upgrade hop.
 
 Algorithm
 ---------

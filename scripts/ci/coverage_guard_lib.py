@@ -4,7 +4,7 @@ This is the shared, import-based (no test execution) engine behind
 ``tests/architectural/test_foreign_coverage_guard.py`` and
 ``tests/architectural/test_src_reachability_guard.py``. It is built on the
 canonical ``specify_cli.ast_analysis.imports`` primitives (the same
-``module_of_import_from`` resolver the dead-symbol/dead-module gates use) with a
+``module_of_import_from`` resolver the dead-symbol gate uses) with a
 full :func:`ast.walk`, so deferred / function-level imports count as coverage.
 
 Design posture (mission ci-coverage-honesty, research D1/D3/D9, ledger F17):

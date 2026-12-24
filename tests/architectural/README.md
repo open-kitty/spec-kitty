@@ -20,7 +20,7 @@ one-page architecture description:
 | **1. Layer direction** | `kernel ← doctrine ← charter ← specify_cli`; no upward imports | `test_layer_rules.py`, `test_runtime_charter_doctrine_boundary.py` |
 | **2. Surface completeness** | Schemas/facades match implementation reality; declared surfaces are exhaustive | `test_artifact_selection_completeness.py`, `test_activation_registry_schema.py`, `test_all_declarations_required.py`, `test_charter_facades_reexport_offering.py` |
 | **3. Closed-vocabulary integrity** | Operator-authored vocabularies are closed and SSOT-pinned; no dead symbols in public APIs | `test_no_dead_symbols.py`, `test_template_governance_payload_contract.py`, `test_trigger_registry_coverage.py` |
-| **4. Lifecycle presence** | Every shipped module has a runtime caller; every release has a migration; no dead modules | `test_no_dead_modules.py`, `test_migration_chain_integrity.py` |
+| **4. Lifecycle presence** | Every release has a migration | `test_migration_chain_integrity.py` |
 | **5. Dependency hygiene** | Manifests are exact; cross-cutting boundaries mediated; no retired packages; lock drift prevented | `test_compat_shims.py`, `test_shared_package_boundary.py`, `test_pyproject_shape.py`, `test_uv_lock_pin_drift.py`, `test_events_tracker_public_imports.py` |
 
 ## Gate Index
@@ -51,7 +51,6 @@ Gates are ordered alphabetically within each axis group.
 ### Axis 4 — Lifecycle Presence
 
 - **`test_migration_chain_integrity.py`** — Confirms the migration chain is contiguous (no version gaps), ordered, and that every migration file is referenced from the chain manifest. Forward-staged migrations (see `src/specify_cli/upgrade/migrations/README.md`) are permitted: the chain target may lead `pyproject.toml`'s version.
-- **`test_no_dead_modules.py`** — Confirms every Python module under `src/` has at least one live caller. Dead modules (no importers) fail, except entries explicitly listed in `_CATEGORY_7_GRANDFATHERED` (Cat-7 deferral list).
 
 ### Axis 5 — Dependency Hygiene
 

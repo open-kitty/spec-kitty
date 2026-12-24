@@ -2,8 +2,8 @@
 
 These pin the exact behavior each of the three former consumers relied on:
 
-* ``module_of_import_from`` — the shared ImportFrom resolver used by both
-  architectural dead-code gates.
+* ``module_of_import_from`` — the shared ImportFrom resolver used by the
+  architectural dead-symbol gate.
 * ``extract_static_all`` — the dead-symbols gate's whole-module ``__all__``
   reader (``None`` for dynamic, ``frozenset()`` for value-less AnnAssign,
   list/tuple only, AnnAssign-aware).
