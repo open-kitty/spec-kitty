@@ -96,6 +96,8 @@ class UnauthorizedChange:
     path: str
     #: Where *carrier* forked from its base: the content the change is undone to.
     fork_point: str
+    #: The branches a merge into *carrier* brought this content from, when it came with one (#8521).
+    merged_from: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,8 +147,54 @@ def unauthorized_changes(
         ]
         if paths:
             fork_point = _merge_base(repo_root, carrier.base, carrier.ref)
-            found.extend(UnauthorizedChange(carrier, path, fork_point) for path in sorted(paths))
+            merged = _merged_sources(repo_root, carrier, paths)
+            found.extend(UnauthorizedChange(carrier, path, fork_point, merged.get(path, ())) for path in sorted(paths))
     return found
+
+
+def _merged_sources(repo_root: Path, carrier: Carrier, paths: Sequence[str]) -> dict[str, tuple[str, ...]]:
+    """The branches a merge into *carrier* brought each of *paths* from, by content identity (#8521).
+
+    A merge of the target's upstream (or another branch) into the Mission branch carries that
+    branch's commits, another Mission's landed files among them, into ``base...ref``. The verdict
+    does not change: only the declared ``--dependency-ref`` makes them inherited history. This
+    names the branch, so the refusal can print that route. Text only: a probe error names none.
+    """
+    from specify_cli.consolidation.git_probes import merges_in_range, path_state_at, sha_reachable_from
+
+    found: dict[str, tuple[str, ...]] = {}
+    try:
+        for _merge, parents in merges_in_range(repo_root, carrier.base, carrier.ref):
+            for parent in parents[1:]:
+                if sha_reachable_from(repo_root, parent, carrier.base):
+                    continue
+                refs = _branches_containing(repo_root, parent)
+                if not refs:
+                    continue
+                for path in paths:
+                    if path not in found and path_state_at(repo_root, parent, path) == path_state_at(repo_root, carrier.ref, path):
+                        found[path] = refs
+    except GitProbeError:
+        return {}
+    return found
+
+
+def _branches_containing(repo_root: Path, sha: str) -> tuple[str, ...]:
+    """Local, then remote-tracking, branches that contain *sha*, a Mission's own branches (``kitty/``) aside."""
+    from specify_cli.core.git_ops import run_command
+
+    ret, out, _err = run_command(
+        ["git", "for-each-ref", "--contains", sha, "--format=%(refname)", "refs/heads", "refs/remotes"], capture=True, check_return=False, cwd=repo_root
+    )
+    if ret != 0:
+        return ()
+    names: list[str] = []
+    for full in (out or "").split():
+        short = full.removeprefix("refs/heads/").removeprefix("refs/remotes/")
+        if full.endswith("/HEAD") or short.startswith("kitty/") or "/kitty/" in short:
+            continue
+        names.append(short)
+    return tuple(names)
 
 
 def _carried_from_authorising_lane(repo_root: Path, carrier: Carrier, carriers: Sequence[Carrier], status: str, path: str) -> bool:
@@ -258,15 +306,35 @@ def refusal_text(changes: Sequence[UnauthorizedChange], mission_slug: str, *, re
     for change in changes:
         by_carrier.setdefault(change.carrier, []).append(change)
     for carrier, entries in by_carrier.items():
-        lines.extend(_recovery(carrier, entries, mission_slug))
-    lines.extend(
-        (
-            "Then re-run:",
-            rerun or f"spec-kitty consolidate --mission {mission_slug}",
-            "Either route needs the new approval: a declaration added or a change undone after the approval is not reviewed until then",
+        merged = [entry for entry in entries if entry.merged_from]
+        if merged:
+            lines.extend(_merged_recovery(carrier, merged, mission_slug))
+        own = [entry for entry in entries if not entry.merged_from]
+        if own:
+            lines.extend(_recovery(carrier, own, mission_slug))
+    if any(not change.merged_from for change in changes):
+        lines.extend(
+            (
+                "Then re-run:",
+                rerun or f"spec-kitty consolidate --mission {mission_slug}",
+                "Either route needs the new approval: a declaration added or a change undone after the approval is not reviewed until then",
+            )
         )
-    )
     return "\n".join(lines)
+
+
+def _merged_recovery(carrier: Carrier, entries: Sequence[UnauthorizedChange], mission_slug: str) -> list[str]:
+    """The route for changes a merge brought into *carrier* (#8521): declare the merged branch, not undo or re-declare."""
+    sources = tuple(dict.fromkeys(ref for entry in entries for ref in entry.merged_from[:1]))
+    named = ", ".join(sources)
+    flags = " ".join(f"--dependency-ref {ref}" for ref in sources)
+    return [
+        f"Recovery for {carrier.label}: {', '.join(repr(entry.path) for entry in entries)} came into it with a merge of {named}, "
+        "not as this Mission's change; undoing them on the Mission branch would undo that other Mission's landed work.",
+        f"If that merge was intended, either bring the target branch up to {named} first, or declare the merged history (spec-kitty consolidate only) and re-run:",
+        f"spec-kitty consolidate --mission {mission_slug} {flags}",
+        "The declared history is then inherited, not this Mission's change; nothing about the Mission's own work packages changes",
+    ]
 
 
 def _recovery(carrier: Carrier, entries: Sequence[UnauthorizedChange], mission_slug: str) -> list[str]:
