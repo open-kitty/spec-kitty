@@ -1,0 +1,1 @@
+- **The release index refreshes after a Charter or Events release.** `release-index-refresh.yml` runs hourly, compares the live index with the GitHub Releases (`scripts/release/build_simple_index.py stale`) and dispatches `docs-pages.yml` on `main` only when they differ, with the workflow token alone.

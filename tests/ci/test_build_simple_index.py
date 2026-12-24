@@ -286,3 +286,77 @@ def test_build_refuses_an_index_without_the_charter_client(index: ModuleType, tm
 
     assert index.main(["build", "--repository", "open-kitty/spec-kitty", "--out", str(out)]) == 1
     assert not out.exists()
+
+
+def _releases_by_repository() -> dict[str, list[dict[str, object]]]:
+    return {
+        "open-kitty/spec-kitty": [_release(_asset(_CLI, _A), _asset(_SDIST), _asset(_SERVICES, _C))],
+        "open-kitty/spec-kitty-events": [_events_release()],
+        "open-kitty/spec-kitty-charter": [],
+    }
+
+
+@pytest.fixture
+def deployed(index: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[str, dict[str, list[dict[str, object]]]]]:
+    """A live index deployed before Charter's client release, and the releases the API answers with."""
+    monkeypatch.setattr(index, "_load_sums", {**_SUMS, **_EVENTS_SUMS, **_CHARTER_SUMS}.__getitem__)
+    by_repository = _releases_by_repository()
+    monkeypatch.setattr(index, "fetch_releases", lambda repository, _token: by_repository[repository])
+    by_repository["open-kitty/spec-kitty-charter"] = [_charter_release()]
+    assert index.main(["build", "--repository", "open-kitty/spec-kitty", "--out", str(tmp_path / "site" / "simple")]) == 0
+    server, base = _serve(tmp_path / "site")
+    try:
+        yield f"{base}/simple/", by_repository
+    finally:
+        server.shutdown()
+
+
+def _stale(index: ModuleType, url: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[int, str]:
+    output = tmp_path / "github-output"
+    output.write_text("", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    code = int(index.main(["stale", "--repository", "open-kitty/spec-kitty", "--index-url", url]))
+    return code, output.read_text(encoding="utf-8")
+
+
+def test_stale_says_current_when_the_live_index_lists_exactly_the_released_files(
+    index: ModuleType, deployed: tuple[str, dict[str, list[dict[str, object]]]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, _ = deployed
+    assert _stale(index, url, tmp_path, monkeypatch) == (0, "stale=false\n")
+
+
+def test_stale_flags_a_release_another_repository_published_after_the_deploy(
+    index: ModuleType, deployed: tuple[str, dict[str, list[dict[str, object]]]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Charter or Events release does not redeploy this site: the refresh must see it."""
+    url, by_repository = deployed
+    newer = "openkitty_charter_client-0.2.0rc6-py3-none-any.whl"
+    release = _charter_release(newer, f"{newer}.sha256")
+    by_repository["open-kitty/spec-kitty-charter"] = [release]
+    monkeypatch.setattr(index, "_load_sums", {**_SUMS, **_EVENTS_SUMS, **_CHARTER_SUMS, _CHARTER_DOWNLOAD + f"{newer}.sha256": f"{_A}  {newer}\n"}.__getitem__)
+
+    assert index.stale_projects(url, index.collect_files([release], index._load_sums, ("openkitty-charter-client",)).files) != {}
+    assert _stale(index, url, tmp_path, monkeypatch) == (0, "stale=true\n")
+
+
+def test_stale_flags_a_file_no_longer_released_and_an_unreadable_page(index: ModuleType, deployed: tuple[str, dict[str, list[dict[str, object]]]]) -> None:
+    url, _ = deployed
+    listed = index.collect_files([_charter_release()], _CHARTER_SUMS.__getitem__, ("openkitty-charter-client",)).files
+    stale = index.stale_projects(url, listed)
+    # Without the CLI and Events files, their pages list files the releases no longer give.
+    assert any("no longer released" in reason for reason in stale["spec-kitty-cli"])
+    assert "openkitty-charter-client" not in stale
+
+    def unreadable(_url: str) -> bytes:
+        raise OSError("connection refused")
+
+    assert set(index.stale_projects(url, listed, unreadable)) == set(index.PROJECTS)
+
+
+def test_stale_refuses_like_build_when_the_releases_give_no_cli(index: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed API answer must not look like a stale index and trigger a deploy that then refuses."""
+    monkeypatch.setattr(index, "fetch_releases", lambda _repository, _token: [])
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    assert index.main(["stale", "--repository", "open-kitty/spec-kitty", "--index-url", "http://127.0.0.1:9/simple/"]) == 1
+    assert not (tmp_path / "out").exists()

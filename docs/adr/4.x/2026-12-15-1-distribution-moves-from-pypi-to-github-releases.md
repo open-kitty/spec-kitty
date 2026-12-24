@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-12-15'
-updated: '2026-12-19T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 ---
 
 # Distribution moves from PyPI to GitHub Releases and a Pages simple index
@@ -159,3 +159,23 @@ the first-index rule; the Charter how-to warns about it. The rest of this record
 ## Amendment 2026-12-19: a release carries no companion wheel
 
 The `spec-kitty-services` companion is retired ([ADR 2026-10-29-1](2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md), Amendment 2026-12-19). From the next release on, a GitHub Release carries the CLI wheel and sdist, `SHA256SUMS.txt` and the SBOM, and the release workflow builds, uploads and checks no companion file. The index keeps serving the companion wheels already published (4.0.0rc9), so `scripts/release/build_simple_index.py` still lists `spec-kitty-services` among this repository's projects. How service artefacts should reach consumers is tracked as a release blocker in #8363. The rest of this record is unchanged.
+
+## Amendment 2026-12-24: the index refreshes after an external release
+
+The amendments of 2026-12-17 accepted that an Events or Charter release reaches the index only at
+the next docs deploy. On 2026-12-24 that left `openkitty-charter-client` 0.2.0rc10 unlisted for
+hours after its release, while Core's `charter` extra already pinned it, and the Operator ruled
+that the index should also rebuild when Charter or Events publishes a release.
+
+- `release-index-refresh.yml` runs hourly (and by hand). It reads the GitHub Releases as the
+  deploy does, compares the result with the live index (`build_simple_index.py stale`: a file not
+  listed, listed with another digest, no longer released, or a page that cannot be read), and
+  only when they differ dispatches `docs-pages.yml` on `main`. `docs-pages.yml` stays the one
+  Pages deployer and the one place the index is generated.
+- It uses the workflow token alone (a dispatch is one of the two events a `GITHUB_TOKEN` may start
+  a run with) and needs nothing from the Events or Charter repositories. A release there reaches
+  the index within about an hour plus the deploy.
+- A releases answer the build would refuse (no CLI, Events or Charter client file) fails the check
+  instead of dispatching a deploy that would then refuse.
+
+The rest of this record is unchanged.

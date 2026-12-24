@@ -16,6 +16,10 @@ index never lists a file whose digest differs from ``SHA256SUMS``. The release w
 ``check`` (run by release.yml after the release) polls a live index until every file a checksum
 file names for a project is listed with that checksum, and fails at once on a mismatch.
 
+``stale`` (run by release-index-refresh.yml on a schedule) says whether the live index differs from
+what the GitHub Releases give now, for example after a Charter or Events release, which does not
+redeploy this repository's Pages site by itself.
+
 The index also serves spec-kitty-events, the shared package the CLI depends on, from that
 package's own GitHub Releases (``EXTERNAL_SOURCES``; ADR 2026-12-15-1, Amendment 2026-12-17):
 an installer that resolves ``spec-kitty-cli`` from this index resolves its
@@ -297,6 +301,72 @@ def _check(index_url: str, pairs: list[tuple[str, Path]], timeout: float, interv
         time.sleep(interval)
 
 
+def _collect_releases(repository: str) -> Collected | None:
+    """Every file the index should list now, from the GitHub Releases; ``None`` (reported) when it must not be written."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    sources = {repository: OWN_PROJECTS, **EXTERNAL_SOURCES}
+    releases = {source: fetch_releases(source, token) for source in sources}
+    # Fetch every checksum file up front, in parallel: one request per release in turn would
+    # dominate the docs deploy.
+    urls = sorted({url for source, projects in sources.items() for release in releases[source] for url in sums_urls(release, projects)})
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        texts = dict(zip(urls, pool.map(_load_sums, urls), strict=True))
+    parts = [collect_files(releases[source], texts.__getitem__, projects) for source, projects in sources.items()]
+    collected = Collected(sorted({f for part in parts for f in part.files}), [r for part in parts for r in part.rejected])
+    for reason in collected.rejected:
+        print(f"::warning title=Release index::left out {reason}", file=sys.stderr)
+    if not any(item.project == "spec-kitty-cli" for item in collected.files):
+        # An empty index would deploy cleanly and turn every installed CLI's upgrade check
+        # to UNKNOWN, and send pip back to the frozen PyPI copies: refuse instead.
+        print("::error title=Release index::no spec-kitty-cli file to list; refusing to write an index without one", file=sys.stderr)
+        return None
+    missing = [p for projects in EXTERNAL_SOURCES.values() for p in projects if not any(f.project == p for f in collected.files)]
+    if missing:
+        # The CLI's dependency would then resolve from PyPI (or not at all): refuse instead.
+        print(f"::error title=Release index::no {', '.join(missing)} file to list; refusing to write the index", file=sys.stderr)
+        return None
+    return collected
+
+
+def stale_projects(index_url: str, files: Iterable[IndexFile], fetch: Callable[[str], bytes] = _get) -> dict[str, list[str]]:
+    """For each project whose live page differs from *files*, what differs; empty when the live index is current.
+
+    A page that cannot be read counts as stale, so a missing project page is rebuilt.
+    """
+    expected: dict[str, dict[str, str]] = {project: {} for project in PROJECTS}
+    for item in files:
+        expected.setdefault(item.project, {})[item.filename] = item.sha256
+    stale: dict[str, list[str]] = {}
+    for project, wanted in sorted(expected.items()):
+        page_url = urljoin(index_url.rstrip("/") + "/", f"{project}/")
+        try:
+            listed = listed_digests(fetch(page_url).decode("utf-8", errors="replace"), page_url)
+        except OSError as exc:
+            stale[project] = [f"page unreadable: {exc}"]
+            continue
+        missing, mismatched = missing_or_mismatched(wanted, listed)
+        extra = sorted(name for name in listed if name not in wanted)
+        reasons = [f"{name} not listed" for name in missing]
+        reasons += [f"{name} listed with another digest" for name in mismatched]
+        reasons += [f"{name} no longer released" for name in extra]
+        if reasons:
+            stale[project] = reasons
+    return stale
+
+
+def _report_staleness(index_url: str, files: Iterable[IndexFile]) -> int:
+    stale = stale_projects(index_url, files)
+    for project, reasons in stale.items():
+        print(f"stale: {project}: " + "; ".join(reasons))
+    if not stale:
+        print("The live release index lists exactly the released files.")
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as handle:
+            handle.write(f"stale={'true' if stale else 'false'}\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -309,34 +379,24 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--sums", action="append", required=True, type=Path)
     check.add_argument("--timeout", type=float, default=1800.0)
     check.add_argument("--interval", type=float, default=30.0)
+    stale = commands.add_parser("stale", help="Say whether a live index differs from what the GitHub Releases give now.")
+    stale.add_argument("--repository", required=True, help="owner/name")
+    stale.add_argument("--index-url", required=True)
     args = parser.parse_args(argv)
 
     if args.command == "build":
-        token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-        sources = {args.repository: OWN_PROJECTS, **EXTERNAL_SOURCES}
-        releases = {repository: fetch_releases(repository, token) for repository in sources}
-        # Fetch every checksum file up front, in parallel: one request per release in turn would
-        # dominate the docs deploy.
-        urls = sorted({url for repository, projects in sources.items() for release in releases[repository] for url in sums_urls(release, projects)})
-        with ThreadPoolExecutor(max_workers=16) as pool:
-            texts = dict(zip(urls, pool.map(_load_sums, urls), strict=True))
-        parts = [collect_files(releases[repository], texts.__getitem__, projects) for repository, projects in sources.items()]
-        collected = Collected(sorted({f for part in parts for f in part.files}), [r for part in parts for r in part.rejected])
-        for reason in collected.rejected:
-            print(f"::warning title=Release index::left out {reason}", file=sys.stderr)
-        if not any(item.project == "spec-kitty-cli" for item in collected.files):
-            # An empty index would deploy cleanly and turn every installed CLI's upgrade check
-            # to UNKNOWN, and send pip back to the frozen PyPI copies: refuse instead.
-            print("::error title=Release index::no spec-kitty-cli file to list; refusing to write an index without one", file=sys.stderr)
-            return 1
-        missing = [p for projects in EXTERNAL_SOURCES.values() for p in projects if not any(f.project == p for f in collected.files)]
-        if missing:
-            # The CLI's dependency would then resolve from PyPI (or not at all): refuse instead.
-            print(f"::error title=Release index::no {', '.join(missing)} file to list; refusing to write the index", file=sys.stderr)
+        collected = _collect_releases(args.repository)
+        if collected is None:
             return 1
         write_index(render(collected.files), args.out)
         print(f"Wrote the release index ({len(collected.files)} files) to {args.out}")
         return 0
+
+    if args.command == "stale":
+        collected = _collect_releases(args.repository)
+        if collected is None:
+            return 1
+        return _report_staleness(args.index_url, collected.files)
 
     if len(args.project) != len(args.sums):
         parser.error("give one --sums per --project")
