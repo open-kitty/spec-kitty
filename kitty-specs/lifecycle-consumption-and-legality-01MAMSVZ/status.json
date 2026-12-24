@@ -1,20 +1,20 @@
 {
-  "event_count": 30,
-  "last_event_id": "01MAN28GZRVWQHJK39F5EV3XGR",
-  "materialized_at": "2026-12-24T22:20:32.163579+00:00",
+  "event_count": 35,
+  "last_event_id": "01MAN4MW7ABA8DX9PGWZ35DCBG",
+  "materialized_at": "2026-12-24T23:02:15.018129+00:00",
   "mission_number": "",
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 3,
+    "approved": 4,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 2,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 1
   },
   "work_packages": {
@@ -111,35 +111,56 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01MAN28GZRVWQHJK39F5EV3XGR",
-      "last_transition_at": "2026-12-24T22:20:32.163579+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAN4MW7ABA8DX9PGWZ35DCBG",
+      "last_transition_at": "2026-12-24T23:02:15.018129+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T22:55:27Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=11924 – Tests (lane-d, .venv, commit 9d37e13f): new tests/status/test_recorded_lifecycle_legality.py 7 passed (move-task: foundation accepts in_review->planned/in_progress; SC-001 control: in_review->planned edge+move removed refused by name, no event, no review-cycle artifact, in_review->in_progress still allowed; added implementation-ready guard on in_progress->blocked refuses, unguarded passes; validate_transition: removed edge refused, force bridges, D2 checks). pytest -n8 --dist loadfile tests/status tests/specify_cli/status tests/coordination tests/specify_cli/lanes tests/next/test_lifecycle_definition.py tests/unit/status tests/unit/migration/test_wp_status_backfill.py tests/consolidation/test_canceled_attestation.py tests/integration/test_review_durability_matrix.py tests/integration/test_8525_out_of_window_commit_refused_at_submission.py: 4542 passed, 8 skipped. tests/specify_cli/cli/commands/agent: 3190 passed, 5 skipped, 3 xfailed. make test-fast: 3107 passed, 9 skipped. Arch: test_status_module_boundary+test_layer_rules+test_innerstatechanged_invariants+test_no_legacy_terminology 179 passed (SR-2 red from WP01's lifecycle_definition imports now fixed); test_no_dead_symbols FAILS on 5 WP03 symbols in status/guards (builtins Builtin/BuiltinVerdict/RESET_EVENT/START_EVENT, evaluation INDETERMINATE_PASSES), other 75 arch passed. ruff check/format clean; mypy: no errors on changed lines (7 pre-existing in emit.py/status_transition.py).",
+        "Ready for review: legality from the recorded lifecycle; see history for tests"
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 11924,
-      "shell_pid_created_at": "1798150795.97"
+      "role": "reviewer",
+      "shell_pid": 883,
+      "shell_pid_created_at": "1798153320.97",
+      "subtasks": {
+        "WP04-T1": "done"
+      }
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "in_progress",
-      "last_event_id": "01MAN288XDQRG2BXQEKM1CT4YP",
-      "last_transition_at": "2026-12-24T22:20:23.885978+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAN4ACE2MT9XGD60GXQ7HVYH",
+      "last_transition_at": "2026-12-24T22:56:31.170969+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-24T22:40:45Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=11922 – Implemented in lane-e commit 730f1e88. Tests (lane .venv): tests/next/test_guarded_step_transitions.py 3 passed (negative control: replay without the recorded choice fails the record test); tests/next+tests/runtime -n auto --dist loadfile 2508 passed, 2 skipped; tests/architectural/test_layer_rules.py + test_no_legacy_terminology.py 163 passed; make test-fast 3107 passed, 9 skipped. ruff check, ruff format --check, mypy clean on 7 touched files. Outside owned_files: mission_definition.py (to_template projects guards), runtime_bridge.py (passes agent to check_reported_event).",
+        "Ready for review: guarded step transitions + recorded transition taken (730f1e88)",
+        "Review passed: guarded choice exactly-one with named refusals and nothing written; D1 recording in existing mission_next rows; replay follows record. Tests: guarded 3/3, tests/next+tests/runtime+test_layer_rules 2577 passed 2 skipped, make test-fast 3107 passed 9 skipped; ruff/format/mypy clean. Follow-ups: replay refusal test, drift-to-end record gap, blocking review-ref on a step, fallback guard_check (WP06)."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 11922,
-      "shell_pid_created_at": "1798150795.93"
+      "review_result": {
+        "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP05-guarded-step-transitions/review-cycle-1.md",
+        "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP05-guarded-step-transitions/review-cycle-1.md",
+        "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 32537,
+      "shell_pid_created_at": "1798152444.42",
+      "subtasks": {
+        "WP05-T1": "done"
+      }
     },
     "WP06": {
       "actor": "finalize-tasks",
