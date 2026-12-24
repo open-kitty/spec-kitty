@@ -181,7 +181,13 @@ def bootstrap_canonical_state(
         result.newly_seeded = len(wps_to_seed)
         return result
 
-    # Emit planned events for uninitialized WPs
+    # FR-003: a WP is seeded into its lifecycle's authored ``initial`` state, read from
+    # the Mission's recorded definition (Core's incumbent machine seeds ``planned``).
+    from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415 -- the runtime package loads this one
+
+    initial = recorded_work_package_lifecycle(owned.mission_dir if owned is not None else feature_dir).initial
+
+    # Emit seed events for uninitialized WPs
     for wp_id in wps_to_seed:
         # T030: genesis -> planned is a real allowed edge post-WP01 FSM refactor,
         # so force=True is no longer needed and the event no longer records "force": true
@@ -191,7 +197,7 @@ def bootstrap_canonical_state(
                 feature_dir=feature_dir,
                 mission_slug=mission_slug,
                 wp_id=wp_id,
-                to_lane="planned",
+                to_lane=initial,
                 actor=build_system_actor("finalize-tasks"),
                 reason="canonical bootstrap",
                 repo_root=repo_root,

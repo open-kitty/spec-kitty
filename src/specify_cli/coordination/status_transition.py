@@ -111,6 +111,7 @@ from specify_cli.workspace import canonicalize_feature_dir, delete_context
 
 if TYPE_CHECKING:
     from specify_cli.core.dependency_graph import DependencyReadiness
+    from runtime.next.lifecycle_definition import RecordedLifecycle
     from mission_runtime import OwnedCheckout
 
 _logger = logging.getLogger(__name__)
@@ -1715,6 +1716,7 @@ def emit_status_transition_transactional(
         snapshot = _emit._reduce_write_surface(txn.feature_dir)
         from_lane = str(_emit._derive_from_lane(txn.feature_dir, request.wp_id, snapshot=snapshot))
         readiness = _emit._resolve_dependency_readiness(identity.feature_dir, request.wp_id, snapshot, owned=identity.owned)
+        lifecycle = _emit._resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned)
         from specify_cli.status.lane_head import read_lane_head  # noqa: PLC0415
 
         prepared = prepare_transition(
@@ -1723,6 +1725,7 @@ def emit_status_transition_transactional(
             mission_slug=mission_slug,
             mission_id=identity.mission_id,
             from_lane=from_lane,
+            lifecycle=lifecycle,
             readiness=readiness,
             lane_head_reader=read_lane_head,
             repo_root=_repo_root_for_feature(txn.feature_dir, request.repo_root),
@@ -2015,6 +2018,7 @@ def emit_status_transition_batch_transactional(
             mission_slug=mission_slug,
             mission_id=identity.mission_id,
             from_lane=from_lane,
+            lifecycle=_emit._resolve_work_package_lifecycle(identity.feature_dir, owned=identity.owned),
             readiness=readiness,
         )
 
@@ -2047,6 +2051,7 @@ def _prepare_batch_in_transaction(
     mission_slug: str,
     mission_id: str | None,
     from_lane: str,
+    lifecycle: RecordedLifecycle,
     readiness: DependencyReadiness,
 ) -> list[tuple[PreparedTransition, StatusEvent, TransitionRequest]]:
     """Run the pipeline per batch member in-lock, chaining ``from_lane`` in memory.
@@ -2094,6 +2099,7 @@ def _prepare_batch_in_transaction(
             mission_slug=mission_slug,
             mission_id=mission_id,
             from_lane=from_lane,
+            lifecycle=lifecycle,
             readiness=readiness,
             at=(started_at + timedelta(microseconds=len(built))).isoformat(),
             lane_head_reader=read_lane_head,

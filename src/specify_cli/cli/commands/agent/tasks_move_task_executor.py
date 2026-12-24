@@ -199,6 +199,7 @@ def _mt_finalize_plan(st: _MoveTaskState, ports: TasksPorts) -> None:
             arb_review_ref=st.arb_review_ref,
             note_text=st.note_text,
             review_result=st.plan_review_result,
+            lifecycle=st.request.lifecycle if st.request is not None else None,
         )
 
 

@@ -14,7 +14,9 @@ package, verbatim and in step order:
     3. alias-collapse check -> ``PreparedTransition(event=None, ...)``;
     4. build done-evidence;
     5. build the :class:`GuardContext`;
-    6. ``validate_transition`` -- the only call per emit anywhere in the tree;
+    6. ``validate_transition`` under the Mission's lifecycle (``lifecycle=``, read
+       by the shell beside the dependency verdict) -- the only call per emit
+       anywhere in the tree;
     7. ``build_status_event`` and attach the claim annotation.
 
 Layering (constraint C-006): ``status`` never imports ``coordination``. This
@@ -63,6 +65,7 @@ from .wp_state import annotate
 
 if TYPE_CHECKING:
     from mission_runtime import OwnedCheckout
+    from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.core.dependency_graph import DependencyReadiness
     from .lane_head import LaneHeadReader, LaneHeadReading
 
@@ -320,6 +323,7 @@ def prepare_transition(
     mission_slug: str,
     mission_id: str | None,
     from_lane: str,
+    lifecycle: RecordedLifecycle,
     readiness: DependencyReadiness | None = None,
     at: str | None = None,
     resolve_subtasks_dir: SubtasksDirResolver | None = None,
@@ -343,6 +347,10 @@ def prepare_transition(
             for legacy missions).
         from_lane: The WP's current lane, derived by the shell in-lock
             exactly once (NFR-004). The pipeline never reads the log itself.
+        lifecycle: The lifecycle the Mission's moves are decided by
+            (``runtime.next.lifecycle_definition.work_package_lifecycle``), read
+            by the shell beside the dependency verdict. Required, so every door
+            decides it explicitly (FR-003).
         readiness: Dependency-readiness verdict resolved by the shell
             in-lock against its write surface (FR-013). Threaded into
             ``GuardContext.dependency_ready`` as ``readiness.satisfied``;
@@ -458,6 +466,8 @@ def prepare_transition(
             current_actor=request.current_actor,
             dependency_ready=None if readiness is None else readiness.satisfied,
         ),
+        lifecycle=lifecycle,
+        readiness=readiness,
     )
     if not ok:
         raise _emit.TransitionError(error_msg)

@@ -108,6 +108,7 @@ from .transitions import (
     LANE_ALIASES,
     TERMINAL_LANES,
     is_terminal,
+    lifecycle_allows_edge,
     resolve_lane_alias,
     validate_transition,
 )
@@ -909,6 +910,7 @@ __all__ = [
     "validate_materialization_drift",
     "validate_timestamp_continuity",
     "validate_transition",
+    "lifecycle_allows_edge",
     "validate_transition_legality",
     "wp_snapshot_state",
     "requires_review_ref",

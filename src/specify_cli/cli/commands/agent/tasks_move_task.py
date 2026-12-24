@@ -79,6 +79,7 @@ import typer
 
 if TYPE_CHECKING:
     from specify_cli.git.commit_helpers import SafeCommitRecoveryFailed
+    from runtime.next.lifecycle_definition import RecordedLifecycle
     from specify_cli.lanes.models import ExecutionLane, LanesManifest
     from specify_cli.workspace.context import ResolvedWorkspace
 
@@ -942,6 +943,7 @@ def _mt_build_request(
         effective_approval_ref=None,
         mission_slug=st.mission_slug,
         latest_implementer=latest_implementer,
+        lifecycle=_mt_lifecycle(st),
     )
 
 
@@ -1170,6 +1172,24 @@ _REVIEW_WARD_LANES = (Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED, Lane.DONE)
 #: Lanes an approval lands in; the independence gate guards moves into them.
 _APPROVAL_LANES = (Lane.APPROVED, Lane.DONE)
 _NOT_SHIPPED_CODE = "ticked subtask checkboxes are not shipped code"
+
+
+def _mt_lifecycle(st: _MoveTaskState) -> RecordedLifecycle | None:
+    """The lifecycle the Mission's moves are decided by (FR-003), read from its PRIMARY record.
+
+    ``None`` when no Mission slug is resolved (a unit-built state) or the record cannot be
+    read: the transition pipeline then refuses the move itself, naming the record.
+    """
+    from runtime.next.lifecycle_definition import recorded_work_package_lifecycle
+    from runtime.next.mission_definition import MissionDefinitionError
+
+    if not st.mission_slug:
+        return None
+    planning_dir = placement_seam(st.main_repo_root, st.mission_slug, owned=st.owned).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK)
+    try:
+        return recorded_work_package_lifecycle(planning_dir)
+    except MissionDefinitionError:
+        return None
 
 
 def _mt_lanes_manifest(st: _MoveTaskState) -> LanesManifest | None:

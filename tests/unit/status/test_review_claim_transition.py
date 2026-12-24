@@ -8,6 +8,10 @@ allowed and MUST be the canonical emission of the review-claim path.
 from __future__ import annotations
 
 import pytest
+from runtime.next.lifecycle_definition import work_package_lifecycle
+
+#: The lifecycle a Mission recorded without one is decided by: Core's incumbent machine (NFR-002 ratchet).
+LEGACY_LIFECYCLE = work_package_lifecycle(None)
 
 pytestmark = pytest.mark.fast
 
@@ -44,7 +48,7 @@ class TestReviewClaimGuardBehaviour:
         from specify_cli.status.transitions import validate_transition
 
         ctx = GuardContext(actor="claude")
-        ok, error = validate_transition("for_review", "in_review", ctx)
+        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
         assert ok, f"expected ok=True, got error={error}"
 
     def test_validate_transition_rejects_missing_actor(self) -> None:
@@ -52,7 +56,7 @@ class TestReviewClaimGuardBehaviour:
         from specify_cli.status.transitions import validate_transition
 
         ctx = GuardContext(actor=None)
-        ok, error = validate_transition("for_review", "in_review", ctx)
+        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
         assert not ok
         assert error and "actor" in error.lower()
 
@@ -65,7 +69,7 @@ class TestReviewClaimGuardBehaviour:
         from specify_cli.status.transitions import validate_transition
 
         ctx = GuardContext(actor="codex", current_actor="claude")
-        ok, error = validate_transition("for_review", "in_review", ctx)
+        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
         assert ok is True, f"allow-only guard must permit a distinct actor; error={error}"
 
     def test_validate_transition_allows_idempotent_re_claim(self) -> None:
@@ -74,7 +78,7 @@ class TestReviewClaimGuardBehaviour:
         from specify_cli.status.transitions import validate_transition
 
         ctx = GuardContext(actor="claude", current_actor="claude")
-        ok, error = validate_transition("for_review", "in_review", ctx)
+        ok, error = validate_transition("for_review", "in_review", ctx, lifecycle=LEGACY_LIFECYCLE)
         assert ok, f"idempotent re-claim must succeed; error={error}"
 
 

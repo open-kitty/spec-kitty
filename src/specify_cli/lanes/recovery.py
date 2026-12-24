@@ -21,6 +21,7 @@ import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from kernel.clock import now_utc_iso
 from specify_cli.lanes.branch_naming import (
@@ -37,6 +38,9 @@ from specify_cli.workspace.context import (
     list_contexts,
 )
 
+if TYPE_CHECKING:
+    from runtime.next.lifecycle_definition import RecordedLifecycle
+
 logger = logging.getLogger(__name__)
 
 
@@ -46,26 +50,31 @@ RECOVERY_ACTOR = "recovery"
 _RECOVERY_CEILING = Lane.IN_PROGRESS
 
 
-def _get_recovery_transitions(current_lane: Lane) -> list[Lane]:
+def _get_recovery_transitions(current_lane: Lane, *, lifecycle: RecordedLifecycle | None = None) -> list[Lane]:
     """Return the ordered list of Lane transitions recovery may emit from *current_lane*.
 
     Recovery is conservative: it never advances a WP past IN_PROGRESS.
-    Uses ``validate_transition()`` from the canonical status module so that
-    the transition matrix is the single source of truth.
+    Uses ``validate_transition()`` from the canonical status module, under the
+    Mission's lifecycle (FR-003), so the edges recovery walks are the ones its
+    moves are decided by.
 
     The progression recovery may emit is: planned -> claimed -> in_progress.
     Starting from *current_lane*, only transitions that are (a) allowed by the
-    canonical matrix and (b) at or below the ceiling (IN_PROGRESS) are included.
+    lifecycle and (b) at or below the ceiling (IN_PROGRESS) are included.
 
-    Guard conditions (actor, workspace_context, etc.) are not checked here
-    because the actual transactional status emit in ``reconcile_status``
+    ``lifecycle`` is the Mission's (``reconcile_status`` reads it); ``None`` asks
+    Core's incumbent machine, which is what a scan without a Mission read gets.
+
+    Guard conditions that depend on the WP (dependencies, etc.) are not checked
+    here because the actual transactional status emit in ``reconcile_status``
     uses ``RECOVERY_ACTOR`` and handles guard failures by catching exceptions.
-    This function only validates structural matrix membership.
 
     Returns an empty list when no recovery transition is possible.
     """
+    from runtime.next.lifecycle_definition import work_package_lifecycle  # noqa: PLC0415
     from specify_cli.status import validate_transition, GuardContext  # noqa: PLC0415
 
+    decided_by = lifecycle if lifecycle is not None else work_package_lifecycle(None)
     # Ordered progression that recovery may advance through, capped at ceiling
     _PROGRESSION = [Lane.PLANNED, Lane.CLAIMED, Lane.IN_PROGRESS]
     try:
@@ -84,6 +93,7 @@ def _get_recovery_transitions(current_lane: Lane) -> list[Lane]:
             from_lane.value,
             target.value,
             GuardContext(actor=RECOVERY_ACTOR, workspace_context="recovery"),
+            lifecycle=decided_by,
         )
         if ok:
             result.append(target)
@@ -823,6 +833,20 @@ def recover_context(
     return context
 
 
+def _mission_lifecycle(repo_root: Path, mission_slug: str) -> RecordedLifecycle | None:
+    """The lifecycle the Mission's moves are decided by, from its PRIMARY record; ``None`` when unreadable.
+
+    An unreadable record is the transition pipeline's to refuse, naming it; recovery then emits nothing.
+    """
+    from runtime.next.lifecycle_definition import recorded_work_package_lifecycle  # noqa: PLC0415
+    from runtime.next.mission_definition import MissionDefinitionError  # noqa: PLC0415
+
+    try:
+        return recorded_work_package_lifecycle(placement_seam(repo_root, mission_slug).read_dir(MissionArtifactKind.WORK_PACKAGE_TASK))
+    except MissionDefinitionError:
+        return None
+
+
 def reconcile_status(
     repo_root: Path,
     mission_slug: str,
@@ -862,7 +886,7 @@ def reconcile_status(
         current_lane_enum = Lane(current_lane)
     except ValueError:
         return 0
-    transitions = _get_recovery_transitions(current_lane_enum)
+    transitions = _get_recovery_transitions(current_lane_enum, lifecycle=_mission_lifecycle(repo_root, mission_slug))
     if not transitions:
         return 0
 

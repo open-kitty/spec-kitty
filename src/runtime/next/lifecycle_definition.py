@@ -62,7 +62,10 @@ from runtime.next._internal_runtime.schema import DEFAULT_EVENT
 from runtime.next.mission_definition import MissionDefinitionError, MissionDefinitionMalformedError
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from runtime.next.mission_definition import DefinitionStep, MissionDefinition
+    from specify_cli.status import GuardContext
 
 LIFECYCLES_DIRNAME = "lifecycles"
 LIFECYCLE_SUFFIX = ".lifecycle.yaml"
@@ -716,23 +719,58 @@ def _check_config(entry: GuardEntry, guard: GuardDefinition, named: str) -> None
 # ---------------------------------------------------------------------------
 
 
-def legacy_interpretation(definition: MissionDefinition) -> RecordedLifecycle | None:
+@dataclass(frozen=True)
+class LegacyLifecycle(RecordedLifecycle):
+    """Core's incumbent work-package machine, as the lifecycle a Mission recorded without one runs under.
+
+    Its states, initial state and edges are read from ``specify_cli.status.wp_state``
+    (never copied), so its edges carry no guard entries: the incumbent's guards, its
+    force rule and its integrity refusals stay in the state objects, and
+    :meth:`check_move` is the one place a legacy Mission's moves are decided
+    (spec US4, NFR-002). Only :func:`legacy_interpretation` and
+    :func:`work_package_lifecycle` hand one out; S4's migration deletes it.
+    """
+
+    def check_move(self, source: str, target: str, context: GuardContext) -> tuple[bool, str | None]:
+        """Decide ``source -> target`` exactly as the incumbent machine does: edge, guards, force.
+
+        Returns ``(ok, error)``; the error carries the incumbent's own message.
+        """
+        # Deferred: importing ``specify_cli.status`` loads the CLI package, which only a legacy reading needs.
+        from specify_cli.status import InvalidTransitionError, Lane, wp_state_for
+
+        try:
+            wp_state_for(Lane(source)).transition_to(Lane(target), context)
+        except InvalidTransitionError as exc:
+            # A reasonless refusal still names the move (#1775 review m4).
+            return False, exc.reason or f"Illegal transition: {source} -> {target}"
+        return True, None
+
+    def allows_edge(self, source: str, target: str) -> bool:
+        """Whether the incumbent machine has the unforced edge ``source -> target``, its ``genesis`` seed included."""
+        from specify_cli.status import Lane, wp_state_for
+
+        try:
+            return wp_state_for(Lane(source)).may_transition_to(Lane(target))
+        except ValueError:
+            return False
+
+
+def legacy_interpretation(definition: MissionDefinition) -> LegacyLifecycle | None:
     """The lifecycle a definition recorded without one runs under, or ``None`` when it has none.
 
     A definition that declares no ``work_package_lifecycle`` but whose steps include
     the work-package step ``implement`` was recorded before Core read lifecycles; it
     runs as it always did, under Core's incumbent work-package machine (spec US4,
-    NFR-002). That machine is read here from ``specify_cli.status.wp_state`` (its
-    states, terminal states and edges), never copied. Its guards stay in the state
-    objects, so the edges carry none.
+    NFR-002): a :class:`LegacyLifecycle`, whose edges are that machine's and whose
+    moves are decided by its guards (:meth:`LegacyLifecycle.check_move`).
 
     Every other definition gets ``None``: one that declares a lifecycle runs under
     it, and one with no work-package step has no work packages.
 
-    This is the one confined interpretation of such definitions. WP04
-    (lifecycle-consumption-and-legality-01MAMSVZ) owns the evolution of this body;
-    S4's migration (umbrella C-013) records the foundation lifecycle into those
-    Missions and deletes it.
+    This is the one confined interpretation of such definitions, and the one place
+    the step id ``implement`` selects anything here. S4's migration (umbrella
+    C-013) records the foundation lifecycle into those Missions and deletes it.
     """
     if definition.lifecycle is not None:
         return None
@@ -741,11 +779,42 @@ def legacy_interpretation(definition: MissionDefinition) -> RecordedLifecycle | 
     return _incumbent_lifecycle()
 
 
+def work_package_lifecycle(definition: MissionDefinition | None) -> RecordedLifecycle:
+    """The lifecycle a Mission's Work Package moves are decided by (spec FR-003, NFR-002).
+
+    ``definition`` is the Mission's recorded definition, or ``None`` when it recorded
+    none. A recorded lifecycle decides; every Mission without one (recorded before
+    Core read lifecycles, or before it recorded definitions at all) keeps Core's
+    incumbent machine, as :func:`legacy_interpretation` gives it. A Mission whose
+    recorded definition has no work-package step is read the same way, so a move made
+    in it anyway is decided as it always was.
+    """
+    if definition is not None and definition.lifecycle is not None:
+        return definition.lifecycle
+    if definition is not None:
+        legacy = legacy_interpretation(definition)
+        if legacy is not None:
+            return legacy
+    return _incumbent_lifecycle()
+
+
+def recorded_work_package_lifecycle(mission_dir: Path) -> RecordedLifecycle:
+    """:func:`work_package_lifecycle` of the definition the Mission in ``mission_dir`` recorded.
+
+    ``mission_dir`` is the Mission's PRIMARY planning directory. Raises
+    ``MissionDefinitionError`` when the record cannot be read or no longer matches its
+    fingerprint (``frozen_definition``): no move is decided from a record whose content
+    cannot be established.
+    """
+    from runtime.next.mission_definition import frozen_definition  # imports this module
+
+    return work_package_lifecycle(frozen_definition(mission_dir))
+
+
 @functools.cache
-def _incumbent_lifecycle() -> RecordedLifecycle:
+def _incumbent_lifecycle() -> LegacyLifecycle:
     # Deferred: importing ``specify_cli.status`` loads the CLI package, which only a legacy reading needs.
-    from specify_cli.status.models import Lane
-    from specify_cli.status.wp_state import wp_state_for
+    from specify_cli.status import Lane, wp_state_for
 
     seeds = {lane.value for lane in wp_state_for(Lane.GENESIS).allowed_targets() if not wp_state_for(lane).is_terminal}
     if len(seeds) != 1:
@@ -753,4 +822,4 @@ def _incumbent_lifecycle() -> RecordedLifecycle:
     lanes = [lane for lane in Lane if lane not in (Lane.GENESIS, Lane.UNINITIALIZED)]
     states = tuple(LifecycleState(id=lane.value, title=lane.value, terminal=wp_state_for(lane).is_terminal) for lane in lanes)
     edges = {(lane.value, target.value): Edge() for lane in lanes for target in sorted(wp_state_for(lane).allowed_targets(), key=lanes.index)}
-    return RecordedLifecycle(id="legacy-work-package", initial=seeds.pop(), states=states, edges=edges)
+    return LegacyLifecycle(id="legacy-work-package", initial=seeds.pop(), states=states, edges=edges)
