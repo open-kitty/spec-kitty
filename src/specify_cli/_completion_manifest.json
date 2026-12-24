@@ -736,7 +736,7 @@
    }
   },
   "mission": {
-   "help": "Inspect mission types for this project.\n\nUse 'add <path>' to supply a definition, 'list' to see the supplied types and 'show <id>' for a full definition.\n\nMission types are selected per mission run during /spec-kitty.specify.",
+   "help": "Inspect mission types for this project.\n\nUse 'list' to see the Mission Types a Mission can be created from, 'show <id>' for a full definition and 'add <path>' to supply one (in a governed project, Charter supplies them).\n\nMission types are selected per mission run during /spec-kitty.specify.",
    "hidden": false,
    "deprecated": false,
    "commands": {
@@ -776,29 +776,29 @@
      "deprecated": true
     },
     "list": {
-     "help": "List the Mission Types this project supplies (``.kittify/mission-types/<id>/``).\n\nA Mission can be created only from a supplied definition (FR-003); this\nlists every one that reads cleanly and names any that does not.",
+     "help": "List the Mission Types a Mission can be created from.\n\nIn a governed project, the ones its Charter activation puts in force; the local store is not shown in their place.\n\nOtherwise the ones the project supplies (``.kittify/mission-types/<id>/``): every one that reads cleanly, and any that does not, named.",
      "hidden": false,
      "deprecated": false
     },
     "show": {
-     "help": "Show a Mission Type this project supplies: its steps, expected artifacts and path conventions.\n\nExits with code 1 when ``mission_type_id`` is not supplied in\n``.kittify/mission-types/`` or its definition cannot be read.",
+     "help": "Show a Mission Type a Mission can be created from: its steps, expected artifacts and path conventions.\n\nIn a governed project, the definition its Charter activation supplies; refused, with the provider's code, when it supplies none.\n\nOtherwise the one the project supplies.\n\nExits with code 1 when ``mission_type_id`` is not supplied in ``.kittify/mission-types/`` or its definition cannot be read.",
      "hidden": false,
      "deprecated": false
     },
     "add": {
-     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.",
+     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.\n\nRefused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.",
      "hidden": false,
      "deprecated": false
     },
     "record": {
-     "help": "Record a supplied Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).\n\nWith --amend-requirement-kinds, only the supplied definition's requirement_kinds are added to the recorded one.\n\nRefused when the recorded definition declares them already (REQUIREMENT_KINDS_ALREADY_RECORDED).",
+     "help": "Record a Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nIn a governed project the definition is the one Charter supplies; a <path> is refused there.\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).\n\nWith --amend-requirement-kinds, only the supplied definition's requirement_kinds are added to the recorded one.\n\nRefused when the recorded definition declares them already (REQUIREMENT_KINDS_ALREADY_RECORDED).",
      "hidden": false,
      "deprecated": false
     }
    }
   },
   "mission-type": {
-   "help": "Inspect mission types for this project.\n\nUse 'add <path>' to supply a definition, 'list' to see the supplied types and 'show <id>' for a full definition.\n\nMission types are selected per mission run during /spec-kitty.specify.",
+   "help": "Inspect mission types for this project.\n\nUse 'list' to see the Mission Types a Mission can be created from, 'show <id>' for a full definition and 'add <path>' to supply one (in a governed project, Charter supplies them).\n\nMission types are selected per mission run during /spec-kitty.specify.",
    "hidden": false,
    "deprecated": false,
    "commands": {
@@ -838,22 +838,22 @@
      "deprecated": true
     },
     "list": {
-     "help": "List the Mission Types this project supplies (``.kittify/mission-types/<id>/``).\n\nA Mission can be created only from a supplied definition (FR-003); this\nlists every one that reads cleanly and names any that does not.",
+     "help": "List the Mission Types a Mission can be created from.\n\nIn a governed project, the ones its Charter activation puts in force; the local store is not shown in their place.\n\nOtherwise the ones the project supplies (``.kittify/mission-types/<id>/``): every one that reads cleanly, and any that does not, named.",
      "hidden": false,
      "deprecated": false
     },
     "show": {
-     "help": "Show a Mission Type this project supplies: its steps, expected artifacts and path conventions.\n\nExits with code 1 when ``mission_type_id`` is not supplied in\n``.kittify/mission-types/`` or its definition cannot be read.",
+     "help": "Show a Mission Type a Mission can be created from: its steps, expected artifacts and path conventions.\n\nIn a governed project, the definition its Charter activation supplies; refused, with the provider's code, when it supplies none.\n\nOtherwise the one the project supplies.\n\nExits with code 1 when ``mission_type_id`` is not supplied in ``.kittify/mission-types/`` or its definition cannot be read.",
      "hidden": false,
      "deprecated": false
     },
     "add": {
-     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.",
+     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.\n\nRefused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.",
      "hidden": false,
      "deprecated": false
     },
     "record": {
-     "help": "Record a supplied Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).\n\nWith --amend-requirement-kinds, only the supplied definition's requirement_kinds are added to the recorded one.\n\nRefused when the recorded definition declares them already (REQUIREMENT_KINDS_ALREADY_RECORDED).",
+     "help": "Record a Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nIn a governed project the definition is the one Charter supplies; a <path> is refused there.\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).\n\nWith --amend-requirement-kinds, only the supplied definition's requirement_kinds are added to the recorded one.\n\nRefused when the recorded definition declares them already (REQUIREMENT_KINDS_ALREADY_RECORDED).",
      "hidden": false,
      "deprecated": false
     }

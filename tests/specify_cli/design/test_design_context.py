@@ -191,15 +191,29 @@ def test_conflicting_answer_stays_native_terminal_conflict(project: Path) -> Non
 
 
 def test_a_type_no_longer_in_force_is_a_stated_gap_for_a_mission_in_flight_only(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """#8455: design-context reads an existing Mission's governance as ``next`` does; before creation it stays a refusal."""
+    """#8455: design-context reads an existing Mission's governance as ``next`` does; before creation it stays a refusal.
+
+    Before creation the definition itself comes from Charter (Afterimage R2), so a type
+    Charter does not put in force refuses the context with Charter's code, as create does.
+    """
+    from specify_cli.core import charter_provider
+    from specify_cli.core.governance_provider import ProviderRefused
     from tests.core.provider_double import ProviderDouble, establish, refuses
 
     establish(project)
     ProviderDouble(refuses("CHARTER_MISSION_TYPE_NOT_IN_FORCE", "mission type 'software-dev' is not in force")).install(monkeypatch)
+    monkeypatch.setattr(
+        charter_provider,
+        "obtain_definition",
+        lambda state, mission_type, _destination: ProviderRefused(
+            state.activation, "CHARTER_MISSION_TYPE_NOT_IN_FORCE", f"mission type {mission_type!r} is not in force"
+        ),
+    )
     module = context_module()
 
     in_flight = module.build_design_context(project, "example", "specify")["governance"]
-    before_creation = module.build_design_context(project, None, "specify", "software-dev")["governance"]
+    with pytest.raises(module.DesignContextError) as before_creation:
+        module.build_design_context(project, None, "specify", "software-dev")
 
     assert in_flight["provider"] == "NotInForce" and "NOT IN FORCE" in in_flight["text"]
     assert in_flight["governance_gap"] == {
@@ -207,7 +221,7 @@ def test_a_type_no_longer_in_force_is_a_stated_gap_for_a_mission_in_flight_only(
         "activation": "proj",
         "detail": "mission type 'software-dev' is not in force",
     }
-    assert before_creation["provider"] == "ProviderRefused" and "governance_gap" not in before_creation
+    assert before_creation.value.code == "CHARTER_MISSION_TYPE_NOT_IN_FORCE"
 
 
 def test_existing_mission_type_cannot_be_overridden(project: Path) -> None:

@@ -54,7 +54,7 @@ from kernel.tree_removal import remove_tool_owned_tree
 from specify_cli.core.errors import StructuredError
 
 if TYPE_CHECKING:
-    from specify_cli.core.charter_provider import RecordedDefinition
+    from specify_cli.core.charter_provider import OfferedMissionTypes, RecordedDefinition
 
 #: The tracked pointer a governed project carries (the path First Contact uses).
 POINTER_PATH = Path(".kittify") / "charter" / "charter-service.json"
@@ -352,6 +352,54 @@ def provided_definition(project_root: Path, mission_type: str, *, operation: str
         f"{operation} refused: this project is governed through Charter activation {state.activation}, "
         f"which must supply the {mission_type} Mission Type definition, and it did not ({code}: {detail}). "
         "A local definition is not used in its place. Nothing was changed.",
+    )
+
+
+def offered_mission_types(project_root: Path, *, operation: str) -> OfferedMissionTypes | None:
+    """The Mission Types a governed project's activation puts in force.
+
+    ``None`` when no provider is established: the project supplies its own. A
+    governed project's offering is Charter's to answer; nothing local stands in for
+    it, so a refusal or an unavailable provider refuses the read with its code.
+    """
+    from specify_cli.core import charter_provider
+
+    state = provider_state(project_root)
+    if isinstance(state, NotEstablished):
+        return None
+    if state.pointer is None:
+        code, detail = UnavailableCode.POINTER_UNREADABLE.value, state.fault or ""
+    else:
+        result = charter_provider.list_mission_types(state)
+        if isinstance(result, charter_provider.OfferedMissionTypes):
+            return result
+        code = result.code.value if isinstance(result, Unavailable) else result.code
+        detail = result.detail
+    raise GovernanceRefusal(
+        code,
+        f"{operation} refused: this project is governed through Charter activation {state.activation}, "
+        f"which answers which Mission Types are in force, and it did not ({code}: {detail}). "
+        "The local .kittify/mission-types/ store is not shown in its place. Nothing was changed.",
+    )
+
+
+#: A local Mission Type definition offered where Charter supplies them (commission Q6).
+LOCAL_DEFINITION_GOVERNED = "MISSION_DEFINITION_GOVERNED"
+
+
+def local_definition_refusal(project_root: Path, operation: str) -> GovernanceRefusal | None:
+    """The refusal of a local definition in a governed project, or ``None`` when none is established.
+
+    In a governed project Charter supplies the Mission Type definitions: a local one
+    would be an authority competing with it, and create would not use it anyway.
+    """
+    state = provider_state(project_root)
+    if isinstance(state, NotEstablished):
+        return None
+    return GovernanceRefusal(
+        LOCAL_DEFINITION_GOVERNED,
+        f"{operation} refused: this project is governed through Charter activation {state.activation}, "
+        "which supplies its Mission Type definitions; a local definition is not used in their place. Nothing was changed.",
     )
 
 

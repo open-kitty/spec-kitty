@@ -165,6 +165,45 @@ def obtain_definition(state: Established, mission_type: str, destination: Path) 
         return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
 
 
+@dataclass(frozen=True)
+class OfferedMissionTypes:
+    """The Mission Types an activation puts in force, as one consistent list read answered them."""
+
+    activation: str
+    revision: str
+    governance_fingerprint: str
+    #: ``(artifact_id, pack_id)`` of every Mission Type in force, in the order Charter lists them.
+    types: tuple[tuple[str, str], ...]
+
+
+def list_mission_types(state: Established) -> OfferedMissionTypes | ProviderRefused | Unavailable:
+    """Every Mission Type the project's activation puts in force, read across every page.
+
+    The same effective list read the definition read starts from (``_in_force``), under
+    the same rule: every page must be answered at the revision and source of the first,
+    or the list changed while it was read and nothing is answered.
+    """
+    assert state.pointer is not None
+    activation = state.pointer.activation_id
+    try:
+        session = _Session.open()
+        api = session.module.ActivationApi(session.api_client)
+        snapshot, page = _page(session, api, activation, page_size=_PAGE_SIZE)
+        offered: list[tuple[str, str]] = []
+        while True:
+            offered.extend((item.artifact_id, item.pack_id) for item in page.items)
+            if page.page_info is None or not page.page_info.has_next_page:
+                break
+            following, page = _page(session, api, activation, page_size=_PAGE_SIZE, page_cursor=page.page_info.next_page_cursor)
+            if following != snapshot:
+                raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its mission types were listed; ask again")
+    except _Refused as refusal:
+        return ProviderRefused(activation, refusal.code, refusal.detail)
+    except _NoAnswer as missing:
+        return Unavailable(activation, missing.code, missing.detail, state.on_unavailable)
+    return OfferedMissionTypes(activation, snapshot.revision, snapshot.governance_fingerprint, tuple(offered))
+
+
 class _Session:
     """A client bound to the configured endpoint, after the contract handshake."""
 

@@ -349,7 +349,12 @@ from kernel.clock import now_utc_iso
 # implementer only by its profile (admitted as distinct; the profile is self-declared, not independently
 # verified). An added
 # field, so a minor bump; nothing is removed or renamed and no ``error_code`` changes.
-CONTRACT_VERSION = "3.2.0"
+# 3.3.0 (Afterimage R2): in a governed project, ``design-context`` before creation reads the
+# definition Charter supplies (the one ``agent mission create`` records) and lists in
+# ``mission_types`` the Mission Types the activation puts in force, never the local store; when
+# Charter refuses or cannot answer it fails with Charter's ``CHARTER_*`` code. Ungoverned projects
+# and existing Missions are unchanged. A minor bump: no field is removed or renamed.
+CONTRACT_VERSION = "3.3.0"
 MIN_PROVIDER_VERSION = "0.1.0"
 
 # Banned flags: enforced by parse_and_validate_policy() below (a policy whose

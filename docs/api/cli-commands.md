@@ -3568,8 +3568,9 @@ _Inspect mission types for this project._
 
  Inspect mission types for this project.
 
- Use 'add <path>' to supply a definition, 'list' to see the supplied types and
- 'show <id>' for a full definition.
+ Use 'list' to see the Mission Types a Mission can be created from, 'show <id>'
+ for a full definition and 'add <path>' to supply one (in a governed project,
+ Charter supplies them).
 
  Mission types are selected per mission run during /spec-kitty.specify.
 
@@ -3590,14 +3591,15 @@ _Inspect mission types for this project._
 │            (FR-001).                                                         │
 │ switch     [REMOVED] Switch active mission - this command was  (deprecated)  │
 │            removed in v0.8.0.                                                │
-│ list       List the Mission Types this project supplies                      │
-│            (``.kittify/mission-types/<id>/``).                               │
-│ show       Show a Mission Type this project supplies: its                    │
-│            steps, expected artifacts and path conventions.                   │
+│ list       List the Mission Types a Mission can be created                   │
+│            from.                                                             │
+│ show       Show a Mission Type a Mission can be created from:                │
+│            its steps, expected artifacts and path                            │
+│            conventions.                                                      │
 │ add        Supply Mission Type definitions to this project                   │
 │            (copied into ``.kittify/mission-types/<id>/``).                   │
-│ record     Record a supplied Mission Type definition into an                 │
-│            in-flight Mission (salvage after an upgrade).                     │
+│ record     Record a Mission Type definition into an in-flight                │
+│            Mission (salvage after an upgrade).                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3612,6 +3614,9 @@ _Inspect mission types for this project._
  Validates every definition before anything is placed; an id already supplied
  is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
  fetched and there is no default definition.
+
+ Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter
+ supplies its definitions.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    source      <path>  A mission-type directory, or a .tar.gz / .zip       │
@@ -3752,11 +3757,13 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission list [OPTIONS]
 
- List the Mission Types this project supplies
- (``.kittify/mission-types/<id>/``).
+ List the Mission Types a Mission can be created from.
 
- A Mission can be created only from a supplied definition (FR-003); this
- lists every one that reads cleanly and names any that does not.
+ In a governed project, the ones its Charter activation puts in force; the
+ local store is not shown in their place.
+
+ Otherwise the ones the project supplies (``.kittify/mission-types/<id>/``):
+ every one that reads cleanly, and any that does not, named.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --json            Output as JSON.                                            │
@@ -3767,10 +3774,13 @@ _Inspect mission types for this project._
 ## spec-kitty mission record
 
 ```
- Usage: spec-kitty mission record [OPTIONS] {mission} {source}
+ Usage: spec-kitty mission record [OPTIONS] {mission} [source]
 
- Record a supplied Mission Type definition into an in-flight Mission (salvage
- after an upgrade).
+ Record a Mission Type definition into an in-flight Mission (salvage after an
+ upgrade).
+
+ In a governed project the definition is the one Charter supplies; a <path> is
+ refused there.
 
  The record is marked recorded_after_creation: true.
 
@@ -3790,19 +3800,23 @@ _Inspect mission types for this project._
 │ *    mission      <str>   The unfinished Mission (slug, mid8 or id) that     │
 │                           records no definition.                             │
 │                           [required]                                         │
-│ *    source       <path>  The definition to record: a mission-type           │
+│      source       <path>  The definition to record: a mission-type           │
 │                           directory, or a .tar.gz / .zip archive holding     │
-│                           one.                                               │
-│                           [required]                                         │
+│                           one. Omit it in a governed project: Charter        │
+│                           supplies the definition.                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                               Output as JSON.                         │
-│ --amend-requirement-kinds            Add the requirement_kinds of the        │
-│                                      supplied definition to a definition the │
-│                                      Mission recorded before Charter rc.7 /  │
-│                                      Open Packs v0.3.0; nothing else in the  │
-│                                      record changes.                         │
-│ --help                     -h        Show this message and exit.             │
+│ --json                                    Output as JSON.                    │
+│ --amend-requirement-kinds                 Add the requirement_kinds of the   │
+│                                           supplied definition to a           │
+│                                           definition the Mission recorded    │
+│                                           before Charter rc.7 / Open Packs   │
+│                                           v0.3.0; nothing else in the record │
+│                                           changes.                           │
+│ --mission-type                     <str>  The Mission's type, for a Mission  │
+│                                           whose meta.json names none (needed │
+│                                           in a governed project).            │
+│ --help                     -h             Show this message and exit.        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3862,8 +3876,13 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission show [OPTIONS] {mission_type_id}
 
- Show a Mission Type this project supplies: its steps, expected artifacts and
- path conventions.
+ Show a Mission Type a Mission can be created from: its steps, expected
+ artifacts and path conventions.
+
+ In a governed project, the definition its Charter activation supplies;
+ refused, with the provider's code, when it supplies none.
+
+ Otherwise the one the project supplies.
 
  Exits with code 1 when ``mission_type_id`` is not supplied in
  ``.kittify/mission-types/`` or its definition cannot be read.
@@ -3906,8 +3925,9 @@ _Inspect mission types for this project._
 
  Inspect mission types for this project.
 
- Use 'add <path>' to supply a definition, 'list' to see the supplied types and
- 'show <id>' for a full definition.
+ Use 'list' to see the Mission Types a Mission can be created from, 'show <id>'
+ for a full definition and 'add <path>' to supply one (in a governed project,
+ Charter supplies them).
 
  Mission types are selected per mission run during /spec-kitty.specify.
 
@@ -3928,14 +3948,15 @@ _Inspect mission types for this project._
 │            (FR-001).                                                         │
 │ switch     [REMOVED] Switch active mission - this command was  (deprecated)  │
 │            removed in v0.8.0.                                                │
-│ list       List the Mission Types this project supplies                      │
-│            (``.kittify/mission-types/<id>/``).                               │
-│ show       Show a Mission Type this project supplies: its                    │
-│            steps, expected artifacts and path conventions.                   │
+│ list       List the Mission Types a Mission can be created                   │
+│            from.                                                             │
+│ show       Show a Mission Type a Mission can be created from:                │
+│            its steps, expected artifacts and path                            │
+│            conventions.                                                      │
 │ add        Supply Mission Type definitions to this project                   │
 │            (copied into ``.kittify/mission-types/<id>/``).                   │
-│ record     Record a supplied Mission Type definition into an                 │
-│            in-flight Mission (salvage after an upgrade).                     │
+│ record     Record a Mission Type definition into an in-flight                │
+│            Mission (salvage after an upgrade).                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3950,6 +3971,9 @@ _Inspect mission types for this project._
  Validates every definition before anything is placed; an id already supplied
  is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
  fetched and there is no default definition.
+
+ Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter
+ supplies its definitions.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    source      <path>  A mission-type directory, or a .tar.gz / .zip       │
@@ -4090,11 +4114,13 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission-type list [OPTIONS]
 
- List the Mission Types this project supplies
- (``.kittify/mission-types/<id>/``).
+ List the Mission Types a Mission can be created from.
 
- A Mission can be created only from a supplied definition (FR-003); this
- lists every one that reads cleanly and names any that does not.
+ In a governed project, the ones its Charter activation puts in force; the
+ local store is not shown in their place.
+
+ Otherwise the ones the project supplies (``.kittify/mission-types/<id>/``):
+ every one that reads cleanly, and any that does not, named.
 
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
 │ --json            Output as JSON.                                            │
@@ -4105,10 +4131,13 @@ _Inspect mission types for this project._
 ## spec-kitty mission-type record
 
 ```
- Usage: spec-kitty mission-type record [OPTIONS] {mission} {source}
+ Usage: spec-kitty mission-type record [OPTIONS] {mission} [source]
 
- Record a supplied Mission Type definition into an in-flight Mission (salvage
- after an upgrade).
+ Record a Mission Type definition into an in-flight Mission (salvage after an
+ upgrade).
+
+ In a governed project the definition is the one Charter supplies; a <path> is
+ refused there.
 
  The record is marked recorded_after_creation: true.
 
@@ -4128,19 +4157,23 @@ _Inspect mission types for this project._
 │ *    mission      <str>   The unfinished Mission (slug, mid8 or id) that     │
 │                           records no definition.                             │
 │                           [required]                                         │
-│ *    source       <path>  The definition to record: a mission-type           │
+│      source       <path>  The definition to record: a mission-type           │
 │                           directory, or a .tar.gz / .zip archive holding     │
-│                           one.                                               │
-│                           [required]                                         │
+│                           one. Omit it in a governed project: Charter        │
+│                           supplies the definition.                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                               Output as JSON.                         │
-│ --amend-requirement-kinds            Add the requirement_kinds of the        │
-│                                      supplied definition to a definition the │
-│                                      Mission recorded before Charter rc.7 /  │
-│                                      Open Packs v0.3.0; nothing else in the  │
-│                                      record changes.                         │
-│ --help                     -h        Show this message and exit.             │
+│ --json                                    Output as JSON.                    │
+│ --amend-requirement-kinds                 Add the requirement_kinds of the   │
+│                                           supplied definition to a           │
+│                                           definition the Mission recorded    │
+│                                           before Charter rc.7 / Open Packs   │
+│                                           v0.3.0; nothing else in the record │
+│                                           changes.                           │
+│ --mission-type                     <str>  The Mission's type, for a Mission  │
+│                                           whose meta.json names none (needed │
+│                                           in a governed project).            │
+│ --help                     -h             Show this message and exit.        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4200,8 +4233,13 @@ _Inspect mission types for this project._
 ```
  Usage: spec-kitty mission-type show [OPTIONS] {mission_type_id}
 
- Show a Mission Type this project supplies: its steps, expected artifacts and
- path conventions.
+ Show a Mission Type a Mission can be created from: its steps, expected
+ artifacts and path conventions.
+
+ In a governed project, the definition its Charter activation supplies;
+ refused, with the provider's code, when it supplies none.
+
+ Otherwise the one the project supplies.
 
  Exits with code 1 when ``mission_type_id`` is not supplied in
  ``.kittify/mission-types/`` or its definition cannot be read.

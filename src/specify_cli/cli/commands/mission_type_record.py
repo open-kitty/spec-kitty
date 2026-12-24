@@ -41,7 +41,18 @@ Refusals, each before anything is written:
 * the definition family (``MISSION_DEFINITION_*``): the supplied path is not exactly one
   runnable definition of the Mission's own Mission Type.
 
-Nothing is fetched and nothing is made up: the definition is the one the operator names.
+Nothing is made up: the definition is the one the operator names, or, in a governed
+project, the one its Charter activation supplies (Afterimage R2, commission Q6, Operator
+ruling 24 Dec 2026). There ``<path>`` is refused (``MISSION_DEFINITION_GOVERNED``): a local
+definition would compete with Charter's. The record obtains the definition for the
+Mission's type through the provider seam create uses, and records it with
+``source: charter`` and the activation, revision and fingerprints it was read at; an
+amendment takes the requirement kinds from Charter's current definition of the recorded
+type. When the provider refuses or cannot answer, the operation refuses with the
+provider's ``CHARTER_*`` code and nothing is written: the recorded definition, its digest
+and the Mission's run state stay as they were. A Mission whose ``meta.json`` names no type
+needs ``--mission-type <id>`` there, so the provider is asked for the right one; in an
+ungoverned project the option, when given, must name the type of the supplied definition.
 """
 
 from __future__ import annotations
@@ -74,6 +85,8 @@ _MISSION_META_UNREADABLE = "MISSION_META_UNREADABLE"
 _MISSION_NOT_RECORDED = "MISSION_NOT_RECORDED"
 _REQUIREMENT_KINDS_ALREADY_RECORDED = "REQUIREMENT_KINDS_ALREADY_RECORDED"
 _AMEND_DECLARES_NO_GATED_KIND = "AMEND_DECLARES_NO_GATED_KIND"
+_MISSION_TYPE_NOT_CHOSEN = "MISSION_TYPE_NOT_CHOSEN"
+_DEFINITION_SOURCE_REQUIRED = "MISSION_DEFINITION_SOURCE_REQUIRED"
 
 
 class _SalvageRefused(Exception):
@@ -142,42 +155,100 @@ def _issued_step(repo_root: Path, slug: str) -> str | None:
         raise _SalvageRefused(_SALVAGE_STEP_NOT_IN_DEFINITION, f"Mission {slug!r}: its run state cannot be read ({exc}); it is not resumed") from exc
 
 
-def _record_supplied_definition(repo_root: Path, mission: str, source: Path, *, recorded_at: str) -> tuple[str, str, tuple[Path, ...]]:
-    """Record the one definition at ``source`` into ``mission``; returns (slug, definition id, written paths).
+def _record_supplied_definition(
+    repo_root: Path, mission: str, source: Path | None, *, recorded_at: str, mission_type: str | None = None
+) -> tuple[str, str, tuple[Path, ...]]:
+    """Record a definition into ``mission``; returns (slug, definition id, written paths).
+
+    The definition is the one at ``source``, or, in a governed project, the one Charter
+    supplies for the Mission's type (``source`` is then refused).
 
     Raises:
         SalvageRefused: the Mission is missing, records a definition already, or has
             issued a step the definition does not declare.
-        MissionDefinitionError: ``source`` is not exactly one runnable definition of the
+        GovernanceRefusal: governed, and ``source`` was given or Charter supplied no definition.
+        MissionDefinitionError: the definition is not exactly one runnable definition of the
             Mission's Mission Type.
     """
-    from runtime.next.mission_definition import (
-        MissionDefinitionIdMismatchError,
-        MissionDefinitionMalformedError,
-        read_supply,
-    )
-
     mission_dir = _mission_dir(repo_root, mission)
     slug = mission_dir.name
     _refuse_present_record(mission_dir, slug)
+    expected = _expected_type(mission_dir, slug, mission_type)
     with tempfile.TemporaryDirectory(prefix=".mission-type-record-") as staging:
-        definitions = read_supply(source, Path(staging))
-        if len(definitions) != 1:
-            raise MissionDefinitionMalformedError(f"{source} holds {len(definitions)} mission-type definitions; record exactly one")
-        definition = definitions[0]
-        expected = _mission_type(mission_dir)
-        if expected is not None and definition.id != expected:
-            raise MissionDefinitionIdMismatchError(f"Mission {slug!r} is of Mission Type {expected!r}; {source} defines {definition.id!r}")
+        definition, provenance = _definition_to_record(repo_root, source, Path(staging), expected, slug, operation="mission-type record")
         issued = _issued_step(repo_root, slug)
         declared = {step.id for step in (*definition.steps, *definition.on_demand_steps)}
         if issued is not None and issued not in declared:
             raise _SalvageRefused(
                 _SALVAGE_STEP_NOT_IN_DEFINITION,
-                f"Mission {slug!r} is at step {issued!r}, which {source} does not declare; it cannot be resumed from that definition",
+                f"Mission {slug!r} is at step {issued!r}, which {provenance.get('location', 'the definition Charter supplies')} does not declare; "
+                "it cannot be resumed from that definition",
             )
-        provenance: dict[str, object] = {"source": "supplied", "location": str(source), "recorded_after_creation": True, "recorded_at": recorded_at}
-        written = _write_record(definition, mission_dir, provenance)
+        written = _write_record(definition, mission_dir, {**provenance, "recorded_after_creation": True, "recorded_at": recorded_at})
     return slug, definition.id, written
+
+
+def _expected_type(mission_dir: Path, slug: str, chosen: str | None) -> str | None:
+    """The Mission Type to record: ``meta.json``'s, or ``--mission-type`` when it names none; they must agree."""
+    from runtime.next.mission_definition import MissionDefinitionIdMismatchError
+
+    recorded = _mission_type(mission_dir)
+    if recorded is not None and chosen is not None and chosen != recorded:
+        raise MissionDefinitionIdMismatchError(f"Mission {slug!r} is of Mission Type {recorded!r}; --mission-type names {chosen!r}")
+    return recorded or chosen
+
+
+def _definition_to_record(
+    repo_root: Path, source: Path | None, staging: Path, expected: str | None, slug: str, *, operation: str
+) -> tuple[MissionDefinition, dict[str, object]]:
+    """The definition to record and where it came from: Charter's in a governed project, else ``source``'s."""
+    from runtime.next.mission_definition import MissionDefinitionIdMismatchError, MissionDefinitionMalformedError, read_supply
+
+    from specify_cli.core.governance_provider import local_definition_refusal, provider_state, NotEstablished
+
+    if not isinstance(provider_state(repo_root), NotEstablished):
+        if source is not None:
+            refusal = local_definition_refusal(repo_root, operation)
+            assert refusal is not None  # governed
+            raise refusal
+        if expected is None:
+            raise _SalvageRefused(
+                _MISSION_TYPE_NOT_CHOSEN,
+                f"Mission {slug!r} records no Mission Type, so Charter cannot be asked for its definition; "
+                f"name it: `spec-kitty mission-type record {slug} --mission-type <id>`",
+            )
+        return _charter_definition(repo_root, expected, operation=operation)
+    if source is None:
+        raise _SalvageRefused(_DEFINITION_SOURCE_REQUIRED, f"name the definition to record: `spec-kitty mission-type record {slug} <path>`")
+    definitions = read_supply(source, staging)
+    if len(definitions) != 1:
+        raise MissionDefinitionMalformedError(f"{source} holds {len(definitions)} mission-type definitions; record exactly one")
+    definition = definitions[0]
+    if expected is not None and definition.id != expected:
+        raise MissionDefinitionIdMismatchError(f"Mission {slug!r} is of Mission Type {expected!r}; {source} defines {definition.id!r}")
+    return definition, {"source": "supplied", "location": str(source)}
+
+
+def _charter_definition(repo_root: Path, mission_type: str, *, operation: str) -> tuple[MissionDefinition, dict[str, object]]:
+    """The definition Charter supplies for ``mission_type``, and its provenance as create records it."""
+    from runtime.next.mission_definition import MissionDefinitionIdMismatchError, load_mission_definition
+
+    from specify_cli.core.governance_provider import provided_definition
+
+    served = provided_definition(repo_root, mission_type, operation=operation)
+    assert served is not None  # the caller established that the project is governed
+    definition = load_mission_definition(served.directory)
+    if definition.id != mission_type:
+        raise MissionDefinitionIdMismatchError(f"Charter served a definition of Mission Type {definition.id!r} for {mission_type!r}")
+    provenance: dict[str, object] = {
+        "source": "charter",
+        "activation": served.activation,
+        "revision": served.revision,
+        "governance_fingerprint": served.governance_fingerprint,
+        "source_fingerprint": served.source_fingerprint,
+        "pack": served.pack_id,
+    }
+    return definition, provenance
 
 
 def _refuse_present_record(mission_dir: Path, slug: str) -> None:
@@ -221,20 +292,7 @@ def _write_record(definition: MissionDefinition, mission_dir: Path, provenance: 
     return tuple(mission_dir / path.relative_to(staging) for path in staged)
 
 
-def _supplied_definition(source: Path, staging: Path, expected_id: str, slug: str) -> MissionDefinition:
-    """The one definition at ``source``, of Mission Type ``expected_id``."""
-    from runtime.next.mission_definition import MissionDefinitionIdMismatchError, MissionDefinitionMalformedError, read_supply
-
-    definitions = read_supply(source, staging)
-    if len(definitions) != 1:
-        raise MissionDefinitionMalformedError(f"{source} holds {len(definitions)} mission-type definitions; supply exactly one")
-    definition = definitions[0]
-    if definition.id != expected_id:
-        raise MissionDefinitionIdMismatchError(f"Mission {slug!r} records Mission Type {expected_id!r}; {source} defines {definition.id!r}")
-    return definition
-
-
-def _check_amendment(recorded: MissionDefinition, supplied: MissionDefinition, slug: str, source: Path) -> None:
+def _check_amendment(recorded: MissionDefinition, supplied: MissionDefinition, slug: str, source: str) -> None:
     """Refuse an amendment that would replace a declaration or would not unblock the spec gate."""
     from specify_cli.requirement_mapping import RequirementKinds
 
@@ -277,8 +335,12 @@ def _amended_record(record: Path, staging: Path, supplied: MissionDefinition, pr
     return staged
 
 
-def _amend_requirement_kinds(repo_root: Path, mission: str, source: Path, *, amended_at: str) -> tuple[str, str, tuple[Path, ...]]:
-    """Add ``source``'s ``requirement_kinds`` to ``mission``'s recorded definition (#8446); returns (slug, id, written paths)."""
+def _amend_requirement_kinds(repo_root: Path, mission: str, source: Path | None, *, amended_at: str) -> tuple[str, str, tuple[Path, ...]]:
+    """Add the supplied definition's ``requirement_kinds`` to ``mission``'s recorded definition (#8446); returns (slug, id, written paths).
+
+    The supplied definition is the one at ``source``, or, in a governed project, Charter's
+    current definition of the recorded type.
+    """
     import yaml
 
     from kernel.tree_removal import remove_tool_owned_tree
@@ -295,11 +357,14 @@ def _amend_requirement_kinds(repo_root: Path, mission: str, source: Path, *, ame
     assert recorded is not None  # a complete record loads or raises
     record = mission_dir / FROZEN_DEFINITION_DIRNAME
     with tempfile.TemporaryDirectory(prefix=".mission-type-amend-supply-") as supply_staging:
-        supplied = _supplied_definition(source, Path(supply_staging), recorded.id, slug)
-        _check_amendment(recorded, supplied, slug, source)
+        supplied, origin = _definition_to_record(
+            repo_root, source, Path(supply_staging), recorded.id, slug, operation="mission-type record --amend-requirement-kinds"
+        )
+        named = str(origin["location"]) if origin["source"] == "supplied" else f"Charter activation {origin['activation']} (revision {origin['revision']})"
+        _check_amendment(recorded, supplied, slug, named)
         loaded = yaml.safe_load((record / PROVENANCE_FILE).read_text(encoding="utf-8"))
         provenance: dict[str, object] = {str(k): v for k, v in loaded.items()} if isinstance(loaded, dict) else {}
-        provenance.update({"requirement_kinds_amended_at": amended_at, "requirement_kinds_source": str(source), "requirement_kinds_source_sha256": supplied.digest})
+        provenance.update({"requirement_kinds_amended_at": amended_at, "requirement_kinds_source": named, "requirement_kinds_source_sha256": supplied.digest})
         try:
             staging = Path(tempfile.mkdtemp(prefix=".mission-type-amend-", dir=mission_dir))
         except OSError as exc:
@@ -323,7 +388,15 @@ def _amend_requirement_kinds(repo_root: Path, mission: str, source: Path, *, ame
 
 def record_mission_type(
     mission: Annotated[str, typer.Argument(help="The unfinished Mission (slug, mid8 or id) that records no definition.")],
-    source: Annotated[Path, typer.Argument(help="The definition to record: a mission-type directory, or a .tar.gz / .zip archive holding one.")],
+    source: Annotated[
+        Path | None,
+        typer.Argument(
+            help=(
+                "The definition to record: a mission-type directory, or a .tar.gz / .zip archive holding one. "
+                "Omit it in a governed project: Charter supplies the definition."
+            )
+        ),
+    ] = None,
     json_output: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
     amend_requirement_kinds: Annotated[
         bool,
@@ -335,8 +408,14 @@ def record_mission_type(
             ),
         ),
     ] = False,
+    mission_type: Annotated[
+        str | None,
+        typer.Option("--mission-type", help="The Mission's type, for a Mission whose meta.json names none (needed in a governed project)."),
+    ] = None,
 ) -> None:
-    """Record a supplied Mission Type definition into an in-flight Mission (salvage after an upgrade).
+    """Record a Mission Type definition into an in-flight Mission (salvage after an upgrade).
+
+    In a governed project the definition is the one Charter supplies; a <path> is refused there.
 
     The record is marked recorded_after_creation: true.
 
@@ -351,16 +430,21 @@ def record_mission_type(
     from kernel.clock import now_utc
     from runtime.next.mission_definition import MissionDefinitionError
 
+    from specify_cli.core.governance_provider import GovernanceRefusal
+
     from specify_cli.core.paths import get_main_repo_root
 
     project_root = get_main_repo_root(get_project_root_or_exit(json_output=json_output))
     with json_output_guard(json_output):
         try:
+            supplied = source.expanduser() if source is not None else None
             if amend_requirement_kinds:
-                slug, definition_id, written = _amend_requirement_kinds(project_root, mission, source.expanduser(), amended_at=now_utc().isoformat())
+                slug, definition_id, written = _amend_requirement_kinds(project_root, mission, supplied, amended_at=now_utc().isoformat())
             else:
-                slug, definition_id, written = _record_supplied_definition(project_root, mission, source.expanduser(), recorded_at=now_utc().isoformat())
-        except (_SalvageRefused, MissionDefinitionError) as exc:
+                slug, definition_id, written = _record_supplied_definition(
+                    project_root, mission, supplied, recorded_at=now_utc().isoformat(), mission_type=mission_type
+                )
+        except (_SalvageRefused, MissionDefinitionError, GovernanceRefusal) as exc:
             if json_output:
                 console.emit_json(json_error(exc.error_code, str(exc)))
             else:

@@ -2,10 +2,12 @@
 
 The top-level ``spec-kitty mission-type`` group exposes:
 
-* ``mission-type list [--json]``   — alias for ``charter mission-type list``
-  (activated types only, charter-filtered).
-* ``mission-type show <id> [--json]`` — fully resolved doctrine MissionType
-  definition for an activated mission type.
+* ``mission-type list [--json]`` — the Mission Types a Mission can be created from:
+  the ones the project supplies, or, in a governed project, the ones its Charter
+  activation puts in force.
+* ``mission-type show <id> [--json]`` — one such Mission Type's definition.
+* ``mission-type add <path>`` — supply a definition (refused in a governed project).
+* ``mission-type record <mission> [<path>]`` — record a definition into an in-flight Mission.
 
 The older commands in this module (``current``, ``info``, ``create``,
 ``run``, ``close``, ``switch``) remain on the ``spec-kitty mission``
@@ -52,6 +54,7 @@ from runtime.next.mission_definition import (
     MissionDefinitionError,
     altered_message,
     frozen_definition,
+    load_mission_definition,
     recorded_integrity,
     supplied_definition,
     supply_definitions,
@@ -64,8 +67,8 @@ app = typer.Typer(
     name="mission-type",
     help=(
         "Inspect mission types for this project.\n\n"
-        "Use 'add <path>' to supply a definition, 'list' to see the supplied types and "
-        "'show <id>' for a full definition.\n\n"
+        "Use 'list' to see the Mission Types a Mission can be created from, 'show <id>' for a "
+        "full definition and 'add <path>' to supply one (in a governed project, Charter supplies them).\n\n"
         "Mission types are selected per mission run during /spec-kitty.specify."
     ),
     no_args_is_help=True,
@@ -1781,12 +1784,15 @@ def list_mission_types(
         help="Output as JSON.",
     ),
 ) -> None:
-    """List the Mission Types this project supplies (``.kittify/mission-types/<id>/``).
+    """List the Mission Types a Mission can be created from.
 
-    A Mission can be created only from a supplied definition (FR-003); this
-    lists every one that reads cleanly and names any that does not.
+    In a governed project, the ones its Charter activation puts in force; the local store is not shown in their place.
+
+    Otherwise the ones the project supplies (``.kittify/mission-types/<id>/``): every one that reads cleanly, and any that does not, named.
     """
     project_root = get_project_root_or_exit(json_output=json_output)
+    if _list_offered_mission_types(project_root, json_output=json_output):
+        raise typer.Exit(0)
     supplied_root = project_root / ".kittify" / "mission-types"
     rows: list[dict[str, Any]] = []
     for directory in sorted(d for d in supplied_root.iterdir() if d.is_dir()) if supplied_root.is_dir() else []:
@@ -1809,6 +1815,31 @@ def list_mission_types(
     raise typer.Exit(0)
 
 
+def _list_offered_mission_types(project_root: Path, *, json_output: bool) -> bool:
+    """List the Mission Types Charter puts in force; ``False`` when no provider is established."""
+    from specify_cli.core.governance_provider import GovernanceRefusal, offered_mission_types
+
+    try:
+        offered = offered_mission_types(project_root, operation="mission-type list")
+    except GovernanceRefusal as exc:
+        _refuse_show(exc.error_code, str(exc), json_output)
+        raise typer.Exit(1) from exc
+    if offered is None:
+        return False
+    if json_output:
+        rows = [{"id": type_id, "title": None, "error": None, "pack": pack} for type_id, pack in offered.types]
+        governance = {"source": "charter", "activation": offered.activation, "revision": offered.revision, "governance_fingerprint": offered.governance_fingerprint}
+        print(json.dumps({"mission_types": rows, "governance": governance}, indent=2))
+        return True
+    if not offered.types:
+        console.print(f"[yellow]Charter activation {escape(offered.activation)} puts no Mission Type in force.[/yellow]")
+        return True
+    console.print(f"Mission Types in force under Charter activation {escape(offered.activation)}:")
+    for type_id, pack in offered.types:
+        console.print(f"  • {escape(type_id)} ({escape(pack)})")
+    return True
+
+
 def _refuse_show(code: str, message: str, json_output: bool) -> None:
     """Report a ``show`` refusal as the JSON error envelope under ``--json`` (#4601), else as prose."""
     if json_output:
@@ -1826,14 +1857,26 @@ def show_mission_type(
         help="Output as JSON.",
     ),
 ) -> None:
-    """Show a Mission Type this project supplies: its steps, expected artifacts and path conventions.
+    """Show a Mission Type a Mission can be created from: its steps, expected artifacts and path conventions.
 
-    Exits with code 1 when ``mission_type_id`` is not supplied in
-    ``.kittify/mission-types/`` or its definition cannot be read.
+    In a governed project, the definition its Charter activation supplies; refused, with the provider's code, when it supplies none.
+
+    Otherwise the one the project supplies.
+
+    Exits with code 1 when ``mission_type_id`` is not supplied in ``.kittify/mission-types/`` or its definition cannot be read.
     """
+    from specify_cli.core.governance_provider import GovernanceRefusal, provided_definition
+
     project_root = get_project_root_or_exit(json_output=json_output)
+    source: dict[str, str] | None = None
     try:
-        definition = supplied_definition(project_root, mission_type_id)
+        served = provided_definition(project_root, mission_type_id, operation="mission-type show")
+        if served is not None:
+            source = {"source": "charter", "activation": served.activation, "revision": served.revision, "pack": served.pack_id}
+        definition = load_mission_definition(served.directory) if served is not None else supplied_definition(project_root, mission_type_id)
+    except GovernanceRefusal as exc:
+        _refuse_show(exc.error_code, str(exc), json_output)
+        raise typer.Exit(1) from exc
     except MissionDefinitionError as exc:
         _refuse_show("invalid_mission_type", f"Error reading Mission Type '{mission_type_id}': {exc}", json_output)
         raise typer.Exit(1) from exc
@@ -1853,11 +1896,15 @@ def show_mission_type(
             "on_demand_steps": [step.id for step in definition.on_demand_steps],
             "expected_artifacts": sorted(definition.artifact_patterns()),
             "path_conventions": dict(definition.path_conventions),
-            "path": str(definition.root),
+            # A definition Charter served lives in a scratch copy: its location is not a path to name.
+            "path": None if source is not None else str(definition.root),
         }
+        if source is not None:
+            data["governance"] = source
         print(json.dumps(data, indent=2))
         raise typer.Exit(0)
-    console.print(Panel("\n".join(_definition_details_lines(definition)), title=f"Mission Type · {definition.id}", border_style="cyan"))
+    title = f"Mission Type · {definition.id}" + (f" · Charter activation {source['activation']}" if source is not None else "")
+    console.print(Panel("\n".join(_definition_details_lines(definition)), title=title, border_style="cyan"))
     raise typer.Exit(0)
 
 
@@ -1876,12 +1923,19 @@ def add_mission_type(
     Validates every definition before anything is placed; an id already supplied
     is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
     fetched and there is no default definition.
+
+    Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.
     """
+    from specify_cli.core.governance_provider import GovernanceRefusal, local_definition_refusal
+
     project_root = _resolve_primary_repo_root(get_project_root_or_exit(json_output=json_output))
     with json_output_guard(json_output):
         try:
+            governed = local_definition_refusal(project_root, "mission-type add")
+            if governed is not None:
+                raise governed
             placed = supply_definitions(project_root, [source.expanduser()])
-        except MissionDefinitionError as exc:
+        except (MissionDefinitionError, GovernanceRefusal) as exc:
             if json_output:
                 console.emit_json(json_error(exc.error_code, str(exc)))
             else:
