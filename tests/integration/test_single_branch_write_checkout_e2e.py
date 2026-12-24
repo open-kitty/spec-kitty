@@ -312,6 +312,19 @@ def test_action_implement_accepts_next_bookkeeping(agent_loop_mission: tuple[Pat
     assert "mission-events.jsonl" not in committed
 
 
+def test_accept_does_not_count_next_bookkeeping_as_dirt(agent_loop_mission: tuple[Path, str, Path]) -> None:
+    """#8526: ``accept``'s clean-tree gate reads the records ``next`` leaves untracked as Core's bookkeeping, not ``git_dirty``."""
+    from specify_cli.acceptance import collect_feature_summary
+
+    repo, slug, _ = agent_loop_mission
+    _next(slug, "WP01")
+    _assert_next_bookkeeping_dirty(repo, slug)
+
+    summary = collect_feature_summary(repo, slug)
+
+    assert not [line for line in summary.git_dirty if "kitty-ops" in line], summary.git_dirty
+
+
 def test_cli_implement_accepts_next_bookkeeping(agent_loop_mission: tuple[Path, str, Path]) -> None:
     """#5930 FR-002: ``spec-kitty implement`` right after ``next`` is not refused either.
 

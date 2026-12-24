@@ -129,14 +129,18 @@ def now_utc() -> str:
     return now_utc_stamp()
 
 
-def git_status_entries(repo_root: Path) -> tuple[StatusEntry, ...]:
-    """Typed ``git status`` entries for *repo_root* (the repository's own untracked-files setting applies).
+def git_status_entries(repo_root: Path, *, untracked: str | None = None) -> tuple[StatusEntry, ...]:
+    """Typed ``git status`` entries for *repo_root*.
+
+    *untracked* is :func:`kernel.git.status_entries`' mode: ``None`` (the default) applies the
+    repository's own untracked-files setting, ``"all"`` lists every untracked file instead of a
+    collapsed ``?? dir/`` entry, for a gate that judges each path.
 
     Raises:
         TaskCliError: git failed (guards read a failed probe as "dirty unknown", never "clean").
     """
     try:
-        return status_entries(repo_root, untracked=None)
+        return status_entries(repo_root, untracked=untracked)
     except GitCommandError as exc:
         raise TaskCliError(str(exc)) from exc
 

@@ -1150,6 +1150,11 @@ def normalize_feature_encoding(repo_root: Path, feature: str, *, owned: OwnedChe
     return rewritten
 
 
+def _is_collapsed_untracked_directory(entry: StatusEntry) -> bool:
+    """Whether *entry* is git's one ``?? dir/`` line for a wholly untracked directory."""
+    return entry.xy == "??" and entry.is_directory
+
+
 def _resolve_git_context(repo_root: Path) -> tuple[str | None, Path, Path, tuple[StatusEntry, ...]]:
     """Collect branch, worktree root, primary repo root, and dirty files."""
     branch: str | None = None
@@ -1173,6 +1178,12 @@ def _resolve_git_context(repo_root: Path) -> tuple[str | None, Path, Path, tuple
 
     try:
         git_dirty = git_status_entries(repo_root)
+        if any(_is_collapsed_untracked_directory(entry) for entry in git_dirty):
+            # The gate judges each path: a wholly untracked ``kitty-ops/`` holding only Core's own
+            # records (#5930, #7003) must not read as one unmatched ``?? kitty-ops/`` (#8526). A
+            # collapsed entry appears only when untracked files are shown, so a repository that
+            # hides them (``status.showUntrackedFiles=no``) keeps its setting.
+            git_dirty = git_status_entries(repo_root, untracked="all")
     except TaskCliError as exc:
         # Fail closed: an unreadable working tree cannot be proven clean, so it must
         # never satisfy the clean-tree readiness gate as an empty dirty set.
