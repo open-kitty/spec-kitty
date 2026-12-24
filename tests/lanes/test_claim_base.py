@@ -863,6 +863,18 @@ def test_meta_json_lock_commit_is_not_qualifying_work(tmp_path: Path) -> None:
     assert _has_qualifying_commit_since_claim_base(repo, base, _MISSION_SLUG) is False
 
 
+def test_progression_record_commit_is_not_qualifying_work(tmp_path: Path) -> None:
+    """A `next` advance commits the Mission's progression record; that is not implementation work (#8518)."""
+    from specify_cli.lanes.for_review_gate import _has_qualifying_commit_since_claim_base
+
+    repo = tmp_path / "repo"
+    _init_repo(repo)
+    base = _git(repo, "rev-parse", "HEAD")
+    _commit_file(repo, f"kitty-specs/{_MISSION_SLUG}/mission-events.jsonl", '{"event": "MissionRunStarted"}\n')
+
+    assert _has_qualifying_commit_since_claim_base(repo, base, _MISSION_SLUG) is False
+
+
 def test_planning_artifact_work_under_mission_dir_still_qualifies(tmp_path: Path) -> None:
     """Control: a planning_artifact WP's real work IS under ``kitty-specs/<slug>/``."""
     from specify_cli.lanes.for_review_gate import _has_qualifying_commit_since_claim_base

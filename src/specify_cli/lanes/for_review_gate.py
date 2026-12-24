@@ -159,6 +159,8 @@ _STATUS_ONLY_PREFIX_TEMPLATES = (
     "kitty-specs/{slug}/analysis-report.md",
     "kitty-specs/{slug}/decisions/",
     "kitty-specs/{slug}/decisions.events.jsonl",
+    # The progression record `next` commits (#8518): tool-written, never implementation work.
+    "kitty-specs/{slug}/mission-events.jsonl",
     "kitty-specs/{slug}/traces/",
 )
 _KITTIFY_PREFIX = ".kittify/"
