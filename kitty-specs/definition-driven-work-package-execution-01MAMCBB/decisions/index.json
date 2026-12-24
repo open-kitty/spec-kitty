@@ -27,7 +27,7 @@
     {
       "created_at": "2026-12-24T16:21:47.492309Z",
       "decision_id": "01MAMDQKV4PBR2D17Y8XBHG6BA",
-      "final_answer": null,
+      "final_answer": "The mover declares: the actor making the move declares admit / exclude / new-contribution explicitly; never derived from state names; an admit may have basis none (Operator, 24 Dec 2026, via Root Dispatcher).",
       "input_key": "admit_decision_asserter",
       "mission_id": "01MAMCBBY3QBFHXRD8MXMJ6WCW",
       "mission_slug": "definition-driven-work-package-execution-01MAMCBB",
@@ -37,10 +37,10 @@
       "other_answer": false,
       "question": "Who asserts the admit/exclude decision and contribution boundary on a WP move?",
       "rationale": null,
-      "resolved_at": null,
+      "resolved_at": "2026-12-24T16:44:26.857151Z",
       "resolved_by": null,
       "slot_key": "plan.provenance.decision-assertion",
-      "status": "open",
+      "status": "resolved",
       "step_id": null,
       "summary_json": null
     },
@@ -67,7 +67,7 @@
     {
       "created_at": "2026-12-24T16:21:53.179101Z",
       "decision_id": "01MAMDQSCVY3K1NZARNMN9X2YA",
-      "final_answer": null,
+      "final_answer": "Derive once: a recorded migration: actor derives the records once from incumbent lane events as interpretation, never a rewrite; one rule serves every reader; lane-name readers retired (Operator, 24 Dec 2026, via Root Dispatcher).",
       "input_key": "inflight_mission_records",
       "mission_id": "01MAMCBBY3QBFHXRD8MXMJ6WCW",
       "mission_slug": "definition-driven-work-package-execution-01MAMCBB",
@@ -77,10 +77,10 @@
       "other_answer": false,
       "question": "How do in-flight Missions get the new decision/contribution records?",
       "rationale": null,
-      "resolved_at": null,
+      "resolved_at": "2026-12-24T16:44:28.937815Z",
       "resolved_by": null,
       "slot_key": "plan.provenance.inflight-migration",
-      "status": "open",
+      "status": "resolved",
       "step_id": null,
       "summary_json": null
     }

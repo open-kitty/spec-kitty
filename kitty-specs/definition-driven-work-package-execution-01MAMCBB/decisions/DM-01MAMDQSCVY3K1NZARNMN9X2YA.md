@@ -4,8 +4,9 @@
 - **Origin flow:** `plan`
 - **Slot key:** `plan.provenance.inflight-migration`
 - **Input key:** `inflight_mission_records`
-- **Status:** `open`
+- **Status:** `resolved`
 - **Created:** `2026-12-24T16:21:53.179101+00:00`
+- **Resolved:** `2026-12-24T16:44:28.937815+00:00`
 - **Opened by:** `cli`
 - **Other answer:** `false`
 
@@ -19,7 +20,7 @@ _(none)_
 
 ## Final answer
 
-_(none)_
+Derive once: a recorded migration: actor derives the records once from incumbent lane events as interpretation, never a rewrite; one rule serves every reader; lane-name readers retired (Operator, 24 Dec 2026, via Root Dispatcher).
 
 ## Rationale
 
@@ -28,3 +29,4 @@ _(none)_
 ## Change log
 
 - `2026-12-24T16:21:53.179101+00:00` - opened
+- `2026-12-24T16:44:28.937815+00:00` - resolved (final_answer="Derive once: a recorded migration: actor derives the records once from incumbent lane events as interpretation, never a rewrite; one rule serves every reader; lane-name readers retired (Operator, 24 Dec 2026, via Root Dispatcher).")
