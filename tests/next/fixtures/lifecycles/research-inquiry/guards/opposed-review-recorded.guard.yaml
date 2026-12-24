@@ -1,0 +1,16 @@
+schema_version: '1.0'
+id: opposed-review-recorded
+title: At least one opposed review is recorded
+description: A line of inquiry leaves challenge only when a reviewer who argued against the finding has recorded
+  a review of it.
+interface: guard/1
+implemented_by: asset:opposed-review-guard
+config_schema:
+  type: object
+  additionalProperties: false
+  properties:
+    min_opposed:
+      type: integer
+      minimum: 1
+limits:
+  timeout_seconds: 30

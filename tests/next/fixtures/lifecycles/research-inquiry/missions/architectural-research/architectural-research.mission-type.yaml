@@ -1,0 +1,71 @@
+schema_version: '1.0'
+id: architectural-research
+title: Architectural research
+description: Frame a question, investigate it, challenge the findings and publish them once they hold.
+work_package_lifecycle:
+  lifecycle: research-inquiry
+path_conventions:
+  workspace: research/
+  deliverables: research/findings/
+expected_output_artifacts:
+- artifact_key: output.findings.published
+  artifact_class: output
+  path_pattern: research/findings/README.md
+  blocking: true
+steps:
+- id: frame-question
+  title: Frame the question
+  description: State the question, what would answer it, and the lines of inquiry to open.
+  role: researcher
+  prompt_path: steps/frame-question.prompt.md
+  expected_output_artifacts:
+  - artifact_key: input.question.framed
+    artifact_class: input
+    path_pattern: research/question.md
+    blocking: true
+  - artifact_key: output.inquiries.per_line
+    artifact_class: output
+    path_pattern: research/inquiries/*.md
+    blocking: true
+- id: investigate
+  title: Investigate
+  description: Gather evidence for each open line of inquiry and record what it shows, with sources.
+  role: researcher
+  prompt_path: steps/investigate.prompt.md
+  expected_input_artifacts:
+  - artifact_key: input.question.framed
+    path_pattern: research/question.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: evidence.inquiry.notes
+    artifact_class: evidence
+    path_pattern: research/evidence/*.md
+    blocking: true
+- id: challenge-findings
+  title: Challenge the findings
+  description: An opposed reviewer attacks each finding; each line is sent back, accepted or rejected.
+  role: reviewer
+  prompt_path: steps/challenge-findings.prompt.md
+  expected_input_artifacts:
+  - artifact_key: evidence.inquiry.notes
+    path_pattern: research/evidence/*.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: evidence.challenge.reviews
+    artifact_class: evidence
+    path_pattern: research/challenges/*/*.review.md
+    blocking: true
+- id: publish-findings
+  title: Publish the findings
+  description: Write up what held and what did not, with the uncertainty that remains.
+  role: researcher
+  prompt_path: steps/publish-findings.prompt.md
+  expected_input_artifacts:
+  - artifact_key: evidence.challenge.reviews
+    path_pattern: research/challenges/*/*.review.md
+    blocking: true
+  expected_output_artifacts:
+  - artifact_key: output.findings.published
+    artifact_class: output
+    path_pattern: research/findings/README.md
+    blocking: true
