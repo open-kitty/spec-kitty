@@ -802,18 +802,21 @@ class RuntimeAcceptanceFacts:
 def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> RuntimeAcceptanceFacts | None:
     """Never start, advance or repair a run while gathering acceptance facts.
 
-    A clone with no run of its own reads the Mission's committed progression record
-    instead, rebuilt in a temporary store that is removed again (the record is the
+    A clone with no run of its own, or whose run's cache the record has moved ahead of,
+    reads the Mission's committed progression record instead, rebuilt in a temporary store that is removed again (the record is the
     authority; Architect ruling of 23 Dec 2026). ``None`` when neither exists.
 
     The record is read first in either case: one that is malformed
     (``PROGRESSION_RECORD_MALFORMED``) or holds two runs
     (``PROGRESSION_HISTORY_MULTIPLE_RUNS``) proves nothing, so it raises its coded
-    refusal even when this clone has a run of its own.
+    refusal even when this clone has a run of its own. A local cache is held to the
+    record by ``next``'s rule (:func:`cache_against_record`): a cache holding rows the
+    record lacks, rows that differ from it or another run raises
+    ``PROGRESSION_HISTORY_DIVERGED``.
     """
     recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=_run_mission_id(mission_slug, repo_root, None))
     run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug)
-    if run_dir is not None:
+    if run_dir is not None and not _cache_behind_record(run_dir, recorded, mission_slug, repo_root):
         return _acceptance_facts_from_run(run_dir, mission_slug)
     if not recorded:
         return None
@@ -822,6 +825,20 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> Runtime
         return _acceptance_facts_from_run(Path(run_ref.run_dir), mission_slug)
     finally:
         remove_tool_owned_tree(store, tool_root=store, reason="ephemeral acceptance run store", best_effort=True)
+
+
+def _cache_behind_record(run_dir: Path, recorded: list[tuple[str, dict[str, Any]]], mission_slug: str, repo_root: Path) -> bool:
+    """Whether the record moved ahead of the local run's cache (read only); a cache that departs from it raises.
+
+    The same judgement :func:`cache_is_behind_record` makes for ``next``'s query,
+    for a caller holding the run directory and the recorded rows.
+    """
+    if not recorded:
+        return False
+    if recorded[0][1].get("run_id") != run_dir.name:
+        raise RecordedHistoryDiverged(f"The Mission's committed record carries run {recorded[0][1].get('run_id')}; this clone's cache holds run {run_dir.name}.")
+    template, _template_path = _recorded_run_template(mission_slug, repo_root, None)
+    return cache_against_record(run_dir, recorded, template) == "rebuild"
 
 
 def _acceptance_facts_from_run(run_dir: Path, mission_slug: str) -> RuntimeAcceptanceFacts:

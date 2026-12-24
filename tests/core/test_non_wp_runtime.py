@@ -14,6 +14,7 @@ from specify_cli import app
 from specify_cli.acceptance import collect_feature_summary
 from tests._support.mission_definition import pinned_as, record_mission_type
 from tests.next.test_plan_composition_cli import _scaffold_mission
+from tests.runtime._next_mission_scaffold import recorded_walk
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -37,7 +38,9 @@ def _plan(tmp_path: Path, *, complete: bool = True, as_id: str = "plan") -> tupl
     _commit(root)
     run = get_or_start_run(slug, root, as_id)
     for _ in range(5 if complete else 4):
-        next_step(run, result="success", agent_id="fixture")
+        # Every real advance records its rows (#8497); a walk that bypassed the record would
+        # leave a cache the record does not explain, which next and accept refuse as diverged.
+        next_step(run, result="success", agent_id="fixture", record=recorded_walk(root, slug, run))
     _commit(root)
     return root, mission_dir, slug
 
@@ -143,17 +146,39 @@ def test_other_families_do_not_gain_empty_wp_acceptance(tmp_path: Path, family: 
         collect_feature_summary(root, "not-a-plan", mutate_matrix=False)
 
 
-def test_plan_without_indexed_runtime_is_judged_by_its_committed_record(tmp_path: Path) -> None:
+def _commit_all(root: Path, message: str) -> None:
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    subprocess.run(["git", "commit", "-qm", message], cwd=root, check=True)
+
+
+@pytest.mark.parametrize("complete", [True, False], ids=["record-reaches-end", "record-short-of-end"])
+def test_plan_without_indexed_runtime_is_judged_by_its_committed_record(tmp_path: Path, complete: bool) -> None:
     """With no local run index, acceptance reads the Mission's committed progression record
-    (Architect ruling of 23 Dec 2026). This run was advanced by the engine directly, so the
-    record holds its start and none of its completions: it does not show the end, and the
-    Mission is not accepted."""
-    root, _, slug = _plan(tmp_path)
+    (Architect ruling of 23 Dec 2026): a record that reaches the definition's end is accepted,
+    one short of it is not."""
+    root, _, slug = _plan(tmp_path, complete=complete)
     (root / ".kittify" / "runtime" / "feature-runs.json").unlink()
-    _commit(root)
+    _commit_all(root, "a clone with no run of its own")
     summary = collect_feature_summary(root, slug, mutate_matrix=False)
-    assert not summary.ok
-    assert any("has not reached its definition's end" in issue for issue in summary.activity_issues)
+    assert summary.ok is complete, summary.to_dict()
+    assert any("has not reached its definition's end" in issue for issue in summary.activity_issues) is not complete
+
+
+@pytest.mark.parametrize("complete", [True, False], ids=["cache-reaches-end", "cache-short-of-end"])
+def test_a_run_the_record_holds_no_start_of_is_judged_by_its_cache(tmp_path: Path, complete: bool) -> None:
+    """#8497's documented limit: a run started before the record existed has no recorded
+    MissionRunStarted and continues from its local cache. accept judges it by that cache, as
+    next does; the cache is held to the record only once the record holds the run."""
+    from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES
+
+    root, mission_dir, slug = _plan(tmp_path, complete=complete)
+    log = mission_dir / "mission-events.jsonl"
+    kept = [line for line in log.read_text(encoding="utf-8").splitlines() if json.loads(line).get("type") not in MISSION_NEXT_EVENT_TYPES]
+    log.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8")
+    _commit_all(root, "a record from before progression was recorded")
+    summary = collect_feature_summary(root, slug, mutate_matrix=False)
+    assert summary.ok is complete, summary.to_dict()
+    assert any("has not reached its definition's end" in issue for issue in summary.activity_issues) is not complete
 
 
 def test_retyped_metadata_cannot_borrow_plan_runtime_acceptance(tmp_path: Path) -> None:
