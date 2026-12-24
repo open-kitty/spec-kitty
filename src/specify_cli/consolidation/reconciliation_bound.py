@@ -530,10 +530,6 @@ def _write_branch_verdict(
     return _BoundVerdict(lane_tips=((scope.branch, tip),), lane_branches=((scope.lane_id, scope.branch),), window_gaps=gaps)
 
 
-#: The lanes whose entry opens a work package's window (``status.window_open_of``).
-_WINDOW_OPENING_LANES = frozenset({"claimed", "in_progress"})
-
-
 def _lane_value(lane: Any) -> str:
     return str(getattr(lane, "value", lane))
 
@@ -551,7 +547,7 @@ def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest
     reading leaves an unreadable event log or a failing git probe to consolidate's own refusal.
     """
     from specify_cli.lanes.single_branch_landing import minted_mission_branch
-    from specify_cli.status import Lane, materialize_snapshot
+    from specify_cli.status import WINDOW_OPENING_LANES, Lane, materialize_snapshot
 
     from .write_branch_bound import render_submission_refusals, submission_refusals
 
@@ -563,7 +559,7 @@ def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest
     if events is None:
         return None
     work_packages = materialize_snapshot(feature_dir).work_packages or {}
-    opened = {event.wp_id for event in events if _lane_value(event.to_lane) in _WINDOW_OPENING_LANES}
+    opened = {event.wp_id for event in events if _lane_value(event.to_lane) in WINDOW_OPENING_LANES}
     canceled = {wp for wp, state in work_packages.items() if _lane_value((state or {}).get("lane")) == Lane.CANCELED.value}
     claimed = [wp for lane in planning for wp in lane.wp_ids if wp in opened and wp not in canceled]
     planning_prefix = _planning_prefix(repo_root, feature_dir)

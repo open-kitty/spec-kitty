@@ -225,7 +225,7 @@ def _out_of_window_refusal(main_repo_root: Path, mission_slug: str, wp_id: str, 
     ``single_branch`` Mission that lands a minted Mission branch is judged here.
     """
     from specify_cli.consolidation.reconciliation_bound import submission_window_refusal
-    from specify_cli.status.read_surface import resolve_status_read
+    from specify_cli.status import resolve_status_read
 
     surface = resolve_status_read(main_repo_root, mission_slug)
     if surface.path is None:
