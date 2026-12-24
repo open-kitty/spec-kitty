@@ -1343,7 +1343,7 @@ def _dn_event_gate(ctx: DecideNextContext) -> Decision | None:
     if ctx.event is None and ctx.result != "success":
         return None
     try:
-        _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event)
+        _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event, agent=ctx.agent)
     except _engine_adapter.TransitionEventError as exc:
         return _advance_refused_decision(ctx, exc)
     except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:

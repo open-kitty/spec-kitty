@@ -159,18 +159,38 @@ END = "end"
 DEFAULT_EVENT = "next"
 
 
-class PromptTransition(BaseModel):
-    """A Mission-level transition a step declares: to a step id or :data:`END`, on an event or on none.
+class PromptTransitionGuard(BaseModel):
+    """A guard a step transition names, resolved from the recorded definition so the frozen run carries it whole.
 
-    Closed (``extra="forbid"``): a key it does not carry, such as a ``guard`` in a
-    hand-edited frozen template, is refused rather than dropped, so the transition is
-    never taken without it.
+    ``ref`` is the guard's bare id and ``implemented_by`` its implementation
+    (``builtin:<name>``); ``config`` and ``blocking`` are the transition's entry, and
+    ``on_indeterminate`` the guard definition's (``None``: not declared, which blocks).
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    ref: str = Field(..., min_length=1)
+    implemented_by: str = Field(..., min_length=1)
+    config: dict[str, Any] = Field(default_factory=dict)
+    blocking: bool = True
+    on_indeterminate: str | None = None
+
+
+class PromptTransition(BaseModel):
+    """A Mission-level transition a step declares: to a step id or :data:`END`, on an event or on none, behind its guards.
+
+    Closed (``extra="forbid"``): a key it does not carry, in a hand-edited frozen
+    template, is refused rather than dropped, so the transition is never taken without it.
+    ``guards`` is empty for an unguarded transition (every template frozen before
+    guards existed); among the transitions on one event, exactly one whose guards
+    pass is taken (``engine.select_transition``).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     to: str = Field(..., min_length=1)
     event: str | None = None
+    guards: list[PromptTransitionGuard] = Field(default_factory=list)
 
 
 class PromptStep(BaseModel):
