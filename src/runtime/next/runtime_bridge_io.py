@@ -805,11 +805,17 @@ def read_runtime_acceptance_facts(repo_root: Path, mission_slug: str) -> Runtime
     A clone with no run of its own reads the Mission's committed progression record
     instead, rebuilt in a temporary store that is removed again (the record is the
     authority; Architect ruling of 23 Dec 2026). ``None`` when neither exists.
+
+    The record is read first in either case: one that is malformed
+    (``PROGRESSION_RECORD_MALFORMED``) or holds two runs
+    (``PROGRESSION_HISTORY_MULTIPLE_RUNS``) proves nothing, so it raises its coded
+    refusal even when this clone has a run of its own.
     """
+    recorded = _record.recorded_run_rows(repo_root, mission_slug, mission_id=_run_mission_id(mission_slug, repo_root, None))
     run_dir = _resolve_run_dir_for_mission(repo_root, mission_slug)
     if run_dir is not None:
         return _acceptance_facts_from_run(run_dir, mission_slug)
-    if not _record.recorded_run_rows(repo_root, mission_slug, mission_id=_run_mission_id(mission_slug, repo_root, None)):
+    if not recorded:
         return None
     run_ref, store = _start_ephemeral_query_run(mission_slug, repo_root)
     try:

@@ -224,3 +224,67 @@ def test_an_unfamiliar_type_without_work_packages_runs_is_accepted_lands_and_end
     assert _json(project.ok("agent", "status", "lifecycle", "--mission", project.slug, "--json"))["state"] == "recently_completed"
     assert _json(project.ok("mission", "close", "--mission", project.slug, "--json"))["result"] == "closed"
     project.ok("archive", "create", project.slug, "--by", "qa", "--reason", "published", "--json")
+
+
+_ACCEPT = ("accept", "--mission", "{slug}", "--mode", "local", "--json")
+
+
+def _accept(project: _Project) -> tuple[str, ...]:
+    return tuple(arg.format(slug=project.slug) for arg in _ACCEPT)
+
+
+def _run_to_end(project: _Project) -> None:
+    """Run the Mission to its definition's end the short way (no back-edge), committing the work."""
+    assert project.advance()["step_id"] == "collect"
+    project.produce("register.md")
+    assert project.advance()["step_id"] == "assess"
+    assert project.advance("sufficient")["step_id"] == "write-up"
+    project.produce("report.md")
+    assert project.advance()["step_id"] == "authorize"
+    project.commit("work")
+    assert project.advance("approve")["kind"] == "terminal"
+
+
+def _record(project: _Project) -> Path:
+    return project.repo / "kitty-specs" / project.slug / "mission-events.jsonl"
+
+
+def _commit_conflict_markers(project: _Project) -> None:
+    log = _record(project)
+    log.write_text(log.read_text(encoding="utf-8") + "<<<<<<< ours\n", encoding="utf-8")
+    project.commit("a merge left conflict markers in the record")
+
+
+def _commit_second_run(project: _Project) -> None:
+    """Append a second ``MissionRunStarted`` of the Mission, as two clones' records unioned by the merge driver leave it."""
+    log = _record(project)
+    lines = log.read_text(encoding="utf-8").splitlines()
+    started = json.loads(next(line for line in lines if '"MissionRunStarted"' in line))
+    started["payload"]["run_id"] = "second-run-of-another-clone"
+    log.write_text("\n".join([*lines, json.dumps(started, sort_keys=True)]) + "\n", encoding="utf-8")
+    project.commit("two clones' records unioned")
+
+
+def _meta(project: _Project, ref: str | None = None) -> dict[str, Any]:
+    if ref is None:
+        loaded: dict[str, Any] = json.loads((project.repo / "kitty-specs" / project.slug / "meta.json").read_text(encoding="utf-8"))
+        return loaded
+    shown: dict[str, Any] = json.loads(project.git("show", f"{ref}:kitty-specs/{project.slug}/meta.json"))
+    return shown
+
+
+def test_accept_refuses_a_record_that_does_not_read_beside_a_local_run(project: _Project) -> None:
+    """The committed record is the authority, also when this clone has a run of its own (#8500 review)."""
+    _run_to_end(project)
+    assert (project.repo / ".kittify" / "runtime").is_dir(), "this clone holds a local run"
+    ended = project.git("rev-parse", "HEAD").strip()
+
+    for corrupt, code in ((_commit_conflict_markers, "PROGRESSION_RECORD_MALFORMED"), (_commit_second_run, "PROGRESSION_HISTORY_MULTIPLE_RUNS")):
+        corrupt(project)
+        project.refused(code, *_accept(project))
+        # Nothing was recorded: no acceptance, nothing left to commit.
+        assert not _meta(project).get("accepted_at")
+        assert project.git("status", "--porcelain", "--", "kitty-specs") == ""
+        project.git("reset", "-q", "--hard", ended)
+
+    project.ok(*_accept(project))
