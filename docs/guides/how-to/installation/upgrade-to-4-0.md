@@ -98,6 +98,21 @@ spec-kitty mission-type list
 Both commands validate every definition before anything is placed, and copy it to
 `.kittify/mission-types/<id>/`. The project's copy is what `agent mission create` records.
 
+### A Mission Type whose lifecycle lives in its pack
+
+A definition may reference a work-package lifecycle (`work_package_lifecycle`). Its lifecycle and guards are
+files of the pack, beside `missions/`: `lifecycles/<id>.lifecycle.yaml` and `guards/<id>.guard.yaml`. Open Packs
+foundation 4.1.0's `software-dev` is one. Name the pack root and the type, and the copy placed in the project
+carries the lifecycle and guards the type references:
+
+```bash
+spec-kitty mission-type add ~/open-packs/packs/foundation --mission-type software-dev
+```
+
+The type's directory supplied on its own is refused with `LIFECYCLE_REFERENCE_UNRESOLVED`, unless it carries
+its own `lifecycles/` and `guards/`. `spec-kitty init --mission-type` takes only a directory or an archive: for
+such a type, initialize without it and run the command above.
+
 ### When supplying refuses
 
 Nothing is copied when supplying refuses.
@@ -107,13 +122,29 @@ Nothing is copied when supplying refuses.
 | `MISSION_DEFINITION_DUPLICATE` | A definition with that id is already supplied. It is left as it is. |
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id does not match its directory name. |
 | `MISSION_DEFINITION_SUPPLY_UNSAFE` | The archive or directory holds an absolute path, a `..` path, a link, a device or a pipe, or a link that leaves the supplied directory. |
-| `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition declares a field Spec Kitty does not execute, for example `work_package_lifecycle` or a transition's `guard`. The message names the field. |
+| `MISSION_DEFINITION_UNSUPPORTED_FIELD` | The definition, its lifecycle or one of its guards declares a field Spec Kitty does not execute, for example a retired `requires_inputs`. The message names the field. |
+| `LIFECYCLE_NOT_RECORDABLE` | The lifecycle has a state, an initial state or an edge Spec Kitty's status log cannot record yet (see the limitations below). The message names it. |
+| `LIFECYCLE_REFERENCE_UNRESOLVED` | A lifecycle or guard the definition references has no file in it, one id is named from two packs, or a step declares `work_package_moves` or `completes_when` with no lifecycle. |
+| `LIFECYCLE_INITIAL_NOT_A_STATE`, `LIFECYCLE_STATE_UNKNOWN`, `LIFECYCLE_EDGE_UNKNOWN`, `LIFECYCLE_EDGE_AMBIGUOUS`, `LIFECYCLE_TERMINAL_HAS_EXIT` | The lifecycle, or a step's moves or completion condition, contradicts itself: an initial state, state or edge that is not declared, two transitions on one edge, or a transition out of a terminal state. The message names the state or edge. |
+| `GUARD_BUILTIN_UNKNOWN` | A guard is implemented by a `builtin:` Spec Kitty does not have. |
+| `GUARD_ASSET_UNSUPPORTED` | A guard is implemented by an `asset:`. Spec Kitty runs none yet. |
+| `GUARD_NOT_APPLICABLE_TO_STEP` | A step transition names a guard other than `transition-context-complete` or `review-ref`. |
+| `GUARD_CONFIG_INVALID` | A guard entry's `config` does not match its guard's `config_schema`, or that schema is not one Spec Kitty can check. |
 
 Creating a Mission of a type the project has not supplied refuses with `MISSION_DEFINITION_NOT_FOUND`, and the
 message names the supply command.
 
 ### Limitations of supplied Mission Types
 
+- **Work-package lifecycles are limited to the status log's states** (#8538). A definition's lifecycle may
+  use only the nine states the status log records (`planned`, `claimed`, `in_progress`, `for_review`,
+  `in_review`, `approved`, `done`, `blocked`, `canceled`), must start in `planned`, and may declare only the moves
+  between them that the log records without `--force`. Anything else is refused with `LIFECYCLE_NOT_RECORDABLE`,
+  so a lifecycle such as a research inquiry's (`proposed`, `investigating`, `challenged`, ...) cannot be run yet.
+  A guard implemented by an `asset:` is refused with `GUARD_ASSET_UNSUPPORTED`.
+- **Open Packs foundation 4.1.0's `software-dev` needs Spec Kitty 4.0.0rc10 or later.** It references the
+  `work-package` lifecycle, which Spec Kitty 4.0.0rc9 and earlier refuse with `MISSION_DEFINITION_UNSUPPORTED_FIELD`
+  naming `work_package_lifecycle`. With those releases, supply `software-dev` from an earlier Open Packs release.
 - **Decision inputs are withdrawn.** A definition that declares `requires_inputs`, `audit_steps` or a per-step
   `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
   being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.
@@ -176,12 +207,14 @@ message names the supply command.
   (see the [Mission Types reference](../../../api/missions.md#accepting-and-landing-without-work-packages)). A step
   named `implement` in such a type still turns on work packages; with none to iterate, `next` stays `blocked` at it
   ("No action mapped for WP step 'implement'") and never records it as completed.
-- **Step transitions are executed; their guards are not.** A step's declared `transitions` (to a step or
+- **Step transitions are executed.** A step's declared `transitions` (to a step or
   `end`, on an event) are followed, back-edges included, and `next --result success --event <event>` reports
   the event (see the [Mission Types reference](../../../api/missions.md#step-transitions)). For JSON consumers,
   `next --json` adds an `events` key to the decision of a step completed on declared events: a list of
   `{"event": ..., "to": ...}` in authored order. The key is additive: it is absent for any other decision, so
-  those envelopes are unchanged. A transition that names a `guard` is refused at supply and create. The run's
+  those envelopes are unchanged. A transition may name the `transition-context-complete` and `review-ref` guards,
+  which choose between transitions on one event; any other guard is refused at supply and create
+  (`GUARD_NOT_APPLICABLE_TO_STEP`), and so are two unguarded transitions on one event. The run's
   journal rows are appended before its `state.json` is written, so a crash between the two leaves the run where
   it was: the retried `next` records a second `DecisionInputAnswered` and leaves the `DecisionInputRequested`
   the crashed call recorded unanswered.
