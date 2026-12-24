@@ -38,7 +38,6 @@ import stat
 from pathlib import Path
 
 from kernel.site_urls import docs_url
-from specify_cli.distribution.release_index import RELEASE_INDEX_URL
 
 # The documented install route; its commands carry the release index.
 _INSTALL_GUIDE_URL = docs_url("guides/how-to/installation/install-spec-kitty")
@@ -193,6 +192,10 @@ def uvx_requirements(version: str) -> tuple[str, str]:
 
 
 def _render(template: str, version: str) -> str:
+    # Deferred: release_index imports the simple-index provider (httpx), which
+    # `spec-kitty --help` must not load (#6638).
+    from specify_cli.distribution.release_index import RELEASE_INDEX_URL
+
     pinned, series_requirement = uvx_requirements(version)
     return template.format(
         version=version,
