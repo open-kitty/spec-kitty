@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -33,6 +33,7 @@
         "- 2026-12-24T20:40:23Z – claude – shell_pid=849 – Implemented in lane commit c158814d. Tests (lane .venv, uv sync --frozen --all-extras): tests/next/test_lifecycle_definition.py + test_mission_definition.py 123 passed; tests/next/ -n auto --dist loadfile 645 passed 1 skipped; tests/specify_cli/cli/commands/test_mission_type*.py + tests/core/test_charter_provider.py + tests/architectural/test_layer_rules.py 163 passed 3 failed (test_charter_provider::test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is[lifecycle|moves|completes-when]: now refused LIFECYCLE_REFERENCE_UNRESOLVED instead of UNSUPPORTED_FIELD; WP02 re-pins 505-536); tests/core/test_governed_mission_create.py 2 passed 1 failed (same cause, WP02 re-pins 100-108); make test-fast 3077 passed 9 skipped; docs: test_docs_spelling_live, test_changelog_style, test_unreleased_section, test_changelog_fragments_are_not_pages, test_no_legacy_terminology 280 passed. ruff check, ruff format --check, mypy clean on touched files."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP01-recorded-lifecycle-and-loader/review-cycle-1.md",
         "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP01-recorded-lifecycle-and-loader/review-cycle-1.md",
@@ -40,10 +41,10 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 2668,
-      "shell_pid_created_at": "1798145288.93",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "WP01-T1": "done"
+        "WP01-T1": "planned"
       }
     },
     "WP02": {
