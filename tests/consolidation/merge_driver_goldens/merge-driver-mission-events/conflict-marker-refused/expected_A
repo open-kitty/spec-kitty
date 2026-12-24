@@ -1,5 +1,0 @@
-{"mission": "evidence-review", "payload": {"mission_slug": "m", "run_id": "r1"}, "timestamp": "2026-12-23T10:00:00.000000+00:00", "type": "MissionRunStarted"}
-<<<<<<< ours
-{"mission": "evidence-review", "payload": {"mission_slug": "m", "run_id": "r1", "step_id": "collect"}, "timestamp": "2026-12-23T10:00:01.000000+00:00", "type": "NextStepIssued"}
-=======
->>>>>>> theirs

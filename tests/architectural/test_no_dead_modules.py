@@ -284,6 +284,9 @@ _CATEGORY_1_AUTO_DISCOVERED_MIGRATIONS: frozenset[str] = frozenset(
         # auto_discover_migrations(); verified by
         # tests/upgrade/migrations/test_m_4_0_0rc5_decision_index_merge_driver.py.
         "specify_cli.upgrade.migrations.m_4_0_0rc5_decision_index_merge_driver",
+        # Crossroads II I3 (#8497): the mission-events.jsonl merge driver migration, same
+        # auto-discovered shape as the rc5 one above; verified by its tests/upgrade/migrations test.
+        "specify_cli.upgrade.migrations.m_4_0_0rc10_mission_events_merge_driver",
     }
 )
 

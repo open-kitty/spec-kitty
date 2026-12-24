@@ -44,6 +44,11 @@
       "option": "--in-flight",
       "wp": "WP10",
       "reason": "FR-009: wait|salvage, required when unfinished Missions without a recorded definition exist (contracts/cli-surface.md, Added)"
+    },
+    {
+      "path": "merge-driver-mission-events",
+      "wp": "#8497",
+      "reason": "Crossroads II I3: the append-only union merge driver for mission-events.jsonl, registered in .gitattributes by init and upgrade (Operator ruling of 23 December 2026)"
     }
   ]
 }

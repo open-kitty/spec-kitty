@@ -246,7 +246,10 @@ def test_mission_events_union_does_not_depend_on_which_side_is_ours() -> None:
 def test_mission_events_driver_refuses_a_line_that_is_not_a_json_object(tmp_path: Path) -> None:
     base, ours, theirs = tmp_path / "O", tmp_path / "A", tmp_path / "B"
     base.write_text("", encoding="utf-8")
-    ours.write_text(_mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r") + "\n<<<<<<< HEAD\n", encoding="utf-8")
+    # The markers are built here, not committed: tracked files must hold none (archive freeze).
+    row = _mission_row("MissionRunStarted", "2026-12-23T10:00:00Z", run_id="r")
+    markers = ["<" * 7 + " ours", row, "=" * 7, ">" * 7 + " theirs"]
+    ours.write_text(row + "\n" + "".join(f"{line}\n" for line in markers), encoding="utf-8")
     theirs.write_text("", encoding="utf-8")
     before = ours.read_text(encoding="utf-8")
 
