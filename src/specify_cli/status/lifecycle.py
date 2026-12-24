@@ -228,6 +228,13 @@ def merge_marker_at(meta: Mapping[str, object]) -> datetime | None:
     return _parse_dt(meta.get("merged_at"))
 
 
+def _iterates_no_work_packages(feature_dir: Path) -> bool:
+    """Whether the Mission's recorded definition iterates no work packages (none recorded: ``False``)."""
+    from runtime.next.mission_definition import recorded_iterates_no_work_packages  # noqa: PLC0415
+
+    return recorded_iterates_no_work_packages(feature_dir)
+
+
 def _last_merge_marker_at(feature_dir: Path) -> datetime | None:
     """Timestamp of the last merge/completion marker from ``meta.json``.
 
@@ -284,8 +291,8 @@ def _classify_state(
             return ("stale", None, "Active work has gone stale and should be recovered before it resurfaces.")
         return ("active", "active", "Mission has live work in progress or review.")
 
-    # A Mission with no work packages has completed once it landed (its definition
-    # iterates none; Crossroads Undertaking II, ruling C): the merge marker is its end.
+    # A Mission whose recorded definition iterates no work packages has completed once
+    # it landed (Crossroads Undertaking II, ruling C): the merge marker is its end.
     if (total_wps > 0 and terminal_wp_count == total_wps) or (total_wps == 0 and landed_without_work_packages):
         if age_days is not None and age_days <= MISSION_RECENT_COMPLETION_WINDOW_DAYS:
             return ("recently_completed", "recently_completed", "Mission completed recently and still deserves short-lived visibility.")
@@ -454,7 +461,7 @@ def derive_mission_lifecycle(
         terminal_wp_count=terminal_wp_count,
         age_days=age_days,
         is_reopened=is_reopened,
-        landed_without_work_packages=total_wps == 0 and last_merge_at is not None,
+        landed_without_work_packages=total_wps == 0 and last_merge_at is not None and _iterates_no_work_packages(feature_dir),
     )
 
     return MissionLifecycleResult(

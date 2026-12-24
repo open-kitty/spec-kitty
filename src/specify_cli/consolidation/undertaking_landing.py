@@ -113,14 +113,10 @@ def lands_without_work_packages(repo_root: Path, mission_slug: str) -> bool:
     It also has no work-package task file and no ``lanes.json``; a Mission with any
     of these keeps the work-package pipeline and its approval bounds.
     """
-    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition
+    from runtime.next.mission_definition import recorded_iterates_no_work_packages
 
     mission_dir = _mission_dir(repo_root, mission_slug)
-    try:
-        definition = frozen_definition(mission_dir)
-    except MissionDefinitionError:
-        return False
-    if definition is None or definition.code_producing():
+    if not recorded_iterates_no_work_packages(mission_dir):
         return False
     if (mission_dir / _LANES_FILE).exists():
         return False

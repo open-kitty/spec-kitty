@@ -744,6 +744,20 @@ def recorded_code_producing(feature_dir: Path) -> bool:
     return definition.code_producing()
 
 
+def recorded_iterates_no_work_packages(feature_dir: Path) -> bool:
+    """Whether the Mission in ``feature_dir`` recorded a definition that iterates no work packages.
+
+    ``False`` when it recorded none or the record cannot be read: such a Mission keeps
+    the work-package reading (Crossroads Undertaking II, ruling C: "Retain work-package
+    approval bounds where applicable").
+    """
+    try:
+        definition = frozen_definition(feature_dir)
+    except MissionDefinitionError:
+        return False
+    return definition is not None and not definition.code_producing()
+
+
 def present_patterns(patterns: frozenset[str], directory: Path) -> frozenset[str]:
     """The patterns of ``patterns`` that match at least one file under ``directory``."""
     return frozenset(pattern for pattern in patterns if any(match.is_file() for match in directory.glob(pattern)))
