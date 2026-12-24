@@ -465,3 +465,37 @@ def test_landing_refuses_a_target_whose_record_of_the_run_diverges(project: _Pro
     out = proc.stdout + proc.stderr
     assert proc.returncode != 0 and "LANDING_CONFLICT" in out, out[-2000:]
     assert f"kitty-specs/{project.slug}/report.md" in out and "100644" not in out, out[-2000:]
+
+
+def test_landing_refuses_a_target_that_changed_the_missions_files(project: _Project) -> None:
+    """What lands is what was accepted, in the merge result too (Operator ruling, 24 Dec 2026: "Refuse it").
+
+    A target that cleanly changed the Mission's own files after the acceptance would
+    merge in content nobody accepted; a target that changed only other files lands.
+    """
+    land = ("consolidate", "--mission", project.slug)
+    _run_to_end(project)
+    project.ok(*_accept(project))
+    target, git = _target_checkout(project)
+    main = project.git("rev-parse", "main").strip()
+
+    addendum = target / "kitty-specs" / project.slug / "addendum.md"
+    addendum.parent.mkdir(parents=True)
+    addendum.write_text("# an addendum nobody accepted\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "the target adds to the Mission")
+    for args in (land, (*land, "--dry-run")):
+        proc = project.sk(*args)
+        out = proc.stdout + proc.stderr
+        assert proc.returncode != 0 and "ACCEPTED_CONTENT_CHANGED" in out, out[-2000:]
+        assert f"kitty-specs/{project.slug}/addendum.md" in out, out[-2000:]
+    assert project.git("rev-parse", "main").strip() != main  # the target's own commit, nothing landed on it
+    assert "Land " not in project.git("log", "-1", "--format=%s", "main")
+
+    git("reset", "-q", "--hard", main)
+    (target / "unrelated.md").write_text("# a change of the target's own\n", encoding="utf-8")
+    git("add", "-A")
+    git("commit", "-q", "-m", "the target moves on")
+    project.ok(*land)
+    assert project.git("show", "main:unrelated.md") == "# a change of the target's own\n"
+    assert project.git("show", f"main:kitty-specs/{project.slug}/report.md") == "# report.md\n"
