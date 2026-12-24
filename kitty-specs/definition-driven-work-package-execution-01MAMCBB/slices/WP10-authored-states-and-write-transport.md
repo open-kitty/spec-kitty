@@ -34,7 +34,11 @@ task_type: implement
 
 ## Gate
 
-spec-kitty-events 13.0.0 and the recorder-only service release are released, and the Operator confirms the bump and the write-service pin (C-002).
+All of the following must hold:
+- spec-kitty-events 13.0.0 (#378 merged as a0e23a2, not yet released) and the recorder-only service release are both released.
+- The read service no longer folds `definition` rows under the 12.x rules (Events #386).
+- **Every reader Core relies on is on 13**: the Events services and SaaS (Operator decision, 24 Dec 2026). A 12.x reader ignores `definition` and would fold a referenced row with an incumbent state name under the old rules.
+- The Operator confirms the bump and the write-service pin (C-002).
 
 ## Objective
 
