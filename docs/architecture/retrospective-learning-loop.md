@@ -140,7 +140,9 @@ is no precedence between sources.
 The resolver returns `(policy, source_map)`. The source map names `<default>` for each policy
 field, or the environment variable it observed (`SPEC_KITTY_RETROSPECTIVE`, `SPEC_KITTY_MODE`),
 which is reported but never applied. Records written before 23 December 2026 also carry
-`permissions.*` and `precedence` keys; those fields were never read and are no longer written.
+`permissions.*` and `precedence` keys; those fields were never read and are no longer written. The
+archived Mission contract (`kitty-specs/retrospective-default-policy-01KS049J/contracts/retrospective-policy.schema.json`)
+still lists both: it is that Mission's record, not Core's current policy.
 
 ---
 
