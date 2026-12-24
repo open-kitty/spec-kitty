@@ -115,12 +115,13 @@ def resolve_policy(
 
     Env-var observation (T005 / FR-015): ``SPEC_KITTY_RETROSPECTIVE`` and
     ``SPEC_KITTY_MODE`` are *observed* but NEVER override the policy; when
-    present the source map records the variable, and a deprecation warning is
-    emitted once per process.
+    present a deprecation warning naming the variable is emitted once per
+    process. The source map does not name it: it records where each value in
+    force came from, and an observed variable supplies none (#8545).
 
     Returns:
         ``(policy, source_map)`` where ``source_map`` maps every leaf policy
-        field to its source (``<default>`` or the observed variable).
+        field to its source (``<default>``).
     """
     del repo_root  # no project file overrides Core's default (R-11)
     effective_env: Mapping[str, str] = env if env is not None else os.environ
@@ -129,13 +130,10 @@ def resolve_policy(
 
     retro_env = effective_env.get("SPEC_KITTY_RETROSPECTIVE", "").strip()
     if retro_env:
-        source_map["enabled"] = "<env:SPEC_KITTY_RETROSPECTIVE>"
         warn_env_var_deprecated("SPEC_KITTY_RETROSPECTIVE", GOVERNED_DECISIONS["SPEC_KITTY_RETROSPECTIVE"], _DOCS_URL)
 
     mode_env = effective_env.get("SPEC_KITTY_MODE", "").strip()
     if mode_env:
-        source_map["timing"] = "<env:SPEC_KITTY_MODE>"
-        source_map["failure_policy"] = "<env:SPEC_KITTY_MODE>"
         warn_env_var_deprecated("SPEC_KITTY_MODE", GOVERNED_DECISIONS["SPEC_KITTY_MODE"], _DOCS_URL)
 
     return policy, source_map
