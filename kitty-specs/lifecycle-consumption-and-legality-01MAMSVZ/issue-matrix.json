@@ -72,6 +72,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#8447": {
+      "evidence_ref": "Follow-up: #8447 (analyze/tasks/accept step-id keying, plan D5 residual)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
     "#8497": {
       "evidence_ref": "Cited for context; no work owed by S1",
       "fr": null,
