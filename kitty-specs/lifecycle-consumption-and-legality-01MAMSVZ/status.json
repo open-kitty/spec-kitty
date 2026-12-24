@@ -1,7 +1,7 @@
 {
-  "event_count": 31,
-  "last_event_id": "01MAN3QYCX8P0QR9CHY987RJ15",
-  "materialized_at": "2026-12-24T22:46:26.973657+00:00",
+  "event_count": 32,
+  "last_event_id": "01MAN3T2A9SGFDJMQJE7J4654H",
+  "materialized_at": "2026-12-24T22:47:36.521860+00:00",
   "mission_number": "",
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 1,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 1
   },
   "work_packages": {
@@ -127,23 +127,23 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "for_review",
-      "last_event_id": "01MAN3QYCX8P0QR9CHY987RJ15",
-      "last_transition_at": "2026-12-24T22:46:26.973657+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAN3T2A9SGFDJMQJE7J4654H",
+      "last_transition_at": "2026-12-24T22:47:36.521860+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T22:40:45Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=11922 – Implemented in lane-e commit 730f1e88. Tests (lane .venv): tests/next/test_guarded_step_transitions.py 3 passed (negative control: replay without the recorded choice fails the record test); tests/next+tests/runtime -n auto --dist loadfile 2508 passed, 2 skipped; tests/architectural/test_layer_rules.py + test_no_legacy_terminology.py 163 passed; make test-fast 3107 passed, 9 skipped. ruff check, ruff format --check, mypy clean on 7 touched files. Outside owned_files: mission_definition.py (to_template projects guards), runtime_bridge.py (passes agent to check_reported_event).",
         "Ready for review: guarded step transitions + recorded transition taken (730f1e88)"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 11922,
-      "shell_pid_created_at": "1798150795.93",
+      "role": "reviewer",
+      "shell_pid": 32537,
+      "shell_pid_created_at": "1798152444.42",
       "subtasks": {
         "WP05-T1": "done"
       }
