@@ -423,6 +423,10 @@ def test_a_definition_without_the_current_step_is_refused_by_name(tmp_path: Path
     assert code == 1, output
     error = json.loads(output)["error"]
     assert error["code"] == "SALVAGE_STEP_NOT_IN_DEFINITION" and _SLUG in error["message"] and issued in error["message"], error
+    # #8463: the refusal names the routes forward, and where they are explained.
+    message = " ".join(error["message"].split())
+    assert f"record a definition that declares {issued!r}" in message and "create a new Mission" in message, message
+    assert "upgrade-to-4-0" in message, message
     assert not (mission_dir / "mission-type").exists(), "a refused salvage wrote the record"
     # Control: the definition that declares the step is recorded.
     code, output = _cli(repo, monkeypatch, "mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--json")

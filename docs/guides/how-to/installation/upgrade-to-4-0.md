@@ -255,11 +255,25 @@ definition Charter supplies instead (`spec-kitty mission-type record <mission>`,
 | Code | What happened |
 |---|---|
 | `MISSION_ALREADY_RECORDED` | The Mission records a definition already. |
-| `SALVAGE_STEP_NOT_IN_DEFINITION` | The Mission's run is at a step the definition does not declare. That Mission cannot be continued with this definition. |
+| `SALVAGE_STEP_NOT_IN_DEFINITION` | The Mission's run is at a step the definition does not declare. That Mission cannot be continued with this definition: see [A Mission at a step the definition does not declare](#a-mission-at-a-step-the-definition-does-not-declare). |
 | `MISSION_DEFINITION_ID_MISMATCH` | The definition's id is not the Mission's type. |
 | `MISSION_NOT_FOUND` | No Mission with that handle exists, or it lives only on its Mission branch. In the second case the message names the branch: run `git switch <branch>`, then record it there. |
 
 A project whose earlier Missions are all finished upgrades without asking.
+
+#### A Mission at a step the definition does not declare
+
+`SALVAGE_STEP_NOT_IN_DEFINITION` names the step the Mission's run is at. Core does not move a Mission to another
+step on your behalf, so choose one of these:
+
+- **Record a definition that declares that step.** Usually this is the Mission Type as it was when the Mission was
+  started, for example the Open Packs release of that time:
+  `spec-kitty mission-type record <mission> <path-to-that-definition>`. In a project connected to Charter, the
+  definition comes from Charter: have the activation supply one that declares the step, then run
+  `spec-kitty mission-type record <mission>`.
+- **Start again from the current definition.** Create a new Mission (`spec-kitty agent mission create`) and carry
+  this Mission's artifacts (its `spec.md`, `plan.md` and other documents under `kitty-specs/<mission>/`) into it.
+  The old Mission stays as it is, unrecorded; `next` does not run it.
 
 ### A Mission advanced directly on a protected `main`
 
