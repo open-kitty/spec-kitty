@@ -273,6 +273,68 @@ def _meta(project: _Project, ref: str | None = None) -> dict[str, Any]:
     return shown
 
 
+def _progression_lines(project: _Project) -> tuple[list[str], list[int]]:
+    """The record's lines, and the indexes of its progression rows (those the run replays)."""
+    from spec_kitty_events.mission_next import MISSION_NEXT_EVENT_TYPES
+
+    lines = _record(project).read_text(encoding="utf-8").splitlines()
+    return lines, [index for index, line in enumerate(lines) if json.loads(line).get("type") in MISSION_NEXT_EVENT_TYPES]
+
+
+def test_accept_judges_the_record_not_a_local_cache_that_departs_from_it(project: _Project) -> None:
+    """accept reconciles a local run with the committed record by next's rule (#8500 landing).
+
+    A cache holding rows the record lacks, or rows that differ from it, is refused
+    (``PROGRESSION_HISTORY_DIVERGED``); a cache the record has moved ahead of (another
+    clone advanced and its record was pulled) is judged by the record, as ``next``
+    answers a query from it.
+    """
+    _run_to_end(project)
+    ended = project.git("rev-parse", "HEAD").strip()
+    lines, progression = _progression_lines(project)
+
+    # The record lost its last progression rows, which this clone's cache still holds.
+    kept = [line for index, line in enumerate(lines) if index not in progression[-2:]]
+    _record(project).write_text("\n".join(kept) + "\n", encoding="utf-8")
+    project.commit("the record lost rows")
+    project.refused("PROGRESSION_HISTORY_DIVERGED", *_accept(project))
+    assert not _meta(project).get("accepted_at")
+    project.git("reset", "-q", "--hard", ended)
+
+    # A recorded row differs from the cache's: the record says the last decision was another answer.
+    answered = next(index for index in reversed(progression) if json.loads(lines[index])["payload"].get("answer") == "approve")
+    row = json.loads(lines[answered])
+    row["payload"]["answer"] = "revise"
+    _record(project).write_text("\n".join([*lines[:answered], json.dumps(row, sort_keys=True), *lines[answered + 1 :]]) + "\n", encoding="utf-8")
+    project.commit("a recorded row was rewritten")
+    project.refused("PROGRESSION_HISTORY_DIVERGED", *_accept(project))
+    assert not _meta(project).get("accepted_at")
+    project.git("reset", "-q", "--hard", ended)
+
+
+def test_accept_judges_by_a_record_that_moved_ahead_of_the_local_cache(project: _Project) -> None:
+    """Another clone took the last decision and its record was pulled: accept reads the record, not the stale cache."""
+    assert project.advance()["step_id"] == "collect"
+    project.produce("register.md")
+    assert project.advance()["step_id"] == "assess"
+    assert project.advance("sufficient")["step_id"] == "write-up"
+    project.produce("report.md")
+    assert project.advance()["step_id"] == "authorize"
+    project.commit("work")
+    branch = project.git("branch", "--show-current").strip()
+
+    clone = _Project.__new__(_Project)
+    clone.repo, clone.env, clone.slug = project.repo.parent / "clone", project.env, project.slug
+    subprocess.run(["git", "clone", "-q", str(project.repo), str(clone.repo)], check=True, capture_output=True)
+    for key, value in (("user.name", "QA"), ("user.email", "qa@example.invalid"), ("commit.gpgsign", "false")):
+        clone.git("config", key, value)
+    assert clone.advance("approve")["kind"] == "terminal"
+    project.git("pull", "-q", "--ff-only", str(clone.repo), branch)
+
+    project.ok(*_accept(project))
+    assert _meta(project).get("accepted_at")
+
+
 def test_accept_refuses_a_record_that_does_not_read_beside_a_local_run(project: _Project) -> None:
     """The committed record is the authority, also when this clone has a run of its own (#8500 review)."""
     _run_to_end(project)
