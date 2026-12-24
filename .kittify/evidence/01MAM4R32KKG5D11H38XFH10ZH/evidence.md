@@ -1,0 +1,11 @@
+# Walk: Charter service-v0.1.0-rc.10 + Open Packs v0.4.0 + Core main@66e2777e (2026-12-24, linux-x64, Temurin 25.0.5+8)
+- jar: sha256sum --check --ignore-missing SHA256SUMS -> spec-kitty-charter-service-0.1.0-rc.10.jar: OK
+- GET /info: serviceVersion 0.1.0-rc.10, contractVersion 0.2.0-rc.10, packsContractVersion 0.1.0-rc.5, pack-descriptor 2.0
+- Open Packs v0.4.0: 7 archives (general-purpose foundation writing testing refactoring architecture planning-analysis), .sha256 OK, digests equal registration-index-v0.4.0.json
+- PUT /packs/<id> each in dependency order (general-purpose last): all succeeded/created; offering lists 7, registrationState registered
+- activation my-project over general-purpose: 201; preset minimal applied 5 directives, software-dev, acceptance-test-first
+- Core (source checkout, uv sync --frozen --all-extras, client 0.2.0rc10): init --ai claude; charter-service.json; SPEC_KITTY_CHARTER_URL/TOKEN_FILE
+- charter context --action implement --mission-type software-dev: 6 items in force (matches Charter)
+- agent mission create demo --mission-type software-dev --json: success; provenance source: charter, pack: foundation; definition carries requirement_kinds
+- next --result success: discovery prompt carries "Governance: Charter activation my-project ... determined that no governance applies to this step."
+- Not run: guide step 1 (install from release index): index lists no openkitty-charter-client 0.2.0rc10 and no spec-kitty-cli rc10.
