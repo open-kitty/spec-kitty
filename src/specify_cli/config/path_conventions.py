@@ -16,9 +16,13 @@ Two shapes live side by side under ``project.path_conventions``:
   (:meth:`ProjectPathConventions.for_mission_type`).
 
 Fail-closed policy (FR-008): a malformed ``path_conventions`` *section* -- present but not a mapping, a
-non-string / null value, an unknown key, a per-type section keyed by an id the project does not supply
-(``.kittify/mission-types/<id>/``), or a roster that cannot be read while a per-type section
-exists -- raises :class:`PathConventionsConfigError`. This is scoped to the section shape only: an absent
+non-string / null value, an unknown key, or a malformed section for the Mission being accepted -- raises
+:class:`PathConventionsConfigError`. Only the configuration relevant to that Mission is judged: the flat
+overrides and the section keyed by its recorded Mission Type. Sections keyed by other ids are not judged,
+and no roster of Mission Types is read (Afterimage R2, Operator ruling 24 Dec 2026): checking every id
+against a catalogue needed the local ``.kittify/mission-types/`` store, which a governed project does not
+use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid
+because Charter later stops offering its type. A mistyped section id simply never applies. This is scoped to the section shape only: an absent
 key, or a whole ``config.yaml`` that is missing/unreadable, returns an empty override (lenient), matching
 the co-resident section readers (e.g. ``charter_runtime/preflight/config.py``).
 
@@ -31,7 +35,7 @@ recorded exception to "a Mission runs only from its recorded definition".
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -54,10 +58,6 @@ ARTIFACT_ROUTED_KEYS: frozenset[str] = frozenset({"deliverables"})
 
 # The section key, hoisted so the error/warning f-strings below don't repeat the literal (Sonar S1192).
 _SECTION = "project.path_conventions"
-
-#: Supplies the ids a per-type section may be keyed by. Injectable for tests; production resolves the
-#: layered mission-type roster (operator ruling Q3, Mission path-conventions-per-type-01M7VRQM).
-MissionTypeIds = Callable[[], Collection[str]]
 
 
 class PathConventionsConfigError(ValueError):
@@ -95,21 +95,6 @@ class ProjectPathConventions(dict[str, str]):
         if mission_type is not None:
             resolved.update(self._per_type.get(mission_type, {}))
         return resolved
-
-
-def _layered_mission_type_ids(repo_root: Path) -> MissionTypeIds:
-    """The roster a per-type section may name: the Mission Types this project supplies.
-
-    A project supplies a Mission Type in ``.kittify/mission-types/<id>/`` before a Mission
-    is created from it (FR-003); there is no built-in, org or pack roster any more. Read
-    lazily: it is only needed when a per-type section exists (NFR-001).
-    """
-
-    def _ids() -> Collection[str]:
-        supplied = repo_root / ".kittify" / "mission-types"
-        return frozenset(d.name for d in supplied.iterdir() if d.is_dir()) if supplied.is_dir() else frozenset()
-
-    return _ids
 
 
 def _validated_value(label: str, value: object) -> str:
@@ -189,37 +174,6 @@ def _split_section(section: Mapping[Any, Any]) -> tuple[dict[str, str], dict[str
     return flat, candidates
 
 
-def _known_mission_types(mission_type_ids: MissionTypeIds) -> frozenset[str]:
-    """Read the roster once; any failure is a fail-closed configuration error (FR-003)."""
-    try:
-        return frozenset(mission_type_ids())
-    except Exception as exc:  # noqa: BLE001 — translated, never swallowed: a per-type key cannot be validated.
-        raise PathConventionsConfigError(f"{_SECTION}: could not read the mission-type roster to validate per-type sections: {exc}") from exc
-
-
-def _unknown_section_message(type_id: str, known: frozenset[str]) -> str:
-    """Name the mistake for a section whose id is not in the roster."""
-    if type_id in VALID_PATH_KEYS:
-        return (
-            f"{_SECTION}.{type_id} is a mapping, so it is read as a per-type section, but {type_id!r} is not a "
-            f"mission type. A path-convention value must be a string directory. Known mission types: {sorted(known)}."
-        )
-    return f"Unknown mission type {type_id!r} in {_SECTION}. Known mission types: {sorted(known)}."
-
-
-def _validated_per_type(candidates: Mapping[str, object], mission_type_ids: MissionTypeIds) -> dict[str, dict[str, str]]:
-    """Validate the per-type candidates' ids against the roster, then their contents."""
-    if not candidates:
-        return {}
-    known = _known_mission_types(mission_type_ids)
-    per_type: dict[str, dict[str, str]] = {}
-    for type_id, section in candidates.items():
-        if type_id not in known:
-            raise PathConventionsConfigError(_unknown_section_message(type_id, known))
-        per_type[type_id] = _validated_section(type_id, section)
-    return per_type
-
-
 def _read_section(repo_root: Path) -> object:
     """Return the raw ``project.path_conventions`` value, or ``None`` when absent/unreadable (lenient)."""
     config_path = repo_root / ".kittify" / "config.yaml"
@@ -240,11 +194,7 @@ def _read_section(repo_root: Path) -> object:
     return project.get("path_conventions")
 
 
-def load_project_path_conventions(
-    repo_root: Path,
-    *,
-    mission_type_ids: MissionTypeIds | None = None,
-) -> ProjectPathConventions:
+def load_project_path_conventions(repo_root: Path, *, mission_type: str | None = None) -> ProjectPathConventions:
     """Return the validated project ``path_conventions`` override (empty when absent).
 
     Reads ONLY the ``project.path_conventions`` subkey — never the whole ``project:`` block, which
@@ -255,11 +205,11 @@ def load_project_path_conventions(
 
     Args:
         repo_root: Repository root containing ``.kittify/config.yaml``.
-        mission_type_ids: The ids a per-type section may be keyed by. Defaults to the project's layered
-            mission-type roster; called at most once, and only when a per-type section exists (NFR-001).
+        mission_type: The recorded Mission Type of the Mission being accepted; only its section is read
+            and judged. ``None`` reads the flat overrides alone.
 
     Returns:
-        The flat overrides (the mapping content) plus per-type sections (``per_type``).
+        The flat overrides (the mapping content) plus the Mission's own section (``per_type``).
 
     Raises:
         PathConventionsConfigError: the section is present but not a mapping, names a key outside
@@ -267,8 +217,7 @@ def load_project_path_conventions(
             empty/blank-string value (a bare ``Path("")`` collapses to the repo root, which always
             exists, silently defeating strict enforcement), or a value that is an absolute path or
             contains a ``..`` traversal segment (override values are repo-relative layout dirs only);
-            or a per-type section is keyed by an unknown mission type, is not a mapping, breaks any of
-            the value rules above, or the roster needed to validate it cannot be read.
+            or the Mission's own section is not a mapping or breaks any of the value rules above.
             Section-shape only — a missing or unreadable ``config.yaml`` is lenient and returns empty.
     """
     section = _read_section(repo_root)
@@ -277,5 +226,5 @@ def load_project_path_conventions(
     if not isinstance(section, dict):
         raise PathConventionsConfigError(f"{_SECTION} must be a mapping of path-convention key to directory, got {type(section).__name__}.")
     flat, candidates = _split_section(section)
-    roster = mission_type_ids if mission_type_ids is not None else _layered_mission_type_ids(repo_root)
-    return ProjectPathConventions(flat, _validated_per_type(candidates, roster))
+    own = {mission_type: _validated_section(mission_type, candidates[mission_type])} if mission_type in candidates else {}
+    return ProjectPathConventions(flat, own)

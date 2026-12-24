@@ -689,7 +689,7 @@
      "deprecated": false
     },
     "backfill-mission-type": {
-     "help": "Mint a ``mission_type`` a recorded definition backs into legacy ``meta.json`` (rc3 M0).\n\nLegacy missions store their type only in the deprecated ``mission`` field.\nThis command writes a canonical ``mission_type`` for every candidate whose\nlegacy value names a Mission Type a recorded definition backs: the\nMission's own ``mission-type/`` copy or the project's\n``.kittify/mission-types/<id>/``. A mission that already has a\n``mission_type`` key is always skipped and left byte-for-byte unchanged.\n\nThis command is **idempotent** — running it twice reports ``wrote=0`` on\nthe second pass.\n\nA candidate no recorded definition backs is never written; it is reported\n``needs_manual_resolution`` instead. This does **not** by itself fail the\ncommand — see the exit codes below — but a distinct, actionable diagnostic\nis printed naming the affected mission(s): the fix is to supply that\ntype's definition, or to assign a type a recorded definition backs. It is\nnot necessarily a typo.\n\nExit codes:\n\n- ``0`` — ``--dry-run`` (always, regardless of findings), or a live run\n  with zero ``error`` results (``needs_manual_resolution`` alone does not\n  fail the command)\n- ``1`` — a live run with one or more ``error`` results (corrupt /\n  unreadable ``meta.json``), or ``--mission`` naming a slug that has no\n  matching directory under ``kitty-specs/``\n\nExamples:\n\n    spec-kitty migrate backfill-mission-type --dry-run --json\n\n    spec-kitty migrate backfill-mission-type --mission 083-foo-bar\n\n    spec-kitty migrate backfill-mission-type",
+     "help": "Mint a ``mission_type`` a recorded definition backs into legacy ``meta.json`` (rc3 M0).\n\nLegacy missions store their type only in the deprecated ``mission`` field.\nThis command writes a canonical ``mission_type`` for every candidate whose\nlegacy value names a Mission Type a recorded definition backs: the\nMission's own ``mission-type/`` copy or, in a project not governed through\nCharter, the project's ``.kittify/mission-types/<id>/``. A mission that already has a\n``mission_type`` key is always skipped and left byte-for-byte unchanged.\n\nThis command is **idempotent** — running it twice reports ``wrote=0`` on\nthe second pass.\n\nA candidate no recorded definition backs is never written; it is reported\n``needs_manual_resolution`` instead. This does **not** by itself fail the\ncommand — see the exit codes below — but a distinct, actionable diagnostic\nis printed naming the affected mission(s): the fix is to supply that\ntype's definition, or to assign a type a recorded definition backs. It is\nnot necessarily a typo.\n\nExit codes:\n\n- ``0`` — ``--dry-run`` (always, regardless of findings), or a live run\n  with zero ``error`` results (``needs_manual_resolution`` alone does not\n  fail the command)\n- ``1`` — a live run with one or more ``error`` results (corrupt /\n  unreadable ``meta.json``), or ``--mission`` naming a slug that has no\n  matching directory under ``kitty-specs/``\n\nExamples:\n\n    spec-kitty migrate backfill-mission-type --dry-run --json\n\n    spec-kitty migrate backfill-mission-type --mission 083-foo-bar\n\n    spec-kitty migrate backfill-mission-type",
      "hidden": false,
      "deprecated": false
     },
@@ -742,11 +742,6 @@
    "commands": {
     "current": {
      "help": "Show currently active mission for a mission (auto-detects mission from cwd).",
-     "hidden": false,
-     "deprecated": false
-    },
-    "info": {
-     "help": "Show details for a specific mission without switching.",
      "hidden": false,
      "deprecated": false
     },
@@ -804,11 +799,6 @@
    "commands": {
     "current": {
      "help": "Show currently active mission for a mission (auto-detects mission from cwd).",
-     "hidden": false,
-     "deprecated": false
-    },
-    "info": {
-     "help": "Show details for a specific mission without switching.",
      "hidden": false,
      "deprecated": false
     },

@@ -134,16 +134,12 @@ check without making it true (#7512). The levers in full:
   ```
 
   Missions of the other types keep their own definitions' conventions.
-  The section id must be a Mission type the project supplies (`.kittify/mission-types/<id>/`), and
-  every value must be a repository-relative directory; anything else stops `accept` with a
-  configuration error.
-
-  That error stops `accept` for every Mission in the project, not only the type the section
-  names. If a section names a Mission type the project no longer supplies, delete or rename
-  that section in `.kittify/config.yaml`; the error names the unknown id and lists the known
-  types. If the error says the mission-type roster could not be read, check that
-  `.kittify/mission-types/` is a readable directory, or remove the per-type sections until it
-  is fixed (plain values need no roster).
+  The section id is the Mission Type id as the Mission records it, and every value must be a
+  repository-relative directory. `accept` checks only the section of the Mission it accepts: a
+  malformed value there stops that `accept` with a configuration error, while sections for other
+  types are not read. A section whose id is mistyped never applies, so check the id when a remap
+  seems to have no effect. No list of Mission Types is consulted, so this works the same in a
+  project connected to Charter and with Charter unreachable.
 - **Remap for every Mission type.** A plain string value applies to every type that
   declares the key:
 

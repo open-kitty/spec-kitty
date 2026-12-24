@@ -15,6 +15,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import typer
 import yaml
 from typer.testing import CliRunner
 
@@ -307,3 +308,88 @@ def test_setup_plan_names_the_record_command_the_project_accepts(repo: Path, mon
 
     path = "" if governed else f" .kittify/mission-types/{_TYPE}"
     assert salvage[0] == f"spec-kitty mission-type record {_SLUG}{path}"
+
+
+# --- init --mission-type ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("governed", [True, False], ids=["governed", "ungoverned"])
+def test_init_refuses_a_local_definition_in_a_governed_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, governed: bool) -> None:
+    """Before init writes anything: governed, ``--mission-type <path>`` refuses and points to pack activation."""
+    import io
+
+    from rich.console import Console
+
+    from specify_cli.cli.commands import init as init_mod
+
+    project = tmp_path / "project"
+    project.mkdir()
+    if governed:
+        _govern(project, monkeypatch)
+    out = io.StringIO()
+    monkeypatch.setattr(init_mod, "_console", Console(file=out, width=400))
+    before = _tree(project)
+
+    if governed:
+        with pytest.raises(typer.Exit) as refused:
+            init_mod._check_requested_mission_types([PINNED_DEFINITIONS / _TYPE], initialized=False, project_path=project)
+        assert refused.value.exit_code == 1
+        assert "MISSION_DEFINITION_GOVERNED" in out.getvalue() and "register the pack" in out.getvalue()
+    else:
+        init_mod._check_requested_mission_types([PINNED_DEFINITIONS / _TYPE], initialized=False, project_path=project)
+    assert _tree(project) == before
+
+
+# --- migrate backfill-mission-type ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("governed", [True, False], ids=["governed", "ungoverned"])
+def test_backfill_does_not_count_the_local_store_as_backing_in_a_governed_project(repo: Path, monkeypatch: pytest.MonkeyPatch, governed: bool) -> None:
+    """Governed: a local copy backs nothing, so a legacy Mission is left for `record`; ungoverned: unchanged."""
+    from specify_cli.migration.backfill_mission_type import RecordedDefinitions, backfill_mission_mission_type
+
+    mission_dir = repo / "kitty-specs" / _SLUG
+    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
+    meta.pop("mission_type", None)
+    meta["mission"] = _TYPE  # the legacy field
+    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    _local_copy(repo)
+    if governed:
+        _govern(repo, monkeypatch)
+    before = (mission_dir / "meta.json").read_bytes()
+
+    result = backfill_mission_mission_type(mission_dir, definitions=RecordedDefinitions(repo))
+
+    if governed:
+        assert result.action == "needs_manual_resolution"
+        assert f"spec-kitty mission-type record {_SLUG} --mission-type {_TYPE}" in str(result.reason)
+        assert (mission_dir / "meta.json").read_bytes() == before
+    else:
+        assert result.action == "wrote", result
+        assert json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))["mission_type"] == _TYPE
+
+
+@pytest.mark.parametrize("governed", [True, False], ids=["governed", "ungoverned"])
+def test_remediation_hints_print_the_record_command_the_project_accepts(repo: Path, monkeypatch: pytest.MonkeyPatch, governed: bool) -> None:
+    """Governed: no path (record would refuse one); an untyped Mission also needs --mission-type. Ungoverned: unchanged."""
+    from specify_cli.cli.commands.agent.tasks_parsing_validation import _unrecorded_definition_refusal
+    from specify_cli.migration.mission_state import mission_type_indeterminate_route
+    from specify_cli.upgrade.incumbent_notice import collect_notice
+
+    if governed:
+        _govern(repo, monkeypatch)
+    mission_dir = repo / "kitty-specs" / _SLUG
+
+    readiness = _unrecorded_definition_refusal(mission_dir, _SLUG, repo)
+    route = mission_type_indeterminate_route(repo, _SLUG)
+    notice = collect_notice(repo, crosses_release=False, include_generated=False)
+
+    assert readiness is not None
+    if governed:
+        assert readiness[-1] == f"Record one with: spec-kitty mission-type record {_SLUG}"
+        assert f"`spec-kitty mission-type record {_SLUG} --mission-type <id>`" in route
+        assert notice.record_command == "spec-kitty mission-type record <mission>"
+    else:
+        assert readiness[-1] == f"Record one with: spec-kitty mission-type record {_SLUG} <definition>"
+        assert f"`spec-kitty mission-type record {_SLUG} <definition>`" in route
+        assert notice.record_command == "spec-kitty mission-type record <mission> <definition>"

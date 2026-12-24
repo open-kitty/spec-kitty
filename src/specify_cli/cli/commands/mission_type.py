@@ -199,35 +199,6 @@ def current_cmd(
     console.print(panel)
 
 
-@app.command("info")
-def info_cmd(
-    mission_name: str = typer.Argument(..., help="Mission name to display details for"),
-) -> None:
-    """Show details for a specific mission without switching."""
-    project_root = get_project_root_or_exit()
-    try:
-        definition = supplied_definition(project_root, mission_name)
-    except MissionDefinitionError as exc:
-        console.print(f"[red]Error reading Mission Type '{mission_name}':[/red] {exc}")
-        raise typer.Exit(1) from exc
-    if definition is None:
-        console.print(f"[red]Mission Type not supplied:[/red] {mission_name} (no .kittify/mission-types/{mission_name}/ in this project)")
-        supplied_root = project_root / ".kittify" / "mission-types"
-        available = sorted(d.name for d in supplied_root.iterdir() if d.is_dir()) if supplied_root.is_dir() else []
-        if available:
-            console.print("\n[yellow]Supplied Mission Types:[/yellow]")
-            for name in available:
-                console.print(f"  • {name}")
-        raise typer.Exit(1)
-
-    panel = Panel(
-        "\n".join(_definition_details_lines(definition, include_description=True)),
-        title=f"Mission Type · {definition.id}",
-        border_style="cyan",
-    )
-    console.print(panel)
-
-
 def _resolve_mission_slug(repo_root: Path, mission_slug: str) -> str:
     """Canonicalize a ``--mission`` handle at the ``run`` boundary.
 

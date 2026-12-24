@@ -89,17 +89,26 @@ class RecordedDefinitions:
     per Mission. A definition that is present but cannot be run raises
     (:class:`runtime.next.mission_definition.MissionDefinitionError`): it is an
     error for that Mission, never treated as absent.
+
+    In a project governed through Charter the local store backs nothing (Afterimage R2,
+    Operator ruling 24 Dec 2026): only the Mission's own recorded definition does, and a
+    Mission without one is left for ``mission-type record`` to record from Charter.
     """
 
     def __init__(self, repo_root: Path) -> None:
+        from specify_cli.core.governance_provider import NotEstablished, provider_state
+
         self._repo_root = repo_root
         self._supplied: dict[str, bool] = {}
+        self.governed = not isinstance(provider_state(repo_root), NotEstablished)
 
     def backs(self, feature_dir: Path, key: str) -> bool:
-        """True when the Mission's frozen definition or the project's supplied one has id ``key``."""
+        """True when the Mission's frozen definition, or (ungoverned) the project's supplied one, has id ``key``."""
         frozen = frozen_definition(feature_dir, verify=False)  # reads the id only; the integrity is not its question
         if frozen is not None and frozen.id == key:
             return True
+        if self.governed:
+            return False
         if key not in self._supplied:
             self._supplied[key] = supplied_definition(self._repo_root, key) is not None
         return self._supplied[key]
@@ -179,7 +188,12 @@ def backfill_mission_mission_type(
                 slug=slug,
                 action="needs_manual_resolution",
                 legacy_value=raw,
-                reason=f"no recorded definition backs {key!r} (neither the Mission's mission-type/ nor .kittify/mission-types/{key}/)",
+                reason=(
+                    f"no recorded definition backs {key!r} (the Mission records none; in a project governed through Charter the "
+                    f".kittify/mission-types/ store is not used): record it with `spec-kitty mission-type record {slug} --mission-type {key}`"
+                    if definitions.governed
+                    else f"no recorded definition backs {key!r} (neither the Mission's mission-type/ nor .kittify/mission-types/{key}/)"
+                ),
             )
 
         if not dry_run:

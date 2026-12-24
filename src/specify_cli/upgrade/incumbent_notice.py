@@ -106,6 +106,8 @@ class IncumbentNotice:
     generated_copies: tuple[str, ...]
     release_notes: tuple[str, ...]
     settled_unlanded_missions: tuple[str, ...] = ()
+    #: The record command this project accepts (governed: no path, Afterimage R2).
+    record_command: str = _RECORD_COMMAND
 
     @property
     def lists_paths(self) -> bool:
@@ -129,7 +131,7 @@ class IncumbentNotice:
             lines.append(
                 "These Missions have no outstanding work but have not landed, and record no Mission Type definition. "
                 "`spec-kitty next` and `spec-kitty accept` read the recorded definition, so they refuse them "
-                f"(MISSION_DEFINITION_NOT_FOUND) until you record one with `{_RECORD_COMMAND}`:"
+                f"(MISSION_DEFINITION_NOT_FOUND) until you record one with `{self.record_command}`:"
             )
             lines.extend(f"  - {slug}" for slug in self.settled_unlanded_missions)
         lines.extend(self.release_notes)
@@ -144,7 +146,7 @@ class IncumbentNotice:
             "incumbent_notice_caveat": _CAVEAT if self.governance_paths or self.override_paths else None,
             "release_notes": list(self.release_notes),
             "settled_unlanded_missions": list(self.settled_unlanded_missions),
-            "settled_unlanded_remedy": _RECORD_COMMAND if self.settled_unlanded_missions else None,
+            "settled_unlanded_remedy": self.record_command if self.settled_unlanded_missions else None,
         }
 
 
@@ -155,6 +157,7 @@ def collect_notice(project_path: Path, *, crosses_release: bool, include_generat
     has run (a stop), what it would remove is not yet decided. The settled-but-not-landed
     Missions are named only for a run that crosses into recorded-definition-only execution.
     """
+    from specify_cli.core.governance_provider import record_command
     from specify_cli.upgrade.in_flight import survey_missions
     from specify_cli.upgrade.migrations.m_4_0_0_remove_pack_rendered_commands import generated_copies_left
 
@@ -164,6 +167,7 @@ def collect_notice(project_path: Path, *, crosses_release: bool, include_generat
         generated_copies=tuple(generated_copies_left(project_path)) if include_generated else (),
         release_notes=_RELEASE_NOTES if crosses_release else (),
         settled_unlanded_missions=survey_missions(project_path).settled_unlanded if crosses_release else (),
+        record_command=record_command(project_path),
     )
 
 

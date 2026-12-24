@@ -2119,25 +2119,22 @@ def _in_flight_gate(
     missions = find_in_flight_missions(project_path)
     if not missions or dry_run or choice == IN_FLIGHT_SALVAGE:
         if missions and not json_output:
-            _announce_in_flight(missions, dry_run=dry_run)
+            _announce_in_flight(missions, dry_run=dry_run, project_path=project_path)
         return missions
     _stop_for_in_flight(project_path, missions, choice=choice, json_output=json_output, versions=versions, crosses_release=crosses_release)
     return missions  # unreachable: _stop_for_in_flight always raises
 
 
-_RECORD_COMMAND = "spec-kitty mission-type record <mission> <definition>"
+def _announce_in_flight(missions: tuple[InFlightMission, ...], *, dry_run: bool, project_path: Path) -> None:
+    from specify_cli.core.governance_provider import record_command
 
-
-def _announce_in_flight(missions: tuple[InFlightMission, ...], *, dry_run: bool) -> None:
     names = escape(", ".join(mission.slug for mission in missions))
     if dry_run:
         console.print(f"[yellow]In-flight Missions ({names}):[/yellow] a real run stops until you choose `--in-flight wait` or `--in-flight salvage`.")
         for mission in missions:
             console.print(f"  - {escape(mission.slug)}: {escape(mission.reason)}", highlight=False)
     else:
-        console.print(
-            f"[yellow]Salvage chosen for in-flight Missions ({names}).[/yellow] Continue each with `spec-kitty mission-type record <mission> <definition>`."
-        )
+        console.print(f"[yellow]Salvage chosen for in-flight Missions ({names}).[/yellow] Continue each with `{escape(record_command(project_path))}`.")
 
 
 def _stop_for_in_flight(
