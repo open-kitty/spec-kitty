@@ -9,9 +9,10 @@ The top-level ``spec-kitty mission-type`` group exposes:
 * ``mission-type add <path>`` — supply a definition (refused in a governed project).
 * ``mission-type record <mission> [<path>]`` — record a definition into an in-flight Mission.
 
-The older commands in this module (``current``, ``info``, ``create``,
-``run``, ``close``, ``switch``) remain on the ``spec-kitty mission``
-surface; they operate on per-mission metadata, not doctrine mission types.
+The older commands in this module (``current``, ``run``, ``close``, ``switch``, and
+the rest) operate on per-mission metadata; the same app is also mounted as the
+deprecated ``spec-kitty mission`` group. ``info`` was retired (Afterimage R2):
+``show`` is the one command for a type's definition.
 """
 
 from __future__ import annotations
