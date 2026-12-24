@@ -265,12 +265,6 @@ for these is `PYTHONPATH=src -o addopts=""` so collection matches CI.
   public symbol in a module's `__all__` that no other `src/` file imports fails.
   Fix by trimming `__all__` to genuinely public symbols — test-only helpers stay
   importable but out of `__all__`.
-- **Dead-module gate** (`tests/architectural/test_no_dead_modules.py`): a new
-  module with zero non-test `src/` importer fails — even a `python -m` entry
-  point launched by an argv string, because that is not a static import. Fix by
-  *wiring* it: have the launcher reference the module by name
-  (`from . import _server_main; MODULE = _server_main.__name__`) rather than a
-  string literal, so it is statically reachable and rename-safe.
 - **Clock call-ban** (`tests/architectural/test_clock_call_ban.py`):
   `time.time()` / `.now()` / `.utcnow()` / `.today()` anywhere (including tests)
   outside `src/kernel/clock.py` fails. Import from `kernel.clock` instead.

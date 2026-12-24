@@ -5,7 +5,8 @@ predicates that were previously hand-rolled as three independent copies:
 
 * ``tests/architectural/test_no_dead_symbols.py`` — ``_resolve_import_from``
   and ``_extract_all_literal``.
-* ``tests/architectural/test_no_dead_modules.py`` — ``_resolve_import_from``.
+* ``tests/architectural/test_no_dead_modules.py`` (retired, #2913) —
+  ``_resolve_import_from``.
 * ``src/specify_cli/post_merge/stale_assertions.py`` — the module-head
   re-export detector (``_import_binds_name`` / ``_dunder_all_contains_name``).
 
@@ -14,8 +15,8 @@ respective jobs. This module preserves each behavior exactly rather than
 "unifying" them into one lossy predicate — the divergences are documented
 inline so a future reader sees they are intentional, not accidental:
 
-* ``module_of_import_from`` — byte-identical resolver shared by both
-  architectural gates (dead-symbols and dead-modules).
+* ``module_of_import_from`` — byte-identical resolver of the dead-symbols
+  gate (and of the retired dead-modules gate).
 * ``extract_static_all`` — the dead-symbols gate's whole-module ``__all__``
   reader: returns the full static set, distinguishes *dynamic* (``None``)
   from *absent-value* (empty ``frozenset``), is ``AnnAssign``-aware, and
@@ -47,9 +48,8 @@ def module_of_import_from(node: ast.ImportFrom, containing_pkg: str) -> str:
     importer's containing package. ``level == 1`` means "from this
     package", ``level == 2`` means "from the parent package", and so on.
 
-    This is byte-for-byte the logic that the ``test_no_dead_symbols`` and
-    ``test_no_dead_modules`` gates each carried independently, so both keep
-    identical resolution after adopting this shared primitive.
+    This is byte-for-byte the logic that the ``test_no_dead_symbols`` gate and
+    the since-retired ``test_no_dead_modules`` gate each carried independently.
     """
     level = node.level or 0
     mod = node.module or ""

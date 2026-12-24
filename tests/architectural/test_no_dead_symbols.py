@@ -1,8 +1,7 @@
 """Symbol-level dead-code gate (Slice F WP02 / FR-120).
 
-Where ``test_no_dead_modules`` ensures every module has at least one
-non-test caller, this gate ensures every public module-level NAME has
-at least one non-test caller too. A public class declared in
+This gate ensures every public module-level NAME has at least one
+non-test caller. A public class declared in
 ``__all__`` with zero callers -- the failure mode that bit Mission B
 WP08 cycle 1 -- fails here.
 
@@ -54,8 +53,8 @@ Mechanics
   value) and its public module-level ``def``/``class``/assignment names.
 * Walk every ``*.py`` file under ``src/`` again and collect every
   ``from <module> import <name>`` site, resolving relative imports
-  against the importer's containing package (same logic as
-  ``test_no_dead_modules``).
+  against the importer's containing package
+  (``specify_cli.ast_analysis.imports.module_of_import_from``).
 * For each ``(module, name)`` in ``decls``, fail if no caller in
   ``src/`` (other than the declaring module itself) imports that name
   from that module OR re-exports it from its parent package -- UNLESS
@@ -220,8 +219,7 @@ def _module_dotted(path: Path) -> str:
 def _package_of(path: Path) -> str:
     """Return the dotted package containing *path* (for relative imports).
 
-    Mirrors the helper in ``test_no_dead_modules`` so resolution is
-    identical.
+    Relative imports resolve against it through ``module_of_import_from``.
     """
     rel = path.relative_to(_SRC_ROOT).with_suffix("")
     parts = list(rel.parts)

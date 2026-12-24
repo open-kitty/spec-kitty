@@ -15,8 +15,8 @@ contracts/symbol-key-resolver.md) for the full design record.
 .. warning::
    **Test-infra scaffolding, NOT a src/ module.** ``_``-prefixed, non-collected
    by pytest, and lives under ``tests/architectural/`` exactly like
-   ``_ratchet_keys.py``: a ``src/`` module imported only by tests would RED
-   ``test_no_dead_modules`` (zero non-test callers). This module lifted the
+   ``_ratchet_keys.py``: it serves only tests, so it has no place under
+   ``src/``. This module lifted the
    proven ``ClassDef``/``FunctionDef`` logic from the retired WP06 spike
    (``_symbol_identity.py``, deleted once this resolver and
    ``tests/unit/test_symbol_key.py`` covered the same contract) and fixes its

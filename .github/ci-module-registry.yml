@@ -1211,7 +1211,7 @@ special_tiers:
       # test_interpreter_shard_coverage.py. Moved to the heavy legs to fit the 300 s total (#7115; junit table
       # of 2026-11-13, roster 371.2 -> 267.1 worker-s): test_owned_checkout_single_authority.py (40.2 s),
       # test_status_events_writes_gate.py (24.5 s), test_safe_commit_import_boundary.py (22.0 s) and
-      # test_no_dead_modules.py (17.3 s). Each reads src/ (owned_checkout also tests/**, in scan_scopes), so
+      # test_no_dead_modules.py (17.3 s; since retired, #2913). Each reads src/ (owned_checkout also tests/**, in scan_scopes), so
       # every diff that can change their verdict still runs them. Budget rule (WP14): budget_seconds = max(10, ceil(1.5 x seed))
       # against the committed battery_file_durations seed, <= max_file_budget_seconds; checked statically
       # by tests/ci/test_battery_roster_budgets.py (committed numbers only, never wall-clock).
