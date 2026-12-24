@@ -46,28 +46,44 @@ it installs, `openkitty-charter-client` 0.2.0rc10. Charter rc.10 reads only pack
 `schema_version` `"2.0"`, so the packs of Open Packs v0.3.0 (`"1.0"`) are refused by it; register the packs of Open
 Packs v0.4.0, the first release that publishes 2.0 packs. Its foundation aggregator is named `general-purpose` (it was
 `built-in` before v0.4.0; its `pack_id` is unchanged), so an activation over the foundation packs names
-`general-purpose`. Steps 2 to 4 were last run on 2026-12-24 with `service-v0.1.0-rc.10` and the seven foundation
+`general-purpose`. Steps 1 to 4 were last run on 2026-12-24 with `service-v0.1.0-rc.10` and the seven foundation
 packs of Open Packs v0.4.0 registered from the release's archives, on linux-x64 with Java 25 (Eclipse Temurin
-25.0.5+8), from a source checkout of Spec Kitty with `openkitty-charter-client` 0.2.0rc10; step 1, the install from
-the release index, was not part of that run (#8410). It is technical evidence, not a qualification of the journey.
+25.0.5+8): step 1 by its pre-release route, as a tool (both of its commands were also run), in a clean
+environment with an empty uv cache (#8410). It is technical evidence, not a qualification of the journey.
 Spec Kitty reads only that exact contract version: a service on any other contract version is refused with
 `CHARTER_CONTRACT_MISMATCH`.
 
 ## 1. Install Spec Kitty with the Charter client
 
-The Charter client is the optional `charter` extra. Install it from the Spec Kitty release index, with uv.
+The Charter client is the optional `charter` extra. Install it with uv, taking the client from the Spec Kitty release
+index.
+
+**Pre-release route (until a Spec Kitty release carries the extra, #8410).** No Spec Kitty release on the index has
+the `charter` extra yet: 4.0.0rc9 declares none, so `"spec-kitty-cli[charter]"` from the index installs no client.
+Until a release that has it is published, install Spec Kitty from a stated Git revision of `main` and take the client,
+`openkitty-charter-client` 0.2.0rc10, from the release index. This is pre-release software. Replace the revision below
+with the `main` commit you mean to run; this one is the revision the last run of this page used.
 
 As a tool:
 
 ```bash
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
+  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@a48e250b3e9122348cc156e5ed8178b15c0ff638"
 ```
 
 Into an existing virtual environment (activate it first, or pass `--python <path>`):
 
 ```bash
-uv pip install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli[charter]"
+uv pip install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ \
+  "spec-kitty-cli[charter] @ git+https://github.com/open-kitty/spec-kitty@a48e250b3e9122348cc156e5ed8178b15c0ff638"
 ```
+
+uv checks the client wheel against the `#sha256` the index lists, which is the checksum Charter's
+`contract-charter-v0.2.0-rc.10` release records. `spec-kitty --version` then reports `4.0.0rc10`.
+
+`--prerelease=if-necessary-or-explicit` admits a pre-release only where a requirement asks for one (the client's exact
+pin) or where no final release fits. `--prerelease=allow` admits pre-releases of every dependency, for example a
+development build of `httpx` without the `socks` extra Spec Kitty declares.
 
 Do not install the extra with pip or pipx. The client, `openkitty-charter-client`, is served only by the
 release index; the name is not registered on PyPI. pip's `--extra-index-url` gives PyPI and the release index

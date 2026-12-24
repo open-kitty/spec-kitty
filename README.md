@@ -87,7 +87,8 @@ The primary standalone governance command is:
 Spec Kitty does not author or store governance itself. A project connected to a Charter service
 gets its governance from Charter
 ([connect a project to Charter](docs/guides/how-to/governance/connect-to-a-charter-service.md));
-a project without one runs ungoverned. Upgrading from 4.0.0rc9 or earlier: see
+a project without one runs ungoverned. The Charter client is not in 4.0.0rc9: until a release carries it, install
+Spec Kitty from a Git revision as that guide's pre-release route shows. Upgrading from 4.0.0rc9 or earlier: see
 [Upgrade a project to Spec Kitty 4.0](docs/guides/how-to/installation/upgrade-to-4-0.md).
 
 ## Quick Start
