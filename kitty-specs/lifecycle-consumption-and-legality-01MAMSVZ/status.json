@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T20:40:23Z – claude – shell_pid=849 – Implemented in lane commit c158814d. Tests (lane .venv, uv sync --frozen --all-extras): tests/next/test_lifecycle_definition.py + test_mission_definition.py 123 passed; tests/next/ -n auto --dist loadfile 645 passed 1 skipped; tests/specify_cli/cli/commands/test_mission_type*.py + tests/core/test_charter_provider.py + tests/architectural/test_layer_rules.py 163 passed 3 failed (test_charter_provider::test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is[lifecycle|moves|completes-when]: now refused LIFECYCLE_REFERENCE_UNRESOLVED instead of UNSUPPORTED_FIELD; WP02 re-pins 505-536); tests/core/test_governed_mission_create.py 2 passed 1 failed (same cause, WP02 re-pins 100-108); make test-fast 3077 passed 9 skipped; docs: test_docs_spelling_live, test_changelog_style, test_unreleased_section, test_changelog_fragments_are_not_pages, test_no_legacy_terminology 280 passed. ruff check, ruff format --check, mypy clean on touched files.",
-        "- 2026-12-24T21:50:02Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=8230 – Re-cycle per Operator ruling: re-claimed as claude:claude-opus-5-5:implementer-ivan:implementer (tool/model/profile/role recorded on claim event 01MAN0C72NXQK29Q0GNC9705KE). Code unchanged from c158814d: git diff c158814d..HEAD outside kitty-specs/ is empty (lane picked up Mission-branch status bookkeeping merges only, 71734e68, da624fc0). Re-verified in lane-a after uv sync --frozen --all-extras: .venv/bin/python -m pytest tests/next/test_lifecycle_definition.py tests/next/test_mission_definition.py tests/specify_cli/cli/commands/test_mission_type*.py -> 163 passed; make test-fast -> 3077 passed, 9 skipped."
+        "- 2026-12-24T21:50:02Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=8230 – Re-cycle per Operator ruling: re-claimed as claude:claude-opus-5-5:implementer-ivan:implementer (tool/model/profile/role recorded on claim event 01MAN0C72NXQK29Q0GNC9705KE). Code unchanged from c158814d: git diff c158814d..HEAD outside kitty-specs/ is empty (lane picked up Mission-branch status bookkeeping merges only, 71734e68, da624fc0). Re-verified in lane-a after uv sync --frozen --all-extras: .venv/bin/python -m pytest tests/next/test_lifecycle_definition.py tests/next/test_mission_definition.py tests/specify_cli/cli/commands/test_mission_type*.py -> 163 passed; make test-fast -> 3077 passed, 9 skipped.",
+        "Review passed (cycle 2, reviewer-renata): code unchanged from c158814d (cycle-1 review: all checks pass, non-blocking notes in review-cycle-1.md); range 06becfcc..da624fc0 covers c158814d; implementer set for this cycle = claude:claude-opus-5-5:implementer-ivan, separation basis profile."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
