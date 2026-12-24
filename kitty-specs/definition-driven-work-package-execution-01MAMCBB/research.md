@@ -110,4 +110,29 @@ The investigation was delegated to a read-only investigator, and its key citatio
 
 ## R-8 Events service consumption (C-009)
 
-Pending: the experiment's report.
+**Method.** spec-kitty-events `service-v0.1.0-rc.5` carries both services, each sha256-verified against the release's SHA256SUMS:
+- the write service, `command-cli` (Core's `ServiceLauncher` fetched, started and stopped it; handshake protocol [1]);
+- the read service, `mission-status-api`.
+
+Core's `ServiceClient` has no write transport (#6195), so requests were built with `write_service_protocol` shapes, sent by hand, and parsed with Core's ack and refusal types. The probe was delegated; the orchestrator re-checked the `unknown_lane` refusal and the `ledger_unparseable` diagnostic.
+
+| Fact | Write | Read back |
+|---|---|---|
+| (a) incumbent lane moves | Native | Partly: stream from/to, actor, at. No `policy_metadata`, `reason` or verdict. WP detail is 404 |
+| (b) research-inquiry states | **Refused**: 409 `TRANSITION_REJECTED`/`unknown_lane`, also under force and with a `definition` | n/a |
+| (c) admission decision | Untyped pass-through only | No |
+| (d) contribution boundary | Lane moves or untyped pass-through only | Lane moves only |
+| (e) landing, kept separate from progression | Untyped annotation only; no endpoint, no Mission-level fact | No |
+
+One open-name row in a ledger turned the read service into a **500 `ledger_unparseable` for the whole project**.
+
+**Deficiencies, returned for disposition (24 Dec 2026):**
+1. The write service judges legality on a closed nine-lane machine. #377 changes no Java. (Architectural.)
+2. The read codec's closed `Lane` enum; this must ship with 13.0.0 before Core writes any referenced row.
+3. There are no typed operational facts. Proposed: an Events-owned `operational_fact` annotation kind. (Architectural; it may fold into #377.)
+4. The read service has no WP detail or history.
+5. The write-service pin needs attestation verification from a session with GitHub API access.
+
+The probe also found that CLAUDE.md's note that the write-service pin "waits for a release carrying command-cli" is out of date: rc.5 carries it.
+
+**Until disposition:** S1–S3 are built on the diary path. Every operational fact goes through one Core seam whose target is the typed Events fact once it exists. No stand-in schema is invented.
