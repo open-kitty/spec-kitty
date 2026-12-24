@@ -165,8 +165,8 @@ def _with_ignored_mission_option(params: list[TyperParameter]) -> list[TyperPara
 class MissionAgnosticCommand(TyperCommand):
     """Leaf command class that accepts-and-ignores ``--mission``.
 
-    The shipped mission-step skill text (``packs/built-in/missions/
-    mission-steps/**/prompt.md``) instructs agents to pass
+    Mission-step prompt text (the step prompts of Mission Type definitions,
+    such as those Open Packs publishes) instructs agents to pass
     ``--mission <handle>`` to *every* spec-kitty command in multi-mission
     repos. Mission-scoped commands declare a real ``--mission`` option;
     mission-agnostic ones (``agent profile list`` and the like) rejected it

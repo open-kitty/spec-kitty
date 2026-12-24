@@ -463,23 +463,47 @@ def refine_actor_identity(recorded: str, submitted: str | None) -> str:
     return ":".join(m or t for m, t in zip(mine, theirs, strict=True))
 
 
-def actor_identities_independent(left: str | None, right: str | None) -> bool:
-    """True only when two recorded identities provably belong to different actors (#6715, operator ruling R1).
+#: What a reviewer's recorded identity differs from an implementer's in (Afterimage Q3), strongest first.
+#: ``profile`` means same tool and model with a different self-declared profile: a distinct reviewer
+#: (for example a subagent in its own context loading the review profile); the profile is self-declared,
+#: not independently verified.
+ReviewSeparation: TypeAlias = Literal["tool", "model", "profile"]
+REVIEW_SEPARATIONS: tuple[ReviewSeparation, ...] = ("tool", "model", "profile")
+
+
+def review_separation(left: str | None, right: str | None) -> ReviewSeparation | None:
+    """What two recorded identities differ in, or ``None`` when they are not shown distinct (#6715, Afterimage Q3).
 
     *left* and *right* are full identities as :func:`actor_full_identity` returns them
-    (``tool:model:profile``). They are independent when their tools differ, or when a segment
-    (model, profile) recorded on BOTH sides differs. A segment recorded on one side only never
-    proves independence (unknown counts as the same), and an unknown identity (``None`` or blank)
-    is independent of nothing. The role is not part of the identity, so it is never compared.
-    The one comparison the accept/consolidate evidence axis and ``move-task`` both apply.
+    (``tool:model:profile``). The tools differ (``"tool"``), or else a segment recorded on BOTH
+    sides differs (``"model"``, then ``"profile"``). A segment recorded on one side only never
+    separates them (unknown counts as the same), and an unknown identity (``None`` or blank) is
+    separated from nothing. The role is not part of the identity, so it is never compared.
+
+    Every segment is self-declared by the actor that recorded it; nothing here verifies one.
+    ``"profile"`` is the weakest basis: the same tool and model under another profile name.
     """
     if not (left and left.strip(":")) or not (right and right.strip(":")):
-        return False
+        return None
     left_tool, *left_rest = _identity_segments(left)
     right_tool, *right_rest = _identity_segments(right)
     if left_tool != right_tool:
-        return True
-    return any(mine and theirs and mine != theirs for mine, theirs in zip(left_rest, right_rest, strict=True))
+        return "tool"
+    for basis, mine, theirs in zip(REVIEW_SEPARATIONS[1:], left_rest, right_rest, strict=True):
+        if mine and theirs and mine != theirs:
+            return basis
+    return None
+
+
+def actor_identities_independent(left: str | None, right: str | None) -> bool:
+    """True when two recorded identities name distinct actors (#6715, operator ruling R1).
+
+    The one comparison the accept/consolidate evidence axis and ``move-task`` both apply:
+    :func:`review_separation` finds a basis. Despite the name, a ``"profile"`` basis (same tool
+    and model, another profile) admits a distinct reviewer whose profile is self-declared, not
+    independently verified (Afterimage Q3); callers report that basis rather than claim more.
+    """
+    return review_separation(left, right) is not None
 
 
 @dataclass(frozen=True)

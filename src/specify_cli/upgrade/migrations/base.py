@@ -101,20 +101,6 @@ class BaseMigration(ABC):
     # when the upgrade runner is invoked with include_worktrees=True.
     runs_on_worktrees: bool = True
 
-    #: Marks a migration for RESELECTION even once its ledger record exists:
-    #: :meth:`reselect_when_recorded` re-selects a ``runs_first`` migration whose
-    #: :meth:`structural_detect` reports the old state present (a pulled
-    #: ``metadata.yaml`` or a merge can revive the legacy state after the first
-    #: application); at most one registered migration may set it. It does NOT
-    #: govern execution ORDER -- ordering is owned solely by
-    #: ``order_manifest.txt`` (the manifest's ``# runs-first:`` annotation is the
-    #: distinct "ordering-lead" concept: the lead block of the ledger backfill,
-    #: the v1 charter-bundle upgrade and the charter-pack cutover). A
-    #: ``runs_first`` migration's ``detect()``/``structural_detect`` must be
-    #: content-driven, never version-driven
-    #: (charter-pack-cutover research/runtime-seams.md §1.2).
-    runs_first: ClassVar[bool] = False
-
     #: The migration resolves the canonical repo root
     #: (``kernel.repo_root.resolve_canonical_repo_root``), directly or through
     #: ``charter.activation.*``, which raises ``NotInsideRepositoryError`` for a
@@ -128,16 +114,13 @@ class BaseMigration(ABC):
 
     #: The migration's effect lives OUTSIDE version control -- clone-local state
     #: such as ``.git/info/exclude``, ``git config --local`` or ``.git/hooks``.
-    #: The tracked, pushed ``metadata.yaml`` ledger records one clone's local
-    #: state yet propagates to every clone, so a recorded ledger is NOT
-    #: authoritative for these: a pulled clone that lacks the effect would
-    #: otherwise skip the migration forever (#6233). When True,
-    #: :meth:`reselect_when_recorded` routes the skip decision to this
-    #: checkout's own ``detect()`` instead of trusting the ledger. The default
-    #: is False, so a TRACKED-effect migration stays recorded-once-and-skipped.
-    #: Requires an idempotent ``apply()`` (reselection re-applies it): see
-    #: ADR ``2026-07-07-1`` and the ``test_clone_local_migration_idempotent``
-    #: gate.
+    #: This is the routing key for the ledger partition (ADR ``2026-10-17-1``):
+    #: True records the migration in the gitignored clone-local partition
+    #: (``.kittify/migrations/clone-local.jsonl``), False (the default) in the
+    #: tracked ``.kittify/migration-ledger.jsonl``. A clone-local record does
+    #: not propagate, so a fresh clone sees the migration as pending and applies
+    #: it again; a clone-local migration's ``apply()`` must therefore be
+    #: idempotent (gate: ``tests/upgrade/test_clone_local_migration_idempotent.py``).
     clone_local_effect: ClassVar[bool] = False
 
     #: The ``migration_id`` of the shipped migration this one replaces, when this
@@ -208,38 +191,6 @@ class BaseMigration(ABC):
     def adoption_settled_ids(self, project_path: Path) -> frozenset[str]:  # noqa: ARG002 -- hook; the default settles nothing
         """The migration ids this ledger-adoption migration will record as ``success`` when it applies."""
         return frozenset()
-
-    def structural_detect(self, project_path: Path) -> bool:  # noqa: ARG002 -- hook; the default ignores the project
-        """Return True when the project still carries state this migration owns.
-
-        Consulted only for a ``runs_first`` migration: when it returns True the
-        migration is selected and applied again even though ``metadata.yaml``
-        records it as applied (a pulled ``metadata.yaml`` or a merge can bring
-        the old state back after the first application). The default is False,
-        so a recorded migration stays settled.
-        """
-        return False
-
-    def reselect_when_recorded(self, project_path: Path) -> bool:
-        """True when a recorded application must not settle this migration.
-
-        A ``runs_first`` migration whose :meth:`structural_detect` reports the old
-        state present is re-selected (a pulled ``metadata.yaml`` or a merge can
-        bring the legacy state back after the first application, #6613). Every
-        other recorded migration is skipped as applied. A residue-safe
-        successor's predecessor outcome (#6688) is NOT a reason here: it is part
-        of the ledger predicate ``registry._settled_in_view``, which the runner's
-        skip gate consults through ``registry.migration_settled_in_view``.
-
-        Clone-local reselection is no longer a per-migration hook: under the
-        two-partition ledger (ADR ``2026-10-17-1``) a clone-local migration's
-        applicable authority IS its per-clone ledger, so a pulled clone whose
-        per-clone ledger lacks the record re-selects it by ledger-diff and the
-        runner's ``detect()`` idempotency guard no-ops when the effect is
-        already present. The ``clone_local_effect`` flag survives only as the
-        ledger's routing key.
-        """
-        return self.runs_first and self.structural_detect(project_path)
 
     @abstractmethod
     def detect(self, project_path: Path) -> bool:

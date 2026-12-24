@@ -14305,6 +14305,173 @@
       "subject": "the presence snapshot carries has_generated_docs and a generated_docs tag",
       "reason": "Crossroads II increment 2 (#8454 A1, the Architect's ruling of 22 Dec 2026: capabilities 'are invoked by the applicable authored definition', never 'implicitly applied, hard-coded Mission Type or step-specific governance'). The name-keyed artifact-existence guards duplicated a blocking output every Open Packs definition declares for the step, and the gathering/output event checks waited for source_documented / gate_passed rows no command ever wrote. The guarantee kept: a step is held until each blocking output its recorded definition declares exists, including a declared glob, asserted by tests/runtime/test_bridge_cores.py::test_a_step_once_guarded_by_its_name_checks_only_what_its_definition_declares, tests/runtime/test_bridge_io.py::test_a_declared_glob_output_is_present_once_it_matches_a_file and the CLI journey tests/next/test_declared_transitions_journey.py::test_steps_named_gathering_and_output_need_no_hand_written_events. Knowingly withdrawn: a definition that names such a step but declares no blocking output is no longer held for the file the name implied.",
       "work_package": "Crossroads II increment 2"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_doctrine_paths.py",
+      "test": "test_boundary_escape_live_count_has_a_floor",
+      "kind": "retired",
+      "subject": "Gate C's live count of boundary-escaping cross-links (floor 3)",
+      "reason": "the live count fell to 0: Afterimage R4 (Q10) deleted the scaffolded .kittify/AGENTS.md template, the only shipped asset whose links crossed the asset boundary; Operator ruling 24 Dec 2026, relayed by the Core lander: retire the count floor rather than re-pin it. Non-vacuity stays with the planted-site tests in the same file: test_boundary_escaping_link_would_false_red_without_its_discriminator, test_gate_c_boundary_discriminator_does_not_swallow_an_in_boundary_violation, test_gate_c_boundary_discriminator_treats_sibling_shipped_roots_as_in_boundary and test_gate_c_rejects_a_planted_broken_link",
+      "work_package": "Afterimage R4"
+    },
+    {
+      "file": "tests/architectural/test_no_dead_doctrine_paths.py",
+      "test": "test_cross_link_scope_is_pinned",
+      "kind": "retired",
+      "subject": "Gate C's in-scope markdown file count under src/specify_cli/assets (floor 65)",
+      "reason": "the in-scope count fell to 64 with that template: Afterimage R4 (Q10) deleted the scaffolded .kittify/AGENTS.md template, the only shipped asset whose links crossed the asset boundary; Operator ruling 24 Dec 2026, relayed by the Core lander: retire the count floor rather than re-pin it. Non-vacuity stays with the planted-site tests in the same file: test_boundary_escaping_link_would_false_red_without_its_discriminator, test_gate_c_boundary_discriminator_does_not_swallow_an_in_boundary_violation, test_gate_c_boundary_discriminator_treats_sibling_shipped_roots_as_in_boundary and test_gate_c_rejects_a_planted_broken_link",
+      "work_package": "Afterimage R4"
+    },
+    {
+      "file": "tests/upgrade/test_clone_local_detect_failclosed.py",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23); every test in the file asserted that hook returns False for a clone-local migration",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_registry_runs_first.py",
+      "test": "test_runs_first_recorded_with_structural_state_is_reselected",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_registry_runs_first.py",
+      "test": "test_runs_first_recorded_without_structural_state_is_not_reselected",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_registry_runs_first.py",
+      "test": "test_structural_detect_defaults_to_false_and_never_reselects_a_normal_migration",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_registry_runs_first.py",
+      "test": "test_clone_local_no_longer_reselects_via_reselect_hook",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_registry_runs_first.py",
+      "test": "test_second_runs_first_class_is_refused_naming_both",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_registry_runs_first.py",
+      "test": "test_runner_reapplies_recorded_runs_first_on_structural_state",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_registry_runs_first.py",
+      "test": "test_runner_does_not_reapply_recorded_runs_first_without_structural_state",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.upgrade.migrations.base.BaseMigration runs_first / structural_detect / reselect_when_recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_runner_not_a_git_repository.py",
+      "test": "test_apply_time_repository_error_on_runs_first_records_nothing",
+      "kind": "subject_deleted",
+      "subject": "the runner rule that a failed runs_first migration is not recorded",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23); with no runs_first migration every failed apply is recorded, which test_apply_time_repository_error_is_a_recorded_failure keeps checking",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/architectural/test_migration_order_manifest.py",
+      "test": "test_real_registry_has_no_runs_first_reselection_migration",
+      "kind": "subject_deleted",
+      "subject": "the order-manifest gate's fourth rule (at most one runs_first migration)",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/architectural/test_migration_order_manifest.py",
+      "test": "test_planted_two_runs_first_fails_the_gate",
+      "kind": "subject_deleted",
+      "subject": "the order-manifest gate's fourth rule (at most one runs_first migration)",
+      "reason": "the runs_first structural reselection (BaseMigration.runs_first, structural_detect, reselect_when_recorded) is retired: no migration set runs_first after the charter-pack cutover was retired, so reselect_when_recorded was always False (Afterimage R5 part 2, Operator ruling 23 Dec 2026, ADR 2026-10-17-1 Amendment 2026-12-23)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_policy_resolution_error_is_exception",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.PolicyResolutionError and the paths that caught it (retrospect create POLICY_RESOLUTION_ERROR, the runtime retrospective facilitator)",
+      "reason": "resolve_policy returns Core's default and reads no project file (Mission core-consumes-only R-11), so nothing raised PolicyResolutionError; the class, the facilitator's catch and retrospect create's POLICY_RESOLUTION_ERROR refusal were dead and are deleted (Afterimage R5 part 2, Q9 dead error path)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestMalformedInput::test_resolver_does_not_raise_non_policy_resolution_errors",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.PolicyResolutionError and the paths that caught it (retrospect create POLICY_RESOLUTION_ERROR, the runtime retrospective facilitator)",
+      "reason": "resolve_policy returns Core's default and reads no project file (Mission core-consumes-only R-11), so nothing raised PolicyResolutionError; the class, the facilitator's catch and retrospect create's POLICY_RESOLUTION_ERROR refusal were dead and are deleted (Afterimage R5 part 2, Q9 dead error path)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_wp04_coverage_branches.py",
+      "test": "test_policy_resolution_error_is_re_raised",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.PolicyResolutionError and the paths that caught it (retrospect create POLICY_RESOLUTION_ERROR, the runtime retrospective facilitator)",
+      "reason": "resolve_policy returns Core's default and reads no project file (Mission core-consumes-only R-11), so nothing raised PolicyResolutionError; the class, the facilitator's catch and retrospect create's POLICY_RESOLUTION_ERROR refusal were dead and are deleted (Afterimage R5 part 2, Q9 dead error path)",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_default_permissions_all_correct",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_apply_structural_changes_c005_invariant",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_permissions_can_opt_in_structural",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_permissions_independence",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
+    },
+    {
+      "file": "tests/retrospective/test_policy.py",
+      "test": "TestPolicyDefaults::test_retrospective_permissions_dataclass_defaults",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.retrospective.policy.RetrospectivePermissions and RetrospectivePolicy.permissions / precedence",
+      "reason": "the retrospective policy's seven permission flags and its precedence field are deleted: no override is left (Mission core-consumes-only R-11), so they always held their defaults and nothing read them (Afterimage R5 part 2, Q9 dead flags, Operator ruling 23 Dec 2026); each test only asserted a default or construction of the deleted fields",
+      "work_package": "Afterimage R5 part 2"
     }
   ]
 }

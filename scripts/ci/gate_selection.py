@@ -379,10 +379,6 @@ UNROUTED_SRC_ALLOWLIST: dict[str, str] = {
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
         "shell-completion data read by completion.py, which no in-matrix test imports"
     ),
-    "src/specify_cli/templates/**": (
-        "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
-        "init's packaged template files (AGENTS.md, claudeignore, vscode settings); data, which no in-matrix test imports by module"
-    ),
     "src/specify_cli/agent_upgrade_prompt.py": (
         "no in-matrix test imports it, so no module may own it as a root without growing the dark-roots baseline (.github/ci-foreign-coverage-baseline.json); "
         "reached only through skills/, runtime/ and template/ code"

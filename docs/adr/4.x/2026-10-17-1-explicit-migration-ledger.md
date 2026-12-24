@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-17'
-updated: '2026-12-19T00:00:00Z'
+updated: '2026-12-23T00:00:00Z'
 ---
 
 **Status:** Accepted (2026-10-17).
@@ -1022,3 +1022,38 @@ to them would itself be an edit and read as drift.
   (FR-006, WP10).
 - The order-manifest gate's "real lead block" check now expects the backfill alone, and its
   `runs_first` check expects no shipped migration to set the ClassVar.
+
+## Amendment 2026-12-23 (Operation Afterimage R5: the `runs_first` structural reselection is retired)
+
+**Problem.** Amendment 2026-10-30 recorded one exception to ledger-diff selection: a migration that
+sets `runs_first` is re-selected after its `success` record when `structural_detect` reports its
+old state present. Its only user, the charter-pack cutover, was retired with the governance package
+(Amendment 2026-12-19). Since then no registered migration sets `runs_first` or overrides
+`structural_detect`, so `BaseMigration.reselect_when_recorded` always returned False. The
+mechanism survived as dead code, together with the guard that allowed at most one `runs_first`
+migration and the runner's rule that a failed `runs_first` migration is not recorded.
+
+**Decision.** The Operator ruled on 23 December 2026, in the Operation Afterimage session, to remove
+it. The reselection exception of Amendment 2026-10-30 is withdrawn:
+
+- `BaseMigration.runs_first`, `structural_detect` and `reselect_when_recorded` are deleted, along
+  with the registry's one-`runs_first` guard and the reselection branch in
+  `MigrationRegistry.get_applicable`, and the reselection term in the worktree pass's skip check.
+- Selection is ledger-diff with no exception. A `success` record in the applicable partition settles
+  a migration, a residue-safe successor still settles only while its predecessor's outcome proves
+  the repair ran (Amendment 2026-10-30, #6688), and `detect()` stays the pre-`apply()` idempotency
+  guard (C-003).
+- Every failed apply is recorded as `failed`. The exception for a failed `runs_first` migration no
+  longer has a subject.
+- The order manifest's `# runs-first:` annotation is unchanged. It is the ordering-lead concept (the
+  lead block), not the deleted ClassVar.
+
+**Consequences.**
+
+- A future migration that must re-apply when its old state returns cannot rely on reselection. It
+  needs a new migration id, or its own decision recorded here.
+- The order-manifest gate checks three rules. Its former fourth rule (at most one `runs_first`
+  migration) is gone with the ClassVar.
+- The tests of the hook are retired and recorded in `tests/architectural/data/removed_tests.json`.
+  `tests/docs/test_migration_ledger_adr_records_reselection.py` no longer requires this ADR to
+  name `structural_detect` as live code.

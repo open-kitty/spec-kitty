@@ -389,3 +389,25 @@ def test_a_verdict_seed_alone_never_confirms_an_independent_review(tmp_path: Pat
     _write_loop(feature_dir, [*without_real_approval, _APPROVAL_SEED])
 
     assert _collect_hollow_review_warnings(feature_dir, ["WP01"]) == {"WP01": ["force_count=3"]}
+
+
+@pytest.mark.parametrize(
+    ("reviewer", "noted"),
+    [
+        pytest.param("claude:claude-opus:reviewer-renata", True, id="profile-only"),
+        pytest.param("claude:claude-sonnet:reviewer-renata", False, id="another-model"),
+    ],
+)
+def test_consolidate_reports_a_review_distinct_only_by_self_stated_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reviewer: str, noted: bool) -> None:
+    """Afterimage Q3: such a review is named on the landing: distinct, its profile self-declared, not independently verified."""
+    from specify_cli.consolidation import preflight
+
+    monkeypatch.setattr(preflight, "_implementer_identities", lambda _dir, _wp: ("claude:claude-opus:implementer-ivan",))
+    monkeypatch.setattr(preflight, "_latest_actor_for_transition", lambda _dir, _wp, _lane: reviewer)
+
+    notes = preflight.profile_only_review_notes(tmp_path, ["WP01"])
+
+    assert bool(notes) is noted
+    if noted:
+        assert notes[0].startswith("WP01: reviewed by claude:claude-opus:reviewer-renata")
+        assert "the profile is self-declared, not independently verified" in notes[0]

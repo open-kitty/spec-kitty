@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import shlex
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -654,7 +654,7 @@ def _implementer_identities(feature_dir: Path, wp_id: str) -> tuple[str, ...]:
 
 
 def _independent_reviewer_confirmed(feature_dir: Path, wp_id: str) -> bool:
-    """True when WP's latest approval actor provably differs from its
+    """True when WP's latest approval actor is a distinct identity from its
     latest implementation actor (#2412-adjacent field report, item #9).
 
     ``force_count`` alone cannot distinguish "reviewer used --force to bypass
@@ -809,12 +809,38 @@ def _collect_hollow_review_warnings(feature_dir: Path, wp_ids: list[str]) -> Hol
     return warnings
 
 
+def profile_only_review_notes(feature_dir: Path, wp_ids: Iterable[str]) -> list[str]:
+    """One line per approved work package whose reviewer is distinct only by self-declared profile (Afterimage Q3).
+
+    The reviewer is admitted (a subagent in its own context under the review profile is a distinct
+    reviewer), but the recorded identities show only the same tool and model under another profile
+    name, so the review is reported as distinct, never as independent. Empty when there is none.
+    """
+    from specify_cli.status import weakest_review_separation
+
+    lines: list[str] = []
+    for wp_id in sorted(set(wp_ids)):
+        reviewer = _latest_actor_for_transition(feature_dir, wp_id, "approved")
+        implementers = _implementer_identities(feature_dir, wp_id)
+        if reviewer and weakest_review_separation(implementers, reviewer) == "profile":
+            lines.append(
+                f"{wp_id}: reviewed by {reviewer}, distinct from its implementer ({', '.join(implementers)}) only by its profile "
+                "(no tool or model recorded as different); the profile is self-declared, not independently verified."
+            )
+    return lines
+
+
 def _warn_or_confirm_hollow_reviews(
     *,
     feature_dir: Path,
     wp_ids: list[str],
     assume_yes: bool,
 ) -> None:
+    notes = profile_only_review_notes(feature_dir, wp_ids)
+    if notes:
+        console.print("\nReviews distinct from the implementer only by a self-declared profile (not independently verified):")
+        for line in notes:
+            console.print(f"  {line}", soft_wrap=True)
     warnings = _collect_hollow_review_warnings(feature_dir, wp_ids)
     if not warnings:
         return

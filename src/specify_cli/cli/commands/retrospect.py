@@ -67,7 +67,7 @@ from specify_cli.retrospective.lifecycle_events import (
     emit_capture_failed,
     emit_skipped as _emit_retro_skipped,
 )
-from specify_cli.retrospective.policy import PolicyResolutionError, resolve_policy
+from specify_cli.retrospective.policy import resolve_policy
 from specify_cli.retrospective.reader import read_gen_record
 from specify_cli.retrospective.writer import RecordExistsError, resolve_existing_record_path, write_gen_record
 from specify_cli.retrospective.schema import GenActor, GenProvenance, ProvenanceKind
@@ -592,25 +592,7 @@ def create_cmd(
         raise typer.Exit(1)
 
     # Resolve policy
-    try:
-        policy, source_map = resolve_policy(repo_root)
-    except PolicyResolutionError as exc:
-        if json_output:
-            _console.print_json(
-                json.dumps(
-                    {
-                        "result": "blocked",
-                        "code": "POLICY_RESOLUTION_ERROR",
-                        "mission_id": resolved.mission_id,
-                        "mission_slug": resolved.mission_slug,
-                        "blocked_reason": str(exc),
-                        "exit_code": 1,
-                    }
-                )
-            )
-        else:
-            _err_console.print(f"[red]Error POLICY_RESOLUTION_ERROR:[/red] {exc}")
-        raise typer.Exit(1) from exc
+    policy, source_map = resolve_policy(repo_root)
 
     # Determine write mode
     if overwrite:

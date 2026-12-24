@@ -14,8 +14,8 @@ guides, or user-facing explanation.
    docs as acceptance criteria.
 2. Ground docs in current product behavior, not intended future behavior unless
    clearly marked.
-3. Cross-check terms with the project's glossary (`docs/context/` or the
-   governance provider), not with assumptions.
+3. Cross-check terms with the project's glossary (wherever the project keeps
+   it, or its governance provider), not with assumptions.
 4. If docs describe commands or workflows, cross-check `spk-start-command-map`.
 
 ## Completion Standard

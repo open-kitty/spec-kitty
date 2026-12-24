@@ -902,7 +902,7 @@ fidelity and FR coverage.
 during merge. Verify:
 
 ```bash
-cat .kittify/missions/$(jq -r .mission_id kitty-specs/<slug>/meta.json)/retrospective.yaml
+cat kitty-specs/<slug>/retrospective.yaml
 ```
 
 If absent (older mission or generation failed), author it:

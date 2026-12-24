@@ -130,17 +130,19 @@ new code that reacts to retrospective completion.
 
 ---
 
-## Policy resolution and precedence
+## Policy resolution
 
-Policy is resolved at call time from a three-tier stack:
+Core applies its built-in default policy: `enabled: true`, `timing: post_completion`,
+`failure_policy: warn`. It reads no project file for the policy (Mission
+`core-consumes-only-01MA3P9W`, research R-11) until a governance provider answers it, so there
+is no precedence between sources.
 
-1. **Charter frontmatter** (`charter.md`): wins by default for governed projects.
-2. **`.kittify/config.yaml`** (`retrospective:` key): active when charter does not define the
-   field, or when charter explicitly sets `retrospective.precedence: config`.
-3. **Runtime defaults**: `enabled: true`, `timing: after_completion`, `failure_policy: warn`.
-
-The resolver returns `(policy, source_map)` where `source_map` records the origin of every
-leaf field — operators can always trace which file and key drove a given gate behavior.
+The resolver returns `(policy, source_map)`. The source map names `<default>` for each policy
+field, or the environment variable it observed (`SPEC_KITTY_RETROSPECTIVE`, `SPEC_KITTY_MODE`),
+which is reported but never applied. Records written before 23 December 2026 also carry
+`permissions.*` and `precedence` keys; those fields were never read and are no longer written. The
+archived Mission contract (`kitty-specs/retrospective-default-policy-01KS049J/contracts/retrospective-policy.schema.json`)
+still lists both: it is that Mission's record, not Core's current policy.
 
 ---
 

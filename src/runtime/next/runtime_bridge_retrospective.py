@@ -175,10 +175,7 @@ def _build_retrospective_facilitator_callback(
     del repo_root
     # Late imports to keep the module-level import graph clean and to allow
     # the terminus to remain the single import point for heavy optional deps.
-    from specify_cli.retrospective.policy import (
-        PolicyResolutionError,
-        resolve_policy,
-    )
+    from specify_cli.retrospective.policy import resolve_policy
     from specify_cli.retrospective.generator import generate_retrospective
     from specify_cli.retrospective.writer import RecordExistsError, write_gen_record
     from specify_cli.retrospective.lifecycle_events import (
@@ -198,20 +195,7 @@ def _build_retrospective_facilitator_callback(
     ) -> Any:
         """WP04 facilitator: policy-resolve → generate → write → emit."""
         # Step 1: Resolve policy.
-        try:
-            policy, source_map = resolve_policy(repo_root)
-        except PolicyResolutionError as exc:
-            source_map = _resolution_error_source_map()
-            _classify_and_emit_failure(
-                mission_id=mission_id,
-                mission_slug=mission_slug,
-                repo_root=repo_root,
-                exc=exc,
-                source_map=source_map,
-                provenance_kind=_prov,
-                emit_capture_failed=emit_capture_failed,
-            )
-            raise
+        policy, source_map = resolve_policy(repo_root)
 
         # Short-circuit if policy disabled.
         if not policy.enabled:
@@ -442,7 +426,7 @@ def _remediation_hint(exc: Exception, source_map: dict[str, str]) -> str | None:
         return "Re-run with --overwrite to replace the existing record."
     if isinstance(exc, (FileNotFoundError, IsADirectoryError)):
         return "Run `spec-kitty migrate normalize-lifecycle` to repair missing artifacts."
-    # PolicyResolutionError: surface the source
+    # Any other failure: name the policy sources it ran under.
     sources = ", ".join(sorted(set(source_map.values()))) if source_map else "unknown"
     return f"Check policy configuration at: {sources}"
 

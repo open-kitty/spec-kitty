@@ -17,7 +17,7 @@
 #       ABSENT on THIS checkout is (re)applied regardless of a record another
 #       clone wrote, and settles once this checkout has it (ADR 2026-07-07-1
 #       amendment 2026-10-17; src/specify_cli/upgrade/migrations/base.py
-#       `clone_local_effect` / `reselect_when_recorded`).
+#       `clone_local_effect`, the routing key for the clone-local partition).
 #     * "finishes the job when re-run" restates selection-correctness: run exactly
 #       the declared-but-not-recorded work (a stranded step is picked up). The
 #       project is set up before it has a git repository, so its local git setup

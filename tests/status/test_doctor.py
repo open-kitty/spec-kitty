@@ -1138,7 +1138,7 @@ class TestDoctorCLI:
         assert "Healthy" in result.output
 
     def test_doctor_cli_does_not_flag_files_init_writes(self, tmp_path: Path):
-        """Afterimage R3: ``.kittify/AGENTS.md`` and templates from ``init`` keep a healthy project healthy.
+        """Afterimage R3: templates from ``init``, and a ``.kittify/AGENTS.md`` a pre-R4 ``init`` wrote, keep a project healthy.
 
         The retired stale-shared-assets check reported them, made ``healthy`` false and
         exited 1 on every freshly initialised project; the JSON carried a ``global_runtime``
@@ -1150,7 +1150,7 @@ class TestDoctorCLI:
 
         (tmp_path / ".kittify" / "templates").mkdir(parents=True)
         (tmp_path / ".kittify" / "templates" / "spec.md").write_text("from init", encoding="utf-8")
-        (tmp_path / ".kittify" / "AGENTS.md").write_text("from init", encoding="utf-8")
+        (tmp_path / ".kittify" / "AGENTS.md").write_text("from a pre-R4 init", encoding="utf-8")
         feature_dir = tmp_path / "kitty-specs" / "034-test"
         feature_dir.mkdir(parents=True)
 

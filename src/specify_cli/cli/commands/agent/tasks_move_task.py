@@ -68,7 +68,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from kernel.clock import format_stamp, now_utc
 from kernel.git import GitCommandError, GitPath, StatusEntry, status_entries
@@ -375,6 +375,8 @@ class _MoveTaskState:
     pre_review_gate_metadata: dict[str, Any] | None = None
     #: #7876: the files this move's pre-review test run created in the lane checkout (relative -> absolute path).
     gate_byproducts: dict[str, Path] = field(default_factory=dict)
+    # Afterimage Q3: printed after the move succeeds, when the approval rests on a self-declared profile only.
+    review_separation_note: str | None = None
     #: #7876: the lane files the for_review auto-commit left in place (not owned by this work package).
     lane_files_left: LaneFilesLeftUncommitted | None = None
     review_base_ref: str | None = None
@@ -1528,7 +1530,7 @@ def _mt_review_claimant(st: _MoveTaskState) -> str | None:
 
 
 def _mt_require_independent_approval(st: _MoveTaskState) -> None:
-    """#6715: refuse an unforced move into ``approved``/``done`` that is not an independent review.
+    """#6715: refuse an unforced move into ``approved``/``done`` whose approver is not a distinct reviewer.
 
     Two cases refuse, both under ``REVIEW_NOT_INDEPENDENT`` (single_branch: its alias code):
 
@@ -1537,11 +1539,12 @@ def _mt_require_independent_approval(st: _MoveTaskState) -> None:
       names no reviewer, and accept / consolidate read it as unknown (operator ruling A,
       2026-10-29). The message asks for ``--agent``;
     * the approver's ``tool:model:profile`` (the #5939 identity; the role is lane-stamped, never
-      compared) is not provably independent of the implementer of record, or of an identity that
+      compared) is not distinct from the implementer of record, or of an identity that
       forced a rewind into an implementing lane beside it (``status.implementer_identities``, #7712)
       (:func:`~specify_cli.status.actor_identities_independent`, operator ruling R1): another tool,
-      or a model or profile recorded on both sides that differs, is independent; a segment
-      recorded on one side only is not. An unknown implementer passes here (accept and
+      or a model or profile recorded on both sides that differs, is distinct; a segment
+      recorded on one side only is not. A profile-only difference is admitted but reported as
+      distinct, not independent (Afterimage Q3). An unknown implementer passes here (accept and
       consolidate stay strict).
 
     ``--force`` bypasses both (ruling 3).
@@ -1562,16 +1565,46 @@ def _mt_require_independent_approval(st: _MoveTaskState) -> None:
             f"placeholder '{key or _PLACEHOLDER_HOP_ACTOR}'. Pass --agent <your identity> (a reviewer other than the implementer).",
         )
     approver = actor_full_identity(actor)
-    implementer = next((identity for identity in _mt_implementer_identities(st) if not actor_identities_independent(identity, approver)), None)
+    implementers = _mt_implementer_identities(st)
+    implementer = next((identity for identity in implementers if not actor_identities_independent(identity, approver)), None)
     if implementer is None:
+        _mt_note_profile_only_separation(st, implementers, approver)
         return
     code = _mt_review_code(st)
     raise ActionContextError(
         code,
-        f"{code}: {st.task_id} cannot be approved by its implementer ({implementer}): the approver ({approver}) is not provably "
-        "another identity (same agent, and no model or profile recorded on both sides that differs). Have a reviewer with a "
-        "different agent approve it, or pass the full --agent <tool>:<model>:<profile> of both implementer and reviewer.",
+        f"{code}: {st.task_id} cannot be approved by its implementer ({implementer}): the approver ({approver}) is not a distinct "
+        "identity (same agent, and no model or profile recorded on both sides that differs). Have a reviewer with a different agent "
+        "approve it, or record the full --agent <tool>:<model>:<profile> of both implementer and reviewer, with a model or profile "
+        "that differs.",
     )
+
+
+def _mt_note_profile_only_separation(st: _MoveTaskState, implementers: Sequence[str], approver: str | None) -> None:
+    """Prepare the note for an admitted approval distinct from its implementer only by self-declared profile (Afterimage Q3).
+
+    The note is printed once the move has succeeded, never for a move that then fails.
+
+    Such a reviewer is admitted (a subagent in its own context under the review profile is a
+    distinct reviewer), but the recorded identities show no more than that: same tool and model,
+    another profile name. Both identities stay on the event log, so the basis is re-derivable.
+    """
+    from specify_cli.status import weakest_review_separation
+
+    # ``approved -> done`` re-checks whoever moves it to done; that actor is not the reviewer.
+    if st.old_lane == Lane.APPROVED:
+        return
+    if weakest_review_separation(implementers, approver) == "profile":
+        st.review_separation_note = (
+            f"Note: {st.task_id} is approved by {approver}, a distinct reviewer that differs from its implementer only by "
+            "its profile (no tool or model recorded as different). The profile is self-declared, not independently verified."
+        )
+
+
+def _mt_print_review_separation_note(st: _MoveTaskState) -> None:
+    """Print the Afterimage Q3 note prepared at the approval gate, now that the move has succeeded."""
+    if st.review_separation_note is not None:
+        err_console.print(st.review_separation_note)
 
 
 def _mt_shared_checkout_phrase(workspace: ResolvedWorkspace) -> str:
@@ -2591,6 +2624,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
                     ) from execute_error
             raise
         _mt_output(st)
+        _mt_print_review_separation_note(st)
     except typer.Exit:
         raise
     except Exception as e:

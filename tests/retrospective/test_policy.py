@@ -5,8 +5,7 @@ Coverage target: ≥ 90% of src/specify_cli/retrospective/policy.py
 Test classes:
     TestPolicyDefaults       — T001: model construction, defaults, invariants
     TestResolver             — T002: resolve_policy with charter / config / defaults
-    TestPrecedenceDelegation — T003: charter retrospective.precedence: config
-    TestMalformedInput       — T004: PolicyResolutionError shapes for all failure modes
+    TestMalformedInput       — T004: unknown keys do not fail resolution
     TestEnvObservation       — T005: env-var observation in source_map (env never wins)
 
 FR refs: FR-001, FR-002, FR-003, FR-004, FR-015, FR-024
@@ -22,8 +21,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.fast]
 
 
 from specify_cli.retrospective.policy import (
-    PolicyResolutionError,
-    RetrospectivePermissions,
     RetrospectivePolicy,
     _default_source_map,
     default_policy,
@@ -55,29 +52,6 @@ class TestPolicyDefaults:
         assert p.generate_proposals is True
         assert p.apply_proposals == "require_human"
         assert p.generator == "python"
-        assert p.precedence is None
-
-    def test_default_permissions_all_correct(self) -> None:
-        """All permission defaults match spec (C-005 invariant: structural stays False)."""
-        p = default_policy()
-        perms = p.permissions
-        assert perms.write_record is True
-        assert perms.inspect_mission_artifacts is True
-        assert perms.propose_glossary_changes is True
-        assert perms.propose_drg_changes is True
-        assert perms.propose_doctrine_changes is True
-        assert perms.apply_low_risk_changes is False
-        assert perms.apply_structural_changes is False
-
-    def test_apply_structural_changes_c005_invariant(self) -> None:
-        """default_policy() NEVER sets apply_structural_changes=True (C-005)."""
-        p = default_policy()
-        assert p.permissions.apply_structural_changes is False
-
-    def test_permissions_can_opt_in_structural(self) -> None:
-        """Operators CAN explicitly construct permissions with apply_structural_changes=True."""
-        perms = RetrospectivePermissions(apply_structural_changes=True)
-        assert perms.apply_structural_changes is True
 
     def test_two_default_policies_are_independent(self) -> None:
         """Each call to default_policy() produces independent objects."""
@@ -85,13 +59,6 @@ class TestPolicyDefaults:
         p2 = default_policy()
         p1.enabled = False
         assert p2.enabled is True
-
-    def test_permissions_independence(self) -> None:
-        """Mutations to one default policy's permissions don't affect another."""
-        p1 = default_policy()
-        p2 = default_policy()
-        p1.permissions.apply_low_risk_changes = True
-        assert p2.permissions.apply_low_risk_changes is False
 
     def test_default_source_map_has_all_leaf_keys(self) -> None:
         """_default_source_map() covers every leaf key of RetrospectivePolicy."""
@@ -103,14 +70,6 @@ class TestPolicyDefaults:
             "write_record",
             "generate_proposals",
             "apply_proposals",
-            "permissions.write_record",
-            "permissions.inspect_mission_artifacts",
-            "permissions.propose_glossary_changes",
-            "permissions.propose_drg_changes",
-            "permissions.propose_doctrine_changes",
-            "permissions.apply_low_risk_changes",
-            "permissions.apply_structural_changes",
-            "precedence",
             "generator",
         }
         assert set(sm.keys()) == expected
@@ -121,17 +80,10 @@ class TestPolicyDefaults:
         for key, val in sm.items():
             assert val == "<default>", f"Expected '<default>' for {key!r}, got {val!r}"
 
-    def test_retrospective_permissions_dataclass_defaults(self) -> None:
-        """RetrospectivePermissions() without args uses all defaults."""
-        perms = RetrospectivePermissions()
-        assert perms.write_record is True
-        assert perms.apply_structural_changes is False
-
     def test_retrospective_policy_dataclass_defaults(self) -> None:
         """RetrospectivePolicy() without args uses all defaults."""
         pol = RetrospectivePolicy()
         assert pol.enabled is True
-        assert pol.permissions.apply_structural_changes is False
 
 
 # =============================================================================
@@ -180,14 +132,6 @@ class TestResolver:
             "write_record",
             "generate_proposals",
             "apply_proposals",
-            "permissions.write_record",
-            "permissions.inspect_mission_artifacts",
-            "permissions.propose_glossary_changes",
-            "permissions.propose_drg_changes",
-            "permissions.propose_doctrine_changes",
-            "permissions.apply_low_risk_changes",
-            "permissions.apply_structural_changes",
-            "precedence",
             "generator",
         }
         missing = required_keys - set(source_map.keys())
@@ -200,7 +144,7 @@ class TestResolver:
 
 
 class TestMalformedInput:
-    """Verify PolicyResolutionError shapes for every malformed-input mode (FR-024)."""
+    """Verify a project file the resolver does not read cannot fail resolution (FR-024)."""
 
     # --- Invalid YAML ---
 
@@ -218,24 +162,6 @@ class TestMalformedInput:
         )
         policy, source_map = resolve_policy(tmp_path)  # must NOT raise
         assert policy.timing == "post_completion"
-
-    # --- PolicyResolutionError structure ---
-
-    def test_policy_resolution_error_is_exception(self) -> None:
-        """PolicyResolutionError is a subclass of Exception."""
-        err = PolicyResolutionError(source="x", reason="invalid_yaml", detail="msg")
-        assert isinstance(err, Exception)
-
-    def test_resolver_does_not_raise_non_policy_resolution_errors(self, tmp_path: Path) -> None:
-        """Resolver never raises non-PolicyResolutionError exceptions."""
-        # Valid config — should work without any error
-        write_config_with_retrospective(tmp_path, {"enabled": True})
-        try:
-            resolve_policy(tmp_path)
-        except PolicyResolutionError:
-            pass  # OK if it raises PolicyResolutionError
-        except Exception as exc:
-            pytest.fail(f"Raised non-PolicyResolutionError: {type(exc).__name__}: {exc}")
 
     # --- Non-UTF-8 bytes (landing-fold follow-up to #3163, second-round
     # adversarial review: fold 214a06de9 fixed the charter.yaml reader but

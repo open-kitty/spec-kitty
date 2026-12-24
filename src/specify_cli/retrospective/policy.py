@@ -1,14 +1,14 @@
 """RetrospectivePolicy: the retrospective policy Core applies.
 
 Public API:
-    RetrospectivePermissions — granular boolean permission flags
     RetrospectivePolicy      — top-level policy dataclass (schema_version=1 contract)
-    PolicyResolutionError    — structured error for a policy that cannot be resolved
     default_policy()         — factory returning built-in defaults
     resolve_policy()         — Core's default plus env observation, returns (policy, source_map)
 
 Source-of-truth spec: kitty-specs/retrospective-default-policy-01KS049J/data-model.md
-Contract:             kitty-specs/retrospective-default-policy-01KS049J/contracts/retrospective-policy.schema.json
+Archived contract:    kitty-specs/retrospective-default-policy-01KS049J/contracts/retrospective-policy.schema.json
+                      (the Mission's historical record; it still lists ``permissions`` and
+                      ``precedence``, which were removed on 23 Dec 2026 because nothing read them)
 
 The policy is Core's default with no override (Mission core-consumes-only-01MA3P9W,
 research R-11): the incumbent governance files that carried a ``retrospective``
@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -34,59 +34,18 @@ from specify_cli.retrospective.deprecation import (
 _log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# PolicyResolutionError (T004)
-# ---------------------------------------------------------------------------
-
-
-class PolicyResolutionError(Exception):
-    """Structured error for malformed policy input.
-
-    Attributes:
-        source:  Where the malformed data was found (e.g. ".kittify/config.yaml").
-        reason:  Machine-readable failure code (see data-model.md § FR-024).
-        detail:  Human-readable elaboration — parser message, bad key list, etc.
-    """
-
-    def __init__(self, source: str, reason: str, detail: str) -> None:
-        self.source = source
-        self.reason = reason
-        self.detail = detail
-        super().__init__(f"[{reason}] in {source}: {detail}")
-
-
-# ---------------------------------------------------------------------------
 # Permission + policy dataclasses (T001)
 # ---------------------------------------------------------------------------
-
-
-@dataclass
-class RetrospectivePermissions:
-    """Granular per-capability permission flags for the retrospective generator.
-
-    All flags default to safe, conservative values.  ``apply_structural_changes``
-    MUST remain ``False`` in the built-in default (C-005 invariant).  Operators
-    may explicitly opt in via ``.kittify/config.yaml``; the default factory never
-    sets it ``True``.
-    """
-
-    write_record: bool = True
-    inspect_mission_artifacts: bool = True
-    propose_glossary_changes: bool = True
-    propose_drg_changes: bool = True
-    propose_doctrine_changes: bool = True
-    apply_low_risk_changes: bool = False
-    apply_structural_changes: bool = False
 
 
 @dataclass
 class RetrospectivePolicy:
     """Resolved, runtime-effective retrospective policy.
 
-    Constructed by :func:`resolve_policy` or :func:`default_policy`.  Consumers
-    should treat the ``precedence`` field as metadata about *how* the policy was
-    resolved, not as a runtime directive (precedence logic lives in the resolver).
+    Constructed by :func:`resolve_policy` or :func:`default_policy`.
 
-    Fields match ``contracts/retrospective-policy.schema.json`` field-for-field.
+    Fields match the archived ``retrospective-policy.schema.json``, less its
+    ``permissions`` and ``precedence`` properties.
     """
 
     enabled: bool = True
@@ -95,8 +54,6 @@ class RetrospectivePolicy:
     write_record: bool = True
     generate_proposals: bool = True
     apply_proposals: Literal["require_human", "low_risk_auto"] = "require_human"
-    permissions: RetrospectivePermissions = field(default_factory=RetrospectivePermissions)
-    precedence: Literal["charter", "config"] | None = None
     generator: Literal["python"] = "python"
 
 
@@ -115,7 +72,6 @@ def default_policy() -> RetrospectivePolicy:
     - ``write_record=True``
     - ``generate_proposals=True``
     - ``apply_proposals="require_human"``
-    - ``permissions.apply_structural_changes=False`` (C-005 invariant)
     """
     return RetrospectivePolicy(
         enabled=True,
@@ -124,15 +80,6 @@ def default_policy() -> RetrospectivePolicy:
         write_record=True,
         generate_proposals=True,
         apply_proposals="require_human",
-        permissions=RetrospectivePermissions(
-            write_record=True,
-            inspect_mission_artifacts=True,
-            propose_glossary_changes=True,
-            propose_drg_changes=True,
-            propose_doctrine_changes=True,
-            apply_low_risk_changes=False,
-            apply_structural_changes=False,
-        ),
     )
 
 
@@ -145,14 +92,6 @@ def _default_source_map() -> dict[str, str]:
         "write_record": "<default>",
         "generate_proposals": "<default>",
         "apply_proposals": "<default>",
-        "permissions.write_record": "<default>",
-        "permissions.inspect_mission_artifacts": "<default>",
-        "permissions.propose_glossary_changes": "<default>",
-        "permissions.propose_drg_changes": "<default>",
-        "permissions.propose_doctrine_changes": "<default>",
-        "permissions.apply_low_risk_changes": "<default>",
-        "permissions.apply_structural_changes": "<default>",
-        "precedence": "<default>",
         "generator": "<default>",
     }
 

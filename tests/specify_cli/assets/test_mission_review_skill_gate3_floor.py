@@ -1,32 +1,25 @@
-"""Regression pins for the spec-kitty-mission-review skill's Gate 3 floor.
+"""Regression pins for the Gate 3 floor of Spec Kitty's own mission-review release gates.
 
-Guards against the retired-sync residue tracked by spec-kitty#4949 / #5003:
-the shipped skill named the deleted ``scenarios/saas_sync_enabled.py`` E2E
-scenario (removed from ``EXPERIMENTAL-spec-kitty-end-to-end-testing`` by
-commit ``e59564b``) as a mandatory Gate 3 floor scenario, and pinned
-``SPEC_KITTY_ENABLE_SAAS_SYNC=1`` on gate commands. Confirmed against the live
-E2E repo (``gh api .../contents/scenarios``) and this repo's own
-``tests/contract/`` surface: the pin has no verified effect on either gate --
-Gate 1's ``tests/contract/`` already forces the flag collection-wide via
-``tests/conftest.py``, and none of the three surviving E2E scenarios read the
-outer shell's value for it (``contract_drift_caught.py`` builds its own fully
-sanitized child env and pins the flag to ``0`` there regardless of the outer
-command).
+Since Afterimage R4 these gates live in the development how-to
+``docs/development/how-to/mission-review-release-gates.md``, not in the shipped
+``spec-kitty-mission-review`` skill; the pins follow them there. They keep the
+retired ``saas_sync_enabled.py`` scenario out of the floor and the retired
+``SPEC_KITTY_ENABLE_SAAS_SYNC`` pin off the gate commands (spec-kitty#4949).
 """
 
 from __future__ import annotations
 
 import re
 
+from pathlib import Path
+
 import pytest
-
-from specify_cli.assets import skills_root
-
-ASSETS_ROOT = skills_root().parent
 
 pytestmark = [pytest.mark.fast, pytest.mark.doctrine]
 
-_MISSION_REVIEW_SKILL = ASSETS_ROOT / "skills" / "spec-kitty-mission-review" / "SKILL.md"
+# Afterimage R4: Spec Kitty's own release gates (Gates 1-3) left the shipped skill for this
+# repository's development how-to; these pins follow them there.
+_MISSION_REVIEW_SKILL = Path(__file__).resolve().parents[3] / "docs" / "development" / "how-to" / "mission-review-release-gates.md"
 
 
 @pytest.fixture(scope="module")

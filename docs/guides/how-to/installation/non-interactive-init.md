@@ -172,74 +172,53 @@ When you specify agents with `--ai`, spec-kitty creates:
 
 - `.agents/skills/spec-kitty-*/SKILL.md` (command-skill packages)
 - `.kittify/command-skills-manifest.json` (records Codex as a skill package consumer)
-- `.kittify/AGENTS.md` (project guidance used by Spec Kitty worktrees)
 
 ### For `--ai claude`
 
 - `.claude/commands/spec-kitty.*.md` (13 command files)
-- `.kittify/AGENTS.md`
-- `CLAUDE.md` → symlink to `.kittify/AGENTS.md`
 
 ### For `--ai cursor`
 
 - `.cursor/commands/spec-kitty.*.md` (13 command files)
-- `.kittify/AGENTS.md`
-- `.cursorrules` → symlink to `.kittify/AGENTS.md` (legacy)
-- `.cursor/rules/AGENTS.md` → symlink to `.kittify/AGENTS.md` (modern)
 
 ### For `--ai windsurf`
 
 - `.windsurf/workflows/spec-kitty.*.md` (13 workflow files)
-- `.kittify/AGENTS.md`
-- `.windsurfrules` → symlink to `.kittify/AGENTS.md` (legacy)
-- `.windsurf/rules/AGENTS.md` → symlink to `.kittify/AGENTS.md` (modern)
 
 ### For `--ai gemini`
 
 - `.gemini/commands/spec-kitty.*.toml` (13 command files in TOML format)
-- `.kittify/AGENTS.md`
-- `GEMINI.md` → symlink to `.kittify/AGENTS.md`
 
 ### For `--ai copilot`
 
 - `.github/prompts/spec-kitty.*.prompt.md` (13 prompt files)
-- `.kittify/AGENTS.md`
-- `.github/copilot-instructions.md` → symlink to `.kittify/AGENTS.md`
 
 ### For `--ai kilocode`
 
 - `.kilocode/workflows/spec-kitty.*.md` (13 workflow files)
-- `.kittify/AGENTS.md`
-- `.kilocoderules` → symlink to `.kittify/AGENTS.md`
 
 ### For `--ai opencode`
 
 - `.opencode/command/spec-kitty.*.md` (13 command files)
-- `.kittify/AGENTS.md`
 - Note: Requires manual config entry in opencode.json
 
 ### For `--ai auggie`
 
 - `.augment/commands/spec-kitty.*.md` (13 command files)
-- `.kittify/AGENTS.md`
-- `.augmentrules` → symlink to `.kittify/AGENTS.md` (assumed)
 
 ### For `--ai qwen`
 
 - `.qwen/commands/spec-kitty.*.toml` (13 command files in TOML format)
-- `.kittify/AGENTS.md`
 
 ### For `--ai q`
 
 - `.amazonq/prompts/spec-kitty.*.md` (13 prompt files)
-- `.kittify/AGENTS.md`
 - Note: May have discovery issues (known bug)
 
 ### For `--ai antigravity`
 
 - `.agents/skills/spec-kitty-*/SKILL.md` (command-skill packages)
 - `.kittify/command-skills-manifest.json` (records Antigravity as a skill package consumer)
-- `.kittify/AGENTS.md`
 - No `.agent/workflows/` files: Antigravity stopped reading that folder on 2026-10-19
 
 ### For `--ai vibe`
@@ -261,42 +240,14 @@ When you specify agents with `--ai`, spec-kitty creates:
 ## Always Created (Regardless of Agent Selection)
 
 - `.kittify/` directory structure
-- `.kittify/AGENTS.md` (master copy)
 - `.kittify/templates/` (command templates)
 - `.kittify/scripts/` (helper scripts)
-- `.kittify/memory/` (for charter, etc.)
-
-## Platform-Specific Behavior
-
-### Unix/Mac (Has Symlinks)
-
-All agent-specific context files are **symlinks** to `.kittify/AGENTS.md`:
-```bash
-ls -l CLAUDE.md
-# lrwxr-xr-x  CLAUDE.md -> .kittify/AGENTS.md
-```
-
-**Benefit**: Single source of truth, updates to AGENTS.md instantly affect all agents
-
-### Windows (No Symlinks by Default)
-
-All agent-specific context files are **copies** of `.kittify/AGENTS.md`:
-```powershell
-ls CLAUDE.md
-# -rw-r--r--  CLAUDE.md
-```
-
-**Tradeoff**: Multiple copies, need to update each if editing manually
-**Recommended**: Edit `.kittify/AGENTS.md` and run `spec-kitty upgrade` to refresh
 
 ## Verification
 
 After non-interactive init, verify with:
 
 ```bash
-# Check what was created
-ls -la | grep -E "^(l|-).*AGENTS|rules$"
-
 # Check command or skill files for specific agents
 ls .agents/skills/          # Codex, Vibe, Pi, Letta command skills
 ls .claude/commands/        # Claude

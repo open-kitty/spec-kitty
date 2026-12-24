@@ -21,9 +21,9 @@ types differ.
 Mission types define workflow behavior. Skills explain how to operate that
 behavior; they do not redefine the mission DAG.
 
-## Built-In Types
+## Available Types
 
-- `software-dev`: default feature/change workflow with tasks and WP iteration.
-- `research`: evidence-gathering workflow before or during product decisions.
-- `plan`: planning-only workflow.
-- `documentation`: documentation-oriented workflow.
+Spec Kitty bundles no Mission Type. `spec-kitty mission-type list` shows the
+types this project supplies; in a governed project, its Charter provider
+establishes them. Open Packs (`open-kitty/open-packs`) publishes common
+definitions a project can supply.

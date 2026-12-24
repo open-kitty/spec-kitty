@@ -418,9 +418,9 @@ def scan_skill(rel: str, text: str) -> list[Violation]:
 
 
 def _gate4_section(text: str) -> str:
-    match = re.search(r"^### Gate 4: Issue matrix.*?(?=^### )", text, re.MULTILINE | re.DOTALL)
+    match = re.search(r"^## Step 8\.5: Check the Issue Matrix.*?(?=^## )", text, re.MULTILINE | re.DOTALL)
     if match is None:
-        pytest.fail(f"{GATE4_SKILL}: '### Gate 4: Issue matrix' section not found — the guard would be vacuous")
+        pytest.fail(f"{GATE4_SKILL}: '## Step 8.5: Check the Issue Matrix' section not found — the guard would be vacuous")
     return match.group(0)
 
 
