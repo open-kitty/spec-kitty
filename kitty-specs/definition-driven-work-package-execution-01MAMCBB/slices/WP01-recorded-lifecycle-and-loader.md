@@ -88,6 +88,14 @@ It refuses by name what Core cannot execute. A locally supplied definition and a
   - each refusal fixture is refused with its code;
   - a definition without a lifecycle still loads and reads as "no work-package lifecycle".
 
+## Docs and release notes
+
+The next Open Packs release (foundation 4.1.0, with #502 and #503) ships without waiting for S1 (Operator decision, 24 Dec 2026). Until S1 is in a Core release, a project that supplies that software-dev definition to Core gets `MISSION_DEFINITION_UNSUPPORTED_FIELD` for `work_package_lifecycle`. S1 must therefore:
+- update `docs/guides/how-to/installation/upgrade-to-4-0.md`'s transitional limitations: before this release, supply an Open Packs release earlier than foundation 4.1.0; from this release, the lifecycle is run;
+- add a changelog fragment saying which Core release first runs it.
+
+Edits outside `owned_files` here are recorded with a one-line rationale.
+
 ## Definition of done
 
 - The by-name refusal of the lifecycle is gone, deliberately.
