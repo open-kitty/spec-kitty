@@ -537,17 +537,21 @@ def _status_remedy(verdict: FreshnessVerdict, checkout: Path | None, *, merge_re
     """Update the evidence branch where it lives; with a merge record, abort first."""
     steps = _status_update_steps(verdict, checkout)
     rebuilt = _rebuilt_branch_lines(verdict)
+    # The rebuilt-branch route comes first: an agent following the remedy from the top must not merge
+    # the removed commit back before it reads that the merge is wrong for a branch rebuilt on purpose.
+    lead = "Otherwise, " if rebuilt else ""
     if merge_record_exists:
         return [
-            "  A consolidation record exists. Recover with:",
+            *rebuilt,
+            f"  {lead}{'a' if rebuilt else 'A'} consolidation record exists. Recover with:",
             "    spec-kitty consolidate --abort",
             *(f"    {step}" for step in steps),
             "    spec-kitty consolidate",
-            *rebuilt,
         ]
+    update = f"{lead}update it with:" if rebuilt else "Update it with:"
     if len(steps) == 1:
-        return [f"  Update it with: {steps[0]}", *rebuilt, _RERUN_LINE]
-    return ["  Update it with:", *(f"    {step}" for step in steps), *rebuilt, _RERUN_LINE]
+        return [*rebuilt, f"  {update} {steps[0]}", _RERUN_LINE]
+    return [*rebuilt, f"  {update}", *(f"    {step}" for step in steps), _RERUN_LINE]
 
 
 def _diverged_lane_remedy(remote: str | None, branch: str) -> list[str]:

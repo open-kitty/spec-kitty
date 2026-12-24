@@ -475,16 +475,31 @@ def _bound_write_branch(
     (``lands_mission_branch``) is bounded this way; a commit-to-target Mission stays unbounded
     (FR-078). Its approved work packages are those of its planning lane(s), canceled-with-provenance excluded.
     """
+    bounded = _minted_write_branch(repo_root, lanes_manifest)
+    if bounded is None:
+        return None
+    branch, planning = bounded
+    approved = tuple(sorted(wp for lane in planning for wp in _bound_approved_wp_ids(lane, work_packages, excluded_canceled_wp_ids)))
+    if not approved:
+        return None
+    return _WriteBranchScope(planning[0].lane_id, branch, approved)
+
+
+def _minted_write_branch(repo_root: Path, lanes_manifest: LanesManifest) -> tuple[str, list[ExecutionLane]] | None:
+    """``(Mission branch, planning lanes)`` when the S8 window bound applies, else ``None``.
+
+    The one applicability test of the bound, read by consolidate (:func:`_bound_write_branch`) and at
+    submission (:func:`submission_window_refusal`): a ``single_branch`` Mission that lands a minted
+    Mission branch (``lands_mission_branch``) and has a planning lane; a commit-to-target Mission stays
+    unbounded (FR-078).
+    """
     from specify_cli.lanes.single_branch_landing import minted_mission_branch
 
     branch = minted_mission_branch(repo_root, lanes_manifest.mission_slug, lanes_manifest.target_branch)
-    if branch is None:
-        return None
     planning = [lane for lane in lanes_manifest.lanes if is_planning_lane(lane)]
-    approved = tuple(sorted(wp for lane in planning for wp in _bound_approved_wp_ids(lane, work_packages, excluded_canceled_wp_ids)))
-    if not planning or not approved:
+    if branch is None or not planning:
         return None
-    return _WriteBranchScope(planning[0].lane_id, branch, approved)
+    return branch, planning
 
 
 def _write_branch_verdict(
@@ -546,15 +561,14 @@ def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest
     its planning lane, or the inputs cannot be read: consolidate keeps the guarantee, so this early
     reading leaves an unreadable event log or a failing git probe to consolidate's own refusal.
     """
-    from specify_cli.lanes.single_branch_landing import minted_mission_branch
     from specify_cli.status import WINDOW_OPENING_LANES, Lane, materialize_snapshot
 
     from .write_branch_bound import render_submission_refusals, submission_refusals
 
-    branch = minted_mission_branch(repo_root, lanes_manifest.mission_slug, lanes_manifest.target_branch)
-    planning = [lane for lane in lanes_manifest.lanes if is_planning_lane(lane)]
-    if branch is None or not planning or not any(wp_id in lane.wp_ids for lane in planning):
+    bounded = _minted_write_branch(repo_root, lanes_manifest)
+    if bounded is None or not any(wp_id in lane.wp_ids for lane in bounded[1]):
         return None
+    branch, planning = bounded
     events = _ClaimEventLog(feature_dir).read()
     if events is None:
         return None

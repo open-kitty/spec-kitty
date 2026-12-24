@@ -329,9 +329,11 @@ def render_submission_refusals(refusals: Sequence[BoundRefusal], wp_id: str, tar
         *(f"commit {refusal.commits[0][:_SHORT_SHA]} ('{refusal.path}'); see it with `git show {refusal.commits[0][:_SHORT_SHA]}`." for refusal in refusals),
         f"If the commit came from {target_branch} (you merged the remote target into this branch), update your local {target_branch} "
         "first: content it already holds is not Mission content.",
-        "Otherwise take the commit off the branch before review (for example rebuild the branch without it) and commit its change "
-        f"again now, inside {wp_id}'s window. If you had pushed the branch, first check `git log {branch}..<remote>/{branch}` shows "
-        f"no one else's commits, then publish the rebuilt branch with `git push --force-with-lease <remote> {branch}`; merging the "
+        "Otherwise take the commit off the branch (for example rebuild the branch without it) and commit its change again "
+        "under the work package it belongs to, after that work package's claim. Rebuilding rewrites every later commit, so a work "
+        "package already approved on this branch must then be sent back for review and approved again: its approval stamp is no "
+        f"longer on the branch. If you had pushed the branch, first check `git log {branch}..<remote>/{branch}` shows no one "
+        f"else's commits, then publish the rebuilt branch with `git push --force-with-lease <remote> {branch}`; merging the "
         "remote branch back would bring the commit back.",
         f"Then move {wp_id} to for_review again.",
     ]

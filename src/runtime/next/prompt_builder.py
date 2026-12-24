@@ -232,7 +232,8 @@ def _claim_lines(wp_id: str, agent: str, mission_slug: str) -> list[str]:
         "BEFORE YOU START: claim the work package, before you commit anything for it:",
         _RUN_AS_WRITTEN_LINE,
         "  " + RESUME_COMMAND.format(action="implement", wp_id=wp_id, agent=agent, mission_slug=mission_slug),
-        "  A commit made before the claim lies in no review window: the WP cannot then move to for_review, and consolidate refuses it.",
+        "  A commit made before the claim lies outside this work package's review window; on a single_branch Mission that lands a "
+        "Mission branch, for_review and consolidate refuse it.",
         "",
     ]
 
