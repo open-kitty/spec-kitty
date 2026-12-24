@@ -41,7 +41,7 @@ This shows all missions and highlights the active mission for the current featur
 ## Getting Mission Info
 
 ```bash
-spec-kitty mission info research
+spec-kitty mission-type show research
 ```
 
 Use this to review the steps, their templates, and expected artifacts before you start.

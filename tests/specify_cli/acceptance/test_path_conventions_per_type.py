@@ -170,9 +170,10 @@ def test_config_is_read_once_per_evaluation(tmp_path: Path, monkeypatch: pytest.
     calls: list[Path] = []
     real = summary_core.load_project_path_conventions
 
-    def _spy(repo_root: Path) -> ProjectPathConventions:
+    def _spy(repo_root: Path, *, mission_type: str | None = None) -> ProjectPathConventions:
         calls.append(repo_root)
-        return real(repo_root)
+        assert mission_type == "software-dev"  # only the accepted Mission's own section is read
+        return real(repo_root, mission_type=mission_type)
 
     monkeypatch.setattr(summary_core, "load_project_path_conventions", _spy)
     repo_root = _open_packs_repo(tmp_path)

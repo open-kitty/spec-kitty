@@ -250,15 +250,15 @@ def _heal_duplicate_key_artifacts(
         console.print(f"[green]Healed {healed} duplicate-key artifact(s)[/green] (keep-last-non-empty). Manifest: {report.manifest_path}")
 
 
-def _print_untyped_missions(report: RepairReport) -> None:
-    """Name each Mission whose type no evidence establishes, with the route to record it (Afterimage R1)."""
-    from specify_cli.migration.mission_state import MISSION_TYPE_INDETERMINATE_ROUTE
+def _print_untyped_missions(report: RepairReport, repo_root: Path) -> None:
+    """Name each Mission whose type no evidence establishes, with the route to record it (Afterimage R1, R2)."""
+    from specify_cli.migration.mission_state import mission_type_indeterminate_route
 
     untyped = [m for m in report.missions if m.mission_type_indeterminate]
     if untyped:
         console.print("Missions whose Mission Type cannot be determined:")
         for mission_result in untyped:
-            console.print(f"  - {mission_result.mission_slug}: {MISSION_TYPE_INDETERMINATE_ROUTE}", soft_wrap=True)
+            console.print(f"  - {mission_result.mission_slug}: {mission_type_indeterminate_route(repo_root, mission_result.mission_slug)}", soft_wrap=True)
 
 
 def _run_mission_repair(
@@ -318,7 +318,7 @@ def _run_mission_repair(
             for mission_result in errored:
                 reason = "; ".join(mission_result.validation_errors) or "<no detail recorded>"
                 console.print(f"  - {mission_result.mission_slug}: {reason}", soft_wrap=True)
-        _print_untyped_missions(report)
+        _print_untyped_missions(report, repo_root)
         normalized = [m for m in report.missions if m.meta_actions]
         if normalized:
             console.print("Normalized missions:")

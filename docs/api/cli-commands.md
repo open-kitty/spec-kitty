@@ -2670,8 +2670,9 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
  Legacy missions store their type only in the deprecated ``mission`` field.
  This command writes a canonical ``mission_type`` for every candidate whose
  legacy value names a Mission Type a recorded definition backs: the
- Mission's own ``mission-type/`` copy or the project's
- ``.kittify/mission-types/<id>/``. A mission that already has a
+ Mission's own ``mission-type/`` copy or, in a project not governed through
+ Charter, the project's ``.kittify/mission-types/<id>/``. A mission that
+ already has a
  ``mission_type`` key is always skipped and left byte-for-byte unchanged.
 
  This command is **idempotent** — running it twice reports ``wrote=0`` on
@@ -2719,8 +2720,9 @@ _Migration commands: backfill and repair state in legacy projects and Missions, 
  Legacy missions store their type only in the deprecated ``mission`` field.
  This command writes a canonical ``mission_type`` for every candidate whose
  legacy value names a Mission Type a recorded definition backs: the
- Mission's own ``mission-type/`` copy or the project's
- ``.kittify/mission-types/<id>/``. A mission that already has a
+ Mission's own ``mission-type/`` copy or, in a project not governed through
+ Charter, the project's ``.kittify/mission-types/<id>/``. A mission that
+ already has a
  ``mission_type`` key is always skipped and left byte-for-byte unchanged.
 
  This command is **idempotent** — running it twice reports ``wrote=0`` on
@@ -3580,8 +3582,6 @@ _Inspect mission types for this project._
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
 │ current    Show currently active mission for a mission                       │
 │            (auto-detects mission from cwd).                                  │
-│ info       Show details for a specific mission without                       │
-│            switching.                                                        │
 │ run        Start (or attach to) a Mission's run from the                     │
 │            definition recorded in it at create.                              │
 │ close      Close a mission. Wraps FR-016 lifecycle teardown.                 │
@@ -3734,21 +3734,6 @@ _Inspect mission types for this project._
 │ --pr              <int>  Pull-request number of the follow-up.               │
 │ --json                   Emit a JSON envelope instead of a rich panel.       │
 │ --help    -h             Show this message and exit.                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty mission info
-
-```
- Usage: spec-kitty mission info [OPTIONS] {mission_name}
-
- Show details for a specific mission without switching.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    mission_name      <str>  Mission name to display details for [required] │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3925,8 +3910,6 @@ _Inspect mission types for this project._
 ╭─ Commands ───────────────────────────────────────────────────────────────────╮
 │ current    Show currently active mission for a mission                       │
 │            (auto-detects mission from cwd).                                  │
-│ info       Show details for a specific mission without                       │
-│            switching.                                                        │
 │ run        Start (or attach to) a Mission's run from the                     │
 │            definition recorded in it at create.                              │
 │ close      Close a mission. Wraps FR-016 lifecycle teardown.                 │
@@ -4079,21 +4062,6 @@ _Inspect mission types for this project._
 │ --pr              <int>  Pull-request number of the follow-up.               │
 │ --json                   Emit a JSON envelope instead of a rich panel.       │
 │ --help    -h             Show this message and exit.                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-```
-
-## spec-kitty mission-type info
-
-```
- Usage: spec-kitty mission-type info [OPTIONS] {mission_name}
-
- Show details for a specific mission without switching.
-
-╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    mission_name      <str>  Mission name to display details for [required] │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --help  -h        Show this message and exit.                                │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

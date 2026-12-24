@@ -1559,7 +1559,10 @@ as creating the Mission refuses. `governance_gap` is absent when no gap applies.
 In a governed project, before creation (contract `3.3.0`), the definition is the one
 the Charter activation supplies for `--mission-type`, the one `agent mission create`
 records, and `mission_types` lists the Mission Types the activation puts in force; the
-local `.kittify/mission-types/` store is not read. When Charter refuses (for example
+local `.kittify/mission-types/` store is not read. For an existing Mission, `mission_types` is
+informational only and never a selection: the Mission's type is fixed at creation, and the field
+keeps listing what it listed before so the Mission's `context_sha256` does not change and Charter
+is not asked for it. When Charter refuses (for example
 `CHARTER_MISSION_TYPE_NOT_IN_FORCE`) or cannot answer, `design-context` fails with
 Charter's `CHARTER_*` code. An existing Mission is read from its recorded definition, as
 before.

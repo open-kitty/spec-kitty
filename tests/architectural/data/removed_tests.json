@@ -14600,6 +14600,78 @@
       "subject": "spec-kitty mission-type record --amend-requirement-kinds (#8446)",
       "reason": "--amend-requirement-kinds is retired before release (Afterimage R2, Operator ruling 24 Dec 2026): added 22 Dec (7d84e7b7) after the latest release v4.0.0rc9 (16 Dec), which records no Mission Type definition at all, so no released Mission records a definition without requirement_kinds; its only caller was setup-plan's remediation, which now says to create the Mission again; a recorded definition is never changed",
       "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py",
+      "test": "test_info_refuses_an_unsupplied_type_and_lists_what_is_supplied",
+      "kind": "subject_deleted",
+      "subject": "spec-kitty mission-type info",
+      "reason": "mission-type info is retired (Afterimage R2, Operator ruling 24 Dec 2026): it showed the same definition details as mission-type show, which is the one command for a type's definition and is governed (Charter or refuse); no skill, template, Open Packs file or command called it",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py",
+      "test": "test_info_exits_cleanly_for_an_unreadable_definition",
+      "kind": "subject_deleted",
+      "subject": "spec-kitty mission-type info",
+      "reason": "mission-type info is retired (Afterimage R2, Operator ruling 24 Dec 2026): it showed the same definition details as mission-type show, which is the one command for a type's definition and is governed (Charter or refuse); no skill, template, Open Packs file or command called it",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/unit/test_mission_type_show_cli.py",
+      "test": "test_info_shows_the_supplied_definition",
+      "kind": "subject_deleted",
+      "subject": "spec-kitty mission-type info",
+      "reason": "mission-type info is retired (Afterimage R2, Operator ruling 24 Dec 2026): it showed the same definition details as mission-type show, which is the one command for a type's definition and is governed (Charter or refuse); no skill, template, Open Packs file or command called it",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/config/test_path_conventions_reader.py",
+      "test": "test_org_mission_type_in_roster_is_accepted",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.config.path_conventions mission-type roster (_layered_mission_type_ids, mission_type_ids=)",
+      "reason": "the roster-wide check of per-type section ids is retired (Afterimage R2, Operator ruling 24 Dec 2026): accept validates only the flat overrides and the accepted Mission's own section, offline; checking every id against a catalogue needed the local .kittify/mission-types/ store, which a governed project does not use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid when Charter stops offering its type; a mistyped id now never applies (test_a_mistyped_section_id_never_applies)",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/config/test_path_conventions_reader.py",
+      "test": "test_unknown_mission_type_section_raises",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.config.path_conventions mission-type roster (_layered_mission_type_ids, mission_type_ids=)",
+      "reason": "the roster-wide check of per-type section ids is retired (Afterimage R2, Operator ruling 24 Dec 2026): accept validates only the flat overrides and the accepted Mission's own section, offline; checking every id against a catalogue needed the local .kittify/mission-types/ store, which a governed project does not use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid when Charter stops offering its type; a mistyped id now never applies (test_a_mistyped_section_id_never_applies)",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/config/test_path_conventions_reader.py",
+      "test": "test_flat_only_config_never_reads_the_roster",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.config.path_conventions mission-type roster (_layered_mission_type_ids, mission_type_ids=)",
+      "reason": "the roster-wide check of per-type section ids is retired (Afterimage R2, Operator ruling 24 Dec 2026): accept validates only the flat overrides and the accepted Mission's own section, offline; checking every id against a catalogue needed the local .kittify/mission-types/ store, which a governed project does not use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid when Charter stops offering its type; a mistyped id now never applies (test_a_mistyped_section_id_never_applies)",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/config/test_path_conventions_reader.py",
+      "test": "test_unreadable_roster_fails_closed",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.config.path_conventions mission-type roster (_layered_mission_type_ids, mission_type_ids=)",
+      "reason": "the roster-wide check of per-type section ids is retired (Afterimage R2, Operator ruling 24 Dec 2026): accept validates only the flat overrides and the accepted Mission's own section, offline; checking every id against a catalogue needed the local .kittify/mission-types/ store, which a governed project does not use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid when Charter stops offering its type; a mistyped id now never applies (test_a_mistyped_section_id_never_applies)",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/config/test_path_conventions_reader.py",
+      "test": "test_default_roster_is_the_supplied_mission_types",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.config.path_conventions mission-type roster (_layered_mission_type_ids, mission_type_ids=)",
+      "reason": "the roster-wide check of per-type section ids is retired (Afterimage R2, Operator ruling 24 Dec 2026): accept validates only the flat overrides and the accepted Mission's own section, offline; checking every id against a catalogue needed the local .kittify/mission-types/ store, which a governed project does not use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid when Charter stops offering its type; a mistyped id now never applies (test_a_mistyped_section_id_never_applies)",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/specify_cli/config/test_path_conventions_reader.py",
+      "test": "test_mapping_under_a_path_key_that_is_no_mission_type_raises",
+      "kind": "subject_deleted",
+      "subject": "specify_cli.config.path_conventions mission-type roster (_layered_mission_type_ids, mission_type_ids=)",
+      "reason": "the roster-wide check of per-type section ids is retired (Afterimage R2, Operator ruling 24 Dec 2026): accept validates only the flat overrides and the accepted Mission's own section, offline; checking every id against a catalogue needed the local .kittify/mission-types/ store, which a governed project does not use, or a live Charter, which acceptance must not need, and a Mission's own section must not turn invalid when Charter stops offering its type; a mistyped id now never applies (test_a_mistyped_section_id_never_applies)",
+      "work_package": "Afterimage R2"
     }
   ]
 }

@@ -110,24 +110,3 @@ def test_list_marks_an_unreadable_definition_in_the_human_listing(project: Path)
     assert result.exit_code == 0, result.output
     assert "software-dev" in result.output
     assert "broken (unreadable:" in result.output
-
-
-def test_info_refuses_an_unsupplied_type_and_lists_what_is_supplied(project: Path) -> None:
-    result = runner.invoke(mission_type_app, ["info", "research"])
-    assert result.exit_code == 1, result.output
-    assert "Mission Type not supplied" in result.output
-    assert "• software-dev" in result.output
-
-
-def test_info_exits_cleanly_for_an_unreadable_definition(project: Path) -> None:
-    _break(project, "broken")
-    result = runner.invoke(mission_type_app, ["info", "broken"])
-    assert result.exit_code == 1, result.output
-    assert isinstance(result.exception, SystemExit), repr(result.exception)
-    assert "Error reading Mission Type 'broken'" in result.output
-
-
-def test_info_shows_the_supplied_definition(project: Path) -> None:
-    result = runner.invoke(mission_type_app, ["info", "software-dev"])
-    assert result.exit_code == 0, result.output
-    assert "Mission Type · software-dev" in result.output

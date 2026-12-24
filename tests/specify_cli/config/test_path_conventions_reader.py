@@ -142,18 +142,36 @@ def test_surrounding_whitespace_value_is_trimmed(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # #7748 / #7566: per-mission-type sections (Mission path-conventions-per-type-01M7VRQM, WP01).
 # A mapping value keyed by a mission-type id is a per-type section; string values keep the flat
-# meaning above. The roster is injected so these tests never read packs.
+# meaning above. Only the accepted Mission's own section is read and judged; no roster of Mission
+# Types is read (Afterimage R2, Operator ruling 24 Dec 2026).
 # ---------------------------------------------------------------------------
 
-_ROSTER = frozenset({"software-dev", "documentation", "plan", "research", "docs-audit"})
+
+def _load(repo_root: Path, mission_type: str = "software-dev") -> ProjectPathConventions:
+    return load_project_path_conventions(repo_root, mission_type=mission_type)
 
 
-def _roster() -> frozenset[str]:
-    return _ROSTER
+def test_a_section_of_another_type_is_not_judged_at_this_missions_accept(tmp_path: Path) -> None:
+    """Only the configuration relevant to the accepted Mission is validated: another type's section is not."""
+    _write_config(
+        tmp_path,
+        "project:\n  path_conventions:\n    research:\n      workspce: [not, a, string]\n    software-dev:\n      workspace: packs/\n",
+    )
+    result = _load(tmp_path)
+    assert result.per_type == {"software-dev": {"workspace": "packs/"}}
+    with pytest.raises(PathConventionsConfigError, match=r"research\.workspce"):
+        _load(tmp_path, "research")
 
 
-def _load(repo_root: Path) -> ProjectPathConventions:
-    return load_project_path_conventions(repo_root, mission_type_ids=_roster)
+def test_a_mistyped_section_id_never_applies(tmp_path: Path) -> None:
+    _write_config(tmp_path, "project:\n  path_conventions:\n    workspace: apps/\n    softwre-dev:\n      workspace: x/\n")
+    assert _load(tmp_path).for_mission_type("software-dev") == {"workspace": "apps/"}
+
+
+def test_no_mission_type_reads_the_flat_overrides_only(tmp_path: Path) -> None:
+    _write_config(tmp_path, "project:\n  path_conventions:\n    workspace: apps/\n    software-dev:\n      workspace: packs/\n")
+    result = load_project_path_conventions(tmp_path)
+    assert result == {"workspace": "apps/"} and result.per_type == {}
 
 
 def test_per_type_section_is_read_beside_an_empty_flat_mapping(tmp_path: Path) -> None:
@@ -181,18 +199,6 @@ def test_per_type_merges_with_flat_key_by_key(tmp_path: Path) -> None:
         "project:\n  path_conventions:\n    tests: t/\n    software-dev:\n      workspace: packs/\n",
     )
     assert _load(tmp_path).for_mission_type("software-dev") == {"tests": "t/", "workspace": "packs/"}
-
-
-def test_org_mission_type_in_roster_is_accepted(tmp_path: Path) -> None:
-    _write_config(tmp_path, "project:\n  path_conventions:\n    docs-audit:\n      documentation: handbook/\n")
-    assert _load(tmp_path).for_mission_type("docs-audit") == {"documentation": "handbook/"}
-
-
-def test_unknown_mission_type_section_raises(tmp_path: Path) -> None:
-    _write_config(tmp_path, "project:\n  path_conventions:\n    softwre-dev:\n      workspace: x/\n")
-    with pytest.raises(PathConventionsConfigError, match="softwre-dev") as excinfo:
-        _load(tmp_path)
-    assert "software-dev" in str(excinfo.value)
 
 
 def test_unknown_key_inside_section_raises(tmp_path: Path) -> None:
@@ -238,47 +244,14 @@ def test_section_that_is_not_a_mapping_raises(tmp_path: Path) -> None:
         _load(tmp_path)
 
 
-def test_flat_only_config_never_reads_the_roster(tmp_path: Path) -> None:
-    def _must_not_be_called() -> frozenset[str]:
-        raise AssertionError("roster read for a flat-only config")
-
-    _write_config(tmp_path, "project:\n  path_conventions:\n    workspace: apps/\n")
-    assert load_project_path_conventions(tmp_path, mission_type_ids=_must_not_be_called) == {"workspace": "apps/"}
-
-
-def test_unreadable_roster_fails_closed(tmp_path: Path) -> None:
-    def _broken() -> frozenset[str]:
-        raise RuntimeError("bad pack")
-
-    _write_config(tmp_path, "project:\n  path_conventions:\n    software-dev:\n      workspace: packs/\n")
-    with pytest.raises(PathConventionsConfigError, match="bad pack"):
-        load_project_path_conventions(tmp_path, mission_type_ids=_broken)
-
-
 def test_section_values_are_trimmed(tmp_path: Path) -> None:
     _write_config(tmp_path, 'project:\n  path_conventions:\n    software-dev:\n      workspace: "  packs/ "\n')
     assert _load(tmp_path).for_mission_type("software-dev") == {"workspace": "packs/"}
 
 
-def test_default_roster_is_the_supplied_mission_types(tmp_path: Path) -> None:
-    """With no roster passed, a per-type section may name only a Mission Type the project supplies."""
-    (tmp_path / ".kittify" / "mission-types" / "software-dev").mkdir(parents=True)
-    _write_config(tmp_path, "project:\n  path_conventions:\n    software-dev:\n      workspace: packs/\n")
-    assert load_project_path_conventions(tmp_path).for_mission_type("software-dev") == {"workspace": "packs/"}
-
-    _write_config(tmp_path, "project:\n  path_conventions:\n    research:\n      workspace: notes/\n")
-    with pytest.raises(PathConventionsConfigError, match="research"):
-        load_project_path_conventions(tmp_path)
-
-
-# Review cycle 1 (WP01): ``documentation`` is both a mission-type id and a path key. The value's
-# shape decides: a string is the flat key, a mapping is the per-type section. A YAML mapping holds a
-# key once, so one config cannot carry both a flat ``documentation`` and a ``documentation`` section.
-
-
 def test_documentation_section_alone_is_a_per_type_section(tmp_path: Path) -> None:
     _write_config(tmp_path, "project:\n  path_conventions:\n    documentation:\n      workspace: handbook/\n")
-    result = _load(tmp_path)
+    result = _load(tmp_path, "documentation")
     assert result == {}
     assert result.for_mission_type("documentation") == {"workspace": "handbook/"}
     assert result.for_mission_type("software-dev") == {}
@@ -289,7 +262,7 @@ def test_documentation_section_beside_flat_keys(tmp_path: Path) -> None:
         tmp_path,
         "project:\n  path_conventions:\n    workspace: apps/\n    documentation:\n      workspace: handbook/\n      documentation: manual/\n",
     )
-    result = _load(tmp_path)
+    result = _load(tmp_path, "documentation")
     assert result == {"workspace": "apps/"}
     assert result.for_mission_type("documentation") == {"workspace": "handbook/", "documentation": "manual/"}
     assert result.for_mission_type("research") == {"workspace": "apps/"}
@@ -297,16 +270,9 @@ def test_documentation_section_beside_flat_keys(tmp_path: Path) -> None:
 
 def test_flat_documentation_string_stays_the_flat_key(tmp_path: Path) -> None:
     _write_config(tmp_path, "project:\n  path_conventions:\n    documentation: manual/\n")
-    result = _load(tmp_path)
+    result = _load(tmp_path, "documentation")
     assert result == {"documentation": "manual/"}
     assert result.per_type == {}
-
-
-def test_mapping_under_a_path_key_that_is_no_mission_type_raises(tmp_path: Path) -> None:
-    _write_config(tmp_path, "project:\n  path_conventions:\n    workspace:\n      a: b\n")
-    with pytest.raises(PathConventionsConfigError, match="'workspace'") as excinfo:
-        _load(tmp_path)
-    assert "per-type section" in str(excinfo.value)
 
 
 def test_list_valued_section_of_a_known_type_names_the_mapping_rule(tmp_path: Path) -> None:

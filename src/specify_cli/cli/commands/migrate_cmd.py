@@ -121,7 +121,9 @@ _MISSION_TYPE_MISSION_HELP = "Scope to a single mission slug (e.g. 083-foo). Omi
 _MISSION_TYPE_MISSION_METAVAR = "SLUG"
 _MISSION_TYPE_JSON_HELP = "Emit the per-mission backfill result list as structured JSON."
 _MISSION_TYPE_MANUAL_DIAGNOSTIC = (
-    "Fix: supply the definition in .kittify/mission-types/<id>/ or assign a mission type a recorded definition backs. Not necessarily a typo."
+    "Fix: supply the definition in .kittify/mission-types/<id>/ or assign a mission type a recorded definition backs; "
+    "in a project governed through Charter, record it from Charter with `spec-kitty mission-type record <mission> --mission-type <id>`. "
+    "Not necessarily a typo."
 )
 
 #: #4964: the group's own forwardable flags, by their typer/click
@@ -916,8 +918,8 @@ def backfill_mission_type_cmd(
     Legacy missions store their type only in the deprecated ``mission`` field.
     This command writes a canonical ``mission_type`` for every candidate whose
     legacy value names a Mission Type a recorded definition backs: the
-    Mission's own ``mission-type/`` copy or the project's
-    ``.kittify/mission-types/<id>/``. A mission that already has a
+    Mission's own ``mission-type/`` copy or, in a project not governed through
+    Charter, the project's ``.kittify/mission-types/<id>/``. A mission that already has a
     ``mission_type`` key is always skipped and left byte-for-byte unchanged.
 
     This command is **idempotent** — running it twice reports ``wrote=0`` on

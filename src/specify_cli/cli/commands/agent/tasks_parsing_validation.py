@@ -1176,7 +1176,7 @@ def _validate_worktree_state(
 _DEFINITION_NOT_FOUND_CODE = "MISSION_DEFINITION_NOT_FOUND"
 
 
-def _unrecorded_definition_refusal(mission_dir: Path, mission_slug: str) -> list[str] | None:
+def _unrecorded_definition_refusal(mission_dir: Path, mission_slug: str, project_root: Path) -> list[str] | None:
     """Guidance refusing review readiness when the Mission recorded no definition, else ``None``.
 
     Whether a Mission produces code is a capability its recorded definition
@@ -1185,12 +1185,14 @@ def _unrecorded_definition_refusal(mission_dir: Path, mission_slug: str) -> list
     (ADR-0007 D-1a: nothing fails open).
     """
 
+    from specify_cli.core.governance_provider import record_command
+
     if frozen_definition(mission_dir) is not None:
         return None
     return [
         f"{_DEFINITION_NOT_FOUND_CODE}: Mission {mission_slug!r} records no mission-type definition "
         f"({mission_dir / FROZEN_DEFINITION_DIRNAME} is absent), so whether it produces code is unknown.",
-        f"Record one with: spec-kitty mission-type record {mission_slug} <definition-path>",
+        f"Record one with: {record_command(project_root, mission_slug)}",
     ]
 
 
@@ -1277,7 +1279,7 @@ def _validate_ready_for_review(
 
     feature_dir = placement_seam(main_repo_root, mission_slug, owned=owned).read_dir(MissionArtifactKind.RESEARCH)
 
-    unrecorded = _unrecorded_definition_refusal(feature_dir, mission_slug)
+    unrecorded = _unrecorded_definition_refusal(feature_dir, mission_slug, main_repo_root)
     if unrecorded is not None:
         return False, unrecorded
 

@@ -1094,15 +1094,24 @@ def _save_vcs_config(config_path: Path, _detected_vcs: VCSBackend) -> None:
 _SUPPLY_COMMAND = "spec-kitty mission-type add <path>"
 
 
-def _check_requested_mission_types(mission_types: list[Path] | None, *, initialized: bool) -> None:
+def _check_requested_mission_types(mission_types: list[Path] | None, *, initialized: bool, project_path: Path) -> None:
     """Refuse, before init writes anything, ``--mission-type`` sources that would not be supplied (FR-004).
 
     On an initialized project init does not re-run, so the operator is pointed at
-    ``mission-type add`` instead of having the request ignored.
+    ``mission-type add`` instead of having the request ignored. In a project governed
+    through Charter a local definition is refused (``MISSION_DEFINITION_GOVERNED``,
+    Afterimage R2): Charter supplies them, so the operator is pointed at registering the
+    pack and putting the type in force.
     """
     if not mission_types:
         return
     assert _console is not None
+    from specify_cli.core.governance_provider import local_definition_refusal
+
+    governed = local_definition_refusal(project_path, "spec-kitty init --mission-type")
+    if governed is not None:
+        _console.print(f"[red]Refused ({governed.error_code}):[/red] {escape(str(governed))}")
+        raise typer.Exit(1)
     if initialized:
         _console.print(f"[red]Refused:[/red] this project is already initialized; supply a Mission Type with [cyan]{_SUPPLY_COMMAND}[/cyan]. Nothing was written.")
         raise typer.Exit(1)
@@ -1222,7 +1231,7 @@ def init(  # noqa: C901
     # does not show the floor. Not closed: a .kittify/ with no metadata.yaml at all (the
     # FR-007 case) is not refused here; `spec-kitty upgrade` still refuses it.
     _refuse_project_below_upgrade_floor(project_path)
-    _check_requested_mission_types(mission_types, initialized=(project_path / ".kittify" / "config.yaml").exists())
+    _check_requested_mission_types(mission_types, initialized=(project_path / ".kittify" / "config.yaml").exists(), project_path=project_path)
 
     # T004 — Idempotency check: exit 0 cleanly if already initialized.
     # This prevents silent re-init and makes CI-driven init safe to re-run.

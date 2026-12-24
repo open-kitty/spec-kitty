@@ -405,6 +405,18 @@ def local_definition_refusal(project_root: Path, operation: str) -> GovernanceRe
     )
 
 
+def record_command(project_root: Path, mission: str = "<mission>", *, untyped: bool = False) -> str:
+    """The ``mission-type record`` command this project accepts, for remediation text (Afterimage R2).
+
+    In a governed project Charter supplies the definition, so the command takes no path (a
+    path is refused); ``untyped`` adds ``--mission-type <id>`` for a Mission whose
+    ``meta.json`` names no type. Otherwise the operator names the definition to record.
+    """
+    if isinstance(provider_state(project_root), NotEstablished):
+        return f"spec-kitty mission-type record {mission} <definition>"
+    return f"spec-kitty mission-type record {mission}" + (" --mission-type <id>" if untyped else "")
+
+
 def _situation(guidance: Unavailable) -> str:
     """Why the governance is missing, in words that keep incompatibility apart from unreachability."""
     if guidance.code is UnavailableCode.CONTRACT_MISMATCH:

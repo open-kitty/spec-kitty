@@ -272,13 +272,21 @@ STATUS_ROW_ALIASES = {
 }
 #: meta action: the Mission Type was taken from the definition recorded in the Mission.
 MISSION_TYPE_FROM_RECORDED_DEFINITION_ACTION = "mission_type_from_recorded_definition"
+
+
 #: What the repair tells the Operator about a Mission whose type no evidence establishes.
-MISSION_TYPE_INDETERMINATE_ROUTE = (
-    "its Mission Type cannot be determined: meta.json records no mission_type and no legacy `mission` field, "
-    "and the Mission holds no readable recorded definition (mission-type/). It does not run until its type is known. "
-    "Record the definition it was planned under with `spec-kitty mission-type record <mission> <definition>`, "
-    "or restore an unreadable mission-type/ from git; a later repair then takes the type from it"
-)
+def mission_type_indeterminate_route(project_root: Path, mission: str = "<mission>") -> str:
+    """The route for a Mission whose type no evidence establishes, with the record command the project accepts."""
+    from specify_cli.core.governance_provider import record_command
+
+    return (
+        "its Mission Type cannot be determined: meta.json records no mission_type and no legacy `mission` field, "
+        "and the Mission holds no readable recorded definition (mission-type/). It does not run until its type is known. "
+        f"Record the definition it was planned under with `{record_command(project_root, mission, untyped=True)}`, "
+        "or restore an unreadable mission-type/ from git; a later repair then takes the type from it"
+    )
+
+
 _MISSION_TYPE_EXEMPT = frozenset({"mission_type"})
 META_LEGACY_ALIASES = frozenset({"feature_slug", "feature_number", "mission_key", "legacy_aggregate_id", "mission"})
 LANE_ALIASES = {"doing": "in_progress"}
@@ -363,7 +371,7 @@ class MissionRepairResult:
     # correctness fix).
     quarantine_written: bool = False
     # Afterimage R1: no evidence establishes the Mission's type; it was left untyped
-    # (see MISSION_TYPE_INDETERMINATE_ROUTE).
+    # (see mission_type_indeterminate_route).
     mission_type_indeterminate: bool = False
 
     def to_dict(self) -> dict[str, object]:
