@@ -1,0 +1,8 @@
+{
+  "event": "completed",
+  "invocation_id": "01MAM4R32KKG5D11H38XFH10ZH",
+  "completed_at": "2026-12-24T13:54:04.453932+00:00",
+  "outcome": "done",
+  "closed_by": "agent",
+  "evidence_ref": "kitty-ops/01MAM4R32KKG5D11H38XFH10ZH-walk.md"
+}
