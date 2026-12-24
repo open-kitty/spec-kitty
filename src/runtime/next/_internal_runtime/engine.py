@@ -46,6 +46,7 @@ from runtime.next._internal_runtime.events import (
 from runtime.next._internal_runtime.planner import plan_next
 from runtime.next._internal_runtime.schema import (
     DEFAULT_EVENT,
+    END,
     ContextType,
     MissionPolicySnapshot,
     MissionRunSnapshot,
@@ -79,13 +80,83 @@ class TransitionEventNotDeclaredError(TransitionEventError):
     error_code = "NEXT_EVENT_NOT_DECLARED"
 
 
+class StepTransitionNoGuardPassesError(TransitionEventError):
+    """Of the issued step's transitions on the reported event, none has guards that all pass."""
+
+    error_code = "STEP_TRANSITION_NO_GUARD_PASSES"
+
+
+class StepTransitionAmbiguousError(TransitionEventError):
+    """Of the issued step's transitions on the reported event, more than one has guards that all pass."""
+
+    error_code = "STEP_TRANSITION_AMBIGUOUS"
+
+
+#: Chooses the transition a completed step takes among its candidates: the transitions of
+#: ``step_id`` on ``event`` (``None``: on no event), in authored order, at least one guarded.
+#: It returns the one taken, or raises a :class:`TransitionEventError` naming why none is,
+#: before anything is written. A live advance builds it with :func:`choose_by_guards` from the
+#: :data:`TransitionGuardCheck` its caller injects (``runtime_bridge_engine``, which holds the
+#: facts guards read); a replay uses one that reads the record instead.
+TransitionChooser = Callable[[str, str | None, tuple[PromptTransition, ...]], PromptTransition]
+
+#: Judges one guarded transition for :func:`choose_by_guards`: the findings that keep it from
+#: being taken, empty when every blocking guard on it passes.
+TransitionGuardCheck = Callable[[str, str | None, PromptTransition], tuple[str, ...]]
+
+
+def _guards_not_evaluated(_step_id: str, _event: str | None, transition: PromptTransition) -> tuple[str, ...]:
+    """A caller that injects no guard check cannot show a guarded transition passes, so it does not."""
+    names = ", ".join(guard.ref for guard in transition.guards)
+    return (f"its guards ({names}) were not evaluated by this caller",)
+
+
+def choose_by_guards(check: TransitionGuardCheck) -> TransitionChooser:
+    """The chooser that takes the one candidate whose guards pass under ``check``.
+
+    An unguarded candidate passes. None passing raises :class:`StepTransitionNoGuardPassesError`,
+    more than one :class:`StepTransitionAmbiguousError`; each names the step, the event and,
+    for every candidate, where it goes and why it does or does not pass.
+    """
+
+    def choose(step_id: str, event: str | None, candidates: tuple[PromptTransition, ...]) -> PromptTransition:
+        verdicts = [(candidate, check(step_id, event, candidate) if candidate.guards else ()) for candidate in candidates]
+        passing = [candidate for candidate, findings in verdicts if not findings]
+        if len(passing) == 1:
+            return passing[0]
+        on = f"event {event!r}" if event else "no event"
+        if not passing:
+            detail = "; ".join(f"to {candidate.to!r}: {'; '.join(findings)}" for candidate, findings in verdicts)
+            raise StepTransitionNoGuardPassesError(
+                f"Step '{step_id}' is left on {on} by {len(candidates)} guarded transition(s), and the guards of none pass ({detail})."
+            )
+        targets = ", ".join(repr(candidate.to) for candidate in passing)
+        raise StepTransitionAmbiguousError(
+            f"Step '{step_id}' is left on {on} by more than one transition whose guards pass (to {targets}); "
+            "exactly one must pass for the step to be left, so none is chosen."
+        )
+
+    return choose
+
+
+def _chooser(guard_check: TransitionGuardCheck | None) -> TransitionChooser | None:
+    """The chooser a live advance takes a guarded branch with: :func:`choose_by_guards` over the caller's ``guard_check``."""
+    return choose_by_guards(guard_check) if guard_check is not None else None
+
+
 def declared_events(template: MissionTemplate, step_id: str) -> tuple[str, ...]:
-    """The events ``step_id`` may be completed on, in authored order; empty when it is left on no event only."""
-    return tuple(transition.event for transition in effective_transitions(template.steps, step_id) if transition.event)
+    """The events ``step_id`` may be completed on, in authored order, each once; empty when it is left on no event only."""
+    events = (transition.event for transition in effective_transitions(template.steps, step_id) if transition.event)
+    return tuple(dict.fromkeys(events))
 
 
-def select_transition(template: MissionTemplate, step_id: str, event: str | None) -> PromptTransition:
+def select_transition(template: MissionTemplate, step_id: str, event: str | None, choose: TransitionChooser | None = None) -> PromptTransition:
     """The one transition of ``step_id`` that ``event`` takes (``None``: the transition on no event).
+
+    The candidates are the step's transitions on ``event``. One unguarded candidate is
+    taken, as before guards existed; otherwise ``choose`` (default: guards not
+    evaluated, so only unguarded candidates pass) takes the one whose guards pass, or
+    raises :class:`StepTransitionNoGuardPassesError` / :class:`StepTransitionAmbiguousError`.
 
     Raises :class:`TransitionEventRequiredError` when the step is left only on a
     declared event and none was named, and :class:`TransitionEventNotDeclaredError`
@@ -96,9 +167,11 @@ def select_transition(template: MissionTemplate, step_id: str, event: str | None
         # recorded answer, as the definition reader records an authored `event: next` (#8524).
         event = None
     transitions = effective_transitions(template.steps, step_id)
-    for transition in transitions:
-        if transition.event == event:
-            return transition
+    candidates = tuple(transition for transition in transitions if transition.event == event)
+    if len(candidates) == 1 and not candidates[0].guards:
+        return candidates[0]
+    if candidates:
+        return (choose or choose_by_guards(_guards_not_evaluated))(step_id, event, candidates)
     events = declared_events(template, step_id)
     choices = ", ".join(repr(name) for name in events)
     if event is None:
@@ -381,15 +454,16 @@ def replay_recorded_history(template: MissionTemplate, snapshot: MissionRunSnaps
 
     The same rules as a live advance: an issued step, the decision it asks, the
     event that answers it, and a completion that takes the step's declared
-    transition (:func:`apply_result`). Rows of another run are skipped. A row that
+    transition (:func:`apply_result`). Where guards chose that transition, they are
+    not evaluated again: the record says which was taken (:func:`_recorded_choice`).
+    Rows of another run are skipped. A row that
     cannot be replayed (a completion with no step issued, an event no transition
     takes) raises :class:`RecordedHistoryError`: a history that disagrees with its
     recorded definition is refused, never guessed at.
     """
     answer: str | None = None
-    for event_type, payload in rows:
-        if payload.get("run_id") != snapshot.run_id:
-            continue
+    rows = [row for row in rows if row[1].get("run_id") == snapshot.run_id]
+    for index, (event_type, payload) in enumerate(rows):
         if event_type == NEXT_STEP_ISSUED:
             snapshot = snapshot.model_copy(update={"issued_step_id": payload["step_id"]})
         elif event_type == DECISION_INPUT_REQUESTED:
@@ -400,11 +474,51 @@ def replay_recorded_history(template: MissionTemplate, snapshot: MissionRunSnaps
             if snapshot.issued_step_id != payload["step_id"]:
                 raise RecordedHistoryError(f"Recorded completion of step {payload['step_id']!r} while {snapshot.issued_step_id!r} was issued.")
             try:
-                snapshot, _completed = apply_result(snapshot, payload["result"], template=template, event=answer)
+                chosen = _recorded_choice(rows[index + 1 :])
+                snapshot, _completed = apply_result(snapshot, payload["result"], template=template, event=answer, choose=chosen)
             except TransitionEventError as exc:
                 raise RecordedHistoryError(f"Recorded completion of step {payload['step_id']!r} does not replay: {exc}") from exc
             answer = None
     return snapshot
+
+
+def recorded_transition_target(rows_after_completion: RecordedRows) -> str | None:
+    """Where the record says a completed step went: the step issued next, or :data:`END` for a run completed.
+
+    The transition taken (from step, to step, event) is recorded in the existing
+    ``mission_next`` shapes (FR-006, plan D1): ``NextStepAutoCompleted`` names the step
+    left, the ``DecisionInputAnswered`` before it the event (none: ``next``), and the
+    next ``NextStepIssued`` or ``MissionRunCompleted`` of the run the step it went to.
+    ``None`` when the record holds neither yet.
+    """
+    for event_type, payload in rows_after_completion:
+        if event_type == NEXT_STEP_ISSUED:
+            return str(payload["step_id"])
+        if event_type == MISSION_RUN_COMPLETED:
+            return END
+    return None
+
+
+def _recorded_choice(rows_after_completion: list[tuple[str, dict[str, Any]]]) -> TransitionChooser:
+    """The chooser a replay takes a guarded branch with: the candidate the record says was taken.
+
+    Guards are judged once, when the step is left, against facts of that moment; a
+    replay never judges them again. A record that names no candidate's target does not
+    replay against the definition and raises :class:`RecordedHistoryError`.
+    """
+
+    def choose(step_id: str, event: str | None, candidates: tuple[PromptTransition, ...]) -> PromptTransition:
+        target = recorded_transition_target(rows_after_completion)
+        for candidate in candidates:
+            if candidate.to == target:
+                return candidate
+        on = f"event {event!r}" if event else "no event"
+        raise RecordedHistoryError(
+            f"Recorded completion of step {step_id!r} on {on} is followed by {target!r}, which none of its transitions on that event goes to "
+            f"({', '.join(repr(candidate.to) for candidate in candidates)})."
+        )
+
+    return choose
 
 
 def restore_mission_run(
@@ -533,6 +647,7 @@ def apply_result(
     *,
     template: MissionTemplate | None = None,
     event: str | None = None,
+    choose: TransitionChooser | None = None,
 ) -> tuple[MissionRunSnapshot, str | None]:
     """The engine's one "complete the issued step" prelude (pure).
 
@@ -543,8 +658,8 @@ def apply_result(
     step was issued.
 
     With the run's ``template``, a ``success`` also takes the transition the
-    issued step declares on ``event`` (:func:`select_transition`) and records
-    where it goes in ``position``. An event that selects no transition raises a
+    issued step declares on ``event`` (:func:`select_transition`, a guarded branch
+    chosen by ``choose``) and records where it goes in ``position``. An event that selects no transition raises a
     :class:`TransitionEventError` before anything changes; an event reported
     with no step issued, or with a result other than ``success``, is refused the
     same way, never dropped.
@@ -561,7 +676,7 @@ def apply_result(
     position = snapshot.position
     if result == "success":
         if template is not None:
-            position = select_transition(template, completed_step_id, event).to
+            position = select_transition(template, completed_step_id, event, choose).to
         if completed_step_id not in completed_steps:
             completed_steps.append(completed_step_id)
     elif result == "failed":
@@ -580,14 +695,15 @@ def apply_result(
     return applied, completed_step_id
 
 
-def check_reported_event(run_dir: Path, result: str, event: str | None) -> None:
+def check_reported_event(run_dir: Path, result: str, event: str | None, guard_check: TransitionGuardCheck | None = None) -> None:
     """Refuse, writing nothing, a result whose event selects no transition of the run's issued step.
 
     A ``success`` must name one of the issued step's declared events when it is
     left only on declared events, and may name only one it declares; an event
     with any other result, or with no step issued, is refused. The same rule
     :func:`apply_result` applies when the advance is planned, read here so a
-    caller can refuse before its own gates run. Raises :class:`TransitionEventError`.
+    caller can refuse before its own gates run, a guarded branch judged by the same
+    ``guard_check`` (:func:`choose_by_guards`). Raises :class:`TransitionEventError`.
     """
     snapshot = _read_snapshot(run_dir)
     issued = snapshot.issued_step_id
@@ -596,7 +712,7 @@ def check_reported_event(run_dir: Path, result: str, event: str | None) -> None:
             f"Event {event!r} was reported with result {result!r} and issued step {issued!r}; an event completes an issued step with result 'success'."
         )
     if result == "success" and issued is not None:
-        select_transition(_load_frozen_template(run_dir), issued, event)
+        select_transition(_load_frozen_template(run_dir), issued, event, _chooser(guard_check))
 
 
 def declared_event_transitions(run_dir: Path, step_id: str) -> list[dict[str, str]] | None:
@@ -626,6 +742,7 @@ def plan_advance(
     *,
     expected_issued_step: str | None = None,
     event: str | None = None,
+    guard_check: TransitionGuardCheck | None = None,
 ) -> AdvancePlan:
     """Compute what ``next_step`` will issue -- WITHOUT persisting or emitting.
 
@@ -647,7 +764,7 @@ def plan_advance(
     live_template_path = existing_template_path(snapshot)
     context = {**(actor_context or {}), "agent_id": agent_id}
 
-    snapshot, completed_step_id = apply_result(snapshot, result, template=template, event=event)
+    snapshot, completed_step_id = apply_result(snapshot, result, template=template, event=event, choose=_chooser(guard_check))
     decision = plan_next(snapshot, template, policy, actor_context=context, live_template_path=live_template_path)
 
     return AdvancePlan(
@@ -689,7 +806,17 @@ def _actor_payload_fields(agent_id: str, snapshot: MissionRunSnapshot) -> dict[s
 
 
 def _advance_rows(plan: AdvancePlan, agent_id: str) -> tuple[list[_Row], str | None, str | None]:
-    """The rows :func:`_commit_advance` writes for ``plan``, the step it issues and the decision it asks."""
+    """The rows :func:`_commit_advance` writes for ``plan``, the step it issues and the decision it asks.
+
+    A success records the transition its step took (FR-006, plan D1) in the existing
+    ``mission_next`` shapes, in this order: the event (``DecisionInputAnswered``; none
+    is ``next``), the step left (``NextStepAutoCompleted``), and the step it went to
+    (``NextStepIssued``) or the end (``MissionRunCompleted``). A replay reads a guarded
+    branch's choice from them (:func:`recorded_transition_target`).
+    """
+    # Guard outcomes of a step transition are NOT recorded: the ``mission_next`` payloads
+    # are ``extra="forbid"`` and carry no field for them. They are recorded once Events
+    # provides a carrier (spec-kitty-events #393, with #390; Operator decision, 24 Dec 2026).
     snapshot = plan.snapshot
     decision = plan.decision
     run_id = snapshot.run_id
@@ -780,6 +907,7 @@ def next_step(
     before_run_completed: Callable[[], None] | None = None,
     event: str | None = None,
     record: ProgressionRecorder | None = None,
+    guard_check: TransitionGuardCheck | None = None,
 ) -> NextDecision:
     """Advance current issued step and compute the next deterministic decision.
 
@@ -803,7 +931,7 @@ def next_step(
     # gate, #5884/FR-010) runs inside ``_commit_advance`` -- i.e. under the lock,
     # before completion is appended or emitted; if it raises nothing was written.
     with run_cursor_lock(Path(run_ref.run_dir)):
-        plan = plan_advance(run_ref, agent_id, result, policy_snapshot=policy_snapshot, actor_context=actor_context, event=event)
+        plan = plan_advance(run_ref, agent_id, result, policy_snapshot=policy_snapshot, actor_context=actor_context, event=event, guard_check=guard_check)
         _commit_advance(run_ref, plan, agent_id, emitter or NullEmitter(), before_run_completed=before_run_completed, record=record)
     return plan.decision
 

@@ -115,6 +115,7 @@ from runtime.next._internal_runtime.schema import (
     MissionTemplate,
     PromptStep,
     PromptTransition,
+    PromptTransitionGuard,
     effective_transitions,
 )
 
@@ -377,8 +378,24 @@ class MissionDefinition:
         """The template the definition names for ``spec.md``, if it names one."""
         return self.output_template("spec.md")
 
+    def _prompt_transition(self, transition: StepTransition) -> PromptTransition:
+        """A step transition as the run template carries it, each guard resolved against its definition."""
+        guards = []
+        for entry in transition.guards:
+            definition = self.guards[entry.ref]
+            guards.append(
+                PromptTransitionGuard(
+                    ref=entry.ref,
+                    implemented_by=definition.implemented_by,
+                    config=dict(entry.config),
+                    blocking=entry.blocking,
+                    on_indeterminate=definition.on_indeterminate or None,
+                )
+            )
+        return PromptTransition(to=transition.to, event=transition.event, guards=guards)
+
     def to_template(self) -> MissionTemplate:
-        """Project onto the engine's run template: the ordered steps, each after the last."""
+        """Project onto the engine's run template: the ordered steps, each after the last, with their transitions' guards."""
         steps: list[PromptStep] = []
         previous: str | None = None
         for step in self.steps:
@@ -389,7 +406,7 @@ class MissionDefinition:
                     description=step.description,
                     prompt=step.prompt,
                     depends_on=[previous] if previous else [],
-                    transitions=[PromptTransition(to=t.to, event=t.event) for t in step.transitions] if step.transitions else None,
+                    transitions=[self._prompt_transition(t) for t in step.transitions] if step.transitions else None,
                 )
             )
             previous = step.id

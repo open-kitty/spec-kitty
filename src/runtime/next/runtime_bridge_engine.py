@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from runtime.next._internal_runtime import MissionRunRef, NextDecision, ProgressionRecorder
     from runtime.next._internal_runtime.engine import AdvancePlan, ResultType
     from runtime.next._internal_runtime.events import RuntimeEventEmitter
+    from runtime.next._internal_runtime.schema import PromptTransition
 
 # ---------------------------------------------------------------------------
 # T011 — engine/planner private-access wrappers (reads and planning)
@@ -76,6 +77,62 @@ def plan_next(
     )
 
 
+# ---------------------------------------------------------------------------
+# Guarded step transitions (FR-005): the chooser the engine takes a guarded branch with
+# ---------------------------------------------------------------------------
+
+
+def _step_guard_findings(agent: str | None, step_id: str, event: str | None, transition: PromptTransition) -> tuple[str, ...]:
+    """Why ``transition`` of ``step_id`` may not be taken, by its guards (empty when it may).
+
+    The guards are evaluated by Core's builtins (``specify_cli.status.guards``:
+    ``evaluate``, then ``decide``) against what a step transition supplies. That is
+    deliberately minimal:
+
+    * ``edge``: from ``step_id`` to the transition's target, on ``event`` (``None``: ``next``);
+    * ``actor``: the agent ``next`` names (``--agent``);
+    * ``step``: ``step_id``.
+
+    Nothing else: ``next`` carries no workspace, reason or review reference. So
+    ``transition-context-complete`` asks for the actor, and also fails a transition on
+    an event named ``start`` (no workspace) or ``reset`` (no reason); ``review-ref``
+    fails unless it is non-blocking. A guard a step transition may not carry
+    (``GUARD_NOT_APPLICABLE_TO_STEP``, which the definition loader refuses at create)
+    is counted as failing, so a hand-edited frozen template never takes it unjudged.
+    """
+    from runtime.next.lifecycle_definition import STEP_TRANSITION_BUILTINS, GuardDefinition, GuardEntry, GuardNotApplicableToStepError
+    from specify_cli.status.guards import GuardInputs, TransitionEdge, decide, evaluate
+    from specify_cli.status.guards.builtins import GuardResult
+    from specify_cli.status.guards.evaluation import GuardOutcome
+
+    inputs = GuardInputs(edge=TransitionEdge(source=step_id, target=transition.to, event=event), actor=agent, step=step_id)
+    outcomes: list[GuardOutcome] = []
+    for guard in transition.guards:
+        definition = GuardDefinition(id=guard.ref, implemented_by=guard.implemented_by, on_indeterminate=guard.on_indeterminate or "block")
+        if not guard.implemented_by.startswith("builtin:") or definition.builtin not in STEP_TRANSITION_BUILTINS:
+            finding = f"{GuardNotApplicableToStepError.error_code}: {guard.implemented_by} judges a Work Package, not a step transition"
+            outcomes.append(GuardOutcome(guard=guard.ref, result=GuardResult.FAIL, findings=(finding,), blocking=guard.blocking))
+            continue
+        entry = GuardEntry(ref=guard.ref, config=dict(guard.config), blocking=guard.blocking)
+        outcomes.append(evaluate(entry, definition, inputs))
+    _allowed, refusals = decide(outcomes)
+    return tuple(f"guard {outcome.guard!r} {outcome.result.value}" + (f" ({'; '.join(outcome.findings)})" if outcome.findings else "") for outcome in refusals)
+
+
+def step_guard_check(agent: str | None) -> Callable[[str, str | None, PromptTransition], tuple[str, ...]]:
+    """The guard check a ``next`` by ``agent`` injects into the engine (``guard_check``).
+
+    The engine takes the one transition on the reported event whose guards pass under
+    it; none passing is ``STEP_TRANSITION_NO_GUARD_PASSES``, more than one
+    ``STEP_TRANSITION_AMBIGUOUS``; both are raised before anything is written.
+    """
+
+    def check(step_id: str, event: str | None, transition: PromptTransition) -> tuple[str, ...]:
+        return _step_guard_findings(agent, step_id, event, transition)
+
+    return check
+
+
 #: Reading/planning failures of a read-only advance preview: an unreadable run
 #: or template (``OSError`` / ``ValueError``, which covers pydantic validation
 #: and JSON errors), a runtime error, or malformed template YAML. The real
@@ -103,8 +160,16 @@ def plan_advance(
     ``expected_issued_step`` carries the caller-evaluated bootstrap step into
     the plan so ``commit_advance`` can refuse a run whose issued step changed
     since (#5682 expected-step CAS). ``None`` preserves today's behaviour.
-    ``event`` is the declared event the result reports (``next --event``)."""
-    return _engine.plan_advance(run_ref, agent_id, cast("ResultType", result), expected_issued_step=expected_issued_step, event=event)
+    ``event`` is the declared event the result reports (``next --event``); a guarded
+    branch is judged by :func:`step_guard_check` for ``agent_id``."""
+    return _engine.plan_advance(
+        run_ref,
+        agent_id,
+        cast("ResultType", result),
+        expected_issued_step=expected_issued_step,
+        event=event,
+        guard_check=step_guard_check(agent_id),
+    )
 
 
 def commit_advance(
@@ -124,10 +189,11 @@ def commit_advance(
     return _engine.commit_advance(run_ref, plan, agent_id, emitter, before_run_completed=before_run_completed, record=record)
 
 
-def check_reported_event(run_dir: Path, result: str, event: str | None) -> None:
+def check_reported_event(run_dir: Path, result: str, event: str | None, *, agent: str | None = None) -> None:
     """Wrap ``_internal_runtime.engine.check_reported_event`` (live attribute lookup): refuse,
-    writing nothing, a result whose event selects no transition of the run's issued step."""
-    _engine.check_reported_event(run_dir, result, event)
+    writing nothing, a result whose event selects no transition of the run's issued step,
+    a guarded branch judged as :func:`plan_advance` judges it for ``agent``."""
+    _engine.check_reported_event(run_dir, result, event, step_guard_check(agent))
 
 
 def declared_events(run_dir: Path, step_id: str) -> list[dict[str, str]] | None:
