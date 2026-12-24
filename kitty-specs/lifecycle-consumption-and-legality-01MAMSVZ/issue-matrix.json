@@ -84,6 +84,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#8524": {
+      "evidence_ref": "Fixed by #8529 (refusal by name); S1 WP01 c158814d supersedes that refusal deliberately by executing the lifecycle",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#8529": {
       "evidence_ref": "Cited for context; no work owed by S1",
       "fr": null,
