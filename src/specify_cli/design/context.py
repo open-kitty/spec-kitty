@@ -22,7 +22,6 @@ from runtime.next.mission_definition import (
     MissionDefinition,
     MissionDefinitionError,
     frozen_definition,
-    load_mission_definition,
     supplied_definition,
 )
 from specify_cli.core.governance_provider import (
@@ -32,8 +31,8 @@ from specify_cli.core.governance_provider import (
     for_work_in_flight,
     gap_record,
     offered_mission_types,
-    provided_definition,
     render,
+    served_definition,
 )
 from specify_cli.decisions import service, store
 from specify_cli.decisions.models import DecisionStatus, OriginFlow
@@ -152,11 +151,11 @@ def _supplied_mission_types(repo_root: Path, *, before_creation: bool) -> list[s
 def _definition_before_creation(repo_root: Path, mission_type: str) -> MissionDefinition | None:
     """The definition a Mission of ``mission_type`` would be created from: Charter's when governed, else the project's."""
     try:
-        served = provided_definition(repo_root, mission_type, operation="design-context")
+        served = served_definition(repo_root, mission_type, operation="design-context")
     except GovernanceRefusal as exc:
         raise DesignContextError(exc.error_code, str(exc)) from exc
     if served is not None:
-        return load_mission_definition(served.directory)
+        return served.definition
     return supplied_definition(repo_root, mission_type)
 
 

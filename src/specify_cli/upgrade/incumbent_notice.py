@@ -41,6 +41,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from specify_cli.orchestrator_api.envelope import CONTRACT_VERSION
+
 __all__ = [
     "IncumbentNotice",
     "collect_notice",
@@ -93,7 +95,8 @@ _RELEASE_NOTES: tuple[str, ...] = (
     "Custom Mission Types: the runtime decision-input mechanism is withdrawn with no replacement. "
     "A definition declaring `requires_inputs`, `audit_steps` or `raci` is refused (MISSION_DEFINITION_UNSUPPORTED_FIELD), "
     "`next --answer` / `--decision-id` and "
-    "`orchestrator-api answer-decision` are gone, and the orchestrator-api contract is now 2.0.0 (a major version).",
+    "`orchestrator-api answer-decision` are gone. The orchestrator-api contract took a major version for this "
+    f"(2.0.0); this release serves contract {CONTRACT_VERSION}.",
 )
 
 

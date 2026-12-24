@@ -160,8 +160,13 @@ already committed — so recording the closure by mutating the per-record file
 
 The resolved design (#4397, option "record closure on the append-only spine"):
 
-- **Per-record `kitty-ops/<id>.jsonl` files are byte-frozen once committed.**
-  The sweep never touches them.
+- **Per-record `kitty-ops/<id>.jsonl` files keep their committed bytes.**
+  The sweep never touches them. *Amended 2026-12-24 (#8528, Operator ruling):*
+  an Op that spans several pull requests closes in its own record after its
+  opening row landed, so the preservation gate admits a byte-prefix-preserving
+  append to a committed per-record file when every new row is a v2 `completed`
+  event or an `artifact_link` / `commit_link` row for that Op, and the record
+  closes at most once.
 - **Sweep closures are recorded on a dedicated append-only spine,
   `kitty-ops/op-closures.jsonl`** — one v2 `OpCompletedEvent` JSON line per
   closure (same frozen model as the per-record `completed` event, carrying

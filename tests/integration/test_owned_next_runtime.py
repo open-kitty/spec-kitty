@@ -727,7 +727,7 @@ class TestOwnedRunIdentity:
         assert list(index) == [checkouts.mission_id]
         assert index[checkouts.mission_id]["mission_id"] == checkouts.mission_id
 
-    def test_unbound_legacy_run_is_adopted_under_the_verified_fact(self, owned_checkouts) -> None:
+    def test_unbound_legacy_run_is_adopted_under_the_verified_fact(self, owned_checkouts, monkeypatch) -> None:
         """A run recorded before identity could be read from P (keyed
         ``legacy-<slug>``) is adopted, not wedged on: the validated fact IS the
         ownership verification ``RunIdentityMigrationRequired`` asks for."""
@@ -741,9 +741,13 @@ class TestOwnedRunIdentity:
         fact = _mint(checkouts)
         # The pre-fix owned shape started the run without the fact, reading the Mission at
         # R, where only the definition is recorded (no meta.json, so no identity: the run
-        # is keyed ``legacy-<slug>``).
+        # is keyed ``legacy-<slug>``). The release that left such a run committed no
+        # progression record, and today's start refuses a record it cannot place without
+        # the fact (#8518), so the seed starts it as that release did: no record row.
         record_mission_type(checkouts.repository_root / "kitty-specs" / checkouts.mission_slug)
-        legacy = get_or_start_run(checkouts.mission_slug, checkouts.owned_root, "software-dev")
+        with monkeypatch.context() as seeding:
+            seeding.setattr("runtime.next.runtime_bridge_io._record_run_started", lambda *_args, **_kwargs: None)
+            legacy = get_or_start_run(checkouts.mission_slug, checkouts.owned_root, "software-dev")
         index_path = checkouts.owned_root / ".kittify" / "runtime" / "feature-runs.json"
         assert list(json.loads(index_path.read_text(encoding="utf-8"))) == [f"legacy-{checkouts.mission_slug}"]
 

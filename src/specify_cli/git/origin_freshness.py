@@ -515,19 +515,43 @@ def _status_update_steps(verdict: FreshnessVerdict, checkout: Path | None) -> li
     return [f"git worktree add <path> {branch}    (or: git switch {branch})", f"git pull --no-rebase {remote} {branch}    (in that checkout)"]
 
 
+def _rebuilt_branch_lines(verdict: FreshnessVerdict) -> list[str]:
+    """For a diverged branch: the merge above is wrong when the local branch was rebuilt on purpose (#8525).
+
+    A refusal that names a commit no review covers (``LANE_MOVED_AFTER_APPROVAL``,
+    ``COMMIT_IN_NO_REVIEW_WINDOW``) is cleared by rebuilding the branch without it; the remote
+    still holds the commit, so merging the remote branch would bring it back.
+    """
+    if verdict.state is not FreshnessState.DIVERGED:
+        return []
+    where = f"{verdict.remote}/{verdict.branch}"
+    return [
+        "  If you rebuilt this branch on purpose to take a refused commit off it, do not merge: the remote still holds that commit.",
+        f"    First check that {where} holds nothing else you need: git log {verdict.branch}..{where}",
+        f"    If it shows only the commits you removed, publish the rebuilt branch: git push --force-with-lease {verdict.remote} {verdict.branch}",
+        "    (it discards every commit on the remote branch that the local one lacks).",
+    ]
+
+
 def _status_remedy(verdict: FreshnessVerdict, checkout: Path | None, *, merge_record_exists: bool) -> list[str]:
     """Update the evidence branch where it lives; with a merge record, abort first."""
     steps = _status_update_steps(verdict, checkout)
+    rebuilt = _rebuilt_branch_lines(verdict)
+    # The rebuilt-branch route comes first: an agent following the remedy from the top must not merge
+    # the removed commit back before it reads that the merge is wrong for a branch rebuilt on purpose.
+    lead = "Otherwise, " if rebuilt else ""
     if merge_record_exists:
         return [
-            "  A consolidation record exists. Recover with:",
+            *rebuilt,
+            f"  {lead}{'a' if rebuilt else 'A'} consolidation record exists. Recover with:",
             "    spec-kitty consolidate --abort",
             *(f"    {step}" for step in steps),
             "    spec-kitty consolidate",
         ]
+    update = f"{lead}update it with:" if rebuilt else "Update it with:"
     if len(steps) == 1:
-        return [f"  Update it with: {steps[0]}", _RERUN_LINE]
-    return ["  Update it with:", *(f"    {step}" for step in steps), _RERUN_LINE]
+        return [*rebuilt, f"  {update} {steps[0]}", _RERUN_LINE]
+    return [*rebuilt, f"  {update}", *(f"    {step}" for step in steps), _RERUN_LINE]
 
 
 def _diverged_lane_remedy(remote: str | None, branch: str) -> list[str]:

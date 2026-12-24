@@ -29,6 +29,17 @@ def test_wheel_contains_no_kittify_paths(build_artifacts: dict[str, Path]) -> No
 
 
 @pytest.mark.slow
+def test_wheel_ships_no_contextive_glossaries(build_artifacts: dict[str, Path]) -> None:
+    """The Contextive editor glossaries are a development aid, not product content (#8543)."""
+    with zipfile.ZipFile(build_artifacts["wheel"]) as zf:
+        shipped = [name for name in zf.namelist() if "/.contextive/" in name or name.endswith("/.contextive.yml")]
+    assert not shipped, f"Wheel ships Contextive glossaries: {shipped}"
+    assert any((Path(__file__).resolve().parents[3] / "src" / "specify_cli").rglob(".contextive.yml")), (
+        "no Contextive glossary in the source tree: the check above is vacuous"
+    )
+
+
+@pytest.mark.slow
 def test_wheel_contains_no_filled_charter(build_artifacts: dict[str, Path]) -> None:
     """Verify wheel doesn't contain a filled charter under memory/."""
     wheel_path = build_artifacts["wheel"]

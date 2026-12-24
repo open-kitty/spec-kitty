@@ -97,6 +97,8 @@ class _Service:
     list_reads: int = 0
     #: The Mission Type the list puts in force (on its last page).
     in_force_id: str = "checks"
+    #: The id the served definition carries; ``None`` serves the requested id (#8541).
+    served_id: str | None = None
     #: The transitions each step serves (real client models); a step not named serves the implicit one.
     transitions: dict[str, list[Any] | None] = field(default_factory=dict)
     #: The work-package moves and completion condition each step serves.
@@ -137,7 +139,7 @@ class _EffectiveMissionTypesApi:
         )
         steps = [types.SimpleNamespace(id=step_id) for step_id in self.service.step_ids]
         definition = types.SimpleNamespace(
-            id=mission_type, schema_version="1.0", title="Checks", description="d", content=None,
+            id=self.service.served_id or mission_type, schema_version="1.0", title="Checks", description="d", content=None,
             requires_substantive_spec=True, path_conventions=None, expected_output_artifacts=[artifact("output.report", "report.md", False)],
             steps=steps, skeletons=[types.SimpleNamespace(path=self.service.skeleton_path)],
             requirement_kinds=[types.SimpleNamespace(prefix=p, term=t, coverage=c) for p, t, c in self.service.requirement_kinds],
