@@ -177,20 +177,27 @@ def test_upgrade_with_extra_index_pins_the_target(method: InstallMethod) -> None
     assert f"spec-kitty-cli=={_RC}" in argv
 
 
-@pytest.mark.parametrize("target", [_RC, None])
-def test_uv_upgrade_with_extra_index_prints_no_uv_command(target: str | None) -> None:
-    """uv's only cross-index mode was ruled out; the note names the pip route instead."""
+def test_uv_upgrade_with_extra_index_prints_the_documented_pinned_command() -> None:
+    """The guide's uv route (Operator ruling, #8531): a pin, the release index and unsafe-best-match (#8547)."""
+    argv = _upgrade_argv(InstallMethod.UV_TOOL, _RC, _RELEASE_INDEX)
+    assert argv[:4] == ("uv", "tool", "install", "--force")
+    assert "--prerelease=if-necessary-or-explicit" in argv
+    assert _flag_value(argv, "--index") == _RELEASE_INDEX
+    assert _flag_value(argv, "--index-strategy") == "unsafe-best-match"
+    assert argv[-1] == f"spec-kitty-cli=={_RC}"
+
+
+def test_uv_upgrade_with_extra_index_and_no_pin_names_the_guide() -> None:
     cmd = plan_remediation(
         _runtime(InstallMethod.UV_TOOL),
         RemediationIntent.UPGRADE,
-        target,
+        None,
         package_name="spec-kitty-cli",
         extra_index_url=_RELEASE_INDEX,
     )
     assert cmd.intent == RemediationIntent.MANUAL_GUIDANCE
     assert cmd.argv is None
-    assert cmd.note is not None
-    assert "pipx --backend pip" in cmd.note
+    assert cmd.note is not None and "install-spec-kitty" in cmd.note
 
 
 def test_pipx_upgrade_with_extra_index_uses_the_pip_backend_and_reinstalls_the_pin() -> None:
