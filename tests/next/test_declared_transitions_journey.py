@@ -655,3 +655,40 @@ def test_a_journal_behind_the_record_is_rebuilt_even_when_the_cursor_is_current(
     assert [row["event_type"] for row in mission.journal()] == [t for t, _ in _progression(log)], "the journal holds the record"
     mission.produce("report.md")
     assert mission.advance()["step_id"] == "authorize"
+
+
+_NEXT_SPELLED = _DEFINITION.replace("  - to: write-up\n    event: sufficient\n", "  - to: write-up\n    event: next\n", 1)
+
+
+def test_the_next_event_spelled_out_is_the_transition_on_no_event_live_and_on_replay(tmp_path: Path) -> None:
+    """Charter ADR-0050: an absent event counts as ``next``; the reader records ``event: next`` as no event (#8524).
+
+    A performer may report the spelling (``--event next``): it is taken live, recorded as the answer
+    ``next``, and a fresh clone replays that answer to the same step, as a plain success would be.
+    """
+    assert "event: next" in _NEXT_SPELLED
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    mission = _create(tmp_path / "a", definition=_NEXT_SPELLED)
+    assert mission.advance()["step_id"] == "collect"
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    assert mission.advance()["step_id"] == "assess"
+
+    assert mission.advance("next")["step_id"] == "write-up"
+    recorded = _progression(mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl")
+    assert [p["answer"] for t, p in recorded if t == "DecisionInputAnswered"] == ["next"]
+
+    branch = subprocess.run(["git", "branch", "--show-current"], cwd=mission.repo, capture_output=True, text=True, check=True).stdout.strip()
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", "--branch", branch, str(mission.repo), str(clone))
+    assert _Mission(clone, mission.env, mission.slug).query()["step_id"] == "write-up"
+
+    plain = _create(tmp_path / "b", definition=_NEXT_SPELLED)
+    plain.advance()
+    plain.produce("register.md")
+    _git(plain.repo, "add", "-A")
+    _git(plain.repo, "commit", "-qm", "register")
+    plain.advance()
+    assert plain.advance()["step_id"] == "write-up"

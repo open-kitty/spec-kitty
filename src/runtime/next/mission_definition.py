@@ -96,6 +96,7 @@ from kernel.requirement_kind_vocabulary import REQUIREMENT_PREFIX_PATTERN
 from kernel.tree_removal import remove_tool_owned_tree
 
 from runtime.next._internal_runtime.schema import (
+    DEFAULT_EVENT,
     END,
     MissionMeta,
     MissionRuntimeError,
@@ -132,8 +133,6 @@ STEP_FIELDS: frozenset[str] = frozenset(
 )
 #: The keys of a step's ``transitions`` entry the executor acts on.
 TRANSITION_FIELDS: frozenset[str] = frozenset({"to", "event"})
-#: The event of a transition that states none (Charter ADR-0050): ``event: next`` is that transition.
-DEFAULT_EVENT = "next"
 #: A transition's event token, as the packs contract states it.
 _EVENT_TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
 #: The step keys carried as written and not interpreted (FR-013).

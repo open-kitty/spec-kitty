@@ -154,6 +154,9 @@ class MissionMeta(BaseModel):
 
 #: The reserved terminal a Mission-level transition may go to (Charter ADR-0050 decision 11).
 END = "end"
+#: The event of a transition that states none (Charter ADR-0050: an absent event counts as ``next``);
+#: an authored or reported ``next`` is that transition.
+DEFAULT_EVENT = "next"
 
 
 class PromptTransition(BaseModel):

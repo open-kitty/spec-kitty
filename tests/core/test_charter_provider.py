@@ -510,8 +510,12 @@ def _lifecycle() -> Any:
         ({"moves": {"plan": [models.MissionWorkPackageMove(var_from="proposed", to="investigating")]}}, "work_package_moves"),
         ({"completes": {"plan": models.MissionCompletesWhen(work_packages_in=["accepted"])}}, "completes_when"),
         ({"transitions": {"plan": [_authored("end", guards=(_guard_entry(),))]}}, "guard"),
+        (
+            {"transitions": {"plan": [models.MissionStepTransition(to="end", event="next", guards=[_guard_entry("step_enhancement")], implicit=True)]}},
+            "guard",
+        ),
     ],
-    ids=["lifecycle", "moves", "completes-when", "transition-guard"],
+    ids=["lifecycle", "moves", "completes-when", "transition-guard", "implicit-transition-guard"],
 )
 def test_what_core_cannot_execute_is_refused_by_name_as_local_supply_is(
     established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, served: dict[str, Any], field_named: str
