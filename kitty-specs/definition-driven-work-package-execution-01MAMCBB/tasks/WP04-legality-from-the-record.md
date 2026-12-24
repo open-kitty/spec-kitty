@@ -47,7 +47,7 @@ A WP is seeded into the authored `initial` state. In S1 that is always one of th
 
 ## Open dependency
 
-What a Mission recorded *without* a lifecycle runs under (Q-L, asked of the Operator on 24 Dec). Until it is ruled, keep today's `wp_state.py` machine for exactly those Missions, behind one named function (`legacy_interpretation()`) and nothing more, so the ruling changes one place. Do not extend it.
+Q-L is ruled: "Record by migration" (C-013). Missions recorded without a lifecycle get the foundation lifecycle written into their record by WP09's upgrade migration. Until WP09 lands, keep today's `wp_state.py` machine for exactly those Missions, behind one named function (`legacy_interpretation()`) and nothing more. WP09 deletes it.
 
 ## Subtasks
 
