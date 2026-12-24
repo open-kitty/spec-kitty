@@ -207,6 +207,8 @@ def test_an_unfamiliar_type_without_work_packages_runs_is_accepted_lands_and_end
     # A dirty checkout refuses the landing before anything moves.
     (project.repo / "notes.md").write_text("# Project notes\n\nan uncommitted edit\n", encoding="utf-8")
     project.refused("LANDING_CHECKOUT_DIRTY", *land)
+    # The dry run says every condition holds only when the landing itself would proceed.
+    project.refused("LANDING_CHECKOUT_DIRTY", *land, "--dry-run")
     assert project.git("branch", "--show-current").strip() != "main"
     project.git("checkout", "--", "notes.md")
 
