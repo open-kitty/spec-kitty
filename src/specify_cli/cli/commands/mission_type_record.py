@@ -215,24 +215,11 @@ def _definition_to_record(
 
 def _charter_definition(repo_root: Path, mission_type: str, *, operation: str) -> tuple[MissionDefinition, dict[str, object]]:
     """The definition Charter supplies for ``mission_type``, and its provenance as create records it."""
-    from runtime.next.mission_definition import MissionDefinitionIdMismatchError, load_mission_definition
+    from specify_cli.core.governance_provider import served_definition
 
-    from specify_cli.core.governance_provider import provided_definition
-
-    served = provided_definition(repo_root, mission_type, operation=operation)
+    served = served_definition(repo_root, mission_type, operation=operation)
     assert served is not None  # the caller established that the project is governed
-    definition = load_mission_definition(served.directory)
-    if definition.id != mission_type:
-        raise MissionDefinitionIdMismatchError(f"Charter served a definition of Mission Type {definition.id!r} for {mission_type!r}")
-    provenance: dict[str, object] = {
-        "source": "charter",
-        "activation": served.activation,
-        "revision": served.revision,
-        "governance_fingerprint": served.governance_fingerprint,
-        "source_fingerprint": served.source_fingerprint,
-        "pack": served.pack_id,
-    }
-    return definition, provenance
+    return served.definition, dict(served.provenance)
 
 
 def _refuse_present_record(mission_dir: Path, slug: str) -> None:

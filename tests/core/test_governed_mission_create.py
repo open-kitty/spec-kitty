@@ -21,7 +21,7 @@ from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANC
 from specify_cli.core import charter_provider as cp
 from specify_cli.core.governance_provider import POINTER_PATH
 from specify_cli.core.mission_creation import create_mission_core
-from runtime.next.mission_definition import MissionDefinitionUnsupportedFieldError
+from runtime.next.mission_definition import MissionDefinitionIdMismatchError, MissionDefinitionUnsupportedFieldError
 from tests.core.test_charter_provider import _authored, _install, _lifecycle, _Service
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -104,6 +104,17 @@ def test_a_served_work_package_lifecycle_refuses_the_create_by_name(governed_rep
     _install(monkeypatch, _Service(lifecycle=_lifecycle()))
 
     with pytest.raises(MissionDefinitionUnsupportedFieldError, match="'work_package_lifecycle'"):
+        create_mission_core(governed_repo, "demo", **_CREATE)
+
+    assert list((governed_repo / "kitty-specs").iterdir()) == []
+
+
+def test_a_definition_served_under_another_id_refuses_the_create(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Afterimage R1, through the one governed-definition read (#8541): the Mission would record
+    # the type it asked for while running another type's definition.
+    _install(monkeypatch, _Service(served_id="research"))
+
+    with pytest.raises(MissionDefinitionIdMismatchError, match="'research' for 'checks'"):
         create_mission_core(governed_repo, "demo", **_CREATE)
 
     assert list((governed_repo / "kitty-specs").iterdir()) == []
