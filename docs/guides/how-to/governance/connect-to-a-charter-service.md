@@ -3,7 +3,7 @@ title: How to Connect a Project to a Charter Service
 description: Install the Charter client, point a project at a running Charter service, and know what each command does when Charter answers, refuses or cannot be reached.
 doc_status: active
 kind: How-To
-updated: '2026-12-21T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -43,10 +43,13 @@ You need:
 
 This Spec Kitty reads Charter `service-v0.1.0-rc.10`, which serves contract `0.2.0-rc.10`: the contract of the client
 it installs, `openkitty-charter-client` 0.2.0rc10. Charter rc.10 reads only packs whose `pack.yaml` declares
-`schema_version` `"2.0"`, so the packs of Open Packs v0.3.0 (`"1.0"`) are refused by it; register packs from an Open
-Packs release that publishes 2.0 packs. This journey has not yet been run on rc.10 (#8410): the last run was on
-Charter's interim `service-v0.1.0-rc.8` with Open Packs v0.3.0, on linux-x64 with Java 25 (Eclipse Temurin). It is
-technical evidence, not a qualification of the journey.
+`schema_version` `"2.0"`, so the packs of Open Packs v0.3.0 (`"1.0"`) are refused by it; register the packs of Open
+Packs v0.4.0, the first release that publishes 2.0 packs. Its foundation aggregator is named `general-purpose` (it was
+`built-in` before v0.4.0; its `pack_id` is unchanged), so an activation over the foundation packs names
+`general-purpose`. Steps 2 to 4 were last run on 2026-12-24 with `service-v0.1.0-rc.10` and the seven foundation
+packs of Open Packs v0.4.0 registered from the release's archives, on linux-x64 with Java 25 (Eclipse Temurin
+25.0.5+8), from a source checkout of Spec Kitty with `openkitty-charter-client` 0.2.0rc10; step 1, the install from
+the release index, was not part of that run (#8410). It is technical evidence, not a qualification of the journey.
 Spec Kitty reads only that exact contract version: a service on any other contract version is refused with
 `CHARTER_CONTRACT_MISMATCH`.
 
