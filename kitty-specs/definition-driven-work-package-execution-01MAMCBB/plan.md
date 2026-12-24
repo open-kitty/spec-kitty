@@ -106,9 +106,11 @@ Where the facts in S2 and S4 are recorded depends on R-8. A fact the Events cont
 ## Decisions taken in planning
 
 - **Mover declares (Q1).** `move-task` and the step commands take an explicit admit, exclude or new-contribution declaration. The default is continuation with no decision. Nothing is inferred from state names or guards.
-- **Landing (Q2 + C-008).** Consolidation records the landing fact: the content incorporated and the target SHA. It moves a WP only by a transition the definition declares for that occurrence, under its guards. If progression is refused, the landing stands and the refusal is recorded beside it. Software-dev under the foundation lifecycle declares none, so its WPs stay `approved` after landing and the review step's `completes_when` accepts `approved`. That changes what software-dev users see (no `done`). It is reported in the release notes, and the Lab is told so Open Packs can declare the landing transition if it wants `done`.
+- **Landing (Q2 + C-008, Operator "Declare it in packs").** Consolidation records the landing fact: the content incorporated and the target SHA. It moves a WP only by a transition the definition declares for that occurrence, under its guards. If progression is refused, the landing stands and the refusal is recorded beside it. Software-dev's foundation lifecycle (#502) declares `approved -> done` on `landed`, so its users keep seeing `done`. How the occurrence is expressed is escalation E-1 (research R-9).
 - **Derive once (Q3).** One recorded `migration:` actor derives decisions and contributions for in-flight Missions from their lane events. The derivation is an interpretation of history: no history is rewritten. After it runs, the lane-name readers are removed.
 - **The non-owned `next` lifecycle records (dispatcher's open item).** They are committed with the Mission, because history must travel with the project (fresh-clone reconstruction, SC-004). They are decided in S3.
+
+**Planning review folded:** research R-9, decisions D-1 to D-13. They re-cut the slices (D-8): S1 = consumption + legality; recording the facts, S4 and the migration are gated on Events 13's `operational_fact` family.
 
 ## Implementation Concern Map
 
