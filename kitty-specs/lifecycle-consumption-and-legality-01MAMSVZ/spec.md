@@ -63,11 +63,11 @@ A Mission created before this change, recorded without a lifecycle, runs exactly
 | ID | Requirement | Umbrella | Status | Delivery | No-op passable? |
 |----|-------------|----------|--------|----------|-----------------|
 | FR-001 | The recorded definition is self-contained. The lifecycle (initial state, states, expanded edges with guards), the guard definitions and the assets are recorded in `kitty-specs/<m>/mission-type/`, from Charter's resolved read or from a standalone supply. One reader loads both. #8529's reference-only record is replaced. | definition-driven-work-package-execution-01MAMCBB#FR-001 | Proposed | [build] | no |
-| FR-002 | Anything Core cannot execute is refused at create, by name, with nothing created: `LIFECYCLE_STATES_NOT_RECORDABLE`, unknown builtins, `asset:` guards from untrusted packs, missing assets, fields outside the contract. | definition-driven-work-package-execution-01MAMCBB#FR-002 | Proposed | [build] | no |
+| FR-002 | Anything Core cannot execute is refused at create, by name, with nothing created: `LIFECYCLE_STATES_NOT_RECORDABLE`, unknown builtins, `asset:` guards (C-006), fields outside the contract. | definition-driven-work-package-execution-01MAMCBB#FR-002 | Proposed | [build] | no |
 | FR-003 | A WP starts in the authored `initial` state. A move is legal only along a recorded edge whose blocking guards pass. `force` behaves as today. For Missions with a recorded lifecycle, no fixed edge table is consulted. | definition-driven-work-package-execution-01MAMCBB#FR-003 | Proposed | [build] | no |
-| FR-004 | Core evaluates the six contract builtins and `asset:` guards under guard/1 (trusted packs only, timeout, fail closed), on WP edges and on step transitions. Guards record nothing. `review-approved` compares the identities on record and reads no role. | definition-driven-work-package-execution-01MAMCBB#FR-004 | Proposed | [build] | no |
+| FR-004 | Core evaluates the six contract builtins, on WP edges and on step transitions. Guards record nothing and read no role (C-007). | definition-driven-work-package-execution-01MAMCBB#FR-004 | Proposed | [build] | no |
 | FR-005 | Steps are selected by the definition: a WP's activity is the step whose declared moves include an eligible edge from its standing; a step is left only when its `completes_when` and its transitions' guards pass; a guarded transition is chosen by its guards. No source file selects behaviour by a step id. | definition-driven-work-package-execution-01MAMCBB#FR-005 | Proposed | [build] | no |
-| FR-006 | The step transition taken, with its event and guard outcomes, is recorded in #8497's `mission-events.jsonl` in Events' `mission_next` shapes. No new Core shapes are added. | definition-driven-work-package-execution-01MAMCBB#FR-006 | Proposed | [build] | no |
+| FR-006 | The step transition taken (from step, to step, event) is recorded in #8497's `mission-events.jsonl` using Events' existing `mission_next` shapes. No new shapes. Guard outcomes of step transitions are recorded once Events provides a carrier (spec-kitty-events #393, with #390). Operator decision, 24 Dec 2026. | definition-driven-work-package-execution-01MAMCBB#FR-006 | Proposed | [build] | no |
 | FR-007 | The upgrade guide states the transitional limit: Core before this release refuses Open Packs foundation 4.1.0's software-dev. A changelog fragment names the first Core release that runs it. | definition-driven-work-package-execution-01MAMCBB#FR-013 | Proposed | [build] | no |
 
 ### Non-Functional Requirements
@@ -84,6 +84,10 @@ A Mission created before this change, recorded without a lifecycle, runs exactly
 | C-001 | All of the umbrella's constraints C-001 to C-014 apply, along with the amendments on #8538. | Fixed |
 | C-002 | Events stays at 12. Only the nine incumbent state names are recordable in this slice. | Fixed |
 | C-003 | Touching `tests/conftest.py`, `tests/_support/`, `pytest.ini` or `pyproject.toml` requires a full run dispatched by hand (#8204). | Fixed |
+| C-004 | Operator, 24 Dec 2026: the authored meaning wins. Core follows the definition's `completes_when` as written: with #502, implement can be left while WPs are in_review, and review counts any cancel. The differences from today go in the release notes. | Fixed |
+| C-005 | Edges Events 12 cannot record are refused as `LIFECYCLE_NOT_RECORDABLE` until S5. That means states outside the nine, an `initial` other than `planned`, and an unforced edge outside Events 12's `_ALLOWED_TRANSITIONS`, which `move-task`'s wire validation enforces. | Fixed |
+| C-006 | `asset:` guards are refused by name in S1. No S1-recordable definition needs one: the Crossroads guards belong to research-inquiry, which S5 unlocks. Asset execution under guard/1 (umbrella C-007), with its trust policy, lands with S5. | Fixed |
+| C-007 | `review-approved` keeps today's predicate at the move: a recorded approval verdict. Review independence stays enforced at consolidation (#6715) until S4 re-homes it as a fact. US1 is "behave as today". | Fixed |
 
 ## Success Criteria *(mandatory)*
 
