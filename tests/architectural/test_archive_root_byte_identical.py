@@ -345,6 +345,66 @@ def _check_op_closures(baseline: dict[str, Blob], index: dict[str, Blob]) -> Non
     _op_closure_suffix(path, before, _disk(path, old.mode))
 
 
+# A per-Op record: ``kitty-ops/<invocation ULID>.jsonl`` (``InvocationWriter.invocation_path``).
+_OP_RECORD_PATH = re.compile(r"kitty-ops/[0-9A-HJKMNP-TV-Z]{26}\.jsonl")
+_OP_RECORD_LINK_EVENTS = {"artifact_link": ("kind", "ref"), "commit_link": ("sha",)}
+
+
+def _op_record_row(path: str, data: dict[str, Any], invocation_id: str) -> str:
+    """Validate one appended per-Op row; return its event kind."""
+    if data.get("invocation_id") != invocation_id:
+        raise ValueError(f"row names invocation {data.get('invocation_id')!r}, not this record's {invocation_id}")
+    event = data.get("event")
+    if event in _OP_RECORD_LINK_EVENTS:
+        required = ("event", "invocation_id", "at", *_OP_RECORD_LINK_EVENTS[event])
+        if set(data) != set(required) or not all(isinstance(data[key], str) and data[key] for key in required):
+            raise ValueError(f"{event} row must carry exactly {', '.join(required)} as non-empty strings")
+        return str(event)
+    if event != "completed" or not isinstance(parse_op_event(data), OpCompletedEvent):
+        raise ValueError("only completed, artifact_link and commit_link rows may be appended")
+    return "completed"
+
+
+def _op_record_suffix(path: str, before: bytes, after: bytes) -> None:
+    """Validate rows appended to a per-Op record that is already archive history (#8528).
+
+    Operator ruling (#8528): a per-Op record is append-only by construction (its
+    ``started`` row, then one close and its links), so an Op that spans several
+    pull requests may close in its own record after the opening row landed. The
+    historical byte prefix must be preserved; every appended row must be a v2
+    ``completed`` event or an ``artifact_link`` / ``commit_link`` row for this
+    record's Op; and the record holds at most one ``completed`` row. Nothing else
+    in the record may change.
+    """
+    if after == before:
+        return
+    assert after.startswith(before), f"{path}: historical byte prefix changed"
+    assert before.endswith(b"\n"), f"{path}: unterminated historical boundary"
+    suffix = after[len(before) :]
+    assert suffix.endswith(b"\n"), f"{path}: incomplete suffix record"
+    invocation_id = Path(path).stem
+    completed = sum(1 for row in before.splitlines() if row.strip() and json.loads(row).get("event") == "completed")
+    for number, row in enumerate(suffix[:-1].split(b"\n"), 1):
+        try:
+            data = json.loads(row.decode("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("record must be an object")
+            if _op_record_row(path, data, invocation_id) == "completed":
+                completed += 1
+        except (UnicodeError, ValueError, KeyError, TypeError, LegacyRecordError) as error:
+            raise AssertionError(f"{path}: invalid suffix row {number}: {error}") from error
+    assert completed <= 1, f"{path}: an Op record closes once"
+
+
+def _check_op_record(path: str, baseline: dict[str, Blob], index: dict[str, Blob]) -> None:
+    old = baseline[path]
+    assert path in index, f"{path}: deleted or renamed in index"
+    assert index[path].mode == old.mode, f"{path}: index mode changed"
+    before = old.read()
+    _op_record_suffix(path, before, index[path].read())
+    _op_record_suffix(path, before, _disk(path, old.mode))
+
+
 def _json_object(raw: bytes) -> dict[str, Any]:
     def unique(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -802,6 +862,10 @@ def test_no_preexisting_archived_file_was_modified() -> None:
             # doctor-sweep closures; a prefix-preserving append is validated
             # structurally by ``_check_op_closures`` above.
             if path == OP_CLOSURES_RELATIVE_PATH.as_posix() and status == "M":
+                continue
+            # #8528: a landed per-Op record may take its close and links as appended rows.
+            if status == "M" and path in baseline and _OP_RECORD_PATH.fullmatch(path):
+                _check_op_record(path, baseline, index)
                 continue
             if path in admitted:
                 continue
@@ -1697,3 +1761,49 @@ def test_archive_freeze_gate_uses_the_exp_port_base_without_import_time_skip() -
         )
         for node in guarded_nodes.values()
     )
+
+
+_OP_ID = "01MAHFEE7PECFA1QTBT0947AQP"
+_OP_PATH = f"kitty-ops/{_OP_ID}.jsonl"
+_OP_OPENED = (
+    json.dumps({"event": "started", "invocation_id": _OP_ID, "profile_id": "python-pedro", "action": "generate", "started_at": "2026-12-24T00:00:00+00:00"}) + "\n"
+).encode()
+
+
+def _op_close(invocation_id: str = _OP_ID) -> str:
+    return OpCompletedEvent(invocation_id=invocation_id, completed_at="2026-12-24T01:00:00+00:00", outcome="done", closed_by="agent").to_jsonl_line()
+
+
+def _op_link(**fields: str) -> str:
+    return json.dumps({"invocation_id": _OP_ID, "at": "2026-12-24T01:00:00+00:00", **fields})
+
+
+def test_a_landed_op_record_takes_its_close_and_links() -> None:
+    """The documented close of an Op whose opening row already landed (#8528)."""
+    appended = "\n".join((_op_close(), _op_link(event="artifact_link", kind="artifact", ref="docs/x.md"), _op_link(event="commit_link", sha="abc123"))) + "\n"
+
+    _op_record_suffix(_OP_PATH, _OP_OPENED, _OP_OPENED + appended.encode())
+    assert _OP_RECORD_PATH.fullmatch(_OP_PATH) and not _OP_RECORD_PATH.fullmatch("kitty-ops/op-closures.jsonl")
+
+
+@pytest.mark.parametrize(
+    ("after", "message"),
+    [
+        (b"{}\n" + _OP_OPENED, "historical byte prefix changed"),
+        (_OP_OPENED + _OP_OPENED, "only completed"),
+        (_OP_OPENED + (_op_close() + "\n" + _op_close() + "\n").encode(), "closes once"),
+        (_OP_OPENED + (_op_close("01MAHFEE7PECFA1QTBT0947AQQ") + "\n").encode(), "not this record's"),
+        (_OP_OPENED + (_op_link(event="commit_link", sha="abc", note="x") + "\n").encode(), "exactly"),
+        (_OP_OPENED + _op_close().encode(), "incomplete suffix record"),
+    ],
+    ids=["rewrite", "second-start", "second-close", "foreign-op", "extra-field", "unterminated"],
+)
+def test_a_landed_op_record_refuses_anything_but_its_close_and_links(after: bytes, message: str) -> None:
+    with pytest.raises(AssertionError, match=message):
+        _op_record_suffix(_OP_PATH, _OP_OPENED, after)
+
+
+def test_a_closed_landed_op_record_takes_no_second_close() -> None:
+    closed = _OP_OPENED + (_op_close() + "\n").encode()
+    with pytest.raises(AssertionError, match="closes once"):
+        _op_record_suffix(_OP_PATH, closed, closed + (_op_close() + "\n").encode())
