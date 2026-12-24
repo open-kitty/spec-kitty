@@ -71,7 +71,11 @@ _TOPIC = "work"
 #: Headroom 13 (about 2.5%): enough for the next ordinary change (+1 to +3) or one more check the
 #: size of #7302's, while the regressions this test was written for (671 with the read cache lost,
 #: 834 with one ``worktree list`` per read) stay far above it.
-SPAWN_CEILING = 565
+#: Crossroads II I3 (#8497) registers an eighth merge driver, for ``mission-events.jsonl``, and
+#: consolidate checks each driver's ``.name`` and ``.driver`` config before it merges: 564 on main at
+#: e112af46e -> 566 (argv diff: the two ``config --local merge.spec-kitty-mission-events.*`` reads).
+#: The cost is one check per registered driver, not a lost cache or a repeated read. Headroom 13 again.
+SPAWN_CEILING = 579
 
 #: Runs the CLI with every git process start counted; the count lands in ``SPAWN_COUNT_FILE``.
 _COUNTING_SHIM = """
