@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAMX4HPP66P1XGX053SR5PQM", "profile_id": "python-pedro", "action": "generate", "request_text": "Fix #8543: .contextive/ development glossaries ship in the built wheel", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "7f76bbd2085e02d5", "governance_context_available": true, "started_at": "2026-12-24T20:51:03.290231+00:00"}
+{"event": "completed", "invocation_id": "01MAMX4HPP66P1XGX053SR5PQM", "completed_at": "2026-12-24T20:54:45.640652+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAMX4HPP66P1XGX053SR5PQM", "at": "2026-12-24T20:54:45.645086+00:00", "sha": "0d7ab0b50c9a5207366bb5af556687fda51ba839"}
