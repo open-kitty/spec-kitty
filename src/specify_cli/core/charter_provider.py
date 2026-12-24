@@ -33,7 +33,7 @@ from typing import Any
 import yaml
 from packaging.version import InvalidVersion, Version
 
-from runtime.next.mission_definition import DEFINITION_SUFFIX
+from runtime.next.mission_definition import DEFAULT_EVENT, DEFINITION_SUFFIX
 from specify_cli.core.governance_provider import (
     Answered,
     Established,
@@ -59,8 +59,6 @@ MISSION_TYPE_KIND = "mission_type"
 SOURCE_FINGERPRINT_HEADER = "Charter-Source-Fingerprint"
 #: The largest page the contract allows for the effective list.
 _PAGE_SIZE = 200
-#: The event Charter serves for a step transition that states none (ADR-0050 decision 8).
-_DEFAULT_EVENT = "next"
 
 
 # 408 and 429 say the provider cannot answer now; they are not its answer.
@@ -543,6 +541,9 @@ def _step(step: Any, files: _Files) -> dict[str, Any]:
         entry["description"] = step.description
     if step.role:
         entry["role"] = step.role
+    if step.model_tier is not None:
+        # Advisory (Charter ADR-0080 decision 12): carried as served, not interpreted, as the reader carries it locally.
+        entry["model_tier"] = _value(step.model_tier)
     entry["prompt_path"] = f"steps/{step.id}.prompt.md"
     files.add(entry["prompt_path"], (step.prompt or "").encode("utf-8"), f"step {step.id!r}'s prompt")
     if step.guidelines is not None:
@@ -554,6 +555,10 @@ def _step(step: Any, files: _Files) -> dict[str, Any]:
         entry["expected_output_artifacts"] = [_artifact(a) for a in step.expected_output_artifacts]
     if step.substeps:
         entry["substeps"] = [s.to_dict() for s in step.substeps]
+    if step.transitions is None and not step.on_demand:
+        # The contract serves every step of `steps` its effective transitions; without them the step
+        # would run as a straight line whatever the author declared.
+        raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered step {step.id!r} without its transitions")
     authored = [_transition(transition) for transition in step.transitions or () if not transition.implicit]
     if authored:
         entry["transitions"] = authored
@@ -572,7 +577,7 @@ def _transition(transition: Any) -> dict[str, Any]:
     refuses the transition it cannot guard rather than taking it unguarded.
     """
     entry: dict[str, Any] = {"to": transition.to}
-    if transition.event != _DEFAULT_EVENT:
+    if transition.event != DEFAULT_EVENT:
         entry["event"] = transition.event
     if transition.guards:
         entry["guard"] = [{"guard": guard.guard, "pack": guard.pack} for guard in transition.guards]

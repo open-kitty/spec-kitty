@@ -35,13 +35,15 @@ configured lifecycle, C-005) and the retired decision-input keys
 * Executed, per transition (:data:`TRANSITION_FIELDS`): ``to`` and ``event``, the
   packs contract's Mission-level transition (Charter ADR-0050 decision 8): a step
   is left for a declared step or the reserved ``end`` on a declared event, or on
-  no event (the ``next`` the performer reports with a plain success). A step that
+  no event (the ``next`` the performer reports with a plain success; ``event: next``
+  states that same transition, Charter ADR-0050). A step that
   declares none goes to the next step in the list, and the last step to ``end``.
   A transition ``guard`` is refused: this Core executes no guard a definition names
   yet, so two transitions of one step on the same event (a guard-selected branch)
   are refused as ambiguous rather than chosen between. ``on_demand_steps`` declare
   no transitions (ADR-0050 decision 11), and no step is named ``end``.
-* Carried as written, per step (:data:`CARRIED_STEP_FIELDS`): ``substeps``, kept
+* Carried as written, per step (:data:`CARRIED_STEP_FIELDS`): ``substeps`` and
+  ``model_tier`` (Charter ADR-0080's advisory cost tier, operator ruling 2026-12-24), kept
   as authored and not interpreted.
 * Carried and checked, top level (:data:`CARRIED_DEFINITION_FIELDS`):
   ``requirement_kinds``, the requirement kinds the Mission Type declares (Charter
@@ -130,10 +132,12 @@ STEP_FIELDS: frozenset[str] = frozenset(
 )
 #: The keys of a step's ``transitions`` entry the executor acts on.
 TRANSITION_FIELDS: frozenset[str] = frozenset({"to", "event"})
+#: The event of a transition that states none (Charter ADR-0050): ``event: next`` is that transition.
+DEFAULT_EVENT = "next"
 #: A transition's event token, as the packs contract states it.
 _EVENT_TOKEN = re.compile(r"[a-z][a-z0-9_-]*")
 #: The step keys carried as written and not interpreted (FR-013).
-CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps"})
+CARRIED_STEP_FIELDS: frozenset[str] = frozenset({"substeps", "model_tier"})
 #: The top-level keys carried and checked here and acted on by the requirement-ID grammar's callers (#8389).
 CARRIED_DEFINITION_FIELDS: frozenset[str] = frozenset({"requirement_kinds"})
 #: The keys of a ``requirement_kinds`` entry, and the coverage values a kind may declare (Charter ADR-0092).
@@ -512,7 +516,8 @@ class _Reader:
                 raw = item["event"]
                 if not isinstance(raw, str) or not _EVENT_TOKEN.fullmatch(raw):
                     raise self.fail(at, f"'event' must be a token of lower-case letters, digits, '_' and '-', starting with a letter; got {raw!r}")
-                event = raw
+                # An absent event counts as `next` (Charter ADR-0050), so the two spellings are one transition.
+                event = None if raw == DEFAULT_EVENT else raw
             if any(existing.event == event for existing in result):
                 named = f"event {event!r}" if event else "no event"
                 raise self.fail(

@@ -98,12 +98,14 @@ class _Service:
     #: The Mission Type the list puts in force (on its last page).
     in_force_id: str = "checks"
     #: The transitions each step serves (real client models); a step not named serves the implicit one.
-    transitions: dict[str, list[Any]] = field(default_factory=dict)
+    transitions: dict[str, list[Any] | None] = field(default_factory=dict)
     #: The work-package moves and completion condition each step serves.
     moves: dict[str, list[Any]] = field(default_factory=dict)
     completes: dict[str, Any] = field(default_factory=dict)
     #: The work-package lifecycle the type serves, and the guards it names.
     lifecycle: Any = None
+    #: The advisory model tier each step serves (Charter ADR-0080).
+    model_tiers: dict[str, Any] = field(default_factory=dict)
     guards: list[Any] = field(default_factory=list)
 
 
@@ -154,6 +156,7 @@ class _EffectiveMissionTypesApi:
             expected_input_artifacts=[], expected_output_artifacts=outputs.get(step_id, []), substeps=[],
             transitions=None if step_id == "retro" else self.service.transitions.get(step_id, [_implicit(self.service.step_ids, step_id)]),
             work_package_moves=self.service.moves.get(step_id), completes_when=self.service.completes.get(step_id),
+            model_tier=self.service.model_tiers.get(step_id),
         )  # fmt: skip
 
 
@@ -459,6 +462,30 @@ def test_the_recorded_definition_keeps_the_step_transitions_charter_serves(estab
     # A step that authors none is served its implicit transition; it is recorded as authored, with none.
     assert [(t.to, t.event) for t in definition.transitions_from("specify")] == [("plan", None)]
     assert "transitions" not in next(s for s in _recorded(recorded)["steps"] if s["id"] == "specify")
+
+
+def test_a_step_served_without_its_transitions_is_a_contract_mismatch(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # The contract serves every step of `steps` its transitions; recording none would run it as a straight line.
+    _install(monkeypatch, _Service(transitions={"plan": None}))
+
+    result = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(result, gp.Unavailable)
+    assert result.code is gp.UnavailableCode.CONTRACT_MISMATCH
+    assert not (tmp_path / "def").exists()
+
+
+def test_the_advisory_model_tier_is_carried_as_served(established: gp.Established, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    # Operator ruling 2026-12-24: model_tier is carried on both routes, never dropped and never refused.
+    _install(monkeypatch, _Service(model_tiers={"plan": models.CostTier.LOW}))
+
+    recorded = cp.obtain_definition(established, "checks", tmp_path / "def")
+
+    assert isinstance(recorded, cp.RecordedDefinition)
+    load_mission_definition(recorded.directory)
+    steps = {step["id"]: step for step in _recorded(recorded)["steps"]}
+    assert steps["plan"]["model_tier"] == "low"
+    assert "model_tier" not in steps["specify"]
 
 
 def _recorded(recorded: cp.RecordedDefinition) -> dict[str, Any]:
