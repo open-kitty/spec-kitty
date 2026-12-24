@@ -791,7 +791,7 @@
      "deprecated": false
     },
     "record": {
-     "help": "Record a Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nIn a governed project the definition is the one Charter supplies; a <path> is refused there.\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).\n\nWith --amend-requirement-kinds, only the supplied definition's requirement_kinds are added to the recorded one.\n\nRefused when the recorded definition declares them already (REQUIREMENT_KINDS_ALREADY_RECORDED).",
+     "help": "Record a Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nIn a governed project the definition is the one Charter supplies; a <path> is refused there.\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).",
      "hidden": false,
      "deprecated": false
     }
@@ -853,7 +853,7 @@
      "deprecated": false
     },
     "record": {
-     "help": "Record a Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nIn a governed project the definition is the one Charter supplies; a <path> is refused there.\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).\n\nWith --amend-requirement-kinds, only the supplied definition's requirement_kinds are added to the recorded one.\n\nRefused when the recorded definition declares them already (REQUIREMENT_KINDS_ALREADY_RECORDED).",
+     "help": "Record a Mission Type definition into an in-flight Mission (salvage after an upgrade).\n\nIn a governed project the definition is the one Charter supplies; a <path> is refused there.\n\nThe record is marked recorded_after_creation: true.\n\nRefused when the Mission already records a definition (MISSION_ALREADY_RECORDED).\n\nRefused when its run is at a step the definition does not declare (SALVAGE_STEP_NOT_IN_DEFINITION).",
      "hidden": false,
      "deprecated": false
     }

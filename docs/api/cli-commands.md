@@ -3790,12 +3790,6 @@ _Inspect mission types for this project._
  Refused when its run is at a step the definition does not declare
  (SALVAGE_STEP_NOT_IN_DEFINITION).
 
- With --amend-requirement-kinds, only the supplied definition's
- requirement_kinds are added to the recorded one.
-
- Refused when the recorded definition declares them already
- (REQUIREMENT_KINDS_ALREADY_RECORDED).
-
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    mission      <str>   The unfinished Mission (slug, mid8 or id) that     │
 │                           records no definition.                             │
@@ -3806,17 +3800,11 @@ _Inspect mission types for this project._
 │                           supplies the definition.                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                                    Output as JSON.                    │
-│ --amend-requirement-kinds                 Add the requirement_kinds of the   │
-│                                           supplied definition to a           │
-│                                           definition the Mission recorded    │
-│                                           before Charter rc.7 / Open Packs   │
-│                                           v0.3.0; nothing else in the record │
-│                                           changes.                           │
-│ --mission-type                     <str>  The Mission's type, for a Mission  │
-│                                           whose meta.json names none (needed │
-│                                           in a governed project).            │
-│ --help                     -h             Show this message and exit.        │
+│ --json                         Output as JSON.                               │
+│ --mission-type          <str>  The Mission's type, for a Mission whose       │
+│                                meta.json names none (needed in a governed    │
+│                                project).                                     │
+│ --help          -h             Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -4147,12 +4135,6 @@ _Inspect mission types for this project._
  Refused when its run is at a step the definition does not declare
  (SALVAGE_STEP_NOT_IN_DEFINITION).
 
- With --amend-requirement-kinds, only the supplied definition's
- requirement_kinds are added to the recorded one.
-
- Refused when the recorded definition declares them already
- (REQUIREMENT_KINDS_ALREADY_RECORDED).
-
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
 │ *    mission      <str>   The unfinished Mission (slug, mid8 or id) that     │
 │                           records no definition.                             │
@@ -4163,17 +4145,11 @@ _Inspect mission types for this project._
 │                           supplies the definition.                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json                                    Output as JSON.                    │
-│ --amend-requirement-kinds                 Add the requirement_kinds of the   │
-│                                           supplied definition to a           │
-│                                           definition the Mission recorded    │
-│                                           before Charter rc.7 / Open Packs   │
-│                                           v0.3.0; nothing else in the record │
-│                                           changes.                           │
-│ --mission-type                     <str>  The Mission's type, for a Mission  │
-│                                           whose meta.json names none (needed │
-│                                           in a governed project).            │
-│ --help                     -h             Show this message and exit.        │
+│ --json                         Output as JSON.                               │
+│ --mission-type          <str>  The Mission's type, for a Mission whose       │
+│                                meta.json names none (needed in a governed    │
+│                                project).                                     │
+│ --help          -h             Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 

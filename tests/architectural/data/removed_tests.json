@@ -14560,6 +14560,46 @@
       "subject": "a Mission without work packages whose local run index is missing falls back to the work-package acceptance path, which raises 'no tasks directory'",
       "reason": "Crossroads II increment 4 (Architect ruling A of 23 Dec 2026: the committed mission-events.jsonl is the authority, the clone-local run a cache). With no local run, acceptance reads the committed record. The guarantee kept, that such a Mission is not accepted unless its record shows the definition's end, is asserted by test_plan_without_indexed_runtime_is_judged_by_its_committed_record in the same file and by tests/integration/test_undertaking_without_work_packages_journey.py.",
       "work_package": "Crossroads II increment 4"
+    },
+    {
+      "file": "tests/runtime/test_requirement_kinds_not_recorded.py",
+      "test": "test_amend_copies_only_the_requirement_kinds_and_then_the_gated_rule_applies",
+      "kind": "subject_deleted",
+      "subject": "spec-kitty mission-type record --amend-requirement-kinds (#8446)",
+      "reason": "--amend-requirement-kinds is retired before release (Afterimage R2, Operator ruling 24 Dec 2026): added 22 Dec (7d84e7b7) after the latest release v4.0.0rc9 (16 Dec), which records no Mission Type definition at all, so no released Mission records a definition without requirement_kinds; its only caller was setup-plan's remediation, which now says to create the Mission again; a recorded definition is never changed",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/runtime/test_requirement_kinds_not_recorded.py",
+      "test": "test_an_amendment_that_would_replace_or_not_unblock_is_refused_and_writes_nothing",
+      "kind": "subject_deleted",
+      "subject": "spec-kitty mission-type record --amend-requirement-kinds (#8446)",
+      "reason": "--amend-requirement-kinds is retired before release (Afterimage R2, Operator ruling 24 Dec 2026): added 22 Dec (7d84e7b7) after the latest release v4.0.0rc9 (16 Dec), which records no Mission Type definition at all, so no released Mission records a definition without requirement_kinds; its only caller was setup-plan's remediation, which now says to create the Mission again; a recorded definition is never changed",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/runtime/test_requirement_kinds_not_recorded.py",
+      "test": "test_setup_plan_refuses_a_mission_recorded_before_requirement_kinds_with_the_amend_command",
+      "kind": "retired",
+      "subject": "spec-kitty mission-type record --amend-requirement-kinds (#8446)",
+      "reason": "--amend-requirement-kinds is retired before release (Afterimage R2, Operator ruling 24 Dec 2026): added 22 Dec (7d84e7b7) after the latest release v4.0.0rc9 (16 Dec), which records no Mission Type definition at all, so no released Mission records a definition without requirement_kinds; its only caller was setup-plan's remediation, which now says to create the Mission again; a recorded definition is never changed; replaced by test_setup_plan_refuses_a_mission_recorded_before_requirement_kinds_and_leaves_its_record_alone in the same file",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/runtime/test_recorded_definition_integrity.py",
+      "test": "test_the_amendment_refuses_an_altered_record_and_leaves_an_intact_one_verifiable",
+      "kind": "subject_deleted",
+      "subject": "spec-kitty mission-type record --amend-requirement-kinds (#8446)",
+      "reason": "--amend-requirement-kinds is retired before release (Afterimage R2, Operator ruling 24 Dec 2026): added 22 Dec (7d84e7b7) after the latest release v4.0.0rc9 (16 Dec), which records no Mission Type definition at all, so no released Mission records a definition without requirement_kinds; its only caller was setup-plan's remediation, which now says to create the Mission again; a recorded definition is never changed",
+      "work_package": "Afterimage R2"
+    },
+    {
+      "file": "tests/runtime/test_recorded_definition_integrity.py",
+      "test": "test_the_amendment_keeps_a_crlf_record_crlf_and_verifiable_in_either_checkout",
+      "kind": "subject_deleted",
+      "subject": "spec-kitty mission-type record --amend-requirement-kinds (#8446)",
+      "reason": "--amend-requirement-kinds is retired before release (Afterimage R2, Operator ruling 24 Dec 2026): added 22 Dec (7d84e7b7) after the latest release v4.0.0rc9 (16 Dec), which records no Mission Type definition at all, so no released Mission records a definition without requirement_kinds; its only caller was setup-plan's remediation, which now says to create the Mission again; a recorded definition is never changed",
+      "work_package": "Afterimage R2"
     }
   ]
 }

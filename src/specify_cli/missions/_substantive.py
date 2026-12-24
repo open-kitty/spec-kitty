@@ -425,7 +425,7 @@ def requirement_kinds_gap(mission_dir: Path) -> str | None:
     * :data:`GAP_NO_DEFINITION`: the Mission records no Mission Type definition;
     * :data:`GAP_KINDS_NOT_RECORDED`: its recorded definition requires a substantive spec
       but carries no ``requirement_kinds`` key (recorded before Charter rc.7 / Open Packs
-      v0.3.0); ``mission-type record --amend-requirement-kinds`` can supply them;
+      v0.3.0); a recorded definition is never changed, so the Mission is created again;
     * :data:`GAP_TYPE_GATES_NO_KIND`: the definition declares its kinds, requires a
       substantive spec, and gates none; only the type itself (its pack) can fix that.
 

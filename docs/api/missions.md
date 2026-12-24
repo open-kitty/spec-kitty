@@ -283,10 +283,9 @@ requirement or a spec to carry a requirement row: a type with no `gated` kind (O
 `setup-plan` and `check-prerequisites` judge the spec's substance only for a type that declares
 `requires_substantive_spec`. `setup-plan` refuses, with `REQUIREMENT_KINDS_NOT_RECORDED`, a Mission
 that records no definition, or whose recorded definition requires a substantive spec but gates no kind,
-and prints the way forward: `spec-kitty mission-type record <mission> <path>`, or, for a definition
-recorded before `requirement_kinds` existed, `spec-kitty mission-type record <mission> <path>
---amend-requirement-kinds` (it adds only the supplied `requirement_kinds` to the record, the one
-exception to a recorded definition never changing). `check-prerequisites` reports such a spec as not
+and says the way forward: `spec-kitty mission-type record <mission> <path>` for a Mission with no
+definition, or, for a definition recorded before `requirement_kinds` existed, creating the Mission again
+from a definition that declares them (a recorded definition is never changed). `check-prerequisites` reports such a spec as not
 ready (`spec_committed_and_substantive: false`). Messages name the declared prefixes. For example, Open Packs v0.3.0
 declares `FR` gated, `NFR` and `C` untracked and `SC` reported for `software-dev`.
 

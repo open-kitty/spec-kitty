@@ -131,30 +131,23 @@ message names the supply command.
   definition" instead.
 - **`setup-plan` refuses a Mission whose spec cannot be judged** (`REQUIREMENT_KINDS_NOT_RECORDED`). That is a
   Mission that records no Mission Type definition, or one whose recorded definition requires a substantive spec
-  but gates no requirement kind. Every `software-dev` or `research` Mission recorded before Open Packs v0.3.0
-  (Charter rc.7) is in the second group: its definition carries no `requirement_kinds`. The refusal prints the
-  command that unblocks the Mission, with its slug:
+  but gates no requirement kind. A Mission recorded from a definition older than Open Packs v0.3.0 (Charter rc.7)
+  is in the second group: its definition carries no `requirement_kinds`. No released Spec Kitty recorded such a
+  definition (v4.0.0rc9 records none), so this concerns only Missions created from such a definition on a later
+  build. The refusal says what to do:
 
   ```bash
   # The Mission records no definition: record one (salvage).
   spec-kitty mission-type record <mission> <path-to-definition>
-  # Its definition predates requirement kinds: add only the kinds of a v0.3.0-or-later definition of the same type.
-  spec-kitty mission-type record <mission> <path-to-definition> --amend-requirement-kinds
   ```
 
-  In a project connected to Charter, omit `<path-to-definition>`: the definition comes from Charter,
-  and a path is refused (`MISSION_DEFINITION_GOVERNED`). There `--amend-requirement-kinds` is accepted
-  only when the Mission recorded its definition from Charter and Charter serves the same pack from the
-  same source today; otherwise it refuses with `AMEND_PROVENANCE_NOT_ESTABLISHED` and the record stays as
-  it is ([Connect to a Charter service](../governance/connect-to-a-charter-service.md)).
+  In a project connected to Charter, omit `<path-to-definition>`: the definition comes from Charter, and a path
+  is refused (`MISSION_DEFINITION_GOVERNED`; [Connect to a Charter service](../governance/connect-to-a-charter-service.md)).
 
-  `--amend-requirement-kinds` is the one change ever made to a recorded definition: it copies only the supplied
-  definition's `requirement_kinds` into the record, leaves every other recorded byte as it was, and notes the
-  amendment in `provenance.yaml` (`superseded_sha256`, `requirement_kinds_amended_at`, the source and its
-  sha256). It is refused when the record already declares `requirement_kinds`, when the supplied definition is of
-  another Mission Type, or when it gates no kind. Commit `kitty-specs/<mission>/mission-type/` and re-run
-  `setup-plan`. A type whose current definition requires a substantive spec but gates no kind is refused the
-  same way; amending cannot help, and the type's pack must declare a gated kind. `finalize-tasks` is unchanged:
+  A recorded definition is never changed. A Mission whose recorded definition predates requirement kinds is
+  created again from a definition that declares them, and its spec carried over. After recording a definition,
+  commit `kitty-specs/<mission>/mission-type/` and re-run `setup-plan`. A type whose current definition requires a substantive spec but gates no kind is refused the
+  same way, and the type's pack must declare a gated kind. `finalize-tasks` is unchanged:
   for a Mission with no requirement kinds it prints the notice above, applies no coverage gate, and refuses a work
   package that cites a requirement ID such as `FR-001` with `undeclared_kind`.
 - **Research templates.** `spec-kitty research` scaffolds only the templates the recorded definition supplies,

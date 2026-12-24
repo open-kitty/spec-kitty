@@ -2,10 +2,10 @@
 
 A Mission recorded before Charter rc.7 / Open Packs v0.3.0 carries a definition with no
 ``requirement_kinds``; a Mission from an earlier release records no definition at all.
-``setup-plan`` refuses both with ``REQUIREMENT_KINDS_NOT_RECORDED`` and prints the
-command that unblocks it: ``mission-type record <mission> <path>`` for the second,
-``mission-type record <mission> <path> --amend-requirement-kinds`` for the first. The
-amendment copies only the supplied definition's ``requirement_kinds`` into the record.
+``setup-plan`` refuses both with ``REQUIREMENT_KINDS_NOT_RECORDED``. For the second it
+prints the command that unblocks it (``mission-type record <mission> <path>``); for the
+first it says the Mission is created again, because a recorded definition is never changed
+(the amendment was retired before release, Afterimage R2, Operator ruling 24 Dec 2026).
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import yaml
 from typer.testing import CliRunner
 
 from specify_cli import app as cli_app
@@ -84,19 +83,17 @@ def _tree(directory: Path) -> dict[str, bytes]:
     return {path.relative_to(directory).as_posix(): path.read_bytes() for path in sorted(directory.rglob("*")) if path.is_file()}
 
 
-def test_setup_plan_refuses_a_mission_recorded_before_requirement_kinds_with_the_amend_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_setup_plan_refuses_a_mission_recorded_before_requirement_kinds_and_leaves_its_record_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo, mission_dir = _mission(tmp_path, _FR_ROW, record=_definition(tmp_path, "software-dev", None))
 
     payload = _setup_plan(repo, mission_dir, monkeypatch)
 
     assert payload["error_code"] == "REQUIREMENT_KINDS_NOT_RECORDED"
     assert payload["requirement_kinds_gap"] == GAP_KINDS_NOT_RECORDED
-    remediation = payload["remediation"]
-    assert isinstance(remediation, list)
-    assert remediation[0].startswith(f"spec-kitty mission-type record {_SLUG} ")
-    assert remediation[0].endswith(" --amend-requirement-kinds")
-    assert remediation[1] == f"spec-kitty agent mission setup-plan --mission {_SLUG} --json"
-    assert "before requirement kinds existed" in str(payload["error"])
+    # No command changes a recorded definition: the remedy is to create the Mission again.
+    assert payload["remediation"] == []
+    assert "declares no requirement kind" in str(payload["error"])
+    assert "create the Mission again" in str(payload["error"])
 
 
 def test_setup_plan_refuses_a_mission_with_no_recorded_definition_naming_the_salvage_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -110,81 +107,6 @@ def test_setup_plan_refuses_a_mission_with_no_recorded_definition_naming_the_sal
     assert remediation[0].startswith(f"spec-kitty mission-type record {_SLUG} ")
     assert "--amend-requirement-kinds" not in remediation[0]
     assert "records no Mission Type definition" in str(payload["error"])
-
-
-def test_amend_copies_only_the_requirement_kinds_and_then_the_gated_rule_applies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo, mission_dir = _mission(tmp_path, _NFR_ONLY, record=_definition(tmp_path, "software-dev", None))
-    record = mission_dir / "mission-type"
-    before = _tree(record)
-    old_provenance = yaml.safe_load((record / "provenance.yaml").read_text(encoding="utf-8"))
-
-    code, payload = _record(repo, monkeypatch, str(PINNED_DEFINITIONS / "software-dev"), "--amend-requirement-kinds")
-
-    assert code == 0, payload
-    assert payload["requirement_kinds_amended"] is True
-    after = _tree(record)
-    assert set(after) == set(before)
-    for name, content in before.items():
-        if name == "provenance.yaml":
-            continue
-        if name.endswith(".mission-type.yaml"):
-            # The recorded bytes stay as recorded; only the requirement_kinds block follows them.
-            assert after[name].startswith(content)
-            appended = yaml.safe_load(after[name][len(content) :])
-            assert list(appended) == ["requirement_kinds"]
-        else:
-            assert after[name] == content, name
-    provenance = yaml.safe_load((record / "provenance.yaml").read_text(encoding="utf-8"))
-    assert provenance["superseded_sha256"] == old_provenance["sha256"]
-    assert provenance["sha256"] != old_provenance["sha256"]
-    assert provenance["requirement_kinds_source"] == str(PINNED_DEFINITIONS / "software-dev")
-    assert provenance["requirement_kinds_amended_at"] and provenance["requirement_kinds_source_sha256"]
-    assert {key: value for key, value in provenance.items() if key in old_provenance and key != "sha256"} == {
-        key: value for key, value in old_provenance.items() if key != "sha256"
-    }
-    assert RequirementKinds.for_mission(mission_dir).gated == frozenset({"FR"})
-
-    # The refusal clears, and the gated substance rule applies: an NFR-only spec is not substantive.
-    commit_all(repo, "amended record")
-    payload = _setup_plan(repo, mission_dir, monkeypatch)
-    assert payload.get("error_code") == "SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED", payload
-    assert "(FR)" in str(payload["blocked_reason"])
-
-    (mission_dir / "spec.md").write_text(_FR_ROW, encoding="utf-8")
-    commit_all(repo, "an FR row")
-    payload = _setup_plan(repo, mission_dir, monkeypatch)
-    assert payload.get("error_code") not in {"SPEC_NOT_SUBSTANTIVE_OR_UNCOMMITTED", "REQUIREMENT_KINDS_NOT_RECORDED"}, payload
-
-
-@pytest.mark.parametrize(
-    ("recorded_kinds", "source_type", "source_kinds", "code"),
-    [
-        ("declared", "software-dev", "pinned", "REQUIREMENT_KINDS_ALREADY_RECORDED"),
-        (None, "research", "pinned", "MISSION_DEFINITION_ID_MISMATCH"),
-        (None, "software-dev", "no-gated", "AMEND_DECLARES_NO_GATED_KIND"),
-        (None, "software-dev", "absent", "AMEND_DECLARES_NO_GATED_KIND"),
-    ],
-    ids=["kinds-already-declared", "another-mission-type", "source-gates-no-kind", "source-declares-no-kinds"],
-)
-def test_an_amendment_that_would_replace_or_not_unblock_is_refused_and_writes_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded_kinds: str | None, source_type: str, source_kinds: str, code: str
-) -> None:
-    recorded = PINNED_DEFINITIONS / "software-dev" if recorded_kinds == "declared" else _definition(tmp_path, "software-dev", None)
-    repo, mission_dir = _mission(tmp_path, _FR_ROW, record=recorded)
-    before = _tree(mission_dir / "mission-type")
-    if source_kinds == "pinned":
-        source = PINNED_DEFINITIONS / source_type
-    elif source_kinds == "no-gated":
-        source = _definition(tmp_path, source_type, declare(("FR", "untracked"), ("SC", "reported")))
-    else:
-        source = _definition(tmp_path, source_type, None)
-
-    exit_code, payload = _record(repo, monkeypatch, str(source), "--amend-requirement-kinds")
-
-    assert exit_code == 1
-    error = payload["error"]
-    assert isinstance(error, dict) and error["code"] == code, payload
-    assert _tree(mission_dir / "mission-type") == before
 
 
 @pytest.mark.parametrize("mission_type", ["plan", "documentation"])
