@@ -142,9 +142,11 @@ message names the supply command.
   spec-kitty mission-type record <mission> <path-to-definition> --amend-requirement-kinds
   ```
 
-  In a project connected to Charter, omit `<path-to-definition>`: the definition (or, with
-  `--amend-requirement-kinds`, its requirement kinds) comes from Charter, and a path is refused
-  (`MISSION_DEFINITION_GOVERNED`).
+  In a project connected to Charter, omit `<path-to-definition>`: the definition comes from Charter,
+  and a path is refused (`MISSION_DEFINITION_GOVERNED`). There `--amend-requirement-kinds` is accepted
+  only when the Mission recorded its definition from Charter and Charter serves the same pack from the
+  same source today; otherwise it refuses with `AMEND_PROVENANCE_NOT_ESTABLISHED` and the record stays as
+  it is ([Connect to a Charter service](../governance/connect-to-a-charter-service.md)).
 
   `--amend-requirement-kinds` is the one change ever made to a recorded definition: it copies only the supplied
   definition's `requirement_kinds` into the record, leaves every other recorded byte as it was, and notes the

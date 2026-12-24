@@ -399,7 +399,9 @@ def local_definition_refusal(project_root: Path, operation: str) -> GovernanceRe
     return GovernanceRefusal(
         LOCAL_DEFINITION_GOVERNED,
         f"{operation} refused: this project is governed through Charter activation {state.activation}, "
-        "which supplies its Mission Type definitions; a local definition is not used in their place. Nothing was changed.",
+        "which supplies its Mission Type definitions; a local definition is not used in their place. "
+        f"To use a Mission Type, register the pack that holds it with Charter and put it in force in activation {state.activation} "
+        "(docs/guides/how-to/governance/connect-to-a-charter-service.md). Nothing was changed.",
     )
 
 

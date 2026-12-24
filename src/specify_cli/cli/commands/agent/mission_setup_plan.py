@@ -465,11 +465,20 @@ def _evaluate_spec_gate(
 
 
 def _definition_source_hint(repo_root: Path, mission_type: str) -> str:
-    """The project's supplied definition of ``mission_type`` when it is there, else a placeholder to fill in."""
+    """The ``<path>`` argument of the printed record command, with its leading space.
+
+    The project's supplied definition of ``mission_type`` when it is there, else a placeholder
+    to fill in; nothing in a governed project, where Charter supplies the definition and a
+    path is refused (Afterimage R2).
+    """
     from runtime.next.mission_definition import SUPPLIED_DEFINITIONS_DIR
 
+    from specify_cli.core.governance_provider import NotEstablished, provider_state
+
+    if not isinstance(provider_state(repo_root), NotEstablished):
+        return ""
     supplied = repo_root / SUPPLIED_DEFINITIONS_DIR / mission_type
-    return supplied.relative_to(repo_root).as_posix() if mission_type and supplied.is_dir() else _DEFINITION_PLACEHOLDER
+    return " " + (supplied.relative_to(repo_root).as_posix() if mission_type and supplied.is_dir() else _DEFINITION_PLACEHOLDER)
 
 
 def _requirement_kinds_gap_remediation(gap: str, mission_slug: str, mission_type: str, repo_root: Path) -> tuple[str, list[str]]:
@@ -480,14 +489,14 @@ def _requirement_kinds_gap_remediation(gap: str, mission_slug: str, mission_type
     if gap == GAP_NO_DEFINITION:
         return (
             f"Mission {mission_slug!r} records no Mission Type definition, so it has no requirement kinds and its spec cannot be judged.",
-            [f"spec-kitty mission-type record {mission_slug} {source}", f"{SETUP_PLAN_COMMAND_NAME} --mission {mission_slug} --json"],
+            [f"spec-kitty mission-type record {mission_slug}{source}", f"{SETUP_PLAN_COMMAND_NAME} --mission {mission_slug} --json"],
         )
     if gap == GAP_KINDS_NOT_RECORDED:
         return (
             f"Mission {mission_slug!r} recorded its {mission_type or 'Mission Type'} definition before requirement kinds existed "
             "(Charter rc.7 / Open Packs v0.3.0): the type requires a substantive spec, but the record declares no requirement kind.",
             [
-                f"spec-kitty mission-type record {mission_slug} {source} --amend-requirement-kinds",
+                f"spec-kitty mission-type record {mission_slug}{source} --amend-requirement-kinds",
                 f"{SETUP_PLAN_COMMAND_NAME} --mission {mission_slug} --json",
             ],
         )

@@ -46,9 +46,14 @@ project, the one its Charter activation supplies (Afterimage R2, commission Q6, 
 ruling 24 Dec 2026). There ``<path>`` is refused (``MISSION_DEFINITION_GOVERNED``): a local
 definition would compete with Charter's. The record obtains the definition for the
 Mission's type through the provider seam create uses, and records it with
-``source: charter`` and the activation, revision and fingerprints it was read at; an
-amendment takes the requirement kinds from Charter's current definition of the recorded
-type. When the provider refuses or cannot answer, the operation refuses with the
+``source: charter`` and the activation, revision and fingerprints it was read at. An
+amendment there only recovers the requirement kinds of the definition the Mission was
+created under: the recorded definition must have come from Charter, and Charter must serve
+the same pack from the same source today; otherwise it is refused
+(``AMEND_PROVENANCE_NOT_ESTABLISHED``), because kinds from a revised definition, or onto a
+definition of local or unknown origin, would change the governing definition of a Mission
+in progress, which Charter's current provision does not authorise (Operator ruling
+24 Dec 2026). When the provider refuses or cannot answer, the operation refuses with the
 provider's ``CHARTER_*`` code and nothing is written: the recorded definition, its digest
 and the Mission's run state stay as they were. A Mission whose ``meta.json`` names no type
 needs ``--mission-type <id>`` there, so the provider is asked for the right one; in an
@@ -87,6 +92,7 @@ _REQUIREMENT_KINDS_ALREADY_RECORDED = "REQUIREMENT_KINDS_ALREADY_RECORDED"
 _AMEND_DECLARES_NO_GATED_KIND = "AMEND_DECLARES_NO_GATED_KIND"
 _MISSION_TYPE_NOT_CHOSEN = "MISSION_TYPE_NOT_CHOSEN"
 _DEFINITION_SOURCE_REQUIRED = "MISSION_DEFINITION_SOURCE_REQUIRED"
+_AMEND_PROVENANCE_NOT_ESTABLISHED = "AMEND_PROVENANCE_NOT_ESTABLISHED"
 
 
 class _SalvageRefused(Exception):
@@ -310,6 +316,44 @@ def _check_amendment(recorded: MissionDefinition, supplied: MissionDefinition, s
         )
 
 
+def _is_governed(repo_root: Path) -> bool:
+    from specify_cli.core.governance_provider import NotEstablished, provider_state
+
+    return not isinstance(provider_state(repo_root), NotEstablished)
+
+
+def _refuse_unestablished_provenance(recorded: dict[str, object], served: dict[str, object] | None, slug: str) -> None:
+    """Refuse a governed amendment that cannot be shown to recover the Mission's own definition.
+
+    Charter serves only the definition in force today. Its requirement kinds belong to the
+    definition this Mission was created under only when that definition came from Charter
+    and Charter serves the same pack from the same source today, as when an earlier Core
+    recorded the definition without the kinds it carried. A definition recorded from a local
+    or unknown source, or one Charter has revised since (another pack or source), would have
+    its kinds introduced, not recovered: that changes the governing definition of a Mission
+    in progress, which Charter's current provision does not authorise (Operator ruling
+    24 Dec 2026). ``served`` is ``None`` before Charter is asked: only the recorded side is judged.
+    """
+    origin = recorded.get("source")
+    if origin != "charter" or not recorded.get("source_fingerprint") or not recorded.get("pack"):
+        raise _SalvageRefused(
+            _AMEND_PROVENANCE_NOT_ESTABLISHED,
+            f"Mission {slug!r}'s recorded definition came from {origin or 'an unrecorded source'!s}, not from Charter with its pack and "
+            "source fingerprint, so Charter's requirement kinds cannot be shown to belong to the definition the Mission was created "
+            "under. The record is left as it is; an amendment from Charter is not available for it",
+        )
+    if served is None:
+        return
+    if (served.get("pack"), served.get("source_fingerprint")) != (recorded.get("pack"), recorded.get("source_fingerprint")):
+        raise _SalvageRefused(
+            _AMEND_PROVENANCE_NOT_ESTABLISHED,
+            f"Mission {slug!r} recorded its definition from pack {recorded.get('pack')!s} at source {recorded.get('source_fingerprint')!s}; "
+            f"Charter now serves pack {served.get('pack')!s} at source {served.get('source_fingerprint')!s}. Its requirement kinds would come "
+            "from a revised definition, which changes the governing definition of a Mission in progress without Charter's authority to do "
+            "so. The record is left as it is",
+        )
+
+
 def _amended_record(record: Path, staging: Path, supplied: MissionDefinition, provenance: dict[str, object]) -> Path:
     """Stage a copy of ``record`` whose definition file gains ``supplied``'s ``requirement_kinds``; returns the staged directory."""
     import shutil
@@ -338,8 +382,10 @@ def _amended_record(record: Path, staging: Path, supplied: MissionDefinition, pr
 def _amend_requirement_kinds(repo_root: Path, mission: str, source: Path | None, *, amended_at: str) -> tuple[str, str, tuple[Path, ...]]:
     """Add the supplied definition's ``requirement_kinds`` to ``mission``'s recorded definition (#8446); returns (slug, id, written paths).
 
-    The supplied definition is the one at ``source``, or, in a governed project, Charter's
-    current definition of the recorded type.
+    The supplied definition is the one at ``source``, or, in a governed project, the one
+    Charter serves for the recorded type. A governed amendment only recovers what the
+    definition the Mission was created under carried (Operator ruling 24 Dec 2026):
+    :func:`_refuse_unestablished_provenance` refuses it unless that can be established.
     """
     import yaml
 
@@ -356,14 +402,19 @@ def _amend_requirement_kinds(repo_root: Path, mission: str, source: Path | None,
     recorded = frozen_definition(mission_dir)
     assert recorded is not None  # a complete record loads or raises
     record = mission_dir / FROZEN_DEFINITION_DIRNAME
+    loaded = yaml.safe_load((record / PROVENANCE_FILE).read_text(encoding="utf-8"))
+    provenance: dict[str, object] = {str(k): v for k, v in loaded.items()} if isinstance(loaded, dict) else {}
+    governed = _is_governed(repo_root)
+    if governed and source is None:
+        _refuse_unestablished_provenance(provenance, None, slug)  # decided before Charter is asked, where it can be
     with tempfile.TemporaryDirectory(prefix=".mission-type-amend-supply-") as supply_staging:
         supplied, origin = _definition_to_record(
             repo_root, source, Path(supply_staging), recorded.id, slug, operation="mission-type record --amend-requirement-kinds"
         )
+        if governed:
+            _refuse_unestablished_provenance(provenance, origin, slug)
         named = str(origin["location"]) if origin["source"] == "supplied" else f"Charter activation {origin['activation']} (revision {origin['revision']})"
         _check_amendment(recorded, supplied, slug, named)
-        loaded = yaml.safe_load((record / PROVENANCE_FILE).read_text(encoding="utf-8"))
-        provenance: dict[str, object] = {str(k): v for k, v in loaded.items()} if isinstance(loaded, dict) else {}
         provenance.update({"requirement_kinds_amended_at": amended_at, "requirement_kinds_source": named, "requirement_kinds_source_sha256": supplied.digest})
         try:
             staging = Path(tempfile.mkdtemp(prefix=".mission-type-amend-", dir=mission_dir))
