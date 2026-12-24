@@ -81,7 +81,7 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -96,6 +96,7 @@
         "Review passed: six builtins delegate to wp_state predicates; parity with WPState.guard_for verified per edge; decide applies blocking/on_indeterminate; asset guards refused; no independence (C-007). tests/status/guards 30 passed; tests/status 2319 passed 7 skipped; layer rules 69 passed; make test-fast 3107 passed 9 skipped. Non-blocking findings for WP04/WP05 in review report."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks/WP03-guard-evaluation/review-cycle-2.md",
         "reference": "review-cycle://lifecycle-consumption-and-legality-01MAMSVZ/WP03-guard-evaluation/review-cycle-2.md",
@@ -103,10 +104,10 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 3150,
-      "shell_pid_created_at": "1798150356.01",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "WP03-T1": "done"
+        "WP03-T1": "planned"
       }
     },
     "WP04": {
