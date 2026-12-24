@@ -54,6 +54,7 @@ from kernel.tree_removal import remove_tool_owned_tree
 from specify_cli.core.errors import StructuredError
 
 if TYPE_CHECKING:
+    from runtime.next.mission_definition import MissionDefinition
     from specify_cli.core.charter_provider import OfferedMissionTypes, RecordedDefinition
 
 #: The tracked pointer a governed project carries (the path First Contact uses).
@@ -353,6 +354,45 @@ def provided_definition(project_root: Path, mission_type: str, *, operation: str
         f"which must supply the {mission_type} Mission Type definition, and it did not ({code}: {detail}). "
         "A local definition is not used in its place. Nothing was changed.",
     )
+
+
+@dataclass(frozen=True)
+class ServedDefinition:
+    """A Mission Type definition Charter served, loaded and checked, with its provenance."""
+
+    definition: MissionDefinition
+    #: The provenance a Mission records for it (``source`` is ``charter``).
+    provenance: dict[str, str]
+
+
+def served_definition(project_root: Path, mission_type: str, *, operation: str) -> ServedDefinition | None:
+    """The definition a governed project's Charter activation serves for ``mission_type``: the one read every surface uses (#8541).
+
+    ``None`` when no provider is established. Refuses as :func:`provided_definition`
+    does, and raises ``MissionDefinitionIdMismatchError`` when Charter served a
+    definition of another Mission Type: create, record, show and design-context
+    never use a definition whose id is not the one they asked for.
+    """
+    from runtime.next.mission_definition import MissionDefinitionIdMismatchError, load_mission_definition
+
+    recorded = provided_definition(project_root, mission_type, operation=operation)
+    if recorded is None:
+        return None
+    definition = load_mission_definition(recorded.directory)
+    if definition.id != mission_type:
+        raise MissionDefinitionIdMismatchError(
+            f"{operation} refused: Charter activation {recorded.activation} served a definition of "
+            f"Mission Type {definition.id!r} for {mission_type!r}. Nothing was changed."
+        )
+    provenance = {
+        "source": "charter",
+        "activation": recorded.activation,
+        "revision": recorded.revision,
+        "governance_fingerprint": recorded.governance_fingerprint,
+        "source_fingerprint": recorded.source_fingerprint,
+        "pack": recorded.pack_id,
+    }
+    return ServedDefinition(definition, provenance)
 
 
 def offered_mission_types(project_root: Path, *, operation: str) -> OfferedMissionTypes | None:

@@ -43,11 +43,14 @@ def _tree(directory: Path) -> dict[str, bytes]:
     }
 
 
-def _govern(repo: Path, monkeypatch: pytest.MonkeyPatch, *, answering: bool = True) -> None:
-    """Make ``repo`` governed through activation ``proj``; ``answering=False`` leaves no endpoint configured."""
+def _govern(repo: Path, monkeypatch: pytest.MonkeyPatch, *, answering: bool = True, served_id: str | None = None) -> None:
+    """Make ``repo`` governed through activation ``proj``; ``answering=False`` leaves no endpoint configured.
+
+    ``served_id`` makes Charter serve a definition carrying another Mission Type's id.
+    """
     (repo / POINTER_PATH).parent.mkdir(parents=True, exist_ok=True)
     (repo / POINTER_PATH).write_text(json.dumps({"activation_id": "proj", "revision": "r1"}), encoding="utf-8")
-    _install(monkeypatch, _Service(in_force_id=_TYPE))
+    _install(monkeypatch, _Service(in_force_id=_TYPE, served_id=served_id))
     if answering:
         monkeypatch.setenv(cp.URL_ENV, "http://127.0.0.1:18080")
     else:
@@ -393,3 +396,36 @@ def test_remediation_hints_print_the_record_command_the_project_accepts(repo: Pa
         assert readiness[-1] == f"Record one with: spec-kitty mission-type record {_SLUG} <definition>"
         assert f"`spec-kitty mission-type record {_SLUG} <definition>`" in route
         assert notice.record_command == "spec-kitty mission-type record <mission> <definition>"
+
+
+# --- one read: a definition served under another id is refused everywhere (#8541) ----------------
+
+
+def test_show_refuses_a_definition_charter_served_under_another_id(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _govern(repo, monkeypatch, served_id="research")
+
+    code, payload = _run(repo, monkeypatch, "show", _TYPE)
+
+    assert code == 1
+    assert _error_code(payload) == "MISSION_DEFINITION_ID_MISMATCH"
+
+
+def test_design_context_refuses_a_definition_charter_served_under_another_id(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _govern(repo, monkeypatch, served_id="research")
+
+    with pytest.raises(DesignContextError) as refused:
+        build_design_context(repo, None, "specify", _TYPE)
+
+    assert refused.value.code == "MISSION_DEFINITION_ID_MISMATCH"
+
+
+def test_record_refuses_a_definition_charter_served_under_another_id_and_records_nothing(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _govern(repo, monkeypatch, served_id="research")
+    before = _tree(repo)
+    progression = (repo / "kitty-specs" / _SLUG / _PROGRESSION).read_bytes()
+
+    code, payload = _run(repo, monkeypatch, "record", _SLUG)
+
+    assert code == 1
+    assert _error_code(payload) == "MISSION_DEFINITION_ID_MISMATCH"
+    _assert_untouched(repo, before, progression, None)
