@@ -206,27 +206,44 @@ record (Architect ruling of 23 December 2026):
    decision-based research: `authorize-publication` on `approve`) is fulfilled only once that
    decision is taken. `spec-kitty accept` refuses until then. It requires the blocking outputs of the
    steps the run completed, not of steps a branch skipped, and no step of any particular name.
+   `accept` reads the committed record even when the clone has a local run, and refuses a record
+   that is malformed (`PROGRESSION_RECORD_MALFORMED`) or holds two runs
+   (`PROGRESSION_HISTORY_MULTIPLE_RUNS`), recording nothing. It holds a local run's cache to the
+   record by `next`'s rule: a cache with rows the record lacks, rows that differ from it, or
+   another run is refused (`PROGRESSION_HISTORY_DIVERGED`); a cache the record has moved ahead of
+   (another clone advanced and its record was pulled) is judged by the record, as `next` answers
+   a query. A run the record holds no `MissionRunStarted` of (one started before the record
+   existed) is judged by its local cache, as `next` continues it.
 2. **Accepted.** `spec-kitty accept` records `accepted_at` and the commit it accepted
    (`accept_commit`) in `meta.json`.
 3. **Landed as accepted.** `spec-kitty consolidate --mission <slug>` merges the Mission branch
    into its target and stamps `merged_at` / `merged_commit`. The target moves by
-   compare-and-swap, and the repository root checkout returns to the target. It refuses, changing nothing:
+   compare-and-swap, and the repository root checkout returns to the target, unless the target is
+   checked out in another worktree: then the root checkout stays on the Mission branch, and
+   `consolidate` says so. It refuses, changing nothing:
 
    | Code | When |
    |---|---|
    | `UNDERTAKING_NOT_FULFILLED` | the record committed on the Mission branch does not reach `end` |
+   | `PROGRESSION_RECORD_MALFORMED` | a line of the Mission's `mission-events.jsonl`, on the Mission branch or the target, is not a JSON object (a merge left conflict markers) |
+   | `PROGRESSION_HISTORY_MULTIPLE_RUNS` | that record holds two runs of the Mission (two clones' records unioned) |
+   | `PROGRESSION_HISTORY_DIVERGED` | the target holds a record of the Mission that the Mission branch's does not continue: rows of the same run the branch lacks, or another run; the message names the runs and how to reconcile |
    | `ACCEPTANCE_NOT_RECORDED` | no acceptance is recorded on the Mission branch |
-   | `ACCEPTED_CONTENT_CHANGED` | a commit after `accept_commit` changes anything but the Mission's `meta.json` and `mission-events.jsonl`; accept the Mission again |
-   | `LANDING_CONFLICT` | the Mission branch does not merge cleanly into the target |
-   | `ALREADY_LANDED` | the target records the landing, or already holds the Mission branch |
-   | `LANDING_NOTHING_TO_LAND` | the Mission was written on its target itself |
-   | `LANDING_CHECKOUT_DIRTY` | the repository root checkout is on the Mission branch with uncommitted changes |
+   | `ACCEPTED_CONTENT_CHANGED` | the accepted content is not what would land: `accept_commit` is not on the Mission branch; a commit after it changes anything but the Mission's bookkeeping; or the merge into the target changes the Mission's own files (`kitty-specs/<mission>/`) from their accepted copy, because the target changed them after the acceptance (Operator ruling of 24 December 2026). The bookkeeping is `mission-events.jsonl` and, in `meta.json`, only the keys `accept` writes (`accepted_at`, `accepted_by`, `acceptance_mode`, `accepted_from_commit`, `accept_commit`, `acceptance_history`, `status_phase`). Accept the Mission again |
+   | `LANDING_CONFLICT` | the Mission branch does not merge cleanly into the target; the message names the conflicting paths |
+   | `ALREADY_LANDED` | the target or the Mission branch records the landing (`merged_at`), or the target already holds the Mission branch |
+   | `LANDING_NOTHING_TO_LAND` | the target is the Mission branch itself |
+   | `LANDING_CHECKOUT_DIRTY` | the repository root checkout is on the Mission branch with uncommitted changes, also in a dry run |
+   | `MISSION_META_UNREADABLE` | the Mission's `meta.json` cannot be read on the Mission branch: it is missing (as when that branch does not exist), empty or malformed |
+   | `LANDING_BRANCH_MISSING` | the target has no local branch (it exists only on `origin`, say) |
    | `LANDING_REFUSED` | the target could not be moved (it moved meanwhile, or a checkout of it is dirty) |
+   | `LANDING_FAILED` | git could not write the landing's commits |
 
    If the target moved but a checkout of it could not be brought up to date, `consolidate`
    reports `LANDING_CHECKOUT_NOT_RESYNCED`: the landing is in place, and the message says so.
-   `consolidate --dry-run --json` checks every condition and changes nothing. The Mission
-   branch is kept.
+   `consolidate --dry-run --json` checks every condition and changes nothing, except whether a
+   checkout of the target elsewhere is dirty, which only the landing itself finds
+   (`LANDING_REFUSED`). The Mission branch is kept.
 
    `accept_commit` is read from the Mission's own `meta.json`, which the Mission branch carries.
    Someone who can commit to that branch can therefore also rewrite the acceptance it records;
@@ -234,8 +251,11 @@ record (Architect ruling of 23 December 2026):
    recorded it. Who may accept is not verified either: the definition declares the authority, the
    governance arrangement is to establish who may exercise it, and Core records the actor
    (open-kitty/spec-kitty-charter#864).
-4. **Ended.** A landed Mission without work packages is terminal: `next` answers `done`,
-   `agent status lifecycle` reports it completed, and `mission close` and `archive create` accept it.
+4. **Ended.** A landed Mission without work packages is terminal: `next` answers `done` from its
+   run's end, `agent status lifecycle` reports it completed, and `mission close` and
+   `archive create` accept it. A merge marker ends a Mission with no work packages only when its
+   recorded definition iterates none: a Mission of a type that iterates work packages but has
+   none, or one that recorded no definition, is not ended by `merged_at` alone.
 
 A Mission with work packages never takes this route; it keeps the work-package pipeline and its
 approval bounds.
