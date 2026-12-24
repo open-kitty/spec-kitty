@@ -4403,6 +4403,7 @@ pages:
     - {slug: "amendment-2026-12-17-b-the-index-also-serves-the-charter-client", text: "Amendment 2026-12-17 (b): the index also serves the Charter client", level: 2}
     - {slug: "amendment-2026-12-22-the-charter-extra-is-installed-with-uv-only", text: "Amendment 2026-12-22: the `charter` extra is installed with uv only", level: 2}
     - {slug: "amendment-2026-12-19-a-release-carries-no-companion-wheel", text: "Amendment 2026-12-19: a release carries no companion wheel", level: 2}
+    - {slug: "amendment-2026-12-24-the-index-refreshes-after-an-external-release", text: "Amendment 2026-12-24: the index refreshes after an external release", level: 2}
   - path: "docs/adr/4.x/2026-12-17-1-the-tracker-integration-is-retired.md"
     title: "ADR: the tracker integration is retired"
     divio_type: "none"
@@ -4842,7 +4843,6 @@ pages:
     - {slug: "spec-kitty-mission-close", text: "spec-kitty mission close", level: 2}
     - {slug: "spec-kitty-mission-current", text: "spec-kitty mission current", level: 2}
     - {slug: "spec-kitty-mission-follow-up", text: "spec-kitty mission follow-up", level: 2}
-    - {slug: "spec-kitty-mission-info", text: "spec-kitty mission info", level: 2}
     - {slug: "spec-kitty-mission-list", text: "spec-kitty mission list", level: 2}
     - {slug: "spec-kitty-mission-record", text: "spec-kitty mission record", level: 2}
     - {slug: "spec-kitty-mission-reopen", text: "spec-kitty mission reopen", level: 2}
@@ -4854,7 +4854,6 @@ pages:
     - {slug: "spec-kitty-mission-type-close", text: "spec-kitty mission-type close", level: 2}
     - {slug: "spec-kitty-mission-type-current", text: "spec-kitty mission-type current", level: 2}
     - {slug: "spec-kitty-mission-type-follow-up", text: "spec-kitty mission-type follow-up", level: 2}
-    - {slug: "spec-kitty-mission-type-info", text: "spec-kitty mission-type info", level: 2}
     - {slug: "spec-kitty-mission-type-list", text: "spec-kitty mission-type list", level: 2}
     - {slug: "spec-kitty-mission-type-record", text: "spec-kitty mission-type record", level: 2}
     - {slug: "spec-kitty-mission-type-reopen", text: "spec-kitty mission-type reopen", level: 2}
