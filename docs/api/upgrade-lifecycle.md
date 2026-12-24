@@ -3,7 +3,7 @@ title: spec-kitty upgrade lifecycle
 description: Reference for the spec-kitty upgrade command lifecycle. Understand the project schema check, CLI migrations, and agent command synchronization.
 doc_status: active
 kind: Reference
-updated: '2026-10-31T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 related:
 - api/cli-commands
 - api/environment-variables
@@ -22,7 +22,7 @@ Spec Kitty has two distinct upgrade concepts:
 
 | Scope | What it changes | How |
 |---|---|---|
-| **CLI** | The `spec-kitty-cli` Python package on PATH. | `pipx upgrade --pip-args=--pre spec-kitty-cli`, `uv tool upgrade --prerelease=allow spec-kitty-cli`, or `pip install --upgrade --pre spec-kitty-cli`. |
+| **CLI** | The `spec-kitty-cli` Python package on PATH. | `pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`, `uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"`, or `pip install --upgrade --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli` ([Upgrade the CLI](../guides/how-to/installation/upgrade-cli.md)). |
 | **Project** | One project's `.kittify/` + agent surfaces, to match the schema the installed CLI expects. | `spec-kitty upgrade` inside the project root. |
 
 The CLI never silently upgrades a project. Projects never silently upgrade the CLI.

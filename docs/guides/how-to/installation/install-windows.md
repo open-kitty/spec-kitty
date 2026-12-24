@@ -3,7 +3,7 @@ title: Install Spec Kitty on Windows
 description: Install the Spec Kitty 3.2 CLI on Windows 10 or 11 with PowerShell, pipx, uv, or a virtual environment.
 doc_status: active
 kind: How-To
-updated: '2026-12-18T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 related:
 - guides/how-to/installation/install-linux
 - guides/how-to/installation/install-macos
@@ -69,7 +69,7 @@ Get-AppxPackage *Python* | Select-Object Name, PackageFamilyName
 
 If `where.exe python` lists only `%LOCALAPPDATA%\Microsoft\WindowsApps\python.exe` and `py` is not found, you have the Windows **App execution alias** stub, not a real Python. Running it opens the Microsoft Store. Turn the stub off (see [Troubleshooting](#troubleshooting)) and install from python.org.
 
-> **Installing 4.0.0rc9?** The uv and pipx commands on this page do not install it today. Use the [verified RC9 route](install-spec-kitty.md#install-the-rc9-release).
+> **Installing 4.0.0rc9.** The commands on this page install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](install-spec-kitty.md#install-the-rc9-release).
 
 ## Method 1: pipx (recommended for global tool install)
 
@@ -81,7 +81,7 @@ py -m pipx ensurepath
 Open a **new** PowerShell window (so the updated PATH is picked up), then:
 
 ```powershell
-pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 spec-kitty --version
 ```
 
@@ -96,7 +96,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 Open a new shell, then:
 
 ```powershell
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 spec-kitty --version
 ```
 
@@ -172,7 +172,7 @@ The Windows `py` launcher picks the right Python version even when several are i
 
 ```powershell
 py -3.13 -m pip install --upgrade pip
-py -3.13 -m pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+py -3.13 -m pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 ```
 
 Plain `python` may resolve to the Microsoft Store stub on a fresh install. `py` resolves to a real Python when one is installed from python.org, and is not found otherwise.
@@ -185,7 +185,7 @@ Plain `python` may resolve to the Microsoft Store stub on a fresh install. `py` 
 
 **The Microsoft Store opens, or "Python was not found; run without arguments to install from the Microsoft Store" appears, when you run `python`** — This is the App execution alias stub, not a Python install. Do not install from the Store. Open **Settings → Apps → Advanced app settings → App execution aliases**, turn off the **App Installer** entries for `python.exe` and `python3.exe`, install Python from python.org (see [above](#get-python-from-pythonorg-not-the-microsoft-store)), then open a new shell.
 
-**Python came from the Microsoft Store** — `Get-AppxPackage *Python*` shows a `PackageFamilyName` ending in `_qbz5n2kfra8p0`. Uninstall it from **Settings → Apps → Installed apps**, install from python.org, then reinstall Spec Kitty (`pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`) so it uses the new Python.
+**Python came from the Microsoft Store** — `Get-AppxPackage *Python*` shows a `PackageFamilyName` ending in `_qbz5n2kfra8p0`. Uninstall it from **Settings → Apps → Installed apps**, install from python.org, then reinstall Spec Kitty (`pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`) so it uses the new Python.
 
 **Antivirus blocks installs** — Corporate antivirus sometimes quarantines Python wheels. Whitelist the cache directory pipx prints when it errors.
 

@@ -3,7 +3,7 @@ title: Solo Developer Workflow
 description: Iterate quickly as a solo developer using Spec Kitty with a single AI agent while keeping systematic tracking and status visibility.
 doc_status: active
 kind: How-To
-updated: '2026-08-10T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -24,7 +24,7 @@ Quick iteration for individual developers using Spec Kitty with a single AI agen
 ### 0. Install & Initialize (One-time)
 ```bash
 # Install CLI
-pipx install --pip-args=--pre spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 
 # Initialize project
 spec-kitty init my-saas-app --ai claude

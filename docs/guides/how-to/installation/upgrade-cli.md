@@ -3,7 +3,7 @@ title: Upgrade the Spec Kitty CLI
 description: Upgrade the Spec Kitty CLI to the 4.x release candidate, verify the installed binary, and know when project migrations are still required.
 doc_status: active
 kind: How-To
-updated: '2026-06-03T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 related:
 - guides/how-to/installation/install-and-upgrade
 - guides/how-to/installation/upgrade-project
@@ -22,12 +22,12 @@ Upgrade the `spec-kitty` binary to a newer release. This page covers the CLI its
 
 ## Quick reference
 
-> **4.x is in release candidate.** Until 4.0.0 is released, a plain install gets the latest stable 3.x release, which has no `consolidate` command. The pre-release flag in each install command on this page (`--pip-args=--pre` for pipx, `--prerelease=allow` for uv, `--pre` for pip) installs the latest 4.x release candidate.
+> **4.x is in release candidate.** Until 4.0.0 is released, a plain install gets the latest stable 3.x release, which has no `consolidate` command. The pre-release flag in each install command on this page (`--pip-args=--pre` for pipx, `--pre` for pip, and for uv the exact `==4.0.0rc9` pin) installs the latest 4.x release candidate.
 
 | Install method | Upgrade command |
 |---|---|
 | pipx | `pipx upgrade --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli` |
-| uv tool | `uv tool upgrade --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli` |
+| uv tool | `uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"` |
 | pip (in venv) | `pip install --upgrade --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli` |
 
 Let the CLI tell you which one applies:
@@ -65,13 +65,13 @@ pipx install --force --pip-args="--extra-index-url https://open-kitty.github.io/
 ## uv tool
 
 ```bash
-uv tool upgrade --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+uv tool install --force --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 ```
 
 Or reinstall pinned:
 
 ```bash
-uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ 'spec-kitty-cli==<version>'
+uv tool install --force --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match 'spec-kitty-cli==<version>'
 ```
 
 ## pip in a venv

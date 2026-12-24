@@ -3,7 +3,7 @@ title: Install Spec Kitty — macOS, Linux, and Windows Installation Guide
 description: Step-by-step guide to install Spec Kitty on macOS, Linux, and Windows. Set up the CLI, initialize your project, and configure AI coding agents.
 doc_status: active
 kind: How-To
-updated: '2026-12-19T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -48,13 +48,13 @@ Spec Kitty on its own needs no running service and no Java runtime: Missions run
 
 > **Where Spec Kitty is published.** Spec Kitty is released on [GitHub Releases](https://github.com/open-kitty/spec-kitty/releases) and installed through the release index `https://open-kitty.github.io/spec-kitty/simple/`, not PyPI: versions after 4.0.0rc8 are not published to PyPI. Every install command passes that index (`--index` for uv, `--extra-index-url` for pip and pipx); the index also serves the CLI's `spec-kitty-events` dependency, which is released on GitHub only since 12.0.0, and the CLI's other dependencies still come from PyPI. With pip and pipx, keep `--extra-index-url`: a plain `--index-url` would hide PyPI. uv is the recommended route: its `--index` takes `spec-kitty-cli` and `spec-kitty-events` from the release index only. pip's `--extra-index-url` merges the release index with PyPI, so pip would install a higher version of either package if one ever appeared on PyPI.
 
-> **Installing 4.0.0rc9?** The uv and pipx commands below do not install it today. Use the [verified RC9 route](#install-the-rc9-release).
+> **Installing 4.0.0rc9.** The commands below install it. Why uv needs a pin and `--index-strategy unsafe-best-match`, and pipx `--backend pip`, for RC9: see the [RC9 route](#install-the-rc9-release).
 
-> **4.x is in release candidate.** Until 4.0.0 is released, a plain install gets the latest stable 3.x release, which has no `consolidate` command. The pre-release flag in each install command on this page (`--pip-args=--pre` for pipx, `--prerelease=allow` for uv, `--pre` for pip) installs the latest 4.x release candidate.
+> **4.x is in release candidate.** Until 4.0.0 is released, a plain install gets the latest stable 3.x release, which has no `consolidate` command. The pre-release flag in each install command on this page (`--pip-args=--pre` for pipx, `--pre` for pip, and for uv the exact `==4.0.0rc9` pin) installs the latest 4.x release candidate.
 
 **Using pipx (preferred):**
 ```bash
-pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 ```
 
 `pipx` installs Spec Kitty as an application in an isolated virtual environment
@@ -78,7 +78,7 @@ spec-kitty --version
 
 **Using uv:**
 ```bash
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ spec-kitty-cli
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 ```
 
 **Using pip in an activated virtual environment or managed CI Python image:**
@@ -92,9 +92,10 @@ system-wide `pip install spec-kitty-cli` on distro-managed Python installs.
 
 #### Install the RC9 release
 
-The commands above are the intended route: the CLI from GitHub Releases, through
-the release index ([ADR `2026-12-15-1`](../../../adr/4.x/2026-12-15-1-distribution-moves-from-pypi-to-github-releases.md)).
-For 4.0.0rc9 they do not work today, so use this route instead.
+The intended route is the CLI from GitHub Releases, through the release index
+([ADR `2026-12-15-1`](../../../adr/4.x/2026-12-15-1-distribution-moves-from-pypi-to-github-releases.md)),
+with uv taking each package from the first index that lists it. For 4.0.0rc9 that does not resolve, so
+the commands on this page carry the RC9 adjustments this section explains.
 
 **Install it.** Pin the version, and let pip resolve it:
 
@@ -162,7 +163,7 @@ yet; per-line indexes are one candidate, not a decision.
 versions across indexes:
 
 ```bash
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 ```
 
 `--index-strategy unsafe-best-match` gives up uv's first-index protection for
@@ -188,6 +189,14 @@ Linux with Python 3.13.18, each in a fresh environment:
   unpinned uv install run end to end. The 0.14.2 outcome comes from the
   dependency metadata of every CLI version on the index, and a pip dry run
   held to events 12.0.0.
+- **Rechecked on 2026-12-24** (Linux, Python 3.13, empty caches), for the commands this page now gives:
+  pipx 1.22.0 with `--backend pip`, unpinned, against the live index installs 4.0.0rc9 (events 11.5.0,
+  httpx 0.29.0), and so does `pipx run --backend pip`; uv with
+  `--prerelease=if-necessary-or-explicit --index-strategy unsafe-best-match`, and `uvx` with the same
+  options, install 4.0.0rc9 with events 11.5.0, tracker 0.5.2 and httpx 0.29.0 from the index's RC9 wheel
+  (sha256 checked against the index; the verification environment's proxy again refused uv's own download of
+  that asset). `--prerelease=allow`, used before, also admits pre-releases of dependencies, such as an `httpx`
+  development build without the `socks` extra Spec Kitty declares.
 
 #### From GitHub (Latest Development)
 
@@ -222,19 +231,19 @@ spec-kitty init <PROJECT_NAME>
 
 **Using pipx:**
 ```bash
-pipx run --pip-args=--pre --spec spec-kitty-cli spec-kitty init <PROJECT_NAME>
+pipx run --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" --spec spec-kitty-cli spec-kitty init <PROJECT_NAME>
 ```
 
 **Using uvx:**
 ```bash
-uvx --prerelease=allow --from spec-kitty-cli spec-kitty init <PROJECT_NAME>
+uvx --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match --from "spec-kitty-cli==4.0.0rc9" spec-kitty init <PROJECT_NAME>
 ```
 
 `uvx` runs the executable named after the *distribution*, and this distribution
 ships `spec-kitty`, so the short form `uvx spec-kitty-cli …` fails with `An
 executable named 'spec-kitty-cli' is not provided by package 'spec-kitty-cli'`.
-Add a version to pin one (`uvx --from "spec-kitty-cli==4.0.0rc8" spec-kitty …`);
-without a pin or `--prerelease=allow`, `uvx` resolves to the latest stable release.
+The pin selects the release candidate; for RC9 `uvx` also needs `--index-strategy unsafe-best-match`, for the
+reason the [RC9 route](#install-the-rc9-release) gives. Without a pin, `uvx` resolves to the latest stable release.
 
 ### Add to an Existing Project
 
@@ -311,7 +320,7 @@ refuse direct system-wide `pip install spec-kitty-cli` commands because the OS
 owns the system Python environment. Install the CLI with `pipx` instead:
 
 ```bash
-pipx install --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 pipx ensurepath
 ```
 

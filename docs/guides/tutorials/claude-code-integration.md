@@ -3,7 +3,7 @@ title: Claude Code + Spec Kitty Integration Guide
 description: 'Tutorial for Claude Code + Spec Kitty Integration Guide in Spec Kitty 3.2: Claude Code + Spec Kitty Integration Guide.'
 doc_status: active
 kind: Tutorial
-updated: '2026-08-11T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/project-owner
   guidance_text: Written for the Project Owner reader.
@@ -37,7 +37,7 @@ Spec Kitty provides structured slash commands that keep Claude Code focused on r
 
 ```bash
 # 1. Install both tools
-pipx install spec-kitty-cli
+pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli
 
 # 2. Initialize your project
 spec-kitty init myproject --ai claude

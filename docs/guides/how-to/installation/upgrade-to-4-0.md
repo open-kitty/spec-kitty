@@ -237,7 +237,7 @@ This exits 0 and changes nothing. Finish the named Missions with the release tha
 To keep working with the last release candidate, install it explicitly:
 
 ```bash
-uv tool install --prerelease=allow --index https://open-kitty.github.io/spec-kitty/simple/ "spec-kitty-cli==4.0.0rc9"
+uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"
 ```
 
 ### Option B: upgrade, then record a definition per Mission (`salvage`)

@@ -3,7 +3,7 @@ title: Managing AI Agents
 description: How to add, remove, and manage AI agents in a spec-kitty project after initialization, across the supported slash-command and Agent-Skills harnesses.
 doc_status: active
 kind: How-To
-updated: '2026-10-21T00:00:00Z'
+updated: '2026-12-24T00:00:00Z'
 audience:
 - profile: external/tech-lead-evaluator
   guidance_text: Written for the External Tech Lead Evaluator reader.
@@ -531,9 +531,8 @@ spec-kitty agent config add claude codex opencode
 
 **Cause**: spec-kitty is not installed or not in PATH.
 
-**Solution**: Install Spec Kitty with `pipx install --pip-args=--pre spec-kitty-cli`, then run
-`pipx ensurepath` and open a new shell. If your team uses `uv`, `uv tool
-install spec-kitty-cli` is also supported. Use `python -m pip install
+**Solution**: Install Spec Kitty with `pipx install --backend pip --pip-args="--pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/" spec-kitty-cli`, then run
+`pipx ensurepath` and open a new shell. If your team uses `uv`, `uv tool install --prerelease=if-necessary-or-explicit --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match "spec-kitty-cli==4.0.0rc9"` is also supported. Use `python -m pip install --pre --extra-index-url https://open-kitty.github.io/spec-kitty/simple/
 spec-kitty-cli` only inside an activated virtual environment or another Python
 environment you intentionally manage.
 
