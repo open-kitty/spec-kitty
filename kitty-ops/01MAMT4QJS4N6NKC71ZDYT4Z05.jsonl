@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAMT4QJS4N6NKC71ZDYT4Z05", "profile_id": "python-pedro", "action": "generate", "request_text": "Fix nightly red #8517: test_agents_md_shows_flat_structure reads the AGENTS.md template removed by Afterimage R4 (Q10)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "7f76bbd2085e02d5", "governance_context_available": true, "started_at": "2026-12-24T19:58:43.048250+00:00"}
+{"event": "completed", "invocation_id": "01MAMT4QJS4N6NKC71ZDYT4Z05", "completed_at": "2026-12-24T19:59:14.862401+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAMT4QJS4N6NKC71ZDYT4Z05", "at": "2026-12-24T19:59:14.866046+00:00", "sha": "dc03dc4ffb887639a5e175b8585121c8b0a035ba"}
