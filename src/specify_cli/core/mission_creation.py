@@ -291,6 +291,9 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> tu
             "source_fingerprint": recorded.source_fingerprint,
             "pack": recorded.pack_id,
         }
+        if recorded.lifecycle_pack is not None:
+            # The lifecycle may come from another pack of the type's depends_on closure; the record names it by bare id.
+            provenance["lifecycle_pack"] = recorded.lifecycle_pack
         served = load_mission_definition(recorded.directory)
         if served.id != mission_type:
             # The Mission records the type it was asked for; a served definition of another
