@@ -29,6 +29,7 @@ from pathlib import Path
 import pytest
 
 from tests._support.mission_definition import record_mission_type
+from tests.runtime._next_mission_scaffold import direct_on_main_meta
 
 from specify_cli.invocation.writer import EVENTS_DIR
 from runtime.next._internal_runtime.engine import _read_snapshot
@@ -94,8 +95,10 @@ def _scaffold_research_feature(repo_root: Path, mission_slug: str) -> Path:
     """Create kitty-specs/<slug>/ with mission_type=research meta."""
     feature_dir = repo_root / "kitty-specs" / mission_slug
     feature_dir.mkdir(parents=True)
+    # Recorded on main as a real Mission on its target is (single_branch, --commit-to-target),
+    # so its committed progression record is admitted on protected main (#8519).
     (feature_dir / "meta.json").write_text(
-        json.dumps({"mission_type": "research"}),
+        json.dumps(direct_on_main_meta("research")),
         encoding="utf-8",
     )
     record_mission_type(feature_dir, "research")  # recorded at create (FR-003)
