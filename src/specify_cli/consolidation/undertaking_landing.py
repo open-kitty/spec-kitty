@@ -25,8 +25,8 @@ So a landing here requires, each refused with its own code:
   with the commit it accepted (``accept_commit``);
 * **accepted content is the content landed** (``ACCEPTED_CONTENT_CHANGED``): every
   commit on the Mission branch after ``accept_commit`` changes only the Mission's
-  own bookkeeping (its ``meta.json`` and ``mission-events.jsonl``), so the tree
-  integrated is the tree accepted;
+  own bookkeeping (its ``mission-events.jsonl``, and in its ``meta.json`` only the
+  keys ``spec-kitty accept`` writes), so the tree integrated is the tree accepted;
 * a clean merge into the target (``LANDING_CONFLICT``).
 
 The landing is one merge commit of the target and the Mission branch, plus one
@@ -166,6 +166,10 @@ def _check_fulfilled(repo_root: Path, mission_slug: str, mission_id: str | None,
 def _check_accepted_content_unchanged(repo_root: Path, mission_slug: str, accept_commit: str, mission_branch: str) -> None:
     """The tree that lands is the tree accepted: nothing but the Mission's bookkeeping differs since ``accept_commit``.
 
+    The bookkeeping is the Mission's ``mission-events.jsonl`` and, in its ``meta.json``,
+    the keys acceptance writes (:data:`_ACCEPTANCE_META_KEYS`); any other key that
+    differs is a change to the accepted content.
+
     Compared as the net difference between the accepted commit and the Mission
     branch's tip, which is what a landing integrates: a change made and undone
     again after the acceptance lands nothing, and is not refused.
@@ -176,14 +180,32 @@ def _check_accepted_content_unchanged(repo_root: Path, mission_slug: str, accept
         raise UndertakingLandingRefused(
             "ACCEPTED_CONTENT_CHANGED", f"the accepted commit {accept_commit[:12]} is not on {mission_branch!r}; accept the Mission again"
         )
-    allowed = {f"kitty-specs/{mission_slug}/meta.json", f"kitty-specs/{mission_slug}/mission-events.jsonl"}
-    changed = sorted(str(path) for path in changed_paths(repo_root, accept_commit, mission_branch) if str(path) not in allowed)
+    meta_path = f"kitty-specs/{mission_slug}/meta.json"
+    allowed = {meta_path, f"kitty-specs/{mission_slug}/mission-events.jsonl"}
+    paths = {str(path) for path in changed_paths(repo_root, accept_commit, mission_branch)}
+    changed = sorted(paths - allowed)
+    if meta_path in paths:
+        changed.extend(_meta_changed_beyond_acceptance(repo_root, mission_slug, accept_commit, mission_branch))
     if changed:
         raise UndertakingLandingRefused(
             "ACCEPTED_CONTENT_CHANGED",
             f"{mission_branch!r} changed after its acceptance at {accept_commit[:12]}: {', '.join(changed)}. "
             "Accept the Mission again so what lands is what was accepted.",
         )
+
+
+#: The ``meta.json`` keys ``spec-kitty accept`` writes (``record_acceptance``, and the status
+#: cutover it stamps): the only keys that may differ from the accepted commit's copy.
+_ACCEPTANCE_META_KEYS = frozenset({"accepted_at", "accepted_by", "acceptance_mode", "accepted_from_commit", "accept_commit", "acceptance_history", "status_phase"})
+_ABSENT = object()
+
+
+def _meta_changed_beyond_acceptance(repo_root: Path, mission_slug: str, accept_commit: str, ref: str) -> list[str]:
+    """``meta.json`` keys other than the acceptance's own that differ between ``accept_commit`` and ``ref``, named as paths."""
+    before = _read_meta(repo_root, accept_commit, mission_slug)
+    after = _read_meta(repo_root, ref, mission_slug)
+    keys = sorted(key for key in (set(before) | set(after)) - _ACCEPTANCE_META_KEYS if before.get(key, _ABSENT) != after.get(key, _ABSENT))
+    return [f"kitty-specs/{mission_slug}/meta.json ({key})" for key in keys]
 
 
 def _merge_commit(repo_root: Path, target_tip: str, mission_tip: str, message: str) -> str:
