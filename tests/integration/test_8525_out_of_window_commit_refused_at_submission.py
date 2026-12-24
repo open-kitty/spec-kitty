@@ -69,6 +69,8 @@ def test_a_commit_made_before_the_claim_is_refused_at_submission(mission: Missio
     assert pre_claim[:7] in out, f"the refusal names the commit:\n{out}"
     # The remedy keeps the refused commit out: a pushed branch is published rebuilt, never merged back.
     assert "git push --force-with-lease" in out and "would bring the commit back" in out, out
+    # A rebuild rewrites later approval stamps, so the recovery says to approve such work packages again.
+    assert "approved again" in out, out
 
 
 def test_a_commit_after_an_earlier_approval_is_left_to_consolidate(mission: Mission) -> None:
