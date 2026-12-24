@@ -1204,7 +1204,7 @@ wheels = [
 
 [[package]]
 name = "openkitty-charter-client"
-version = "0.2.0rc9"
+version = "0.2.0rc10"
 source = { registry = "https://open-kitty.github.io/spec-kitty/simple/" }
 dependencies = [
     { name = "pydantic" },
@@ -1214,7 +1214,7 @@ dependencies = [
     { name = "urllib3" },
 ]
 wheels = [
-    { url = "https://github.com/open-kitty/spec-kitty-charter/releases/download/contract-charter-v0.2.0-rc.9/openkitty_charter_client-0.2.0rc9-py3-none-any.whl", hash = "sha256:496da851b2d32a088f2bbf26e99f57d1527747b722ce3c54fcccb176d71af5ca" },
+    { url = "https://github.com/open-kitty/spec-kitty-charter/releases/download/contract-charter-v0.2.0-rc.10/openkitty_charter_client-0.2.0rc10-py3-none-any.whl", hash = "sha256:1e10e3a218243eb1feeb2771d8394558c0d4a8ac97c4e0fe0db2a5cec359ad4f" },
 ]
 
 [[package]]
@@ -2137,7 +2137,7 @@ requires-dist = [
     { name = "msgpack", marker = "extra == 'lint'", specifier = ">=1.2.3" },
     { name = "mutmut", marker = "extra == 'test'", specifier = ">=3.5.0" },
     { name = "mypy", marker = "extra == 'lint'", specifier = ">=1.10.0" },
-    { name = "openkitty-charter-client", marker = "extra == 'charter'", specifier = "==0.2.0rc9" },
+    { name = "openkitty-charter-client", marker = "extra == 'charter'", specifier = "==0.2.0rc10" },
     { name = "packaging", specifier = ">=23.0" },
     { name = "pip-audit", marker = "extra == 'lint'", specifier = ">=2.7.0" },
     { name = "platformdirs", specifier = ">=4.9.2" },
