@@ -37,4 +37,4 @@
 ## Notes
 
 - The requirement set was confirmed by the Operator ("Confirm as written", decision 01MAMCEAR6QNBJCZFBVH3F1KQ8, 24 Dec 2026).
-- FR-010 and SC-001 depend on the Events 13 change, which is drafted and awaits the Operator's ruling. They are an open dependency, not an unresolved clarification.
+- FR-010 and SC-001 depend on the spec-kitty-events 13.0.0 release (#377, commissioned). They are an open dependency, not an unresolved clarification.

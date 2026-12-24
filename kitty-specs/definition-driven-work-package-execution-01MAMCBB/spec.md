@@ -121,7 +121,7 @@ A pack author supplies a definition with something Core does not execute, for ex
 | FR-007 | Acceptance judges the undertaking's declared requirements, completion conditions and terminal states. It reports terminal progression, outcome, fulfilment and acceptance separately, and never requires `approved` or `done` unless the definition declares them. | Proposed | [build] | no |
 | FR-008 | Consolidation's integrity guarantees (approved claim bounded by reviewed content, preservation of unrelated work, the scope of an approval) are decided from operational provenance: recorded decisions, reviewed content, execution baselines and contribution boundaries. They don't depend on state or step names. Where an essential fact cannot be recorded today, the specific deficiency is identified and the smallest remedy proposed in the right component. | Proposed | [build] | no |
 | FR-009 | The choice between the work-package and non-WP routes (landing, acceptance) comes from whether the definition declares a work-package lifecycle, not from the presence of `tasks/WP*.md` or `lanes.json`. | Proposed | [build] | no |
-| FR-010 | A Work Package's history records authored state names with a reference to the definition it was made under, and is reconstructed from a fresh clone. | Proposed (depends on the Events 13 change, not yet ruled) | [build] | no |
+| FR-010 | A Work Package's history records authored state names with a reference to the definition it was made under, and is reconstructed from a fresh clone. | Proposed (depends on spec-kitty-events 13.0.0, #377, in progress) | [build] | no |
 | FR-011 | Open Packs' `software-dev` (and `plan`/`research` where they use Work Packages) references the foundation `work-package` lifecycle and declares moves and completion conditions. It is released before Core stops carrying the fixed machine. | Proposed | [build] | no |
 | FR-012 | Displaced mechanisms are removed, not hidden behind compatibility layers: the fixed lane matrix, step-name-dependent selection, hard-coded completion predicates, incumbent-lane operational reporting, and assurance tests that only preserve incumbent representations. Legitimate consumer guarantees are preserved. | Proposed | [build] | no |
 | FR-013 | The other Departure findings are triaged by consumer impact. At least the path-convention assumption that blocks research acceptance and the misleading governance-absence responses are fixed or filed. | Proposed | [build] | no |
@@ -140,7 +140,7 @@ A pack author supplies a definition with something Core does not execute, for ex
 | ID | Constraint | Status |
 |----|------------|--------|
 | C-001 | Lands after #8524 (draft #8529). FR-001 removes #8524's refusal deliberately. | Fixed |
-| C-002 | Events stays at 12 (Core pins below 13) until the Operator rules on the drafted Events change. No lane-mapping adapter, competing ledger or Java Events integration. | Fixed |
+| C-002 | Events stays at 12 until spec-kitty-events 13.0.0 (#377, commissioned by the Operator 24 Dec 2026) is released on GitHub and the Operator confirms the bump. No lane-mapping adapter, competing ledger or Java Events integration. | Fixed |
 | C-003 | Operator's architectural ruling, 24 Dec 2026: no special lifecycle fields that identify approval or window-opening transitions, and no inferring them from guards. It distinguishes methodological obligations (Charter definitions and guards), operational provenance (independent of state and step names) and execution integrity (Core). Guard evidence comes through the execution context, and guards record no side effects. Rework stays distinct from abandonment without lane vocabulary. No review methodology is imposed where none is declared. | Fixed |
 | C-004 | Charter's contract is not extended to accommodate incumbent consolidation machinery. Genuine Charter questions go to the Lab through the Root Dispatcher. | Fixed |
 | C-005 | Keep #8497's progression record and merge driver, #8500's non-WP acceptance and landing, and #8501's in-flight continuation (ruling B). | Fixed |
@@ -167,11 +167,11 @@ A pack author supplies a definition with something Core does not execute, for ex
 
 - Charter contract 0.2.0-rc.10 (already pinned) serves everything FR-001 needs.
 - The Crossroads specimen's guards `evidence-cited` and `opposed-review-recorded` can be specified as builtins with semantics Core implements. If their semantics aren't written anywhere, that becomes a question for the Lab.
-- The research-inquiry demonstration (SC-001, FR-010) completes only once the Events change is ruled and released. Until then it's an open dependency.
+- The research-inquiry demonstration (SC-001, FR-010) completes only once spec-kitty-events 13.0.0 (#377) is released and Core is bumped to it.
 
 ## Dependencies
 
 - #8529 (lands first).
-- Events 13 (drafted, awaiting the Operator).
+- spec-kitty-events 13.0.0 (#377, filed and commissioned 24 Dec 2026; implemented in a separate Cloud Kitty session).
 - An Open Packs release carrying FR-011.
 - The Lab's answers on G-B and G-D.
