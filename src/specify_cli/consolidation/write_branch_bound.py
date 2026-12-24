@@ -52,6 +52,8 @@ logger = logging.getLogger(__name__)
 
 _SHORT_SHA = 7
 _COMMAND_INDENT = "  "
+#: The ``for_review`` refusal for a commit :func:`submission_refusals` finds in no possible window (#8525).
+COMMIT_IN_NO_REVIEW_WINDOW = "COMMIT_IN_NO_REVIEW_WINDOW"
 _TOOL_COMMIT_HINT = (
     "A commit a tool made on the Mission branch (for example `spec-kitty upgrade` committing agent directories) is content too: recover from it the same way."
 )
@@ -268,6 +270,74 @@ def check_write_branch_windows(
     return refusals, gaps
 
 
+def submission_refusals(
+    repo_root: Path,
+    *,
+    events: Sequence[StatusEvent],
+    lane_id: str,
+    branch: str,
+    claimed_wp_ids: Iterable[str],
+    claim_base: str,
+    anchors: Iterable[str],
+    is_bookkeeping: Callable[[str], bool],
+    tip: str,
+) -> tuple[BoundRefusal, ...]:
+    """The content commits no review can ever bring into a window, read when a work package is submitted (#8525).
+
+    *claimed_wp_ids* are every work package of the Mission branch whose window has opened and that
+    is not canceled, approved or not. Each is counted as if its next approval were at *tip*, the
+    most any review can do: a window's end moves with each approval, its start never does. A commit
+    still outside every window then lies before every work package's window opened, and consolidate's
+    tier 2 (:func:`check_write_branch`) refuses it however the reviews go. This is a strict subset of
+    consolidate's verdict, never a second rule (operator ruling 2026-12-24): a commit made after an
+    earlier approval is left to consolidate, which clears it when that work package is approved again.
+
+    Returns ``()`` when any of them has no window opener (recorded or stamped): its window is then
+    degraded to the claim base and covers every such commit. A git probe error raises
+    :class:`~specify_cli.consolidation.git_probes.GitProbeError`.
+    """
+    claimed = tuple(sorted(set(claimed_wp_ids)))
+    if not claimed:
+        return ()
+    windows = approval_windows(events, dict.fromkeys(claimed, tip), classes=_write_branch_classes(repo_root, events, claimed, tip))
+    if any(window.degraded for window in windows):
+        return ()
+    return _window_refusals(
+        repo_root,
+        lane_id=lane_id,
+        branch=branch,
+        tip=tip,
+        claim_base=claim_base,
+        windows=windows,
+        exempt=lane_exempt_commits(repo_root, claim_base, list(anchors)),
+        is_bookkeeping=is_bookkeeping,
+    )
+
+
+def render_submission_refusals(refusals: Sequence[BoundRefusal], wp_id: str, target_branch: str) -> str:
+    """The ``for_review`` text for :func:`submission_refusals`: ``COMMIT_IN_NO_REVIEW_WINDOW: ...``, then the recovery.
+
+    Nothing has been reviewed against such a commit yet, so the recovery is to take it off the
+    branch now. It names the one other cause first: a commit merged in from the target while the
+    local target branch is stale counts as Mission content until that branch is updated.
+    """
+    branch = refusals[0].branch
+    lines = [
+        f"{COMMIT_IN_NO_REVIEW_WINDOW}: {wp_id} cannot move to for_review: branch '{branch}' holds content committed before any "
+        f"work package's review window opened (its claim), which no review can cover; consolidate would refuse it "
+        f"({BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL.value}).",
+        *(f"commit {refusal.commits[0][:_SHORT_SHA]} ('{refusal.path}'); see it with `git show {refusal.commits[0][:_SHORT_SHA]}`." for refusal in refusals),
+        f"If the commit came from {target_branch} (you merged the remote target into this branch), update your local {target_branch} "
+        "first: content it already holds is not Mission content.",
+        "Otherwise take the commit off the branch before review (for example rebuild the branch without it) and commit its change "
+        f"again now, inside {wp_id}'s window. If you had pushed the branch, first check `git log {branch}..<remote>/{branch}` shows "
+        f"no one else's commits, then publish the rebuilt branch with `git push --force-with-lease <remote> {branch}`; merging the "
+        "remote branch back would bring the commit back.",
+        f"Then move {wp_id} to for_review again.",
+    ]
+    return "\n".join(lines)
+
+
 def _write_branch_classes(repo_root: Path, events: Sequence[StatusEvent], approved: Sequence[str], tip: str) -> dict[str, WindowOpen | WindowGap]:
     on_lane, is_ancestor = bind_lane_predicates(repo_root, tip)
     return classify_windows(events, approved, on_lane=on_lane, is_ancestor=is_ancestor)
@@ -473,11 +543,14 @@ def render_lane_window_refusals(refusals: Sequence[BoundRefusal], mission_slug: 
 
 
 __all__ = [
+    "COMMIT_IN_NO_REVIEW_WINDOW",
     "bind_lane_predicates",
     "check_lane_windows",
     "check_write_branch_windows",
     "classify_windows",
     "lane_windows",
     "render_lane_window_refusals",
+    "render_submission_refusals",
     "render_write_branch_refusals",
+    "submission_refusals",
 ]
