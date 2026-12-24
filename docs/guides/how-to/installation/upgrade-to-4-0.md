@@ -142,6 +142,10 @@ message names the supply command.
   spec-kitty mission-type record <mission> <path-to-definition> --amend-requirement-kinds
   ```
 
+  In a project connected to Charter, omit `<path-to-definition>`: the definition (or, with
+  `--amend-requirement-kinds`, its requirement kinds) comes from Charter, and a path is refused
+  (`MISSION_DEFINITION_GOVERNED`).
+
   `--amend-requirement-kinds` is the one change ever made to a recorded definition: it copies only the supplied
   definition's `requirement_kinds` into the record, leaves every other recorded byte as it was, and notes the
   amendment in `provenance.yaml` (`superseded_sha256`, `requirement_kinds_amended_at`, the source and its
@@ -249,7 +253,9 @@ spec-kitty next --agent <agent> --mission <mission>
 ```
 
 `mission-type record` records the definition you supply into the Mission, marked
-`recorded_after_creation: true`, so `next` can continue it. It refuses, and writes nothing, when:
+`recorded_after_creation: true`, so `next` can continue it. In a project connected to Charter it records the
+definition Charter supplies instead (`spec-kitty mission-type record <mission>`, no path; add
+`--mission-type <id>` for a Mission whose `meta.json` names no type). It refuses, and writes nothing, when:
 
 | Code | What happened |
 |---|---|

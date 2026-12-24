@@ -24,6 +24,7 @@ behavior; they do not redefine the mission DAG.
 ## Available Types
 
 Spec Kitty bundles no Mission Type. `spec-kitty mission-type list` shows the
-types this project supplies; in a governed project, its Charter provider
-establishes them. Open Packs (`open-kitty/open-packs`) publishes common
+types a Mission can be created from: in a governed project, the ones its Charter
+activation puts in force (`mission-type add` refuses there); otherwise the ones
+the project supplies. Open Packs (`open-kitty/open-packs`) publishes common
 definitions a project can supply.

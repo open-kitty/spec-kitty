@@ -93,6 +93,8 @@ class _Service:
         ("NFR", "term:spec-kitty-core/non-functional-requirement", "untracked"),
     )
     list_reads: int = 0
+    #: The Mission Type the list puts in force (on its last page).
+    in_force_id: str = "checks"
 
 
 def _answer(service: _Service, read: str, data: Any) -> Any:
@@ -190,7 +192,7 @@ def _client_module(service: _Service, version: str = "0.2.0rc10") -> types.Modul
             active = last and service.mission_type_state is _State.ACTIVE
             page = types.SimpleNamespace(
                 revision=revision, governance_fingerprint="fp-listed",
-                items=[types.SimpleNamespace(artifact_id="checks" if active else f"other-{number}")],
+                items=[types.SimpleNamespace(artifact_id=service.in_force_id if active else f"other-{number}", pack_id="foundation")],
                 page_info=types.SimpleNamespace(has_next_page=not last, next_page_cursor=None if last else str(number + 1)),
             )  # fmt: skip
             return types.SimpleNamespace(headers={"Charter-Source-Fingerprint": service.source}, data=page)
@@ -565,3 +567,30 @@ def test_a_profile_read_without_an_answer_is_unavailability(established: gp.Esta
     read = cp.read_profile(established, "python-pedro")
 
     assert isinstance(read, gp.Unavailable) and read.code is gp.UnavailableCode.NO_ANSWER
+
+
+def test_the_offered_mission_types_are_read_across_every_page(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(pages=2))
+
+    offered = cp.list_mission_types(established)
+
+    assert isinstance(offered, cp.OfferedMissionTypes)
+    assert offered.types == (("other-1", "foundation"), ("checks", "foundation"))
+    assert (offered.activation, offered.revision, offered.governance_fingerprint) == ("proj", "sha256:listed", "fp-listed")
+
+
+def test_an_offering_that_changes_while_it_is_listed_is_not_answered(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service(pages=2, listed_revisions=["sha256:first", "sha256:second"]))
+
+    offered = cp.list_mission_types(established)
+
+    assert isinstance(offered, gp.Unavailable) and offered.code is gp.UnavailableCode.NO_ANSWER
+
+
+def test_an_offering_without_an_endpoint_is_unavailability(established: gp.Established, monkeypatch: pytest.MonkeyPatch) -> None:
+    _install(monkeypatch, _Service())
+    monkeypatch.delenv(cp.URL_ENV)
+
+    offered = cp.list_mission_types(established)
+
+    assert isinstance(offered, gp.Unavailable) and offered.code is gp.UnavailableCode.NOT_CONFIGURED

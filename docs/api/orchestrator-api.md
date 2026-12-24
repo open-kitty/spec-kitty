@@ -31,7 +31,7 @@ It is intentionally stricter than the human-facing CLI:
 
 ## Contract Version
 
-- `CONTRACT_VERSION`: `3.2.0`
+- `CONTRACT_VERSION`: `3.3.0`
 - `MIN_PROVIDER_VERSION`: `0.1.0`
 - Startup probe: `spec-kitty orchestrator-api contract-version`
 - A `--provider-version` below `MIN_PROVIDER_VERSION`, or one that does not
@@ -419,6 +419,10 @@ constant in `src/specify_cli/orchestrator_api/envelope.py`):
   `review_separation_notes`, one line per approved work package whose reviewer is distinct from
   its implementer only by its profile (admitted as distinct; the profile is self-declared, not
   independently verified).
+- `3.3.0` — Afterimage R2: in a governed project, `design-context` before creation reads the
+  definition the Charter activation supplies and lists in `mission_types` the Mission Types it puts
+  in force, not the local store; when Charter refuses or cannot answer it fails with Charter's
+  `CHARTER_*` code. Ungoverned projects and existing Missions are unchanged.
 
 ## Experimental verbs
 
@@ -451,7 +455,7 @@ Every command returns exactly one JSON object with these 7 top-level keys:
 
 ```json
 {
-  "contract_version": "3.2.0",
+  "contract_version": "3.3.0",
   "command": "orchestrator-api.mission-state",
   "timestamp": "2026-04-08T12:00:00+00:00",
   "correlation_id": "corr-0123456789abcdef",
@@ -1551,6 +1555,14 @@ Charter activation no longer puts the Mission's type in force, `provider` is
 `governance.governance_gap` carries `{code, activation, detail}` (contract
 `3.1.0`). Before creation the same answer stays a refusal (`ProviderRefused`),
 as creating the Mission refuses. `governance_gap` is absent when no gap applies.
+
+In a governed project, before creation (contract `3.3.0`), the definition is the one
+the Charter activation supplies for `--mission-type`, the one `agent mission create`
+records, and `mission_types` lists the Mission Types the activation puts in force; the
+local `.kittify/mission-types/` store is not read. When Charter refuses (for example
+`CHARTER_MISSION_TYPE_NOT_IN_FORCE`) or cannot answer, `design-context` fails with
+Charter's `CHARTER_*` code. An existing Mission is read from its recorded definition, as
+before.
 
 ### interview-record
 

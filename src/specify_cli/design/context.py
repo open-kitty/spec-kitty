@@ -1,9 +1,10 @@
 """Read-only design inputs and canonical interview decisions.
 
 The inputs come from the Mission's recorded definition (or, before a Mission
-exists, from the definition the project supplies for the named Mission Type),
-and governance only from the project's governance provider: nothing is resolved
-locally (ADR-0007 I-1). Content provenance is independent of runtime phase
+exists, from the definition the project supplies for the named Mission Type; in a
+governed project, the one its Charter activation supplies, as create records it,
+Afterimage R2), and governance only from the project's governance provider: nothing
+is resolved locally (ADR-0007 I-1). Content provenance is independent of runtime phase
 state. These helpers serve both authoring guards and the external transport,
 without a transport import.
 """
@@ -21,9 +22,19 @@ from runtime.next.mission_definition import (
     MissionDefinition,
     MissionDefinitionError,
     frozen_definition,
+    load_mission_definition,
     supplied_definition,
 )
-from specify_cli.core.governance_provider import NotEstablished, consult, for_work_in_flight, gap_record, render
+from specify_cli.core.governance_provider import (
+    GovernanceRefusal,
+    NotEstablished,
+    consult,
+    for_work_in_flight,
+    gap_record,
+    offered_mission_types,
+    provided_definition,
+    render,
+)
 from specify_cli.decisions import service, store
 from specify_cli.decisions.models import DecisionStatus, OriginFlow
 
@@ -120,9 +131,33 @@ def _templates(definition: MissionDefinition) -> dict[str, dict[str, object]]:
     return templates
 
 
-def _supplied_mission_types(repo_root: Path) -> list[str]:
+def _supplied_mission_types(repo_root: Path, *, before_creation: bool) -> list[str]:
+    """The Mission Types to choose from: before creation in a governed project, the ones Charter puts in force.
+
+    A Mission that exists has its type already, so its context keeps listing what it did
+    and asks Charter nothing more (an in-flight Mission continues under its recorded
+    definition, ruling of 23 December 2026 on #8455).
+    """
+    if before_creation:
+        try:
+            offered = offered_mission_types(repo_root, operation="design-context")
+        except GovernanceRefusal as exc:
+            raise DesignContextError(exc.error_code, str(exc)) from exc
+        if offered is not None:
+            return sorted(type_id for type_id, _pack in offered.types)
     root = repo_root / SUPPLIED_DEFINITIONS_DIR
     return sorted(entry.name for entry in root.iterdir() if entry.is_dir()) if root.is_dir() else []
+
+
+def _definition_before_creation(repo_root: Path, mission_type: str) -> MissionDefinition | None:
+    """The definition a Mission of ``mission_type`` would be created from: Charter's when governed, else the project's."""
+    try:
+        served = provided_definition(repo_root, mission_type, operation="design-context")
+    except GovernanceRefusal as exc:
+        raise DesignContextError(exc.error_code, str(exc)) from exc
+    if served is not None:
+        return load_mission_definition(served.directory)
+    return supplied_definition(repo_root, mission_type)
 
 
 def _definition(repo_root: Path, mission_dir: Path | None, mission_type: str | None) -> MissionDefinition:
@@ -136,7 +171,7 @@ def _definition(repo_root: Path, mission_dir: Path | None, mission_type: str | N
         elif mission_type is None:
             raise DesignContextError("DESIGN_CONTEXT_FAILED", "Choose a supplied mission type before discovery")
         else:
-            definition = supplied_definition(repo_root, mission_type)
+            definition = _definition_before_creation(repo_root, mission_type)
             missing = f"no definition of Mission Type {mission_type!r} is supplied ({(SUPPLIED_DEFINITIONS_DIR / mission_type).as_posix()}/)"
     except MissionDefinitionError as exc:
         raise DesignContextError(exc.error_code, str(exc)) from exc
@@ -162,7 +197,7 @@ def _semantic_context(repo_root: Path, mission_slug: str | None, stage: str, mis
     return {
         "mission_type": definition.id,
         "stage": stage,
-        "mission_types": _supplied_mission_types(repo_root),
+        "mission_types": _supplied_mission_types(repo_root, before_creation=mission_dir is None),
         "action_sequence": [step.id for step in definition.steps],
         "templates": _templates(definition),
         "questions": questions,

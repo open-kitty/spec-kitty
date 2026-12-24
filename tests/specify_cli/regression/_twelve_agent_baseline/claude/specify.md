@@ -59,13 +59,13 @@ In the commands below, `<agent>` is your agent key (for example `claude` or `cod
 ## Steps
 
 1. If the user input names an existing Mission, use its handle and go to step 4.
-2. List the Mission Types this project supplies:
+2. List the Mission Types a Mission can be created from:
 
    ```bash
    spec-kitty mission-type list
    ```
 
-   If none is supplied, stop and tell the user that a Mission Type definition must be supplied first (`spec-kitty mission-type add <path>`). Choose the type that fits the user input; ask the user when it is ambiguous.
+   In a governed project these are the ones its Charter activation puts in force; otherwise the ones the project supplies. If none is listed, stop and tell the user: in a governed project, that Charter puts no Mission Type in force; otherwise, that a definition must be supplied first (`spec-kitty mission-type add <path>`). If `list` refuses, report its code and message and stop. Choose the type that fits the user input; ask the user when it is ambiguous.
 3. Create the Mission, with a short kebab-case slug derived from the user input:
 
    ```bash

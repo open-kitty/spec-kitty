@@ -19,6 +19,9 @@ Once a project is connected:
 
 - `spec-kitty agent mission create` takes the Mission Type definition from Charter and records it in the
   Mission, with the activation, its revision and its governance fingerprint.
+- `spec-kitty mission-type list` and `show` present the Mission Types the activation puts in force;
+  `mission-type record` records Charter's definition, and `mission-type add` refuses. The local
+  `.kittify/mission-types/` store is not used.
 - `spec-kitty next`, `spec-kitty agent action implement` and `spec-kitty agent action review` give the
   performer every item Charter puts in force for the step.
 - Every other command works without asking Charter.
@@ -153,12 +156,19 @@ activation determined that no governance applies to that step.
 | Command | Charter answers | Charter refuses | Charter cannot be reached, `refuse` | Charter cannot be reached, `report` |
 |---|---|---|---|---|
 | `agent mission create` | Takes and records the definition | Refused | Refused | Refused |
+| `mission-type list`, `mission-type show <id>` | Lists the types in force; shows Charter's definition | Refused | Refused | Refused |
+| `mission-type record <mission>` (also with `--amend-requirement-kinds`) | Records Charter's definition of the Mission's type (amend: adds its requirement kinds) | Refused; nothing written | Refused; nothing written | Refused; nothing written |
+| `orchestrator-api design-context` before creation | Reads the definition create would record | Refused | Refused | Refused |
+| `mission-type add` | Not asked: refused (`MISSION_DEFINITION_GOVERNED`) | | | |
 | `agent action implement`, `agent action review` | Delivers the governance in force for the step | Refused before any change | Refused before any change | Goes on; the prompt states the gap, and a `Warning:` line on stderr says so |
 | `next` (advancing) | Delivers the governance in force for the step it issues | Refused before the run advances to that step | Refused before the run advances to that step | Goes on; the prompt states the gap. A `Warning:` line on stderr says so at a step of the Mission's definition such as `specify`, but not at a work-package step such as `implement`: there only the prompt states it (`agent action implement` and `review` print the line) |
 | Every other command, including status and `next` without a result | Not asked | Not asked | Not asked | Not asked |
 
 Creating a Mission always refuses without a definition from Charter. Spec Kitty never uses a local definition in
-its place.
+its place. The same holds for recording one into a Mission in flight: `mission-type record` takes no `<path>` in a
+connected project (`MISSION_DEFINITION_GOVERNED`), and a Mission whose `meta.json` names no type needs
+`--mission-type <id>` so Charter is asked for the right one. A refused record leaves the Mission's recorded
+definition and its run as they were. A Mission that already records its definition keeps running from it.
 
 `next` asks Charter about the step it is about to issue, for the Mission's type and that step's action, so whether
 it refuses depends on what Charter says about that step. It asks before it records the step just completed or
@@ -215,6 +225,7 @@ comes first.
 | `CHARTER_CONTRACT_MISMATCH` | The service speaks a Charter contract version this Spec Kitty cannot read, or answered outside its contract. | Use the Charter service this Spec Kitty release reads: the contract version must match the installed client's exactly, prerelease included (this release: contract `0.2.0-rc.10`, Charter `service-v0.1.0-rc.10`; a service on any other contract, `0.2.0-rc.9` included, is refused). |
 | `CHARTER_DEFINITION_UNRECORDABLE` | The definition Charter supplied names a file outside the directory Spec Kitty records it in, or supplies one file twice (two steps with one id, or a skeleton at a step prompt's path), so recording it would not record what Charter served. Nothing was written. | Report it to whoever maintains the pack that holds the Mission Type. |
 | `CHARTER_MISSION_TYPE_NOT_IN_FORCE` | The activation does not put this Mission Type in force. Creating a Mission of it refuses. A Mission that already exists continues under the definition recorded at its creation, with the gap stated: `next`, `agent action implement` and `agent action review` warn with this code, and the prompt says no live governance is delivered ([above](#when-the-activation-no-longer-puts-a-missions-type-in-force)). | Choose a Mission Type the activation adopts, or adopt it in Charter; adopting it again restores live governance to Missions in flight. |
+| `MISSION_DEFINITION_GOVERNED` | `mission-type add`, or `mission-type record` with a `<path>`, in a connected project: Charter supplies its Mission Type definitions, so a local one is not used. Nothing was written. | Adopt the Mission Type in Charter; record without a path (`spec-kitty mission-type record <mission>`). |
 | `CHARTER_REFUSED` | Charter refused the request without a problem code of its own. `Unauthorized` means the service does not accept the token in `SPEC_KITTY_CHARTER_TOKEN_FILE`. | For `Unauthorized`, put the token the service was started with (`CHARTER_TOKEN`) in that file. Otherwise read the message. |
 | `CHARTER_<PROBLEM>` | Charter refused the request with its own problem code, for example `CHARTER_ACTIVATION_NOT_FOUND`, or `CHARTER_MISSION_TYPE_NOT_FOUND` / `CHARTER_ACTION_NOT_FOUND` when the pack holding a Mission's type was removed or replaced, or a step's action renamed. These refuse for a Mission in flight too. | Read the message; correct the activation id or the activation in Charter. |
 
