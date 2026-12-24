@@ -185,6 +185,12 @@ Mission (`mission_id`, `mission_slug`).
   repeat the dropped advances in the other clone after removing its `.kittify/runtime`. A line that is not a JSON object, such as the conflict markers a
   merge without the driver leaves, is refused with `PROGRESSION_RECORD_MALFORMED`; it is never
   skipped.
+- **Limit: only merges the driver resolves are checked.** The refusals above are made by
+  the merge driver. A conflict resolved by hand, a plain `merge=union` attribute, or a rebase
+  that replays one clone's advances onto the other's can still produce an interleaving of one
+  run that `next` loads without error, because the record carries no per-row parent hash or
+  sequence number. Let one clone advance a Mission at a time, and resolve conflicts in
+  `mission-events.jsonl` by keeping one side's log, never by combining lines.
 - **Limit: Missions started before the record existed.** Their runs have no recorded
   `MissionRunStarted`. Such a run continues from its local cache, but a fresh clone cannot
   recover it from the record and starts a new, recorded run.
