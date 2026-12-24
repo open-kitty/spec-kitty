@@ -388,6 +388,11 @@ def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
     project.refused("ACCEPTED_CONTENT_CHANGED", *land)
     restore()
 
+    # meta.json may change after the acceptance only in what accepting records.
+    commit_meta("rename the Mission after acceptance", friendly_name="TAMPERED")
+    project.refused("ACCEPTED_CONTENT_CHANGED", *land, "--dry-run")
+    restore()
+
     # Landing onto the Mission branch itself lands nothing.
     project.refused("LANDING_NOTHING_TO_LAND", *land, "--target", branch)
 
