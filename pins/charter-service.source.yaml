@@ -2,12 +2,12 @@
 # Bump only with `spec-kitty service vendor --service <name> --tag <tag>`; never edit by hand.
 service: charter-service
 repository: https://github.com/open-kitty/spec-kitty-charter
-tag: service-v0.1.0-rc.8
-commit: 5b7a6b6d05845b601527b1d82c81f4f40544d2ed
+tag: service-v0.1.0-rc.10
+commit: 03579a6e81693350f8c85cbe0a975637b85872c4
 protocol_versions:
 - 1
 requires_core: '>=4.0.0rc10,<5'
 assets:
   jvm:
-    name: spec-kitty-charter-service-0.1.0-rc.8.jar
-    sha256: 9c4456f83424e15477ae585ec84b15dcf0896d38cfa8657ac5752113477132e4
+    name: spec-kitty-charter-service-0.1.0-rc.10.jar
+    sha256: 753b854686d93911c23245e9d126e7cc3013ca0c1612aca1e6075c0ed097c429
