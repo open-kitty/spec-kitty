@@ -45,6 +45,7 @@ from runtime.next._internal_runtime.events import (
 )
 from runtime.next._internal_runtime.planner import plan_next
 from runtime.next._internal_runtime.schema import (
+    DEFAULT_EVENT,
     ContextType,
     MissionPolicySnapshot,
     MissionRunSnapshot,
@@ -90,6 +91,10 @@ def select_transition(template: MissionTemplate, step_id: str, event: str | None
     declared event and none was named, and :class:`TransitionEventNotDeclaredError`
     when the named event (or no event) is not one the step declares.
     """
+    if event == DEFAULT_EVENT:
+        # Charter ADR-0050: `next` is the transition on no event, reported live or replayed from a
+        # recorded answer, as the definition reader records an authored `event: next` (#8524).
+        event = None
     transitions = effective_transitions(template.steps, step_id)
     for transition in transitions:
         if transition.event == event:

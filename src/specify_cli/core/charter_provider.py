@@ -33,7 +33,8 @@ from typing import Any
 import yaml
 from packaging.version import InvalidVersion, Version
 
-from runtime.next.mission_definition import DEFAULT_EVENT, DEFINITION_SUFFIX
+from runtime.next._internal_runtime.schema import DEFAULT_EVENT
+from runtime.next.mission_definition import DEFINITION_SUFFIX
 from specify_cli.core.governance_provider import (
     Answered,
     Established,
@@ -559,7 +560,9 @@ def _step(step: Any, files: _Files) -> dict[str, Any]:
         # The contract serves every step of `steps` its effective transitions; without them the step
         # would run as a straight line whatever the author declared.
         raise _NoAnswer(UnavailableCode.CONTRACT_MISMATCH, f"the service answered step {step.id!r} without its transitions")
-    authored = [_transition(transition) for transition in step.transitions or () if not transition.implicit]
+    # An implicit transition is the reader's own default and is left out, unless it carries a guard: that is
+    # recorded so the reader refuses it, never dropped.
+    authored = [_transition(transition) for transition in step.transitions or () if not transition.implicit or transition.guards]
     if authored:
         entry["transitions"] = authored
     if step.work_package_moves:
