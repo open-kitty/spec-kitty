@@ -967,7 +967,7 @@ class _PreMergeTips:
 def _read_pre_merge_tips(worktree_path: Path, mission_branch: str) -> _PreMergeTips | str:
     """Both tips the record step checks the merge against, or the halt reason when one is unreadable.
 
-    One ``git cat-file --batch-check`` reads both (plumbing; the #7689 spawn ceiling).
+    One ``git cat-file --batch-check`` reads both (plumbing; one git process, #7689).
     """
     labels = ("the lane tip", f"the tip of {mission_branch}")
     names = [f"{rev}^{{commit}}" for rev in ("HEAD", mission_branch)]
@@ -1061,7 +1061,7 @@ def _head_commit(worktree_path: Path) -> tuple[str, str, tuple[str, ...]]:
 
     #5604 review fold R1: plumbing (``git cat-file --batch``), so no ``log.showSignature``,
     ``color.ui`` or ``format.pretty`` setting can put anything before the ids, and no revision is
-    composed. One read serves every check of :func:`_record_tool_merge` (the #7689 spawn ceiling).
+    composed. One read serves every check of :func:`_record_tool_merge` (one git process, #7689).
     """
     result = _run(["git", "cat-file", "--batch"], worktree_path, stdin="HEAD\n")
     lines = (result.stdout or "").split("\n")
@@ -1088,7 +1088,7 @@ def _merge_attributes_refusal(repo_root: Path, worktree_path: Path, tips: _PreMe
     tips, with the target branch tip as the committed attributes source (the claim's rule). That is
     every path either side changed since the merge base except those both sides changed alike, which
     git takes without a content merge, so it holds every path git can hand to a merge driver (one
-    ``diff`` instead of a merge base and two, the #7689 spawn ceiling). Any refusal or probe error
+    ``diff`` instead of a merge base and two, #7689). Any refusal or probe error
     halts the auto-rebase: no merge is made and nothing is recorded.
     """
     from specify_cli.consolidation.git_probes import GitProbeError

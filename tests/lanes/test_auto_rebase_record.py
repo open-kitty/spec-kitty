@@ -599,7 +599,7 @@ def test_an_unreadable_staged_tree_aborts_the_merge_before_any_commit(tmp_path: 
     assert _refs_under(root, _PREFIX) == []
 
 
-# --- one-read helpers (#5604, the #7689 spawn ceiling) ---------------------------------------
+# --- one-read helpers (#5604, #7689) ---------------------------------------
 
 
 def test_head_commit_reads_id_tree_and_parents_in_one_raw_read(tmp_path: Path) -> None:

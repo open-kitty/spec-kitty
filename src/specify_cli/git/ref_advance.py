@@ -1218,7 +1218,7 @@ def delete_bookkeeping_refs(repo_root: Path, refs: Collection[str]) -> tuple[str
 
     Already-absent refs count as deleted, as with :func:`delete_bookkeeping_ref`. When the one
     transaction fails, each ref is deleted on its own, so the result names exactly the refs that
-    could not be deleted (#5604: one git process per lane cleanup, the #7689 spawn ceiling).
+    could not be deleted (#5604: one git process per lane cleanup; #7689).
 
     Raises:
         BookkeepingRefError: a ref is not under ``refs/spec-kitty/``.
