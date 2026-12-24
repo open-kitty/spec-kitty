@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.integration.cli_mission_fixture_7545 import create_mission, dirty, flat, git, init_repo
+from tests.integration.cli_mission_fixture_7545 import create_mission, dirty, flat, git, init_repo, run_sk
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout(1200)]
 
@@ -27,11 +27,13 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.timeout
 @pytest.fixture()
 def mission(tmp_path: Path):
     repo, env = init_repo(tmp_path)
-    mission = create_mission(repo, env, "eta", topology="single_branch")
-    mission.run("agent", "config", "set", "auto_commit", "false", check=True)
+    # The project setting lands on the target before the Mission exists: committed on the Mission branch
+    # before WP01's claim it would be content in no review window, which for_review refuses (#8525).
+    run_sk(repo, env, "agent", "config", "set", "auto_commit", "false", check=True)
     if dirty(repo):
         git(repo, "add", "-A")
         git(repo, "commit", "-qm", "auto_commit: false")
+    mission = create_mission(repo, env, "eta", topology="single_branch")
     mission.run("agent", "action", "implement", "WP01", "--agent", "claude", "--mission", mission.slug, check=True)
     (repo / "src" / "eta").mkdir(parents=True)
     (repo / "src" / "eta" / "mod.py").write_text("E = 1\n", encoding="utf-8")

@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import base64
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -189,15 +189,11 @@ def list_mission_types(state: Established) -> OfferedMissionTypes | ProviderRefu
     try:
         session = _Session.open()
         api = session.module.ActivationApi(session.api_client)
-        snapshot, page = _page(session, api, activation, page_size=_PAGE_SIZE)
-        offered: list[tuple[str, str]] = []
-        while True:
+        pages = _effective_pages(session, api, activation)
+        snapshot, page = next(pages)
+        offered = [(item.artifact_id, item.pack_id) for item in page.items]
+        for _, page in pages:
             offered.extend((item.artifact_id, item.pack_id) for item in page.items)
-            if page.page_info is None or not page.page_info.has_next_page:
-                break
-            following, page = _page(session, api, activation, page_size=_PAGE_SIZE, page_cursor=page.page_info.next_page_cursor)
-            if following != snapshot:
-                raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its mission types were listed; ask again")
     except _Refused as refusal:
         return ProviderRefused(activation, refusal.code, refusal.detail)
     except _NoAnswer as missing:
@@ -437,15 +433,30 @@ class _Snapshot:
 
 def _in_force(session: _Session, api: Any, activation: str, mission_type: str) -> tuple[_Snapshot, bool]:
     """Whether ``mission_type`` is in force, read across every page, and the snapshot it was read at."""
-    snapshot, page = _page(session, api, activation, page_size=_PAGE_SIZE)
-    while True:
+    pages = _effective_pages(session, api, activation)
+    snapshot, page = next(pages)
+    if any(item.artifact_id == mission_type for item in page.items):
+        return snapshot, True
+    for _, page in pages:
         if any(item.artifact_id == mission_type for item in page.items):
             return snapshot, True
-        if page.page_info is None or not page.page_info.has_next_page:
-            return snapshot, False
+    return snapshot, False
+
+
+def _effective_pages(session: _Session, api: Any, activation: str) -> Iterator[tuple[_Snapshot, Any]]:
+    """The effective Mission Type list, page by page, each with the first page's snapshot.
+
+    The one paging rule (#8542): every page must be answered at the revision and source
+    of the first, or the list changed while it was read and ``_NoAnswer`` is raised. A
+    caller may stop early; no further page is then requested.
+    """
+    snapshot, page = _page(session, api, activation, page_size=_PAGE_SIZE)
+    yield snapshot, page
+    while page.page_info is not None and page.page_info.has_next_page:
         following, page = _page(session, api, activation, page_size=_PAGE_SIZE, page_cursor=page.page_info.next_page_cursor)
         if following != snapshot:
             raise _NoAnswer(UnavailableCode.NO_ANSWER, f"activation {activation} changed while its mission types were listed; ask again")
+        yield snapshot, page
 
 
 def _page(session: _Session, api: Any, activation: str, *, page_size: int, page_cursor: str | None = None) -> tuple[_Snapshot, Any]:

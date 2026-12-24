@@ -147,6 +147,12 @@ build-backend = "hatchling.build"
 packages = ["src/kernel", "src/mission_runtime", "src/runtime", "src/specify_cli"]
 exclude = [
     "src/specify_cli/**/tests/**",
+    # Contextive glossaries (#8543): an editor aid that
+    # scripts/generate_contextive_glossaries.py writes, not product content.
+    # Hatch admits an artifact whatever `exclude` says, so the `*.yml`
+    # artifacts below negate them too.
+    "src/specify_cli/**/.contextive/",
+    "src/specify_cli/**/.contextive.yml",
 ]
 # Include all non-Python files (templates, configs, etc.)
 # Core's own delivery assets (skills, scaffold templates, schemas) live under
@@ -167,6 +173,8 @@ artifacts = [
     "src/runtime/**/*.json",
     "src/runtime/**/*.jsonl",
     "src/specify_cli/assets/**",
+    "!src/specify_cli/**/.contextive/*.yml",
+    "!src/specify_cli/**/.contextive.yml",
 ]
 
 # Service pins (#6590, FR-014): `pins/<service>.source.yaml` names the released service

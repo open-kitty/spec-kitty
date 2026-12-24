@@ -9,7 +9,7 @@ Tests here cover:
 - The env vars override nothing and the notice names no config key (Core reads none; Operator round-7 ruling)
 - ``SPEC_KITTY_NO_DEPRECATION_WARNINGS=1`` suppresses Rich stderr but NOT Python
   ``DeprecationWarning`` (T031)
-- Source-map records ``<env:...>`` attribution when env is the only opinion (T005/WP01)
+- The source map names no observed variable: it records the source of the value in force (#8545)
 
 Process-global state note
 --------------------------
@@ -151,15 +151,14 @@ class TestEnvVarOverridesNothing:
     """FR-015: the env var is observed but never overrides the policy."""
 
     def test_no_durable_config_env_var_observed_in_source_map(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """When only env is set, source_map records the env observation."""
+        """When only env is set, source_map still records the default that is in force (#8545)."""
         monkeypatch.setenv("SPEC_KITTY_RETROSPECTIVE", "1")
 
         with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             policy, source_map = resolve_policy(tmp_path)
 
-        # Source map should record env observation
-        assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
+        assert source_map["enabled"] == "<default>"
         # Policy remains at default (env var is observed, not applied)
         assert policy.enabled is True  # built-in default is True
 
@@ -247,28 +246,29 @@ class TestRichStderrSuppression:
 
 
 class TestEnvVarObservationInSourceMap:
-    """T005/WP01: source_map records <env:...> when env is the only opinion."""
+    """#8545: an observed variable is not a source; the map names what is in force."""
 
     def test_retro_env_recorded_in_source_map(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """SPEC_KITTY_RETROSPECTIVE set → source_map['enabled'] = '<env:...>'."""
-        monkeypatch.setenv("SPEC_KITTY_RETROSPECTIVE", "1")
+        """SPEC_KITTY_RETROSPECTIVE set → source_map['enabled'] stays '<default>'."""
+        monkeypatch.setenv("SPEC_KITTY_RETROSPECTIVE", "0")
 
         with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             policy, source_map = resolve_policy(tmp_path)
 
-        assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
+        assert policy.enabled is True
+        assert source_map["enabled"] == "<default>"
 
     def test_mode_env_recorded_in_source_map(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """SPEC_KITTY_MODE set → source_map records env for timing and failure_policy."""
+        """SPEC_KITTY_MODE set → timing and failure_policy stay attributed to the default."""
         monkeypatch.setenv("SPEC_KITTY_MODE", "autonomous")
 
         with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             policy, source_map = resolve_policy(tmp_path)
 
-        assert source_map["timing"] == "<env:SPEC_KITTY_MODE>"
-        assert source_map["failure_policy"] == "<env:SPEC_KITTY_MODE>"
+        assert source_map["timing"] == "<default>"
+        assert source_map["failure_policy"] == "<default>"
 
     def test_no_env_vars_no_env_observation(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """Without env vars set, source_map has no <env:...> entries."""
@@ -297,13 +297,13 @@ class TestEnvVarObservationInSourceMap:
         assert policy.failure_policy == "warn"  # built-in default
 
     def test_deprecation_warning_emitted_when_env_observed(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Source map recording and deprecation warning fire together."""
+        """The warning names the observed variable; the source map does not."""
         monkeypatch.setenv("SPEC_KITTY_RETROSPECTIVE", "1")
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             _, source_map = resolve_policy(tmp_path)
 
-        assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
+        assert source_map["enabled"] == "<default>"
         deprecation_warnings = [w for w in caught if issubclass(w.category, DeprecationWarning) and "SPEC_KITTY_RETROSPECTIVE" in str(w.message)]
         assert len(deprecation_warnings) == 1

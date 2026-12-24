@@ -175,35 +175,37 @@ class TestMalformedInput:
 
 
 class TestEnvObservation:
-    """Verify env-var observation in source_map (FR-015 deprecation cycle).
+    """Env-var observation (FR-015 deprecation cycle).
 
-    Env vars are NEVER applied to the policy. They only appear in source_map
-    for observability when the field came from '<default>' (no charter/config opinion).
+    Env vars are NEVER applied to the policy, so source_map never names them: it
+    records where the value in force came from (#8545). The deprecation warning
+    is what reports the observed variable.
 
     NOTE: These tests mutate os.environ via the ``env`` injection parameter.
     No ``monkeypatch.setenv`` or direct os.environ mutation is used here.
     """
 
     def test_retro_env_set_and_no_charter_config_records_in_source_map(self, tmp_path: Path) -> None:
-        """SPEC_KITTY_RETROSPECTIVE=1 with no charter/config → source_map records env."""
+        """SPEC_KITTY_RETROSPECTIVE=1 → enabled is still attributed to the default."""
         policy, source_map = resolve_policy(tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "1"})
-        assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
+        assert source_map["enabled"] == "<default>"
         # Policy is NOT changed — built-in default is already True
         assert policy.enabled is True
 
     def test_retro_env_zero_records_in_source_map_policy_unchanged(self, tmp_path: Path) -> None:
-        """SPEC_KITTY_RETROSPECTIVE=0 with no charter/config → source_map records env.
-        Resolved enabled stays True (env never wins; default is True).
+        """SPEC_KITTY_RETROSPECTIVE=0 → enabled stays True, from the default, and says so.
+
+        Naming the variable here would claim that ``0`` set a value of ``True`` (#8545).
         """
         policy, source_map = resolve_policy(tmp_path, env={"SPEC_KITTY_RETROSPECTIVE": "0"})
-        assert source_map["enabled"] == "<env:SPEC_KITTY_RETROSPECTIVE>"
+        assert source_map["enabled"] == "<default>"
         assert policy.enabled is True  # env never wins
 
     def test_mode_env_set_records_in_source_map(self, tmp_path: Path) -> None:
-        """SPEC_KITTY_MODE set with no charter/config → timing + failure_policy observe env."""
+        """SPEC_KITTY_MODE set → timing and failure_policy stay attributed to the default."""
         policy, source_map = resolve_policy(tmp_path, env={"SPEC_KITTY_MODE": "autonomous"})
-        assert source_map["timing"] == "<env:SPEC_KITTY_MODE>"
-        assert source_map["failure_policy"] == "<env:SPEC_KITTY_MODE>"
+        assert source_map["timing"] == "<default>"
+        assert source_map["failure_policy"] == "<default>"
         # Policy fields still at defaults
         assert policy.timing == "post_completion"
         assert policy.failure_policy == "warn"

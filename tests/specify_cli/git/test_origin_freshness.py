@@ -766,9 +766,37 @@ def test_diverged_status_with_a_merge_record_still_aborts_first() -> None:
         _gate(evidence=_verdict(FreshnessState.DIVERGED, "develop", behind=1, ahead=1), merge_record_exists=True, evidence_checkout=Path("/work/repo"))
 
     lines = str(caught.value).splitlines()
-    assert lines[2] == "    spec-kitty consolidate --abort"
-    assert lines[3] == "    git -C /work/repo pull --no-rebase origin develop"
-    assert lines[4] == "    spec-kitty consolidate"
+    record = next(i for i, line in enumerate(lines) if "consolidation record exists" in line)
+    assert lines[record + 1] == "    spec-kitty consolidate --abort"
+    assert lines[record + 2] == "    git -C /work/repo pull --no-rebase origin develop"
+    assert lines[record + 3] == "    spec-kitty consolidate"
+
+
+@pytest.mark.parametrize("merge_record_exists", [False, True], ids=["no-record", "record"])
+def test_diverged_status_names_the_publish_route_for_a_branch_rebuilt_on_purpose(merge_record_exists: bool) -> None:
+    # #8525: a branch rebuilt to take a refused commit off it diverges from its remote; merging it
+    # back reintroduces the commit, so the remedy names the publish route beside the merge.
+    with pytest.raises(OriginFreshnessRefused) as caught:
+        _gate(
+            evidence=_verdict(FreshnessState.DIVERGED, "kitty/mission-x", behind=2, ahead=2),
+            merge_record_exists=merge_record_exists,
+            evidence_checkout=Path("/work/repo"),
+        )
+
+    text = str(caught.value)
+    assert "git push --force-with-lease origin kitty/mission-x" in text
+    # Read from the top, the rebuilt-branch route comes before any merge or consolidate step.
+    assert text.index("--force-with-lease") < text.index("pull --no-rebase")
+    if merge_record_exists:
+        assert text.index("--force-with-lease") < text.index("spec-kitty consolidate --abort")
+
+
+def test_a_behind_status_has_no_publish_route() -> None:
+    # Strictly behind: nothing was rebuilt locally, so a fast-forward is the whole remedy.
+    with pytest.raises(OriginFreshnessRefused) as caught:
+        _gate(evidence=_verdict(FreshnessState.BEHIND, "develop", behind=1), evidence_checkout=Path("/work/repo"))
+
+    assert "--force-with-lease" not in str(caught.value)
 
 
 def test_lane_refusal_text_gives_fetch_and_branch_force_remedy() -> None:
