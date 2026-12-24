@@ -21,7 +21,8 @@ from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANC
 from specify_cli.core import charter_provider as cp
 from specify_cli.core.governance_provider import POINTER_PATH
 from specify_cli.core.mission_creation import create_mission_core
-from tests.core.test_charter_provider import _install, _Service
+from runtime.next.mission_definition import MissionDefinitionUnsupportedFieldError
+from tests.core.test_charter_provider import _authored, _install, _lifecycle, _Service
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -44,6 +45,15 @@ def governed_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv(cp.URL_ENV, "http://127.0.0.1:18080")
     return repo
+
+
+_CREATE = {
+    "mission": "checks",
+    "topology": MissionTopology.SINGLE_BRANCH,
+    "friendly_name": "Demo",
+    "purpose_tldr": "Deliver the demo cleanly for the team.",
+    "purpose_context": "This mission delivers the demo so product and engineering share one clear outcome.",
+}
 
 
 def test_a_governed_create_runs_from_and_records_the_supplied_definition(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,3 +85,25 @@ def test_a_governed_create_runs_from_and_records_the_supplied_definition(governe
         "pack": "foundation",
     }
     assert (created.feature_dir / "spec.md").read_text(encoding="utf-8") == "# Spec\n"
+
+
+def test_the_mission_runs_the_step_transitions_charter_put_in_force(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # #8524: the back-edge Charter serves is in the Mission's frozen copy, not dropped to a straight line.
+    _install(monkeypatch, _Service(transitions={"plan": [_authored("specify", "more_evidence"), _authored("end")]}))
+
+    created = create_mission_core(governed_repo, "demo", **_CREATE)
+
+    definition = frozen_definition(created.feature_dir)
+    assert definition is not None
+    assert [(t.to, t.event) for t in definition.transitions_from("plan")] == [("specify", "more_evidence"), ("end", None)]
+
+
+def test_a_served_work_package_lifecycle_refuses_the_create_by_name(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # #8524: Core cannot execute an authored lifecycle yet; it refuses, as for a locally supplied copy,
+    # and records no Mission that would run without it.
+    _install(monkeypatch, _Service(lifecycle=_lifecycle()))
+
+    with pytest.raises(MissionDefinitionUnsupportedFieldError, match="'work_package_lifecycle'"):
+        create_mission_core(governed_repo, "demo", **_CREATE)
+
+    assert list((governed_repo / "kitty-specs").iterdir()) == []

@@ -40,6 +40,7 @@ from runtime.next._internal_runtime.schema import (
     MissionRuntimeError,
     MissionTemplate,
     PromptStep,
+    PromptTransition,
     StepContextContract,
 )
 
@@ -654,3 +655,24 @@ def test_next_step_blocked_result_blocks_run(tmp_path: Path) -> None:
     decision = next_step(run_ref, agent_id="a", result="blocked", emitter=NullEmitter())
     assert decision.kind == "blocked"
     assert "blocked" in (decision.reason or "").lower()
+
+
+@pytest.mark.parametrize(
+    ("transitions", "left_on"),
+    [
+        (None, "it is left on: no event (a plain success)."),
+        ([PromptTransition(to="s2", event="yes"), PromptTransition(to="end")], "it is left on: 'yes', or no event (a plain success)."),
+    ],
+    ids=["plain-only", "event-and-plain"],
+)
+def test_an_undeclared_event_names_how_the_step_is_left(transitions: list[PromptTransition] | None, left_on: str) -> None:
+    # #8524: with only the plain transition, the refusal once read "the events it declares are: , or none".
+    template = MissionTemplate(
+        mission=MissionMeta(key="t", name="T", version="1.0.0"),
+        steps=[PromptStep(id="s1", title="Step 1", prompt="Do 1.", transitions=transitions), PromptStep(id="s2", title="Step 2", prompt="Do 2.")],
+    )
+
+    with pytest.raises(engine_mod.TransitionEventNotDeclaredError) as refused:
+        engine_mod.select_transition(template, "s1", "more_evidence")
+
+    assert str(refused.value).endswith(left_on)

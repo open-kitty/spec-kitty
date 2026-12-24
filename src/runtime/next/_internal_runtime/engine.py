@@ -98,8 +98,10 @@ def select_transition(template: MissionTemplate, step_id: str, event: str | None
     choices = ", ".join(repr(name) for name in events)
     if event is None:
         raise TransitionEventRequiredError(f"Step '{step_id}' is completed on one of its declared events ({choices}); report one with the result.")
-    accepted = choices + (", or none" if any(t.event is None for t in transitions) else "")
-    raise TransitionEventNotDeclaredError(f"Step '{step_id}' declares no transition on event {event!r}; the events it declares are: {accepted or 'none'}.")
+    accepted = [choices] if choices else []
+    if any(t.event is None for t in transitions):
+        accepted.append("no event (a plain success)")
+    raise TransitionEventNotDeclaredError(f"Step '{step_id}' declares no transition on event {event!r}; it is left on: {', or '.join(accepted) or 'nothing'}.")
 
 
 class MissionRunRef(BaseModel):
