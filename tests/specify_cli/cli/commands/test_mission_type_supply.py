@@ -393,3 +393,81 @@ def test_a_duplicate_archive_member_is_refused_naming_the_member_in_the_archive(
     assert message.startswith(f"{archive}: member 'software-dev/README.md' appears twice"), message
     assert ".mission-type-supply-" not in message
     assert _supplied_ids(project) == []
+
+
+# -- supply from a pack root (plan D9, FR-001) ---------------------------------
+
+_LIFECYCLE_PACKS = Path(__file__).resolve().parents[3] / "next" / "fixtures" / "lifecycles"
+_FOUNDATION = _LIFECYCLE_PACKS / "foundation"
+
+
+def _add_from_pack(pack: Path, mission_type: str) -> tuple[int, str]:
+    args = ["mission-type", "add", str(pack), "--mission-type", mission_type, "--json"]
+    result = CliRunner().invoke(_get_app(), args, catch_exceptions=False)
+    return result.exit_code, result.output
+
+
+@pytest.mark.parametrize("mission_type", ["software-dev", "renamed-dev"])
+def test_a_type_is_supplied_from_its_pack_with_the_lifecycle_and_guards_it_references(project: Path, mission_type: str) -> None:
+    """Open Packs foundation 4.1.0 keeps the lifecycle beside missions/: the supplied copy carries it."""
+    from runtime.next.mission_definition import supplied_definition
+
+    code, output = _add_from_pack(_FOUNDATION, mission_type)
+
+    assert code == 0, output
+    placed = project / _SUPPLIED / mission_type
+    assert sorted(path.relative_to(placed).as_posix() for path in placed.glob("[lg]*/*")) == [
+        "guards/dependency-ready.guard.yaml",
+        "guards/implementation-ready.guard.yaml",
+        "guards/review-approved.guard.yaml",
+        "guards/review-ref.guard.yaml",
+        "guards/spec-kitty-pre-review.guard.yaml",
+        "lifecycles/work-package.lifecycle.yaml",
+    ]
+    definition = supplied_definition(project, mission_type)
+    assert definition is not None and definition.lifecycle is not None and definition.lifecycle.id == "work-package"
+
+
+def test_the_type_directory_alone_is_refused_naming_the_pack_root_supply(project: Path) -> None:
+    """Before the pack-root supply, missions/software-dev/ of foundation 4.1.0 could not be added at all."""
+    code, output = _add(_FOUNDATION / "missions" / "software-dev")
+
+    assert code == 1
+    assert _refusal_code(output) == "LIFECYCLE_REFERENCE_UNRESOLVED"
+    assert "--mission-type" in _refusal_message(output)
+    assert _supplied_ids(project) == []
+    assert _no_staging_left(project)
+
+
+def test_a_type_the_pack_does_not_hold_is_not_found(project: Path) -> None:
+    code, output = _add_from_pack(_FOUNDATION, "research")
+
+    assert code == 1
+    assert _refusal_code(output) == "MISSION_DEFINITION_NOT_FOUND"
+    assert _supplied_ids(project) == []
+
+
+def test_a_lifecycle_events_cannot_record_is_refused_and_nothing_is_supplied(project: Path) -> None:
+    """C-005: the Crossroads research-inquiry lifecycle has states outside the nine Events 12 records."""
+    code, output = _add_from_pack(_LIFECYCLE_PACKS / "research-inquiry", "architectural-research")
+
+    assert code == 1
+    assert _refusal_code(output) == "LIFECYCLE_NOT_RECORDABLE"
+    assert "'proposed'" in _refusal_message(output)
+    assert _supplied_ids(project) == []
+    assert _no_staging_left(project)
+
+
+def test_a_type_directory_carrying_a_different_lifecycle_from_its_pack_is_refused(project: Path, tmp_path: Path) -> None:
+    pack = tmp_path / "pack"
+    shutil.copytree(_FOUNDATION, pack)
+    own = pack / "missions" / "software-dev" / "lifecycles"
+    own.mkdir()
+    (own / "work-package.lifecycle.yaml").write_text("schema_version: '1.0'\nid: work-package\n", encoding="utf-8")
+
+    code, output = _add_from_pack(pack, "software-dev")
+
+    assert code == 1
+    assert _refusal_code(output) == "MISSION_DEFINITION_MALFORMED"
+    assert "differs from the pack's" in _refusal_message(output)
+    assert _supplied_ids(project) == []
