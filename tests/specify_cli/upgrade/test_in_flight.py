@@ -527,6 +527,33 @@ def test_control_a_finished_mission_on_its_own_branch_does_not_stop(tmp_path: Pa
     assert UPGRADE_IN_FLIGHT_MISSIONS not in result.stdout + result.stderr
 
 
+@pytest.mark.parametrize("on_its_branch", [True, False], ids=["topic-branch", "checkout-listed"])
+def test_a_mission_not_yet_started_passes_the_stop_and_is_named_with_the_remedy(tmp_path: Path, on_its_branch: bool) -> None:
+    """#8527: an rc9 Mission just created (no work packages, no runtime run) is not in flight, but
+    ``next`` cannot run it after the upgrade; the upgrade must name it with the record command, not stay silent."""
+    project, env = _project(tmp_path, _FIXTURES / "project-4.0.0rc9.tgz")
+    if on_its_branch:
+        _mission_on_its_branch(project, env, {})
+        slug = _BRANCH_SLUG
+    else:
+        _write_mission(project, "fresh-mission", {})
+        _commit(project, env)
+        slug = "fresh-mission"
+
+    preview = run_upgrade(project, env, "--dry-run")
+    result = run_upgrade(project, env, "--json")
+
+    preview_output = " ".join((preview.stdout + preview.stderr).split())
+    assert preview.returncode == 0, preview_output
+    assert f"- {slug}" in preview_output and "spec-kitty next" in preview_output, preview_output
+    assert "spec-kitty mission-type record <mission> <definition>" in preview_output, preview_output
+    assert result.returncode == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["in_flight_missions"] == []
+    assert payload["settled_unlanded_missions"] == [slug]
+    assert payload["settled_unlanded_remedy"] == "spec-kitty mission-type record <mission> <definition>"
+
+
 def test_record_from_main_names_the_mission_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     project, env = _project(tmp_path)
     _mission_on_its_branch(project, env, {"WP01": "planned"})

@@ -298,14 +298,17 @@ def _has_landed(primary_dir: Path) -> bool:
 def _assess_lanes(lanes: Mapping[str, str] | str, repo_root: Path, slug: str) -> tuple[str | None, bool]:
     """For a Mission that has not landed: why it has outstanding work, and whether it is settled.
 
-    Settled means every work package is approved, done or canceled and at least one is not
-    canceled: no implementation is outstanding, but the Mission has yet to be accepted and
-    consolidated, which read its recorded definition.
+    Settled means no implementation is outstanding, but the Mission has not landed, and the
+    commands that continue it (``next``, ``accept``, ``consolidate``) read its recorded
+    definition: either every work package is approved, done or canceled and at least one is
+    not canceled, or it has no work packages and no unfinished runtime activity (a Mission
+    just created, #8527: by the Operator's answer it is not in flight, but ``next`` cannot
+    run it until a definition is recorded, so the upgrade must name it).
     """
     reason = _lanes_reason(lanes, repo_root, slug)
-    if reason is not None or isinstance(lanes, str) or not lanes:
+    if reason is not None or isinstance(lanes, str):
         return reason, False
-    return None, any(lane != "canceled" for lane in lanes.values())
+    return None, not lanes or any(lane != "canceled" for lane in lanes.values())
 
 
 def _lanes_reason(lanes: Mapping[str, str] | str, repo_root: Path, slug: str) -> str | None:
