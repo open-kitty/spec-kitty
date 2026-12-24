@@ -136,3 +136,46 @@ One open-name row in a ledger turned the read service into a **500 `ledger_unpar
 The probe also found that CLAUDE.md's note that the write-service pin "waits for a release carrying command-cli" is out of date: rc.5 carries it.
 
 **Until disposition:** S1–S3 are built on the diary path. Every operational fact goes through one Core seam whose target is the typed Events fact once it exists. No stand-in schema is invented.
+
+## R-9 Planning review (advisory squad, 24 Dec 2026)
+
+Three profile lenses reviewed the plan: opposed consolidation integrity, architecture, and pack author. The orchestrator re-checked the findings marked "verified":
+- the foundation `in_progress -> approved` edge guarded only by `review-approved`;
+- Charter's closed builtin list (`guard.schema.json` `implemented_by` pattern; `BuiltinGuard.java`);
+- the specimen's `asset:` guards;
+- ADR-0054 decision 4 (guard/1) and decision 6, which says builtins are the client's own checks.
+
+The other findings are the lenses' and are marked inferred where they said so.
+
+### Decisions taken (Core's execution scope)
+
+| # | Decision | Answers |
+|---|---|---|
+| D-1 | Core executes `asset:` guards under guard/1 (ADR-0054 d.4, d.7): stdin request, exit 0/1/2, verdict JSON, timeout, fail closed. They run only from packs the project trusts explicitly (d.7, until Charter #157). Sandboxing is to the extent each platform allows, and the limits are stated. C-007's "asset refused" is withdrawn. | pack 1 (blocker) |
+| D-2 | Core implements all six contract builtins, `transition-context-complete` included. Builtins are the client's checks (ADR-0054 d.6), so Core owns their semantics and expresses them without lane names. Open Packs' guard descriptions are updated to match, in an Open Packs follow-up. `dependency-ready` passes on an eligible admit in force (D-4), or on a terminal state whose authored `outcome` is listed in `config`; a terminal state alone never satisfies it. `review-approved` passes on a recorded review verdict of approval by an actor independent of the contribution's contributors, which keeps today's `REVIEW_NOT_INDEPENDENT` for software-dev. | pack 2–3, arch 6, opposed F1/F9 |
+| D-3 | Core stamps `content_sha` from the same lane-head reading as the move. The mover declares only the decision kind. A gap in the reading refuses the move. | opposed F3 |
+| D-4 | An admit is eligible to bound the claim only when it was made on an unforced move whose blocking guards all recorded pass. Forced and ineligible admits are recorded and never move a bound. This keeps the #5721 rules without lane names. | opposed F2 |
+| D-5 | Default-deny. On a lane shared by several WPs, a commit attributed to a WP with no eligible admit in force is excluded. The mixed-lane closed world, line attribution and `CANCELED_REACHABLE_VIA_DEPENDENCY` carry over, keyed on "no admit" and never on a state name. | opposed F4 |
+| D-6 | A declared new contribution doesn't shrink review. The review range runs from the first commit not covered by an eligible admit. A forced or `migration:` move opens no boundary. | opposed F5 |
+| D-7 | Legacy and in-flight Missions (Q3, "derive once") get a recorded reference: their record is amended with authorised provenance to reference the foundation `work-package` lifecycle at a pinned revision, matching Events' frozen implicit reference. No decision facts are minted. Their history is read through a read-time projection that applies today's predicates under that frozen reference. A missing stamp stays a typed gap that refuses, and the attestation route remains. "No lifecycle means no Work Packages" then holds everywhere. | opposed F6, arch 9, pack 10 |
+| D-8 | The slices are re-cut. S1 is definition consumption plus legality from the record (old S2a). It refuses by name a lifecycle whose states Events 12 can't record (`LIFECYCLE_STATES_NOT_RECORDABLE`, until S5). That is an honest limit, not a structural-equality check. The fact recording (old S2b), S4 and the migration are gated on the Events `operational_fact` family (13.0.0). Until S4, `consolidate` and `accept` keep today's predicates, which remain correct, because only the incumbent state names are recordable. | arch 1–4, opposed F7 |
+| D-9 | Legality is keyed by `(from, to)`. The `event` is recorded. Step events are raised by the performer (`next --event`), and the transition is chosen by its guards. A WP's activity is the step whose declared moves include an eligible edge from its standing. Declaration order breaks ties, and this is a documented scheduling policy. A Mission step is left only when its authored `completes_when` and the guards on its transitions pass; Core adds no quiescence rule. | arch 11, pack 5–6 |
+| D-10 | WPs are created by Core's WP-creation command, usable in any step. | pack 4 |
+| D-11 | Fulfilment reads the progression record (#8497), meaning each step was left with its recorded conditions. It does not re-evaluate them (ADR-0008 §5). | arch 8 |
+| D-12 | Review facts (actor, stance, reference) are kept distinct from admit and exclude decisions. | pack 7 |
+| D-13 | The plan text on landing is corrected: #502 declares `approved -> done` on `landed`. | opposed F8 |
+
+### Escalated to the Operator (through the Root Dispatcher)
+
+- **E-1: how the landing occurrence is expressed.** Option (a): Core raises a documented executor occurrence event (`landed`, as in #502). Option (b): a declared step move performed when the landing is recorded during that step. The architecture lens holds that (a) makes Core own a vocabulary token.
+- **E-2: the authority of an admit declaration.** Proposal: authority comes from the authored guards on the move (D-2, D-4). Where a lifecycle authors none, a basis-none admit stands, with no methodology imposed.
+- **E-3: override representation (ADR-0008 §6).** Proposal: overrides become an `operational_fact` kind (actor, authority basis, scope, rationale, evidence), part of the Events 13 family. Off-edge moves under an authored lifecycle then require one. Until it exists, `--force` produces today's record.
+
+### Contract gaps returned to the Lab (not blockers for S1)
+
+- guard/1's stdin key names are unpublished.
+- WP decomposition (`decomposition`, `units_may_be_added_by_steps`).
+- Predicates over WP standing on step transitions (the specimen's `when`).
+- `performer_must_differ_from_step`, and `action.per`.
+- Undertaking-level outcomes and `completion.all_of`.
+- The executor occurrence vocabulary (E-1).
