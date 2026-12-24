@@ -1,7 +1,7 @@
 {
   "rows": {
     "#390": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Follow-up: open-kitty/spec-kitty-events#390 (step-level fact, after 13.0.0)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,7 +9,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "deferred-with-followup",
       "wp": null
     },
     "#393": {
