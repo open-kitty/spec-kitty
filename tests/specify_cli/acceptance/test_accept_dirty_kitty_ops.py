@@ -262,3 +262,67 @@ class TestEncodingBackupSelfWriteScope:
         assert _is_own_encoding_backup_write(f"kitty-specs/my-mission-2/spec.md{_ENCODING_BACKUP_SUFFIX}", feature_dir_prefix=self._PREFIX) is False
         # in-mission but not a .bak -> excluded by suffix
         assert _is_own_encoding_backup_write(f"{self._PREFIX}spec.md", feature_dir_prefix=self._PREFIX) is False
+
+
+# ---------------------------------------------------------------------------
+# #8526: the gate reads real git status, where an untracked kitty-ops/ collapses
+# ---------------------------------------------------------------------------
+
+_LIFECYCLE_ULID = "01MAHZQ5ABCDEFGHJKMNPQRSTV"
+
+
+@pytest.mark.git_repo
+class TestAcceptGateOnAnUntrackedKittyOpsDirectory:
+    """``next`` and the actions leave their ``kitty-ops/`` records untracked (#5930, #7003); accept must not refuse them.
+
+    Git reports a wholly untracked directory as one collapsed ``?? kitty-ops/`` entry, which no
+    exact-path bookkeeping rule matches, so accept refused ``git_dirty`` on Core's own records
+    (#8526). The gate reads every untracked file, and judges each path by the one predicate.
+    """
+
+    @staticmethod
+    def _repo(tmp_path: Path, *untracked: str) -> Path:
+        import subprocess
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", "-c", "core.hooksPath=/dev/null", *args], cwd=tmp_path, check=True, capture_output=True)
+
+        git("init", "-q", "-b", "main")
+        (tmp_path / "README.md").write_text("x\n", encoding="utf-8")
+        git("add", "README.md")
+        git("-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "commit", "-qm", "init")
+        for rel in untracked:
+            (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / rel).write_text("{}\n", encoding="utf-8")
+        return tmp_path
+
+    @staticmethod
+    def _gate(repo: Path) -> list[str]:
+        from specify_cli.acceptance import _resolve_git_context
+
+        return _accept_dirty_gate(_resolve_git_context(repo)[3], repo_root=repo, feature=_FEATURE)
+
+    def test_cores_own_untracked_records_do_not_block(self, tmp_path: Path) -> None:
+        repo = self._repo(tmp_path, f"kitty-ops/lifecycle/{_LIFECYCLE_ULID}.json", _OP_JSONL)
+
+        assert self._gate(repo) == []
+
+    def test_an_operator_file_beside_them_still_blocks_and_is_named(self, tmp_path: Path) -> None:
+        # Counter-contract: the directory is not exempt wholesale; a file Core did not write still blocks.
+        repo = self._repo(tmp_path, f"kitty-ops/lifecycle/{_LIFECYCLE_ULID}.json", "kitty-ops/notes.txt")
+
+        assert self._gate(repo) == ["?? kitty-ops/notes.txt"]
+
+    def test_a_repository_that_hides_untracked_files_keeps_its_setting(self, tmp_path: Path) -> None:
+        # The gate does not override `status.showUntrackedFiles=no`: what it hides, accept never read.
+        import subprocess
+
+        repo = self._repo(tmp_path, "src/new_module/__init__.py")
+        subprocess.run(["git", "config", "status.showUntrackedFiles", "no"], cwd=repo, check=True)
+
+        assert self._gate(repo) == []
+
+    def test_an_untracked_source_directory_still_blocks(self, tmp_path: Path) -> None:
+        repo = self._repo(tmp_path, "src/new_module/__init__.py")
+
+        assert self._gate(repo) == ["?? src/new_module/__init__.py"]
