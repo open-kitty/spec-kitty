@@ -1,0 +1,8 @@
+schema_version: '1.0'
+id: evidence-cited
+title: The evidence cites its sources
+description: A line of inquiry goes to challenge only when its evidence note names at least one source.
+interface: guard/1
+implemented_by: asset:evidence-cited-guard
+limits:
+  timeout_seconds: 30
