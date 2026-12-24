@@ -131,6 +131,18 @@
       "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
       "backend_module": "specify_cli.cli.commands.tracker",
       "ruling": "upstream change on main, recorded at the closeout rebase (2026-12-21)"
+    },
+    {
+      "path": "mission-type info",
+      "reason": "mission-type info is retired: it showed the same definition details as mission-type show, which is the one command for a type's definition and in a governed project shows Charter's or refuses; no skill, template, Open Packs file or command called it",
+      "backend_module": "specify_cli.cli.commands.mission_type",
+      "ruling": "Operator ruling 24 Dec 2026 (Operation Afterimage R2, AskUserQuestion)"
+    },
+    {
+      "path": "mission info",
+      "reason": "mission-type info is retired: it showed the same definition details as mission-type show, which is the one command for a type's definition and in a governed project shows Charter's or refuses; no skill, template, Open Packs file or command called it; `mission` is the deprecated alias group of mission-type, so its `info` goes with it",
+      "backend_module": "specify_cli.cli.commands.mission_type",
+      "ruling": "Operator ruling 24 Dec 2026 (Operation Afterimage R2, AskUserQuestion)"
     }
   ],
   "removed_behaviours": [
