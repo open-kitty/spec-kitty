@@ -3920,6 +3920,7 @@ pages:
     - {slug: "amendment-2026-10-30-6613-the-runs-first-structural-reselection-and-the-ledger-lock", text: "Amendment 2026-10-30 (#6613: the `runs_first` structural reselection, and the ledger lock)", level: 2}
     - {slug: "amendment-2026-10-30-6688-a-successor-s-settlement-follows-its-predecessor-s-outcome", text: "Amendment 2026-10-30 (#6688: a successor's settlement follows its predecessor's outcome)", level: 2}
     - {slug: "amendment-2026-12-19-mission-core-consumes-only-01ma3p9w-fr-019-retiring-shipped-migrations-with-the-code-they-need", text: "Amendment 2026-12-19 (Mission core-consumes-only-01MA3P9W, FR-019: retiring shipped migrations with the code they need)", level: 2}
+    - {slug: "amendment-2026-12-23-operation-afterimage-r5-the-runs-first-structural-reselection-is-retired", text: "Amendment 2026-12-23 (Operation Afterimage R5: the `runs_first` structural reselection is retired)", level: 2}
   - path: "docs/adr/4.x/2026-10-19-1-activation-ledger-persists-deactivation.md"
     title: "ADR: one activation ledger persists deactivation, and nothing silently reinstalls it"
     divio_type: "none"
@@ -5076,6 +5077,8 @@ pages:
     - {slug: "how-a-mission-records-its-definition", text: "How a Mission records its definition", level: 2}
     - {slug: "definition-layout", text: "Definition layout", level: 2}
     - {slug: "step-transitions", text: "Step transitions", level: 2}
+    - {slug: "the-progression-record", text: "The progression record", level: 2}
+    - {slug: "accepting-and-landing-without-work-packages", text: "Accepting and landing without work packages", level: 2}
     - {slug: "requirement-kinds", text: "Requirement kinds", level: 2}
     - {slug: "refusal-codes", text: "Refusal codes", level: 2}
     - {slug: "removed-in-4-0-0", text: "Removed in 4.0.0", level: 2}
@@ -6268,7 +6271,7 @@ pages:
     - {slug: "bounded-context-map", text: "Bounded-context map", level: 2}
     - {slug: "the-generator-pure-python-module", text: "The generator: pure-Python module", level: 2}
     - {slug: "event-model-layering-renata-s-wp04-note", text: "Event-model layering (Renata's WP04 note)", level: 2}
-    - {slug: "policy-resolution-and-precedence", text: "Policy resolution and precedence", level: 2}
+    - {slug: "policy-resolution", text: "Policy resolution", level: 2}
     - {slug: "proposal-lifecycle", text: "Proposal lifecycle", level: 2}
     - {slug: "the-synthesizer-s-role-anti-corruption-layer", text: "The synthesizer's role (anti-corruption layer)", level: 2}
     - {slug: "cross-mission-summary", text: "Cross-mission summary", level: 2}
@@ -12214,6 +12217,18 @@ pages:
     - {slug: "legacy-grouping-labels", text: "Legacy grouping labels", level: 3}
     - {slug: "issue-workflow-state-labels", text: "Issue workflow-state labels", level: 2}
     - {slug: "see-also", text: "See also", level: 2}
+  - path: "docs/development/how-to/mission-review-release-gates.md"
+    title: "Run Spec Kitty's own release gates in a mission review"
+    divio_type: "how-to"
+    abstract: "The contract, architectural and cross-repository end-to-end gates a mission review of this repository runs, the Gate 3 exception path, and how to record the results."
+    anchors:
+    - {slug: "the-gates", text: "The gates", level: 2}
+    - {slug: "gate-1-contract-tests-fr-023", text: "Gate 1: Contract tests (FR-023)", level: 3}
+    - {slug: "gate-2-architectural-tests", text: "Gate 2: Architectural tests", level: 3}
+    - {slug: "gate-3-cross-repo-e2e-fr-038-fr-039-fr-041-c-010", text: "Gate 3: Cross-repo E2E (FR-038, FR-039, FR-041, C-010)", level: 3}
+    - {slug: "operator-exception-path-gate-3-only", text: "Operator exception path (Gate 3 only)", level: 3}
+    - {slug: "recording-the-gate-results", text: "Recording the gate results", level: 3}
+    - {slug: "report-template-for-these-gates", text: "Report template for these gates", level: 2}
   - path: "docs/development/how-to/pr-landing.md"
     title: "Landing Contributor PRs: The Maintainer Runbook"
     divio_type: "how-to"
@@ -12877,6 +12892,7 @@ pages:
     - {slug: "3-connect-the-project", text: "3. Connect the project", level: 2}
     - {slug: "4-check-the-connection", text: "4. Check the connection", level: 2}
     - {slug: "what-each-command-does", text: "What each command does", level: 2}
+    - {slug: "when-the-activation-no-longer-puts-a-mission-s-type-in-force", text: "When the activation no longer puts a Mission's type in force", level: 3}
     - {slug: "when-charter-cannot-be-reached", text: "When Charter cannot be reached", level: 3}
     - {slug: "refusal-codes", text: "Refusal codes", level: 2}
   - path: "docs/guides/how-to/governance/create-an-org-doctrine-pack.md"
@@ -13447,9 +13463,6 @@ pages:
     - {slug: "for-ai-pi", text: "For `--ai pi`", level: 3}
     - {slug: "for-ai-letta", text: "For `--ai letta`", level: 3}
     - {slug: "always-created-regardless-of-agent-selection", text: "Always Created (Regardless of Agent Selection)", level: 2}
-    - {slug: "platform-specific-behavior", text: "Platform-Specific Behavior", level: 2}
-    - {slug: "unix-mac-has-symlinks", text: "Unix/Mac (Has Symlinks)", level: 3}
-    - {slug: "windows-no-symlinks-by-default", text: "Windows (No Symlinks by Default)", level: 3}
     - {slug: "verification", text: "Verification", level: 2}
     - {slug: "troubleshooting", text: "Troubleshooting", level: 2}
     - {slug: "invalid-ai-assistant", text: "\"Invalid AI assistant\"", level: 3}
@@ -13538,6 +13551,7 @@ pages:
     - {slug: "2-upgrade-a-project-that-has-unfinished-missions", text: "2. Upgrade a project that has unfinished Missions", level: 2}
     - {slug: "option-a-finish-the-work-first-wait", text: "Option A: finish the work first (`wait`)", level: 3}
     - {slug: "option-b-upgrade-then-record-a-definition-per-mission-salvage", text: "Option B: upgrade, then record a definition per Mission (`salvage`)", level: 3}
+    - {slug: "a-mission-advanced-directly-on-a-protected-main", text: "A Mission advanced directly on a protected `main`", level: 3}
     - {slug: "what-else-the-upgrade-reports", text: "What else the upgrade reports", level: 3}
     - {slug: "3-re-author-governance-and-template-overrides", text: "3. Re-author governance and template overrides", level: 2}
     - {slug: "what-the-upgrade-reports", text: "What the upgrade reports", level: 3}
