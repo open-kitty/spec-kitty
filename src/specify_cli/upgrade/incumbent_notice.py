@@ -31,8 +31,9 @@ the withdrawn decision-input mechanism).
 One part reads more than existence, and only for a run that crosses into 4.0.0rc10: the
 Missions that record no definition, have not landed and have no outstanding work
 (:func:`specify_cli.upgrade.in_flight.survey_missions`, the same read the in-flight stop
-makes). They pass the stop by the Operator's ruling, but ``accept`` refuses them until a
-definition is recorded, so the notice names them with that remedy.
+makes; a Mission just created, with no work packages and no run, is one of them, #8527).
+They pass the stop by the Operator's ruling, but ``next`` and ``accept`` refuse them until
+a definition is recorded, so the notice names them with that remedy.
 """
 
 from __future__ import annotations
@@ -127,7 +128,7 @@ class IncumbentNotice:
         if self.settled_unlanded_missions:
             lines.append(
                 "These Missions have no outstanding work but have not landed, and record no Mission Type definition. "
-                "`spec-kitty accept` reads the recorded definition, so it refuses them "
+                "`spec-kitty next` and `spec-kitty accept` read the recorded definition, so they refuse them "
                 f"(MISSION_DEFINITION_NOT_FOUND) until you record one with `{_RECORD_COMMAND}`:"
             )
             lines.extend(f"  - {slug}" for slug in self.settled_unlanded_missions)
