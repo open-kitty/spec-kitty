@@ -231,6 +231,9 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
     head = _git(repo_root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     local_meta = load_meta_strict(_mission_dir(repo_root, mission_slug))
     mission_branch = str(local_meta.get("mission_branch") or head)
+    # Asked first: a branch always holds its own tip, which would read as already landed.
+    if mission_branch == target_branch:
+        raise UndertakingLandingRefused("LANDING_NOTHING_TO_LAND", f"{mission_slug} was written on {target_branch!r} itself; there is no Mission branch to land")
     meta = _read_meta(repo_root, mission_branch, mission_slug)
     _refuse_if_already_landed(repo_root, mission_slug, mission_branch, target_branch, meta)
     _check_fulfilled(repo_root, mission_slug, meta.get("mission_id"), mission_branch)
@@ -240,8 +243,6 @@ def land_undertaking(repo_root: Path, mission_slug: str, target_branch: str, *, 
             "ACCEPTANCE_NOT_RECORDED", f"{mission_slug} has no recorded acceptance on {mission_branch!r}; run `spec-kitty accept --mission {mission_slug}`"
         )
     _check_accepted_content_unchanged(repo_root, mission_slug, accept_commit, mission_branch)
-    if mission_branch == target_branch:
-        raise UndertakingLandingRefused("LANDING_NOTHING_TO_LAND", f"{mission_slug} was written on {target_branch!r} itself; there is no Mission branch to land")
 
     report = UndertakingLandingReport(mission_slug=mission_slug, mission_branch=mission_branch, target_branch=target_branch, accept_commit=accept_commit)
     target_tip = _tip(repo_root, target_branch)

@@ -220,7 +220,10 @@ def test_an_unfamiliar_type_without_work_packages_runs_is_accepted_lands_and_end
     assert landed[1] == project.git("rev-parse", meta.get("mission_branch") or f"kitty/mission-{project.slug}").strip()
     assert project.git("show", f"main:kitty-specs/{project.slug}/report.md") == "# report, revised after acceptance\n"
 
-    assert _json(project.ok("next", "--mission", project.slug, "--json"))["mission_state"] == "done"
+    done = _json(project.ok("next", "--mission", project.slug, "--json"))
+    assert done["mission_state"] == "done"
+    # Answered from the run's own end, not by a work-package verdict the Mission never had.
+    assert "work package" not in str(done.get("reason") or "")
     assert _json(project.ok("agent", "status", "lifecycle", "--mission", project.slug, "--json"))["state"] == "recently_completed"
     assert _json(project.ok("mission", "close", "--mission", project.slug, "--json"))["result"] == "closed"
     project.ok("archive", "create", project.slug, "--by", "qa", "--reason", "published", "--json")
@@ -350,3 +353,49 @@ def test_accept_refuses_a_record_that_does_not_read_beside_a_local_run(project: 
         project.git("reset", "-q", "--hard", ended)
 
     project.ok(*_accept(project))
+
+
+def test_landing_refuses_each_condition_by_its_code(project: _Project) -> None:
+    """The landing's refusals the journey does not reach, each alone (#8500 review)."""
+    land = ("consolidate", "--mission", project.slug)
+    _run_to_end(project)
+    project.ok(*_accept(project))
+    branch = project.git("branch", "--show-current").strip()
+    accepted = project.git("rev-parse", "HEAD").strip()
+    main = project.git("rev-parse", "main").strip()
+    meta_path = project.repo / "kitty-specs" / project.slug / "meta.json"
+
+    def commit_meta(message: str, **changes: str) -> None:
+        meta = _meta(project)
+        meta.update(changes)
+        meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+        project.commit(message)
+
+    def restore() -> None:
+        project.git("reset", "-q", "--hard", accepted)
+        project.git("branch", "-f", "main", main)
+
+    # A record holding two runs proves nothing, also after the acceptance.
+    _commit_second_run(project)
+    project.refused("PROGRESSION_HISTORY_MULTIPLE_RUNS", *land)
+    restore()
+
+    # An accepted commit that is not on the Mission branch accepted nothing that lands.
+    forged = project.git("commit-tree", f"{accepted}^{{tree}}", "-m", "a commit off the Mission branch").strip()
+    commit_meta("forge the accepted commit", accept_commit=forged)
+    project.refused("ACCEPTED_CONTENT_CHANGED", *land)
+    restore()
+
+    # Landing onto the Mission branch itself lands nothing.
+    project.refused("LANDING_NOTHING_TO_LAND", *land, "--target", branch)
+
+    # A Mission lands once: a recorded landing alone refuses ...
+    commit_meta("record a landing", merged_at="2026-12-24T00:00:00+00:00")
+    project.refused("ALREADY_LANDED", *land)
+    restore()
+    # ... and so does a target that already holds the Mission branch, with no landing recorded.
+    project.git("branch", "-f", "main", accepted)
+    project.refused("ALREADY_LANDED", *land)
+    restore()
+
+    project.ok(*land, "--dry-run")
