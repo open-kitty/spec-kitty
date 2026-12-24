@@ -633,3 +633,25 @@ def test_two_clones_advancing_one_run_are_refused_at_merge_whatever_the_clocks(m
         proc = _run(into, mission.env, "next", "--mission", mission.slug, "--json")
         assert _json(proc.stdout)["error_code"] == "PROGRESSION_RECORD_MALFORMED", proc.stdout
         _git(into, "merge", "--abort")
+
+
+def test_a_journal_behind_the_record_is_rebuilt_even_when_the_cursor_is_current(mission: _Mission) -> None:
+    """The journal is a strict prefix of the record while ``state.json`` already holds the
+    record's cursor (an advance crashed after recording and writing the cursor, before
+    journaling, or the journal was restored from a backup). The cache is rebuilt from the record,
+    so the journal is whole again and the next advances are not refused as diverged."""
+    assert mission.advance()["step_id"] == "collect"
+    (run_dir,) = (mission.repo / ".kittify" / "runtime" / "runs").iterdir()
+    journal = run_dir / "run.events.jsonl"
+    behind = journal.read_text(encoding="utf-8")
+    mission.produce("register.md")
+    _git(mission.repo, "add", "-A")
+    _git(mission.repo, "commit", "-qm", "register")
+    assert mission.advance()["step_id"] == "assess"
+    journal.write_text(behind, encoding="utf-8")
+
+    assert mission.advance("sufficient")["step_id"] == "write-up"
+    log = mission.repo / "kitty-specs" / mission.slug / "mission-events.jsonl"
+    assert [row["event_type"] for row in mission.journal()] == [t for t, _ in _progression(log)], "the journal holds the record"
+    mission.produce("report.md")
+    assert mission.advance()["step_id"] == "authorize"
