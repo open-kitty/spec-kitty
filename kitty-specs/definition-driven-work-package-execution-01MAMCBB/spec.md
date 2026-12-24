@@ -151,6 +151,7 @@ A pack author supplies a definition with something Core does not execute, for ex
 | C-010 | Operator, 24 Dec 2026 (E-1): landing is the action of the lifecycle transition. The authored `approved -> done` edge names `land` as its transition action, and Core performs the landing as that action, under the edge's guards. Core raises no reserved event. Charter rc.10 transitions carry no action (ADR-0050 d.15–16, accepted but not built), so this waits on Charter; it is returned to the Lab as a contract gap. | Fixed |
 | C-011 | Operator, 24 Dec 2026 (E-2, "the edge's guards"): an admit counts only when the authored guards on its move passed. With no guard authored, an admit with basis "none" stands. | Fixed |
 | C-012 | Operator, 24 Dec 2026 (E-3, "not yet"): no `override` fact in Events 13.0.0; `--force` behaves as today. | Fixed |
+| C-013 | Operator, 24 Dec 2026 (Q-L, "Record by migration"). The upgrade writes the foundation lifecycle into the record of each Mission recorded before this change, once, as an authorised amendment with provenance. The user supplies the Open Packs definition, or Charter supplies it in a governed project. Without it, `upgrade` refuses and names exactly what to supply: the pack, the release and the command. Afterwards one rule applies everywhere, and Core keeps no frozen copy of the incumbent lane rules. | Fixed |
 
 ### Key Entities
 

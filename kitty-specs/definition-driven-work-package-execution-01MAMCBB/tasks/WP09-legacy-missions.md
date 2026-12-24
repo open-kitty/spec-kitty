@@ -33,15 +33,17 @@ task_type: implement
 
 ## Gate
 
-The Operator's ruling on Q-L (asked 24 Dec), and WP07.
+WP07. Q-L is ruled: "Record by migration" (C-013).
 
 ## Objective
 
-Missions recorded without a lifecycle keep running (NFR-004, #8501 ruling B). How depends on the ruling:
-- Q-L (1): a frozen interpretation with a dated retirement;
-- Q-L (2): a recorded amendment that writes the foundation lifecycle into their record with provenance.
-
-Either way, history is interpreted, never rewritten. No decision facts are minted (D-7). A missing approval stamp stays a refusing gap, and the attestation route remains. Then retire the lane-name readers that are left (FR-012).
+Missions recorded without a lifecycle keep running (NFR-004, #8501 ruling B), by migration (C-013):
+- `spec-kitty upgrade` writes the foundation `work-package` lifecycle into each such Mission's record, once, as an authorised amendment with provenance. Reuse the `mission-type` record-amend mechanism, with `superseded_sha256`.
+- Where it comes from: the user supplies the Open Packs definition, or Charter supplies it in a governed project.
+- Without a source, `upgrade` refuses and names the pack (`foundation`), the Open Packs release that carries #502/#503, and the exact command.
+- The migration is idempotent and recorded in the migration ledger.
+- History is interpreted, never rewritten, and no decision facts are minted (D-7). A missing approval stamp stays a refusing gap, and the attestation route remains.
+- Then delete WP04's `legacy_interpretation()` and the remaining lane-name readers (FR-012). Core keeps no frozen copy of the incumbent rules.
 
 ## Working rules (all WPs)
 
