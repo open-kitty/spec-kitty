@@ -175,7 +175,7 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -200,10 +200,10 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 4733,
-      "shell_pid_created_at": "1798183689.32",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "WP06-T1": "done"
+        "WP06-T1": "planned"
       }
     }
   }
