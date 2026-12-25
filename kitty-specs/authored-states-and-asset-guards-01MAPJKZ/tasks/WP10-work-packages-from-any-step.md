@@ -106,6 +106,9 @@ spec-kitty agent action implement WP10 --agent <name> --mission authored-states-
 
 ### Subtask T049 – Remove step-name gates from finalization
 
+- **Also (found by the SaaS-residue Op):** `tasks_finalize.py:616` calls the non-existent `_tasks.emit_error_logged` inside `contextlib.suppress(Exception)`, so it is a silent no-op. Remove the dead call: there is no `ErrorLogged` emitter to restore. Let the original exception's handling stand, and add a test that a finalize failure is reported, not swallowed, if none exists.
+
+
 - **Steps**:
   1. Remove or re-key every check that requires the Mission to be at, or past, a `tasks` step.
   2. The only precondition is a recorded `work_package_lifecycle`, plus today's integrity checks (ownership, dependencies, requirement refs where the spec has them).

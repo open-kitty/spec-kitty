@@ -134,6 +134,9 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
 
 ### Subtask T071 – Mission creation through the client
 
+- **Also:** spec-kitty-events #421 retires the hosted Zeitgeist codec before 13.0.0 (Operator ruling). `src/specify_cli/status/lifecycle_events.py:620` imports `spec_kitty_events.zeitgeist_attrs.ZEITGEIST_ATTRS_MAX_BYTES` to bound the actor email on `MissionCreated`. Drop that import with the move. Either the `mission.created` v2 shape defines its own bound, or Core keeps a local named constant with a one-line rationale. Core must take 13.0.0 with no `zeitgeist_attrs` import.
+
+
 - **Steps**: write the Mission-created row through the client at `agent mission create`. That first write creates the Mission's ledger in the service. Out-of-map in the creation module; record it.
 
 ### Subtask T072 – Read and replay through the read client
