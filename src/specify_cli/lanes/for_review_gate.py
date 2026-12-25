@@ -13,9 +13,11 @@ orchestrator, a CLI error on ``agent status emit``) from the decision fields.
 **Why ``lanes`` and not ``status``.** ``status`` already carries a bidirectional
 deferred-import cycle with ``lanes``; this gate needs ``lanes._git`` and
 ``lanes.worktree_allocator.predict_lane_worktree``, so a ``lanes``-side leaf keeps
-it a leaf and avoids hardening that cycle. It imports only sibling ``lanes``
-modules plus the lower ``mission_runtime`` / ``core`` layers -- never
-``orchestrator_api`` or a ``status`` aggregate.
+it a leaf and avoids hardening that cycle. At module level it imports only
+``kernel``; inside its functions, sibling ``lanes`` modules, the lower
+``mission_runtime`` / ``core`` layers and, for the ``single_branch`` window check
+at submission (#8525), ``consolidation``'s window rule and the one status read
+door -- never ``orchestrator_api``.
 
 **Topology-aware, both directions.** The verdict is decided on *commit state*
 (``git rev-list <base>..refs/heads/<lane>`` from the repository root), not on a
@@ -159,6 +161,8 @@ _STATUS_ONLY_PREFIX_TEMPLATES = (
     "kitty-specs/{slug}/analysis-report.md",
     "kitty-specs/{slug}/decisions/",
     "kitty-specs/{slug}/decisions.events.jsonl",
+    # The progression record `next` commits (#8518): tool-written, never implementation work.
+    "kitty-specs/{slug}/mission-events.jsonl",
     "kitty-specs/{slug}/traces/",
 )
 _KITTIFY_PREFIX = ".kittify/"
@@ -213,12 +217,32 @@ def _has_qualifying_commit_since_claim_base(
     return any(not str(path).startswith(excluded_prefixes) for path in touched)
 
 
+def _out_of_window_refusal(main_repo_root: Path, mission_slug: str, wp_id: str, manifest: LanesManifest) -> str | None:
+    """The consolidate window rule read at submission (#8525): a commit no review of *wp_id* can cover, named now.
+
+    A ``single_branch`` Mission branch is bounded at consolidate by per-WP approval windows; a commit
+    made before *wp_id*'s claim and after every earlier approval lies in none of them however the
+    review goes, and was found only after both reviews. Read from the status surface's Mission
+    directory; a ref-sourced surface is left to consolidate, which keeps the guarantee. Only a
+    ``single_branch`` Mission that lands a minted Mission branch is judged here.
+    """
+    from specify_cli.consolidation.reconciliation_bound import submission_window_refusal
+    from specify_cli.status import resolve_status_read
+
+    surface = resolve_status_read(main_repo_root, mission_slug)
+    if surface.path is None:
+        return None
+    refusal: str | None = submission_window_refusal(main_repo_root, surface.path, manifest, wp_id)
+    return refusal
+
+
 def _evaluate_repo_root_lane_gate(
     main_repo_root: Path,
     mission_slug: str,
     wp_id: str,
     lane_id: str,
     lane_branch: str,
+    manifest: LanesManifest,
 ) -> GateDecision:
     """The claim-base variant of the gate, for a repo-root lane WP (WP02,
     contracts/single-branch-execution.md "Claim base and for_review").
@@ -258,11 +282,16 @@ def _evaluate_repo_root_lane_gate(
         lane_branch = workspace.branch_name
 
     if base_sha is not None and _has_qualifying_commit_since_claim_base(write_checkout, base_sha, mission_slug):
+        from specify_cli.consolidation.write_branch_bound import COMMIT_IN_NO_REVIEW_WINDOW
+
+        refusal = _out_of_window_refusal(main_repo_root, mission_slug, wp_id, manifest)
         return GateDecision(
-            passed=True,
+            passed=refusal is None,
+            reason=refusal or "",
             lane_id=lane_id,
             lane_branch=lane_branch,
             base_ref=base_sha,
+            reason_code=None if refusal is None else COMMIT_IN_NO_REVIEW_WINDOW,
         )
     where = f"the Mission branch checkout {write_checkout} (branch {lane_branch})" if on_mission_branch else "the repository root checkout"
     return GateDecision(
@@ -318,7 +347,7 @@ def evaluate_for_review_gate(
     from .compute import is_planning_lane
 
     if is_planning_lane(lane):
-        return _evaluate_repo_root_lane_gate(main_repo_root, mission_slug, wp_id, lane.lane_id, manifest.target_branch)
+        return _evaluate_repo_root_lane_gate(main_repo_root, mission_slug, wp_id, lane.lane_id, manifest.target_branch, manifest)
 
     lane_id, lane_branch = _code_lane_identity(manifest, lane)
     base_ref = resolve_lane_base_ref(main_repo_root, mission_slug, manifest)

@@ -331,8 +331,10 @@ class ProfileInvocationExecutor:
             check — no JSONL lines are written if this error is raised.
 
         Recording surface (#4397): an agent close appends the ``completed``
-        event to the per-record file, which is legal because the record was
-        minted this session (new archive history). A doctor-sweep close targets
+        event (and its links) to the per-record file. That is legal also once
+        the record's opening row has landed: the archive freeze admits
+        prefix-preserving appends of a close and its links to a per-Op record
+        (Operator ruling, #8528). A doctor-sweep close targets
         records that are pre-existing archive history — byte-frozen under the
         historical-preservation gate — so its closure is recorded on the
         append-only closure spine ``kitty-ops/op-closures.jsonl`` instead, and
@@ -400,7 +402,7 @@ class ProfileInvocationExecutor:
         evidence_content = self._resolve_evidence_content(invocation_id, evidence_ref) if evidence_ref is not None else None
 
         # Step 3: Append the completed event to its recording surface.
-        # Agent closes append to the per-record file (minted this session);
+        # Agent closes append to the per-record file (the freeze admits it, #8528);
         # the doctor sweep records on the append-only closure spine because
         # its targets are pre-existing, byte-frozen archive records (#4397).
         completed = OpCompletedEvent(

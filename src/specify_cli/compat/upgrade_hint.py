@@ -113,6 +113,12 @@ _HINT_TABLE: dict[InstallMethod, tuple[str | None, str | None]] = {
     ),
 }
 
+# Shown when the planned command for a profile with a release index cannot be
+# rendered safely (CHK028): the static table's commands carry no index.
+_RELEASE_INDEX_FALLBACK_NOTE = (
+    f"Upgrade Spec Kitty from its release index with the same method you used to install it as the installation guide describes: {INSTALL_AND_UPGRADE_URL}"
+)
+
 _DEGRADED_PROFILE_NOTE = (
     "The configured distribution profile could not be loaded. Fix its "
     "spec_kitty.distribution_profile entry point before upgrading; no upgrade "
@@ -215,6 +221,10 @@ def build_upgrade_hint(
             # A method that normally gets a command (uv tool with an extra index)
             # was refused one by the planner: show its note, not the table's command.
             return UpgradeHint(install_method=install_method, command=None, note=cmd.note)
+        if command is not None and (index_url or extra_index_url):
+            # The table's commands name no index; the profile's release is not on
+            # PyPI, so a table command would not reach it (#8547).
+            return UpgradeHint(install_method=install_method, command=None, note=_RELEASE_INDEX_FALLBACK_NOTE)
         return UpgradeHint(install_method=install_method, command=command, note=note)
 
     return UpgradeHint(install_method=install_method, command=rendered, note=None)

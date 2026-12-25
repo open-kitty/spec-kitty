@@ -121,6 +121,35 @@ class LaneNotFoundError(Exception):
     """Raised when a WP is not assigned to any lane."""
 
 
+class LaneCheckoutOperationInProgressError(StructuredError):
+    """A merge, rebase, cherry-pick or revert is in progress in the lane checkout the self-heal would merge into (#8520).
+
+    The self-heal's own conflict cleanup (``git merge --abort`` then ``reset --hard``) cannot
+    tell an operator's merge from one it started, and the destructive guard exempts a staged
+    resolution as merge output; so nothing is run in that checkout and the operator is told.
+    """
+
+    error_code: str = "LANE_CHECKOUT_OPERATION_IN_PROGRESS"
+
+    def __init__(self, lane_id: str, worktree_path: Path, marker: str) -> None:
+        self.lane_id = lane_id
+        self.worktree_path = worktree_path
+        self.marker = marker
+        self.next_step = (
+            f"finish it (resolve, stage and `git commit`, or `git rebase --continue`) or abort it (`git merge --abort`, "
+            f"`git rebase --abort`, ...) in {worktree_path}, then re-run the implement command for this WP."
+        )
+        super().__init__(f"an operation is in progress in lane {lane_id!r}'s checkout {worktree_path} ({marker}); nothing was changed there. {self.next_step}")
+
+    def to_dict(self) -> dict[str, object]:
+        payload = super().to_dict()
+        payload["lane_id"] = self.lane_id
+        payload["worktree_path"] = str(self.worktree_path)
+        payload["marker"] = self.marker
+        payload["next_step"] = self.next_step
+        return payload
+
+
 class DependencyLaneMergeConflictError(StructuredError):
     """Raised when merging a dependency lane tip into a dependent lane conflicts.
 
@@ -1060,6 +1089,8 @@ def adopt_lane_ancestry(
         _validate_worktree_clean(worktree_path, lane.lane_id)
     elif clean_worktree_policy != "allow-dirty":
         raise ValueError(f"unknown clean_worktree_policy {clean_worktree_policy!r}; expected 'refuse-dirty' or 'allow-dirty'")
+
+    _refuse_operation_in_progress(worktree_path, lane.lane_id)
 
     if target_tip is None:
         target_tip = capture_branch_tip(repo_root, lanes_manifest.target_branch)
@@ -2106,6 +2137,27 @@ def _git_status_entries(worktree_path: Path) -> tuple[StatusEntry, ...]:
         return status_entries(worktree_path, untracked=None)
     except GitCommandError as exc:
         raise RuntimeError(f"git status failed in {worktree_path}: {exc.stderr.strip()}") from exc
+
+
+#: What marks a git operation in progress in a checkout: refs, then state directories (``--git-path``).
+_IN_PROGRESS_REFS = ("MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+_IN_PROGRESS_DIRS = ("rebase-merge", "rebase-apply")
+
+
+def _refuse_operation_in_progress(worktree_path: Path, lane_id: str) -> None:
+    """Refuse before any git write in *worktree_path* when an operation is in progress there (#8520).
+
+    The refusal of an earlier self-heal asks the operator to merge by hand, resolve and
+    commit; one who has staged the resolution but not committed must not have it aborted.
+    """
+    for ref in _IN_PROGRESS_REFS:
+        probe = subprocess.run(["git", "rev-parse", "-q", "--verify", ref], cwd=str(worktree_path), capture_output=True, text=True)
+        if probe.returncode == 0:
+            raise LaneCheckoutOperationInProgressError(lane_id, worktree_path, f"{ref} exists")
+    for name in _IN_PROGRESS_DIRS:
+        located = subprocess.run(["git", "rev-parse", "--git-path", name], cwd=str(worktree_path), capture_output=True, text=True)
+        if located.returncode == 0 and located.stdout.strip() and (worktree_path / located.stdout.strip()).is_dir():
+            raise LaneCheckoutOperationInProgressError(lane_id, worktree_path, f"a rebase is in progress ({name})")
 
 
 def _validate_worktree_clean(worktree_path: Path, lane_id: str) -> None:

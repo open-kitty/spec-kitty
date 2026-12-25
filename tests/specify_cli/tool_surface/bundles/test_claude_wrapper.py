@@ -155,7 +155,7 @@ class TestWrapperBashContent:
         """
         content = wrapper_bash_content("1.0.0")
         assert "command -v uvx" in content
-        assert 'uvx --from "$from_spec" spec-kitty "$@"' in content
+        assert 'uvx --index "$RELEASE_INDEX" --index-strategy unsafe-best-match --from "$from_spec" spec-kitty "$@"' in content
         assert 'uvx "spec-kitty-cli' not in content
         assert "uvx spec-kitty-cli" not in content
 
@@ -164,11 +164,12 @@ class TestWrapperBashContent:
         assert 'PINNED_SPEC="spec-kitty-cli==1.0.0"' in content
         assert 'SERIES_SPEC="spec-kitty-cli>=1.0.0,<1.1"' in content
 
-    def test_error_message_present(self) -> None:
+    def test_error_message_points_at_the_release_index_route(self) -> None:
+        """The remedy names the release index and the guide, never a PyPI-only install (#8547)."""
         content = wrapper_bash_content("1.0.0")
-        assert "uv tool install spec-kitty-cli" in content
-        assert "pipx install spec-kitty-cli" in content
-        assert "pip install spec-kitty-cli" not in content
+        assert 'RELEASE_INDEX="https://open-kitty.github.io/spec-kitty/simple/"' in content
+        assert "installation/install-spec-kitty" in content
+        assert "install spec-kitty-cli" not in content
 
     def test_exec_delegates_to_spec_kitty(self) -> None:
         content = wrapper_bash_content("1.0.0")
@@ -205,19 +206,20 @@ class TestWrapperCmdContent:
         """Both wrappers must name the executable the distribution ships."""
         content = wrapper_cmd_content("1.0.0")
         assert "where uvx" in content
-        assert 'uvx --from "%PINNED_SPEC%" spec-kitty %*' in content
+        assert 'uvx --index "%RELEASE_INDEX%" --index-strategy unsafe-best-match --from "%PINNED_SPEC%" spec-kitty %*' in content
         assert "uvx spec-kitty-cli" not in content
 
     def test_series_range_requirement_is_quoted(self) -> None:
         """`>` and `<` are cmd.exe redirection operators, so quote the range."""
         content = wrapper_cmd_content("1.0.0")
         assert 'SET "SERIES_SPEC=spec-kitty-cli>=1.0.0,<1.1"' in content
-        assert 'uvx --from "%SERIES_SPEC%" spec-kitty %*' in content
+        assert 'uvx --index "%RELEASE_INDEX%" --index-strategy unsafe-best-match --from "%SERIES_SPEC%" spec-kitty %*' in content
 
-    def test_error_message_present(self) -> None:
+    def test_error_message_points_at_the_release_index_route(self) -> None:
         content = wrapper_cmd_content("1.0.0")
-        assert "uv tool install spec-kitty-cli" in content
-        assert "pip install spec-kitty-cli" not in content
+        assert 'SET "RELEASE_INDEX=https://open-kitty.github.io/spec-kitty/simple/"' in content
+        assert "installation/install-spec-kitty" in content
+        assert "install spec-kitty-cli" not in content
 
     def test_percent_star_argument_forwarding(self) -> None:
         """Windows CMD uses %* to forward arguments."""
@@ -295,6 +297,10 @@ class TestVersionSeries:
         assert uvx_requirements("unknown") == ("spec-kitty-cli==unknown", "")
 
 
+# The documented uvx route: the release index, crossed with PyPI for the other dependencies.
+_UVX_INDEXED = "uvx --index https://open-kitty.github.io/spec-kitty/simple/ --index-strategy unsafe-best-match --from "
+
+
 def _stub(bin_dir: Path, name: str, body: str) -> Path:
     """Write an executable stub script into *bin_dir*."""
     path = bin_dir / name
@@ -310,7 +316,7 @@ def _uvx_stub(bin_dir: Path, *, fail_exact_pin: bool = False) -> Path:
     for an unpublished pin) while a range requirement resolves, so the test can
     observe the series-range retry.
     """
-    guard = '\ncase "$2" in\n  *==*) exit 1 ;;\nesac' if fail_exact_pin else ""
+    guard = '\ncase "$*" in\n  *spec-kitty-cli==*) exit 1 ;;\nesac' if fail_exact_pin else ""
     return _stub(bin_dir, "uvx", f"#!/bin/sh\nprintf 'uvx %s\\n' \"$*\"{guard}\n")
 
 
@@ -367,7 +373,7 @@ class TestWrapperRuntimeFallback:
         result = _run_bash_wrapper(tmp_path, fake_bin, "mission", "list")
 
         assert result.returncode == 0
-        assert result.stdout == ("uvx --from spec-kitty-cli==9.9.9 spec-kitty mission list\n")
+        assert result.stdout == (_UVX_INDEXED + "spec-kitty-cli==9.9.9 spec-kitty mission list\n")
 
     @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell wrapper")
     def test_bash_falls_back_to_uvx_when_path_shim_is_unreachable(self, tmp_path: Path) -> None:
@@ -378,7 +384,7 @@ class TestWrapperRuntimeFallback:
         result = _run_bash_wrapper(tmp_path, fake_bin, "mission", "list")
 
         assert result.returncode == 0
-        assert result.stdout == ("uvx --from spec-kitty-cli==9.9.9 spec-kitty mission list\n")
+        assert result.stdout == (_UVX_INDEXED + "spec-kitty-cli==9.9.9 spec-kitty mission list\n")
 
     @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell wrapper")
     def test_bash_retries_within_the_series_when_the_pin_is_unpublished(self, tmp_path: Path) -> None:
@@ -388,7 +394,7 @@ class TestWrapperRuntimeFallback:
         result = _run_bash_wrapper(tmp_path, fake_bin, "mission", "list")
 
         assert result.returncode == 0
-        assert result.stdout == ("uvx --from spec-kitty-cli>=9.9.9,<9.10 spec-kitty mission list\n")
+        assert result.stdout == (_UVX_INDEXED + "spec-kitty-cli>=9.9.9,<9.10 spec-kitty mission list\n")
 
     @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell wrapper")
     def test_bash_prefers_path_cli_inside_the_supported_series(self, tmp_path: Path) -> None:
@@ -433,17 +439,18 @@ class TestWrapperRuntimeFallback:
 
         assert result.returncode == 0
         assert "PATH-CLI" not in result.stdout
-        assert result.stdout == ("uvx --from spec-kitty-cli==9.9.9 spec-kitty mission list\n")
+        assert result.stdout == (_UVX_INDEXED + "spec-kitty-cli==9.9.9 spec-kitty mission list\n")
 
     @pytest.mark.skipif(sys.platform == "win32", reason="POSIX shell wrapper")
-    def test_bash_reports_the_uv_remedy_when_no_runtime_is_available(self, tmp_path: Path) -> None:
+    def test_bash_reports_the_release_index_remedy_when_no_runtime_is_available(self, tmp_path: Path) -> None:
         fake_bin = self._bundle(tmp_path)
 
         result = _run_bash_wrapper(tmp_path, fake_bin, "mission", "list")
 
         assert result.returncode != 0
-        assert "uv tool install spec-kitty-cli" in result.stderr
-        assert "pip install spec-kitty-cli" not in result.stderr
+        assert "https://open-kitty.github.io/spec-kitty/simple/" in result.stderr
+        assert "installation/install-spec-kitty" in result.stderr
+        assert "install spec-kitty-cli" not in result.stderr
 
 
 # ---------------------------------------------------------------------------

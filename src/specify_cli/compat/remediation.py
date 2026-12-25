@@ -50,16 +50,21 @@ _PYTEST_NAME = "pytest"
 # pip compare versions across both indexes: pip itself, or pipx told to use
 # its pip backend. It accepts the dependency-confusion exposure of pip with
 # ``--extra-index-url``, which the operator accepted as an RC9 interim risk
-# (2026-12-17). No uv command is printed in that case: uv's only cross-index
-# mode (``--index-strategy unsafe-best-match``) was ruled out (operator,
-# 2026-12-18), so a uv-tool install gets a note naming the pip route instead.
+# (2026-12-17). For uv, the Operator's later ruling (#8531) admits
+# ``--index-strategy unsafe-best-match`` with an exact pin, which is the route
+# the installation guide documents: a uv-tool upgrade to a known version gets
+# that command; without a version to pin it gets a note naming the guide.
+# Every hint with the release index follows the documented route (#8547):
+# pip gets ``--pre``, and an unpinned pipx upgrade gets ``PIP_PRE=1`` (the
+# CHK028 class has no quote, so ``--pip-args`` cannot carry two flags).
 _PIPX_PIP_BACKEND_FLAGS: tuple[str, ...] = ("--backend", "pip")
+_UV_RELEASE_INDEX_FLAGS: tuple[str, ...] = ("--prerelease=if-necessary-or-explicit",)
+_UV_INDEX_STRATEGY_FLAGS: tuple[str, ...] = ("--index-strategy", "unsafe-best-match")
+_PIP_PRE_FLAG = "--pre"
 # Kept inside the human renderer's safe-value class (messages._SAFE_VALUE_RE:
 # no commas, no "#", at most 256 characters).
-_UV_EXTRA_INDEX_UPGRADE_NOTE = (
-    "uv cannot resolve this release across the release index and PyPI. "
-    "Reinstall it with pip or with pipx --backend pip as the installation guide "
-    "describes: " + docs_url("guides/how-to/installation/install-spec-kitty")
+_UV_EXTRA_INDEX_UPGRADE_NOTE = "Reinstall the release you want with uv from the release index as the installation guide describes: " + docs_url(
+    "guides/how-to/installation/install-spec-kitty"
 )
 
 # Shown when a uv-tool reinstall cannot be reconstructed from the receipt
@@ -263,6 +268,14 @@ def _with_index_before_package(
     return argv[:-1] + flags + argv[-1:]
 
 
+def _with_release_index_pre(argv: tuple[str, ...], packaging: _RemediationPackaging) -> tuple[str, ...]:
+    """Add ``--pre`` before the index flags of a pip upgrade from the release index, as the guide's command has it."""
+    if not packaging.extra_index_url:
+        return argv
+    flags = _index_argv_flags(packaging)
+    return argv[: -1 - len(flags)] + (_PIP_PRE_FLAG,) + argv[-1 - len(flags) :]
+
+
 # ---------------------------------------------------------------------------
 # Per-method planning helpers
 # ---------------------------------------------------------------------------
@@ -298,14 +311,16 @@ def _plan_uv_tool_upgrade(
     With an extra index there is no uv command that resolves reliably (see
     ``_UV_EXTRA_INDEX_UPGRADE_NOTE``), so manual guidance is returned instead.
     """
-    if packaging.extra_index_url:
-        return RemediationCommand(
-            intent=RemediationIntent.MANUAL_GUIDANCE,
-            argv=None,
-            env={},
-            note=_UV_EXTRA_INDEX_UPGRADE_NOTE,
-        )
     pkg = _pypi_package_arg(target_version, packaging.package_name)
+    if packaging.extra_index_url:
+        if pkg == packaging.package_name:
+            # The documented uv route pins the version; with none to pin, name the guide.
+            return RemediationCommand(intent=RemediationIntent.MANUAL_GUIDANCE, argv=None, env={}, note=_UV_EXTRA_INDEX_UPGRADE_NOTE)
+        documented: tuple[str, ...] = ("uv", "tool", "install", "--force", *_UV_RELEASE_INDEX_FLAGS)
+        if runtime.python is not None:
+            documented = documented + ("--python", runtime.python)
+        documented = documented + ("--index", packaging.extra_index_url, *_UV_INDEX_STRATEGY_FLAGS, pkg)
+        return RemediationCommand(intent=RemediationIntent.UPGRADE, argv=documented, env=_uv_tool_env(runtime), note=None)
 
     base: tuple[str, ...] = ("uv", "tool", "install", "--force")
     if runtime.python is not None:
@@ -497,10 +512,13 @@ def _plan_pipx(
         verb: tuple[str, ...] = ("install", "--force") if pkg != packaging.package_name else ("upgrade",)
         backend = _PIPX_PIP_BACKEND_FLAGS if packaging.extra_index_url else ()
         argv = ("pipx", *verb, *backend, pkg)
+        # An unpinned upgrade from the release index takes pre-releases, as the guide's does.
+        env = {"PIP_PRE": "1"} if packaging.extra_index_url and pkg == packaging.package_name else {}
     else:
         argv = ("pipx", "install", "--include-deps", f"{packaging.package_name}[test]")
+        env = {}
     argv = _with_pipx_pip_args(argv, packaging)
-    return RemediationCommand(intent=intent, argv=argv, env={}, note=None)
+    return RemediationCommand(intent=intent, argv=argv, env=env, note=None)
 
 
 def _with_pipx_pip_args(
@@ -553,6 +571,7 @@ def _plan_pip_user(
     if intent == RemediationIntent.UPGRADE:
         argv: tuple[str, ...] = ("pip", "install", "--user", "--upgrade", _pypi_package_arg(target_version, packaging.package_name))
         argv = _with_index_before_package(argv, packaging)
+        argv = _with_release_index_pre(argv, packaging)
         return RemediationCommand(
             intent=intent,
             argv=argv,
@@ -576,6 +595,7 @@ def _plan_pip_system(
     if intent == RemediationIntent.UPGRADE:
         argv: tuple[str, ...] = ("pip", "install", "--upgrade", _pypi_package_arg(target_version, packaging.package_name))
         argv = _with_index_before_package(argv, packaging)
+        argv = _with_release_index_pre(argv, packaging)
         return RemediationCommand(
             intent=intent,
             argv=argv,

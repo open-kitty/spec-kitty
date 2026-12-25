@@ -180,7 +180,7 @@ def _surfaces(repo: Path, sentinel: Path, monkeypatch: pytest.MonkeyPatch) -> di
     target = planning_commit.planning_lane_target(repo, _SLUG, _TARGET)
     workspace = resolve_workspace_for_wp(repo, _SLUG, _WP)
     guard_repo_root_claim(repo, _SLUG, _WP, workspace)
-    gate = for_review_gate._evaluate_repo_root_lane_gate(repo, _SLUG, _WP, PLANNING_LANE_ID, _TARGET)
+    gate = for_review_gate._evaluate_repo_root_lane_gate(repo, _SLUG, _WP, PLANNING_LANE_ID, _TARGET, manifest)
     window = wp_evidence.planning_evidence_window(repo, manifest, planning_lane, _WP, lambda: read_events(sentinel_events))
     move_window = move_task_module._mt_planning_window(_state(repo), manifest, planning_lane)
     return {

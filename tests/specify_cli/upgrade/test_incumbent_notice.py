@@ -141,3 +141,14 @@ def test_control_without_the_paths_lists_nothing(tmp_path: Path) -> None:
     assert payload["incumbent_notice_guide"] is None
     human = run_upgrade(project, env)
     assert human.returncode == 0 and _HEADING not in human.stdout + human.stderr
+
+
+def test_the_release_note_names_the_contract_version_this_release_serves(tmp_path: Path) -> None:
+    """The withdrawal's note names the served contract, not the version it once bumped to (#8534)."""
+    from specify_cli.orchestrator_api.envelope import CONTRACT_VERSION
+    from specify_cli.upgrade.incumbent_notice import collect_notice
+
+    notes = " ".join(collect_notice(tmp_path, crosses_release=True).release_notes)
+
+    assert f"serves contract {CONTRACT_VERSION}." in notes
+    assert "contract is now 2.0.0" not in notes

@@ -475,16 +475,31 @@ def _bound_write_branch(
     (``lands_mission_branch``) is bounded this way; a commit-to-target Mission stays unbounded
     (FR-078). Its approved work packages are those of its planning lane(s), canceled-with-provenance excluded.
     """
+    bounded = _minted_write_branch(repo_root, lanes_manifest)
+    if bounded is None:
+        return None
+    branch, planning = bounded
+    approved = tuple(sorted(wp for lane in planning for wp in _bound_approved_wp_ids(lane, work_packages, excluded_canceled_wp_ids)))
+    if not approved:
+        return None
+    return _WriteBranchScope(planning[0].lane_id, branch, approved)
+
+
+def _minted_write_branch(repo_root: Path, lanes_manifest: LanesManifest) -> tuple[str, list[ExecutionLane]] | None:
+    """``(Mission branch, planning lanes)`` when the S8 window bound applies, else ``None``.
+
+    The one applicability test of the bound, read by consolidate (:func:`_bound_write_branch`) and at
+    submission (:func:`submission_window_refusal`): a ``single_branch`` Mission that lands a minted
+    Mission branch (``lands_mission_branch``) and has a planning lane; a commit-to-target Mission stays
+    unbounded (FR-078).
+    """
     from specify_cli.lanes.single_branch_landing import minted_mission_branch
 
     branch = minted_mission_branch(repo_root, lanes_manifest.mission_slug, lanes_manifest.target_branch)
-    if branch is None:
-        return None
     planning = [lane for lane in lanes_manifest.lanes if is_planning_lane(lane)]
-    approved = tuple(sorted(wp for lane in planning for wp in _bound_approved_wp_ids(lane, work_packages, excluded_canceled_wp_ids)))
-    if not planning or not approved:
+    if branch is None or not planning:
         return None
-    return _WriteBranchScope(planning[0].lane_id, branch, approved)
+    return branch, planning
 
 
 def _write_branch_verdict(
@@ -528,6 +543,56 @@ def _write_branch_verdict(
     if refusals:
         return _BoundVerdict(refusal=render_write_branch_refusals(refusals, lanes_manifest.mission_slug), window_gaps=gaps)
     return _BoundVerdict(lane_tips=((scope.branch, tip),), lane_branches=((scope.lane_id, scope.branch),), window_gaps=gaps)
+
+
+def _lane_value(lane: Any) -> str:
+    return str(getattr(lane, "value", lane))
+
+
+def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest: LanesManifest, wp_id: str) -> str | None:
+    """``for_review`` refusal text when the Mission branch holds content no review can ever cover (#8525), else ``None``.
+
+    The S8 window rule (:func:`_write_branch_verdict`) asked at submission, on the same inputs: the
+    Mission branch of a ``single_branch`` Mission that lands a minted one, the target's tip as the
+    claim base and exemption anchor, and the consolidation gate's bookkeeping rule. Every claimed,
+    non-canceled work package of its planning lane counts as approvable at the tip
+    (:func:`~specify_cli.consolidation.write_branch_bound.submission_refusals`), so this never refuses
+    what consolidate would accept. ``None`` when the Mission is not bounded this way, *wp_id* is not on
+    its planning lane, or the inputs cannot be read: consolidate keeps the guarantee, so this early
+    reading leaves an unreadable event log or a failing git probe to consolidate's own refusal.
+    """
+    from specify_cli.status import WINDOW_OPENING_LANES, Lane, materialize_snapshot
+
+    from .write_branch_bound import render_submission_refusals, submission_refusals
+
+    bounded = _minted_write_branch(repo_root, lanes_manifest)
+    if bounded is None or not any(wp_id in lane.wp_ids for lane in bounded[1]):
+        return None
+    branch, planning = bounded
+    events = _ClaimEventLog(feature_dir).read()
+    if events is None:
+        return None
+    work_packages = materialize_snapshot(feature_dir).work_packages or {}
+    opened = {event.wp_id for event in events if _lane_value(event.to_lane) in WINDOW_OPENING_LANES}
+    canceled = {wp for wp, state in work_packages.items() if _lane_value((state or {}).get("lane")) == Lane.CANCELED.value}
+    claimed = [wp for lane in planning for wp in lane.wp_ids if wp in opened and wp not in canceled]
+    planning_prefix = _planning_prefix(repo_root, feature_dir)
+    try:
+        claim_base = resolve_commit(repo_root, lanes_manifest.target_branch)
+        refusals = submission_refusals(
+            repo_root,
+            events=events,
+            lane_id=planning[0].lane_id,
+            branch=branch,
+            claimed_wp_ids=claimed,
+            claim_base=claim_base,
+            anchors=[claim_base],
+            is_bookkeeping=functools.partial(_is_bookkeeping, mission_slug=lanes_manifest.mission_slug, planning_prefix=planning_prefix),
+            tip=resolve_commit(repo_root, branch),
+        )
+    except GitProbeError:
+        return None
+    return render_submission_refusals(refusals, wp_id, lanes_manifest.target_branch) if refusals else None
 
 
 def approved_bound_refusal(
@@ -640,4 +705,5 @@ __all__ = [
     "approval_stamp_anchors",
     "approved_bound_refusal",
     "lane_tips_moved_refusal",
+    "submission_window_refusal",
 ]

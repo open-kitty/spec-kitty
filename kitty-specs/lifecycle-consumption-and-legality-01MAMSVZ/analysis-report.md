@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: lifecycle-consumption-and-legality-01MAMSVZ
 mission_id: 01MAMSVZ4XP1GTZAADT9H3AHYD
-generated_at: '2026-12-24T20:18:38.185296+00:00'
+generated_at: '2026-12-25T06:51:31.208269+00:00'
 analyzer_agent: claude
 input_artifacts:
   spec.md:
@@ -12,45 +12,21 @@ input_artifacts:
     sha256: c0d74235272a632f25bc5e48965bad5d96a944a1bc5fbc2c59c66a3db793e054
   plan.md:
     path: .worktrees/lifecycle-consumption-and-legality-01MAMSVZ-coord/kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/plan.md
-    sha256: 991871f2ff2b9b63e6827f309b82d8d37383ef506e212d7dba34f75522006c24
+    sha256: 50ec8ce26e7676b088fe77da6e67e322e2856884d75ab652b9bba06b24b1cb74
   tasks.md:
     path: .worktrees/lifecycle-consumption-and-legality-01MAMSVZ-coord/kitty-specs/lifecycle-consumption-and-legality-01MAMSVZ/tasks.md
     sha256: e98c97dd8752e8430031eb67794853c913f778ac8615a01a83741a3727a7b4a7
   charter:
     path: .kittify/charter/charter.yaml
     sha256: d58f748015232674f41d64801e4e0f05f4b91771ac76b50a608eab48d6a42996
-verdict: ready
+verdict: unknown
 issue_counts:
-  high: 0
-  medium: 4
-  critical: 0
-  low: 2
-  info: 0
-findings:
-- id: I1
-  severity: medium
-  category: inconsistency
-  summary: FR-002 names the refusal code LIFECYCLE_STATES_NOT_RECORDABLE; C-005, plan D8 and WP01/WP02 use LIFECYCLE_NOT_RECORDABLE.
-- id: I2
-  severity: medium
-  category: inconsistency
-  summary: FR-005 says no source file selects behaviour by a step id; plan D5 keeps analyze/tasks/accept step-id keying as a named residual (#8447).
-- id: I3
-  severity: medium
-  category: inconsistency
-  summary: "US3 and FR-002 still speak of asset guards 'from an untrusted pack'; C-006 refuses every asset: guard in S1."
-- id: D1
-  severity: medium
-  category: charter
-  summary: Plan D2 keeps two integrity checks keyed on incumbent state names (REVIEW_REF_REQUIRED_EDGES, review_result on exits from in_review) for lifecycle Missions.
-- id: U1
-  severity: low
-  category: underspecification
-  summary: WP05 says builtins other than transition-context-complete and review-ref are refused on step transitions, but names no refusal code; WP01 owns the loader that refuses.
-- id: U2
-  severity: low
-  category: underspecification
-  summary: legacy_interpretation() is used by WP01 (code_producing) and owned by WP04; the seam is described in both prompts but its signature is not fixed in either.
+  info:
+  critical:
+  low:
+  medium:
+  high:
+findings: []
 ---
 
 ## Specification Analysis Report
@@ -63,6 +39,7 @@ findings:
 | D1 | Charter alignment | MEDIUM | plan.md D2; tasks/WP04 | Integrity checks keyed on state names survive for lifecycle Missions. | Acceptable in S1: C-005 restricts recordable states to the nine, so the names always exist. Tracked for S4/S5, where they move to facts. Keep the checks in one place, and have WP04 name them in a comment. |
 | U1 | Underspecification | LOW | tasks/WP05; tasks/WP01 | The refusal code for an unsuitable step guard is not named. | WP01 adds `GUARD_NOT_APPLICABLE_TO_STEP`; WP05 relies on it. |
 | U2 | Underspecification | LOW | tasks/WP01; tasks/WP04 | The cross-WP signature is not fixed. | WP01 lands `legacy_interpretation(definition: MissionDefinition) -> RecordedLifecycle | None` in `lifecycle_definition.py`; WP04 evolves its body. |
+| I4 | Inconsistency | LOW | plan.md D3 (amended 25 Dec) | The D3 amendment makes S1 holds state-only (per-actor rule deferred to #8538), but the unamended bullet "Claim binding excludes WPs held by another actor (D-9d)" still stands below it. | The dated amendment governs: holds are by state only in S1. WP06 implements state-only holds and its doc names the per-actor rule as still to come. |
 
 **Coverage Summary Table:**
 
@@ -83,7 +60,9 @@ findings:
 
 **Unmapped tasks:** none.
 
-**Metrics:** 7 functional and 2 non-functional requirements; 6 work packages; requirement coverage 100%; 0 critical, 0 high, 4 medium, 2 low.
+**Metrics:** 7 functional and 2 non-functional requirements; 6 work packages; requirement coverage 100%; 0 critical, 0 high, 4 medium, 3 low.
+
+**Re-analysis, 25 Dec 2026.** The only changed input is plan.md (commit ec2af639: Operator rulings on WP06's review, D3 state-only holds and D4 keeping the #8454 A4 rule for steps that declare WP moves). The D4 amendment is consistent with spec FR-003/FR-005 and tasks/WP06. The D3 amendment leaves one stale bullet (I4). Earlier findings are unchanged.
 
 ## Next Actions
 

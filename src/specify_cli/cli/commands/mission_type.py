@@ -53,9 +53,9 @@ from runtime.next.mission_definition import (
     MissionDefinition,
     MissionDefinitionAlteredError,
     MissionDefinitionError,
+    MissionDefinitionIdMismatchError,
     altered_message,
     frozen_definition,
-    load_mission_definition,
     recorded_integrity,
     supplied_definition,
     supply_definitions,
@@ -1837,16 +1837,19 @@ def show_mission_type(
 
     Exits with code 1 when ``mission_type_id`` is not supplied in ``.kittify/mission-types/`` or its definition cannot be read.
     """
-    from specify_cli.core.governance_provider import GovernanceRefusal, provided_definition
+    from specify_cli.core.governance_provider import GovernanceRefusal, served_definition
 
     project_root = get_project_root_or_exit(json_output=json_output)
     source: dict[str, str] | None = None
     try:
-        served = provided_definition(project_root, mission_type_id, operation="mission-type show")
+        served = served_definition(project_root, mission_type_id, operation="mission-type show")
         if served is not None:
-            source = {"source": "charter", "activation": served.activation, "revision": served.revision, "pack": served.pack_id}
-        definition = load_mission_definition(served.directory) if served is not None else supplied_definition(project_root, mission_type_id)
+            source = {key: served.provenance[key] for key in ("source", "activation", "revision", "pack")}
+        definition = served.definition if served is not None else supplied_definition(project_root, mission_type_id)
     except GovernanceRefusal as exc:
+        _refuse_show(exc.error_code, str(exc), json_output)
+        raise typer.Exit(1) from exc
+    except MissionDefinitionIdMismatchError as exc:
         _refuse_show(exc.error_code, str(exc), json_output)
         raise typer.Exit(1) from exc
     except MissionDefinitionError as exc:

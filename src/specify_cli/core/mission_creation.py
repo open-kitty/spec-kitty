@@ -216,12 +216,10 @@ from specify_cli.core.mission_creation_scaffold import (
 from specify_cli.meta_keys import TopologySource
 from runtime.next.mission_definition import (
     SUPPLIED_DEFINITIONS_DIR,
-    MissionDefinitionIdMismatchError,
     MissionDefinitionNotFoundError,
-    load_mission_definition,
     supplied_definition,
 )
-from specify_cli.core.governance_provider import provided_definition
+from specify_cli.core.governance_provider import served_definition
 from specify_cli.core.mission_creation_meta import (
     _refuse_inconsistent_topology_inputs as _refuse_inconsistent_topology_inputs,
     _META_KEY_MISSION_TYPE as _META_KEY_MISSION_TYPE,
@@ -281,25 +279,12 @@ def _require_supplied_definition(governance_root: Path, mission_type: str) -> tu
     definition it supplies explicitly (``.kittify/mission-types/<id>/``, FR-003).
     Refused before anything is written.
     """
-    recorded = provided_definition(governance_root, mission_type, operation="agent mission create")
-    if recorded is not None:
-        provenance = {
-            "source": "charter",
-            "activation": recorded.activation,
-            "revision": recorded.revision,
-            "governance_fingerprint": recorded.governance_fingerprint,
-            "source_fingerprint": recorded.source_fingerprint,
-            "pack": recorded.pack_id,
-        }
-        if recorded.lifecycle_pack is not None:
-            # The lifecycle may come from another pack of the type's depends_on closure; the record names it by bare id.
-            provenance["lifecycle_pack"] = recorded.lifecycle_pack
-        served = load_mission_definition(recorded.directory)
-        if served.id != mission_type:
-            # The Mission records the type it was asked for; a served definition of another
-            # id would make meta.json and the duplicate check disagree (Afterimage R1).
-            raise MissionDefinitionIdMismatchError(f"Charter served a definition of Mission Type {served.id!r} for {mission_type!r}. Nothing was written.")
-        return served, provenance
+    # The Mission records the type it was asked for; a served definition of another id
+    # would make meta.json and the duplicate check disagree (Afterimage R1): the one read
+    # refuses it (#8541).
+    served = served_definition(governance_root, mission_type, operation="agent mission create")
+    if served is not None:
+        return served.definition, served.provenance
     definition = supplied_definition(governance_root, mission_type)
     if definition is None:
         raise MissionDefinitionNotFoundError(

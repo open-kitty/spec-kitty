@@ -52,6 +52,7 @@ from typing import TYPE_CHECKING, Annotated
 import typer
 from rich.markup import escape
 
+from kernel.site_urls import docs_url
 from specify_cli.cli.console import console
 from specify_cli.cli.helpers import get_project_root_or_exit
 from specify_cli.cli.json_contract import json_error, json_output_guard
@@ -67,6 +68,8 @@ _MISSION_ALREADY_RECORDED = "MISSION_ALREADY_RECORDED"
 _MISSION_RECORD_INCOMPLETE = "MISSION_RECORD_INCOMPLETE"
 _MISSION_RECORD_WRITE_FAILED = "MISSION_RECORD_WRITE_FAILED"
 _SALVAGE_STEP_NOT_IN_DEFINITION = "SALVAGE_STEP_NOT_IN_DEFINITION"
+#: Where the routes past ``SALVAGE_STEP_NOT_IN_DEFINITION`` are explained (#8463).
+_SALVAGE_GUIDE = docs_url("guides/how-to/installation/upgrade-to-4-0")
 _MISSION_NOT_FOUND = "MISSION_NOT_FOUND"
 _MISSION_META_UNREADABLE = "MISSION_META_UNREADABLE"
 _MISSION_TYPE_NOT_CHOSEN = "MISSION_TYPE_NOT_CHOSEN"
@@ -166,7 +169,10 @@ def _record_supplied_definition(
             raise _SalvageRefused(
                 _SALVAGE_STEP_NOT_IN_DEFINITION,
                 f"Mission {slug!r} is at step {issued!r}, which {provenance.get('location', 'the definition Charter supplies')} does not declare; "
-                "it cannot be resumed from that definition",
+                f"it cannot be resumed from that definition. To go on, either record a definition that declares {issued!r} "
+                "(for example the release of the Mission Type the Mission was started with; in a governed project, one Charter "
+                "supplies), or create a new Mission from the current definition and carry this Mission's artifacts into it. "
+                f"See {_SALVAGE_GUIDE}",
             )
         written = _write_record(definition, mission_dir, {**provenance, "recorded_after_creation": True, "recorded_at": recorded_at})
     return slug, definition.id, written
@@ -215,24 +221,11 @@ def _definition_to_record(
 
 def _charter_definition(repo_root: Path, mission_type: str, *, operation: str) -> tuple[MissionDefinition, dict[str, object]]:
     """The definition Charter supplies for ``mission_type``, and its provenance as create records it."""
-    from runtime.next.mission_definition import MissionDefinitionIdMismatchError, load_mission_definition
+    from specify_cli.core.governance_provider import served_definition
 
-    from specify_cli.core.governance_provider import provided_definition
-
-    served = provided_definition(repo_root, mission_type, operation=operation)
+    served = served_definition(repo_root, mission_type, operation=operation)
     assert served is not None  # the caller established that the project is governed
-    definition = load_mission_definition(served.directory)
-    if definition.id != mission_type:
-        raise MissionDefinitionIdMismatchError(f"Charter served a definition of Mission Type {definition.id!r} for {mission_type!r}")
-    provenance: dict[str, object] = {
-        "source": "charter",
-        "activation": served.activation,
-        "revision": served.revision,
-        "governance_fingerprint": served.governance_fingerprint,
-        "source_fingerprint": served.source_fingerprint,
-        "pack": served.pack_id,
-    }
-    return definition, provenance
+    return served.definition, dict(served.provenance)
 
 
 def _refuse_present_record(mission_dir: Path, slug: str) -> None:

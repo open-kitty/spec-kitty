@@ -304,7 +304,7 @@ def test_a_mission_without_work_packages_stops_only_on_unfinished_runtime_activi
     from runtime.next import runtime_bridge_io
     from runtime.next.runtime_bridge_io import RuntimeAcceptanceFacts
 
-    def _facts(_root: Path, _slug: str) -> RuntimeAcceptanceFacts | None:
+    def _facts(_root: Path, _slug: str, *, mission_id: str | None = None) -> RuntimeAcceptanceFacts | None:
         if isinstance(facts, Exception):
             raise facts
         if facts is None:
@@ -423,6 +423,10 @@ def test_a_definition_without_the_current_step_is_refused_by_name(tmp_path: Path
     assert code == 1, output
     error = json.loads(output)["error"]
     assert error["code"] == "SALVAGE_STEP_NOT_IN_DEFINITION" and _SLUG in error["message"] and issued in error["message"], error
+    # #8463: the refusal names the routes forward, and where they are explained.
+    message = " ".join(error["message"].split())
+    assert f"record a definition that declares {issued!r}" in message and "create a new Mission" in message, message
+    assert "upgrade-to-4-0" in message, message
     assert not (mission_dir / "mission-type").exists(), "a refused salvage wrote the record"
     # Control: the definition that declares the step is recorded.
     code, output = _cli(repo, monkeypatch, "mission-type", "record", _SLUG, str(PINNED_DEFINITIONS / "software-dev"), "--json")
@@ -515,6 +519,48 @@ def test_a_mission_on_its_own_branch_stops_the_upgrade(tmp_path: Path, held_by_w
     assert [row["mission"] for row in payload["in_flight_missions"]] == [_BRANCH_SLUG]
     assert _BRANCH in payload["in_flight_missions"][0]["reason"]
     assert _version(project) == "3.2.7"
+
+
+_BRANCH_MISSION_ID = "01MABS26" + "A" * 18
+
+
+def _sh(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+def test_a_branch_mission_with_a_runtime_step_issued_is_in_flight_when_surveyed_from_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """#8486: a default Mission with no work packages whose run has issued a step, surveyed from main.
+
+    Its meta.json is only on its own branch, so the checkout resolves no mission_id; the run index
+    keys its run by that id. The survey reads the id from the branch and finds the issued step.
+    """
+    repo = scaffold_software_dev(tmp_path / "repo", _BRANCH_SLUG)
+    # The runtime run store is local state, never committed (a project's .gitignore keeps it out).
+    with (repo / ".git" / "info" / "exclude").open("a", encoding="utf-8") as exclude:
+        exclude.write(".kittify/runtime/\n")
+    mission_dir = repo / "kitty-specs" / _BRANCH_SLUG
+    meta = json.loads((mission_dir / "meta.json").read_text(encoding="utf-8"))
+    meta["mission_id"] = _BRANCH_MISSION_ID
+    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    commit_all(repo, "the Mission's identity")
+    code, output = _cli(repo, monkeypatch, "next", "--agent", "claude", "--mission", _BRANCH_SLUG, "--result", "success", "--json")
+    assert code == 0, output
+    issued = json.loads(output)["step_id"]
+    assert _BRANCH_MISSION_ID in json.loads((repo / ".kittify" / "runtime" / "feature-runs.json").read_text(encoding="utf-8"))
+    # As an rc9 default Mission: it lives on its own branch and records no definition; main holds no copy.
+    _sh(repo, "checkout", "-q", "-b", _BRANCH)
+    shutil.rmtree(mission_dir / "mission-type")
+    meta.update({"mission_branch": _BRANCH, "topology_source": "default", "mid8": "01MABS26"})
+    (mission_dir / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    commit_all(repo, "the Mission on its topic branch, no recorded definition")
+    _sh(repo, "checkout", "-q", "main")
+    _sh(repo, "rm", "-rq", f"kitty-specs/{_BRANCH_SLUG}")
+    commit_all(repo, "main holds no copy of it")
+
+    found = find_in_flight_missions(repo)
+
+    assert [mission.slug for mission in found] == [_BRANCH_SLUG], found
+    assert repr(issued) in found[0].reason and _BRANCH in found[0].reason, found[0].reason
 
 
 def test_control_a_finished_mission_on_its_own_branch_does_not_stop(tmp_path: Path) -> None:

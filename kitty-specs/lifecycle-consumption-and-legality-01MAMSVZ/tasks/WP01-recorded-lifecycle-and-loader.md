@@ -10,6 +10,9 @@ requirement_refs:
 planning_base_branch: main
 merge_target_branch: main
 branch_strategy: Planning artifacts for this mission were generated on main. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into main unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-lifecycle-consumption-and-legality-01MAMSVZ
+base_commit: 06becfccd4666456624dbf54025f2db889bb6837
+created_at: '2026-12-24T20:19:39.375215+00:00'
 subtasks:
 - WP01-T1
 phase: S1

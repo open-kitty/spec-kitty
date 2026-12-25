@@ -22,6 +22,7 @@ from specify_cli.core import charter_provider as cp
 from specify_cli.core.governance_provider import POINTER_PATH
 from specify_cli.core.mission_creation import create_mission_core
 from runtime.next.lifecycle_definition import LifecycleNotRecordableError
+from runtime.next.mission_definition import MissionDefinitionIdMismatchError
 from tests.core.test_charter_provider import _authored, _install, _lifecycle, _served_foundation, _Service
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
@@ -121,3 +122,14 @@ def test_a_served_foundation_lifecycle_is_recorded_in_the_mission(governed_repo:
     frozen = created.feature_dir / FROZEN_DEFINITION_DIRNAME
     assert (frozen / "lifecycles" / "work-package.lifecycle.yaml").is_file()
     assert yaml.safe_load((frozen / PROVENANCE_FILE).read_text(encoding="utf-8"))["lifecycle_pack"] == "foundation"
+
+
+def test_a_definition_served_under_another_id_refuses_the_create(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Afterimage R1, through the one governed-definition read (#8541): the Mission would record
+    # the type it asked for while running another type's definition.
+    _install(monkeypatch, _Service(served_id="research"))
+
+    with pytest.raises(MissionDefinitionIdMismatchError, match="'research' for 'checks'"):
+        create_mission_core(governed_repo, "demo", **_CREATE)
+
+    assert list((governed_repo / "kitty-specs").iterdir()) == []
