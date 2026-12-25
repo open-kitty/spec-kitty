@@ -638,6 +638,27 @@ def test_missing_contracts_names_the_contracts_none_waiver_beside_mkdir(tmp_path
     assert output.index("mkdir -p") < output.index('"contracts": "none"')
 
 
+def test_a_missing_mission_artifact_alone_is_not_offered_the_path_waiver(tmp_path: Path) -> None:
+    """#7791: the path-convention waivers cannot clear a missing contracts/, so the text names only the routes that can."""
+    repo_root = _go_style_repo(tmp_path)
+    (repo_root / "src").mkdir()
+    with pytest.raises(PathValidationError) as excinfo:
+        validate_mission_paths(_software_dev_stub_with_contracts(), repo_root, strict=True, feature_dir=repo_root / "kitty-specs" / "010-mission")
+    output = str(excinfo.value)
+    assert "--waive-path-conventions" not in output
+    assert '"path_conventions": "waived"' not in output
+    assert output.index("--lenient") < output.index("mkdir -p") < output.index('"contracts": "none"')
+
+
+def test_the_path_waiver_beside_a_missing_mission_artifact_states_its_limit(tmp_path: Path) -> None:
+    """#7791: with src/ missing as well, the waiver is offered and says that it does not cover contracts/."""
+    repo_root = _go_style_repo(tmp_path)
+    with pytest.raises(PathValidationError) as excinfo:
+        validate_mission_paths(_software_dev_stub_with_contracts(), repo_root, strict=True, feature_dir=repo_root / "kitty-specs" / "010-mission")
+    output = str(excinfo.value)
+    assert output.index("--waive-path-conventions") < output.index("not the missing Mission artifacts: contracts.") < output.index("--lenient")
+
+
 def test_advisory_text_carries_the_per_type_remap_but_no_waiver_lines(tmp_path: Path) -> None:
     repo_root = _go_style_repo(tmp_path)
     result = validate_mission_paths(_software_dev_stub(), repo_root, feature_dir=repo_root / "kitty-specs" / "010-mission", mission_type="software-dev")
