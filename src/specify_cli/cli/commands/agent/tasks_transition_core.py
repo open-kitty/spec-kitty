@@ -269,8 +269,8 @@ def _wire_contract_allows_force_free(
     """Ask the SHARED ``spec-kitty-events`` contract whether this backward edge
     is legal *without* ``force`` (#3307).
 
-    The emit decision must be governed by the wire contract the SaaS ingestion
-    endpoint enforces — not only the CLI-local FSM. The two historically gave
+    The emit decision must be governed by the shared wire contract — not only
+    the CLI-local FSM. The two historically gave
     opposite answers for the review-rejection family (``*-> planned`` and
     ``in_review -> in_progress``): the local FSM accepted them force-free given
     plan-layer evidence, while the shared package declares them
@@ -329,8 +329,8 @@ def build_transition_plan(
     matrix changes; ``contracts/emit-force.md``).
 
     #3307: the FSM verdict alone is NOT sufficient to stay force-free. The wire
-    event we emit is consumed by the SaaS ingestion endpoint, which enforces the
-    **shared** ``spec-kitty-events`` contract — and that contract declares the
+    event we emit must conform to the **shared** ``spec-kitty-events``
+    contract — and that contract declares the
     review-rejection family (``in_progress|for_review|in_review|approved ->
     planned`` and ``in_review -> in_progress``) ``force=True``-required
     regardless of evidence. So we gate on BOTH: stay force-free only when the
@@ -402,7 +402,7 @@ def build_transition_plan(
         )
         legal_force_free, _ = validate_transition(old_lane, canonical_lane, ctx_with_evidence, lifecycle=_decided_by(lifecycle))
         # #3307: stay force-free ONLY when the internal FSM *and* the shared
-        # wire contract (the one the SaaS ingestion endpoint enforces) both
+        # ``spec-kitty-events`` wire contract both
         # accept the edge force-free. When the wire contract requires force —
         # the review-rejection family does — emit ``force=True`` and carry the
         # structured rewind rationale below, rather than silently emitting a
@@ -428,7 +428,7 @@ def build_transition_plan(
     #
     # #6955: the fill follows the owning edge set, so widening it to cover the
     # ``approved -> in_progress`` reopen made this arm apply to that edge too -- the row that used to record
-    # ``force=True`` with ``review_ref: null`` and was rejected at hosted sync. The
+    # ``force=True`` with ``review_ref: null``, which the wire contract rejects. The
     # command's forced behaviour is unchanged; only the pointer on the wire is, and it
     # now matches what ``start_implementation_status`` already emits on this hop.
     if emit_review_ref is None and emit_force and requires_review_ref(old_lane, canonical_lane):
