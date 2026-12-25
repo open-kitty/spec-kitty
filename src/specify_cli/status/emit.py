@@ -89,9 +89,14 @@ from .mission_write import mission_lock_key
 from .transition_pipeline import PreparedTransition, prepare_transition
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from mission_runtime import OwnedCheckout
     from runtime.next.lifecycle_definition import RecordedLifecycle
+    from runtime.next.mission_definition import MissionDefinition
     from specify_cli.core.dependency_graph import DependencyReadiness
+
+    from .guards.evaluation import AssetGuardVerdicts
 
 logger = logging.getLogger(__name__)
 
@@ -499,6 +504,91 @@ def _resolve_work_package_lifecycle(planning_feature_dir: Path, *, owned: OwnedC
     except MissionDefinitionError as exc:
         raise TransitionError(f"[{exc.error_code}] Cannot decide the move: the Mission's recorded definition cannot be read ({exc})") from exc
     return lifecycle
+
+
+def _asset_guard_verdicts(requests: Sequence[TransitionRequest], *, owned: OwnedCheckout | None = None) -> AssetGuardVerdicts | None:
+    """Run the asset guards of the edges *requests* take, BEFORE the shell acquires its lock (FR-006, research R-5).
+
+    A slow guard therefore holds no lock. The edges chain from the state the Work
+    Package holds now, read from the request's own status surface without the lock;
+    the shell's in-lock decision re-checks that state and refuses the move
+    (``GUARD_STATE_MOVED``) when it moved meanwhile: no guard is re-run and nothing is
+    retried. Forced members run nothing (force bypasses guards, as it always has).
+
+    Returns ``None`` (nothing run) when the Mission's recorded lifecycle names no asset
+    guard, or when what is needed cannot be read here: the in-lock read refuses an
+    unreadable record by name, and an asset-guarded edge decided without verdicts is
+    refused as unavailable.
+    """
+    first = requests[0] if requests else None
+    raw_dir = (first.feature_dir or first.mission_dir) if first is not None else None
+    if first is None or raw_dir is None or first.wp_id is None:
+        return None
+    read_dir = canonicalize_feature_dir(raw_dir)
+    mission_dir = _primary_planning_dir(read_dir, owned=owned)
+    definition = _asset_guarded_definition(mission_dir)
+    if definition is None:
+        return None
+    try:
+        held = str(_derive_from_lane(read_dir, first.wp_id))
+    except _store.StoreError:
+        return None
+    from .guards import GuardInputs, TransitionEdge, asset_verdicts_for_edges  # noqa: PLC0415 -- evaluation imports the runtime package
+    from .transitions import resolve_lane_alias  # noqa: PLC0415
+
+    edges: list[TransitionEdge] = []
+    source = held
+    for request in requests:
+        target = resolve_lane_alias(str(request.to_lane))
+        if target != source and not request.force:
+            edges.append(TransitionEdge(source=source, target=target))
+        source = target
+    if not edges:
+        return None
+    repo_root = _repo_root_for_lane_head(read_dir, first.repo_root)
+    inputs = GuardInputs(
+        edge=edges[0],
+        wp_id=first.wp_id,
+        repo_root=repo_root,
+        mission_directory=mission_dir,
+        workspace=_resolved_workspace(repo_root, first, owned),
+        definition=definition,
+    )
+    return asset_verdicts_for_edges(edges, inputs)
+
+
+def _asset_guarded_definition(mission_dir: Path) -> MissionDefinition | None:
+    """The Mission's recorded definition when its lifecycle names an asset guard; ``None`` otherwise or when unreadable."""
+    from runtime.next.mission_definition import MissionDefinitionError, frozen_definition  # noqa: PLC0415
+
+    try:
+        definition = frozen_definition(mission_dir)
+    except (MissionDefinitionError, OSError):
+        return None
+    lifecycle = definition.lifecycle if definition is not None else None
+    if lifecycle is None or not any(guard.asset is not None for guard in lifecycle.guards.values()):
+        return None
+    return definition
+
+
+def _resolved_workspace(repo_root: Path | None, request: TransitionRequest, owned: OwnedCheckout | None) -> Path | None:
+    """The Work Package's resolved workspace when one exists (the guard/1 ``workspace`` fact); ``None`` otherwise.
+
+    Read through the one resolver (``resolve_workspace_for_wp``, read-only), never
+    reconstructed. A workspace that cannot be resolved is left out of the parameters.
+    """
+    mission_slug = request.mission_slug or request._legacy_mission_slug
+    if repo_root is None or mission_slug is None or request.wp_id is None:
+        return None
+    from specify_cli.workspace.context import resolve_workspace_for_wp  # noqa: PLC0415
+
+    try:
+        resolved = resolve_workspace_for_wp(repo_root, mission_slug, request.wp_id, owned=owned)
+    except Exception:  # noqa: BLE001 -- an optional fact: any resolver refusal leaves it out, as the contract asks
+        logger.debug("no workspace resolved for %s/%s; the guard gets no workspace", mission_slug, request.wp_id, exc_info=True)
+        return None
+    path: Path = resolved.worktree_path
+    return path if path.exists() else None
 
 
 def _build_done_evidence(evidence: dict[str, Any]) -> DoneEvidence:
@@ -1036,6 +1126,8 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
     # Step 1: acquire. The lock is keyed on ``mission_lock_key`` (FR-004): colliding
     # slugs no longer over-serialize, and the primary and coordination directories of
     # one Mission take one lock file, the one ``BookkeepingTransaction`` takes.
+    # Asset guards run here, before the lock (FR-006, research R-5); the pipeline re-checks the held state.
+    asset_verdicts = _asset_guard_verdicts([request])
     lock_root = _feature_status_lock_root(canonical_feature_dir, request.repo_root)
     with feature_status_lock(lock_root, mission_lock_key(canonical_feature_dir, repo_root=lock_root)):
         # T023: mission_id (ULID) from meta.json is the canonical machine-facing
@@ -1067,6 +1159,7 @@ def emit_status_transition(  # NOSONAR — central orchestration hub; 15 of 20 p
             resolve_subtasks_dir=_flat_subtasks_dir_resolver,
             lane_head_reader=read_lane_head,
             repo_root=_repo_root_for_lane_head(canonical_feature_dir, request.repo_root),
+            asset_verdicts=asset_verdicts,
         )
         if prepared.event is None:
             return _collapse_alias_in_place(
@@ -1140,6 +1233,7 @@ def _prepare_batch(
     from_lane: str,
     lifecycle: RecordedLifecycle,
     readiness: DependencyReadiness,
+    asset_verdicts: AssetGuardVerdicts | None = None,
 ) -> list[tuple[StatusEvent, PreparedTransition, TransitionRequest]]:
     """Run the pipeline per request, chaining ``from_lane`` in memory.
 
@@ -1181,6 +1275,7 @@ def _prepare_batch(
             default_workspace_context=False,
             lane_head_reader=read_lane_head,
             repo_root=_repo_root_for_lane_head(feature_dir, request.repo_root),
+            asset_verdicts=asset_verdicts,
         )
         if prepared.event is None:
             continue
@@ -1216,6 +1311,7 @@ def emit_status_transition_batch(
     for request in requests:
         _check_batch_request_identity(request, feature_dir=feature_dir, mission_slug=mission_slug, wp_id=wp_id)
 
+    asset_verdicts = _asset_guard_verdicts(requests)  # before the lock (FR-006, research R-5)
     lock_root = _feature_status_lock_root(feature_dir, requests[0].repo_root)
     with feature_status_lock(lock_root, mission_lock_key(feature_dir, repo_root=lock_root)):
         mission_id = _load_mission_id(feature_dir)
@@ -1232,6 +1328,7 @@ def emit_status_transition_batch(
             from_lane=from_lane,
             lifecycle=_resolve_work_package_lifecycle(feature_dir),
             readiness=readiness,
+            asset_verdicts=asset_verdicts,
         )
         if not built:
             return []

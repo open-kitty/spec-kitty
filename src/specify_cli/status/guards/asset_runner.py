@@ -298,6 +298,9 @@ def run_asset_guard(
         stdin_bytes = json.dumps(request.to_input(), separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
     except (TypeError, ValueError) as error:
         return _unavailable(f"input is not valid JSON ({error})")
+    except RecursionError:
+        # An authored ``config`` nested deeper than the encoder can walk: the guard cannot be given its input.
+        return _unavailable("input is nested too deeply to encode")
     if len(stdin_bytes) > INPUT_CAP_BYTES:
         return _unavailable(f"input exceeds {INPUT_CAP_BYTES} bytes")
     timeout = float(timeout_seconds if timeout_seconds is not None else DEFAULT_TIMEOUT_SECONDS)

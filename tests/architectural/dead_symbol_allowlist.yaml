@@ -196,13 +196,6 @@ categories:
       lost their cross-file src/ caller with the deleted renderers; WP09 rewires rendering and decides them.
       Ends when WP09 lands: every entry of this category is removed then.'
     requires_issue: false
-  category_c_authored_states_wp04_held:
-    rationale: 'C. Mission authored-states-and-asset-guards-01MAPJKZ, held for WP04 (owner: WP04, which runs
-      asset guards on authored transitions after its grant check). WP02 lands the guard/1 runner
-      ``specify_cli.status.guards.asset_runner`` ahead of its one caller; until WP04 its tests
-      (``tests/status/guards/test_asset_runner.py``) are its only callers. Ends when WP04 lands: every
-      entry of this category is removed then.'
-    requires_issue: false
 entries:
 - module: specify_cli.status.lifecycle_events
   name: append_lifecycle_event
@@ -659,24 +652,6 @@ entries:
 - module: specify_cli.skills.render_versions
   name: FIXTURE_SKILL_RENDER_VERSION
   category: category_c_core_consumes_only_wp09_held
-- module: specify_cli.status.guards.asset_runner
-  name: AssetExecutable
-  category: category_c_authored_states_wp04_held
-- module: specify_cli.status.guards.asset_runner
-  name: AssetFinding
-  category: category_c_authored_states_wp04_held
-- module: specify_cli.status.guards.asset_runner
-  name: AssetGuardOutcome
-  category: category_c_authored_states_wp04_held
-- module: specify_cli.status.guards.asset_runner
-  name: GuardRequest
-  category: category_c_authored_states_wp04_held
-- module: specify_cli.status.guards.asset_runner
-  name: PackRef
-  category: category_c_authored_states_wp04_held
-- module: specify_cli.status.guards.asset_runner
-  name: run_asset_guard
-  category: category_c_authored_states_wp04_held
 widened_grandfathered_470:
   rationale: 'Pre-existing debt the #470 widened (non-__all__) walk surfaced, kept apart from `entries`
     because these names are not __all__ members. Reviewed by hand at widening time: each entry is either

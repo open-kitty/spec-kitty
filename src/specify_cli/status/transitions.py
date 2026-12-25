@@ -10,6 +10,12 @@ FR-003):
   checks pass (``wp_state.integrity_refusal``, plan D2). ``force`` (with actor and
   reason) bridges a missing edge and the guards, as it always has. No fixed edge
   table is consulted.
+  An asset guard on the edge is never run here: it was run before the move's write,
+  outside any lock (``guards.asset_verdicts_for_edges``), and its verdict arrives as
+  ``asset_verdicts``. A verdict taken from another state than the one now held refuses
+  the move (``GUARD_STATE_MOVED``, no retry), and a door that ran none refuses an
+  asset-guarded edge as unavailable. Each guard refusal is named by its outcome's code
+  (``GUARD_FAILED``, ``GUARD_UNAVAILABLE``, ``GUARD_UNAUTHORISED``), the edge and the cause.
 * A Mission **without one** is decided by ``LegacyLifecycle.check_move``, the
   incumbent machine of ``wp_state.py`` (edge + guards + force-override), exactly
   as before (NFR-002). That object comes only from ``legacy_interpretation``.
@@ -24,6 +30,7 @@ code as an edge/transition gate (NFR-002, I1).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from specify_cli.status_lanes import CANONICAL_LANES as CANONICAL_LANES
@@ -35,6 +42,8 @@ from .wp_state import integrity_refusal, wp_state_for
 if TYPE_CHECKING:
     from runtime.next.lifecycle_definition import GuardEntry, RecordedLifecycle
     from specify_cli.core.dependency_graph import DependencyReadiness
+
+    from .guards.evaluation import AssetGuardVerdicts
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
@@ -87,6 +96,8 @@ def validate_transition(
     *,
     lifecycle: RecordedLifecycle,
     readiness: DependencyReadiness | None = None,
+    wp_id: str | None = None,
+    asset_verdicts: AssetGuardVerdicts | None = None,
 ) -> tuple[bool, str | None]:
     """Validate a lane transition under ``lifecycle``. Returns ``(ok, error_message)``.
 
@@ -94,6 +105,8 @@ def validate_transition(
     lifecycle (module docstring). ``readiness`` is the shell's dependency verdict,
     which the ``dependency-ready`` guard reads; ``None`` passes, as
     ``ctx.dependency_ready`` ``None`` does for a legacy Mission (C-004 fail-open).
+    ``wp_id`` is the Work Package moved; ``asset_verdicts`` the asset guards run before
+    the write (``None`` when this door ran none). Nothing here runs a guard's code.
     """
     from runtime.next.lifecycle_definition import LegacyLifecycle  # noqa: PLC0415 -- the runtime package loads the CLI one
 
@@ -112,7 +125,16 @@ def validate_transition(
 
     if isinstance(lifecycle, LegacyLifecycle):
         return lifecycle.check_move(source.value, target.value, ctx)
-    return _check_recorded_move(lifecycle, source, target, ctx, readiness)
+    return _check_recorded_move(lifecycle, source, target, ctx, _MoveFacts(readiness, wp_id, asset_verdicts))
+
+
+@dataclass(frozen=True)
+class _MoveFacts:
+    """What the caller holds about the move beyond its ``GuardContext``."""
+
+    readiness: DependencyReadiness | None
+    wp_id: str | None
+    asset_verdicts: AssetGuardVerdicts | None
 
 
 def _check_recorded_move(
@@ -120,7 +142,7 @@ def _check_recorded_move(
     source: Lane,
     target: Lane,
     ctx: GuardContext,
-    readiness: DependencyReadiness | None,
+    facts: _MoveFacts,
 ) -> tuple[bool, str | None]:
     """A move in a Mission with a recorded lifecycle: integrity, then edge, then the edge's guards."""
     refusal = integrity_refusal(source, target, ctx)
@@ -139,7 +161,11 @@ def _check_recorded_move(
     edge = lifecycle.edges.get((source.value, target.value))
     if edge is None:
         return False, f"Illegal transition: {source.value} -> {target.value} is not an edge of the lifecycle {lifecycle.id!r}"
-    return _guards_verdict(lifecycle, source, target, edge.event, edge.guards, ctx, readiness)
+    return _guards_verdict(lifecycle, source, target, edge.event, edge.guards, ctx, facts)
+
+
+def _edge_name(source: Lane, target: Lane, event: str | None) -> str:
+    return f"{source.value} -> {target.value}" + (f" (event {event!r})" if event else "")
 
 
 def _guards_verdict(
@@ -149,15 +175,26 @@ def _guards_verdict(
     event: str | None,
     entries: tuple[GuardEntry, ...],
     ctx: GuardContext,
-    readiness: DependencyReadiness | None,
+    facts: _MoveFacts,
 ) -> tuple[bool, str | None]:
     """Evaluate the edge's guard entries and decide the move (``status.guards.decide``)."""
     if not entries:
         return True, None
-    from .guards import GuardInputs, TransitionEdge, decide, evaluate  # noqa: PLC0415 -- evaluation imports the runtime package
+    from .guards import GuardInputs, TransitionEdge, decide, evaluate, refusal_codes  # noqa: PLC0415 -- evaluation imports the runtime package
+    from .guards.evaluation import GUARD_STATE_MOVED  # noqa: PLC0415
 
+    edge_verdicts = None
+    if facts.asset_verdicts is not None and any(lifecycle.guards[entry.ref].asset is not None for entry in entries):
+        edge_verdicts = facts.asset_verdicts.on(source.value, target.value)
+        if edge_verdicts is None:
+            return False, (
+                f"[{GUARD_STATE_MOVED}] Transition {_edge_name(source, target, event)} refused: its asset guards were evaluated "
+                f"from {facts.asset_verdicts.evaluated_from!r}, and the work package now stands in {source.value!r}; nothing was written"
+            )
     inputs = GuardInputs(
         edge=TransitionEdge(source=source.value, target=target.value, event=event),
+        wp_id=facts.wp_id,
+        asset_verdicts=edge_verdicts,
         actor=ctx.actor,
         standing=source.value,
         workspace_context=ctx.workspace_context,
@@ -167,14 +204,15 @@ def _guards_verdict(
         review_result=ctx.review_result,
         subtasks_complete=ctx.subtasks_complete,
         implementation_evidence_present=ctx.implementation_evidence_present,
-        dependency_readiness=readiness,
+        dependency_readiness=facts.readiness,
         pre_review_verdict=ctx.pre_review_verdict,
     )
     allowed, refusals = decide(evaluate(entry, lifecycle.guards[entry.ref], inputs) for entry in entries)
     if allowed:
         return True, None
-    named = "; ".join(f"guard {outcome.guard!r} {outcome.result.value}" + (f": {' '.join(outcome.findings)}" if outcome.findings else "") for outcome in refusals)
-    return False, f"Transition {source.value} -> {target.value} refused by the lifecycle {lifecycle.id!r}: {named}"
+    named = "; ".join(outcome.describe() for outcome in refusals)
+    codes = ", ".join(refusal_codes(refusals))
+    return False, f"[{codes}] Transition {_edge_name(source, target, event)} refused by the lifecycle {lifecycle.id!r}: {named}"
 
 
 def lifecycle_allows_edge(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str) -> bool:

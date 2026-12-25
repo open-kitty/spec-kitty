@@ -32,7 +32,7 @@ That includes the retired decision-input keys (``requires_inputs``,
   ADR-0089): the Work Packages' lifecycle, read from the directory's own
   ``lifecycles/`` and ``guards/`` by :mod:`runtime.next.lifecycle_definition`, which
   also refuses by name what this Core cannot record or run
-  (``LIFECYCLE_NOT_RECORDABLE``, ``GUARD_ASSET_UNSUPPORTED`` and the others it lists).
+  (``LIFECYCLE_NOT_RECORDABLE``, ``GUARD_ASSET_MALFORMED`` and the others it lists).
 * Executed, per step (:data:`STEP_FIELDS`): ``id``, ``title``, ``description``,
   ``prompt_path``, ``guidelines_path``, ``role``, ``expected_input_artifacts``,
   ``expected_output_artifacts``, ``transitions``, ``work_package_moves`` (the edges
@@ -122,7 +122,7 @@ from runtime.next._internal_runtime.schema import (
 )
 
 if TYPE_CHECKING:
-    from runtime.next.lifecycle_definition import DefinitionResolver, GuardDefinition, GuardEntry, RecordedLifecycle
+    from runtime.next.lifecycle_definition import AssetExecutableSpec, DefinitionResolver, GuardDefinition, GuardEntry, RecordedLifecycle
 
 DEFINITION_SUFFIX = ".mission-type.yaml"
 SUPPORTED_SCHEMA_MAJOR = "1"
@@ -698,6 +698,8 @@ class _Reader:
                 sidecar, entry = asset_files(self.root / ASSETS_DIRNAME, asset_id)
             except MissionDefinitionAssetMissingError:
                 continue
+            # A carried asset this Core cannot run as declared is refused by name (GUARD_ASSET_MALFORMED).
+            asset_executable(self.root / ASSETS_DIRNAME, asset_id, f"{self.path.name}: guard {guard_id!r} (asset {asset_id!r})")
             for relative in (sidecar, entry):
                 self.file(f"{ASSETS_DIRNAME}/{relative}", f"guard {guard_id!r}")
 
@@ -742,6 +744,18 @@ def asset_files(assets_root: Path, asset_id: str) -> tuple[str, str]:
     if not candidate.is_file():
         raise MissionDefinitionAssetMissingError(f"asset {asset_id!r}: its entry {where}{entry} is not carried")
     return sidecar.name, PurePosixPath(entry).as_posix()
+
+
+def asset_executable(assets_root: Path, asset_id: str, named: str) -> AssetExecutableSpec:
+    """The checked ``executable`` of asset ``asset_id`` in ``assets_root`` (:func:`asset_files` finds its sidecar).
+
+    Raises ``GUARD_ASSET_MISSING`` when the asset is not carried and ``GUARD_ASSET_MALFORMED``
+    when its ``executable`` cannot run as declared (``lifecycle_definition.read_asset_executable``).
+    """
+    from runtime.next.lifecycle_definition import read_asset_executable  # imports this module
+
+    sidecar, _entry = asset_files(assets_root, asset_id)
+    return read_asset_executable(_lenient_yaml(assets_root / sidecar), named)
 
 
 def uncarried_assets(definition: MissionDefinition) -> list[str]:

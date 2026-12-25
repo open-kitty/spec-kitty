@@ -4,8 +4,16 @@
 for a Work Package move, what ``status.transition_pipeline.prepare_transition``
 already holds (its ``GuardContext`` inputs, the dependency readiness and, for the
 move to review, the pre-review gate's verdict); for a step transition, the edge and
-the actor. A guard reads only these values. It reads no git, no file and no event
-log, and it writes nothing.
+the actor. A built-in guard reads only these values. It reads no git, no file and no
+event log, and it writes nothing.
+
+An asset guard is run before the move is decided (``evaluation.run_asset_guard_on``,
+outside any lock); the move then reads its verdict from :attr:`GuardInputs.asset_verdicts`.
+What it is run with comes from the generic execution facts here
+(:meth:`GuardInputs.parameters`: ``repository_root``, ``mission_directory``,
+``work_package_id``, ``workspace``; a fact the caller lacks is left out, and no key is
+specific to a Mission Type, C-004) and from the Mission's recorded copy
+(:attr:`GuardInputs.definition`: its assets and its execution grant).
 """
 
 from __future__ import annotations
@@ -17,7 +25,9 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from runtime.next.mission_definition import MissionDefinition
     from specify_cli.core.dependency_graph import DependencyReadiness
+    from specify_cli.status.guards.evaluation import AssetVerdict
     from specify_cli.status.models import DoneEvidence, ReviewResult
 
 
@@ -59,9 +69,28 @@ class GuardInputs:
     #: What the pre-review gate found on this move (:func:`pre_review_verdict`): ``False``
     #: when its run found new failures, ``True`` when it found none, ``None`` otherwise.
     pre_review_verdict: bool | None = None
+    #: The repository root (the guard/1 parameter ``repository_root``).
     repo_root: Path | None = None
     mission_type: str | None = None
     step: str | None = None
+    #: The Mission's PRIMARY planning directory, the one its recorded definition is read from.
+    mission_directory: Path | None = None
+    #: The Work Package's resolved workspace, when one exists.
+    workspace: Path | None = None
+    #: The Mission's recorded copy of its definition: the assets an asset guard runs and the execution grant.
+    definition: MissionDefinition | None = None
+    #: The asset guards of this edge, run before the move was decided, by guard id; ``None`` when none was run.
+    asset_verdicts: Mapping[str, AssetVerdict] | None = None
+
+    def parameters(self) -> dict[str, str]:
+        """The guard/1 ``parameters``: Core's generic execution facts this caller holds, as strings."""
+        facts = {
+            "repository_root": self.repo_root,
+            "mission_directory": self.mission_directory,
+            "work_package_id": self.wp_id,
+            "workspace": self.workspace,
+        }
+        return {key: str(value) for key, value in facts.items() if value is not None and str(value)}
 
 
 __all__ = ["GuardInputs", "TransitionEdge"]
