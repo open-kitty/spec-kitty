@@ -1,0 +1,1 @@
+- **Core no longer carries the hosted SaaS product's remaining code.** The removal covers the TeamSpace upgrade stub, the hosted-auth readiness coordinator, the `dossier_sync` import shim, the uncalled dossier event emitters, the hosted retirement guards and the SaaS Docker-mode policy. The hosted product is no longer maintained.
