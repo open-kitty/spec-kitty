@@ -27,7 +27,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -41,6 +41,7 @@
         "Ready for review"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/authored-states-and-asset-guards-01MAPJKZ/tasks/WP02-process-tree-and-guard-runner/review-cycle-1.md",
         "reference": "review-cycle://authored-states-and-asset-guards-01MAPJKZ/WP02-process-tree-and-guard-runner/review-cycle-1.md",
@@ -48,14 +49,14 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 22182,
-      "shell_pid_created_at": "1798233451.88",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T006": "done",
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done"
+        "T006": "planned",
+        "T007": "planned",
+        "T008": "planned",
+        "T009": "planned",
+        "T010": "planned"
       }
     },
     "WP03": {
