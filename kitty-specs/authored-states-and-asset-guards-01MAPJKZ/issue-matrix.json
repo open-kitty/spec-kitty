@@ -13,7 +13,7 @@
       "wp": null
     },
     "#387": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "spec-kitty-events #387, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,7 +21,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#396": {
