@@ -134,7 +134,11 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
 
 ### Subtask T071 – Mission creation through the client
 
-- **Also:** spec-kitty-events #421 retires the hosted Zeitgeist codec before 13.0.0 (Operator ruling). `src/specify_cli/status/lifecycle_events.py:620` imports `spec_kitty_events.zeitgeist_attrs.ZEITGEIST_ATTRS_MAX_BYTES` to bound the actor email on `MissionCreated`. Drop that import with the move. Either the `mission.created` v2 shape defines its own bound, or Core keeps a local named constant with a one-line rationale. Core must take 13.0.0 with no `zeitgeist_attrs` import.
+- **Also:** spec-kitty-events #421 retires the hosted Zeitgeist codec before 13.0.0 (Operator ruling). `src/specify_cli/status/lifecycle_events.py:620` imports `spec_kitty_events.zeitgeist_attrs.ZEITGEIST_ATTRS_MAX_BYTES` to bound the actor email on `MissionCreated`. Operation Ghost Town (Operator, 26 Dec) asks whether the bound serves a current requirement. It doesn't. Its only purpose, in `_resolve_local_actor`'s docstring (#74), was to keep a moment from being dropped at Zeitgeist broadcast, a hosted surface removed from open-core in #6164. So **retire the bound and the email-length degrade.** Don't relocate the constant or add an alias.
+
+If the `mission.created` v2 shape itself constrains `actor`, Events owns that validation, and Core surfaces its refusal by name.
+
+**Order:** this Core change must land before Events removes the module. Coordinate the timing with the Events implementer. If 13.0.0 removes the module first, this change has to ship in the same S1b-α release that adopts 13.0.0, which it does, because WP15 is gated on that release.
 
 
 - **Steps**: write the Mission-created row through the client at `agent mission create`. That first write creates the Mission's ledger in the service. Out-of-map in the creation module; record it.
