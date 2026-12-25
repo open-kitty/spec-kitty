@@ -186,7 +186,10 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 29919,
-      "shell_pid_created_at": "1798155063.24"
+      "shell_pid_created_at": "1798155063.24",
+      "subtasks": {
+        "WP06-T1": "done"
+      }
     }
   }
 }
