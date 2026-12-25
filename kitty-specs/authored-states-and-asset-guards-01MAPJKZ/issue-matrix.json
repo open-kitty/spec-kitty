@@ -132,6 +132,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#8454": {
+      "evidence_ref": "Cited for context: the zero-WP hold rule stays an authored completes_when",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#8538": {
       "evidence_ref": "Umbrella; S1b-alpha delivers part of it. Follow-up: #8538 continues through S1b-beta, S4 and S6",
       "fr": null,
