@@ -175,7 +175,7 @@ None. The Charter Check has no violations.
   Mapping:
   - 422 `EVENTS_12_LOG` → `MISSION_CLOSED_EVENTS_12`;
   - served anomalies → `STATUS_LOG_DISCONTINUOUS`.
-- **Sequencing/depends-on**: IC-02. Gated on the read API serving `evidence`, `review_ref`, the full `review_result` and `execution_mode` (raised with Events, 25 Dec).
+- **Sequencing/depends-on**: IC-02. Gated on the read API serving `evidence`, `review_ref`, the full `review_result` and `execution_mode` (spec-kitty-events #411, filed 25 Dec).
 - **Risks**:
   - The largest read-side blast radius in the Mission.
   - Latency of a service round trip on hot paths (`next`, the board): read the Mission once per operation.
