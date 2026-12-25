@@ -18,8 +18,9 @@ preview) so each is reported for what it is.
 
 ``MissionStateReportOutcome`` is the return contract for the report-only mission-state
 step of the finalizer (D-9; ADR 2026-10-07-1). ``upgrade`` never repairs mission
-state: ``reported`` means findings were printed; ``pending`` means nothing was
-evaluated or nothing needed reporting.
+state. The step reports coordination-worktree husks and returns ``pending`` (no
+mission-state blockers are evaluated); ``failed`` comes from the finalizer's
+isolation boundary. No current step sets ``reported``.
 """
 
 from __future__ import annotations

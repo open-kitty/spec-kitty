@@ -38,7 +38,7 @@ DETAIL_LIMIT = 300
 MANY_DRIFT_THRESHOLD = 5
 SNAPSHOT_DRIFT = "SNAPSHOT_DRIFT"
 SUMMARY_ENV = "GITHUB_STEP_SUMMARY"
-NO_BLOCKERS = "No Blockers."
+NO_BLOCKERS = "No blockers."
 NO_MISSIONS_NOTE = "The report has no `missions` list, so no blockers could be listed; see the uploaded artifact."
 ANNOTATION_TITLE = "mission-state audit"
 SUMMARY_HEADING = "## Mission-state audit"
@@ -136,7 +136,7 @@ def _stat(value: object) -> str:
 def _summary_stats(report: Mapping[str, Any]) -> str:
     stats = report.get("repo_summary") or {}
     errors = (stats.get("findings_by_severity") or {}).get("error")
-    return f"{_stat(stats.get('total_missions'))} Missions, {_stat(stats.get('missions_with_blockers'))} with Blockers, {_stat(errors)} errors."
+    return f"{_stat(stats.get('total_missions'))} Missions, {_stat(stats.get('missions_with_blockers'))} with blockers, {_stat(errors)} errors."
 
 
 def _no_blockers_text(report: Mapping[str, Any]) -> str:

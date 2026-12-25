@@ -266,12 +266,16 @@ def test_import_guard_rejects_planted_fixture(tmp_path: Path) -> None:
     fixture.parent.mkdir(parents=True)
     retired_dashboard = _SPECIFY_CLI + "dashboard"
     retired_runner = _SPECIFY_CLI + "mission_v1.runner"
+    retired_command = _SPECIFY_CLI + "cli.commands.dashboard"
+    retired_warning = _SPECIFY_CLI + "charter_runtime.preflight.dashboard_warning"
     fixture.write_text(
         "\n".join(
             [
                 f"import {retired_dashboard}",
                 "from ... import dashboard",
+                "from specify_cli.cli.commands import dashboard",
                 f'importlib.import_module("{retired_runner}")',
+                f'monkeypatch.setattr("{retired_warning}.warn", None)',
                 'patch("transitions.Machine")',
             ]
         )
@@ -280,7 +284,7 @@ def test_import_guard_rejects_planted_fixture(tmp_path: Path) -> None:
     )
     violations = _retired_import_violations(tmp_path)
     targets = {violation.split(": ", 1)[1] for violation in violations}
-    assert targets == {retired_dashboard, retired_runner, "transitions.Machine"}
+    assert targets == {retired_dashboard, retired_command, retired_runner, retired_warning + ".warn", "transitions.Machine"}
 
 
 def test_live_cli_and_completion_manifest_have_no_retired_surface() -> None:
