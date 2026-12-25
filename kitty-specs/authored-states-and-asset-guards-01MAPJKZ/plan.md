@@ -203,6 +203,14 @@ The coordination branch keeps its other lifecycle surfaces (notes, trace, issue 
   - Latency of a service round trip on hot paths (`next`, the board): read the Mission once per operation.
   - Fresh-clone reads need the service running over the checkout.
 
+### IC-09: Mission-level rows through the services
+
+- **Purpose**: a Mission's own progression rows (creation, run, step, decision) go through the Events clients under #402. Core keeps no direct history writer (Decision Moment 01MAQGSNWJHDT4FST18ME3T1TM).
+- **Relevant requirements**: FR-001, C-008.
+- **Affected surfaces**: `runtime/next/progression_record.py`, `next_invocation_lifecycle.py`, the Mission-created writer, and the replay source.
+- **Sequencing/depends-on**: IC-02 and IC-08. Gated on #402 in 13.0.0.
+- **Risks**: keeping the record-before-journal guarantee under client failures.
+
 ### IC-03: Refusal of closed Missions, and Events vocabulary removed
 
 - **Purpose**: a Mission with any row without `definition` is refused by name on every status read and write. Core imports no Events state vocabulary or rule.
