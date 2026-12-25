@@ -68,6 +68,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from kernel.clock import format_stamp, now_utc
@@ -2707,17 +2708,7 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
                 "destination_ref": outcome.destination_ref,
             }
         elif isinstance(e, TransitionError):
-            current_lane = st.authoritative_lane_at_emit or st.old_lane
-            diagnostic = {
-                "result": "error",
-                "code": "invalid_transition",
-                "error": str(e),
-                "current_lane": current_lane.value,
-                "requested_lane": (st.canonical_lane or resolve_lane_alias(str(st.target_lane))),
-                "verdict_durably_persisted": False,
-                "evidence_ref": None,
-                "destination_ref": None,
-            }
+            diagnostic = _transition_error_diagnostic(e, st)
         else:
             diagnostic = e.to_diagnostic() if isinstance(e, EventPersistenceError) else None
         if diagnostic is not None and st.canonical_lane is not None and not isinstance(e, TransitionError):
@@ -2726,6 +2717,40 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
             diagnostic["requested_lane"] = st.canonical_lane
         _tasks._output_error(args.json_output, str(e), diagnostic=diagnostic)
         raise typer.Exit(1) from None
+
+
+def _transition_error_diagnostic(error: TransitionError, st: _MoveTaskState) -> dict[str, object]:
+    """The ``--json`` refusal of a move the status pipeline refused.
+
+    ``code`` is ``invalid_transition`` for every such refusal, as consumers branch on it.
+    ``codes`` (additive) lists the codes the refusal names, when it leads with any: an asset
+    guard's ``GUARD_FAILED`` / ``GUARD_UNAVAILABLE`` / ``GUARD_UNAUTHORISED`` (FR-006),
+    ``GUARD_STATE_MOVED``, or the code of an unreadable recorded definition.
+    """
+    current_lane = st.authoritative_lane_at_emit or st.old_lane
+    codes = _transition_refusal_codes(str(error))
+    diagnostic: dict[str, object] = {
+        "result": "error",
+        "code": "invalid_transition",
+        "error": str(error),
+        "current_lane": current_lane.value,
+        "requested_lane": (st.canonical_lane or resolve_lane_alias(str(st.target_lane))),
+        "verdict_durably_persisted": False,
+        "evidence_ref": None,
+        "destination_ref": None,
+    }
+    if codes:
+        diagnostic["codes"] = list(codes)
+    return diagnostic
+
+
+_LEADING_CODES = re.compile(r"\[([A-Z][A-Z0-9_]*(?:, [A-Z][A-Z0-9_]*)*)\]")
+
+
+def _transition_refusal_codes(message: str) -> tuple[str, ...]:
+    """The codes a refusal message leads with (``[CODE]`` or ``[CODE, CODE]``); empty when it names none."""
+    match = _LEADING_CODES.match(message)
+    return tuple(match.group(1).split(", ")) if match else ()
 
 
 # ===========================================================================

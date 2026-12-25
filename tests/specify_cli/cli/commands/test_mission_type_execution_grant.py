@@ -37,9 +37,8 @@ from specify_cli.core.governance_provider import POINTER_PATH, served_definition
 from specify_cli.core.mission_creation import create_mission_core
 from tests.core.test_charter_provider import _ApiException, _client_module, _served_entry, _served_foundation, _served_guard, _Service
 from tests.integration.test_explicit_supply_journey import _Project, _supplied_copy
-from tests.next.test_asset_carriage import ASSET_ID, ENTRY, PACK_NAME, SIDECAR, _GUARD, asset_guards_load, build_pack
+from tests.next.test_asset_carriage import ASSET_ID, ENTRY, PACK_NAME, SIDECAR, _GUARD, build_pack
 
-__all__ = ["asset_guards_load"]  # the fixture, imported for its name
 
 _CREATE = {
     "mission": "checks",
@@ -77,7 +76,6 @@ def _supply_record(project: Path) -> dict[str, Any]:
 
 
 @pytest.mark.fast
-@pytest.mark.usefixtures("asset_guards_load")
 def test_mission_type_add_with_trust_assets_records_a_grant_for_the_pack_and_revision(project: Path, tmp_path: Path) -> None:
     result = _cli("mission-type", "add", str(build_pack(tmp_path)), "--mission-type", "software-dev", "--trust-assets", "--json")
 
@@ -90,7 +88,6 @@ def test_mission_type_add_with_trust_assets_records_a_grant_for_the_pack_and_rev
 
 
 @pytest.mark.fast
-@pytest.mark.usefixtures("asset_guards_load")
 def test_mission_type_add_without_trust_assets_records_no_grant(project: Path, tmp_path: Path) -> None:
     result = _cli("mission-type", "add", str(build_pack(tmp_path)), "--mission-type", "software-dev", "--json")
 
@@ -100,7 +97,6 @@ def test_mission_type_add_without_trust_assets_records_no_grant(project: Path, t
 
 
 @pytest.mark.fast
-@pytest.mark.usefixtures("asset_guards_load")
 def test_mission_type_add_refuses_a_pack_missing_a_named_asset(project: Path, tmp_path: Path) -> None:
     result = _cli("mission-type", "add", str(build_pack(tmp_path, with_asset=False)), "--mission-type", "software-dev", "--trust-assets", "--json")
 
@@ -178,7 +174,7 @@ def _install_served(monkeypatch: pytest.MonkeyPatch, *, payload_refused: bool = 
             transition.guards.append(_served_entry("evidence-cited"))
     served["guards"].append(_served_guard(dict(_GUARD)))
     module = _client_module(_Service(**served))
-    module.AssetsApi = type("AssetsApi", (_AssetsApi,), {"payload_refused": payload_refused})  # type: ignore[attr-defined]
+    module.AssetsApi = type("AssetsApi", (_AssetsApi,), {"payload_refused": payload_refused})  # type: ignore[attr-defined]  # the stub is a bare ModuleType, whose attributes mypy does not know
     monkeypatch.setitem(sys.modules, "openkitty_charter_client", module)
 
 
@@ -214,7 +210,6 @@ def _grant(pack: str, revision: str) -> None:
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-@pytest.mark.usefixtures("asset_guards_load")
 def test_the_activation_alone_grants_nothing(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_served(monkeypatch)
 
@@ -229,7 +224,6 @@ def test_the_activation_alone_grants_nothing(governed_repo: Path, monkeypatch: p
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-@pytest.mark.usefixtures("asset_guards_load")
 def test_a_project_grant_for_the_served_revision_is_recorded_with_the_copy(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_served(monkeypatch)
     revision = _served_revision(governed_repo)
@@ -247,7 +241,6 @@ def test_a_project_grant_for_the_served_revision_is_recorded_with_the_copy(gover
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-@pytest.mark.usefixtures("asset_guards_load")
 @pytest.mark.parametrize(("pack", "other_revision"), [("foundation", True), ("another-pack", False)])
 def test_a_grant_for_another_revision_or_pack_does_not_cover_the_served_definition(
     governed_repo: Path, monkeypatch: pytest.MonkeyPatch, pack: str, other_revision: bool
@@ -264,7 +257,6 @@ def test_a_grant_for_another_revision_or_pack_does_not_cover_the_served_definiti
 
 @pytest.mark.integration
 @pytest.mark.git_repo
-@pytest.mark.usefixtures("asset_guards_load")
 def test_an_asset_charter_cannot_serve_is_left_out_and_the_definition_recorded(governed_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_served(monkeypatch, payload_refused=True)
 

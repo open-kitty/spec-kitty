@@ -430,6 +430,9 @@ class DecideNextContext:
     status_read: _mapping.StatusBoardRead | None = None
     # The declared event the reported result names (``next --event``); ``None`` when it names none.
     event: str | None = None
+    # Where this decision runs a step transition's asset guards, shared by the event check and
+    # the advance so each guard runs once per decision (FR-006); ``None`` runs none.
+    step_guard_site: _engine_adapter.StepGuardSite | None = None
 
 
 def _with_remediation(decision: Decision, remediation: dict[str, str] | None) -> Decision:
@@ -1064,6 +1067,7 @@ def _dn_bootstrap(
             owned=owned,
             remediation=remediation,
             status_read=status_read,
+            step_guard_site=_engine_adapter.StepGuardSite(repo_root=repo_root, mission_slug=mission_slug, owned=owned),
         ),
         None,
     )
@@ -1372,7 +1376,7 @@ def _dn_event_gate(ctx: DecideNextContext) -> Decision | None:
     if ctx.event is None and ctx.result != "success":
         return None
     try:
-        _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event, agent=ctx.agent)
+        _engine_adapter.check_reported_event(ctx.run_dir, ctx.result, ctx.event, agent=ctx.agent, site=ctx.step_guard_site)
     except _engine_adapter.TransitionEventError as exc:
         return _advance_refused_decision(ctx, exc)
     except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
@@ -1596,7 +1600,7 @@ def _dn_preresolve_wp_workspace(ctx: DecideNextContext) -> tuple[Any, _mapping._
     then COMMITTED by :func:`_dn_advance_engine` -- the engine plans once."""
     try:
         named: dict[str, str] = {} if ctx.event is None else {"event": ctx.event}
-        plan = _engine_adapter.plan_advance(ctx.run_ref, ctx.agent, ctx.result, expected_issued_step=ctx.current_step_id, **named)
+        plan = _engine_adapter.plan_advance(ctx.run_ref, ctx.agent, ctx.result, expected_issued_step=ctx.current_step_id, site=ctx.step_guard_site, **named)
     except _engine_adapter.TransitionEventError:
         raise
     except _engine_adapter.PLAN_UNAVAILABLE_ERRORS:
@@ -1747,7 +1751,7 @@ def _dn_advance_engine(
             before_run_completed=before_run_completed,
             record=record,
             # A guarded branch is judged for this agent, as the planned path judges it (WP05).
-            guard_check=_engine_adapter.step_guard_check(ctx.agent),
+            guard_check=_engine_adapter.step_guard_check(ctx.agent, ctx.step_guard_site),
             # Forwarded only when named, so a step left on no event sees the exact earlier call.
             **({} if ctx.event is None else {"event": ctx.event}),
         )

@@ -7,10 +7,9 @@ else; a named asset the pack lacks refuses the supply by name; the Mission's cop
 those files and the execution grant, and an edited asset byte or grant makes the record
 unreadable.
 
-This Core still refuses every ``asset:`` guard at load (``GUARD_ASSET_UNSUPPORTED``) until
-WP04's load-time check (T017) replaces that refusal. Until then :func:`asset_guards_load`
-stands in for it, accepting an asset reference and refusing nothing else differently; WP04
-removes it.
+An ``asset:`` guard loads (FR-006): whether it may run is the execution grant's, decided at
+the move, and a carried asset whose ``executable`` this Core cannot run is refused by name
+(``GUARD_ASSET_MALFORMED``).
 """
 
 from __future__ import annotations
@@ -21,14 +20,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from runtime.next import lifecycle_definition
 from runtime.next.mission_definition import (
     FROZEN_DEFINITION_DIRNAME,
     PROVENANCE_FILE,
     SUPPLIED_DEFINITIONS_DIR,
     MissionDefinitionAlteredError,
     MissionDefinitionError,
-    asset_reference,
     freeze_definition,
     frozen_definition,
     supplied_definition,
@@ -52,18 +49,6 @@ _GUARD = {
     "limits": {"timeout_seconds": 30, "network": False},
     "on_indeterminate": "block",
 }
-
-
-@pytest.fixture
-def asset_guards_load(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stand-in for WP04 T017: an ``asset:`` guard loads; every other implementation is judged as before."""
-    original = lifecycle_definition._check_implementation
-
-    def accept_assets(implemented_by: str, named: str) -> None:
-        if asset_reference(implemented_by) is None:
-            original(implemented_by, named)
-
-    monkeypatch.setattr(lifecycle_definition, "_check_implementation", accept_assets)
 
 
 def build_pack(root: Path, *, with_asset: bool = True) -> Path:
@@ -95,7 +80,6 @@ def _supply(project: Path, pack: Path, *, trust_assets: bool) -> None:
     supply_definitions(project, [pack], mission_type="software-dev", record=supply_record(trust_assets=trust_assets, actor="qa"))
 
 
-@pytest.mark.usefixtures("asset_guards_load")
 def test_a_pack_root_supply_carries_only_the_named_assets_under_the_fingerprint(tmp_path: Path) -> None:
     project = tmp_path / "project"
     _supply(project, build_pack(tmp_path), trust_assets=False)
@@ -108,7 +92,6 @@ def test_a_pack_root_supply_carries_only_the_named_assets_under_the_fingerprint(
     assert supplied.execution_grant is None  # no --trust-assets, no grant
 
 
-@pytest.mark.usefixtures("asset_guards_load")
 def test_a_named_asset_the_pack_lacks_refuses_the_supply_by_name(tmp_path: Path) -> None:
     project = tmp_path / "project"
 
@@ -120,7 +103,6 @@ def test_a_named_asset_the_pack_lacks_refuses_the_supply_by_name(tmp_path: Path)
     assert not (project / SUPPLIED_DEFINITIONS_DIR / "software-dev").exists()
 
 
-@pytest.mark.usefixtures("asset_guards_load")
 def test_a_directory_supply_missing_its_asset_is_refused(tmp_path: Path) -> None:
     # The type's directory supplied on its own must carry its assets itself.
     pack = build_pack(tmp_path, with_asset=False)
@@ -135,7 +117,6 @@ def test_a_directory_supply_missing_its_asset_is_refused(tmp_path: Path) -> None
     assert refused.value.error_code == "GUARD_ASSET_MISSING"
 
 
-@pytest.mark.usefixtures("asset_guards_load")
 def test_the_mission_copy_records_the_assets_and_the_supply_grant(tmp_path: Path) -> None:
     project = tmp_path / "project"
     _supply(project, build_pack(tmp_path), trust_assets=True)
@@ -153,7 +134,6 @@ def test_the_mission_copy_records_the_assets_and_the_supply_grant(tmp_path: Path
     assert (grant.pack, grant.revision, grant.by, grant.actor) == (PACK_NAME, f"sha256:{supplied.digest}", BY_SUPPLY_FLAG, "qa")
 
 
-@pytest.mark.usefixtures("asset_guards_load")
 @pytest.mark.parametrize("tamper", ["asset", "grant", "grant_removed"])
 def test_an_edited_asset_or_grant_makes_the_record_unreadable(tmp_path: Path, tamper: str) -> None:
     project = tmp_path / "project"
@@ -179,7 +159,6 @@ def test_an_edited_asset_or_grant_makes_the_record_unreadable(tmp_path: Path, ta
         frozen_definition(feature_dir)
 
 
-@pytest.mark.usefixtures("asset_guards_load")
 def test_a_grant_carried_inside_a_supply_is_never_kept(tmp_path: Path) -> None:
     # Only Core writes the supply record: a pack cannot grant itself execution.
     pack = build_pack(tmp_path)
@@ -194,7 +173,6 @@ def test_a_grant_carried_inside_a_supply_is_never_kept(tmp_path: Path) -> None:
     assert not (project / SUPPLIED_DEFINITIONS_DIR / "software-dev" / PROVENANCE_FILE).exists()
 
 
-@pytest.mark.usefixtures("asset_guards_load")
 def test_a_supply_grant_does_not_follow_edited_files(tmp_path: Path) -> None:
     # The supply grant names the digest it was given for; edited files are not granted.
     project = tmp_path / "project"
