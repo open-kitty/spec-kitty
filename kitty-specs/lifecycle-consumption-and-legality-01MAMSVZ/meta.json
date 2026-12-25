@@ -1,4 +1,18 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-25T09:02:14.231406+00:00",
+      "accepted_by": "system",
+      "accepted_from_commit": "d6cdb1f6756e4a760ddaa99cfa88a15d8a8b664d"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-25T09:02:14.231406+00:00",
+  "accepted_by": "system",
+  "accepted_from_commit": "d6cdb1f6756e4a760ddaa99cfa88a15d8a8b664d",
+  "contracts": "none",
+  "contracts_rationale": "S1 adds no external interface contract: it consumes Charter's served lifecycle and Events 12's existing shapes; its refusal codes are documented in docs/architecture/definition-driven-execution.md",
   "coordination_branch": "kitty/mission-lifecycle-consumption-and-legality-01MAMSVZ",
   "create_return_branch": "main",
   "created_at": "2026-12-24T19:53:53.881442+00:00",
@@ -27,7 +41,5 @@
   "topology_settled": true,
   "topology_source": "default",
   "vcs": "git",
-  "vcs_locked_at": "2026-12-24T20:19:34.248875+00:00",
-  "contracts": "none",
-  "contracts_rationale": "S1 adds no external interface contract: it consumes Charter's served lifecycle and Events 12's existing shapes; its refusal codes are documented in docs/architecture/definition-driven-execution.md"
+  "vcs_locked_at": "2026-12-24T20:19:34.248875+00:00"
 }
