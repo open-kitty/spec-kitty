@@ -168,6 +168,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#6164": {
+      "evidence_ref": "Cited for history: hosted surfaces removed from open-core",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#6195": {
       "evidence_ref": "Lane-transition cut-over to the write service: closed by WP05/WP06",
       "fr": null,
