@@ -118,6 +118,12 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
 - Event ids are minted by the service and returned in the ack. The client may send an idempotency key.
 - `definition` carries `definition_ref` plus `revision: "sha256:<digest>"`; `lifecycle_id` isn't required on Mission rows. A Mission with no executable definition carries a declared marker (`ungoverned` or `user-defined`) and an optional label.
 - Field names come from the #402 spec.
+- **Further rulings (25 Dec):** recorded in spec-kitty-events `kitty-specs/mission-level-rows-01MAQGRN/research/operator-rulings-2026-12-25.md` @967b666.
+  - The seven Mission-level event types go v1 → v2, with v1 removed.
+  - `mission_id` is required and non-null on every row, `mission.created` included. Core's `MissionCreated`, now written to `status.events.jsonl`, moves to this Mission-level stream (T071).
+  - `definition` is required: a reference, or a marker plus a label.
+  - `from_step` and `event` go on `NextStepIssued` and `MissionRunCompleted`.
+  - Rows without `definition` are refused as `EVENTS_12_LOG`. That is the closed-Mission refusal of FR-004, rendered by WP07's helper.
 
 ### Subtask T070 – Write Mission-level rows through the write client
 
