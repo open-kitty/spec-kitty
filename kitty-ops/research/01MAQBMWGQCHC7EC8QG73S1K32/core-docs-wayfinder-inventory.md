@@ -1,5 +1,7 @@
 # Core docs that no longer belong in Core: inventory and recommendations
 
+> **Revised.** The Operator's rulings of 25 Dec (D1–D5) and a second pass are in [`addendum-second-pass.md`](./addendum-second-pass.md). Where they differ, the addendum wins. It supersedes this report's recommendation ("R") column, §5 sequencing and §7 questions, and corrects §4.1 on the `related:` validator.
+
 **Op:** `01MAQBMWGQCHC7EC8QG73S1K32` (read-only research, opened with `spec-kitty dispatch`, routed to `designer-dagmar`).
 **Commissioned by:** the Operator through the Root Dispatcher, 25 Dec 2026.
 **Read at:** Core `open-kitty/spec-kitty` `main` @ `5b203a2e`; Wayfinder `open-kitty/wayfinder` `main` @ `5d9493b`.
