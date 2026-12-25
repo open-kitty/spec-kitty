@@ -54,7 +54,7 @@ What Core relied on, and how it is kept:
 - **Legality and terminals.** Core decides at the move, against the recorded lifecycle (S1). A terminal is left only by an authored edge. This is unchanged.
 - **Force.** A forced move still writes `from_lane` equal to the held state, so it stays continuous. The force rule (actor plus reason) remains Core's integrity check (FR-009).
 - **Concurrent writers and the #4941 class.** The single write service serialises appends under its ledger lock (D-4). Before it writes, a writer reads the held state, and a stale `from_lane` is refused (`stale_from_lane`). So a rejection minted against an earlier view is refused rather than silently reordered.
-- **Rows that are not applied (a cross-branch union of status logs).** This is the residual risk. Core reads the `anomalies` the fold reports, and any anomaly refuses the read by name (`STATUS_LOG_DISCONTINUOUS`) instead of showing a state the log does not support. Merge-driver behaviour on the coordination branch is to be checked in IC-02 (R-4).
+- **Rows that are not applied (a cross-branch union of status logs).** This is the residual risk. Core reads the anomalies the read service serves in a Work Package's history (IC-08), and any anomaly refuses the read by name (`STATUS_LOG_DISCONTINUOUS`) instead of showing a state the log does not support. Merge-driver behaviour on the coordination branch is to be checked in IC-02 (R-4).
 
 ## R-4: Placement and commit under the service (superseded 25 Dec: Events owns persistence, spec C-008)
 

@@ -156,7 +156,7 @@ None. The Charter Check has no violations.
 - **Risks**:
   - The launcher contract is still moving (Events #404: root directory, Events-owned lock, `RequestContext` shrinking to `actor` and `missionDirectory`).
   - Java 25 or a native build on user machines.
-  - Commit and placement on the coordination branch now happen outside Core's write path (R-4).
+  - Core does no git work for status (spec C-008): no commit, placement or merge of status ledgers.
 
 ### Note: Events owns persistence (spec C-008)
 
