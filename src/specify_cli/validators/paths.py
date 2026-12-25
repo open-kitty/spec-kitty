@@ -109,6 +109,8 @@ class PathValidationResult:
         (still before any ``mkdir -p``, the #3783 ordering contract); and ``mkdir -p`` only for real
         deliverables (Mission artifact and research deliverable paths, #7512),
         with the ``contracts: none`` waiver named beside ``contracts/``. The
+        path-convention waivers are offered only for a missing layout path (#7791):
+        they never clear a missing Mission artifact. The
         former last resort, copying mission.yaml into ``.kittify/overrides/``, is
         not offered: the override tier is retired (Operator ruling (b)).
         """
@@ -119,9 +121,22 @@ class PathValidationResult:
         for warning in self.warnings:
             lines.append(f"  - {warning}")
         lines.extend(self._remap_guidance_lines())
-        lines.extend(_WAIVER_GUIDANCE_LINES)
+        lines.extend(self._waiver_guidance_lines())
         lines.extend(self._deliverable_action_lines("Required Actions:"))
         return "\n".join(lines)
+
+    def _waiver_guidance_lines(self) -> list[str]:
+        """The escapes that can clear these misses (#7791).
+
+        A path-convention waiver covers layout paths only, so it is left out when every
+        miss is a Mission artifact, and its limit is stated when only some are.
+        """
+        if not self.missing_artifact_tokens:
+            return [*_WAIVER_GUIDANCE_LINES, _LENIENT_GUIDANCE_LINE]
+        if len(self.missing_paths) == len(self.missing_artifact_tokens):
+            return ["", _LENIENT_GUIDANCE_LINE]
+        artifacts = ", ".join(self.missing_artifact_tokens)
+        return [*_WAIVER_GUIDANCE_LINES, f"These two cover layout paths only, not the missing Mission artifacts: {artifacts}.", _LENIENT_GUIDANCE_LINE]
 
     def _mission_type_label(self) -> str:
         return self.mission_type or "<mission-type>"
@@ -171,8 +186,8 @@ _WAIVER_GUIDANCE_LINES: tuple[str, ...] = (
     "To accept this Mission without the path check while keeping metadata validation strict:",
     '  - for this run: `accept --waive-path-conventions --waive-reason "<why>"`',
     '  - for every run: set "path_conventions": "waived" and a "path_conventions_rationale" in the Mission\'s meta.json',
-    "`accept --lenient` also turns these into warnings, but skips strict metadata validation too.",
 )
+_LENIENT_GUIDANCE_LINE = "`accept --lenient` turns these into warnings, but skips strict metadata validation too."
 
 #: The mission artifact whose absence the #5298 ``contracts: none`` waiver can declare.
 _CONTRACTS_ARTIFACT_NAME = "contracts"

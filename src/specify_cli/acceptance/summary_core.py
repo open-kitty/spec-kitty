@@ -294,20 +294,34 @@ _RUN_WAIVER_NOTICE = "path conventions waived for this run (--waive-path-convent
 #: Said instead of checking when there is nothing to check, so the check never vanishes silently.
 _NO_CONVENTIONS_NOTICE = "path conventions not checked: the Mission's recorded definition declares none"
 _META_WAIVER_NOTICE = "path conventions waived by meta.json (path_conventions: waived): {rationale}"
+#: #7791: said when a path-convention waiver is in force but a Mission artifact is missing.
+_WAIVER_LIMIT_NOTICE = "The path-convention waiver covers layout paths only, not the missing Mission artifacts: {artifacts}."
 
 
-def _path_conventions_waiver_effect(planning_read_dir: Path, run_reason: str | None) -> tuple[bool, str | None]:
+def _path_conventions_waiver_effect(
+    planning_read_dir: Path,
+    run_reason: str | None,
+    *,
+    layout_missing: bool,
+    missing_artifacts: frozenset[str],
+) -> tuple[bool, str | None]:
     """Whether path conventions are waived for this Mission, and the notice saying why (#7566).
 
     The per-run reason (``accept --waive-path-conventions``) and the Mission's own
     ``meta.json`` declaration both waive; both notices are kept when both apply. A
     malformed declaration waives nothing and returns its warning, which then rides
     on the blocking text. Metadata validation is never touched (C-006).
+
+    #7791: a waiver covers layout paths only. With ``missing_artifacts`` the notice says
+    so, and with no layout path missing (``layout_missing``) nothing is reported as waived.
     """
     run_notice = _RUN_WAIVER_NOTICE.format(reason=run_reason.strip()) if run_reason and run_reason.strip() else None
     waiver: ContractsWaiver = read_path_conventions_waiver_from_meta(planning_read_dir)
-    meta_notice = _META_WAIVER_NOTICE.format(rationale=waiver.rationale) if waiver.waived else waiver.warning
-    return bool(run_notice) or waiver.waived, _joined_notice(run_notice, meta_notice)
+    meta_notice = _META_WAIVER_NOTICE.format(rationale=waiver.rationale) if waiver.waived else None
+    waived = bool(run_notice) or waiver.waived
+    limit_notice = _WAIVER_LIMIT_NOTICE.format(artifacts=", ".join(sorted(missing_artifacts))) if waived and missing_artifacts else None
+    applied = (run_notice, meta_notice) if layout_missing else ()
+    return waived, _joined_notice(*applied, waiver.warning, limit_notice)
 
 
 def _overrides_for(repo_root: Path, mission_type: str) -> dict[str, str]:
@@ -393,14 +407,19 @@ def evaluate_path_conventions(
     )
     if not path_result.missing_paths:
         return [], waiver_notice, waived_tokens
-    paths_waived, paths_notice = _path_conventions_waiver_effect(planning_read_dir, path_conventions_waiver_reason)
-    waiver_notice = _joined_notice(waiver_notice, paths_notice)
     artifact_tokens = artifact_tokens_for_mission(mission)
     dedup_tokens = frozenset(normalize_path_token(token) for token in path_result.missing_artifact_tokens if normalize_path_token(token) in artifact_tokens)
     # Landing fold (#7566): a path-convention waiver covers layout paths only. A
     # missing Mission artifact (e.g. ``contracts/``) keeps blocking unless its own
     # narrower waiver (#5298 ``contracts: none``) took it out of the result.
     unwaived_artifacts = dedup_tokens - waived_tokens
+    paths_waived, paths_notice = _path_conventions_waiver_effect(
+        planning_read_dir,
+        path_conventions_waiver_reason,
+        layout_missing=len(path_result.missing_paths) > len(path_result.missing_artifact_tokens),
+        missing_artifacts=unwaived_artifacts,
+    )
+    waiver_notice = _joined_notice(waiver_notice, paths_notice)
     if strict_metadata and (not paths_waived or unwaived_artifacts):
         return [_with_notice(path_result.format_errors() or _PATH_CONVENTIONS_NOT_SATISFIED, waiver_notice)], None, dedup_tokens | waived_tokens
     return [], _with_notice(path_result.format_warnings() or _PATH_CONVENTIONS_NOT_SATISFIED, waiver_notice), waived_tokens
