@@ -84,6 +84,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#416": {
+      "evidence_ref": "spec-kitty-events #416, another repository: the launcher contract Core consumes",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#507": {
       "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
