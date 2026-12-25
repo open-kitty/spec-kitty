@@ -36,7 +36,7 @@ from packaging.version import InvalidVersion, Version
 
 from runtime.next._internal_runtime.schema import DEFAULT_EVENT
 from runtime.next.lifecycle_definition import GUARD_SUFFIX, GUARDS_DIRNAME, LIFECYCLE_SUFFIX, LIFECYCLES_DIRNAME
-from runtime.next.mission_definition import DEFINITION_SUFFIX
+from runtime.next.mission_definition import ASSET_SIDECAR_SUFFIX, ASSETS_DIRNAME, DEFINITION_SUFFIX, asset_reference
 from specify_cli.core.governance_provider import (
     Answered,
     Established,
@@ -393,6 +393,7 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
 
     files = _Files()
     guards = _ServedGuards(definition.guards or (), files)
+    _fetch_guard_assets(session, snapshot, definition.guards or (), files)
     record: dict[str, Any] = {
         "schema_version": definition.schema_version,
         "id": definition.id,
@@ -414,7 +415,7 @@ def _write_definition(session: _Session, activation: str, mission_type: str, des
         record["path_conventions"] = {k: v for k, v in definition.path_conventions.to_dict().items() if v is not None}
     # The resolved lifecycle and the guards are written as authored files in the layout a supplied
     # definition carries, so the one reader judges them as it judges a supplied copy and refuses by name
-    # what this Core cannot run (LIFECYCLE_NOT_RECORDABLE, GUARD_ASSET_UNSUPPORTED, ...). The served
+    # what this Core cannot run (LIFECYCLE_NOT_RECORDABLE, ...). The served
     # edges already carry the type's added guards, so the record names the lifecycle and adds none.
     lifecycle = definition.work_package_lifecycle
     if lifecycle is not None:
@@ -604,8 +605,75 @@ class _ServedGuards:
         return authored
 
 
+def _fetch_guard_assets(session: _Session, snapshot: _Snapshot, served: Iterable[Any], files: _Files) -> None:
+    """Fetch the asset each served ``asset:`` guard runs into the record's ``assets/``, under its digest (FR-007).
+
+    Each asset is read from the guard's pack (``getPackAsset``, ``getPackAssetPayload``) and
+    written as its sidecar and its payload. One that cannot be read, declares no
+    ``executable``, or runs an entry other than its own payload is left out: the definition
+    is recorded without it, and the guard is reported unavailable when a move reaches it.
+    Fetching grants nothing: whether the asset may run is the project's grant
+    (:mod:`specify_cli.core.execution_grants`).
+    """
+    fetched: set[tuple[str, str]] = set()
+    for guard in served:
+        asset_id = asset_reference(str(guard.implemented_by))
+        if asset_id is None or (guard.pack, asset_id) in fetched:
+            continue
+        fetched.add((guard.pack, asset_id))
+        asset = _served_asset(session, snapshot, guard.pack, asset_id)
+        if asset is not None:
+            descriptor, payload = asset
+            files.add(
+                f"{ASSETS_DIRNAME}/{descriptor['path']}{ASSET_SIDECAR_SUFFIX}",
+                yaml.safe_dump(descriptor, sort_keys=False).encode("utf-8"),
+                f"asset {asset_id!r}'s sidecar",
+            )
+            files.add(f"{ASSETS_DIRNAME}/{descriptor['path']}", payload, f"asset {asset_id!r}'s payload")
+
+
+def _served_asset(session: _Session, snapshot: _Snapshot, pack: str, asset_id: str) -> tuple[dict[str, Any], bytes] | None:
+    """The sidecar and payload of one asset of ``pack``; ``None`` when they are unavailable or cannot run as recorded.
+
+    Both reads must be answered at the definition's source fingerprint, or the packs
+    changed while the definition was read and nothing is recorded.
+    """
+    assets_api = getattr(session.module, "AssetsApi", None)
+    if assets_api is None:
+        return None  # a client without the pack asset reads cannot fetch it: unavailable
+    api = assets_api(session.api_client)
+    try:
+        read = session.call(api.get_pack_asset_with_http_info, pack, asset_id)
+        asset = getattr(read.data, "asset", None)
+        executable = getattr(asset, "executable", None)
+        if asset is None or executable is None or executable.entry != asset.path:
+            return None
+        payload = session.call(api.get_pack_asset_payload_with_http_info, pack, asset_id)
+    except (_Refused, _NoAnswer):
+        return None
+    if _source_fingerprint(read) != snapshot.source_fingerprint or _source_fingerprint(payload) != snapshot.source_fingerprint:
+        raise _NoAnswer(UnavailableCode.NO_ANSWER, "Charter's packs changed while the definition was read; nothing was recorded, ask again")
+    body = payload.data
+    return _sidecar(asset, executable), bytes(body) if isinstance(body, bytes | bytearray) else str(body).encode("utf-8")
+
+
+def _sidecar(asset: Any, executable: Any) -> dict[str, Any]:
+    """An asset's sidecar as its pack authors it (``<path>.asset.yaml``, Charter ADR-0054 decision 5)."""
+    run: dict[str, Any] = {"runtime": executable.runtime}
+    if executable.min_version is not None:
+        run["min_version"] = executable.min_version
+    run["entry"] = executable.entry
+    if executable.args:
+        run["args"] = list(executable.args)
+    document: dict[str, Any] = {"id": asset.id, "mime": asset.mime, "path": asset.path}
+    if asset.title is not None:
+        document["title"] = asset.title
+    document["executable"] = run
+    return document
+
+
 def _guard(guard: Any) -> dict[str, Any]:
-    """A served guard as its authored file (``guard.schema.json``); its asset, if any, is not fetched (spec C-006)."""
+    """A served guard as its authored file (``guard.schema.json``); its asset is fetched by :func:`_fetch_guard_assets`."""
     document: dict[str, Any] = {"schema_version": _SERVED_DOCUMENT_SCHEMA, "id": guard.id, "title": guard.title}
     if guard.description:
         document["description"] = guard.description
