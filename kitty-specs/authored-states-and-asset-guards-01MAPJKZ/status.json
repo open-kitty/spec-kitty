@@ -164,9 +164,9 @@
       "shell_pid": 27267,
       "shell_pid_created_at": "1798232999.73",
       "subtasks": {
-        "T067": "planned",
-        "T068": "planned",
-        "T069": "planned"
+        "T067": "done",
+        "T068": "done",
+        "T069": "done"
       }
     }
   }
