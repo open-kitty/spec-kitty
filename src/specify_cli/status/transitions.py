@@ -14,8 +14,9 @@ FR-003):
   outside any lock (``guards.asset_verdicts_for_edges``), and its verdict arrives as
   ``asset_verdicts``. A verdict taken from another state than the one now held refuses
   the move (``GUARD_STATE_MOVED``, no retry), and a door that ran none refuses an
-  asset-guarded edge as unavailable. Each guard refusal is named by its outcome's code
-  (``GUARD_FAILED``, ``GUARD_UNAVAILABLE``, ``GUARD_UNAUTHORISED``), the edge and the cause.
+  asset-guarded edge as unavailable. An asset guard's refusal is led by its outcome's code
+  (``GUARD_FAILED``, ``GUARD_UNAVAILABLE``, ``GUARD_UNAUTHORISED``) and names the edge and
+  the cause; a built-in's refusal keeps its earlier form, with no code.
 * A Mission **without one** is decided by ``LegacyLifecycle.check_move``, the
   incumbent machine of ``wp_state.py`` (edge + guards + force-override), exactly
   as before (NFR-002). That object comes only from ``legacy_interpretation``.
@@ -211,8 +212,10 @@ def _guards_verdict(
     if allowed:
         return True, None
     named = "; ".join(outcome.describe() for outcome in refusals)
-    codes = ", ".join(refusal_codes(refusals))
-    return False, f"[{codes}] Transition {_edge_name(source, target, event)} refused by the lifecycle {lifecycle.id!r}: {named}"
+    # contracts/cli.md: the GUARD_* codes name an asset guard's outcome; a built-in's refusal keeps its old form.
+    codes = ", ".join(refusal_codes(outcome for outcome in refusals if lifecycle.guards[outcome.guard].asset is not None))
+    lead = f"[{codes}] " if codes else ""
+    return False, f"{lead}Transition {_edge_name(source, target, event)} refused by the lifecycle {lifecycle.id!r}: {named}"
 
 
 def lifecycle_allows_edge(lifecycle: RecordedLifecycle, from_lane: str, to_lane: str) -> bool:

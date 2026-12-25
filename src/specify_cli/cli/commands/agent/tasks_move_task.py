@@ -2722,15 +2722,16 @@ def _do_move_task(args: _MoveTaskArgs, *, ports: TasksPorts | None = None) -> No
 def _transition_error_diagnostic(error: TransitionError, st: _MoveTaskState) -> dict[str, object]:
     """The ``--json`` refusal of a move the status pipeline refused.
 
-    A named refusal (an asset guard's ``GUARD_FAILED`` / ``GUARD_UNAVAILABLE`` /
-    ``GUARD_UNAUTHORISED``, FR-006, or ``GUARD_STATE_MOVED``) keeps its code; any other is
-    ``invalid_transition``. ``codes`` lists every code the refusal names, when it names one.
+    ``code`` is ``invalid_transition`` for every such refusal, as consumers branch on it.
+    ``codes`` (additive) lists the codes the refusal names, when it leads with any: an asset
+    guard's ``GUARD_FAILED`` / ``GUARD_UNAVAILABLE`` / ``GUARD_UNAUTHORISED`` (FR-006),
+    ``GUARD_STATE_MOVED``, or the code of an unreadable recorded definition.
     """
     current_lane = st.authoritative_lane_at_emit or st.old_lane
     codes = _transition_refusal_codes(str(error))
     diagnostic: dict[str, object] = {
         "result": "error",
-        "code": codes[0] if codes else "invalid_transition",
+        "code": "invalid_transition",
         "error": str(error),
         "current_lane": current_lane.value,
         "requested_lane": (st.canonical_lane or resolve_lane_alias(str(st.target_lane))),

@@ -188,16 +188,17 @@ def _step_guard_findings(agent: str | None, step_id: str, event: str | None, tra
             continue
         outcomes.append(evaluate(entry, definition, inputs))
     _allowed, refusals = decide(outcomes)
-    return tuple(_named(outcome) for outcome in refusals)
+    assets = {guard.ref for guard in transition.guards if asset_reference(guard.implemented_by) is not None}
+    return tuple(_named(outcome, coded=outcome.guard in assets) for outcome in refusals)
 
 
-def _named(outcome: GuardOutcome) -> str:
-    """One refusing guard, led by its outcome's code: ``[GUARD_FAILED] guard 'x' fail (...)``."""
+def _named(outcome: GuardOutcome, *, coded: bool) -> str:
+    """One refusing guard; an asset guard's is led by its outcome's code: ``[GUARD_FAILED] guard 'x' fail (...)``."""
     detail = f"guard {outcome.guard!r} {outcome.result.value}"
     reasons = [part for part in (outcome.cause, *outcome.findings) if part]
     if reasons:
         detail += f" ({'; '.join(reasons)})"
-    return f"[{outcome.refusal_code}] {detail}" if outcome.refusal_code else detail
+    return f"[{outcome.refusal_code}] {detail}" if coded and outcome.refusal_code else detail
 
 
 def step_guard_check(agent: str | None, site: StepGuardSite | None = None) -> Callable[[str, str | None, PromptTransition], tuple[str, ...]]:

@@ -100,8 +100,8 @@ def _write_asset_guard(directory: Path) -> None:
     (assets / _ENTRY).write_text(_GUARD_SCRIPT, encoding="utf-8")
 
 
-def _guarded_definition(root: Path) -> Path:
-    """The foundation software-dev with its ``in_progress -> blocked`` edge guarded by the asset guard."""
+def _guarded_definition(root: Path, guard: str = _GUARD_ID) -> Path:
+    """The foundation software-dev with its ``in_progress -> blocked`` edge guarded by ``guard`` (the asset guard by default)."""
     definition = root / "supply" / "software-dev"
     shutil.copytree(_FOUNDATION / "missions" / "software-dev", definition)
     shutil.copytree(_FOUNDATION / "lifecycles", definition / "lifecycles")
@@ -109,12 +109,12 @@ def _guarded_definition(root: Path) -> Path:
     _write_asset_guard(definition)
     path = definition / "software-dev.mission-type.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    data["work_package_lifecycle"]["add_guards"] = [{"transition": {"from": "in_progress", "to": "blocked"}, "guard": [{"ref": _GUARD_ID}]}]
+    data["work_package_lifecycle"]["add_guards"] = [{"transition": {"from": "in_progress", "to": "blocked"}, "guard": [{"ref": guard}]}]
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return definition
 
 
-def _in_progress_mission(root: Path, *, granted: bool) -> tuple[Path, Path]:
+def _in_progress_mission(root: Path, *, granted: bool, guard: str = _GUARD_ID) -> tuple[Path, Path]:
     """The #4899 repository, its WP sent back to ``in_progress``, its Mission recording the guarded definition."""
     repo, feature_dir, _sub = _build_in_review_repo(root)
     seed_status_event(
@@ -133,7 +133,7 @@ def _in_progress_mission(root: Path, *, granted: bool) -> tuple[Path, Path]:
             execution_mode="worktree",
         ),
     )
-    supply_definitions(repo, [_guarded_definition(root)], record=supply_record(trust_assets=granted, actor="qa"))
+    supply_definitions(repo, [_guarded_definition(root, guard)], record=supply_record(trust_assets=granted, actor="qa"))
     supplied = supplied_definition(repo, "software-dev")
     assert supplied is not None and (supplied.execution_grant is not None) is granted
     freeze_definition(supplied, feature_dir, {"source": "project", "location": ".kittify/mission-types/software-dev"})
@@ -226,7 +226,25 @@ def test_a_granted_guard_that_fails_refuses_the_move_with_its_finding_and_writes
     assert "in_progress -> blocked" in output and "evidence.md is missing" in output
     assert as_json.exit_code != 0
     payload = json.loads(as_json.stdout[as_json.stdout.index("{") :])
-    assert payload["code"] == "GUARD_FAILED" and payload["codes"] == ["GUARD_FAILED"]
+    # ``code`` stays what consumers branch on; the asset guard's outcome is named in the additive ``codes``.
+    assert payload["code"] == "invalid_transition" and payload["codes"] == ["GUARD_FAILED"]
+    assert read_events(feature_dir) == events_before
+
+
+def test_a_built_in_guard_refusal_keeps_its_earlier_form_and_json_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """contracts/cli.md: the GUARD_* codes name an asset guard's outcome; a built-in's refusal is reported as before."""
+    repo, feature_dir = _in_progress_mission(tmp_path, granted=True, guard="implementation-ready")
+    events_before = read_events(feature_dir)
+    monkeypatch.chdir(repo)
+
+    refused = _move_to_blocked()
+    as_json = _move_to_blocked(json_output=True)
+
+    assert refused.exit_code != 0
+    output = _flat(refused.stdout)
+    assert "guard 'implementation-ready' fail" in output and "GUARD_" not in output
+    payload = json.loads(as_json.stdout[as_json.stdout.index("{") :])
+    assert payload["code"] == "invalid_transition" and "codes" not in payload
     assert read_events(feature_dir) == events_before
 
 
