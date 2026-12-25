@@ -132,6 +132,25 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
 
 ## Subtasks & Detailed Guidance
 
+### The #418 contract (spec-kitty-events PR #419, unmerged on 25 Dec; check the merged and released version before coding)
+
+Python client diff: `docs/guides/python-client.md` on that branch.
+
+- **Write:**
+  - `POST /api/v1/missions/{missionId}/work-package-transitions` (and the other write routes);
+  - `context` is `{actor}` only;
+  - rows carry the path's `mission_id` and no `event_id`;
+  - send `Idempotency-Key` on every write;
+  - the ack is `{appendedLines, eventIds[], fsynced, replayed}`;
+  - a reused key with different rows gives 422 `IDEMPOTENCY_KEY_REUSED`.
+- **Launch:**
+  - `serve --root <main worktree> --state-dir <git-common-dir>/spec-kitty-write-service`. Leave `--storage-dir` to its default (`<root>/kitty-events`); Core never passes it.
+  - Exit code 3 means a different root or storage than the one first bound. Map it to a named launcher refusal.
+- **Read:**
+  - by `mission_id` only: `GET /missions`, `/missions/{id}`, `/missions/{id}/work-packages/{wp}`, the history routes (with the #411 fields, redacted per value) and `/events`;
+  - `MissionOverview` has no meta.json fields; Core reads those from its own `meta.json`.
+- Status written under `kitty-specs/` before #418 is not read (close-and-keep, FR-004).
+
 ### Subtask T023 – Dependency pins
 
 - **Steps**:
