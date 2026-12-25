@@ -1,7 +1,7 @@
 {
-  "event_count": 26,
-  "last_event_id": "01MAQGVE5N77Z54PDCQZW7RQZX",
-  "materialized_at": "2026-12-25T21:14:01.781834+00:00",
+  "event_count": 27,
+  "last_event_id": "01MAQGW8XN3M9XM4PW8V9VK5YM",
+  "materialized_at": "2026-12-25T21:14:29.173848+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 1,
     "in_progress": 2,
     "in_review": 0,
-    "planned": 11
+    "planned": 12
   },
   "work_packages": {
     "WP01": {
@@ -170,6 +170,13 @@
         "T068": "done",
         "T069": "done"
       }
+    },
+    "WP15": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAQGW8XN3M9XM4PW8V9VK5YM",
+      "last_transition_at": "2026-12-25T21:14:29.173848+00:00"
     }
   }
 }
