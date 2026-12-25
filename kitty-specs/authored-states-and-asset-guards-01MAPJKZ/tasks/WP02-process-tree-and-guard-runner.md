@@ -9,6 +9,9 @@ requirement_refs:
 planning_base_branch: feat/authored-states-and-asset-guards
 merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-authored-states-and-asset-guards-01MAPJKZ
+base_commit: e2a272145cbbf31cc888c5d430b8578f06c4ada5
+created_at: '2026-12-25T20:45:25.930399+00:00'
 subtasks:
 - T006
 - T007

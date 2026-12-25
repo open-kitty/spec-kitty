@@ -142,9 +142,9 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
 - **Steps**:
   1. WP14 amended the charter, AGENTS.md's External Contract Packages text and ADR 2026-10-29-1. Check the docs this WP touches for any remaining D-6 wording, and align them.
   4. Issue dispositions, for the PR body. Don't close anything by hand before the PR merges:
-     - #6195 (lane-transition cut-over) and #6676 (fail-closed launcher): closed by S1b-α (WP05/WP06);
+     - #6195 (lane-transition cut-over): closed by S1b-α (WP05/WP06);
      - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
-     - #6609 (Lamport-primary ordering): superseded by Events 13's continuity fold; propose closing it as superseded.
+     - #6609 and #6676 are already closed as overtaken (Operator, 25 Dec); don't list them.
 
 ### Subtask T061 – Gates
 
