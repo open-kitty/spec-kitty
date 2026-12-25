@@ -82,7 +82,8 @@ What Core relied on, and how it is kept:
 | `spec-kitty-events` 13.x | core's release index | `uv.lock` hash = the release's `SHA256SUMS`; drift check | No v13 tag yet (C-001) |
 | Write-service client | core's release index, published with `service-v*` (Events #405) | Same as above | The index must serve it; `build_simple_index.py` gains the project |
 | Write-service build | `pins/write-service.source.yaml` (tag, commit, sha256 per asset), `spec-kitty service vendor` | Digest-verified on fetch | Java 25, or native where built |
-| `openkitty-charter-client` rc.11 | core's release index | Lock hash | Index holds rc9 at most (25 Dec) |
+| `openkitty-charter-client` 0.2.0rc11 | core's release index, from `contract-charter-v0.2.0-rc.11` (the wheel and its `.sha256` were published 25 Dec) | Lock hash = the release's `.sha256` | At about 18:52 UTC the index served up to rc10; the hourly `release-index-refresh` picks it up |
+| Charter service `service-v0.1.0-rc.11` | `pins/charter-service.source.yaml` via `spec-kitty service vendor` | `SHA256SUMS` (jar `585c1083…`) | Released 25 Dec; main pins rc.10 |
 
 No new third-party dependency. The adversarial pass over these pins is deferred to the pin work package, when the artifacts exist. Its dispositions will be recorded here.
 

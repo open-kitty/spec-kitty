@@ -30,7 +30,7 @@ Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
 - `spec-kitty-events>=13,<14`, from core's release index.
 - The Events write-service client (`openkitty-events-mission-write-client`, Events #405), at the release that ships with `service-v*`.
 - The write-service pin `pins/write-service.source.yaml`.
-- `openkitty-charter-client`, moved to the rc.11 line when published.
+- `openkitty-charter-client==0.2.0rc11` and `pins/charter-service.source.yaml` at `service-v0.1.0-rc.11` (main pins rc10). Both were released on 25 Dec; the client wheel reaches core's release index at its hourly refresh. They are pinned in IC-06, which needs no Events gate.
 - Charter's released guard/1 interface (`contract-packs-v0.1.0-rc.6`), vendored as test fixtures, not as a runtime dependency.
 - typer, rich and ruamel.yaml, as today.
 
