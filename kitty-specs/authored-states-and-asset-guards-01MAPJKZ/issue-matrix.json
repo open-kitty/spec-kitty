@@ -36,6 +36,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#402": {
+      "evidence_ref": "spec-kitty-events #402, another repository: Mission-level rows ship in Events 13.0.0; Core consumes them (WP15)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#404": {
       "evidence_ref": "spec-kitty-events #404, another repository: S1b-alpha consumes its released 13.0.0 contract (spec C-001); no Core work owed",
       "fr": null,
