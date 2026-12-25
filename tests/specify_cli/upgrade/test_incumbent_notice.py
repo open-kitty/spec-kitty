@@ -143,12 +143,17 @@ def test_control_without_the_paths_lists_nothing(tmp_path: Path) -> None:
     assert human.returncode == 0 and _HEADING not in human.stdout + human.stderr
 
 
-def test_the_release_note_names_the_contract_version_this_release_serves(tmp_path: Path) -> None:
-    """The withdrawal's note names the served contract, not the version it once bumped to (#8534)."""
-    from specify_cli.orchestrator_api.envelope import CONTRACT_VERSION
+def test_the_release_note_says_the_orchestrator_api_interface_is_withdrawn(tmp_path: Path) -> None:
+    """The note tells programmatic readers the interface is gone and where to read from (#8569, FR-003).
+
+    It points at ``--json`` on ordinary commands today, and never presents the Mission Status Read
+    API as runnable now: the CLI does not launch it (it is pinned for CI conformance only).
+    """
     from specify_cli.upgrade.incumbent_notice import collect_notice
 
     notes = " ".join(collect_notice(tmp_path, crosses_release=True).release_notes)
 
-    assert f"serves contract {CONTRACT_VERSION}." in notes
-    assert "contract is now 2.0.0" not in notes
+    assert "`spec-kitty orchestrator-api` interface is withdrawn" in notes
+    assert "`--json` on the ordinary commands" in notes
+    assert "when it is offered" in notes
+    assert "serves contract" not in notes, "no contract version is served any more"

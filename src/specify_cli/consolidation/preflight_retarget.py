@@ -279,7 +279,7 @@ def record_key_for_identity(mission_id: str | None, mission_slug: str) -> str:
     """The one rule for the merge-record key: the ``mission_id`` when the Mission has one, else the slug.
 
     ``executor._run_lane_based_consolidation`` (which resolves the identity itself) and
-    :func:`merge_record_key` (forecast, orchestrator-api) both call this, so the key a record is
+    :func:`merge_record_key` (forecast) both call this, so the key a record is
     stored under and the key it is looked up by cannot drift apart (#7692 landing fold).
     """
     return mission_id if mission_id is not None else mission_slug
@@ -346,31 +346,6 @@ def retarget_mode(main_repo: Path, canonical_id: str, *, retarget: bool, recorde
     if retarget or persisted == (recorded, effective):
         return RetargetMode(pair=(recorded, effective))
     return RetargetMode(pair=None)
-
-
-def persisted_retarget_refusal(main_repo: Path, canonical_id: str, mission_slug: str) -> Refused | None:
-    """``RETARGET_RESUME_MISMATCH`` for a command with no ``--retarget`` facing a persisted retarget, else ``None`` (#7692).
-
-    ``orchestrator-api consolidate-mission`` can neither finish a persisted retarget (it runs no
-    retarget preflight and has no rollback door) nor land on any target while the merge record
-    names one (mission review RISK-1), so every persisted retarget refuses there, whatever its
-    ``--target``. The next step names the ``spec-kitty consolidate`` commands that can.
-    """
-    persisted = persisted_retarget_pair(main_repo, canonical_id)
-    if persisted is None:
-        return None
-    from specify_cli.coordination.types import Refused
-
-    source, to = persisted
-    return Refused(
-        error_code=RETARGET_RESUME_MISMATCH,
-        message=(f"this mission's interrupted consolidation retargets it from '{source}' to '{to}', and only `spec-kitty consolidate` can finish a retarget."),
-        destination_ref=to,
-        next_step=(
-            f"run `spec-kitty consolidate --mission {mission_slug} --resume` to finish that retarget, or "
-            f"`spec-kitty consolidate --mission {mission_slug} --abort` first to drop it."
-        ),
-    )
 
 
 def target_override_verdict(

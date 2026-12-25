@@ -146,8 +146,16 @@ message names the supply command.
   `work-package` lifecycle, which Spec Kitty 4.0.0rc9 and earlier refuse with `MISSION_DEFINITION_UNSUPPORTED_FIELD`
   naming `work_package_lifecycle`. With those releases, supply `software-dev` from an earlier Open Packs release.
 - **Decision inputs are withdrawn.** A definition that declares `requires_inputs`, `audit_steps` or a per-step
-  `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer`, `next --decision-id` and `orchestrator-api answer-decision` are gone. The need is
+  `raci` key is refused with `MISSION_DEFINITION_UNSUPPORTED_FIELD`, naming the key. `next --answer` and `next --decision-id` are gone. The need is
   being investigated in Open Packs (open-kitty/open-packs#433); there is no replacement in 4.0.
+- **The `spec-kitty orchestrator-api` interface is withdrawn** (#8569,
+  [ADR 2026-12-25-1](../../../adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)), with no
+  replacement and no compatibility layer. Scripts that drove it use the ordinary commands, with `--json` where they
+  need machine-readable output (`spec-kitty agent tasks status --json`, `spec-kitty next --json`). The skills
+  `spec-kitty-orchestrator-api-operator` and `spk-integrate-orchestrator-api` are retired: `spec-kitty upgrade`
+  removes the project copies, and the first ordinary command after it removes the global copies; an edited copy is
+  kept, with a warning. Receipts left under `<git-common-dir>/spec-kitty-design/` are no longer read and may be
+  deleted.
 - **Requirement IDs come from the Mission Type's declared requirement kinds.** A Mission's requirement-ID
   prefixes are the `requirement_kinds` its recorded definition declares (Charter ADR-0092), and nothing else:
   `FR-001` is a requirement ID only in a Mission whose type declares `FR`. Each kind declares its coverage.
@@ -334,7 +342,7 @@ The upgrade prints, and lists in `--json` output, what it found but does not cha
   not prove unchanged (an edited copy, or one no manifest records). The upgrade removes only copies it can prove
   it generated unchanged; the others are kept and stay ignored by git.
 - `release_notes`: for an upgrade that crosses into 4.0.0, the withdrawn decision-input mechanism and the
-  `orchestrator-api` contract 2.0.0.
+  withdrawn `orchestrator-api` interface.
 
 Edited copies of retired skills or dropped diagramming guides are kept and reported as a warning; the upgrade
 still exits 0.

@@ -2,8 +2,8 @@
 
 ``ResolvedWorkspace.status_execution_mode`` is the ONE derivation every emit
 site now reads (``implement.py``, ``agent/workflow.py``,
-``agent/workflow_executor.py``, ``orchestrator_api/commands.py``,
-``tasks_move_task.py``). Each test below drives a REAL production entry
+``agent/workflow_executor.py``, ``tasks_move_task.py``; the orchestrator
+API's emit sites went with that interface, #8569). Each test below drives a REAL production entry
 point against a repo-root-lane (single_branch) fixture, asserting
 ``execution_mode == "direct_repo"``, paired with a code-lane (``lanes``
 topology) control asserting ``"worktree"`` -- the non-vacuity control this
@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 from typer.testing import CliRunner
@@ -136,88 +135,6 @@ def _last_execution_mode(feature_dir: Path, wp_id: str) -> str:
     events = [e for e in read_events(feature_dir) if e.wp_id == wp_id]
     assert events, f"no events recorded for {wp_id}"
     return events[-1].execution_mode
-
-
-# ---------------------------------------------------------------------------
-# orchestrator_api: start-implementation
-# ---------------------------------------------------------------------------
-
-
-def _valid_policy_json() -> str:
-    return json.dumps(
-        {
-            "orchestrator_id": "test-orch",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
-
-
-def _start_implementation(repo: Path, mission_slug: str) -> object:
-    from specify_cli.orchestrator_api.commands import app
-
-    with patch("specify_cli.orchestrator_api._common._get_main_repo_root", return_value=repo):
-        return runner.invoke(
-            app,
-            ["start-implementation", "--mission", mission_slug, "--wp", "WP01", "--actor", "claude", "--policy", _valid_policy_json()],
-            catch_exceptions=False,
-        )
-
-
-@pytest.mark.parametrize(
-    ("topology", "expected"),
-    [("single_branch", "direct_repo"), ("lanes", "worktree")],
-)
-def test_orchestrator_start_implementation_stamps_execution_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str, expected: str) -> None:
-    import specify_cli.status.emit as status_emit
-
-    monkeypatch.setattr(status_emit, "_status_fan_out", lambda *a, **k: None)
-    repo, mission_slug, feature_dir = _build_mission(tmp_path, f"start-{topology}", topology=topology)
-    _seed_canonical_wp_state(repo, mission_slug, "WP01", "planned", actor="system", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T00:30:00Z")
-
-    result = _start_implementation(repo, mission_slug)
-
-    assert result.exit_code == 0, result.output
-    assert _last_execution_mode(feature_dir, "WP01") == expected
-
-
-# ---------------------------------------------------------------------------
-# orchestrator_api: transition
-# ---------------------------------------------------------------------------
-
-
-def _transition(repo: Path, mission_slug: str, *, to: str) -> object:
-    from specify_cli.orchestrator_api.commands import app
-
-    with patch("specify_cli.orchestrator_api._common._get_main_repo_root", return_value=repo):
-        return runner.invoke(
-            app,
-            ["transition", "--mission", mission_slug, "--wp", "WP01", "--to", to, "--actor", "claude", "--policy", _valid_policy_json()],
-            catch_exceptions=False,
-        )
-
-
-@pytest.mark.parametrize(
-    ("topology", "expected"),
-    [("single_branch", "direct_repo"), ("lanes", "worktree")],
-)
-def test_orchestrator_transition_stamps_execution_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, topology: str, expected: str) -> None:
-    import specify_cli.status.emit as status_emit
-
-    monkeypatch.setattr(status_emit, "_status_fan_out", lambda *a, **k: None)
-    repo, mission_slug, feature_dir = _build_mission(tmp_path, f"transition-{topology}", topology=topology)
-    _seed_canonical_wp_state(repo, mission_slug, "WP01", "claimed", actor="claude", assignee="Owner", shell_pid="1234", timestamp="2026-09-28T01:00:00Z")
-    _git(repo, "add", "-A")
-    _git(repo, "commit", "-q", "-m", "status: claim WP01")
-
-    result = _transition(repo, mission_slug, to="in_progress")
-
-    assert result.exit_code == 0, result.output
-    assert _last_execution_mode(feature_dir, "WP01") == expected
 
 
 # ---------------------------------------------------------------------------

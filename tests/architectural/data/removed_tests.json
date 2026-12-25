@@ -14712,6 +14712,1205 @@
       "subject": "kernel.mission_runtime_shape.step_ids_declare_wp_iteration",
       "reason": "Guarantee: a Mission iterated Work Packages when its steps included the id 'implement'. Consumers: the runtime bridge, the acceptance facts and the legacy lifecycle reading. Mission lifecycle-consumption-and-legality-01MAMSVZ WP06 (FR-005) deleted the rule: a step iterates Work Packages when it declares work_package_moves; a Mission recorded without a lifecycle is read by runtime.next.lifecycle_definition.legacy_step_work, pinned through next and move-task in tests/next/test_definition_driven_steps.py. Consequence: retired with its subject.",
       "work_package": "WP06"
+    },
+    {
+      "file": "tests/agent/test_envelope_unit.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.envelope",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_json_envelope_contract_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_json_group_typer_surface.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_orchestrator_append_history_coord.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_orchestrator_commands_integration.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands, specify_cli.orchestrator_api.envelope, specify_cli.orchestrator_api.wp_lifecycle",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_orchestrator_lane_allocation.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands, specify_cli.orchestrator_api.wp_lifecycle",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_orchestrator_lane_context_refresh.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_orchestrator_merge_target.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/agent/test_orchestrator_primary_read_surface_coord.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/architectural/test_orchestrator_api_per_pr_claim.py",
+      "kind": "retired",
+      "subject": "ci-module-registry.yml execution_context row (tests/specify_cli/orchestrator_api)",
+      "reason": "pinned the per-PR registry row of tests/specify_cli/orchestrator_api, which is deleted; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/ci/test_orchestrator_api_contract_routing.py",
+      "kind": "retired",
+      "subject": "ci-router.yml tests (orchestrator-api contract) lane, gate_selection.CONTRACT_SHAPE_PR_PATHS",
+      "reason": "pinned the router lane that ran tests/contract/test_orchestrator_api.py; the lane and CONTRACT_SHAPE_PR_PATHS are removed with that module; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/contract/test_orchestrator_api.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (contract shape: verbs, envelope, error codes)",
+      "reason": "checked the orchestrator-api contract shape against its vendored contract and prose; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569); its CI lane (tests (orchestrator-api contract)) is removed with it",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/docs/test_orchestrator_api_verb_doc_presence.py",
+      "kind": "retired",
+      "subject": "docs/api/orchestrator-api.md (verb documentation of specify_cli.orchestrator_api)",
+      "reason": "checked that every orchestrator-api verb is documented; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_accept_readiness_of_api_claimed_and_descoped_missions.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_api_claim_sidecar_5781.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives the withdrawn spec-kitty orchestrator-api claim verbs; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569); the host-only test_status_emit_to_claimed_records_the_claiming_agent moved to tests/status/test_agent_status_emit_cli.py",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_commit_outcome_rendering.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_canceled_lane_5814.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_lane_cleanup.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.envelope",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_lane_evidence_6715.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_moved_during_run.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_post_approval.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_premutation_timing.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_protected_target.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_resolution_merge.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands, specify_cli.orchestrator_api.envelope",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_consolidate_mission_retarget_refusal.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.consolidation, specify_cli.orchestrator_api.envelope",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_issue_4889_caller_independence.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.wp_lifecycle",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_issue_4934_accept_mission_readiness.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_merge_mission_destructive_refusal.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_mission_branch_delete_cas.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_mission_branch_moved_error_code.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_mission_branch_window_7940.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_origin_freshness_envelopes.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.envelope",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_planning_start.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_single_branch_bound_preflight.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_worktree_cleanup_guard.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_wp_lifecycle_ancestry_envelope_3763.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/orchestrator_api/test_wp_lifecycle_structured_actor_6400.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands, specify_cli.orchestrator_api.envelope",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_next_api_authoring_gate.py",
+      "kind": "retired",
+      "subject": "specify_cli.cli.commands.next_cmd._api_authoring_completion_gate",
+      "reason": "tests of the next gate for API-authored design; design authoring goes with the interface, and the guarantee that a Mission runs the definition Charter supplies now lives at create (WP01 T005 and the governed create tests); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/core/test_contract_gate.py",
+      "kind": "retired",
+      "subject": "specify_cli.core.contract_gate",
+      "reason": "tests of the upstream-contract gate every orchestrator-api envelope passed through; it serves only the withdrawn interface; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/design/__init__.py",
+      "kind": "retired",
+      "subject": "specify_cli.design (build_design_context, design authoring)",
+      "reason": "test package support of a deleted tree; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/design/test_design_authoring.py",
+      "kind": "retired",
+      "subject": "specify_cli.design (build_design_context, design authoring)",
+      "reason": "tests of design-time authoring through the withdrawn orchestrator-api; the guarantee that a Mission is created from the definition Charter supplies now lives at create (WP01 T005 and the governed create tests); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/design/test_design_context.py",
+      "kind": "retired",
+      "subject": "specify_cli.design (build_design_context, design authoring)",
+      "reason": "tests of design-time authoring through the withdrawn orchestrator-api; the guarantee that a Mission is created from the definition Charter supplies now lives at create (WP01 T005 and the governed create tests); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/__init__.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "test package support of a deleted tree; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_absent_metadata_envelope_8176.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_bookkeeping_error_envelope.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_caller_seed_refusal_6754.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_check_prerequisites_record_analysis.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands, specify_cli.orchestrator_api.design_phase",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_commands_fail_closed.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_consolidate_mission_other_mission_status.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.consolidation",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_contract_version.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_decision_event_log_read_error_envelope.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_decision_verbs.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_decision_verbs_owned.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_design_status.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_experimental_gate.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_fail_message_preserved.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_planning_client_journey.py",
+      "kind": "retired",
+      "subject": "specify_cli.design.authoring, specify_cli.design.receipts, specify_cli.design.validation, specify_cli.orchestrator_api.commands, specify_cli.orchestrator_api.envelope",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_record_analysis_preflight_before_body_order.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_resolve_mission_dir_or_fail_invariant.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_runtime_next.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api (spec-kitty orchestrator-api, driven as a subprocess)",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_single_branch_repo_root_workspace.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_specify_plan_tasks_verbs.py",
+      "kind": "retired",
+      "subject": "specify_cli.core.contract_gate, specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_transition_subtask_gate.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_typed_error_fail_closed.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_typer_click_shim.py",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/orchestrator_api/test_unsafe_mission_slug_json_envelope.py",
+      "kind": "retired",
+      "subject": "specify_cli.core.contract_gate, specify_cli.orchestrator_api, specify_cli.orchestrator_api.commands",
+      "reason": "drives only the withdrawn spec-kitty orchestrator-api interface; behaviour only these tests covered was re-homed on the host CLI by WP01; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_governed_mission_type_surfaces.py",
+      "test": "test_design_context_before_creation_reads_the_definition_create_would_record",
+      "kind": "retired",
+      "subject": "specify_cli.design.context.build_design_context",
+      "reason": "build_design_context is deleted with design authoring; the guarantee now lives at create (WP01 T005: agent mission create refuses MISSION_DEFINITION_ID_MISMATCH; the existing governed create tests cover the digest and an unavailable Charter); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_governed_mission_type_surfaces.py",
+      "test": "test_design_context_before_creation_refuses_when_charter_cannot_answer",
+      "kind": "retired",
+      "subject": "specify_cli.design.context.build_design_context",
+      "reason": "build_design_context is deleted with design authoring; the guarantee now lives at create (WP01 T005: agent mission create refuses MISSION_DEFINITION_ID_MISMATCH; the existing governed create tests cover the digest and an unavailable Charter); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_governed_mission_type_surfaces.py",
+      "test": "test_design_context_of_a_mission_in_flight_continues_under_its_recorded_definition",
+      "kind": "retired",
+      "subject": "specify_cli.design.context.build_design_context",
+      "reason": "build_design_context is deleted with design authoring; the guarantee now lives at create (WP01 T005: agent mission create refuses MISSION_DEFINITION_ID_MISMATCH; the existing governed create tests cover the digest and an unavailable Charter); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_governed_mission_type_surfaces.py",
+      "test": "test_design_context_refuses_a_definition_charter_served_under_another_id",
+      "kind": "retired",
+      "subject": "specify_cli.design.context.build_design_context",
+      "reason": "build_design_context is deleted with design authoring; the guarantee now lives at create (WP01 T005: agent mission create refuses MISSION_DEFINITION_ID_MISMATCH; the existing governed create tests cover the digest and an unavailable Charter); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/consolidation/test_lane_approval_windows.py",
+      "test": "test_approved_bound_refusal_matches_claim_refusal",
+      "kind": "retired",
+      "subject": "specify_cli.consolidation.reconciliation.approved_bound_refusal",
+      "reason": "only asserted that the orchestrator-api entry agreed with the claim path; the claim path's refusal is asserted on reconciliation.build_approved_wp_set (WP01); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP01"
+    },
+    {
+      "file": "tests/consolidation/test_lane_approval_windows.py",
+      "test": "test_approved_bound_refusal_matches_claim_on_canceled_commits",
+      "kind": "retired",
+      "subject": "specify_cli.consolidation.reconciliation.approved_bound_refusal",
+      "reason": "only asserted that the orchestrator-api entry agreed with the claim path; the claim path's refusal is asserted on reconciliation.build_approved_wp_set (WP01); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP01"
+    },
+    {
+      "file": "tests/consolidation/test_approved_bound.py",
+      "test": "test_refusal_codes_lists_each_code_that_leads_a_block_once_in_text_order",
+      "kind": "retired",
+      "subject": "specify_cli.consolidation.approved_bound.refusal_codes",
+      "reason": "unit test of the production refusal_codes parser, whose only production caller was orchestrator-api consolidate-mission's data.preflight_error_codes; tests read codes through tests/consolidation/characterization_support.refusal_codes (WP01); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP01"
+    },
+    {
+      "file": "tests/consolidation/test_reconciliation.py",
+      "test": "test_canceled_work_committed_after_the_approval_refuses_until_the_work_package_is_approved_again[orchestrator-entry]",
+      "kind": "retired",
+      "subject": "specify_cli.consolidation.reconciliation.approved_bound_refusal",
+      "reason": "the orchestrator-entry parametrization only (the claim-builder case stays, unparametrized); only asserted that the orchestrator-api entry agreed with the claim path; the claim path's refusal is asserted on reconciliation.build_approved_wp_set (WP01); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP01"
+    },
+    {
+      "file": "tests/architectural/test_foreign_coverage_guard.py",
+      "kind": "retired",
+      "subject": "coverage-honesty dark-roots guard (scripts/ci/coverage_guard_lib.dark_roots, .github/ci-foreign-coverage-baseline.json)",
+      "reason": "the Operator decided on 2026-12-25 to retire the shrink-only coverage-honesty guard because Sonar covers it (#8569); its baseline .github/ci-foreign-coverage-baseline.json and the guard-only analysis in scripts/ci/coverage_guard_lib.py are deleted with it",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/architectural/test_src_reachability_guard.py",
+      "kind": "retired",
+      "subject": "coverage-honesty reachability guard (scripts/ci/coverage_guard_lib.reachability_partition, .github/ci-foreign-coverage-baseline.json)",
+      "reason": "the Operator decided on 2026-12-25 to retire the shrink-only coverage-honesty guard because Sonar covers it (#8569); its baseline .github/ci-foreign-coverage-baseline.json and the guard-only analysis in scripts/ci/coverage_guard_lib.py are deleted with it",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/ci/test_coverage_guards.py",
+      "kind": "retired",
+      "subject": "scripts/ci/coverage_guard_lib analysis engine (dark roots, reachability, shrink-only baseline)",
+      "reason": "the Operator decided on 2026-12-25 to retire the shrink-only coverage-honesty guard because Sonar covers it (#8569); its baseline .github/ci-foreign-coverage-baseline.json and the guard-only analysis in scripts/ci/coverage_guard_lib.py are deleted with it",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP03"
+    },
+    {
+      "file": "tests/integration/test_planning_only_accept_8260.py",
+      "test": "test_orchestrator_api_accepts_the_same_mission",
+      "kind": "retired",
+      "subject": "orchestrator-api accept-mission",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_planning_only_default_mission_accepts_then_consolidates (host accept on the Mission branch); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/integration/test_default_mission_consolidate_lands_primary.py",
+      "test": "test_primary_landing_through_orchestrator_api",
+      "kind": "retired",
+      "subject": "orchestrator-api consolidate-mission",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_characterize_default_mission_primary_windows (host consolidate carries window A); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/integration/test_sc008_topology_resolution.py",
+      "test": "TestTwoSidedProof::test_bad_root_alone_is_caught_by_emits_own_canonicalization",
+      "kind": "retired",
+      "subject": "orchestrator-api append-history",
+      "reason": "its orchestrator-api arm was dropped and the test renamed to TestTwoSidedProof::test_bad_root_alone_is_healed_before_the_emit; the SC-008 note writer is now host agent tasks add-history (TestAppendHistoryTopologyResolution and both TestTwoSidedProof sides drive it); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/terminus/test_consolidate_refuses_unaccepted_mission.py",
+      "test": "test_consolidate_mission_refuses_with_the_same_code",
+      "kind": "retired",
+      "subject": "orchestrator-api consolidate-mission ACCEPTANCE_NOT_RECORDED",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_an_unaccepted_mission_is_refused_before_any_branch_moves_and_lands_once_accepted (host consolidate and --dry-run); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/terminus/test_consolidate_skip_worktree_checkout.py",
+      "test": "test_consolidate_mission_refuses_with_the_same_code",
+      "kind": "retired",
+      "subject": "orchestrator-api consolidate-mission CHECKOUT_SKIP_WORKTREE_ENTRIES",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_a_skip_worktree_meta_json_is_refused_before_any_branch_moves (host consolidate and --dry-run); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/terminus/test_coord_moved_after_landing_exit_code.py",
+      "test": "test_orchestrator_api_moved_mission_branch_names_the_code",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation._delete_mission_branch_at",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_tip_moved_error_carries_the_code_and_exit_code[mission-branch] and tests/terminus/test_coord_teardown_cas_branch_delete.py (host consolidate exit 75); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/terminus/test_other_mission_change_scope.py",
+      "test": "test_orchestrator_consolidate_mission_refuses_before_its_first_merge",
+      "kind": "retired",
+      "subject": "orchestrator-api consolidate-mission OTHER_MISSION_CHANGE_UNAUTHORIZED",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_unauthorised_cross_mission_edit_is_refused_and_its_recovery_lands (host consolidate); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/consolidation/test_executor_coverage.py",
+      "test": "test_orchestrator_execute_lane_merge_resolves_retention_for_coord_mission",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation._resolve_lane_merge_retention",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_teardown_coordination_gate_retains_coord_triple_on_partial_retention and test_teardown_coordination_for_abort_retains_worktree_when_meta_retains (host consolidate's retention); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/consolidation/test_executor_coverage.py",
+      "test": "test_orchestrator_execute_lane_merge_non_coord_stays_on_delete_branch_gate",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation._resolve_lane_merge_retention",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_teardown_coordination_gate_retains_coord_triple_on_partial_retention and test_merge_resume_threads_raw_retention_flags_unchanged (host consolidate's retention); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/consolidation/test_lane_cleanup_auto_rebase_6736.py",
+      "test": "test_orchestrator_api_follows_only_the_run_s_own_auto_rebase",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation._follow_own_auto_rebase",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_phase_advance_records_and_saves_the_run_s_own_auto_rebase and test_cleanup_follows_a_move_from_the_snapshot_tip (host consolidate); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/consolidation/test_lane_cleanup_auto_rebase_6736.py",
+      "test": "test_orchestrator_api_keeps_the_validated_tip_for_any_other_move",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.consolidation._follow_own_auto_rebase",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_phase_advance_records_nothing_for_an_unmoved_lane, test_phase_advance_records_nothing_unless_the_lane_started_at_its_snapshot_tip and test_cleanup_ignores_a_move_recorded_from_another_tip (host consolidate); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/consolidation/test_lane_cleanup_module.py",
+      "test": "test_every_lane_teardown_caller_goes_through_the_module[orchestrator_api/consolidation.py]",
+      "kind": "retired",
+      "subject": "orchestrator_api/consolidation.py lane teardown",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is the [consolidation/phase_teardown.py] and [cli/commands/mission_type.py] rows; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/lanes/test_claim_base.py",
+      "test": "test_orchestrator_resolve_start_workspace_records_claim_base_for_planning_lane",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.wp_lifecycle._resolve_start_workspace",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_create_lane_workspace_records_claim_base_for_planning_wp (host implement); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/lanes/test_claim_base.py",
+      "test": "test_orchestrator_resolve_existing_workspace_does_not_record_claim_base",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.wp_lifecycle._resolve_existing_workspace",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_create_lane_workspace_records_claim_base_for_planning_wp (a resumed host implement does not move the claim base); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/lanes/test_lane_tip_record_points.py",
+      "test": "test_orchestrator_transition_for_review_records_tip_despite_foreign_hook",
+      "kind": "retired",
+      "subject": "orchestrator-api transition for_review (record point M8)",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_status_emit_for_review_records_tip_despite_foreign_hook (M7, agent status emit) and test_for_review_auto_commit_records_tip_despite_foreign_hook (M2, move-task); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/lanes/test_lane_tip_record_points.py",
+      "test": "test_orchestrator_transition_for_review_of_a_planning_wp_lands_with_no_tip_ref",
+      "kind": "retired",
+      "subject": "orchestrator-api transition for_review on a planning WP",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_status_emit_for_review_of_a_planning_wp_lands_with_no_tip_ref; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/lanes/test_lane_base_honoring.py",
+      "test": "test_nfr004_orchestrator_envelope_carries_unhonorable_base_error_code",
+      "kind": "retired",
+      "subject": "orchestrator-api start-implementation envelope UNHONORABLE_BASE",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_unhonorable_base_error_to_dict_carries_route_wp_id_base and TestAC3FailLoud (host implement --base); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/lanes/test_for_review_gate_parity.py",
+      "test": "test_for_review_gate_parity_both_directions",
+      "kind": "retired",
+      "subject": "orchestrator-api transition for_review gate",
+      "reason": "its orchestrator-api arm was dropped and the test renamed to test_for_review_gate_verdict_both_directions; the CLI surfaces are test_status_emit_passes_with_checkout_removed, test_move_task_parity_checkout_absent and test_missing_lane_branch_refuses_distinct_reason (agent status emit, move-task); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/lanes/test_for_review_gate_parity.py",
+      "test": "test_transition_passes_with_checkout_removed",
+      "kind": "retired",
+      "subject": "orchestrator-api transition for_review gate",
+      "reason": "its orchestrator-api arm was dropped and the test renamed to test_gate_passes_with_checkout_removed; the CLI arm is test_status_emit_passes_with_checkout_removed (agent status emit); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/status/test_forced_rewind_door_parity.py",
+      "test": "test_orchestrator_door_refuses_the_pointerless_forced_rewind",
+      "kind": "retired",
+      "subject": "orchestrator-api transition forced rewind",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/status/test_forced_rewind_requires_review_ref.py::test_invalid_forced_rewind_is_refused_before_append (agent status emit); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/status/test_forced_rewind_door_parity.py",
+      "test": "test_orchestrator_door_accepts_the_same_rewind_with_a_pointer",
+      "kind": "retired",
+      "subject": "orchestrator-api transition forced rewind",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/status/test_forced_rewind_requires_review_ref.py::test_pointer_carrying_forced_rewind_still_appends (agent status emit); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/status/test_execution_mode_stamp_paths.py",
+      "test": "test_orchestrator_start_implementation_stamps_execution_mode",
+      "kind": "retired",
+      "subject": "orchestrator-api start-implementation execution_mode stamp",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_move_task_stamps_execution_mode and test_review_resolve_wp_and_lane_gate_stamps_execution_mode (both read ResolvedWorkspace.status_execution_mode); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/status/test_execution_mode_stamp_paths.py",
+      "test": "test_orchestrator_transition_stamps_execution_mode",
+      "kind": "retired",
+      "subject": "orchestrator-api transition execution_mode stamp",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_move_task_stamps_execution_mode (move-task); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_approval_after_forced_review_exit.py",
+      "test": "test_unnoted_force_out_of_review_is_refused_on_every_surface[*-orchestrator-api]",
+      "kind": "retired",
+      "subject": "orchestrator-api transition forced exit from review",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is the [*-move-task] and [*-status-emit] rows; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_emit_review_result.py",
+      "test": "test_both_verdict_surfaces_share_one_parser",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.wp_lifecycle.parse_review_result_json",
+      "reason": "asserted that two verdict surfaces share one parser; with one surface left there is no second validator to drift, and the CLI arm's own import identity is not a guarantee by itself (DIRECTIVE_056); test_emit_rejects_malformed_review_result_json and test_emit_only_lifecycle_reaches_approved_with_verdict pin agent status emit's verdict parsing; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_mission_cli_golden_contract.py",
+      "test": "test_orchestrator_check_prerequisites_carries_the_definition_code",
+      "kind": "retired",
+      "subject": "orchestrator-api check-prerequisites definition_error_code",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_check_prerequisites_names_the_definition_code (agent mission check-prerequisites --json); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_implement_claim_concurrency.py",
+      "test": "test_overlapping_single_branch_claims_leave_exactly_one_wp_in_progress[implement-orchestrator-cross-mission]",
+      "kind": "retired",
+      "subject": "orchestrator-api start-implementation write-checkout occupancy",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is [implement-implement-cross-mission]; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_implement_claim_concurrency.py",
+      "test": "test_overlapping_single_branch_claims_leave_exactly_one_wp_in_progress[orchestrator-implement-same-mission]",
+      "kind": "retired",
+      "subject": "orchestrator-api start-implementation write-checkout occupancy",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is [implement-implement-same-mission]; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_implement_claim_concurrency.py",
+      "test": "test_start_implementation_lets_a_lock_order_violation_propagate",
+      "kind": "retired",
+      "subject": "orchestrator-api start-implementation lock order",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/status/test_checkout_claim_lock.py (the lock-order RuntimeError at the lock itself); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_implement_claim_concurrency.py",
+      "test": "test_a_checkout_lock_held_past_its_bound_names_status_lock_held_on_the_envelope_and_implement_paths",
+      "kind": "retired",
+      "subject": "orchestrator-api start-implementation STATUS_LOCK_HELD envelope",
+      "reason": "its orchestrator-api arm was dropped and the test renamed to test_a_checkout_lock_held_past_its_bound_names_status_lock_held_on_the_implement_path; its [implement] row survives under that name; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_coord_reader_fixes.py",
+      "test": "TestResolveMissionDirOrchestratorApi::test_returns_none_when_neither_coord_nor_primary_exists",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is TestResolveMissionReadPath (the shared resolve_mission_read_path it delegated to); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_coord_reader_fixes.py",
+      "test": "TestResolveMissionDirOrchestratorApi::test_returns_coord_path_when_coord_exists",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is TestResolveMissionReadPath (the shared resolve_mission_read_path it delegated to); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_coord_reader_fixes.py",
+      "test": "TestResolveMissionDirOrchestratorApi::test_returns_primary_path_when_only_primary_exists",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is TestResolveMissionReadPath (the shared resolve_mission_read_path it delegated to); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/test_coord_reader_fixes.py",
+      "test": "TestResolveMissionDirOrchestratorApi::test_legacy_slug_without_mid8_uses_primary",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is TestResolveMissionReadPath (the shared resolve_mission_read_path it delegated to); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/acceptance/test_accept_requires_recorded_definition.py",
+      "test": "test_orchestrator_accept_mission_carries_the_definition_code",
+      "kind": "retired",
+      "subject": "orchestrator-api accept-mission definition_error_code",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is test_accept_reports_the_code_in_human_and_json_output (host accept); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/regression/test_issue_1615_1616_1617_1618.py",
+      "test": "test_resolve_mission_read_path_used_in_orchestrator_api",
+      "kind": "retired",
+      "subject": "src/specify_cli/orchestrator_api source scan",
+      "reason": "scanned the deleted package's source for the shared resolver; the host's use is pinned by TestIssue1615ImplementCoordRead; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/regression/test_issue_1615_1616_1617_1618.py",
+      "test": "TestIssue1616OrchestratorApiCoordRead::test_coord_path_returned_when_coord_exists",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/specify_cli/missions/test_resolve_handle_to_read_path.py (the shared resolve_handle_to_read_path seam) and TestIssue1616Mid8Cascade::test_red_cause_is_empty_mid8_without_shared_cascade; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/regression/test_issue_1615_1616_1617_1618.py",
+      "test": "TestIssue1616OrchestratorApiCoordRead::test_none_returned_when_mission_not_found",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/specify_cli/missions/test_resolve_handle_to_read_path.py (the shared resolve_handle_to_read_path seam) and TestIssue1616Mid8Cascade::test_red_cause_is_empty_mid8_without_shared_cascade; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/regression/test_issue_1615_1616_1617_1618.py",
+      "test": "TestIssue1616OrchestratorApiCoordRead::test_legacy_no_tail_no_id_returns_primary_not_raise",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/specify_cli/missions/test_resolve_handle_to_read_path.py (the shared resolve_handle_to_read_path seam) and TestIssue1616Mid8Cascade::test_red_cause_is_empty_mid8_without_shared_cascade; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/regression/test_issue_1615_1616_1617_1618.py",
+      "test": "TestIssue1616OrchestratorApiCoordRead::test_legacy_no_tail_no_id_absent_returns_none",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/specify_cli/missions/test_resolve_handle_to_read_path.py (the shared resolve_handle_to_read_path seam) and TestIssue1616Mid8Cascade::test_red_cause_is_empty_mid8_without_shared_cascade; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/specify_cli/regression/test_issue_1615_1616_1617_1618.py",
+      "test": "TestIssue1616OrchestratorApiCoordRead::test_exactly_one_mid8_cascade_in_orchestrator",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api._common._resolve_mission_dir",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is tests/specify_cli/missions/test_resolve_handle_to_read_path.py (the shared resolve_handle_to_read_path seam) and TestIssue1616Mid8Cascade::test_red_cause_is_empty_mid8_without_shared_cascade; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/contract/test_machine_facing_canonical_fields.py",
+      "test": "test_orchestrator_query_payloads_emit_canonical_mission_fields",
+      "kind": "retired",
+      "subject": "orchestrator-api mission-state/list-ready payloads",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is the host payload tests in the same file (test_agent_status_payload_emits_canonical_mission_fields, test_acceptance_summary_emits_canonical_mission_fields, test_merge_gate_evaluation_emits_canonical_mission_fields); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/contract/test_machine_facing_canonical_fields.py",
+      "test": "test_orchestrator_transition_payloads_emit_canonical_mission_fields",
+      "kind": "retired",
+      "subject": "orchestrator-api start-implementation payload",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is the host payload tests in the same file (test_agent_status_payload_emits_canonical_mission_fields, test_acceptance_summary_emits_canonical_mission_fields, test_merge_gate_evaluation_emits_canonical_mission_fields); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/contract/test_machine_facing_canonical_fields.py",
+      "test": "test_orchestrator_error_payloads_emit_canonical_mission_fields",
+      "kind": "retired",
+      "subject": "orchestrator-api accept-mission/consolidate-mission error payloads",
+      "reason": "the orchestrator-api arm of a dual-door test; the surviving CLI arm is the host payload tests in the same file (test_agent_status_payload_emits_canonical_mission_fields, test_acceptance_summary_emits_canonical_mission_fields, test_merge_gate_evaluation_emits_canonical_mission_fields); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/contract/test_terminology_guards.py",
+      "test": "test_orchestrator_api_docs_do_not_teach_removed_json_flag_or_unpinned_provider_source",
+      "kind": "retired",
+      "subject": "live-doc patterns for orchestrator-api --json and the orchestrator provider source",
+      "reason": "guarded how docs taught a command that no longer exists; no CLI arm (the docs' removal of the interface is WP07's); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/contract/test_terminology_guards.py",
+      "test": "test_orchestrator_api_envelope_width_unchanged",
+      "kind": "retired",
+      "subject": "specify_cli.orchestrator_api.envelope.make_envelope",
+      "reason": "pinned the deleted envelope's shape; no CLI arm; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/cli_gate/test_safe_commands.py",
+      "test": "test_orchestrator_contract_version_not_blocked_on_stale_project",
+      "kind": "retired",
+      "subject": "schema-version gate classification of orchestrator-api verbs",
+      "reason": "classified verbs of a command that no longer exists; the gate's host-command behaviour stays pinned by the other tests in tests/cli_gate/ (test_version_flag_not_blocked_for_unsafe_command_on_stale_project, test_subcommand_verbose_short_flag_does_not_bypass_stale_gate); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/cli_gate/test_safe_commands.py",
+      "test": "test_orchestrator_usage_errors_not_blocked_on_stale_project",
+      "kind": "retired",
+      "subject": "schema-version gate classification of orchestrator-api verbs",
+      "reason": "classified verbs of a command that no longer exists; the gate's host-command behaviour stays pinned by the other tests in tests/cli_gate/ (test_version_flag_not_blocked_for_unsafe_command_on_stale_project, test_subcommand_verbose_short_flag_does_not_bypass_stale_gate); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/cli_gate/test_unsafe_commands.py",
+      "test": "test_orchestrator_mutating_verb_stale_project_exits_4",
+      "kind": "retired",
+      "subject": "schema-version gate classification of orchestrator-api verbs",
+      "reason": "classified verbs of a command that no longer exists; the gate's host-command behaviour stays pinned by the other tests in tests/cli_gate/ (test_version_flag_not_blocked_for_unsafe_command_on_stale_project, test_subcommand_verbose_short_flag_does_not_bypass_stale_gate); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/_support/orchestrator_experimental.py",
+      "kind": "retired",
+      "subject": "orchestrator_experimental_opt_in pytest plugin (SPEC_KITTY_ORCHESTRATOR_EXPERIMENTAL)",
+      "reason": "test support for the experimental orchestrator-api verbs; its last users were the API arms WP04 dropped, and its registration in tests/conftest.py goes with it; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP04"
+    },
+    {
+      "file": "tests/status/test_claim_release.py",
+      "test": "test_move_task_and_the_api_record_the_same_planned_release",
+      "subject": "move-task and orchestrator-api transition --to planned record the same claim release",
+      "reason": "a two-door parity test: its only guarantee was that move-task's release equals planned_claim_release_delta(), the API door's builder, which goes with the API; move-task still builds its release from planned_claim_release_fields(); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/compat/test_safety_modes_classify_every_command.py",
+      "test": "test_every_orchestrator_api_verb_is_classified_exactly_once",
+      "subject": "compat safety classification of orchestrator-api verbs",
+      "reason": "classified the verbs of a command that no longer exists; its safety predicate is deleted with it, and the doctor classification tests in the same file stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/compat/test_safety_modes_classify_every_command.py",
+      "test": "test_mutating_orchestrator_api_verbs_are_unsafe",
+      "subject": "compat safety classification of orchestrator-api verbs",
+      "reason": "classified the verbs of a command that no longer exists; its safety predicate is deleted with it, and the doctor classification tests in the same file stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/compat/test_safety_modes_classify_every_command.py",
+      "test": "test_read_only_orchestrator_api_verbs_stay_safe",
+      "subject": "compat safety classification of orchestrator-api verbs",
+      "reason": "classified the verbs of a command that no longer exists; its safety predicate is deleted with it, and the doctor classification tests in the same file stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/upgrade/test_incumbent_notice.py",
+      "test": "test_the_release_note_names_the_contract_version_this_release_serves",
+      "subject": "upgrade release note names the served orchestrator-api contract version",
+      "reason": "no contract is served once the interface is withdrawn; replaced in the same file by test_the_release_note_says_the_orchestrator_api_interface_is_withdrawn, which asserts the new note (FR-003); the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/specify_cli/cli/commands/agent/test_finalize_tasks_orchestration.py",
+      "test": "test_api_authored_scope_is_confirmed_after_a_landed_commit",
+      "subject": "finalize-tasks confirms the API-authored design finalization scope after a landed commit",
+      "reason": "pinned the design-authoring receipt gate in finalize-tasks (_enter_api_authored_finalize_scope), which is removed with design authoring (research decision 6, D3); the other orchestration pins in the file stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api and design authoring with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/consolidation/test_single_rollback_authority.py",
+      "test": "test_a_lane_is_merged_only_by_the_two_paths_that_run_the_approval_bound",
+      "subject": "lane merge callers each run the approval bound (#5668)",
+      "reason": "renamed to test_a_lane_is_merged_only_by_the_path_that_runs_the_approval_bound in the same file: the second landing path (orchestrator_api/consolidation.py) is deleted, so one caller remains and the pin keeps its guarantee for it; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_no_unsandboxed_agent_dispatch.py",
+      "test": "test_allowed_file_still_defines_the_ban_list",
+      "subject": "the unsandboxed-dispatch gate's one allow-listed file still defines BANNED_FLAGS",
+      "reason": "the allow-listed file (src/specify_cli/orchestrator_api/envelope.py) is deleted with the interface; the four flags are inlined in the gate, which now allows no file, so there is no allow-list entry left to justify; the scan and its detector self-tests stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "file": "tests/architectural/test_evidence_gates_check_origin.py",
+      "test": "test_origin_gated_bypass_is_only_taken_after_a_check",
+      "subject": "every root reaching the origin_gated bypass runs a freshness check first",
+      "reason": "the origin_gated parameter of _run_lane_based_consolidation is deleted (its one caller, orchestrator_api/consolidation.py, went with the interface), so the executor door always runs the origin freshness check and no caller can skip it; the bypass scan and its planted cases guard a keyword no function accepts, while the entry-point scan and its planted cases stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP06"
+    },
+    {
+      "file": "tests/architectural/test_evidence_gates_check_origin.py",
+      "test": "test_origin_gated_bypass_sites_are_found",
+      "subject": "non-vacuity: the origin_gated bypass scan finds a planted site",
+      "reason": "the origin_gated parameter of _run_lane_based_consolidation is deleted (its one caller, orchestrator_api/consolidation.py, went with the interface), so the executor door always runs the origin freshness check and no caller can skip it; the bypass scan and its planted cases guard a keyword no function accepts, while the entry-point scan and its planted cases stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP06"
+    },
+    {
+      "file": "tests/architectural/test_evidence_gates_check_origin.py",
+      "test": "test_planted_bypass_without_a_check_is_flagged",
+      "subject": "a planted origin_gated bypass with no check is flagged",
+      "reason": "the origin_gated parameter of _run_lane_based_consolidation is deleted (its one caller, orchestrator_api/consolidation.py, went with the interface), so the executor door always runs the origin freshness check and no caller can skip it; the bypass scan and its planted cases guard a keyword no function accepts, while the entry-point scan and its planted cases stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP06"
+    },
+    {
+      "file": "tests/architectural/test_evidence_gates_check_origin.py",
+      "test": "test_planted_check_after_the_bypass_is_flagged",
+      "subject": "a planted check after the origin_gated bypass is flagged",
+      "reason": "the origin_gated parameter of _run_lane_based_consolidation is deleted (its one caller, orchestrator_api/consolidation.py, went with the interface), so the executor door always runs the origin freshness check and no caller can skip it; the bypass scan and its planted cases guard a keyword no function accepts, while the entry-point scan and its planted cases stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP06"
+    },
+    {
+      "file": "tests/architectural/test_evidence_gates_check_origin.py",
+      "test": "test_planted_bypass_after_a_check_passes",
+      "subject": "a planted origin_gated bypass after a check passes",
+      "reason": "the origin_gated parameter of _run_lane_based_consolidation is deleted (its one caller, orchestrator_api/consolidation.py, went with the interface), so the executor door always runs the origin freshness check and no caller can skip it; the bypass scan and its planted cases guard a keyword no function accepts, while the entry-point scan and its planted cases stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP06"
+    },
+    {
+      "file": "tests/architectural/test_evidence_gates_check_origin.py",
+      "test": "test_planted_explicit_false_is_not_a_bypass",
+      "subject": "origin_gated=False is not a bypass",
+      "reason": "the origin_gated parameter of _run_lane_based_consolidation is deleted (its one caller, orchestrator_api/consolidation.py, went with the interface), so the executor door always runs the origin freshness check and no caller can skip it; the bypass scan and its planted cases guard a keyword no function accepts, while the entry-point scan and its planted cases stay; the Operator's decisions of 2026-12-25 withdraw spec-kitty orchestrator-api with no replacement (#8569)",
+      "kind": "retired",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP06"
     }
   ]
 }

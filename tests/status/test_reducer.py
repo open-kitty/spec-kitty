@@ -1038,8 +1038,8 @@ class TestReviewResultSlot:
     ) -> None:
         """Reviewer finding: emit applies no ``from_lane`` filter, so a
         single-hop ``in_progress -> approved`` (a legal edge per
-        ``InProgressState.allowed_targets``, e.g. the external
-        ``orchestrator_api`` ``transition`` ingress) carrying evidence AND a
+        ``InProgressState.allowed_targets``, e.g. ``agent status emit
+        --to approved``) carrying evidence AND a
         populated ``ReviewResult`` is constructible without ever passing
         through ``in_review``. A trigger keyed solely on
         ``from_lane == IN_REVIEW`` would silently drop this verdict -- the

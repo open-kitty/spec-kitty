@@ -34,7 +34,7 @@ acceptance was never recorded (`ACCEPTANCE_NOT_RECORDED`, before any branch move
 and remains the mission-close operation.
 
 Acceptance is recorded as `accepted_at` in the Mission's `meta.json` by `spec-kitty accept`
-(`local` or `pr` mode) and by `orchestrator-api accept-mission`; `accept --mode checklist`
+(`local` or `pr` mode); `accept --mode checklist`
 records nothing. Two cases are not refused by this check: a Mission whose landing is already
 recorded (`merged_at`), and a consolidation that already has a merge record (a `--resume`, or a
 re-run after an interrupted attempt). Acceptance recorded before a later work-package transition
@@ -165,10 +165,9 @@ check without making it true (#7512). The levers in full:
   for that instead:
   - for one run: `spec-kitty accept --waive-path-conventions --waive-reason "<why>"`. The
     reason is required and is recorded on the acceptance history entry in `meta.json`.
-    `orchestrator-api` has no per-run flag.
   - for every run of one Mission: add `"path_conventions": "waived"` and a non-empty
     `"path_conventions_rationale"` to the Mission's `meta.json`. Every accept path honors
-    it, `orchestrator-api` included, and accept prints the rationale. A malformed
+    it, and accept prints the rationale. A malformed
     declaration waives nothing and says what is wrong with it.
 - **No override copy.** Earlier releases offered copying the packaged `mission.yaml` to
   `.kittify/overrides/missions/<mission-type>/mission.yaml` as a last resort. Spec Kitty 4.0.0
@@ -362,8 +361,7 @@ checkout you run from, so a checkout whose branch does not carry the landing, or
 a Mission whose landing `accept --mode pr --merge-commit` recorded, still fails
 later instead. A Mission that landed through a pull request merge commit can
 still record acceptance with `spec-kitty accept --mission <handle> --mode pr
---merge-commit <sha>`, which the refusal names. `orchestrator-api accept-mission`
-does not have this early refusal yet. Recording acceptance after the close is not
+--merge-commit <sha>`, which the refusal names. Recording acceptance after the close is not
 supported yet ([#8219](https://github.com/spec-kitty/spec-kitty/issues/8219)).
 
 ## After Consolidation

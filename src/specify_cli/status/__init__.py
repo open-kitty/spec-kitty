@@ -10,7 +10,6 @@ from pathlib import Path
 
 from specify_cli.frontmatter import FrontmatterError
 
-from .design import check_no_snapshot_drift, tasks_are_finalized
 from .models import (
     AgentAssignment,
     CurrentWpState,
@@ -140,9 +139,9 @@ from .verdict_vocab import (
 )
 from .review_result_parse import (
     # WP08 (worktree-root-resolution, FR-010/FR-011): promoted onto the facade
-    # so both verdict surfaces (``orchestrator-api transition`` and ``agent
-    # status emit``) validate ``--review-result-json`` through the SAME parser
-    # WITHOUT a direct ``specify_cli.status.review_result_parse`` import
+    # so the verdict surface (``agent status emit``) validates
+    # ``--review-result-json`` through the status parser WITHOUT a direct
+    # ``specify_cli.status.review_result_parse`` import
     # (test_status_module_boundary.py). Depends only on .models/.verdict_vocab,
     # both imported above -- no cycle.
     parse_review_result_json,
@@ -167,7 +166,7 @@ from .actor import (
     role_for_hop,
     role_for_wp,
 )
-from .claim_release import planned_claim_release_delta, planned_claim_release_fields
+from .claim_release import planned_claim_release_fields
 from .emit import (
     TransitionError,
     build_claim_policy_metadata,
@@ -586,8 +585,6 @@ __all__ = [
     "resolve_status_read",
     "topic_holder_mission_dir",
     "seed_scratch_event_log",
-    "check_no_snapshot_drift",
-    "tasks_are_finalized",
     "ActiveWPStatus",
     "CutOverVerdict",
     "LANE_HEAD_KEY",
@@ -675,7 +672,6 @@ __all__ = [
     "WPInnerStateDelta",
     "annotate",
     "build_claim_policy_metadata",
-    "planned_claim_release_delta",
     "planned_claim_release_fields",
     "claim_policy_metadata",
     "build_resolved_actor",

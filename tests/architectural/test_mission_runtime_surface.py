@@ -190,7 +190,7 @@ _PUBLIC_SURFACE = sorted(
         # (stored single_branch + meta.mission_branch, else target_branch) and
         # its repository-reading shell. Every write-branch site (implement's
         # planning commit, the owned-checkout preflight, workspace resolution,
-        # the context resolver, the orchestrator API) routes through them
+        # the context resolver) routes through them
         # instead of re-deriving from meta.json / lanes.json.
         "single_branch_write_ref",
         "resolve_single_branch_write_ref",

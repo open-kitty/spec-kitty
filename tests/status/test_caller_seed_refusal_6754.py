@@ -10,9 +10,7 @@ writer and manufacture one.
 The matrix, arm by arm:
 
 * **Refused** — a caller-supplied identity that would be recorded verbatim as a seed:
-  ``agent status emit --actor``, the four ``orchestrator-api`` lifecycle verbs (pinned in
-  ``tests/specify_cli/orchestrator_api/test_caller_seed_refusal_6754.py``), the hidden
-  ``implement --actor`` (pinned in
+  ``agent status emit --actor``, the hidden ``implement --actor`` (pinned in
   ``tests/specify_cli/cli/commands/test_implement_caller_seed_refusal_6754.py``), and the
   shared lenient builder ``actor_from_option`` unless the caller replays a recorded value.
 * **Allowed** — an explicit compact ``--agent`` (strict parse: tool ``migration``, never a

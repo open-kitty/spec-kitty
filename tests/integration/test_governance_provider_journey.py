@@ -13,6 +13,10 @@ from this installation, so the provider is established and unavailable:
 * ``agent mission create`` refuses whatever the statement says, because the
   Mission Type definition is a required input, and the supplied local definition
   is not used in its place.
+
+One test answers through the Charter test double instead, installed in the CLI's own
+process: ``agent mission create`` refuses a definition Charter served under another
+Mission Type id, and creates when it is served under the requested one.
 """
 
 from __future__ import annotations
@@ -210,3 +214,57 @@ def test_a_governed_project_cannot_create_a_mission_from_local_material(tmp_path
     assert any(code in created.stdout + created.stderr for code in _UNAVAILABLE)
     assert "A local definition is not used in its place" in created.stdout + created.stderr
     assert not list((project.repo / "kitty-specs").glob("other-*"))
+
+
+_CHECKOUT = Path(__file__).resolve().parents[2]
+
+
+def _with_charter_double(base_env: dict[str, str], tmp_path: Path, *, served_id: str | None) -> dict[str, str]:
+    """An env under which the real CLI process consults the Charter test double of ``tests/core/test_charter_provider``.
+
+    The double replaces ``openkitty_charter_client`` in-process (the client is consumed, not owned), so it is
+    installed in the CLI's own interpreter through a ``sitecustomize`` module on its ``PYTHONPATH``. The
+    endpoint is never contacted: the double answers every read. *served_id* is the id the served
+    definition carries; ``None`` serves the requested id.
+    """
+    site = tmp_path / f"charter-double-{served_id or 'requested'}"
+    site.mkdir()
+    (site / "sitecustomize.py").write_text(
+        "import sys\n"
+        f"sys.path.insert(0, {str(_CHECKOUT)!r})\n"
+        "from tests.core.test_charter_provider import _Service, _client_module\n"
+        f"sys.modules['openkitty_charter_client'] = _client_module(_Service(served_id={served_id!r}))\n",
+        encoding="utf-8",
+    )
+    env = dict(base_env)
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(site), env.get("PYTHONPATH", "")]))
+    env["SPEC_KITTY_CHARTER_URL"] = "http://127.0.0.1:9"
+    return env
+
+
+def test_a_governed_create_refuses_a_definition_charter_served_under_another_id(tmp_path: Path) -> None:
+    """FR-006 through the real CLI: Charter serves a ``research`` definition when ``checks`` is asked for (#8541).
+
+    The Mission would record the type it asked for while running another type's definition, so the
+    create refuses by name and changes nothing. Same project, served under the requested id: it creates.
+    """
+    project = _Project(tmp_path)
+    project.govern()
+    head, branches = _git(project.repo, "rev-parse", "HEAD"), _git(project.repo, "branch", "--list")
+    base_env = dict(project.env)
+
+    project.env = _with_charter_double(base_env, tmp_path, served_id="research")
+    refused = project.create("demo")
+
+    assert refused.returncode != 0, refused.stdout + refused.stderr
+    assert "MISSION_DEFINITION_ID_MISMATCH" in refused.stdout + refused.stderr
+    assert "'research' for 'checks'" in refused.stdout + refused.stderr
+    assert not list((project.repo / "kitty-specs").glob("*"))
+    assert (_git(project.repo, "rev-parse", "HEAD"), _git(project.repo, "branch", "--list")) == (head, branches)
+
+    project.env = _with_charter_double(base_env, tmp_path, served_id=None)
+    created = project.create("demo")
+
+    assert created.returncode == 0, created.stdout + created.stderr
+    slug = str(_json(created)["mission_slug"])
+    assert [entry.name for entry in (project.repo / "kitty-specs").iterdir()] == [slug]

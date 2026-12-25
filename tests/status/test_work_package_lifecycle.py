@@ -668,7 +668,7 @@ def test_blank_operator_note_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("lane", [Lane.FOR_REVIEW, Lane.IN_REVIEW, Lane.APPROVED])
 def test_callers_without_review_lane_exit_keep_the_old_refusal(tmp_path: Path, lane: Lane) -> None:
-    """``spec-kitty implement`` and ``orchestrator-api start-implementation`` never opt in (#5446)."""
+    """``spec-kitty implement`` never opts in (#5446)."""
     feature_dir = _feature_dir(tmp_path)
     _seed_review_lane(feature_dir, lane)
     before = len(read_events(feature_dir))

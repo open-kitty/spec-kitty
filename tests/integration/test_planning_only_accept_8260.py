@@ -12,8 +12,6 @@ isolated HOME:
 
 * :func:`test_planning_only_default_mission_accepts_then_consolidates` -- the reproduction: host
   ``accept`` on the Mission branch records acceptance, then ``consolidate`` lands the Mission.
-* :func:`test_orchestrator_api_accepts_the_same_mission` -- ``orchestrator-api accept-mission``
-  shares the gate and accepts it too.
 * :func:`test_an_explicit_topology_mission_still_refuses_on_a_foreign_branch` -- negative: an
   explicit-topology planning-only Mission whose planning lane writes to the target is still
   refused on a branch that is not its write branch.
@@ -193,17 +191,6 @@ def test_planning_only_default_mission_accepts_then_consolidates(tmp_path: Path)
 
     assert consolidated.returncode == 0, f"an accepted planning-only Mission consolidates. output:\n{_flat(consolidated)[-3000:]}"
     assert _git(mission.repo, "show", f"main:{_OWNED}") == "# Design note", "the planning work lands on the target"
-
-
-def test_orchestrator_api_accepts_the_same_mission(tmp_path: Path) -> None:
-    mission = _approved_planning_only_mission(tmp_path)
-    _assert_default_on_mission_branch(mission)
-
-    accepted = _sk(mission.repo, mission.env, "orchestrator-api", "accept-mission", "--mission", mission.slug, "--actor", "carol")
-    envelope = json.loads(accepted.stdout)
-
-    assert envelope.get("success") is True, f"#8260: orchestrator-api shares the branch gate. envelope={envelope} stderr={accepted.stderr[-2000:]}"
-    assert mission.meta().get("accepted_at"), "accept-mission must record the acceptance in meta.json"
 
 
 def test_an_explicit_topology_mission_still_refuses_on_a_foreign_branch(tmp_path: Path) -> None:

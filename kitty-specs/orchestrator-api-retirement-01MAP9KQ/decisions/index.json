@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-25T10:34:34.503667Z",
+      "decision_id": "01MAPC8J4757YBFE0RVK0A7XJF",
+      "final_answer": "Confirm",
+      "input_key": "requirement_set_confirmed",
+      "mission_id": "01MAP9KQ6AE1839YSJW0N93R1K",
+      "mission_slug": "orchestrator-api-retirement-01MAP9KQ",
+      "opened_by": "cli",
+      "options": [
+        "Confirm",
+        "Amend",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Confirm the requirement set extracted from the verified Ghost Protocol inventory (FR-001..013, NFR-001..003, C-001..005)?",
+      "rationale": null,
+      "resolved_at": "2026-12-25T10:39:36.725810Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.requirement-set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAP9KQ6AE1839YSJW0N93R1K",
+  "version": 1
+}

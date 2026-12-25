@@ -71,7 +71,6 @@ flowchart TB
     end
 
     op["Op Tier — dispatch + pre/post-mission lifecycle"]
-    orchestrator["External Orchestrator"] --> cli
     extTracker["External Tracker (local provider)"]
 
     cli --> op
@@ -233,7 +232,7 @@ execution/routing invariants.
 
 ## Interaction Constraints
 
-1. State transitions are host-authoritative; orchestrator, API consumers
+1. State transitions are host-authoritative; API consumers
    and trackers use contract surfaces only.
 2. Modules communicate through OHS facades; `status` internals are import-forbidden
    outside Mission Management.

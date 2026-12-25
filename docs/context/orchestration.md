@@ -256,9 +256,9 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | Standard JSON wrapper around the output of every `spec-kitty orchestrator-api` command: `contract_version`, `command`, `timestamp`, `correlation_id`, `success`, `error_code` and `data` (`make_envelope`, `src/specify_cli/orchestrator_api/envelope.py`). |
+| **Definition** | Withdrawn in 4.0.0 with the `orchestrator-api` command group ([ADR 2026-12-25-1](../adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)); kept as the record of the term. Standard JSON wrapper around the output of every command of the `orchestrator-api` command group: `contract_version`, `command`, `timestamp`, `correlation_id`, `success`, `error_code` and `data`. |
 | **Context** | Orchestration |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Related terms** | [Orchestrator API](#orchestrator-api), [Contract Version](#contract-version), [JSON](./technology-foundations.md#json) |
 
@@ -268,9 +268,9 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | Version number on the orchestrator API that tells consumers whether the API has changed in a breaking way. |
+| **Definition** | Withdrawn in 4.0.0 with the `orchestrator-api` command group ([ADR 2026-12-25-1](../adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)); kept as the record of the term. Version number on the orchestrator API that told consumers whether the API had changed in a breaking way (last `3.3.0`). |
 | **Context** | Orchestration |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Related terms** | [Orchestrator API](#orchestrator-api), [Command Envelope](#command-envelope) |
 
@@ -280,9 +280,9 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | JSON-based interface that lets external orchestration tools drive Spec Kitty operations programmatically: the `spec-kitty orchestrator-api` command group, whose commands answer in the [Command Envelope](#command-envelope) instead of human-facing output. |
+| **Definition** | Withdrawn in 4.0.0 with the `orchestrator-api` command group ([ADR 2026-12-25-1](../adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)); kept as the record of the term. JSON-based interface that let external orchestration tools drive Spec Kitty operations programmatically: the `orchestrator-api` command group, whose commands answered in the [Command Envelope](#command-envelope) instead of human-facing output. Programmatic readers now use `--json` on ordinary commands. |
 | **Context** | Orchestration |
-| **Status** | canonical |
+| **Status** | deprecated |
 | **Applicable to** | `1.x`, `2.x` |
 | **Related terms** | [Command Envelope](#command-envelope), [API](./technology-foundations.md#api) |
 
@@ -745,7 +745,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | A command that turns a Mission's local status or code into a durable verdict: review workspace preparation (`agent action review`), `accept`, `consolidate`, and the `orchestrator-api` `accept-mission` and `consolidate-mission` forms. Each one runs the [origin freshness check](#origin-freshness-check) before it trusts a local branch. Enforced by `tests/architectural/test_evidence_gates_check_origin.py`. |
+| **Definition** | A command that turns a Mission's local status or code into a durable verdict: review workspace preparation (`agent action review`), `accept` and `consolidate`. Each one runs the [origin freshness check](#origin-freshness-check) before it trusts a local branch. Enforced by `tests/architectural/test_evidence_gates_check_origin.py`. |
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
@@ -758,7 +758,7 @@ Mission topology terms (the four topologies, write checkout, repo-root lane, cod
 
 | | |
 |---|---|
-| **Definition** | Refreshing the remote's view of a branch in the current invocation and classifying the local branch against it. The verdict is one of `up_to_date`, `behind`, `ahead`, `diverged`, `local_missing`, `remote_missing`, `unreachable`, `no_remote`, `remote_ambiguous` or `compare_failed`; `not_checked` is recorded when the check is `off` and nothing was contacted (`FreshnessState`, `src/specify_cli/git/origin_freshness.py`). A landing-path gate (`consolidate`, `accept`, the two `orchestrator-api` gates) refuses on `ORIGIN_STATUS_STALE`, `ORIGIN_LANE_STALE`, `ORIGIN_UNREACHABLE`, `ORIGIN_REMOTE_AMBIGUOUS` or `ORIGIN_COMPARE_FAILED` unless the operator passes `--origin-check warn` (default `SPEC_KITTY_ORIGIN_CHECK`); `off` contacts nothing and accepts stale evidence. `ORIGIN_LANE_DIVERGED` is `agent action review` only, which has no flag: only `SPEC_KITTY_ORIGIN_CHECK=warn` lifts it. Owned by `specify_cli.git.origin_freshness`; every remote read (listing, fetch, clone, `remote show`) belongs to `kernel.git.remote`, while push is excluded (FR-015, #5858). See ADR [2026-10-06-3](../adr/4.x/2026-10-06-3-evidence-gates-check-origin-freshness.md). |
+| **Definition** | Refreshing the remote's view of a branch in the current invocation and classifying the local branch against it. The verdict is one of `up_to_date`, `behind`, `ahead`, `diverged`, `local_missing`, `remote_missing`, `unreachable`, `no_remote`, `remote_ambiguous` or `compare_failed`; `not_checked` is recorded when the check is `off` and nothing was contacted (`FreshnessState`, `src/specify_cli/git/origin_freshness.py`). A landing-path gate (`consolidate`, `accept`) refuses on `ORIGIN_STATUS_STALE`, `ORIGIN_LANE_STALE`, `ORIGIN_UNREACHABLE`, `ORIGIN_REMOTE_AMBIGUOUS` or `ORIGIN_COMPARE_FAILED` unless the operator passes `--origin-check warn` (default `SPEC_KITTY_ORIGIN_CHECK`); `off` contacts nothing and accepts stale evidence. `ORIGIN_LANE_DIVERGED` is `agent action review` only, which has no flag: only `SPEC_KITTY_ORIGIN_CHECK=warn` lifts it. Owned by `specify_cli.git.origin_freshness`; every remote read (listing, fetch, clone, `remote show`) belongs to `kernel.git.remote`, while push is excluded (FR-015, #5858). See ADR [2026-10-06-3](../adr/4.x/2026-10-06-3-evidence-gates-check-origin-freshness.md). |
 | **Context** | Orchestration |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |

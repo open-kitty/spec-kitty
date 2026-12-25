@@ -115,8 +115,7 @@ def held_merge_scratch() -> Iterator[Path]:
 
     The lock dies with the process, so a scratch whose lock nobody holds belongs to a run that was
     killed (``SIGKILL`` skips every cleanup) and :func:`prune_dead_merge_scratch` may handle it; a
-    scratch another live process merges in (``consolidate``, or ``orchestrator-api
-    consolidate-mission``, which takes no merge lock) is never touched. The caller removes the
+    scratch another live process merges in (another ``consolidate`` run) is never touched. The caller removes the
     worktree inside the body; the lock file goes on the way out.
     """
     path = Path(tempfile.mkdtemp(prefix=MERGE_SCRATCH_PREFIX))

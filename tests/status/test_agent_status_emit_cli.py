@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from typer.testing import CliRunner
@@ -121,3 +121,34 @@ def test_status_emit_readback_failure_uses_structured_diagnostic(
     assert output["to_lane"] == "claimed"
     assert output["status_events_path"] == str(repo_with_mission / "kitty-specs" / "017-test-feature" / "status.events.jsonl")
     assert "persistence verification failed" in output["error"]
+
+
+@patch("specify_cli.cli.commands.agent.status.locate_project_root")
+@patch("specify_cli.cli.commands.agent.status._find_mission_slug")
+def test_status_emit_to_claimed_records_the_claiming_agent(
+    mock_slug: MagicMock,
+    mock_root: MagicMock,
+    repo_with_mission: Path,
+) -> None:
+    """``agent status emit --to claimed`` records the claimant on the claim and in the snapshot (#5781).
+
+    Before #5781 this path wrote no ``agent`` sidecar, so the reduced snapshot showed no owner and
+    the host ``move-task`` ownership guard never applied. This arm was host-only; it moved
+    here when the module that held it was retired (#8569).
+    """
+    from specify_cli.status import reduce
+    from specify_cli.status.models import Lane
+    from specify_cli.status.store import read_event_stream, read_events
+
+    mock_root.return_value = repo_with_mission
+    mock_slug.return_value = "017-test-feature"
+    feature_dir = repo_with_mission / "kitty-specs" / "017-test-feature"
+
+    result = runner.invoke(app, ["emit", "WP01", "--to", "claimed", "--actor", "claude", "--mission", "017-test-feature"])
+
+    assert result.exit_code == 0, result.output
+    stream = read_event_stream(feature_dir)
+    assert reduce(stream.transitions, stream.annotations).work_packages["WP01"]["agent"] == "claude"
+    claims = [e for e in read_events(feature_dir) if e.wp_id == "WP01" and Lane(e.to_lane) == Lane.CLAIMED]
+    assert claims, "no claim event recorded"
+    assert (claims[-1].policy_metadata or {}).get("agent") == "claude"

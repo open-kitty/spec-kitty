@@ -1,22 +1,18 @@
-"""Both-direction parity for the shared, topology-aware ``for_review`` gate (#3547).
+"""Both-direction verdicts of the shared, topology-aware ``for_review`` gate (#3547).
 
 FR-011 / contract C-7. The ``for_review`` commit gate is hoisted to a
 surface-neutral ``lanes``-side leaf (:func:`evaluate_for_review_gate`) returning a
-:class:`GateDecision` (never raising the orchestrator envelope). This test proves
-the ONE gate yields the SAME verdict via the hoisted leaf AND via the real
-``orchestrator-api transition`` surface, across ``{primary, worktree, clone}``
+:class:`GateDecision` (never raising a surface's own error). This test proves
+the ONE gate yields the right verdict across ``{primary, worktree, clone}``
 checkouts, in BOTH directions:
 
-* satisfied commits -> PASS (leaf ``passed`` True; transition exit 0)
-* unsatisfied commits -> FAIL (leaf ``passed`` False; transition rejected)
+* satisfied commits -> PASS (leaf ``passed`` True)
+* unsatisfied commits -> FAIL (leaf ``passed`` False)
 
-Honesty note (per WP08): this leg is internal-API (the leaf) + one real
-orchestrator surface (the ``transition`` CLI). There is no separate CLI verdict
-door for the gate today (WP09 adds ``agent status emit``), so "both surfaces"
-here means the leaf and the orchestrator-api transition path.
-
-Permanent guard (#3547, fixed): the hoisted leaf ``specify_cli.lanes.for_review_gate``
-now exists and this matrix keeps both surfaces in verdict parity.
+The S2 tests below drive the CLI surfaces that delegate to the leaf
+(``agent status emit`` and ``move-task``'s shared verdict). The second surface
+this matrix once compared against, the orchestrator API's ``transition``, was
+retired with that interface (#8569).
 """
 
 from __future__ import annotations
@@ -25,7 +21,6 @@ import json
 import subprocess
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 
@@ -34,8 +29,9 @@ from typer.testing import CliRunner
 
 from specify_cli.lanes.for_review_gate import GateDecision, evaluate_for_review_gate
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.orchestrator_api.commands import app
+from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
+from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
+from specify_cli.status import claim_policy_metadata, start_implementation_status
 from specify_cli.status.models import Lane, StatusEvent
 
 pytestmark = [pytest.mark.unit, pytest.mark.git_repo]
@@ -57,20 +53,6 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
     import specify_cli.status.emit as status_emit
 
     monkeypatch.setattr(status_emit, "_status_fan_out", lambda *a, **k: None)
-
-
-def _valid_policy_json() -> str:
-    return json.dumps(
-        {
-            "orchestrator_id": "test-orch",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -168,50 +150,29 @@ def _build_mission(repo: Path) -> Path:
 
 
 def _start_implementation(repo: Path) -> Path:
-    """Allocate the lane worktree (planned->in_progress) and return its path."""
-    with patch(
-        "specify_cli.orchestrator_api._common._get_main_repo_root",
-        return_value=repo,
-    ):
-        result = runner.invoke(
-            app,
-            [
-                "start-implementation",
-                "--mission",
-                MISSION_DIRNAME,
-                "--wp",
-                "WP01",
-                "--actor",
-                "claude",
-                "--policy",
-                _valid_policy_json(),
-            ],
-        )
-    assert result.exit_code == 0, result.output
-    return Path(json.loads(result.output)["data"]["workspace_path"])
+    """Allocate the lane worktree and claim WP01 (planned->in_progress) as host ``implement`` does; return its path.
 
-
-def _transition_for_review(repo: Path) -> Any:
-    with patch(
-        "specify_cli.orchestrator_api._common._get_main_repo_root",
-        return_value=repo,
-    ):
-        return runner.invoke(
-            app,
-            [
-                "transition",
-                "--mission",
-                MISSION_DIRNAME,
-                "--wp",
-                "WP01",
-                "--to",
-                "for_review",
-                "--actor",
-                "claude",
-                "--policy",
-                _valid_policy_json(),
-            ],
-        )
+    Uses the two production steps native ``agent action implement`` runs: the lane allocator
+    (``allocate_lane_worktree``) and the claim emit (``start_implementation_status``) with the
+    host claim sidecar. The fixture is a hand-built Mission, so the CLI's own planning gates
+    (recorded analysis, complete ``meta.json``) are not part of what this setup exercises.
+    """
+    feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
+    manifest = read_lanes_json(feature_dir)
+    assert manifest is not None
+    allocated, _branch = allocate_lane_worktree(repo, MISSION_DIRNAME, "WP01", manifest)
+    workspace: Path = allocated
+    start_implementation_status(
+        feature_dir=feature_dir,
+        mission_slug=MISSION_DIRNAME,
+        wp_id="WP01",
+        actor="claude",
+        workspace_context=f"worktree:{workspace}",
+        execution_mode="worktree",
+        repo_root=repo,
+        policy_metadata=claim_policy_metadata(None, "claude"),
+    )
+    return workspace
 
 
 def _resolve_gate_root(topology: str, repo: Path, lane_worktree: Path) -> Path:
@@ -231,8 +192,8 @@ def _resolve_gate_root(topology: str, repo: Path, lane_worktree: Path) -> Path:
 
 @pytest.mark.parametrize("topology", ["primary", "worktree", "clone"])
 @pytest.mark.parametrize("satisfied", [True, False])
-def test_for_review_gate_parity_both_directions(tmp_path: Path, topology: str, satisfied: bool) -> None:
-    """One gate, one verdict: leaf and orchestrator agree per topology & direction."""
+def test_for_review_gate_verdict_both_directions(tmp_path: Path, topology: str, satisfied: bool) -> None:
+    """One gate, one verdict per topology & direction."""
     repo = _build_mission(tmp_path / topology)
     lane_worktree = _start_implementation(repo)
 
@@ -244,7 +205,7 @@ def test_for_review_gate_parity_both_directions(tmp_path: Path, topology: str, s
 
     gate_root = _resolve_gate_root(topology, repo, lane_worktree)
 
-    # Surface 1 -- the hoisted, surface-neutral leaf: returns a decision, no raise.
+    # The hoisted, surface-neutral leaf: returns a decision, no raise.
     decision = evaluate_for_review_gate(gate_root, MISSION_DIRNAME, "WP01", force=False)
     assert isinstance(decision, GateDecision)
     assert decision.passed is satisfied, decision.reason
@@ -252,16 +213,6 @@ def test_for_review_gate_parity_both_directions(tmp_path: Path, topology: str, s
         # Fail-closed decision must name the lane for the caller to render.
         assert decision.lane_id == "lane-a"
         assert decision.reason  # non-empty guidance
-
-    # Surface 2 -- the real orchestrator-api transition path (delegates to the leaf).
-    result = _transition_for_review(repo)
-    orchestrator_passed = result.exit_code == 0
-    assert orchestrator_passed is satisfied, result.output
-    if not satisfied:
-        assert json.loads(result.output)["error_code"] == "TRANSITION_REJECTED"
-
-    # Parity: identical repo state -> identical verdict on both surfaces.
-    assert decision.passed is orchestrator_passed
 
 
 def test_for_review_gate_force_bypasses_without_lanes(tmp_path: Path) -> None:
@@ -310,7 +261,7 @@ def _move_task_verdict(repo: Path) -> tuple[bool, list[str]]:
     return _validate_ready_for_review(repo, MISSION_DIRNAME, "WP01", False)
 
 
-def test_transition_passes_with_checkout_removed(tmp_path: Path) -> None:
+def test_gate_passes_with_checkout_removed(tmp_path: Path) -> None:
     repo = _build_mission(tmp_path / "r")
     lane_worktree = _start_implementation(repo)
     _commit_in_checkout(lane_worktree)
@@ -318,8 +269,6 @@ def test_transition_passes_with_checkout_removed(tmp_path: Path) -> None:
 
     decision = evaluate_for_review_gate(repo, MISSION_DIRNAME, "WP01")
     assert decision.passed, decision.reason
-    result = _transition_for_review(repo)
-    assert result.exit_code == 0, result.output
 
 
 def test_status_emit_passes_with_checkout_removed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -360,11 +309,6 @@ def test_no_commit_refusal_names_branch_not_worktree(tmp_path: Path) -> None:
     assert "commit in" not in decision.reason.lower()
     assert decision.reason_code == "LANE_NO_COMMIT_BEYOND_BASE"
 
-    result = _transition_for_review(repo)
-    payload = json.loads(result.output)
-    assert payload["error_code"] == "TRANSITION_REJECTED"
-    assert set(payload["data"]) >= {"wp_id", "lane_id"}
-
 
 def test_missing_lane_branch_refuses_distinct_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _build_mission(tmp_path / "r")
@@ -377,12 +321,6 @@ def test_missing_lane_branch_refuses_distinct_reason(tmp_path: Path, monkeypatch
     assert decision.reason_code == "LANE_BRANCH_MISSING"
     assert LANE_BRANCH in decision.reason
     assert "does not exist" in decision.reason
-
-    result = _transition_for_review(repo)
-    assert result.exit_code != 0
-    payload = json.loads(result.output)
-    assert payload["error_code"] == "TRANSITION_REJECTED"
-    assert "does not exist" in result.output
 
     emit = _status_emit_for_review(repo, monkeypatch)
     assert emit.exit_code != 0

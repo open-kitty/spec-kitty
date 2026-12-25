@@ -284,19 +284,6 @@ Locked by tests in:
 - `tests/integration/test_refinalize_keeps_started_lanes.py` and
   `tests/integration/test_refinalize_frozen_lane_refusals.py`
 
-## 6. Stale API-authored content is refused
-
-A Mission authored through `spec-kitty orchestrator-api` carries an API-authoring
-marker. For such a Mission, `agent mission finalize-tasks` first checks that the
-specification, plan and work-package content is current and complete, exactly as
-the orchestrator-api `tasks` verb does. Stale or unfinished content refuses with a
-`DESIGN_*` code (for example `DESIGN_PARENT_STALE` or `DESIGN_PREREQUISITES_FAILED`)
-before anything is written, and a successful finalize records the generated
-work-package files as current, so native `spec-kitty next --result success` at
-`tasks` then advances. `--validate-only` and `--refresh-planning-commit` skip the
-check, an already-finalized Mission is not re-checked, and a Mission without the
-marker behaves as before. `agent tasks finalize-tasks` does not run the check.
-
 ## Module map
 
 `finalize-tasks` is split across sibling modules in

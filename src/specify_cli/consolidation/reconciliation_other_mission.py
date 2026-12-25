@@ -16,7 +16,7 @@ this Mission's change.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -47,8 +47,6 @@ class OtherMissionStatusChange:
     carriers: tuple[tuple[str, tuple[str, ...]], ...] = ()
     mission_slug: str | None = None
     target: str | None = None
-    #: The Mission branch, when the caller read it (``lanes.json``); ``None`` lets the recovery name it from the slug.
-    mission_branch: str | None = None
 
 
 def _path_at(repo_root: Path, rev: str, path: str) -> bool:
@@ -192,67 +190,8 @@ def forecast_other_mission_status(
     return _with_recovery(repo_root, (sorted(paths), None), claim, target)
 
 
-def other_mission_status_changes_by_carrier(
-    repo_root: Path,
-    mission_slug: str,
-    planning_prefix: str | None,
-    target_tip: str,
-    *,
-    mission_tip: str | None,
-    lane_tips: Mapping[str, str],
-    lane_wp_ids: Mapping[str, tuple[str, ...]],
-    target: str | None = None,
-    mission_branch: str | None = None,
-) -> list[OtherMissionStatusChange]:
-    """:func:`_other_mission_status_changes_on_refs` with each path's carriers, for the claim-free refusal (#7887 G4).
-
-    A path a lane tip changes is carried by that lane (``lane_wp_ids`` names its work packages);
-    a path only the Mission branch changes has no carrier. Raises
-    :class:`~specify_cli.consolidation.git_probes.GitProbeError` on any git error.
-    """
-    refs = [*([mission_tip] if mission_tip else []), *lane_tips.values()]
-    paths = _other_mission_status_changes_on_refs(repo_root, mission_slug, planning_prefix, target_tip, refs)
-    changes: list[OtherMissionStatusChange] = []
-    for path in paths:
-        carriers = tuple(
-            (lane_id, lane_wp_ids.get(lane_id, ()))
-            for lane_id, tip in lane_tips.items()
-            if path in _other_mission_status_changes_on_refs(repo_root, mission_slug, planning_prefix, target_tip, [tip])
-        )
-        changes.append(OtherMissionStatusChange(path, _path_at(repo_root, target_tip, path), carriers, mission_slug, target, mission_branch))
-    return changes
-
-
-def _other_mission_status_changes_on_refs(
-    repo_root: Path,
-    mission_slug: str,
-    planning_prefix: str | None,
-    target_tip: str,
-    refs: Sequence[str],
-) -> list[str]:
-    """Another Mission's status files that *refs* change since each forked from *target_tip*.
-
-    The claim-free form of the check, for a path with no reconciliation gate behind it
-    (``orchestrator-api consolidate-mission``, which refuses on it before its first mutation).
-    Each ref is judged by its own changes since it forked (``target...ref``), so another Mission
-    advancing on the target never counts. With no claim there are no inherited-history
-    exemptions: a stacked Mission refuses here and lands with ``spec-kitty consolidate``.
-    Raises :class:`~specify_cli.consolidation.git_probes.GitProbeError` on any git error.
-    """
-    from specify_cli.lanes.consolidation import is_other_mission_path, own_mission_dir_names
-
-    own_dir_names = own_mission_dir_names(repo_root, mission_slug)
-    paths: set[str] = set()
-    for ref in refs:
-        for _status, path in changed_paths_between(repo_root, f"{target_tip}...{ref}"):
-            if _is_status_file(path) and is_other_mission_path(path, own_dir_names) and not _is_bookkeeping(path, mission_slug, planning_prefix):
-                paths.add(path)
-    return sorted(paths)
-
-
 __all__ = [
     "OtherMissionStatusChange",
     "forecast_other_mission_status",
-    "other_mission_status_changes_by_carrier",
     "other_mission_status_divergence",
 ]

@@ -418,8 +418,8 @@ What the maintainer reads the diff for, beyond the checks:
   or resolver? Justified divergence must be adjudicated explicitly (name the
   contract difference), never assumed.
 - **Contract artifacts** — a new command or field on a versioned surface must
-  land in the machine contract (`upstream_contract.json`), the version
-  ledger, and the human docs together, in the same PR.
+  land in that surface's machine contract, its version ledger, and the
+  human docs together, in the same PR.
 - **Scope-vs-spec** — an apparent scope surprise may be required by the
   mission spec; check the FRs and constraints before flagging creep.
 - **Error-handling nets** — best-effort helpers must catch the *actual*

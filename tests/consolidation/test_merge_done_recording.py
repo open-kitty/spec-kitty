@@ -13,14 +13,13 @@ import typer
 from specify_cli.cli.commands.consolidate import (
     BaselineMergeCommitError,
     _assert_baseline_merge_commit_on_target,
-    _assert_merged_wps_reached_done,
-    _mark_wp_merged_done,
     _project_status_bookkeeping_to_target,
     _record_baseline_merge_commit,
 )
 
 # WP09 (T048 / TAO-3): the merge-side restore compensator was retired to the single
 # owner compensator; the byte-restore/unlink round-trip below re-points onto it.
+from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_reached_done, _mark_wp_merged_done
 from specify_cli.coordination.atomic_write import restore_generated_artifact_snapshots
 from specify_cli.status import (
     InnerStateChanged,

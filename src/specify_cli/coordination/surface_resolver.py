@@ -1153,7 +1153,7 @@ def resolve_declared_mid8(meta: dict[str, object], mission_slug: str) -> str:
     """Run the ONE sanctioned mid8 cascade; return ``""`` on exhaustion (no raise).
 
     This is the single canonical mid8-derivation seam (NFR-005, #1868): both
-    :func:`_coord_mid8` and the orchestrator's ``_resolve_mission_dir`` consume it
+    :func:`_coord_mid8` and the read seam's ``resolve_handle_to_read_path`` consume it
     instead of re-deriving the tier logic. The *raise-on-exhaustion* decision is
     intentionally NOT made here — it belongs to each caller's topology gate (a
     coord-declared topology fails closed; a legacy non-coord mission keeps its
@@ -1196,9 +1196,10 @@ def _coord_mid8(meta: dict[str, object], mission_slug: str, repo_root: Path) -> 
     disambiguator is genuinely lost, and composing a coord path would mis-route to
     a wrong-but-plausible surface. Per the 3.x execution invariant ("raises rather
     than silently falling back on unresolvable context"; F-001), this raises
-    :class:`StatusReadPathNotFound` instead of fabricating a mid8. (The
-    orchestrator's read path makes its OWN topology-gated decision — see
-    ``_resolve_mission_dir`` — so the raise lives here, not in the shared helper.)
+    :class:`StatusReadPathNotFound` instead of fabricating a mid8. (The read
+    seam makes its OWN topology-gated decision — see
+    ``missions._read_path_resolver.resolve_handle_to_read_path`` — so the raise
+    lives here, not in the shared helper.)
     """
     mid8 = resolve_declared_mid8(meta, mission_slug)
     if mid8:

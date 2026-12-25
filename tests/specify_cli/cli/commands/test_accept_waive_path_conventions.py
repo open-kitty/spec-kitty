@@ -3,9 +3,8 @@
 The per-run waiver turns path-convention misses into warnings for one run while strict
 metadata validation keeps blocking (FR-009, SC-004). It needs a non-blank reason
 (FR-011), is recorded on the acceptance history entry, and is forwarded by
-``spec-kitty agent mission accept``. The orchestrator-api path offers no per-run
-waiver but honours a well-formed meta.json waiver like the CLI (operator ruling Q4,
-FR-013).
+``spec-kitty agent mission accept``. A strict call with no per-run waiver still
+honours a well-formed meta.json waiver (operator ruling Q4, FR-013).
 """
 
 from __future__ import annotations
@@ -111,7 +110,7 @@ def test_per_run_waiver_clears_the_path_miss_but_metadata_stays_strict(tmp_path:
 
 
 def test_without_a_waiver_the_path_miss_blocks(tmp_path: Path) -> None:
-    """FR-013 control: the orchestrator-api call shape (strict, no keyword) still reports the miss."""
+    """FR-013 control: the strict call shape with no waiver keyword still reports the miss."""
     repo_root = _content_repo(tmp_path)
 
     summary = collect_feature_summary(repo_root, _SLUG, strict_metadata=True, mutate_matrix=False)

@@ -2,11 +2,9 @@
 
 Pins issues #3547 / #1734 (FR-010/FR-012/FR-013). Before WP09, ``agent status
 emit`` exposed no ``--review-result-json`` option, so a WP could not exit
-``in_review`` through the emit surface with a structured verdict -- only the
-``orchestrator-api transition`` surface could. These tests prove the emit-only
-lifecycle walk reaches ``done`` via a structured verdict, that the misleading
-``--help`` verdict example is gone, and that both surfaces validate the verdict
-through the SAME hoisted parser (no duplicate validator drift).
+``in_review`` through the emit surface with a structured verdict. These tests
+prove the emit-only lifecycle walk reaches ``done`` via a structured verdict and
+that the misleading ``--help`` verdict example is gone.
 """
 
 from __future__ import annotations
@@ -22,8 +20,9 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.status import app
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.lanes.persistence import write_lanes_json
-from specify_cli.orchestrator_api.commands import app as orchestrator_app
+from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
+from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
+from specify_cli.status import claim_policy_metadata, start_implementation_status
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.ansi import strip_ansi
 from tests.status.conftest import seed_wp_to_planned
@@ -181,19 +180,9 @@ def test_emit_help_documents_review_result_json_not_evidence_verdict() -> None:
     assert '--evidence-json\'{"review"' not in packed
 
 
-def test_both_verdict_surfaces_share_one_parser() -> None:
-    """Parity: emit and orchestrator transition reference the SAME validator."""
-    from specify_cli.cli.commands.agent import status as emit_module
-    from specify_cli.orchestrator_api import wp_lifecycle
-    from specify_cli.status.review_result_parse import parse_review_result_json
-
-    assert emit_module.parse_review_result_json is parse_review_result_json
-    assert wp_lifecycle.parse_review_result_json is parse_review_result_json
-
-
 # ---------------------------------------------------------------------------
 # FR-011: the shared, topology-aware for_review commit gate must ALSO be
-# enforced on `agent status emit`, not just `orchestrator-api transition`.
+# enforced on `agent status emit`.
 #
 # Mirrors the real-git, real-lane-worktree topology built by
 # tests/specify_cli/lanes/test_for_review_gate_parity.py -- the gate reads
@@ -208,20 +197,6 @@ _GATE_MISSION_DIRNAME = f"{_GATE_MISSION_SLUG}-{_GATE_MID8}"
 _GATE_COORD_BRANCH = f"kitty/mission-{_GATE_MISSION_DIRNAME}"
 
 _GATE_WP_FILE = "---\nwork_package_id: WP01\ntitle: Test WP01\ndependencies: []\nsubtasks: []\n---\n\n# WP01\n"
-
-
-def _gate_valid_policy_json() -> str:
-    return json.dumps(
-        {
-            "orchestrator_id": "test-orch",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
 
 
 def _gate_git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -285,7 +260,7 @@ def _gate_build_mission(repo: Path) -> Path:
 
     Byte-identical topology to
     ``tests/specify_cli/lanes/test_for_review_gate_parity.py::_build_mission``
-    (real git, real lanes.json, real lane worktree via ``start-implementation``)
+    (real git, real lanes.json, real lane worktree via the host claim steps)
     so the FR-011 gate -- which decides on real commit state -- has something
     real to evaluate.
     """
@@ -324,27 +299,28 @@ def _gate_build_mission(repo: Path) -> Path:
 
 
 def _gate_start_implementation(repo: Path) -> Path:
-    """Allocate the lane worktree (planned->in_progress) via orchestrator-api."""
-    with patch(
-        "specify_cli.orchestrator_api._common._get_main_repo_root",
-        return_value=repo,
-    ):
-        result = runner.invoke(
-            orchestrator_app,
-            [
-                "start-implementation",
-                "--mission",
-                _GATE_MISSION_DIRNAME,
-                "--wp",
-                "WP01",
-                "--actor",
-                "claude",
-                "--policy",
-                _gate_valid_policy_json(),
-            ],
+    """Allocate the lane worktree and claim WP01 (planned->in_progress) as host ``implement`` does.
+
+    The same two production steps as
+    ``tests/specify_cli/lanes/test_for_review_gate_parity.py::_start_implementation``:
+    the lane allocator and the claim emit with the host claim sidecar.
+    """
+    feature_dir = repo / "kitty-specs" / _GATE_MISSION_DIRNAME
+    manifest = read_lanes_json(feature_dir)
+    assert manifest is not None
+    workspace, _branch = allocate_lane_worktree(repo, _GATE_MISSION_DIRNAME, "WP01", manifest)
+    with patch("specify_cli.status.emit._status_fan_out"):
+        start_implementation_status(
+            feature_dir=feature_dir,
+            mission_slug=_GATE_MISSION_DIRNAME,
+            wp_id="WP01",
+            actor="claude",
+            workspace_context=f"worktree:{workspace}",
+            execution_mode="worktree",
+            repo_root=repo,
+            policy_metadata=claim_policy_metadata(None, "claude"),
         )
-    assert result.exit_code == 0, result.output
-    return Path(json.loads(result.output)["data"]["workspace_path"])
+    return Path(workspace)
 
 
 def _gate_emit(repo: Path, *args: str):
@@ -381,7 +357,7 @@ def test_emit_rejects_for_review_without_lane_commit(tmp_path: Path) -> None:
 
     Red-first: before the gate is wired into ``emit()``, this transition
     succeeds (exit 0) even though the lane worktree carries zero commits
-    beyond its base -- the same hole the orchestrator-api surface closed.
+    beyond its base.
     """
     repo = _gate_build_mission(tmp_path / "reject")
     _gate_start_implementation(repo)

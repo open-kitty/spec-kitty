@@ -14,8 +14,8 @@ This module pins the convergence cure across the four swept seams:
 * ``retrospective.writer.resolve_retrospective_home`` (site 1 — the write seam)
 * ``review.cycle.resolve_review_cycle_pointer`` (site 2 — pointer read leg vs the
   ``create_rejected_review_cycle`` write leg)
-* ``resolve_planning_read_dir`` for ``WORK_PACKAGE_TASK`` (the seam orchestrator
-  ``append-history`` — site 3 — now routes through)
+* ``resolve_planning_read_dir`` for ``WORK_PACKAGE_TASK`` (site 3; the
+  ``append-history`` writer it was swept for was withdrawn in #8569)
 * ``cli.commands.mission_type._resolve_mission_handle`` (site 4 — the
   ``MissionNotFoundError`` bare-human-slug fallback leg)
 
@@ -202,10 +202,9 @@ def test_review_cycle_pointer_read_converges_with_write_dir(tmp_path: Path, hand
 def test_planning_read_dir_work_package_converges(tmp_path: Path, handle: str) -> None:
     """SITE 3 seam: ``resolve_planning_read_dir(WORK_PACKAGE_TASK)`` folds every form.
 
-    The orchestrator ``append-history`` placement now routes the WP-prompt path
-    through this PRIMARY-kind seam (instead of a raw ``primary_feature_dir_for_mission``
-    call). It MUST fold a bare-``mid8`` / ULID / human-slug handle onto the one
-    on-disk ``<slug>-<mid8>`` dir.
+    The WP-prompt path resolved through this PRIMARY-kind seam (instead of a raw
+    ``primary_feature_dir_for_mission`` call) MUST fold a bare-``mid8`` / ULID /
+    human-slug handle onto the one on-disk ``<slug>-<mid8>`` dir.
     """
     repo_root = tmp_path
     _seed_composed_mission(repo_root)

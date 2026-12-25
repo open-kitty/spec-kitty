@@ -167,14 +167,6 @@
       "target_shard": "specify-cli-rest"
     },
     {
-      "dir": "orchestrator_api",
-      "cone_roots": [
-        "tests/specify_cli/orchestrator_api"
-      ],
-      "target_group": "agent_surface",
-      "target_shard": "specify-cli-rest"
-    },
-    {
       "dir": "ownership",
       "cone_roots": [
         "tests/specify_cli/ownership"
@@ -319,7 +311,6 @@
     "mission_loader",
     "mission_v1",
     "missions",
-    "orchestrator_api",
     "ownership",
     "paths",
     "policy",

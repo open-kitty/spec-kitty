@@ -1,12 +1,13 @@
 """SC-008 — cross-package emit sites resolve from stored topology, never cwd.
 
 WP08 (``wp-runtime-state-eviction-01KXWN13``, FR-012 / C-003, #2647): the
-``orchestrator_api`` ``append-history`` writer (T031) and the
-``map-requirements`` ``tracker_refs`` emit (T030) are carved out as their own
-WP precisely because they are the highest #2647 re-open risk -- they can run
-from an arbitrary process cwd (a lane worktree, or, for ``orchestrator_api``,
-any external-automation cwd). A ``Path.cwd()``-derived write destination would
-silently reopen #2647. This is a **net-new owned test** (homeless in the
+``append-history`` note writer (T031) and the ``map-requirements``
+``tracker_refs`` emit (T030) are carved out as their own WP precisely because
+they are the highest #2647 re-open risk -- they can run from an arbitrary
+process cwd (a lane worktree). A ``Path.cwd()``-derived write destination would
+silently reopen #2647. The note writer was an external-automation verb until
+that interface was retired (#8569); the host ``agent tasks add-history``
+command now carries the same evidence. This is a **net-new owned test** (homeless in the
 original task slice; WP08's prompt promotes it to a dedicated ``owned_files``
 + ``create_intent`` entry) -- the dedicated SC-008 acceptance evidence for
 both emit sites.
@@ -15,16 +16,16 @@ Reproduces the established real-git-worktree pattern from
 ``tests/specify_cli/cli/commands/test_tasks_move_task_cwd.py`` (#2647): a
 genuine ``git worktree add`` so cwd-dependence is exercised through actual
 gitdir-pointer topology, not a fabricated marker, and NO
-``locate_project_root``/``_get_main_repo_root`` mocking in the "real"
+``locate_project_root`` mocking in the "real"
 resolution tests -- the whole point is that those resolvers, not this test,
-decide whether cwd matters. ``_get_main_repo_root()`` reading ``Path.cwd()``
+decide whether cwd matters. ``locate_project_root()`` reading ``Path.cwd()``
 for *repo-root discovery* is legitimate (T032 edge case) -- the invariant
 under test is that the emit **destination** derives from stored topology, not
 that cwd is never read anywhere.
 
 Two-sided per T032's validation contract ("the test is red against a
 ``Path.cwd()``-derived resolution and green against the stored-topology
-resolution"): ``TestTwoSidedProof`` below patches ``_get_main_repo_root`` to
+resolution"): ``TestTwoSidedProof`` below patches ``locate_project_root`` to
 return the WORKTREE path -- exactly what a naive cwd-rooted implementation
 would resolve to -- and shows the annotation DOES leak into the worktree-local
 copy under that (bad) root. That proves the destination assertions in
@@ -36,6 +37,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -43,9 +45,11 @@ from typer.testing import CliRunner
 
 from specify_cli.cli.commands.agent.tasks import app as tasks_app
 from specify_cli.core.paths import is_worktree_context
-from specify_cli.orchestrator_api.commands import app as orch_app
+from specify_cli.status import Lane
+from specify_cli.status.models import StatusEvent
 from specify_cli.status.store import read_event_stream
 from tests._support.mission_definition import record_mission_type
+from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -117,6 +121,25 @@ def _build_repo_with_worktree(root: Path) -> tuple[Path, Path]:
     _git(repo_root, "worktree", "add", "-b", _LANE_BRANCH, str(worktree_path), "main")
     assert (worktree_path / ".git").is_file(), "git worktree add must produce a real gitdir-pointer file"
 
+    # Seed WP01's canonical status (the finalize-tasks bootstrap step) that
+    # ``add-history`` reads the WP through. It is written AFTER the worktree is
+    # cut and left uncommitted, so the decoy worktree copy still carries no
+    # events file at all.
+    seed_status_event(
+        feature_dir,
+        StatusEvent(
+            event_id="seed-planned",
+            mission_slug=_MISSION_SLUG,
+            wp_id="WP01",
+            from_lane=Lane.GENESIS,
+            to_lane=Lane.PLANNED,
+            at="2026-01-01T00:00:00+00:00",
+            actor="fixture",
+            force=True,
+            execution_mode="worktree",
+        ),
+    )
+
     return repo_root, worktree_path
 
 
@@ -129,26 +152,16 @@ def _events_path(feature_dir: Path) -> Path:
     return feature_dir / "status.events.jsonl"
 
 
-def _invoke_append_history(note: str = "off-axis note") -> object:
+def _invoke_add_history(note: str = "off-axis note") -> object:
     return runner.invoke(
-        orch_app,
-        [
-            "append-history",
-            "--mission",
-            _MISSION_SLUG,
-            "--wp",
-            "WP01",
-            "--actor",
-            "claude",
-            "--note",
-            note,
-        ],
+        tasks_app,
+        ["add-history", "WP01", "--mission", _MISSION_SLUG, "--agent", "claude", "--note", note, "--json"],
         catch_exceptions=False,
     )
 
 
 # ---------------------------------------------------------------------------
-# T031 -- orchestrator_api ``append-history`` (mandatory SC-008 evidence)
+# T031 -- ``agent tasks add-history`` (mandatory SC-008 evidence)
 # ---------------------------------------------------------------------------
 
 
@@ -160,12 +173,12 @@ class TestAppendHistoryTopologyResolution:
         monkeypatch.chdir(worktree_path)
         assert is_worktree_context(Path.cwd()) is True
 
-        result = _invoke_append_history()
+        result = _invoke_add_history()
         assert result.exit_code == 0, result.output
 
         # Correct destination: the mission's stored-topology feature dir under
-        # the MAIN repo root -- resolved via the coord-aware
-        # ``_resolve_mission_dir_or_fail`` seam, NOT a Path.cwd()-derived join.
+        # the MAIN repo root -- resolved via the placement seam's
+        # ``write_dir(STATUS_STATE)``, NOT a Path.cwd()-derived join.
         correct_feature_dir = repo_root / "kitty-specs" / _MISSION_SLUG
         stream = read_event_stream(correct_feature_dir)
         notes = [a for a in stream.annotations if a.wp_id == "WP01"]
@@ -189,7 +202,7 @@ class TestAppendHistoryTopologyResolution:
         repo_root, _worktree_path = mission_repo
         monkeypatch.chdir(repo_root)
 
-        result = _invoke_append_history("repo-root-cwd note")
+        result = _invoke_add_history("repo-root-cwd note")
         assert result.exit_code == 0, result.output
 
         stream = read_event_stream(repo_root / "kitty-specs" / _MISSION_SLUG)
@@ -329,48 +342,58 @@ class TestMapRequirementsTopologyResolution:
 # genuine invariant guard, not a tautology that would pass no matter what.
 #
 # Simulating the historical #2647 bug shape by merely feeding
-# ``_get_main_repo_root`` the WORKTREE path (what a naive ``Path.cwd()``-rooted
-# implementation would compute) turns out NOT to reproduce a leak on its own:
-# WP01's ``emit_inner_state_changed`` already runs every ``feature_dir`` through
-# ``canonicalize_feature_dir``, which independently detects a worktree-rooted
-# ``.../kitty-specs/<slug>`` path (via the gitdir-pointer walk-up) and redirects
-# it back to the canonical main-repo copy -- a second, load-bearing line of
-# defense on top of T031's own topology-aware resolution. That is a GOOD
-# discovery (defense in depth), but it means the bad-root patch alone cannot
-# characterize what T031's own resolution contributes.
+# ``locate_project_root`` the WORKTREE path (what a naive ``Path.cwd()``-rooted
+# discovery would compute) does NOT reproduce a leak on its own: ``add-history``
+# resolves its write surface through the placement seam, and
+# ``emit_inner_state_changed`` runs every ``feature_dir`` through
+# ``canonicalize_feature_dir`` besides. Each of the two heals the bad root on
+# its own (defense in depth): with either one left in place, no write lands
+# under the worktree.
 #
-# So the two-sided proof disables BOTH layers together (bad root AND a
-# no-op-stubbed ``canonicalize_feature_dir``) to show the leak DOES occur
-# once neither safety net is present, and then shows each layer holding the
-# line independently -- proving the destination assertions above discriminate
-# a real regression from a non-regression, on both fronts.
+# So the two-sided proof disables both layers together (a cwd-rooted seam and
+# a no-op ``canonicalize_feature_dir``) to show the leak DOES occur once no
+# safety net is present, and shows the bad root alone healed -- proving the
+# destination assertions above discriminate a real regression from a
+# non-regression.
 # ---------------------------------------------------------------------------
 
 
+class _CwdRootedSeam:
+    """A placement seam that joins every artifact onto ``Path.cwd()`` (the #2647 bug shape)."""
+
+    def __init__(self, root: Path) -> None:
+        self._mission_dir = root / "kitty-specs" / _MISSION_SLUG
+
+    def read_dir(self, _kind: object) -> Path:
+        return self._mission_dir
+
+    def write_dir(self, _kind: object) -> SimpleNamespace:
+        return SimpleNamespace(path=self._mission_dir)
+
+
 class TestTwoSidedProof:
-    def test_bad_root_alone_is_caught_by_emits_own_canonicalization(self, mission_repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-        """Defense-in-depth check: WP01's ``canonicalize_feature_dir`` alone
-        already heals a worktree-rooted ``main_repo_root`` mistake.
+    def test_bad_root_alone_is_healed_before_the_emit(self, mission_repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+        """Defense-in-depth check: a worktree-rooted project-root discovery
+        alone is healed back to the main repo copy.
         """
         repo_root, worktree_path = mission_repo
         monkeypatch.chdir(worktree_path)
 
         with patch(
-            "specify_cli.orchestrator_api._common._get_main_repo_root",
+            "specify_cli.cli.commands.agent.tasks.locate_project_root",
             return_value=worktree_path,
         ):
-            result = _invoke_append_history("bad-root note (healed)")
+            result = _invoke_add_history("bad-root note (healed)")
 
         assert result.exit_code == 0, result.output
         decoy_events_path = _events_path(worktree_path / "kitty-specs" / _MISSION_SLUG)
-        assert not decoy_events_path.exists(), "canonicalize_feature_dir should have redirected the worktree-rooted path back to the main repo copy"
+        assert not decoy_events_path.exists(), "the worktree-rooted discovery should have been redirected back to the main repo copy"
         stream = read_event_stream(repo_root / "kitty-specs" / _MISSION_SLUG)
         assert any(a.wp_id == "WP01" and a.delta.note is not None and "bad-root note (healed)" in a.delta.note for a in stream.annotations)
 
     def test_bad_root_without_canonicalization_would_leak_into_the_worktree(self, mission_repo: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
-        """With EVERY safety net removed (bad root + stubbed canonicalization +
-        stubbed lane-root re-anchor),
-        the annotation genuinely leaks into the worktree-cwd-derived copy --
+        """With both safety nets removed (a cwd-rooted placement seam + stubbed
+        canonicalization), the annotation genuinely leaks into the worktree-cwd-derived copy --
         proving the "no write under the decoy cwd" assertions in the classes
         above are capable of failing, not vacuously true.
         """
@@ -378,30 +401,24 @@ class TestTwoSidedProof:
         monkeypatch.chdir(worktree_path)
 
         with (
+            # ``add-history`` resolves its write surface through the placement
+            # seam; a cwd-rooted implementation would keep the worktree path.
             patch(
-                "specify_cli.orchestrator_api._common._get_main_repo_root",
-                return_value=worktree_path,
+                "specify_cli.cli.commands.agent.tasks.placement_seam",
+                side_effect=lambda *_a, **_k: _CwdRootedSeam(worktree_path),
             ),
             patch(
                 "specify_cli.status.emit.canonicalize_feature_dir",
                 side_effect=lambda feature_dir: feature_dir,
             ),
-            # #7276/#7282 (#6466): the read path now re-anchors a lane worktree
-            # root to the main worktree root before resolving any surface -- a
-            # third safety net. Bypass it too so the control still reproduces
-            # the unhealed leak the guard tests above must be able to detect.
-            patch(
-                "specify_cli.missions._read_path_resolver.canonical_status_read_root",
-                side_effect=lambda repo_root: repo_root,
-            ),
         ):
-            result = _invoke_append_history("bad-root note (unhealed)")
+            result = _invoke_add_history("bad-root note (unhealed)")
 
         assert result.exit_code == 0, result.output
         decoy_events_path = _events_path(worktree_path / "kitty-specs" / _MISSION_SLUG)
         assert decoy_events_path.exists(), (
-            "sanity check: with both the caller-side topology resolution AND "
-            "WP01's own canonicalization bypassed, a cwd-derived root MUST "
+            "sanity check: with the caller-side topology resolution AND "
+            "the emit's own canonicalization bypassed, a cwd-derived root MUST "
             "reproduce the #2647 leak -- otherwise the destination guard "
             "tests above would pass regardless of implementation."
         )

@@ -102,10 +102,9 @@ def record_tip(repo_root: Path, branch: str, sha: str | None = None) -> str | No
 def record_tip_for_wp(repo_root: Path, mission_slug: str, wp_id: str) -> None:
     """Best-effort: record the current lane tip for ``wp_id``'s CODE lane.
 
-    Called from the two for_review transition surfaces that do not always
-    auto-commit -- ``agent status emit`` and the orchestrator ``transition``
-    command (T032, #5115 review cycle 2 Issue 2). Under a foreign
-    post-commit hook (C-010 skip), those transitions are the only chance to
+    Called from the for_review transition surface that does not always
+    auto-commit -- ``agent status emit`` (T032, #5115 review cycle 2 Issue 2).
+    Under a foreign post-commit hook (C-010 skip), that transition is the only chance to
     record a lane's tip before some later touch (``move-task``, self-heal
     re-entry); without this call the tip stays at the FRESH fork point
     (``== base``), which the destroyed-lane guard would then misread as

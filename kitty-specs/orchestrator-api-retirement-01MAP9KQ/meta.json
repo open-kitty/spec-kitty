@@ -1,0 +1,35 @@
+{
+  "accept_commit": "d91b939616694afdb272b11912afc59c15ff8b5a",
+  "acceptance_history": [
+    {
+      "accept_commit": "d91b939616694afdb272b11912afc59c15ff8b5a",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-25T22:53:11.249250+00:00",
+      "accepted_by": "claude:claude-opus-5-5:orchestrator",
+      "accepted_from_commit": "c6b5657214922528d6ea4457e0b831e8a9ff3a35"
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-25T22:53:11.249250+00:00",
+  "accepted_by": "claude:claude-opus-5-5:orchestrator",
+  "accepted_from_commit": "c6b5657214922528d6ea4457e0b831e8a9ff3a35",
+  "contracts": "none",
+  "contracts_rationale": "This Mission withdraws an external interface (orchestrator-api) and adds none; the withdrawal is recorded in ADR 4.x 2026-12-25-1 and the 8569.breaking changelog fragment.",
+  "created_at": "2026-12-25T09:48:15.727336+00:00",
+  "flattened": false,
+  "friendly_name": "Retire the orchestrator-api interface (Operation Ghost Protocol)",
+  "mid8": "01MAP9KQ",
+  "mission_base_sha": "050d77c813d0dfd775e972e6d8f1886dae97d334",
+  "mission_branch": "kitty/mission-orchestrator-api-retirement-01MAP9KQ",
+  "mission_id": "01MAP9KQ6AE1839YSJW0N93R1K",
+  "mission_number": 273,
+  "mission_slug": "orchestrator-api-retirement-01MAP9KQ",
+  "mission_type": "software-dev",
+  "purpose_context": "orchestrator-api is a second, weaker door onto capabilities the ordinary CLI already has. Its consumers are being archived. This Mission removes the interface, its contract machinery, the API-only consolidation entry points and the design-authoring capability, while every retained behaviour keeps CLI-level test coverage.",
+  "purpose_tldr": "Withdraw the orchestrator-api door and its compensating machinery, keeping every capability on the ordinary CLI",
+  "slug": "orchestrator-api-retirement-01MAP9KQ",
+  "status_phase": "1",
+  "target_branch": "main",
+  "topology": "single_branch",
+  "topology_source": "explicit"
+}

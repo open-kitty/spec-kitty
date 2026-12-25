@@ -9,8 +9,9 @@ from that copy: the work package read as ``planned`` while the authority already
 ``in_progress``, so the routine ``planned -> for_review`` transition was not a legal edge and the
 operator's only escape was the ``--force`` hatch reserved for genuine process exceptions.
 
-These tests build a real registered lane worktree through the orchestrator-api surface (the same
-blueprint as ``tests/specify_cli/lanes/test_for_review_gate_parity.py``) and pin four things:
+These tests build a real registered lane worktree through the lane allocator and claim emit native
+``implement`` runs (the same blueprint as ``tests/specify_cli/lanes/test_for_review_gate_parity.py``)
+and pin four things:
 
 * the authoritative read (primary anchor) reports the post-fork lane — the fixture is real;
 * a read anchored at the lane worktree root reports the SAME lane, not the fork-time shadow;
@@ -24,24 +25,20 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
-from typer.testing import CliRunner
 
 from specify_cli.lanes.models import ExecutionLane, LanesManifest
-from specify_cli.lanes.persistence import write_lanes_json
+from specify_cli.lanes.persistence import read_lanes_json, write_lanes_json
+from specify_cli.lanes.worktree_allocator import allocate_lane_worktree
 from specify_cli.missions._read_path_resolver import (
     resolve_feature_dir_for_mission,
     resolve_handle_to_read_path,
 )
-from specify_cli.orchestrator_api.commands import app
-from specify_cli.status import wp_snapshot_state
+from specify_cli.status import claim_policy_metadata, start_implementation_status, wp_snapshot_state
 from specify_cli.status.models import Lane, StatusEvent
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
-
-runner = CliRunner()
 
 SLUG = "shadow"
 MID8 = "01KSHAD0"
@@ -56,20 +53,6 @@ _WP_FILE = "---\nwork_package_id: WP01\ntitle: Shadow WP01\ndependencies: []\nsu
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
-
-
-def _valid_policy_json() -> str:
-    return json.dumps(
-        {
-            "orchestrator_id": "test-orch",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
 
 
 def _manifest(*, mission_branch: str, target_branch: str) -> LanesManifest:
@@ -197,27 +180,29 @@ def _build_mission(root: Path, *, coordination: bool) -> Path:
 
 
 def _start_implementation(repo: Path) -> Path:
-    """Allocate the lane worktree (planned->in_progress) and return its path."""
-    with patch(
-        "specify_cli.orchestrator_api._common._get_main_repo_root",
-        return_value=repo,
-    ):
-        result = runner.invoke(
-            app,
-            [
-                "start-implementation",
-                "--mission",
-                MISSION_DIRNAME,
-                "--wp",
-                "WP01",
-                "--actor",
-                "claude",
-                "--policy",
-                _valid_policy_json(),
-            ],
-        )
-    assert result.exit_code == 0, result.output
-    return Path(json.loads(result.output)["data"]["workspace_path"])
+    """Allocate the lane worktree and claim WP01 (planned->in_progress) as host ``implement`` does; return its path.
+
+    Uses the two production steps native ``agent action implement`` runs: the lane allocator
+    (``allocate_lane_worktree``) and the claim emit (``start_implementation_status``) with the
+    host claim sidecar. The fixture is a hand-built Mission, so the CLI's own planning gates
+    (recorded analysis, complete ``meta.json``) are not part of what this setup exercises.
+    """
+    feature_dir = repo / "kitty-specs" / MISSION_DIRNAME
+    manifest = read_lanes_json(feature_dir)
+    assert manifest is not None
+    allocated, _branch = allocate_lane_worktree(repo, MISSION_DIRNAME, "WP01", manifest)
+    workspace: Path = allocated
+    start_implementation_status(
+        feature_dir=feature_dir,
+        mission_slug=MISSION_DIRNAME,
+        wp_id="WP01",
+        actor="claude",
+        workspace_context=f"worktree:{workspace}",
+        execution_mode="worktree",
+        repo_root=repo,
+        policy_metadata=claim_policy_metadata(None, "claude"),
+    )
+    return workspace
 
 
 def _lane_of(feature_dir: Path) -> str | None:

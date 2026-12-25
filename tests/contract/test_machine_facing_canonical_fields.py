@@ -6,10 +6,9 @@ import json
 import os
 import subprocess
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
-from typer.testing import CliRunner
 
 from runtime.next.decision import Decision, DecisionKind
 from specify_cli.acceptance import AcceptanceSummary
@@ -17,7 +16,6 @@ from specify_cli.acceptance.matrix import AcceptanceMatrix, write_acceptance_mat
 from specify_cli.agent_utils.status import show_kanban_status
 from specify_cli.context.models import MissionContext
 from specify_cli.core.worktree_topology import FeatureTopology, WPTopologyEntry, render_topology_json
-from specify_cli.orchestrator_api.commands import app as orchestrator_app
 from specify_cli.policy.config import MergeGateConfig
 from specify_cli.policy.merge_gates import evaluate_merge_gates
 from specify_cli.status.models import Lane, StatusEvent
@@ -28,7 +26,6 @@ from specify_cli.verify_enhanced import run_enhanced_verify
 from tests._support.status_seed import seed_status_event
 
 pytestmark = [pytest.mark.contract, pytest.mark.fast]
-runner = CliRunner()
 _PROJECT_UUID = "8a4a7da6-a97c-4bb4-893a-b31664abfee4"
 
 
@@ -86,34 +83,6 @@ def _append_lane_event(
             execution_mode="worktree",
         ),
     )
-
-
-def _valid_policy_json() -> str:
-    return json.dumps(
-        {
-            "orchestrator_id": "test-orch",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
-
-
-def _invoke_orchestrator(args: list[str], repo_root: Path) -> dict[str, object]:
-    with patch(
-        "specify_cli.orchestrator_api._common._get_main_repo_root",
-        return_value=repo_root,
-    ):
-        result = runner.invoke(orchestrator_app, args, catch_exceptions=False)
-    assert result.exit_code in (0, 1), result.output
-    assert result.output.strip(), f"orchestrator emitted no JSON: output={result.output!r}, exception={result.exception!r}"
-    try:
-        return json.loads(result.output)
-    except json.JSONDecodeError as exc:
-        raise AssertionError(f"orchestrator emitted invalid JSON: output={result.output!r}, exception={result.exception!r}") from exc
 
 
 def test_status_snapshot_emits_canonical_mission_fields(tmp_path: Path) -> None:
@@ -353,95 +322,6 @@ def test_verify_enhanced_feature_detection_emits_canonical_mission_fields(tmp_pa
     # run_enhanced_verify returns mission_number as int after WP02.
     assert detected["mission_number"] == 64
     assert detected["mission_type"] == "software-dev"
-
-
-def test_orchestrator_query_payloads_emit_canonical_mission_fields(tmp_path: Path) -> None:
-    repo_root, mission_dir = _make_mission(tmp_path)
-    _append_lane_event(mission_dir, to_lane="done")
-
-    for args in (
-        ["mission-state", "--mission", mission_dir.name],
-        ["list-ready", "--mission", mission_dir.name],
-    ):
-        envelope = _invoke_orchestrator(args, repo_root)
-        payload = envelope["data"]
-        assert payload["mission_slug"] == mission_dir.name
-        # orchestrator-api returns mission_number as int after WP02.
-        assert payload["mission_number"] == 64
-        assert payload["mission_type"] == "software-dev"
-
-
-def test_orchestrator_transition_payloads_emit_canonical_mission_fields(tmp_path: Path) -> None:
-    repo_root, mission_dir = _make_mission(tmp_path)
-    # Seed WP01 out of the non-display 'genesis' state into 'planned' (as
-    # finalize-tasks does) so start-implementation's composite transition is
-    # legal (planned -> claimed -> in_progress).
-    seed_status_event(
-        mission_dir,
-        StatusEvent(
-            event_id="01TESTSEED0000000000000001",
-            mission_slug=mission_dir.name,
-            wp_id="WP01",
-            from_lane=Lane.GENESIS,
-            to_lane=Lane.PLANNED,
-            at="2026-04-07T00:00:00+00:00",
-            actor="seed",
-            force=False,
-            execution_mode="worktree",
-        ),
-    )
-
-    envelope = _invoke_orchestrator(
-        [
-            "start-implementation",
-            "--mission",
-            mission_dir.name,
-            "--wp",
-            "WP01",
-            "--actor",
-            "claude",
-            "--policy",
-            _valid_policy_json(),
-        ],
-        repo_root,
-    )
-    payload = envelope["data"]
-    assert payload["mission_slug"] == mission_dir.name
-    # orchestrator-api transition payloads return mission_number as int.
-    assert payload["mission_number"] == 64
-    assert payload["mission_type"] == "software-dev"
-
-
-@pytest.mark.usefixtures("orchestrator_experimental_opt_in")
-def test_orchestrator_error_payloads_emit_canonical_mission_fields(tmp_path: Path) -> None:
-    repo_root, mission_dir = _make_mission(tmp_path)
-
-    incomplete = _invoke_orchestrator(
-        ["accept-mission", "--mission", mission_dir.name, "--actor", "claude"],
-        repo_root,
-    )
-    incomplete_payload = incomplete["data"]
-    assert incomplete["error_code"] == "MISSION_NOT_READY"
-    assert incomplete_payload["mission_slug"] == mission_dir.name
-    # orchestrator-api error payloads return mission_number as int.
-    assert incomplete_payload["mission_number"] == 64
-    assert incomplete_payload["mission_type"] == "software-dev"
-
-    mock_preflight = MagicMock(target_branch="main", errors=["lanes.json is missing for this mission"])
-    with patch(
-        "specify_cli.orchestrator_api.consolidation._build_merge_preflight",
-        return_value=mock_preflight,
-    ):
-        preflight = _invoke_orchestrator(
-            ["consolidate-mission", "--mission", mission_dir.name, "--target", "main"],
-            repo_root,
-        )
-    preflight_payload = preflight["data"]
-    assert preflight["error_code"] == "PREFLIGHT_FAILED"
-    assert preflight_payload["mission_slug"] == mission_dir.name
-    # Preflight error payloads also return mission_number as int.
-    assert preflight_payload["mission_number"] == 64
-    assert preflight_payload["mission_type"] == "software-dev"
 
 
 def test_no_mission_run_slug_in_first_party_payloads() -> None:

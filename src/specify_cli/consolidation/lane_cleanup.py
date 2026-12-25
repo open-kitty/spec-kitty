@@ -1,7 +1,7 @@
 """One lane-cleanup module behind a remover port (S5, #7280, FR-030 to FR-035, FR-039a).
 
-The consolidate executor (``phase_teardown``), ``orchestrator-api consolidate-mission`` and
-``mission close --discard`` each used to carry their own lane teardown, and they disagreed on the
+The consolidate executor (``phase_teardown``) and ``mission close --discard`` each used to
+carry their own lane teardown, and they disagreed on the
 lane branch name (``lanes.compute.lane_created_branch`` against a caller-held handle passed to
 ``branch_naming.code_lane_branch_name``). They now share this module:
 
@@ -627,7 +627,7 @@ class GuardedLaneRemover:
     is deleted) still goes to :class:`MainTodayRemover` (plan decision PD-1, operator ruling
     2026-11-23).
 
-    ``mission_slug`` (consolidate and ``orchestrator-api consolidate-mission``) makes the absorption
+    ``mission_slug`` (consolidate) makes the absorption
     proof :func:`specify_cli.lanes.lane_tip.is_absorbed_but_for_mission_bookkeeping`, which sets aside
     the Mission bookkeeping a ``lanes_with_coord`` lane carries from its syncs and never authored
     (#6736, #7747); without it the proof is the plain ``is_absorbed``.

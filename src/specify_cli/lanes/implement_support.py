@@ -107,8 +107,8 @@ class AncestryNotEstablishedError(StructuredError):
 
     Raised by :func:`resolve_claim_ancestry_gate` when the recheck
     :func:`reenter_lane_self_heal` itself raises. Before #3763 the original
-    failure escaped raw through every claim seam (a traceback at the CLI, a
-    non-JSON crash at the orchestrator-api boundary); the gate now translates
+    failure escaped raw through the claim seam as a traceback at the CLI; the
+    gate now translates
     it into this structured envelope, chaining the original failure as
     ``__cause__`` for diagnostics.
     """
@@ -426,13 +426,12 @@ def refresh_reused_lane_context(
     advances the canonical active WP, but the lane's persisted workspace context
     keeps ``current_wp`` from the earlier WP until something refreshes it —
     every later lane commit then warns ``ACTIVE_WP_CONTEXT_STALE`` and scopes
-    against the prior WP's ownership (F-78). All three WP claim paths that
-    reuse a lane — the native ``implement`` flow, the orchestrator API's
-    ``start-implementation``, and ``agent action implement``'s
+    against the prior WP's ownership (F-78). Both WP claim paths that reuse a
+    lane — the native ``implement`` flow and ``agent action implement``'s
     reenter-self-heal arm (#6650) — route through this helper so the
     refresh cannot drift between them. No-op (returns ``False``) when the
-    lane has no persisted context: an orchestrator-driven mission that
-    never created one keeps that shape.
+    lane has no persisted context: a lane that never had one keeps that
+    shape.
 
     Args:
         repo_root: Main repository root.
@@ -591,10 +590,9 @@ def create_lane_workspace(
     wp_stamped = False
     if is_reuse:
         # Reuse — refresh context to reflect the new active WP (#3946). One
-        # of the three claim paths that land here: the native ``implement``
-        # reuse arm; the orchestrator's start-implementation and ``agent
-        # action implement``'s reenter-self-heal arm call the same helper
-        # directly (#6650).
+        # of the two claim paths that land here: the native ``implement``
+        # reuse arm; ``agent action implement``'s reenter-self-heal arm calls
+        # the same helper directly (#6650).
         refresh_reused_lane_context(repo_root, mission_slug, lane_id, wp_id, declared_deps)
     else:
         # Fresh creation — update frontmatter and create context.
@@ -689,8 +687,7 @@ def _planning_dir(main_repo_root: Path, mission_slug: str) -> Path:
     """PRIMARY-partition mission dir (where ``lanes.json`` lives) for *mission_slug*.
 
     Routes through the kind-aware placement seam -- the same seam
-    :func:`_read_coordination_branch` above and ``orchestrator_api``'s
-    ``_planning_read_dir`` use -- so this can never diverge from where the
+    :func:`_read_coordination_branch` above uses -- so this can never diverge from where the
     allocator itself reads ``lanes.json``/``meta.json``, independent of
     topology (coord-topology missions carry a SEPARATE status/coord dir that
     does NOT hold ``lanes.json``, #2118).
@@ -933,9 +930,8 @@ def _approved_dependency_lane_refs(
     ``approved``/``done``) is intentionally OMITTED -- it is not yet an
     ancestry requirement. This is what keeps an approved same-mission
     dependency from deadlocking (C-005): the PRE-materialize dependency-status
-    gate (``implement_check_dependency_gate`` / ``start_implementation``'s own
-    readiness check) already blocks the claim transition until each of THIS
-    WP's declared dependencies is approved; this predicate only additionally
+    gate (``implement_check_dependency_gate``) already blocks the claim
+    transition until each of THIS WP's declared dependencies is approved; this predicate only additionally
     asserts that the approved sibling-lane CODE actually landed in the merged
     tip, never that an in-flight one has.
 
@@ -1021,12 +1017,10 @@ def check_claim_ancestry(
     self-heal merges run rejects an already-approved same-mission dependency
     that simply has not been merged into THIS lane yet).
 
-    The single definition all three claim sites call (the boundary-leak fix):
-    the CLI seam (``workflow.py``, between ``_ensure_workspace_materialized``
-    and claim emission) and BOTH of ``orchestrator_api/wp_lifecycle.py``'s claim
-    paths (``start_implementation``'s composite and ``transition``'s raw
-    ``--to claimed``) -- so no caller independently re-derives (and
-    potentially diverges on) this decision.
+    The single definition of this decision (the boundary-leak fix), called by
+    the CLI claim seam (``workflow.py``, between ``_ensure_workspace_materialized``
+    and claim emission), so no caller independently re-derives (and
+    potentially diverges on) it.
     """
     manifest = read_lanes_json(_planning_dir(main_repo_root, mission_slug))
     if manifest is None:

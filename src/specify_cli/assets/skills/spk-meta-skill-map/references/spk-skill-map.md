@@ -46,10 +46,6 @@ detailed workflows or aliases while new public operating skills use `spk-*`.
 - `spk-practice-show-me`: compact visuals, diagram selection, and TUI status rendering.
 - `spk-practice-bulk-edit`: bulk edit classification.
 
-## Integration
-
-- `spk-integrate-orchestrator-api`: external orchestrator API.
-
 ## Meta
 
 - `spk-meta-skill-map`: discovery and naming convention.
@@ -61,4 +57,3 @@ detailed workflows or aliases while new public operating skills use `spk-*`.
 - `spec-kitty-implement-review` -> prefer `spk-run-implement-review`
 - `spec-kitty-setup-doctor` -> prefer `spk-admin-setup-doctor`
 - `spec-kitty-git-workflow` -> prefer `spk-admin-git-workflow`
-- `spec-kitty-orchestrator-api-operator` -> prefer `spk-integrate-orchestrator-api`

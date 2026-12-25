@@ -39,7 +39,6 @@ FIXED_NAME_PLACEMENTS = (
     "src/specify_cli/core/checkout_file_lock.py",  # re-exports LOCK_DIRECTORY
     "src/specify_cli/status/locking.py",  # Mission-keyed and fixed-sentinel status locks
     "src/specify_cli/review/verdict_commit_queue.py",  # one fixed file name
-    "src/specify_cli/design/receipts.py",  # digest of a Mission slug, not of a path
 )
 
 

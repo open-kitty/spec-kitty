@@ -187,10 +187,9 @@ def build_approved_wp_set(
       claim-time readers of :func:`_closed_world_anchors` -- the fully-canceled lanes' own
       commits, the mixed-lane closed world and the approved bound -- so a dependency lane that
       gained a commit after the interruption exempts it on none of them. ``None`` (the fresh run,
-      the forecast, ``approved_bound_refusal``) reads the live dependency-lane branches.
+      the forecast) reads the live dependency-lane branches.
     * the Mission base (#7560) is resolved once, here, for every claim route (forecast, fresh
-      run, gate rebuild, resume; ``orchestrator-api`` builds no claim, it calls only
-      ``approved_bound_refusal``), with no new record field: the history the target lacks below
+      run, gate rebuild, resume), with no new record field: the history the target lacks below
       it (``excluded_window_base..mission_base``) is pre-Mission, drops out of the #6771 guard
       walks and rides on the claim (``pre_mission_*``). A pre-Mission range that holds a
       recorded Mission ``lane_head`` stamp or lane work tip is dropped whole. Every claim, a

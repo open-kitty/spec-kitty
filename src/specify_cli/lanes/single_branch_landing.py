@@ -264,8 +264,7 @@ def is_single_branch_meta(meta: Mapping[str, Any]) -> bool:
 
     Slug-free (takes the loaded mapping, not a slug): a caller that holds the mission directory
     reads meta from it directly and avoids feeding a slug into path-segment validation on a path
-    the #5939 axis may not apply to (the orchestrator planning-only no-op, where the slug can be
-    a test mock).
+    the #5939 axis may not apply to.
     """
     from mission_runtime import is_single_branch
 

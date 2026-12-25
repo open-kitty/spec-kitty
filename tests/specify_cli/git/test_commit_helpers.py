@@ -894,11 +894,7 @@ def test_unrequested_paths_error_surfaces_as_did_land(lane_repo: Path) -> None:
     SAFE_COMMIT_INDEX_RESIDUE already does. Every safe_commit caller keys that
     decision on the shared predicate ``isinstance(exc, SafeCommitRecoveryFailed)
     and exc.commit_sha is not None`` (some walking the ``__cause__`` chain), so a
-    subclass that satisfies it inherits correct handling with no per-caller edit.
-    Also pins the error code into the published contract."""
-    import json
-    from importlib.resources import files
-
+    subclass that satisfies it inherits correct handling with no per-caller edit."""
     _seed_5903_repo(lane_repo, with_hook=True, with_deletion=False)
 
     with pytest.raises(SafeCommitRecoveryFailed) as excinfo:
@@ -913,10 +909,8 @@ def test_unrequested_paths_error_surfaces_as_did_land(lane_repo: Path) -> None:
 
     # The exact predicate callers use to treat the commit as landed.
     assert isinstance(exc, SafeCommitRecoveryFailed) and exc.commit_sha is not None
-    # Contract-visible error code, registered in the published contract.
+    # The machine-readable error code callers key on.
     assert exc.error_code == _HOOK_STAGED_ERROR_CODE
-    contract = json.loads(files("specify_cli.core").joinpath("upstream_contract.json").read_text(encoding="utf-8"))
-    assert _HOOK_STAGED_ERROR_CODE in contract["orchestrator_api"]["allowed_error_codes"]
 
 
 def test_only_route_nested_path_no_hook_commit_is_unaffected(lane_repo: Path) -> None:

@@ -173,7 +173,7 @@ def test_origin_lane_branches_pass_the_resume_progress_only_when_resuming(monkey
     monkeypatch.setattr(origin_gate, "approved_lane_branches", select)
     assert origin_gate.origin_lane_branches(_seam(tmp_path), resume=True) == [_LANE]
     assert seen == {"manifest": manifest, "completed": frozenset({"WP01"})}
-    # orchestrator-api consolidate-mission has no resume: it merges every lane, so every lane is checked.
+    # Without resume no persisted record is read, so every lane is checked.
     assert origin_gate.origin_lane_branches(_seam(tmp_path), resume=False) == [_LANE]
     assert seen["completed"] == frozenset()
 

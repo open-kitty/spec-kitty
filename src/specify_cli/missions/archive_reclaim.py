@@ -37,7 +37,7 @@ from specify_cli.coordination.teardown import CoordTeardownKeptOnlyCopy, Project
 from specify_cli.coordination.workspace import CoordinationWorkspace
 from specify_cli.core.paths import MissionMetaReadError, load_meta_fail_closed
 from specify_cli.git.bookkeeping_commit import commit_merge_bookkeeping, preflight_merge_bookkeeping
-from specify_cli.git.commit_helpers import ProtectedBranchCommitError, SafeCommitBackstopError, SafeCommitError, SafeCommitHeadMismatch
+from specify_cli.git.commit_helpers import ProtectedBranchCommitError, SafeCommitError, SafeCommitHeadMismatch
 from specify_cli.git.destructive_guard import BRANCH_TIP_MOVED, LANDED_INTENT, DestructiveOpRefused, discarded_ref, guarded_branch_delete
 from specify_cli.mission_metadata import flatten_coordination_metadata, load_meta_or_empty, recorded_mid8
 from specify_cli.missions._archive import CANCELED, is_mission_archived, resolve_terminal_state
@@ -339,7 +339,7 @@ def _commit_marker(repo_root: Path, feature_dir: Path, mission_slug: str) -> Rec
             branch=_target_branch(feature_dir),
         )
     # A commit failure is rendered as a named refusal the operator can re-run.
-    except (SafeCommitError, SafeCommitBackstopError, ProtectedBranchCommitError, ActionContextError, GitCommandError, OSError) as exc:
+    except (SafeCommitError, ProtectedBranchCommitError, ActionContextError, GitCommandError, OSError) as exc:
         raise ReclaimRefused(
             RECLAIM_MARKER_NOT_COMMITTED,
             f"The coordination marker was flattened but {meta_path} could not be committed: {exc}",

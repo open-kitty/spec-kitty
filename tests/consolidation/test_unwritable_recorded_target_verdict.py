@@ -1,8 +1,7 @@
 """Unit coverage for the #5783 retarget verdict and the write-checkout probe it reads.
 
-The end-to-end arms (lanes and coord, ``--dry-run``, ``orchestrator-api``) live in
-``tests/terminus/test_target_override_recorded_target_unwritable.py`` and
-``tests/orchestrator_api/test_consolidate_mission_protected_target.py``; these pin each
+The end-to-end arms (lanes and coord, ``--dry-run``) live in
+``tests/terminus/test_target_override_recorded_target_unwritable.py``; these pin each
 branch of the two functions directly.
 """
 

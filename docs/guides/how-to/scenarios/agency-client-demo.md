@@ -183,7 +183,7 @@ Export these for client reports:
 
 ```bash
 # 1. Mission state and WP lanes (machine-readable)
-spec-kitty orchestrator-api mission-state --mission <slug>
+spec-kitty agent tasks status --mission <slug> --json
 
 # 2. Tasks completed this week
 grep "lane=done" kitty-specs/*/tasks/done/*.md | wc -l

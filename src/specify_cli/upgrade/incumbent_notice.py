@@ -41,8 +41,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from specify_cli.orchestrator_api.envelope import CONTRACT_VERSION
-
 __all__ = [
     "IncumbentNotice",
     "collect_notice",
@@ -94,9 +92,11 @@ _RELEASE_NOTES: tuple[str, ...] = (
     f"`spec-kitty agent mission create` refuses a Mission Type no one supplies. See {_GUIDE}.",
     "Custom Mission Types: the runtime decision-input mechanism is withdrawn with no replacement. "
     "A definition declaring `requires_inputs`, `audit_steps` or `raci` is refused (MISSION_DEFINITION_UNSUPPORTED_FIELD), "
-    "`next --answer` / `--decision-id` and "
-    "`orchestrator-api answer-decision` are gone. The orchestrator-api contract took a major version for this "
-    f"(2.0.0); this release serves contract {CONTRACT_VERSION}.",
+    "and `next --answer` / `--decision-id` are gone.",
+    "The `spec-kitty orchestrator-api` interface is withdrawn with no replacement and no compatibility layer: "
+    "every one of its commands, the design-authoring commands included, is gone. Programs that read Spec Kitty "
+    "use `--json` on the ordinary commands today (for example `spec-kitty agent tasks status --json`); the "
+    "Mission Status Read API is the read interface when it is offered.",
 )
 
 

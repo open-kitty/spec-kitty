@@ -93,10 +93,10 @@ def test_planning_lane_is_never_a_cleanup_item(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["consolidation/phase_teardown.py", "orchestrator_api/consolidation.py", "cli/commands/mission_type.py"],
+    ["consolidation/phase_teardown.py", "cli/commands/mission_type.py"],
 )
 def test_every_lane_teardown_caller_goes_through_the_module(path: str) -> None:
-    """FR-030: the three former copies call ``lane_cleanup.apply`` and no longer delete lane branches themselves."""
+    """FR-030: the former copies call ``lane_cleanup.apply`` and no longer delete lane branches themselves."""
     tree = ast.parse((_SRC_ROOT / path).read_text(encoding="utf-8"))
     imports = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
     assert "specify_cli.consolidation.lane_cleanup" in imports, path

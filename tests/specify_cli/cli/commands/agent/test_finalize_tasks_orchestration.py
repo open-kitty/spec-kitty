@@ -40,7 +40,6 @@ class Harness:
     meta_persisted: bool = False
     land_commit: bool = False
     decision: object | None = "decision"
-    scope: Any = None
     meta_reads: int = 0
 
     @property
@@ -117,12 +116,7 @@ def _install(monkeypatch: pytest.MonkeyPatch, h: Harness) -> None:
         if error is not None:
             raise error
 
-    def scope_entry(*args: Any, **kwargs: Any) -> Any:
-        h.record("_enter_api_authored_finalize_scope", **kwargs)
-        return h.scope
-
     monkeypatch.setattr(seam, "_resolve_finalize_context", fake("_resolve_finalize_context", ctx))
-    monkeypatch.setattr(seam, "_enter_api_authored_finalize_scope", scope_entry)
     monkeypatch.setattr(seam, "_run_finalize_branch_setup", fake("_run_finalize_branch_setup", lambda: _branch_setup(h)))
     monkeypatch.setattr(seam, "_preserve_or_capture_planning_commit_sha", fake("_preserve_or_capture_planning_commit_sha", "pin"))
     monkeypatch.setattr(seam, "_preflight_refresh_planning_commit", fake("_preflight_refresh_planning_commit"))
@@ -204,14 +198,6 @@ def test_refresh_validate_only_routes_findings_into_the_report(harness: Harness)
     assert report["planning_sha"] == "pin"
     assert report["refresh_status_findings"] == ["finding"]
     assert report["frozen"] is None
-
-
-def test_api_authored_scope_is_confirmed_after_a_landed_commit(harness: Harness) -> None:
-    confirmed: list[object] = []
-    harness.scope = SimpleNamespace(confirm=confirmed.append)
-    _run()
-
-    assert confirmed == [{"result": "success"}]
 
 
 # ---------------------------------------------------------------------------

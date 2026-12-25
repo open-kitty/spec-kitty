@@ -61,6 +61,222 @@
       "work_package": "WP05"
     },
     {
+      "path": "orchestrator-api",
+      "reason": "the orchestrator-api command group is withdrawn with no replacement and no compatibility layer; programs read Spec Kitty through --json on the ordinary commands, and the Mission Status Read API when it is offered",
+      "backend_module": "specify_cli.orchestrator_api",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api accept-mission",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.consolidation",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api append-history",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.wp_lifecycle",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api artifact-read",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_authoring, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api artifact-submit",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_authoring, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api cancel-decision",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.decision_verbs",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api check-prerequisites",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_phase, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api consolidate-mission",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.consolidation",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api contract-version",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.commands",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api defer-decision",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.decision_verbs",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api design-context",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_context, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api design-status",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_status, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api design-validate",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_authoring, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api interview-record",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_context, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api list-ready",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.commands",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api mission-state",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.commands",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api next",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.runtime_next",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api open-decision",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.decision_verbs",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api plan",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_phase, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api record-analysis",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_phase, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api resolve-decision",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.decision_verbs",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api resolve-workspace",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.wp_lifecycle",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api specify",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_phase, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api start-implementation",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.wp_lifecycle",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api start-review",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.wp_lifecycle",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api tasks",
+      "reason": "a verb of the withdrawn orchestrator-api command group (design authoring, retired with it); nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.design_phase, specify_cli.design",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
+      "path": "orchestrator-api transition",
+      "reason": "a verb of the withdrawn orchestrator-api command group; nothing replaces the verb itself, and the host commands keep their own capability",
+      "backend_module": "specify_cli.orchestrator_api.wp_lifecycle",
+      "ruling": "Operator decisions of 2026-12-25 (AskUserQuestion; Mission orchestrator-api-retirement-01MAP9KQ, D1-D5): spec-kitty orchestrator-api is withdrawn with no replacement and no compatibility layer, and design authoring is retired with it (#8569)",
+      "mission": "orchestrator-api-retirement-01MAP9KQ",
+      "work_package": "WP05"
+    },
+    {
       "path": "tracker",
       "reason": "removed upstream on main by cb7f953327 (chore!: retire the tracker integration), taken in at the closeout rebase; not this Mission's removal",
       "backend_module": "specify_cli.cli.commands.tracker",

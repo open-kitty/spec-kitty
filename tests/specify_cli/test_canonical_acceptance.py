@@ -491,10 +491,10 @@ class TestCanonicalStateAuthority:
 
 
 class TestOrchestratorParity:
-    """Standard and orchestrator acceptance produce identical metadata structure."""
+    """A recorded ``orchestrator``-mode acceptance (written before #8569, still readable) has the standard structure."""
 
     def test_orchestrator_and_standard_acceptance_identical_structure(self, tmp_path: Path) -> None:
-        """Both acceptance paths produce the same meta.json fields."""
+        """Both recorded modes carry the same meta.json fields."""
         # Setup two identical features
         feature_std = _setup_feature(
             tmp_path / "standard",

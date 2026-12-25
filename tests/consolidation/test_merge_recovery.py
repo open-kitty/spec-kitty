@@ -234,7 +234,7 @@ class TestEventDedupGuard:
 
     def test_has_transition_to_empty_log(self, tmp_path: Path):
         """Returns False when there is no event log."""
-        from specify_cli.cli.commands.consolidate import _has_transition_to
+        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
@@ -243,7 +243,7 @@ class TestEventDedupGuard:
 
     def test_has_transition_to_finds_match(self, tmp_path: Path):
         """Returns True when the target transition exists in the log."""
-        from specify_cli.cli.commands.consolidate import _has_transition_to
+        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
@@ -267,7 +267,7 @@ class TestEventDedupGuard:
 
     def test_has_transition_to_no_match(self, tmp_path: Path):
         """Returns False when the target transition does not match."""
-        from specify_cli.cli.commands.consolidate import _has_transition_to
+        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
@@ -292,7 +292,7 @@ class TestEventDedupGuard:
 
     def test_has_transition_to_different_wp(self, tmp_path: Path):
         """Dedup is per-WP: WP02 done does not match WP01."""
-        from specify_cli.cli.commands.consolidate import _has_transition_to
+        from specify_cli.consolidation.done_bookkeeping import _has_transition_to
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
@@ -316,7 +316,7 @@ class TestEventDedupGuard:
 
     def test_reconcile_completed_wps_drops_missing_done_evidence(self, tmp_path: Path):
         """Resume state cannot skip a WP when its uncommitted done event was lost."""
-        from specify_cli.cli.commands.consolidate import _reconcile_completed_wps_for_resume
+        from specify_cli.consolidation.done_bookkeeping import _reconcile_completed_wps_for_resume
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)
@@ -343,7 +343,7 @@ class TestEventDedupGuard:
 
     def test_reconcile_completed_wps_keeps_existing_done_evidence(self, tmp_path: Path):
         """Resume state remains complete when the canonical done event survived."""
-        from specify_cli.cli.commands.consolidate import _reconcile_completed_wps_for_resume
+        from specify_cli.consolidation.done_bookkeeping import _reconcile_completed_wps_for_resume
 
         feature_dir = tmp_path / "kitty-specs" / MISSION_ID
         feature_dir.mkdir(parents=True)

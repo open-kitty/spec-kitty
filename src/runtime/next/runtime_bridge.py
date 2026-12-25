@@ -839,8 +839,7 @@ def _dn_never_rewind_gate(
 
     Every answer leaves the run unstarted and unadvanced and sets ``suppress_step_pairing``.
     It reads the board from the bootstrap's one door read (``status_read``) and the run index
-    read-only. ``orchestrator-api`` shares ``decide_next`` and reports a ``blocked`` gate answer
-    as ``RUNTIME_NEXT_FAILED`` (its existing mapping, spec Assumptions).
+    read-only.
     """
     try:
         code_producing = _io_seam.mission_is_code_producing(repo_root, inputs.mission_slug, owned)

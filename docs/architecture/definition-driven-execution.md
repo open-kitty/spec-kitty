@@ -26,7 +26,7 @@ A definition says three things about work packages:
 
 - **The lifecycle** (`work_package_lifecycle`): its states, its initial state, its edges, and the
   guards on each edge. Core records it with the Mission and decides every work-package move from
-  that copy (`move-task`, `agent status emit`, `orchestrator-api`).
+  that copy (`move-task`, `agent status emit`).
 - **Each step's moves** (`work_package_moves`): the lifecycle edges the step performs.
 - **Each step's completion** (`completes_when.work_packages_in`): the states every work package must
   stand in before the step is left.
@@ -161,7 +161,7 @@ records nothing and reads no role (FR-004, C-007).
 | `review-approved` | a recorded approval verdict (reviewer, approved verdict, reference); independence stays at consolidation (C-007) |
 | `review-ref` | a review reference is present |
 | `transition-context-complete` | the actor, and the workspace and reason the move needs |
-| `spec-kitty-pre-review` | what the pre-review gate found on the move, read from the record `move-task` puts on it: new failures fail, whatever the repository's blocking setting (`review.fail_on_pre_review_regression`); a run with no new failures passes; anything else is indeterminate: a move the gate did not judge (`agent status emit`, `orchestrator-api`), a skipped gate (the operator's escape hatch included), no coverage, an unverified baseline |
+| `spec-kitty-pre-review` | what the pre-review gate found on the move, read from the record `move-task` puts on it: new failures fail, whatever the repository's blocking setting (`review.fail_on_pre_review_regression`); a run with no new failures passes; anything else is indeterminate: a move the gate did not judge (`agent status emit`), a skipped gate (the operator's escape hatch included), no coverage, an unverified baseline |
 
 Only `transition-context-complete` and `review-ref` may guard a step transition. A step transition
 supplies only its edge, the actor `next` names, and the step. Among the step transitions on one
@@ -255,7 +255,7 @@ deletes it.
 record that cannot be read, or no longer matches the fingerprint recorded with it, is refused by
 name, with the definition error's code (`MISSION_DEFINITION_ALTERED`, `MISSION_DEFINITION_MALFORMED`,
 and so on). It is never read as the incumbent. Every work-package move refuses it before anything is
-written (`move-task`, `agent status emit`, `orchestrator-api`, `agent action implement`), and crash
+written (`move-task`, `agent status emit`, `agent action implement`), and crash
 recovery emits nothing for it and reports the refusal with its code. The readers that still fall back
 are listed under "Still to come".
 

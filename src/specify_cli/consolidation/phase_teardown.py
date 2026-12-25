@@ -38,7 +38,6 @@ from specify_cli.git.bookkeeping_commit import (
 )
 from specify_cli.git.commit_helpers import (
     ProtectedBranchCommitError,
-    SafeCommitBackstopError,
     SafeCommitError,
     SafeCommitRecoveryFailed,
 )
@@ -100,7 +99,7 @@ from specify_cli.consolidation.run_state import (
 
 
 # What ``commit_merge_bookkeeping`` (via ``safe_commit``) raises when a commit cannot land.
-_BOOKKEEPING_COMMIT_ERRORS = (SafeCommitError, SafeCommitBackstopError, ProtectedBranchCommitError, GitCommandError, OSError)
+_BOOKKEEPING_COMMIT_ERRORS = (SafeCommitError, ProtectedBranchCommitError, GitCommandError, OSError)
 
 
 def _flatten_coordination_metadata_after_branch_delete(run: _MergeRunState) -> None:

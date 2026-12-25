@@ -86,7 +86,6 @@ from specify_cli.coordination import commit_router as _commit_router
 from specify_cli.coordination.write_seam import is_post_consolidation_write_target
 from specify_cli.git import ProtectedBranchCommitError, safe_commit
 from specify_cli.git.commit_helpers import (
-    SafeCommitBackstopError,
     SafeCommitError,
 )
 from specify_cli.task_utils import TaskCliError, find_repo_root
@@ -569,7 +568,6 @@ def safe_commit_command(
     except (
         SafeCommitError,
         ProtectedBranchCommitError,
-        SafeCommitBackstopError,
         TaskCliError,
         ValueError,
         RuntimeError,

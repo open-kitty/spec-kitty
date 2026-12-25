@@ -2187,11 +2187,6 @@ _COMPOSITE_ROUTING: dict[str, _CompositeRoute] = {
     ),
     "template": ("lifecycle", "specify-cli-heavy", ("tests/test_template",)),
     # agent_surface -> ``specify-cli-rest``.
-    "orchestrator_api": (
-        "agent_surface",
-        "specify-cli-rest",
-        ("tests/specify_cli/orchestrator_api",),
-    ),
     "dossier": (
         "agent_surface",
         "specify-cli-rest",

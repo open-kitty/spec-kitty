@@ -937,8 +937,9 @@ def resolve_merge_target_branch(
 
     Thin adapter over :func:`load_meta_fail_closed`.
 
-    The single source of truth shared by ``spec-kitty consolidate`` and
-    ``orchestrator-api consolidate-mission`` so the two never disagree.
+    The single source of truth for every ``spec-kitty consolidate`` step (entry
+    preflight, forecast, resolve), for ``agent mission finalize-tasks`` and for
+    ``core.checkout_identity``, so they never disagree.
 
     Order: explicit ``--target`` > persisted ``ConsolidationState.target_branch`` >
     primary-meta ``merge_target_branch`` > primary-meta ``target_branch`` >

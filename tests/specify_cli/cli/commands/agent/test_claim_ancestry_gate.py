@@ -2,9 +2,8 @@
 
 Focused unit coverage for
 ``specify_cli.lanes.implement_support.check_claim_ancestry`` and
-``resolve_claim_ancestry_gate`` — the shared predicate all three claim sites
-(the CLI seam in ``workflow.py``, and ``orchestrator_api/commands.py``'s
-``start_implementation`` + ``transition``) call through.
+``resolve_claim_ancestry_gate`` — the shared predicate the CLI claim seam in
+``workflow.py`` calls through.
 
 Two things this module proves, both real-git (no mocking of git plumbing —
 the predicate's own subprocess calls run against a genuine repo):

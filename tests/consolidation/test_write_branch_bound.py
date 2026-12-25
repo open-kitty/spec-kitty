@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from specify_cli.consolidation import write_branch_bound
-from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, check_lane, refusal_codes
+from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, check_lane
 from specify_cli.consolidation.wp_attribution import GapEntry, lane_exempt_commits
 from specify_cli.consolidation.write_branch_bound import (
     ApprovalWindow,
@@ -29,6 +29,7 @@ from specify_cli.consolidation.write_branch_bound import (
     render_write_branch_refusals,
 )
 from specify_cli.status import LANE_HEAD_KEY, WP_WINDOW_KEY, Lane, StatusEvent, WindowGap, WindowGapReason, WindowOpen
+from tests.consolidation import characterization_support as cs
 
 pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
@@ -161,7 +162,7 @@ def test_commit_between_two_approvals_refuses_naming_the_preceding_work_package(
 
     assert [(r.code, r.wp_ids, r.commits, r.path) for r in refusals] == [(BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL, ("WP01",), (between,), "src/between.py")]
     text = render_write_branch_refusals(refusals, _SLUG)
-    assert refusal_codes(text) == ["LANE_MOVED_AFTER_APPROVAL"]
+    assert cs.refusal_codes(text) == ("LANE_MOVED_AFTER_APPROVAL",)
     assert between[:7] in text and "WP01" in text
     assert "Send WP01 back for review and approve it again" in text
     assert "revert" not in text  # M8: a revert is new content of its own; it never clears a window refusal
@@ -195,7 +196,7 @@ def test_commit_before_every_approval_gets_its_own_text(repo: _Repo) -> None:
 
     text = render_write_branch_refusals(repo.check(approved=("WP01",)), _SLUG)
 
-    assert refusal_codes(text) == ["LANE_MOVED_AFTER_APPROVAL"]
+    assert cs.refusal_codes(text) == ("LANE_MOVED_AFTER_APPROVAL",)
     assert early[:7] in text
     assert "after WP01's approval" not in text
     assert "before WP01's review window opened" in text and "no work package's newest approval comes before it" in text
@@ -332,7 +333,7 @@ def test_tier_one_refusal_renders_through_the_lane_text(repo: _Repo) -> None:
 
     text = render_write_branch_refusals(refusals, _SLUG)
 
-    assert refusal_codes(text) == ["APPROVAL_STAMP_MISSING"]
+    assert cs.refusal_codes(text) == ("APPROVAL_STAMP_MISSING",)
     assert "--attest-approved-reviewed WP01" in text
 
 

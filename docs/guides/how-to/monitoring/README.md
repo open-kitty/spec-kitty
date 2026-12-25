@@ -11,7 +11,7 @@ updated: '2026-10-27T00:00:00Z'
 Check mission progress from the CLI and review your git operation history.
 
 To see where every work package stands, run `spec-kitty agent tasks status` (add `--json` for machine-readable output).
-External tools can use `spec-kitty orchestrator-api mission-state`, which prints JSON by default. The bundled local web dashboard has been removed; a read-only Mission Status Read API ([#5528](https://github.com/spec-kitty/spec-kitty/issues/5528)) is planned, with a replacement UI to live in its own repository.
+External tools can use `spec-kitty agent tasks status --json`, which prints the Mission's state as JSON. The bundled local web dashboard has been removed; a read-only Mission Status Read API ([#5528](https://github.com/spec-kitty/spec-kitty/issues/5528)) is planned, with a replacement UI to live in its own repository; the CLI does not offer it yet.
 
 - [Use Operation History](use-operation-history.md) — How to use operation history with Spec Kitty 3.2: The spec-kitty ops command group provides read-only access to your git operation history via git reflog.
 - [Clean Up Local Event Logs](clean-up-local-event-logs.md) — Preview, then remove, the local run journals, event logs and caches under `.kittify/` that are past retention, with `spec-kitty doctor event-logs`.

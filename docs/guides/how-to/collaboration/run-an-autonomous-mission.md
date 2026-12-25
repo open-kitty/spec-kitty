@@ -10,20 +10,19 @@ audience:
 related:
 - guides/how-to/missions/accept-and-merge
 - guides/how-to/missions/merge-mission
-- guides/how-to/collaboration/run-external-orchestrator
 - guides/how-to/recovery/troubleshoot-merge
 ---
 # Run an Autonomous Mission
 
-Use this guide when an agent or external orchestrator runs a Spec Kitty mission
-end to end from a local checkout.
+Use this guide when an agent runs a Spec Kitty mission end to end from a local
+checkout.
 
 ## Prerequisites
 
 - `spec-kitty` is installed and authenticated for any services your run uses
 - The repository checkout is clean before starting
 - The intended target branch is known, usually `main`
-- Agent CLIs or orchestrator providers are installed
+- Agent CLIs are installed
 
 ## 1. Create the Mission
 
@@ -191,4 +190,3 @@ Open Packs or the project's Charter material.
 - [Accept and Merge](../missions/accept-and-merge.md)
 - [Merge a Mission](../missions/merge-mission.md)
 - [Troubleshoot Merge Issues](../recovery/troubleshoot-merge.md)
-- [Run the External Orchestrator](run-external-orchestrator.md)

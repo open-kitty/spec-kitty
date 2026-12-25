@@ -26,7 +26,6 @@ from specify_cli.consolidation import forecast as forecast_module
 from specify_cli.consolidation import reconciliation_bound
 from specify_cli.consolidation.approved_bound import check_lane, render_refusals
 from specify_cli.consolidation.claim_inputs import ClaimInputs
-from specify_cli.consolidation.reconciliation import approved_bound_refusal
 from specify_cli.consolidation.reconciliation_bound import _bound_approved_wp_ids, _bound_lanes, approval_stamp_anchors
 from specify_cli.consolidation.reconciliation_claim_types import ApprovedWpCommitSet
 from specify_cli.consolidation.reconciliation_kernel import _ClaimEventLog, _closed_world_anchors, _is_bookkeeping, _lane_branch_for, _planning_prefix
@@ -669,46 +668,6 @@ def test_refused_claim_carries_the_window_gaps(templates: _Templates, tmp_path: 
 
     assert built.claim.refusal is not None and MOVED in built.claim.refusal
     assert _gaps(built.claim) == [("WP01", "not recorded")]
-
-
-def test_approved_bound_refusal_matches_claim_refusal(templates: _Templates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FR-022: the ``orchestrator-api`` door yields the claim's refusal text byte for byte (same inputs, same tip)."""
-    mission, stray = _stray_fixture(templates, tmp_path)
-    built = _forecast_claim(mission, monkeypatch)
-    require(built.claim.refusal is not None, "the US2-1 claim must refuse")
-
-    door = _door_refusal(mission, built)
-
-    assert door == built.claim.refusal
-    _assert_refusal_names(door or "", stray, "WP01")
-
-
-def _door_refusal(mission: cs.ShapeMission, built: _Built) -> str | None:
-    with cs.mission_environment(mission):
-        return approved_bound_refusal(
-            mission.repo,
-            built.inputs.status_dir,
-            built.manifest,
-            coord_base_ref=built.inputs.coord_base,
-            excluded_canceled_wp_ids=built.inputs.excluded_canceled_wp_ids,
-            excluded_window_base=built.inputs.target_base,
-        )
-
-
-@pytest.mark.parametrize("template", ["canceled_superseded", "canceled_unsuperseded", "canceled_after_approval"])
-def test_approved_bound_refusal_matches_claim_on_canceled_commits(templates: _Templates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, template: str) -> None:
-    """The claim exempts a canceled work package's commits from tier 2; the ``orchestrator-api`` door, which runs no canceled-content check, exempts none."""
-    mission = templates.copy(template, tmp_path)
-
-    built = _forecast_claim(mission, monkeypatch)
-    door = _door_refusal(mission, built)
-
-    if template == "canceled_after_approval":
-        assert door == built.claim.refusal
-        assert door is not None and TIER_ONE_MARKER in door, door
-    else:
-        assert built.claim.refusal is None, built.claim.refusal
-        assert door is not None and MOVED in door and "canceled.py" in door, door
 
 
 def test_classifier_reads_the_tip_the_bound_resolved(templates: _Templates, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

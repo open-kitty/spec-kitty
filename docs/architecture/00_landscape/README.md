@@ -34,7 +34,7 @@ implementation-agnostic:
 | Container (concept) | Current implementation | Could also be |
 |---|---|---|
 | Control Plane | CLI (`spec-kitty` commands) | TUI, web app, IDE plugin |
-| Dashboard | None in the CLI: the bundled dashboard command and its web UI were removed (#5530). Interim read path: `spec-kitty agent tasks status` / `orchestrator-api mission-state`. The planned Mission Status Read API (#5528) is the read contract a replacement consumes ([ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md)) | External UI in its own repository, SaaS web view, IDE panel |
+| Dashboard | None in the CLI: the bundled dashboard command and its web UI were removed (#5530). Interim read path: `spec-kitty agent tasks status --json`. The planned Mission Status Read API (#5528) is the read contract a replacement consumes ([ADR 2026-10-01-2](../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md)) | External UI in its own repository, SaaS web view, IDE panel |
 | Kitty-core | Python modules (specify, plan, tasks) | Same — domain logic |
 | Event Store | Filesystem (JSONL, frontmatter, meta.json) | Database, cloud event store |
 | Orchestration | Python modules (lifecycle engine, status) | Same — domain logic |
@@ -106,7 +106,7 @@ lifecycle guards.
 
 ### 4. Local-First Operation
 
-All external integrations (trackers, orchestrator APIs) are **optional
+All external integrations (trackers) are **optional
 and feature-gated**. The system must function fully with filesystem-only
 persistence and no network connectivity. This ensures that the core
 planning → execution → review workflow is never blocked by external

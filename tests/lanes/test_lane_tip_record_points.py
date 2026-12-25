@@ -23,8 +23,6 @@ commands):
   ``test_crash_recovery_records_tip_despite_foreign_hook``
 * M7 ``agent.status.emit`` for_review (T032) ->
   ``test_status_emit_for_review_records_tip_despite_foreign_hook``
-* M8 ``orchestrator_api.commands.transition`` for_review (T032) ->
-  ``test_orchestrator_transition_for_review_records_tip_despite_foreign_hook``
 
 Each mutation is: delete the named production call, confirm the paired test
 above goes red, restore.
@@ -412,12 +410,13 @@ def test_crash_recovery_records_tip_despite_foreign_hook(tmp_path: Path) -> None
 
 
 # ---------------------------------------------------------------------------
-# M7/M8 -- the two for_review transition record points (T032, #5115 review
-# cycle 2 Issue 2): ``agent status emit`` and the orchestrator ``transition``.
+# M7 -- the ``agent status emit`` for_review transition record point (T032,
+# #5115 review cycle 2 Issue 2; its M8 sibling, the orchestrator
+# ``transition``, was retired with that interface, #8569).
 #
-# Neither surface always auto-commits (unlike move-task's M2), so under a
-# foreign hook they are the only chance to record a lane's tip before some
-# later touch. Both share the same non-coord LANES mission fixture
+# The surface does not always auto-commit (unlike move-task's M2), so under a
+# foreign hook it is the only chance to record a lane's tip before some
+# later touch. It uses the same non-coord LANES mission fixture
 # (``_build_lanes_mission``) that ``test_destroyed_lane_guard_lanes_topology``
 # uses for the guard itself, seeded to ``in_progress`` and driven through the
 # REAL for_review transition entry point (real committed work satisfies the
@@ -508,62 +507,13 @@ def test_status_emit_for_review_records_tip_despite_foreign_hook(tmp_path: Path,
     assert read_tip(repo_root, branch_name) == head_sha, "M7: agent status emit's for_review transition must record the tip even with a foreign hook"
 
 
-def test_orchestrator_transition_for_review_records_tip_despite_foreign_hook(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
-) -> None:
-    """M8: the orchestrator ``transition ... --to for_review`` records the lane tip."""
-    from unittest.mock import patch
-
-    from specify_cli.orchestrator_api.commands import app as orchestrator_app
-    import specify_cli.status.emit as status_emit
-
-    monkeypatch.setattr(status_emit, "_status_fan_out", lambda *a, **k: None)  # noqa: ARG005
-
-    repo_root, mission_dirname, branch_name, head_sha = _seed_for_review_ready_lane(tmp_path, monkeypatch, request, tag="orch-transition")
-
-    policy = json.dumps(
-        {
-            "orchestrator_id": "wp07-5115",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
-
-    with patch("specify_cli.orchestrator_api._common._get_main_repo_root", return_value=repo_root):
-        result = runner.invoke(
-            orchestrator_app,
-            [
-                "transition",
-                "--mission",
-                mission_dirname,
-                "--wp",
-                "WP01",
-                "--to",
-                "for_review",
-                "--actor",
-                "claude",
-                "--policy",
-                policy,
-                "--subtasks-complete",
-                "--implementation-evidence-present",
-            ],
-        )
-    assert result.exit_code == 0, result.output
-
-    assert read_tip(repo_root, branch_name) == head_sha, "M8: the orchestrator transition's for_review path must record the tip even with a foreign hook"
-
-
 # ---------------------------------------------------------------------------
 # M9 (review cycle 3, Issue 1) -- a planning_artifact WP reaching for_review
-# through the two REAL for_review transition surfaces must succeed and land
+# through the REAL for_review transition surface must succeed and land
 # the event WITHOUT ever creating a tip ref anywhere -- the mission-level
 # proof that record_tip_for_wp's planning-lane skip actually holds end to
 # end (the unit-level spy in test_lane_tip.py proves the skip fires before
-# a branch name is even resolved; these two prove the whole transition still
+# a branch name is even resolved; this one proves the whole transition still
 # lands cleanly for a real repo-root lane WP).
 # ---------------------------------------------------------------------------
 
@@ -610,64 +560,6 @@ def test_status_emit_for_review_of_a_planning_wp_lands_with_no_tip_ref(monkeypat
             "--json",
         ],
     )
-    assert result.exit_code == 0, result.output
-
-    feature_dir = repo / "kitty-specs" / _MISSION_SLUG
-    snapshot = materialize(feature_dir)
-    assert str(snapshot.work_packages[_WP_SELF]["lane"]) == "for_review"
-    assert _no_lane_tip_refs_exist(repo)
-
-
-def test_orchestrator_transition_for_review_of_a_planning_wp_lands_with_no_tip_ref(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """M9 item 1b: the orchestrator ``transition --to for_review`` on the same
-    kind of planning_artifact WP succeeds, lands the event, and creates no
-    tip ref."""
-    from unittest.mock import patch
-
-    from tests.lanes.test_claim_base import _planning_lane_legacy_repo
-    from tests.specify_cli.cli.commands.agent.test_claim_ancestry_gate import _MISSION_SLUG, _WP_SELF
-    from specify_cli.orchestrator_api.commands import app as orchestrator_app
-    from specify_cli.status.reducer import materialize
-    import specify_cli.status.emit as status_emit
-
-    monkeypatch.setattr(status_emit, "_status_fan_out", lambda *a, **k: None)  # noqa: ARG005
-
-    repo = _planning_lane_legacy_repo(tmp_path)
-    monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
-    monkeypatch.chdir(repo)
-
-    policy = json.dumps(
-        {
-            "orchestrator_id": "wp07-5115-m9",
-            "orchestrator_version": "0.1.0",
-            "agent_family": "claude",
-            "approval_mode": "supervised",
-            "sandbox_mode": "sandbox",
-            "network_mode": "restricted",
-            "dangerous_flags": [],
-        }
-    )
-
-    with patch("specify_cli.orchestrator_api._common._get_main_repo_root", return_value=repo):
-        result = runner.invoke(
-            orchestrator_app,
-            [
-                "transition",
-                "--mission",
-                _MISSION_SLUG,
-                "--wp",
-                _WP_SELF,
-                "--to",
-                "for_review",
-                "--actor",
-                "claude",
-                "--policy",
-                policy,
-                "--force",
-                "--note",
-                "M9 planning-wp force jump to for_review",
-            ],
-        )
     assert result.exit_code == 0, result.output
 
     feature_dir = repo / "kitty-specs" / _MISSION_SLUG

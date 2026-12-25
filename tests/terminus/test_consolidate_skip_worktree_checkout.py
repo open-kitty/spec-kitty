@@ -7,8 +7,7 @@ uptodate. Cannot merge") after the run's own ``meta.json`` write was left out of
 commit by the bit and the baseline validation failed. The rollback restored the branch tips but left the root checkout's
 index holding the squash content and kept the merge record. The checkout resync contract is not
 changed: the run now refuses up front, pre-lock and before any snapshot, with
-``CHECKOUT_SKIP_WORKTREE_ENTRIES``; ``--dry-run`` and ``orchestrator-api consolidate-mission``
-(contract 1.29.0) report the same code. An assume-unchanged bit lands fine and is not refused.
+``CHECKOUT_SKIP_WORKTREE_ENTRIES``; ``--dry-run`` reports the same code. An assume-unchanged bit lands fine and is not refused.
 """
 
 from __future__ import annotations
@@ -18,13 +17,13 @@ from pathlib import Path
 
 import pytest
 
-from tests.terminus.conftest import CoordMission, blob_present_at, run_terminus
+from tests.terminus.conftest import CoordMission, blob_present_at
 from tests.terminus.conftest import _git as git
 from tests.terminus.retarget_support import CODE_FILE, PREFLIGHT_LINE, dry_run
 from tests.terminus.rollback_harness import flat, reflog_shas
 from tests.terminus.test_target_override_recorded_target_unwritable import _branches, _consolidate, _lanes, _merge_records
 
-pytestmark = [pytest.mark.integration, pytest.mark.git_repo, pytest.mark.usefixtures("orchestrator_experimental_opt_in")]
+pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 
 _CODE = "CHECKOUT_SKIP_WORKTREE_ENTRIES"
 _TARGET = "main"
@@ -67,37 +66,6 @@ def test_a_skip_worktree_meta_json_is_refused_before_any_branch_moves(tmp_path: 
     landed = _consolidate(mission)
     assert landed.returncode == 0, flat(landed)
     assert blob_present_at(mission.repo, _TARGET, CODE_FILE)
-
-
-@pytest.mark.parametrize("name", ["meta.json", "status.events.jsonl"])
-def test_consolidate_mission_refuses_with_the_same_code(tmp_path: Path, name: str) -> None:
-    """``orchestrator-api consolidate-mission`` refuses too (contract 1.29.0), before any branch moves.
-
-    Witnessed before the refusal: with the bit on ``status.events.jsonl`` the command squashed onto
-    ``main``, then its ``done`` status commit failed (``BookkeepingCommitFailed`` traceback, empty
-    stdout, exit 1) and, with no rollback door, the landing stayed without its bookkeeping. With the
-    bit on ``meta.json`` (which this path never writes) it landed; the one helper refuses both.
-    """
-    from specify_cli.orchestrator_api.envelope import CONTRACT_VERSION
-    from tests.orchestrator_api.test_consolidate_mission_protected_target import _envelope
-
-    mission = _lanes(tmp_path, "01M7692X")
-    path = f"kitty-specs/{mission.slug}/{name}"
-    git(mission.repo, "update-index", "--skip-worktree", path)
-    before = _snapshot(mission)
-
-    result = run_terminus(mission, ["orchestrator-api", "consolidate-mission", "--mission", mission.slug, "--strategy", "squash"])
-
-    envelope = _envelope(result)
-    assert envelope["success"] is False and envelope["error_code"] == "PREFLIGHT_FAILED", envelope
-    assert envelope["contract_version"] == CONTRACT_VERSION, envelope
-    data = envelope["data"]
-    assert isinstance(data, dict), envelope
-    assert data.get("preflight_error_code") == _CODE and data.get("preflight_error_codes") == [_CODE], envelope
-    assert path in " ".join(str(error) for error in data.get("errors", [])), envelope
-    assert _snapshot(mission) == before, flat(result)
-    assert not blob_present_at(mission.repo, _TARGET, CODE_FILE)
-    assert _index_clean(mission)
 
 
 def test_an_assume_unchanged_meta_json_still_lands(tmp_path: Path) -> None:

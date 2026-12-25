@@ -7,13 +7,15 @@
 # origin: protocol when the contract mints it with no CLI counterpart (stale_from_lane, provisional).
 # The coordination write is a ref commit (mission-write 1.0.1, #7284): the codes that presuppose a
 # coordination worktree are off the wire, and the three COORDINATION_* ref codes are protocol-only.
+# TRANSITION_REJECTED, WP_ALREADY_CLAIMED, DEPENDENCIES_NOT_SATISFIED and WP_NOT_FOUND are protocol-only
+# since #8569: the orchestrator-api, their only CLI raise site, was withdrawn.
 # tests/contract/test_mission_write_contract.py checks this file against the contract, the client
 # shapes (specify_cli.status.write_service_protocol) and the cited sources.
 codes:
-  - {code: TRANSITION_REJECTED, status: 409, origin: cli, source: src/specify_cli/orchestrator_api/wp_lifecycle.py}
-  - {code: WP_ALREADY_CLAIMED, status: 409, origin: cli, source: src/specify_cli/orchestrator_api/wp_lifecycle.py}
-  - {code: DEPENDENCIES_NOT_SATISFIED, status: 409, origin: cli, source: src/specify_cli/orchestrator_api/wp_lifecycle.py}
-  - {code: WP_NOT_FOUND, status: 404, origin: cli, source: src/specify_cli/orchestrator_api/wp_lifecycle.py}
+  - {code: TRANSITION_REJECTED, status: 409, origin: protocol}
+  - {code: WP_ALREADY_CLAIMED, status: 409, origin: protocol}
+  - {code: DEPENDENCIES_NOT_SATISFIED, status: 409, origin: protocol}
+  - {code: WP_NOT_FOUND, status: 404, origin: protocol}
   - {code: MISSION_NOT_FOUND, status: 404, origin: cli, source: src/specify_cli/cli/selector_resolution.py}
   - {code: STATUS_LOCK_HELD, status: 409, origin: cli, source: src/specify_cli/status/locking.py}
   - {code: BOOKKEEPING_DOUBLE_EVENT_ID, status: 409, origin: cli, source: src/specify_cli/coordination/transaction_errors.py}

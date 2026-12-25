@@ -1,7 +1,6 @@
 """Origin freshness check: the ONE intent module every evidence gate calls (FR-006/007/009/010/017).
 
-An *evidence gate* (consolidate, accept, the orchestrator-api accept/consolidate
-commands, review preparation) reads a Mission's status log and approved lane
+An *evidence gate* (consolidate, accept, review preparation) reads a Mission's status log and approved lane
 branches from a clone. In a second clone that local copy can lag the remote
 (#5780, #5758, #5759). This module turns kernel ref facts
 (:mod:`kernel.git.remote`) into *freshness verdicts*, applies the per-gate
@@ -417,7 +416,7 @@ def approved_lane_branches(
     completed_wps: frozenset[str] = frozenset(),
     owned: OwnedCheckout | None = None,
 ) -> list[str]:
-    """Branches of the code lanes the freshness check covers; the one selection consolidate and orchestrator-api share.
+    """Branches of the code lanes the freshness check covers: the one selection of the consolidation gate.
 
     Selects code lanes (planning lanes resolve to the target branch, the status
     evidence) that are not fully canceled and, on a resume, not already

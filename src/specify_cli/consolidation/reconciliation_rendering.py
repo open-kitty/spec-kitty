@@ -74,11 +74,9 @@ def _undo_commands(change: OtherMissionStatusChange, branch: str | None) -> str:
 
 
 def _mission_branch(change: OtherMissionStatusChange) -> str | None:
-    """The Mission branch for the commit recipe's ``--to-branch``: as read by the caller, else named from the slug."""
+    """The Mission branch for the commit recipe's ``--to-branch``, named from the slug."""
     from specify_cli.lanes.branch_naming import mission_branch_name
 
-    if change.mission_branch:
-        return change.mission_branch
     return mission_branch_name(change.mission_slug) if change.mission_slug else None
 
 
@@ -277,5 +275,4 @@ __all__ = [
     "_describe_target_change_reverted",
     "_join_refusals",
     "_renamed_note",
-    "other_mission_status_recovery",
 ]

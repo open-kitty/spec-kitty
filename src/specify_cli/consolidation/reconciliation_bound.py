@@ -1,15 +1,14 @@
 """The approved bound of the reconciliation gate (Mission consolidation-window-provenance-01M6Y84D, WP11).
 
 The check that a code lane holds nothing beyond what review approved (#5668): the claim-time verdict,
-the ``single_branch`` write-branch leg (S8, #7283), the public ``approved_bound_refusal`` entry point
-and the gate-time lane-tip re-check. Moved verbatim out of ``reconciliation.py``; that module
-re-exports every name, so no caller changes (C-005).
+the ``single_branch`` write-branch leg (S8, #7283) and the gate-time lane-tip re-check. Moved verbatim
+out of ``reconciliation.py``; that module re-exports every name, so no caller changes (C-005).
 """
 
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -595,52 +594,6 @@ def submission_window_refusal(repo_root: Path, feature_dir: Path, lanes_manifest
     return render_submission_refusals(refusals, wp_id, lanes_manifest.target_branch) if refusals else None
 
 
-def approved_bound_refusal(
-    repo_root: Path,
-    feature_dir: Path,
-    lanes_manifest: LanesManifest,
-    *,
-    coord_base_ref: str,
-    excluded_canceled_wp_ids: Iterable[str] = (),
-    excluded_window_base: str | None = None,
-    event_log: _ClaimEventLog | None = None,
-) -> str | None:
-    """Refusal text when a code lane holds content beyond what review approved, else ``None`` (#5668).
-
-    The claim builder's approved-bound check as a public entry point for the one other
-    caller, ``orchestrator-api consolidate-mission`` (``consolidate`` runs the same check
-    inside :func:`build_approved_wp_set`, on a fresh run and on ``--resume``): the reduced
-    snapshot gives membership exactly as :func:`build_approved_wp_set` reads it, the
-    status events come from *event_log* (one read per claim; a caller that passes none
-    gets its own), and the refusal codes are rendered by
-    :func:`~specify_cli.consolidation.approved_bound.render_refusals`. A snapshot
-    that cannot be materialized raises, as it does for the claim builder's own caller.
-    This door runs no mixed-lane or canceled-content check, so it exempts no canceled work package's
-    commit from the window check (tier 2): the strict window rule judges them, and the canceled-content
-    rules stay the sole judge only on the ``consolidate`` claim, which does exempt them.
-    """
-    from specify_cli.status import materialize_snapshot
-
-    snapshot = materialize_snapshot(feature_dir)
-    work_packages = snapshot.work_packages or {}
-    excluded = frozenset(excluded_canceled_wp_ids)
-    planning_prefix = _planning_prefix(repo_root, feature_dir)
-    log = event_log or _ClaimEventLog(feature_dir)
-    # orchestrator-api has no resume record: every anchor is read live (frozen_tips=None, FR-015).
-    verdict = _approved_bound_verdict(
-        repo_root,
-        lanes_manifest,
-        work_packages,
-        excluded,
-        coord_base_ref=coord_base_ref,
-        window_base=excluded_window_base,
-        planning_prefix=planning_prefix,
-        event_log=log,
-        frozen_tips=None,
-    )
-    return verdict.refusal
-
-
 def lane_tips_moved_refusal(
     repo_root: Path,
     lanes_manifest: LanesManifest,
@@ -703,7 +656,6 @@ __all__ = [
     "_bound_write_branch",
     "_write_branch_verdict",
     "approval_stamp_anchors",
-    "approved_bound_refusal",
     "lane_tips_moved_refusal",
     "submission_window_refusal",
 ]

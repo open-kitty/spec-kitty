@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-04'
-updated: '2026-11-28T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 
 **Status:** Accepted. Amendment 2026-11-25 accepted 2026-11-28 (#7860; [operator ruling on PR #7894](https://github.com/spec-kitty/spec-kitty/pull/7894#issuecomment-7244324247)).
@@ -544,3 +544,14 @@ The residual "Content inside a merge commit" (Residuals above, and its #7802 pre
 **Clarification (operator ruling 2026-12-07).** Acceptance and landing are distinct responsibilities. The pull-request merge and `consolidate` are alternative landing mechanisms; acceptance and consolidation are not mutually exclusive. The 2026-10-31 sentence states that `accept --mode pr` does not *execute* `consolidate`: it describes a Mission that lands through its pull-request merge, the case `--merge-commit` serves. It does not prohibit a later `consolidate`. For a Mission whose landing mechanism is consolidation (coordination-bearing, or with code lanes, and not yet landed), acceptance precedes `consolidate`, which is the default sequence the accept step documents (`accept --mode auto` picks `pr` whenever a remote exists).
 
 **Consequence.** `accept --mode pr` keeps the lanes of such a Mission for `consolidate` (`CLEANUP_DEFERRED_TO_CONSOLIDATE`, see ADR `2026-11-06-1` Amendment 2026-12-07). The 2026-10-31 decision is unchanged: its stand-in applies only where a lane branch is truly absent after a pull-request landing.
+
+## Amendment 2026-12-25: the orchestrator-api path is withdrawn (#8569)
+
+The `spec-kitty orchestrator-api` interface is withdrawn
+([`2026-12-25-1`](2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)). Every part of this record about `orchestrator-api consolidate-mission`
+is withdrawn with it: the up-front check that ran before its first lane consolidation
+(`_refuse_post_approval_lane_content` and its public entry `reconciliation.approved_bound_refusal`),
+its `PREFLIGHT_FAILED` envelope with `data.preflight_error_code(s)`, the contract versions named
+above, its "no attestation flag" note, and the "up-front check only" residual. The approved bound
+now runs only on the `spec-kitty consolidate` path (at the claim, in `--dry-run` and at the gate),
+and its tests drive the claim path. The rest of this record stands.

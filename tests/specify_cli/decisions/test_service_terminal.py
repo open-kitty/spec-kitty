@@ -282,13 +282,10 @@ def test_cancel_nonexistent_raises_not_found(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 # Fold-in review finding -- resolve_decision rejects an empty/whitespace-only
 # final_answer BEFORE the ledger is ever mutated, mirroring the emptiness
-# check defer_decision/cancel_decision already get for --rationale at each
-# CLI-layer caller (decision.py's cmd_defer/cmd_cancel,
-# orchestrator_api/commands.py's ``_validate_rationale_or_fail``). Fixed
-# HERE, in the shared ``resolve_decision`` service function both the host
-# CLI's ``cmd_resolve`` and the orchestrator-api's ``resolve-decision`` verb
-# call directly, so neither caller can drift from the other (unlike the
-# rationale check, which is duplicated per-caller).
+# check defer_decision/cancel_decision already get for --rationale at the
+# CLI-layer caller (decision.py's cmd_defer/cmd_cancel). Fixed HERE, in the
+# ``resolve_decision`` service function the host CLI's ``cmd_resolve`` calls,
+# rather than per caller (unlike the rationale check).
 # ---------------------------------------------------------------------------
 
 

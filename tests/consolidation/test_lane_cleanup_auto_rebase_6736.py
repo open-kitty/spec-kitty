@@ -43,7 +43,6 @@ from specify_cli.coordination.coherence import NothingIsResidue
 from specify_cli.git.destructive_guard import BRANCH_HAS_UNIQUE_COMMITS, NOT_LANDED_ON_NAMED_REMOTE, WORKTREE_TIP_MOVED, DestructiveOpRefused
 from specify_cli.lanes.lane_tip import is_absorbed
 from specify_cli.lanes.lane_tip import is_absorbed_but_for_mission_bookkeeping  # #7747: the shared proof
-from specify_cli.orchestrator_api.consolidation import _follow_own_auto_rebase
 from specify_cli.workspace.process_probe import ProcessProbeResult
 
 pytestmark = [pytest.mark.git_repo]
@@ -357,7 +356,7 @@ def test_the_remover_without_a_mission_slug_keeps_the_plain_proof(coord_landed: 
     assert worktree.exists()
 
 
-# --- the producers: consolidate's phase_advance and orchestrator-api ------------------------
+# --- the producer: consolidate's phase_advance ------------------------------------------------
 
 
 def _run(root: Path, pre: dict[str, str]) -> Any:
@@ -398,27 +397,6 @@ def test_phase_advance_records_nothing_for_an_unread_lane_tip(stale_lane: tuple[
     run = _run(root, {_LANE: tip})
     _record_own_auto_rebase(run, _LANE, before=None, mission_before=mission_tip)
     assert run.state.lane_rebase_moves == {}
-
-
-def test_orchestrator_api_follows_only_the_run_s_own_auto_rebase(stale_lane: tuple[Path, Path, str, str]) -> None:
-    root, worktree, tip, mission_tip = stale_lane
-    merged = _auto_rebase(worktree)
-    tips = {_LANE: tip}
-    _follow_own_auto_rebase(root, tips, (_LANE, tip, mission_tip))
-    assert tips == {_LANE: merged}
-
-
-def test_orchestrator_api_keeps_the_validated_tip_for_any_other_move(stale_lane: tuple[Path, Path, str, str]) -> None:
-    root, worktree, tip, mission_tip = stale_lane
-    _commit(worktree, "late.py", "w = 4\n")
-    tips = {_LANE: tip}
-    _follow_own_auto_rebase(root, tips, (_LANE, tip, mission_tip))
-    assert tips == {_LANE: tip}
-    other = {_LANE: "0" * 40}  # the lane was not at its validated tip when it was consolidated
-    _follow_own_auto_rebase(root, other, (_LANE, tip, mission_tip))
-    assert other == {_LANE: "0" * 40}
-    _follow_own_auto_rebase(root, tips, (_LANE, None, mission_tip))
-    assert tips == {_LANE: tip}
 
 
 def test_a_full_restore_rebaseline_drops_recorded_moves() -> None:

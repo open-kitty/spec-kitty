@@ -179,7 +179,6 @@ Start here:
 
 - [Getting Started](docs/guides/tutorials/getting-started.md)
 - [Your First Mission](docs/guides/tutorials/your-first-mission.md)
-- [Orchestrator Quickstart](docs/guides/tutorials/orchestrator-quickstart.md)
 - [CLI Command Reference](docs/api/cli-commands.md)
 - [Slash Commands](docs/api/slash-commands.md)
 - [Supported Agents](docs/api/supported-agents.md)
@@ -191,7 +190,6 @@ Deeper topics:
 - [Mission System](docs/architecture/mission-system.md)
 - [Git Worktrees](docs/architecture/git-worktrees.md)
 - [Multi-Agent Orchestration](docs/architecture/multi-agent-orchestration.md)
-- [External Orchestrator Runbook](docs/guides/how-to/collaboration/run-external-orchestrator.md)
 
 Hosted auth, sync, and tracker flows were removed from open-core (#6164; the code is
 preserved in `spec-kitty/event-router`). For background, see

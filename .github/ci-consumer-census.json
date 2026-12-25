@@ -11,15 +11,6 @@
         }
       ]
     },
-    "core_misc": {
-      "consumes": [
-        {
-          "path": "src/specify_cli/cli/commands/lifecycle.py",
-          "provenance": "static-import",
-          "via": "tests/specify_cli/design/test_design_context.py"
-        }
-      ]
-    },
     "execution_context": {
       "consumes": [
         {

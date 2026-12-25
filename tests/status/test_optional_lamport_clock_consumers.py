@@ -19,9 +19,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import BaseModel, ValidationError
 
-from specify_cli.core.contract_gate import validate_outbound_payload
-from specify_cli.decisions.models import DecisionOpenResponse
+from specify_cli.decisions.models import DecisionOpenResponse, DecisionTerminalResponse
 from specify_cli.retrospective.summary import classify_mission_record
 from specify_cli.status import EVENTS_FILENAME, materialize
 from specify_cli.status.event_log_merge import merge_event_payloads
@@ -170,28 +170,43 @@ def test_retrospective_clock_reads_tolerate_null(tmp_path: Path, clock: object, 
     assert classify_mission_record(feature_dir) == expected
 
 
-def test_decision_event_lamport_is_an_optional_passthrough() -> None:
-    """``event_lamport`` is nullable on the wire and the contract gate accepts both."""
-    response = DecisionOpenResponse(
-        decision_id="DP01",
-        idempotent=True,
-        mission_id="01M68ZMFGV0P0XF1B4JFMH82M8",
-        artifact_path="kitty-specs/041-lamport-audit/decisions/DP01.yaml",
-        event_lamport=None,
-    )
-    assert response.event_lamport is None
+@pytest.mark.parametrize(
+    ("model", "fields"),
+    [
+        pytest.param(
+            DecisionOpenResponse,
+            {
+                "decision_id": "DP01",
+                "idempotent": True,
+                "mission_id": "01M68ZMFGV0P0XF1B4JFMH82M8",
+                "artifact_path": "kitty-specs/041-lamport-audit/decisions/DP01.yaml",
+            },
+            id="open",
+        ),
+        pytest.param(
+            DecisionTerminalResponse,
+            {"decision_id": "DP01", "status": "resolved", "terminal_outcome": "resolved", "idempotent": False},
+            id="terminal",
+        ),
+    ],
+)
+def test_decision_event_lamport_is_an_optional_passthrough(model: type[BaseModel], fields: dict[str, Any]) -> None:
+    """``event_lamport`` is optional and nullable on the wire, and a clock value is carried through unchanged.
 
-    payload = {
-        "mission_slug": "041-lamport-audit",
-        "mission_id": response.mission_id,
-        "decision_id": response.decision_id,
-        "status": "open",
-        "idempotent": response.idempotent,
-        "artifact_path": response.artifact_path,
-        "event_lamport": response.event_lamport,
-    }
-    validate_outbound_payload(dict(payload), "orchestrator_api")
-    validate_outbound_payload(dict(payload, event_lamport=7), "orchestrator_api")
+    The decision responses' JSON shape is the contract: a payload without the key, or with ``null``, reads as
+    unclocked, and an integer survives a dump and a re-read. A value that is not a clock is refused, so the
+    field is typed, not an untyped pass-through.
+    """
+    absent = model.model_validate_json(json.dumps(fields))
+    assert absent.model_dump()["event_lamport"] is None
+    assert model.model_validate_json(json.dumps({**fields, "event_lamport": None})) == absent
+
+    clocked = model.model_validate_json(json.dumps({**fields, "event_lamport": 7}))
+    assert json.loads(clocked.model_dump_json())["event_lamport"] == 7
+    assert model.model_validate_json(clocked.model_dump_json()) == clocked
+
+    with pytest.raises(ValidationError):
+        model.model_validate_json(json.dumps({**fields, "event_lamport": "not-a-clock"}))
 
 
 def test_inventory_lists_every_core_consumer() -> None:

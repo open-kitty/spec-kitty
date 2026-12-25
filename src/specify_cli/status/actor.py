@@ -182,8 +182,8 @@ _COMPACT_AGENT_SEGMENTS = 4
 def actor_from_option(actor: str, role: str, *, binding: ResolvedBinding | None = None, recorded: bool = False) -> dict[str, str | None]:
     """The lenient builder: the structured actor of a free-text or recorded identity (#6400, FR-011).
 
-    Used for ``agent status emit --actor``, the ``orchestrator-api`` ``--actor`` and an
-    identity read back from the record (a recorded reviewer or agent).
+    Used for ``agent status emit --actor`` and an identity read back from the record
+    (a recorded reviewer or agent).
 
     Caller-supplied values FAIL CLOSED (#6754): a value shaped like a reconstruction
     seed is refused, because only an in-process migration may write one. A caller that

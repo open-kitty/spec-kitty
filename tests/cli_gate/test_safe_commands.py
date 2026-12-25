@@ -120,19 +120,3 @@ def test_version_flag_not_blocked_for_unsafe_command_on_stale_project(
     """--version must remain available even when the current project is stale."""
     with patch.object(sys, "argv", ["spec-kitty", "--version"]):
         check_schema_version(fixture_project_stale, invoked_subcommand="next")
-
-
-def test_orchestrator_contract_version_not_blocked_on_stale_project(
-    fixture_project_stale: Path,
-) -> None:
-    """Read-only orchestrator-api contract negotiation stays available."""
-    with patch.object(sys, "argv", ["spec-kitty", "orchestrator-api", "contract-version"]):
-        check_schema_version(fixture_project_stale, invoked_subcommand="orchestrator-api")
-
-
-def test_orchestrator_usage_errors_not_blocked_on_stale_project(
-    fixture_project_stale: Path,
-) -> None:
-    """Unknown orchestrator-api verbs must reach the JSON usage-error handler."""
-    with patch.object(sys, "argv", ["spec-kitty", "orchestrator-api", "unknown-command"]):
-        check_schema_version(fixture_project_stale, invoked_subcommand="orchestrator-api")

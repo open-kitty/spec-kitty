@@ -1075,12 +1075,10 @@ def resolve_decision(
 
     Raises:
         DecisionError(MISSING_STEP_OR_SLOT): if ``final_answer`` is empty or
-            whitespace-only. Rejected here, in the ONE shared authority both
-            the host CLI's ``cmd_resolve`` (``cli/commands/decision.py``) and
-            the orchestrator-api's ``resolve-decision`` verb
-            (``orchestrator_api/decision_verbs.py``) call directly -- so this check
-            cannot drift between callers the way the analogous ``rationale``
-            emptiness check (duplicated per-caller for defer/cancel) can.
+            whitespace-only. Rejected here, in the service the host CLI's
+            ``cmd_resolve`` (``cli/commands/decision.py``) calls, rather than
+            per caller the way the analogous ``rationale`` emptiness check
+            (duplicated per-caller for defer/cancel) is.
     """
     if not final_answer.strip():
         raise DecisionError(

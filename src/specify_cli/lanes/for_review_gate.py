@@ -1,14 +1,14 @@
 """Shared, topology-aware ``for_review`` commit gate (FR-011, contract C-7).
 
 The ONE ``in_progress -> for_review`` commit gate, hoisted here as a ``lanes``-side
-leaf so every surface -- ``orchestrator-api transition`` and (WP09)
-``agent status emit`` -- enforces identical semantics: a lane WP cannot reach
-``for_review`` with no implementation commit on its lane branch beyond the base.
+leaf so every surface -- ``agent status emit`` and ``agent tasks move-task`` --
+enforces identical semantics: a lane WP cannot reach ``for_review`` with no
+implementation commit on its lane branch beyond the base.
 
 **Surface-neutral error contract.** :func:`evaluate_for_review_gate` *returns* a
-:class:`GateDecision`; it NEVER raises the orchestrator envelope (``_fail`` /
-``NoReturn``). Each caller renders its own failure (envelope JSON on the
-orchestrator, a CLI error on ``agent status emit``) from the decision fields.
+:class:`GateDecision`; it never raises or renders. Each caller renders its own
+failure (a CLI error on ``agent status emit`` and ``move-task``) from the
+decision fields.
 
 **Why ``lanes`` and not ``status``.** ``status`` already carries a bidirectional
 deferred-import cycle with ``lanes``; this gate needs ``lanes._git`` and
@@ -17,7 +17,7 @@ it a leaf and avoids hardening that cycle. At module level it imports only
 ``kernel``; inside its functions, sibling ``lanes`` modules, the lower
 ``mission_runtime`` / ``core`` layers and, for the ``single_branch`` window check
 at submission (#8525), ``consolidation``'s window rule and the one status read
-door -- never ``orchestrator_api``.
+door -- never a command module.
 
 **Topology-aware, both directions.** The verdict is decided on *commit state*
 (``git rev-list <base>..refs/heads/<lane>`` from the repository root), not on a
@@ -41,7 +41,6 @@ if TYPE_CHECKING:
 __all__ = [
     "GateDecision",
     "evaluate_for_review_gate",
-    "resolve_lane_base_ref",
 ]
 
 LANE_BRANCH_MISSING = "LANE_BRANCH_MISSING"
@@ -105,8 +104,7 @@ def _resolve_lane(main_repo_root: Path, mission_slug: str, wp_id: str) -> tuple[
     it through a claim-base check instead of a worktree check.
 
     ``lanes.json`` is a PRIMARY-partition artifact -- read from the primary
-    surface via the canonical kind-aware placement seam (mirrors the
-    orchestrator's ``_planning_read_dir``), so a coord-topology mission resolves
+    surface via the canonical kind-aware placement seam, so a coord-topology mission resolves
     the manifest off the primary rather than the coordination worktree.
     """
     from mission_runtime import MissionArtifactKind, placement_seam
@@ -328,7 +326,7 @@ def evaluate_for_review_gate(
     failing one (with ``reason`` + lane identity) when the lane has no
     implementation commit beyond its base. No-ops (pass) when bypassed
     (``force``) or when the gate does not apply (no ``lanes.json``, or the WP is
-    not in any lane). Never raises the orchestrator envelope.
+    not in any lane). Never raises; the caller renders a failing decision.
 
     A repo-root-lane WP (today: every planning-artifact WP, WP02) is decided
     through the claim-base variant (:func:`_evaluate_repo_root_lane_gate`)

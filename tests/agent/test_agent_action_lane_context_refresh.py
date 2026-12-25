@@ -8,10 +8,9 @@ into a shared lane) ran the allocator's idempotent self-heal
 workspace context. The context kept ``current_wp`` from the lane's FIRST WP,
 so every later commit in the lane printed ``ACTIVE_WP_CONTEXT_STALE`` and
 ``spec-kitty context info`` reported the wrong WP. PR #4584 (#3946) had
-routed the native ``spec-kitty implement`` flow and the orchestrator API's
-``start-implementation`` through the shared
-``refresh_reused_lane_context`` helper; this command — the third claim path,
-and the one the shipped ``spec-kitty-implement-review`` skill prescribes —
+routed the native ``spec-kitty implement`` flow (and a second claim path,
+since withdrawn) through the shared ``refresh_reused_lane_context`` helper;
+this command — the other claim path, and the one the shipped ``spec-kitty-implement-review`` skill prescribes —
 was left behind, so #3946's "every claim path" acceptance did not hold for it.
 
 Drives the REAL CLI command entry point (``agent action implement WP02``,

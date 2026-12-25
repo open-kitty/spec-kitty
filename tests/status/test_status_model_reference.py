@@ -43,7 +43,6 @@ def test_the_page_states_which_each_writer_supplies(page: str) -> None:
     assert "force-override" in page
     for writer in (
         "spec-kitty agent status emit --to in_progress",
-        "spec-kitty orchestrator-api transition --to in_progress",
         "spec-kitty agent tasks move-task --to in_progress",
         "spec-kitty agent action implement",
     ):

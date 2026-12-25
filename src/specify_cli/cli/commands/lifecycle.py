@@ -160,8 +160,8 @@ def specify(
     topology: MissionTopology | None = typer.Option(
         None,
         "--topology",
-        # FR-059: the one shared help text (`agent mission create` and
-        # `orchestrator-api specify` use the same constant).
+        # FR-059: the one shared help text (`agent mission create` uses the
+        # same constant).
         help=TOPOLOGY_HELP,
     ),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON result"),

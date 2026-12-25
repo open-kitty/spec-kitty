@@ -1397,7 +1397,7 @@ def _append_skipped_evidence(summary: AcceptanceSummary, skipped: AcceptanceChec
 def _refuse_unevidenced_work(run: _AcceptRun, *, report_only: bool = False, landed_commit: str | None = None) -> _EvidencePreflight:
     """Refuse (exit 1) an approved work package with no implementation evidence or no independent review (#6715).
 
-    The shared predicate consolidate and orchestrator-api read
+    The shared predicate consolidate reads too
     (:func:`~specify_cli.consolidation.wp_evidence.mission_evidence_report`), on every topology,
     whatever ``--lenient`` says and however the work package was approved (``move-task --force``
     included). It runs before the acceptance summary is collected, so a refusal writes nothing;

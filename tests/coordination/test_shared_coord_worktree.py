@@ -6,7 +6,7 @@ a modified tracked file, a staged change) must survive another work package's st
 untouched: not committed with it, not unstaged, not reverted.
 
 Ratchet through the production path: :func:`emit_status_transition_transactional`, the transactional
-door ``move-task`` and ``orchestrator-api`` reach, which commits through ``BookkeepingTransaction``.
+door ``move-task`` reaches, which commits through ``BookkeepingTransaction``.
 Real git, no mocks.
 """
 

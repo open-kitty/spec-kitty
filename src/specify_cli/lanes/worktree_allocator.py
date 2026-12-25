@@ -204,8 +204,7 @@ class UnhonorableBaseError(StructuredError):
 
     ``route``, ``wp_id``, and ``base`` are built INTO the exception (never
     duplicated as inline f-strings at each of the four raise sites) and are
-    surfaced machine-readably via :meth:`to_dict` for the orchestrator-api
-    envelope (NFR-004).
+    surfaced machine-readably via :meth:`to_dict` (NFR-004).
     """
 
     error_code: str = "UNHONORABLE_BASE"
@@ -245,12 +244,9 @@ class DestroyedLaneError(StructuredError):
 
     Subclasses :class:`StructuredError` (-> ``RuntimeError``), NOT bare
     ``Exception`` (contrast :class:`DirtyWorktreeError` /
-    :class:`LaneNotFoundError` above): the orchestrator-api's existing
-    ``except (..., RuntimeError)`` arm at
-    ``orchestrator_api/wp_lifecycle.py::_resolve_start_workspace`` must catch this
-    and surface a structured ``LANE_ALLOCATION_FAILED`` envelope rather than a
-    raw traceback (NFR-004) -- without any edit to that file (it is outside
-    this WP's owned files).
+    :class:`LaneNotFoundError` above): it carries a stable ``error_code`` and a
+    :meth:`to_dict` payload, and a caller's ``except RuntimeError`` arm catches
+    it as a named refusal rather than a raw traceback (NFR-004).
 
     WP07 (#5115) / contract ``lane-work-tip.md``: ``tip_sha`` is optional and
     ADDITIVE. When ``None`` (the pre-WP07 shape -- the coord-topology base-
@@ -733,9 +729,9 @@ def predict_lane_worktree(repo_root: Path, mission_slug: str, lane_id: str) -> t
     """The ONE lane-worktree placement decision (path + branch), read-only.
 
     Both the write authority (:func:`allocate_lane_worktree`) and read-only
-    mirrors (``orchestrator-api resolve-workspace``, its transition guard)
-    consume this, so the compose grammar is single-sited and a future mid8
-    cutover is one edit.
+    callers (workspace resolution, recovery, lane cleanup, acceptance) consume
+    this, so the compose grammar is single-sited and a future mid8 cutover is
+    one edit.
 
     Emit-don't-guess: routes the on-disk worktree name through the canonical
     WP01 seam instead of an ad-hoc f-string (FR-005). Lane naming is keyed on
@@ -951,10 +947,10 @@ def _fresh_lane_parent_ref(
 def persist_lane_context(repo_root: Path, context: WorkspaceContext) -> Path:
     """Persist a lane ``WorkspaceContext`` -- the single lane-record writer (FR-022, #5100).
 
-    Every lane allocation path (``implement``, the orchestrator API, and crash
-    recovery) writes its workspace record through this function; it is the ONE
-    call site of ``save_context`` under ``lanes/`` and ``orchestrator_api/``
-    (enforced by ``tests/lanes/test_lane_context_single_writer.py``). Writes
+    Every lane allocation path (``implement`` and crash recovery) writes its
+    workspace record through this function; it is the ONE call site of
+    ``save_context`` under ``src/specify_cli/`` (enforced by
+    ``tests/lanes/test_lane_context_single_writer.py``). Writes
     exactly what ``save_context`` writes and returns the same path.
     """
     from specify_cli.workspace.context import save_context
@@ -978,12 +974,11 @@ def _backfill_context_if_missing(
     writes a richer context immediately after :func:`allocate_lane_worktree`
     returns -- honored ``--base``, declared WP dependencies, frontmatter
     updates -- which simply overwrites this best-effort record with the
-    fuller one (last-write-wins, no conflict). This backfill exists for the
-    orchestrator-api path (``orchestrator_api/wp_lifecycle.py::_resolve_start_
-    workspace``), which calls this function directly and, before WP07, wrote
-    NO context at all -- leaving an orchestrator-allocated lane invisible to
-    every context-keyed guard, most importantly this module's own destroyed-
-    lane check (#5115). The record is persisted through
+    fuller one (last-write-wins, no conflict). This backfill makes
+    :func:`allocate_lane_worktree` itself leave a record, instead of relying
+    on every caller to write one: a lane allocated with no context is
+    invisible to every context-keyed guard, most importantly this module's
+    own destroyed-lane check (#5115). The record is persisted through
     :func:`persist_lane_context`, the single lane-record writer (FR-022). A
     no-op when a context already exists: this never
     re-bases or refreshes an existing record, only :func:`create_lane_workspace`
@@ -1205,13 +1200,12 @@ def allocate_lane_worktree(
 
     # #5115/WP07 (FR-018/FR-024): install the lane-tip recorder hooks here --
     # the SINGLE choke point every CODE-lane route (FRESH/REUSE/CRASH_
-    # RECOVERY) and every caller (the CLI's ``implement`` and the
-    # orchestrator-api's ``start-implementation``, which never goes through
-    # ``implement_support.create_lane_workspace``) passes through. Idempotent
-    # and cheap (a `git rev-parse --git-path hooks` plus, at most, two small
-    # file writes); installing it here rather than only in the CLI wrapper is
-    # what makes an orchestrator-allocated lane's OWN raw commits get
-    # recorded too, not just spec-kitty's own advance points.
+    # RECOVERY) and every caller of :func:`allocate_lane_worktree` passes
+    # through. Idempotent and cheap (a `git rev-parse --git-path hooks` plus,
+    # at most, two small file writes); installing it at the allocation itself
+    # rather than in one caller's wrapper means a lane's OWN raw commits get
+    # recorded whichever caller allocated it, not just spec-kitty's own
+    # advance points.
     from specify_cli.policy.lane_tip_recorder import install_lane_tip_recorder
 
     install_lane_tip_recorder(repo_root)
@@ -1258,8 +1252,9 @@ def allocate_lane_worktree(
         # recording, and self-heals a stale tip left by a prior touch with
         # no spec-kitty-managed hook installed yet.
         record_tip(repo_root, branch)
-        # FR-022: an orchestrator-only caller never wrote a context on this
-        # lane's original FRESH allocation -- backfill it now, on reuse.
+        # FR-022: a lane whose original FRESH allocation left no context (an
+        # interrupted run, or a lane allocated before the backfill existed)
+        # gets one now, on reuse.
         _backfill_context_if_missing(repo_root, mission_slug, wp_id, lane, worktree_path, branch, lanes_manifest)
         return worktree_path, branch
 
@@ -1513,8 +1508,8 @@ def allocate_lane_worktree(
     # nothing and ``_refuse_on_tip`` refuses it as unknown.
     record_tip(repo_root, branch)
 
-    # FR-022: an orchestrator-only caller (no ``create_lane_workspace`` wrapper)
-    # gets a context on its very first (FRESH) allocation too.
+    # FR-022: the allocation leaves a context on its very first (FRESH)
+    # allocation, whether or not a ``create_lane_workspace`` wrapper follows.
     _backfill_context_if_missing(repo_root, mission_slug, wp_id, lane, worktree_path, branch, lanes_manifest)
 
     return worktree_path, branch

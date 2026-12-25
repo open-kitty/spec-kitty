@@ -663,7 +663,7 @@ The `--feature` → `--mission` rename is a recurring source of regressions, bec
 - Every PR that adds an error message mentioning a CLI flag MUST reference `--mission`, not `--feature`.
 - Every PR that adds a command example in templates or docstrings MUST use `--mission`.
 - Code reviewers MUST grep for `--feature` in new/changed lines and reject any non-alias usage.
-- The upstream contract at `src/specify_cli/core/upstream_contract.json` lists `--feature` as a **forbidden CLI flag** for new code. This is authoritative.
+- `--feature` is a **forbidden CLI flag** for new code; it is acceptable only as a hidden secondary alias.
 
 ---
 

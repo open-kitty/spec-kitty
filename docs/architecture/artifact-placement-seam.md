@@ -115,7 +115,7 @@ These are `RuntimeError`s, not `ActionContextError`s: several callers read the l
 Three cases are outside this guard:
 
 - `PlacementSeam.write_dir` does not run it. A command that writes into the working tree
-  without committing (`orchestrator-api append-history`, `agent tasks add-history`) still
+  without committing (`agent tasks add-history`) still
   writes, exit 0, for a Mission that nothing records. Whether to guard it is with the operator.
 - A `meta.json` that is present but records no `target_branch` is not "absent": the target
   is still read from the checked-out branch, as before.

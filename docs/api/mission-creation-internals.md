@@ -10,8 +10,7 @@ audience:
 ---
 # `mission_creation` internals reference
 
-`spec-kitty agent mission create` and the orchestrator-api `specify` verb both
-call `create_mission_core()` in `src/specify_cli/core/mission_creation.py`. That
+`spec-kitty agent mission create` calls `create_mission_core()` in `src/specify_cli/core/mission_creation.py`. That
 module used to hold all of mission creation in about 2,360 lines. Since #5634 it
 is a façade over a family of sibling modules. This page is for a maintainer who
 changes create-time behaviour.

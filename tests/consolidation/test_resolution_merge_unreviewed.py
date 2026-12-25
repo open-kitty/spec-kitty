@@ -28,7 +28,7 @@ from typing import Any
 import pytest
 
 from specify_cli.consolidation import approved_bound, git_probes, reconciliation_bound
-from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, refusal_codes, render_refusals
+from specify_cli.consolidation.approved_bound import BoundRefusal, BoundRefusalCode, render_refusals
 from specify_cli.consolidation.git_probes import GitProbeError
 from specify_cli.consolidation.reconciliation import ApprovedWpCommitSet, build_approved_wp_set
 from specify_cli.lanes import auto_rebase_record
@@ -314,8 +314,8 @@ def _clean_merge(repo: Path, evil: str) -> str:
     return clean
 
 
-def _codes(claim: ApprovedWpCommitSet) -> list[str]:
-    return refusal_codes(claim.refusal or "")
+def _codes(claim: ApprovedWpCommitSet) -> tuple[str, ...]:
+    return cs.refusal_codes(claim.refusal or "")
 
 
 def _refused_merges(claim: ApprovedWpCommitSet) -> set[str]:
@@ -706,7 +706,7 @@ def test_render_one_refusal() -> None:
     assert any("--force --note" in line for line in lines)
     assert any("the new approval must reach merge aaaaaaa" in line for line in lines)
     assert lines[-1] == "Then re-run: spec-kitty consolidate --mission m-1"
-    assert refusal_codes(text) == [_CODE]
+    assert cs.refusal_codes(text) == (_CODE,)
 
 
 def test_render_two_merges_one_lane_and_two_lanes() -> None:
@@ -714,7 +714,7 @@ def test_render_two_merges_one_lane_and_two_lanes() -> None:
         [_refusal("lane-a", ("WP01",), "a" * 40), _refusal("lane-a", ("WP01",), "b" * 40), _refusal("lane-b", ("WP02", "WP03"), "c" * 40)],
         "m-1",
     )
-    assert refusal_codes(text) == [_CODE]
+    assert cs.refusal_codes(text) == (_CODE,)
     assert sum(line.startswith(f"{_CODE}: ") for line in text.splitlines()) == 1, "only the first line leads with the code"
     assert "lane lane-b (WP02, WP03): merge ccccccc" in text
     assert text.count("move-task WP01 ") == 1 and "move-task WP03 " in text
@@ -725,7 +725,7 @@ def test_render_mixed_codes_puts_the_new_block_last() -> None:
     moved = BoundRefusal(BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL, "lane-b", "b-lane-b", ("WP02",), commits=("d" * 40,), path="p.py")
     text = render_refusals([_refusal("lane-a", ("WP01",), "a" * 40), moved], "m-1")
     assert text.startswith("LANE_MOVED_AFTER_APPROVAL: ")
-    assert refusal_codes(text) == ["LANE_MOVED_AFTER_APPROVAL", _CODE]
+    assert cs.refusal_codes(text) == ("LANE_MOVED_AFTER_APPROVAL", _CODE)
 
 
 def test_render_canceled_window_refusal_says_reapproval_does_not_lift_it() -> None:

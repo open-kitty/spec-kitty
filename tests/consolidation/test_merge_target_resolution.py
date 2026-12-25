@@ -1,7 +1,7 @@
 """Regression: `spec-kitty merge` resolves its target from the PRIMARY meta.json.
 
-The CLI merge command and ``orchestrator-api merge-mission`` now share one
-resolver (``core.paths.resolve_merge_target_branch``). Under coordination
+Every consolidate step resolves the target through one resolver
+(``core.paths.resolve_merge_target_branch``). Under coordination
 topology the coord-aware read surface (the coord worktree mission dir) has no
 meta.json, so the old resolver fell back to the repo default (main) and
 ``spec-kitty merge`` integrated the mission into the wrong branch. The resolver

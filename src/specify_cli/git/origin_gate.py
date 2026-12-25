@@ -1,7 +1,6 @@
 """Adapter the evidence gates share over :mod:`specify_cli.git.origin_freshness` (FR-003/FR-004).
 
-``accept`` and the orchestrator-api ``accept-mission`` / ``consolidate-mission``
-commands each need the same four steps: read the status evidence (and, for
+``accept`` and ``consolidate`` each need the same four steps: read the status evidence (and, for
 consolidation, the approved lane branches) from one remote contact, set a
 coordination-only ``local_missing`` evidence verdict aside for the existing
 ``COORDINATION_WORKTREE_UNMATERIALIZED`` handling, apply the merge-gate policy,

@@ -24,7 +24,6 @@ from specify_cli.consolidation.approved_bound import (
     BoundRefusalCode,
     approval_stamp,
     check_lane,
-    refusal_codes,
     render_refusals,
 )
 from specify_cli.consolidation.canceled_attestation import ATTESTATION_KEY
@@ -389,20 +388,6 @@ def test_several_work_packages_render_one_line_each_and_one_recovery_block() -> 
     for code in BoundRefusalCode:  # one command template for all three codes: running it once proves the remedy of every code
         single = BoundRefusal(code, _LANE, _BRANCH, ("WP01",), commits=("a" * 40,), path="src/a.py", stamp="b" * 40).render("demo-mission")
         assert "\n  spec-kitty agent tasks move-task WP01 --to in_progress --mission demo-mission\n" in single
-
-
-def test_refusal_codes_lists_each_code_that_leads_a_block_once_in_text_order() -> None:
-    """A code named inside a sentence, or by a second lane of the same code, adds no entry (#5720)."""
-    refusals = [
-        BoundRefusal(BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL, "lane-a", "branch-a", ("WP01",), commits=("a" * 40,), path="src/a.py"),
-        BoundRefusal(BoundRefusalCode.APPROVAL_STAMP_MISSING, "lane-b", "branch-b", ("WP02",)),
-        BoundRefusal(BoundRefusalCode.LANE_MOVED_AFTER_APPROVAL, "lane-c", "branch-c", ("WP03",), commits=("c" * 40,), path="src/c.py"),
-    ]
-    text = render_refusals(refusals, "demo-mission")
-
-    assert refusal_codes(text) == ["LANE_MOVED_AFTER_APPROVAL", "APPROVAL_STAMP_MISSING"]
-    assert refusal_codes(f"intro: APPROVAL_STAMP_NOT_ON_LANE: inside a line\n{text}") == ["LANE_MOVED_AFTER_APPROVAL", "APPROVAL_STAMP_MISSING"]
-    assert refusal_codes("no code here") == []
 
 
 def test_a_later_approval_of_a_lane_that_took_this_lane_in_covers_its_late_commit(repo: _Repo) -> None:
@@ -806,9 +791,12 @@ def test_unstamped_approval_warning_is_silent_when_the_lane_map_cannot_be_read_a
     assert bound.unstamped_approval_warning(None, repo_root=tmp_path, mission_slug="no-mission") is None
 
 
-def test_the_public_entry_reads_a_lane_whose_branch_is_gone_as_empty_and_names_a_late_commit(tmp_path: Path) -> None:
-    """``approved_bound_refusal`` is what ``consolidate-mission`` calls: a vanished lane branch is not a refusal, a late commit is."""
-    from specify_cli.consolidation.reconciliation import approved_bound_refusal
+def test_the_claim_names_a_late_commit_and_refuses_a_vanished_lane_for_its_absence(tmp_path: Path) -> None:
+    """Through the claim ``consolidate`` builds: a late commit is named by the bound, a vanished lane branch is not.
+
+    With the lane branch gone, the claim refuses the missing approved lane branch on its own terms,
+    not as ``LANE_MOVED_AFTER_APPROVAL``, so it never names a commit the branch no longer reaches.
+    """
     from specify_cli.lanes.persistence import read_lanes_json
 
     mission = build_lanes_mission(tmp_path)
@@ -819,7 +807,8 @@ def test_the_public_entry_reads_a_lane_whose_branch_is_gone_as_empty_and_names_a
     base = git.tip(mission.target_branch)
 
     def refusal() -> str | None:
-        text: str | None = approved_bound_refusal(mission.repo, mission.feature_dir, manifest, coord_base_ref=mission.coord_branch, excluded_window_base=base)
+        claim = build_approved_wp_set(mission.repo, mission.feature_dir, manifest, coord_base_ref=mission.coord_branch, excluded_window_base=base)
+        text: str | None = claim.refusal
         return text
 
     assert refusal() is None
@@ -830,7 +819,9 @@ def test_the_public_entry_reads_a_lane_whose_branch_is_gone_as_empty_and_names_a
     assert text is not None and text.startswith("LANE_MOVED_AFTER_APPROVAL: ") and late[:7] in text
 
     git.git("branch", "-D", lane)
-    assert refusal() is None
+    gone = refusal()
+    assert gone is not None and f"created branch '{lane}' does not exist in git" in gone, gone
+    assert "LANE_MOVED_AFTER_APPROVAL" not in gone and late[:7] not in gone, gone
 
 
 # ---------------------------------------------------------------------------

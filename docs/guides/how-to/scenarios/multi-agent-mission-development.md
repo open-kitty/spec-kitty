@@ -39,7 +39,7 @@ A lead architect coordinates several AI agents — each playing to its strength 
 
 5. **Run the orchestration loop.**
    - Manual mode: `spec-kitty agent action implement WP##` per assigned work package.
-   - Automated mode (experimental, unqualified for 4.0.0; acceptance refuses its runs, see [Run the External Orchestrator](../collaboration/run-external-orchestrator.md)): `spec-kitty-orchestrator orchestrate --mission 001-cross-platform-chat-upgrade`.
+   - Unattended mode: an agent drives the loop with `spec-kitty next --agent <agent> --mission 001-cross-platform-chat-upgrade` (see [Run an Autonomous Mission](../collaboration/run-an-autonomous-mission.md)).
 
 6. **Review completed work.** The human reviewer processes `for_review` prompts via `/spec-kitty.review`, giving feedback or approving work to move to `done`.
 

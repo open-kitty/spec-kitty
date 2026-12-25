@@ -41,14 +41,13 @@ GLOBAL_MERGE_LOCK_ID = "__global_merge__"
 
 # Stable code of the #5570 refusal (#5613): the mission or coordination branch moved
 # after the landing was verified, so the compare-and-swap delete kept it instead of
-# deleting it over the late commit. The landing itself stands. Raised and rendered on
-# both terminus paths (``spec-kitty consolidate`` via ``run_state.CoordMovedAfterLanding``,
-# ``orchestrator-api consolidate-mission`` via ``data["teardown_error_code"]``).
+# deleting it over the late commit. The landing itself stands. Raised and rendered by
+# ``spec-kitty consolidate`` via ``run_state.CoordMovedAfterLanding``.
 # What finishes the cleanup depends on the variant, as each message says:
 #   * coordination branch: ``spec-kitty consolidate --resume`` projects the late
 #     commit(s) onto the target and finishes the teardown;
-#   * mission branch without a coordination topology (and the orchestrator-api path):
-#     the operator lands the late commit(s) and deletes the branch by hand.
+#   * mission branch without a coordination topology: the operator lands the late
+#     commit(s) and deletes the branch by hand.
 COORD_MOVED_AFTER_LANDING = "COORD_MOVED_AFTER_LANDING"
 # The code is rendered as a SUFFIX of the refusal: the message text before it is the
 # pre-#5613 wording, whose prefix the upstream tests assert, so it stays byte-identical.

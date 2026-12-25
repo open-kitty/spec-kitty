@@ -3,8 +3,7 @@
 Operator answer, 21 December 2026 (pre-PR review): ``accept`` refuses a Mission
 with no recorded definition with ``MISSION_DEFINITION_NOT_FOUND``; the fallback
 file lists are removed, because Core must not manufacture acceptance criteria
-without an authoritative recorded definition. ``orchestrator-api accept-mission``
-shares the summary path and carries the code in ``definition_error_code``.
+without an authoritative recorded definition.
 """
 
 from __future__ import annotations
@@ -98,21 +97,6 @@ def test_accept_reports_the_code_in_human_and_json_output(tmp_path: Path, monkey
     payload = json.loads(machine.output)
     assert payload["error_code"] == _NOT_FOUND
     assert payload["error_codes"] == [_NOT_FOUND]
-
-
-def test_orchestrator_accept_mission_carries_the_definition_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from specify_cli.orchestrator_api.commands import app
-
-    repo_root = _repo(tmp_path, recorded=False, wp_file=False)
-    monkeypatch.chdir(repo_root)
-
-    result = CliRunner().invoke(app, ["accept-mission", "--mission", _SLUG, "--actor", "tester", "--origin-check", "off"])
-
-    # The origin-check warning precedes the envelope on the merged stream.
-    envelope = json.loads(result.output[result.output.index("{") :])
-    assert envelope["success"] is False
-    assert envelope["error_code"] == "MISSION_NOT_READY"
-    assert envelope["data"]["definition_error_code"] == _NOT_FOUND
 
 
 @pytest.mark.parametrize("wp_file", [True, False], ids=["work-package-present", "work-package-missing"])

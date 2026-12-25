@@ -396,7 +396,6 @@ review feedback it is rewinding.
 | Writer | Supplies the pointer how |
 |---|---|
 | `spec-kitty agent status emit --to in_progress` | the caller's `--review-ref <ref>`, or — since #7080 — the `reference` of the structured `--review-result-json` outcome; a request with neither is refused |
-| `spec-kitty orchestrator-api transition --to in_progress` | the same two: `--review-ref <ref>` or the structured review result's `reference` |
 | `spec-kitty agent tasks move-task --to in_progress` | the supplied review-feedback file, `force-override` (the command's own sentinel for an operator rewind, set for both the explicit `--force` form and the auto-promoted backward move, and since #6955 for the forced `approved -> in_progress` reopen), or the structured review result's `reference` |
 | `spec-kitty agent action implement` (implementer of record or `--force --note` withdrawal) | `force-override`, the same sentinel |
 
@@ -406,7 +405,7 @@ passed `--force` (the reopen is still not a rejected verdict and mints no reject
 cycle). `force-override` is a marker, not a path: no reader resolves it to an artifact, and
 the implementer projection reads it as an operator rewind, never as a reviewer verdict.
 
-The generic doors (`agent status emit`, `orchestrator-api`, the batch and coordination
+The generic doors (`agent status emit`, the batch and coordination
 shells) get the derivation from `status/transition_pipeline.py::prepare_transition`, the
 validation/event-build function they all go through; `move-task` keeps its own copy in
 `build_transition_plan`, because its force decision needs the pointer before the request
@@ -514,10 +513,8 @@ exactly four keys (#6400, extended to the system writers by #6722):
 These commands write it: `agent tasks move-task` (every hop and its paired
 note), `agent tasks mark-status` (which takes an optional `--agent`),
 `agent tasks add-history`, `agent action implement` and `agent action review`
-(their transitions and annotations), the review verdict note,
-`agent status emit` and the `orchestrator-api` lifecycle commands
-(`start-implementation`, `start-review`, `transition`, `append-history`).
-The `orchestrator-api` JSON envelopes do not change; only the stored event does.
+(their transitions and annotations), the review verdict note and
+`agent status emit`.
 The system writers listed under [System writes](#system-writes) write the same
 four keys, with `role: "system"`.
 
@@ -573,9 +570,7 @@ by its `role`.
 
 **Who may write a seed.** A `migration:` actor means exactly one thing: an
 in-process migration reconstructed that event. It is never a live decision, so a
-caller can no longer produce one (#6754). `agent status emit --actor`, the four
-`orchestrator-api` lifecycle verbs (`start-implementation`, `start-review`,
-`transition`, `append-history`, refused as `USAGE_ERROR`) and the hidden
+caller can no longer produce one (#6754). `agent status emit --actor` and the hidden
 `implement --actor` refuse a caller-supplied identity that starts with
 `migration:`, exit non-zero and write nothing; the value is never rewritten into
 a live-looking actor. An explicit `--agent migration:x` is **not** refused: it is
@@ -726,7 +721,7 @@ Several agents can write one Mission checkout at once (#5819). Two rules keep th
 
 **Rollback is verified.** `capture_rollback_point` records the log size and `status.json` bytes and refuses unless the caller holds the lock. A rollback cuts only the rows its own operation appended and that are not committed at `HEAD`. It refuses on any doubt: the log vanished or shrank, the tail is not whole JSON rows, the tail is not the rows the caller appended, the tail is already committed, or `HEAD` cannot be read (including a committed log that holds a non-JSON line). A refusal leaves the files unchanged and reports `STATUS_ROLLBACK_REFUSED` with the reason and a `git diff HEAD -- <log>` command naming the log it checked (on a coordination Mission, the coordination worktree's log); `agent action` prints it, and the coordination fallback appends it to the commit error it re-raises. The exception is a tail already committed at `HEAD` (always so on a coordination Mission): `agent action implement` / `review` then print `<WP> claim was committed; the follow-up <operation> commit failed: <error>`, record the claim as committed and exit 1, with no refusal code. Nothing is cut and there is nothing to revert. The rollback never extends the file. Only this module truncates or unlinks `status.events.jsonl`.
 
-**Checkout claim lock.** On `single_branch` the write checkout has one occupant. `write_checkout_claim_lock(write_checkout)` (`status/locking.py`, beside `feature_status_lock`) is a sibling of the Mission lock in the same lock hierarchy: it serializes the occupancy scan and the claim emit, keyed on the resolved checkout root. The order is fixed, checkout lock then Mission lock. Taking the checkout lock while the thread holds any other status lock raises `RuntimeError` naming the held lock keys. That is an internal error (a caller broke the order), so the orchestrator API lets it propagate. A checkout lock that stays held past its bound is the retryable case: `agent action implement`, `implement` and the orchestrator API `start-implementation` report it as `STATUS_LOCK_HELD` (the API as an envelope, the CLI as a printed code with exit 1). `agent action implement` and `agent action review` also warn, without refusing, when `shared_workspace_writers` (`lanes/checkout_occupancy.py`) finds another actor's work package active in the same checkout.
+**Checkout claim lock.** On `single_branch` the write checkout has one occupant. `write_checkout_claim_lock(write_checkout)` (`status/locking.py`, beside `feature_status_lock`) is a sibling of the Mission lock in the same lock hierarchy: it serializes the occupancy scan and the claim emit, keyed on the resolved checkout root. The order is fixed, checkout lock then Mission lock. Taking the checkout lock while the thread holds any other status lock raises `RuntimeError` naming the held lock keys. That is an internal error (a caller broke the order), so it propagates. A checkout lock that stays held past its bound is the retryable case: `agent action implement` and `implement` report it as `STATUS_LOCK_HELD` (a printed code with exit 1). `agent action implement` and `agent action review` also warn, without refusing, when `shared_workspace_writers` (`lanes/checkout_occupancy.py`) finds another actor's work package active in the same checkout.
 
 **Gate.** `tests/architectural/test_mission_write_discipline.py` keeps the writer class closed by construction, with an empty allowlist. Its four rules fail the build on: (1) a truncate, unlink or whole-file rewrite (`open(..., "w")`, `write_text`, `write_bytes`) of a status log or run log outside the primitive; (2) a callable passed into a lock region that is stored, returned or captured so it could run after the lock is released; (3) a Mission lock keyed by anything other than a known Mission-directory-name expression (a slug-keyed or subscript key is refused); and **Rule 4** — a write to `meta.json`, a `tasks/WP*.md` frontmatter file or `tasks.md` that sits outside a lock region and does not go through a registered locked helper. A lock region is a lexical `with` of a lock context manager (and its `ExitStack` / assigned-name forms); the status-core regions (`BookkeepingTransaction` and the emit lock) are recognised structurally, and migrations get no exemption — they write through the helpers.
 
@@ -818,10 +813,9 @@ and the commit door use this code as well; only the status write there keeps
 
 Not covered at the write: an annotation row (subtask marks, notes, requirement
 mappings and other runtime metadata) appended with the plain
-`status.emit_inner_state_changed`. Six call sites use it directly
+`status.emit_inner_state_changed`. Five call sites use it directly
 (`cli/commands/agent/tasks.py`, `workflow_executor.py` twice,
-`tasks_map_requirements.py`, `tasks_materialization.py` and
-`orchestrator_api/wp_lifecycle.py`), and so does `emit_runtime_annotation` when
+`tasks_map_requirements.py` and `tasks_materialization.py`), and so does `emit_runtime_annotation` when
 auto-commit is off. On a log that lost committed events the row is appended
 without a refusal. Committed history stays protected: the commit door refuses
 that log when a command tries to commit it, and `validate` reports the loss.

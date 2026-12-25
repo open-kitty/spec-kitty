@@ -112,8 +112,7 @@ class PlanningWorkspaceMissing(StructuredError):
 
     The translation of :class:`mission_runtime.PlanningCheckoutMissing` for the
     callers of :func:`resolve_workspace_for_wp`: a :class:`StructuredError`, which
-    the orchestrator API renders as a named envelope and both ``implement`` verbs
-    print as ``Error: PLANNING_CHECKOUT_MISSING: ...``. The resolution never falls
+    both ``implement`` verbs print as ``Error: PLANNING_CHECKOUT_MISSING: ...``. The resolution never falls
     back to the repository root checkout. The message and the remedy are the
     original's; the original is chained as ``__cause__``.
     """
@@ -360,7 +359,7 @@ class ResolvedWorkspace:
         three previously copied ``"direct_repo" if ... else "worktree"``
         one-liners (``implement.py``, ``agent/workflow.py``,
         ``agent/workflow_executor.py``) and the hardcoded ``"worktree"``
-        literals at the orchestrator-api and ``move-task`` call sites, so the
+        literal at the ``move-task`` call site, so the
         stamp can never drift from ``resolution_kind`` at any of them.
         """
         return "direct_repo" if self.runs_in_checkout_root else "worktree"

@@ -84,7 +84,7 @@ def pre_review_verdict(policy_metadata: Mapping[str, Any] | None) -> bool | None
     (``review.fail_on_pre_review_regression``) and whether or not ``--force`` passed a
     block; ``True`` when its run found none. Every other record is ``None``
     (indeterminate, decided by the guard's ``on_indeterminate``): no record (the gate did
-    not judge the move: ``agent status emit``, ``orchestrator-api``), a skip (an
+    not judge the move: ``agent status emit``), a skip (an
     undeclared gate, or the operator's escape hatch, which records ``no_coverage`` with
     the reason ``gate skipped — ...``), no coverage, an unverified baseline, a source
     mismatch, an oversized scope, a forced-past foreign tree.

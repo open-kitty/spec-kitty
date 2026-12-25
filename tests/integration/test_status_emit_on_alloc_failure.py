@@ -5,8 +5,7 @@
 ``reset --hard``, no ``lanes.json`` write). Manufacturing a ``planned -> blocked``
 transition on that failure created an unrecoverable state (``blocked -> planned``
 is illegal), so ``implement`` must instead leave the WP ``planned`` and surface
-the exception's actionable ``next_step`` — at parity with the orchestrator-api
-path, which never emits ``blocked``.
+the exception's actionable ``next_step``.
 
 These tests pin observable STATE (the reduced lane and the real
 ``status.events.jsonl``), not message substrings alone, so a cosmetic message

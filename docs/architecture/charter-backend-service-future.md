@@ -99,8 +99,8 @@ exposure as later transports over the same core — but this is open for design 
   first-class API concern.
 - **Degradation** — precise behavior when the backend is unreachable: the orchestrator
   falls back to in-process CLI resolution (same contract) and never to unprofiled dispatch.
-- **Relationship to `orchestrator-api`** — does this reuse or extend the existing external
-  orchestrator-api surface, or stand alone?
+- **Relationship to `orchestrator-api`** — moot: that external surface was withdrawn in 4.0.0
+  ([ADR 2026-12-25-1](../adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)).
 
 ## 5. Non-goals
 

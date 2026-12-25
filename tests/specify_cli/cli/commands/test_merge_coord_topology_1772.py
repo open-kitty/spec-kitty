@@ -408,7 +408,7 @@ def test_post_merge_validation_reads_in_branch_status_path(tmp_path: Path) -> No
     """#1772 Bug 4 / FR-038: post-merge target validation must resolve the
     in-branch tracked ``kitty-specs/<m>/status.events.jsonl`` path, never a
     ``.worktrees/`` worktree path (``git show <branch>:.worktrees/…``)."""
-    from specify_cli.cli.commands.consolidate import _assert_merged_wps_done_on_target
+    from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_done_on_target
 
     _init_git_repo(tmp_path)
     feature_dir = _bootstrap_coord_mission(tmp_path)

@@ -392,7 +392,7 @@ REGISTRY: dict[str, RegisteredSite] = {
         prior_signature=lambda instant: instant.isoformat(),
     ),
     # --- WP13c (specify_misc: retrospective, invocation, review, acceptance,
-    # orchestrator_api, missions, upgrade, readiness, policy, session_presence,
+    # missions, upgrade, readiness, policy, session_presence,
     # skills, doc_analysis, top-level specify_cli/*.py modules) -------------
     # acceptance/__init__.py's accept-commit message timestamp (persisted git
     # commit message, "Accepted at <timestamp>"-style note). Prior:
@@ -408,14 +408,6 @@ REGISTRY: dict[str, RegisteredSite] = {
     # "%Y-%m-%dT%H:%M:%SZ")` -> now_utc_stamp() (one representative entry;
     # both modules shared the identical prior expression).
     "charter.offering.packs.pack_manifest._iso_now#fetched_at": RegisteredSite(
-        producer=now_utc_stamp,
-        prior_signature=lambda instant: instant.strftime("%Y-%m-%dT%H:%M:%SZ"),
-    ),
-    # orchestrator_api/commands.py's persisted Activity Log note timestamp
-    # prefix (`- [<timestamp>] <actor>: <note>`, byte-identical per the
-    # module's own FR-007 no-content-loss comment). Prior:
-    # `datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")` -> now_utc_stamp().
-    "specify_cli.orchestrator_api.commands#note_timestamp": RegisteredSite(
         producer=now_utc_stamp,
         prior_signature=lambda instant: instant.strftime("%Y-%m-%dT%H:%M:%SZ"),
     ),

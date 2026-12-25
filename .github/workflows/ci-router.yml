@@ -123,9 +123,6 @@ jobs:
       # `**/`-spelled, so this is an extra narrow lane over paths other src-backed groups already own,
       # never a code-shard group; it stays out of the unmatched union and the heavy battery's `if:`.
       path_literal_audit: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.path_literal_audit }}
-      # #7870 (operator ruling 2026-11-25): NON-src like path_literal_audit -- `**/`-spelled triggers of
-      # the orchestrator-api contract-shape lane; out of the unmatched union and the heavy battery's `if:`.
-      orchestrator_api_contract: ${{ (inputs.mode == 'full' || steps.unmatched.outputs.unmatched == 'true') && 'true' || steps.filter.outputs.orchestrator_api_contract }}
       # CI-infrastructure group (spec-kitty#4386): non-src, like docs/corpus/e2e
       # above. Names the scripts/ci/** + .github/workflows/** path family so it
       # routes (matches a named group) instead of silently matching nothing.
@@ -228,7 +225,6 @@ jobs:
               - 'src/specify_cli/git/**'
               - 'src/specify_cli/invocation/**'
               - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/orchestrator_api/**'
               - 'src/specify_cli/ownership/**'
               - 'src/specify_cli/policy/**'
               - 'src/specify_cli/status_lanes.py'
@@ -263,7 +259,6 @@ jobs:
               - 'src/specify_cli/identity/**'
               - 'src/specify_cli/invocation/**'
               - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/orchestrator_api/**'
               - 'src/specify_cli/ownership/**'
               - 'src/specify_cli/retrospective/**'
               - 'src/specify_cli/status_lanes.py'
@@ -289,36 +284,6 @@ jobs:
               - '**/specify_cli/status/**'
               - '**/kernel/paths.py'
               - 'tests/audit/test_no_legacy_path_literals.py'
-            # issue #7870 (operator ruling 2026-11-25, option A): the orchestrator-api contract-shape module
-            # (tests/contract/test_orchestrator_api.py) carries no `corpus` mark, so both tests/contract router
-            # jobs (`-m "corpus and not windows_ci"`) deselect it and no per-PR job ran it. The globs are what
-            # the module reads: the verb package (it walks every module with inspect.getsource, so a docstring
-            # edit counts), the error classes it imports, the vendored contract its conftest loads, the
-            # contract layer every verb envelope passes through (core/contract_gate.py, and the
-            # MISSION_NOT_FOUND resolver missions/_read_path_resolver.py), the two prose surfaces whose
-            # error-code enumerations it parses, the module and conftest themselves, and what the tests run
-            # on (root conftest, pytest config, the lock; the contract_tools precedent). The package's other
-            # ~80 transitive imports are behaviour, not contract shape: the execution_context shard runs
-            # tests/specify_cli/orchestrator_api for those. The `**/` spelling also matches
-            # tests/specify_cli/orchestrator_api/** (cost only: ~2 s of pytest, accepted).
-            # NON-src on purpose, like path_literal_audit above: every src path here is already mapped by a
-            # src-backed group, so this is an extra narrow lane, never a code-shard group. The other
-            # non-corpus tests/contract modules (#7874) join through gate_selection.CONTRACT_SHAPE_PR_PATHS
-            # plus their triggers here. Pinned by tests/ci/test_orchestrator_api_contract_routing.py.
-            orchestrator_api_contract:
-              - '**/specify_cli/orchestrator_api/**'
-              - '**/specify_cli/git/commit_helpers.py'
-              - '**/specify_cli/core/upstream_contract.json'
-              - '**/specify_cli/core/contract_gate.py'
-              - '**/specify_cli/missions/_read_path_resolver.py'
-              - '**/specify_cli/assets/skills/spec-kitty-orchestrator-api-operator/references/orchestrator-api-contract.md'
-              - 'docs/api/orchestrator-api.md'
-              - 'tests/contract/test_orchestrator_api.py'
-              - 'tests/contract/conftest.py'
-              - 'tests/conftest.py'
-              - 'pytest.ini'
-              - 'pyproject.toml'
-              - 'uv.lock'
             review:
               - 'src/specify_cli/review/**'
               - 'src/specify_cli/agent_tasks_ports.py'
@@ -342,7 +307,6 @@ jobs:
               - 'src/specify_cli/gitignore_manager.py'
               - 'src/specify_cli/manifest.py'
               - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/orchestrator_api/**'
               - 'src/specify_cli/ownership/**'
               - 'src/specify_cli/policy/**'
               - 'src/specify_cli/tasks/**'
@@ -394,9 +358,9 @@ jobs:
             # group is NOT src-backed and stays out of the unmatched loop -- the same shape the
             # contract_tools / mission_state groups use to name a src file without becoming a code-shard
             # gate. src/specify_cli/cli/commands/lifecycle.py already routes to the `cli` module; this
-            # adds the modules whose tests exercise it but that `cli` does not reach: `agent`
-            # (tests/agent imports the lifecycle command module -- the #6161 break) and `core_misc`
-            # (tests/specify_cli/design imports it). Fanned out by gate_selection.GROUP_MODULE_FANOUT;
+            # adds the module whose tests exercise it but that `cli` does not reach: `agent`
+            # (tests/agent imports the lifecycle command module -- the #6161 break). `core_misc` left
+            # with tests/specify_cli/design (#8569). Fanned out by gate_selection.GROUP_MODULE_FANOUT;
             # gates no router job BY DESIGN.
             cli_lifecycle:
               - '**/specify_cli/cli/commands/lifecycle.py'
@@ -467,7 +431,6 @@ jobs:
               - 'src/specify_cli/doc_analysis/**'
               - 'src/specify_cli/frontmatter.py'
               - 'src/specify_cli/gitignore_manager.py'
-              - 'src/specify_cli/orchestrator_api/**'
               - 'src/specify_cli/skills/**'
               - 'src/specify_cli/task_utils/**'
               - 'src/specify_cli/template/**'
@@ -498,7 +461,6 @@ jobs:
               - 'src/specify_cli/meta_keys.py'
               - 'src/specify_cli/migration/**'
               - 'src/specify_cli/mission_loader/**'
-              - 'src/specify_cli/orchestrator_api/**'
               - 'src/specify_cli/ownership/**'
               - 'src/specify_cli/requirement_mapping/**'
               - 'src/specify_cli/retrospective/**'
@@ -527,7 +489,6 @@ jobs:
               - 'src/specify_cli/config/**'
               - 'src/specify_cli/context/**'
               - 'src/specify_cli/decisions/**'
-              - 'src/specify_cli/design/**'
               - 'src/specify_cli/distribution/**'
               - 'src/specify_cli/events/**'
               - 'src/specify_cli/frontmatter.py'
@@ -536,7 +497,6 @@ jobs:
               - 'src/specify_cli/invocation/**'
               - 'src/specify_cli/meta_keys.py'
               - 'src/specify_cli/migration/**'
-              - 'src/specify_cli/orchestrator_api/**'
               - 'src/specify_cli/ownership/**'
               - 'src/specify_cli/retrospective/**'
               - 'src/specify_cli/session_presence/**'
@@ -1806,35 +1766,6 @@ jobs:
         run: |
           uv run --frozen pytest tests/audit/test_no_legacy_path_literals.py -q
 
-  # The orchestrator-api contract-shape lane (#7870, operator ruling 2026-11-25, option A). It runs the
-  # tests/contract modules in gate_selection.CONTRACT_SHAPE_PR_PATHS: non-corpus contract modules that
-  # both tests/contract router jobs deselect (they select `-m "corpus and not windows_ci"`), so before
-  # this job they ran only in the nightly -- the class that blocked the RC9 cut (#7829, #7835, #7846).
-  # Gated on the `orchestrator_api_contract` group alone, with no prose-only exemption: the module reads
-  # docstrings through inspect.getsource and parses two prose surfaces. One invocation naming exactly the
-  # listed files and no `-m`/`-k` narrowing, so a later mark cannot make it collect nothing silently.
-  # #7874 widens CONTRACT_SHAPE_PR_PATHS to the other non-corpus tests/contract modules. Pinned by
-  # tests/ci/test_orchestrator_api_contract_routing.py.
-  tests-orchestrator-api-contract:
-    name: tests (orchestrator-api contract)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    needs: [changes]
-    if: ${{ needs.changes.outputs.orchestrator_api_contract == 'true' }}
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
-        with:
-          python-version: '3.12'
-          enable-cache: true
-      - name: Install dependencies
-        run: uv sync --frozen --all-extras
-      - name: Run the orchestrator-api contract-shape tests
-        run: |
-          uv run --frozen --no-sync pytest tests/contract/test_orchestrator_api.py -q
-
   # The Mission-state audit (#5864). The upgrade witness used to audit the checkout's whole kitty-specs/
   # with this command and gate, but it runs only when upgrade code changes, so a Mission that landed with a
   # drifted status.json (SNAPSHOT_DRIFT, #5862) went red on the next unrelated upgrade PR instead of its own.
@@ -1984,7 +1915,6 @@ jobs:
       - tests-contract-tools
       - tests-events-consumers
       - tests-path-literal-audit
-      - tests-orchestrator-api-contract
       - mission-state-audit
       - pip-audit
       - docs-site

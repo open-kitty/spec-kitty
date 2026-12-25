@@ -1,0 +1,149 @@
+{
+  "mission_slug": "orchestrator-api-retirement-01MAP9KQ",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "spec-kitty orchestrator-api and its 27 verbs are gone (package, registration, safety-mode and migration-gate special cases); its 28 command paths are declared removed.",
+      "proof_type": "automated_test",
+      "evidence": "tree 01faf55992: 'uv run --frozen spec-kitty orchestrator-api --help' exits 2 (No such command 'orchestrator-api'); src/specify_cli/orchestrator_api absent; tests/architectural/test_governance_package_absent.py 7 passed (command tree = base less declared removals); removed_commands_post_t001.json declares 28 orchestrator-api paths, set-equal to the 28 in cli_tree_base.json; SC-001 grep of src/*.py finds only withdrawal/history text (incumbent_notice.py, skills/retired.py, next_invocation_lifecycle.py docstring, write_service_protocol.py comment).",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T21:50:57.898644+00:00",
+      "notes": "Verified first-hand by reviewer-renata (acceptance verifier) on the Mission branch tree; no source read beyond the cited files."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "core/contract_gate.py and core/upstream_contract.json are deleted; no allow-list of the withdrawn contract is maintained.",
+      "proof_type": "inspection",
+      "evidence": "tree 01faf55992: ls src/specify_cli/core/contract_gate.py src/specify_cli/core/upstream_contract.json -> both absent; grep -rn 'contract_gate|upstream_contract|CONTRACT_VERSION' src/ (text files) -> no matches (only a stale untracked __pycache__ .pyc); docs/contracts/upstream-3.0.0-shape.json deleted in the Mission diff.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T21:51:30.302928+00:00",
+      "notes": "Verified first-hand by reviewer-renata. C-001 holds: no relocated CONTRACT_VERSION in src."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "spec-kitty upgrade and its incumbent notice work without the package and say the interface is withdrawn.",
+      "proof_type": "manual_cli",
+      "evidence": "tree 01faf55992: scratch project (git init + 'spec-kitty init --ai claude,codex --non-interactive' with the checkout's .venv/bin/spec-kitty): 'spec-kitty upgrade --dry-run' exit 0 (fresh, no notice); with .kittify/metadata.yaml version set to 4.0.0rc9 (crossing the release) 'upgrade --dry-run' exit 0 and prints 'The spec-kitty orchestrator-api interface is withdrawn with no replacement and no compatibility layer ... use --json on the ordinary commands ... Mission Status Read API'. tests/specify_cli/upgrade/test_incumbent_notice.py 4 passed (incl. test_the_release_note_says_the_orchestrator_api_interface_is_withdrawn and the paired control test_control_without_the_paths_lists_nothing). incumbent_notice.py imports no CONTRACT_VERSION.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T21:51:34.341060+00:00",
+      "notes": "Verified first-hand by reviewer-renata. A 3.2.0 metadata version refuses UPGRADE_FLOOR_REFUSED (unrelated floor rule), so rc9 was used to cross the release."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "API-only consolidation entry points are removed with consolidate's behaviour unchanged: pre_mutation_safety_preflight alias, approved_bound_refusal, refusal_codes, persisted_retarget_refusal, the claim-free other-Mission form and its mission_branch field, the origin_gated parameter.",
+      "proof_type": "automated_test",
+      "evidence": "tree e077a43c2e (includes f9f5156b): grep -rnw over src/*.py for pre_mutation_safety_preflight|approved_bound_refusal|refusal_codes|persisted_retarget_refusal|origin_gated|other_mission_status_changes_by_carrier|_other_mission_status_changes_on_refs -> none; OtherMissionStatusChange has no mission_branch field; _run_lane_based_consolidation has no origin_gated. tests/architectural/test_no_dead_symbols.py 37 passed (was 1 failed/36 passed at 01faf55992; base e1ff192f 1 passed on the failing test). The nine names f9f5156b dropped from __all__ each still have an intra-module use (e.g. origin_gate.py:84, reconciliation_rendering.py:138, cross_mission_scope.py:298/408, acceptance/__init__.py:2413), so they are live private helpers, not dead API. Tests referencing those names or __all__ (50 files in consolidation/acceptance/lanes/status/merge/compat): 851 passed, 3 skipped. Earlier full tests/consolidation+tests/terminus+test_evidence_gates_check_origin at 01faf55992: 4757 passed, 1 skipped, 11 xfailed; f9f5156b changes only __all__ lists.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T22:50:52.696177+00:00",
+      "notes": "Supersedes the earlier fail by reviewer-renata. No allowlist entry was added (dead_symbol_allowlist.yaml untouched since 01faf55992)."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "src/specify_cli/design/ and its receipt gates in next and agent mission finalize-tasks are removed; no API-only provenance path remains.",
+      "proof_type": "automated_test",
+      "evidence": "tree e077a43c2e: src/specify_cli/design absent; next_cmd.py and agent/mission_finalize.py import no design module (NI-001 grep over src empty); combined run at 01faf55992 of tests/next tests/specify_cli/next tests/runtime/test_bridge_engine.py + every finalize-tasks test file (grep mission_finalize/finalize-tasks) + tests/ci + docs/arch gates: 6172 passed, 10 skipped, 4 xfailed, 1 failed (the dead-symbol gate, now fixed). Changes since 01faf55992 touch only six __all__ lists and kitty-specs.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T22:51:29.226413+00:00",
+      "notes": "Verified by reviewer-renata."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "A governed agent mission create refuses a definition Charter served under another id, refuses when Charter cannot supply one, and records the served digest, through the real CLI.",
+      "proof_type": "automated_test",
+      "evidence": "tree 01faf55992: tests/integration/test_governance_provider_journey.py 6 passed, incl. test_a_governed_create_refuses_a_definition_charter_served_under_another_id (real CLI subprocess with Charter double: refuses MISSION_DEFINITION_ID_MISMATCH \"'research' for 'checks'\", no kitty-specs, HEAD and branches unchanged; paired positive on the same project served under the requested id exits 0 and creates the one Mission) and test_a_governed_project_cannot_create_a_mission_from_local_material (unavailable provider refuses, no local fallback); tests/core/test_governed_mission_create.py 5 passed (test_a_governed_create_runs_from_and_records_the_supplied_definition records digest/provenance).",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T21:51:42.102101+00:00",
+      "notes": "Verified by reviewer-renata. Digest recording is covered at core level (create_mission_core), the mismatch and unavailability through the real CLI, as the spec row states."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Behaviour only API tests covered is re-tested through the CLI or owning module: strict acceptance readiness for API-shaped claim rows and pre-claim cancellations (#5781, #5818); the approved-bound refusal through the claim path; the decisions model's optional event_lamport.",
+      "proof_type": "automated_test",
+      "evidence": "tree 01faf55992: tests/specify_cli/acceptance/test_readiness_of_api_shaped_status_rows.py 8 passed; tests/status/test_optional_lamport_clock_consumers.py 9 passed; approved bound through build_approved_wp_set: tests/consolidation/test_approved_bound.py (calls build_approved_wp_set at :555/:608/:810), test_reconciliation.py, test_lane_approval_windows.py, test_lane_window_query_count.py all within the tests/consolidation run (4757 passed, 0 failed); grep -rn approved_bound_refusal tests/*.py -> none.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T21:51:45.783235+00:00",
+      "notes": "Verified by reviewer-renata. I did not re-run the WP01 same-fixture negative (mutation) variants myself; non-vacuity relies on the paired assertions inside those tests."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Both bundled skills (spec-kitty-orchestrator-api-operator, spk-integrate-orchestrator-api) are retired through the retired-skill path, so skill sync removes unedited installed copies.",
+      "proof_type": "automated_test",
+      "evidence": "tree 01faf55992: no src directory named *orchestrator-api*; both names listed in src/specify_cli/skills/retired.py RETIRED set with #8569 rationale; tests/specify_cli/skills/ 628 collected, passed (within batch of 686 passed), incl. test_retired_skill_completeness.py 11 (test_every_removed_skill_name_is_retired, test_no_shipped_skill_is_retired, test_shipped_skill_text_names_no_retired_skill).",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T21:51:49.467722+00:00",
+      "notes": "Verified by reviewer-renata. Removal of installed copies is asserted by the skills sync tests in tests/specify_cli/skills; not exercised by hand against a global install."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "The API's CI lane, filters, module-registry rows, baselines, packaging and lint entries and the completion manifest are removed or regenerated, so CI routes no deleted path.",
+      "proof_type": "inspection",
+      "evidence": "tree e077a43c2e: no src/specify_cli/{orchestrator_api,design} path or contract trigger in .github/workflows/ci-router.yml filters, ci-module-registry.yml roots/cov_targets, ci-consumer-census.json, pyproject.toml, ruff.toml, pytest.ini (comments only); .github/ci-foreign-coverage-baseline.json deleted; tests/ci and tests/release passed in the 01faf55992 combined run; gates on e077a43c2e individually: test_consumer_census_routing 2, test_cli_commands_routing 16, test_marker_job_completeness 7, test_no_dead_src_path_literals 12 passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T22:51:33.260748+00:00",
+      "notes": "Caveats (not routing): .github/ci-shard-timings.json still names tests/specify_cli/design and tests/specify_cli/orchestrator_api inside historical capture-provenance records (test_dirs/command of the 2026-12-14 recaptures); tests/release/coverage_breadth_baseline.json still has src/specify_cli/orchestrator_api/* rows that WP05 listed for removal, but it is a frozen 2026-09-14 snapshot with 639 already-stale paths. CI aggregate result on the PR not observed by the verifier."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "A Core ADR records the withdrawal and supersedes ADR 4.x 2026-10-07-2; affected ADRs carry pointers; AGENTS.md, live docs and code comments no longer describe the interface as live; the dedicated pages are removed with redirects.",
+      "proof_type": "inspection",
+      "evidence": "tree e077a43c2e: new docs/adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md (status Proposed, 'Supersedes 2026-10-07-2'); 2026-10-07-2 marked status Superseded with pointer; amendments/pointers appended to 3.x/2026-09-19-1, 3.x/2026-09-26-1 (coverage-honesty guard retired, Operator decision), 4.x/2026-10-01-2, 10-04-5, 10-06-3; AGENTS.md: 0 orchestrator-api mentions; 5 pages deleted (api/orchestrator-api.md, api/event-envelope.md, how-to run-external-orchestrator, build-custom-orchestrator, tutorial orchestrator-quickstart) each with a site/moves.yaml redirect; remaining live docs describe the interface as withdrawn; docs tests (redirect_spine, moves_ledger, site_redirects, changelog_style, adr_content_invariance, adr_readme_prose, check_cli_reference_freshness, current_charter_paths) passed; test_docs_cli_reference_parity 7 passed on e077a43c2e.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T22:51:37.303012+00:00",
+      "notes": "Verified by reviewer-renata. Spec says four dedicated pages; five were removed (event-envelope included), all redirected."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "The charter's Regression Vigilance rule states that --feature is forbidden for new code without citing the deleted upstream_contract.json.",
+      "proof_type": "inspection",
+      "evidence": "tree e077a43c2e: .kittify/charter/charter.md:666 now reads '--feature is a forbidden CLI flag for new code; it is acceptable only as a hidden secondary alias.'; grep upstream_contract in charter.md -> none.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T22:51:41.055536+00:00",
+      "notes": "Verified by reviewer-renata. The charter amendment takes effect when the Operator merges (research.md)."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "SafeCommitBackstopError and UnexpectedStagedPath (never raised) are removed with their three catch sites.",
+      "proof_type": "inspection",
+      "evidence": "tree 01faf55992: grep -rnw 'SafeCommitBackstopError|UnexpectedStagedPath' src/*.py -> rc=1 (none); remaining test mentions are docstrings in tests/git_ops/test_safe_commit_helper_integration.py and test_merge_coord_worktree_resync_1826.py describing history; both files pass (15 + 11).",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T21:51:53.292908+00:00",
+      "notes": "Verified first-hand by reviewer-renata."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "A .breaking changelog fragment announces the withdrawal and points programmatic readers to the Mission Status Read API and --json on ordinary commands.",
+      "proof_type": "inspection",
+      "evidence": "tree e077a43c2e: docs/changelog/unreleased/8569.breaking.md announces the withdrawal (no replacement or compat layer, design authoring and receipt gates removed, both skills retired) and points to --json on ordinary commands (agent tasks status --json) and the Mission Status Read API; 8569.upgrade-notes.md also present; test_changelog_style and test_changelog_fragments_are_not_pages passed.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:reviewer-renata:verifier",
+      "verified_at": "2026-12-25T22:51:46.013809+00:00",
+      "notes": "Verified by reviewer-renata."
+    }
+  ],
+  "negative_invariants": [
+    {
+      "invariant_id": "NI-001",
+      "description": "No module under src/ imports specify_cli.orchestrator_api, specify_cli.design or specify_cli.core.contract_gate",
+      "verification_method": "grep_absence",
+      "verification_command": "specify_cli\\.orchestrator_api\\|specify_cli\\.design\\b\\|specify_cli\\.core\\.contract_gate\\|from specify_cli\\.core import contract_gate\\|from specify_cli import design\\b\\|from specify_cli import orchestrator_api",
+      "result": "confirmed_absent",
+      "evidence": "grep found zero matches",
+      "scope": "src"
+    }
+  ]
+}

@@ -1290,8 +1290,8 @@ def add_history(
         # #2334 end state (ii), operator ruling 2026-10-09: the WP prompt file's
         # ``## Activity Log`` markdown section is retired in favour of the status
         # event log. Record the note as an off-axis ``InnerStateChanged`` ``note``
-        # annotation -- the SAME canonical surface the orchestrator-api
-        # ``append_history`` and ``move-task --note`` writers use -- instead of
+        # annotation -- the SAME canonical surface the ``move-task --note``
+        # writer uses -- instead of
         # mutating the WP prompt body. One writer, one surface: no cwd-sensitive
         # markdown copy to drift across worktrees (#2334).
         from specify_cli.status import WPInnerStateDelta

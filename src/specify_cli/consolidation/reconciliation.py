@@ -163,7 +163,6 @@ from specify_cli.consolidation.reconciliation_bound import (
     _bound_write_branch as _bound_write_branch,
     _write_branch_verdict as _write_branch_verdict,
     approval_stamp_anchors as approval_stamp_anchors,
-    approved_bound_refusal as approved_bound_refusal,
     lane_tips_moved_refusal as lane_tips_moved_refusal,
 )
 from specify_cli.consolidation.reconciliation_canceled import (

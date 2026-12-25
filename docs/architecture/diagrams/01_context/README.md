@@ -47,14 +47,12 @@ boundaries must remain explicit for safe operation.
 flowchart LR
     hic["Human In Charge (operator)"]
     agent["Agent Tooling — Claude/Codex/Copilot/etc."]
-    orch["External Orchestrator Provider"]
     tracker["External Tracker Systems"]
     repo["Project Repository Artifacts — kitty-specs, doctrine, glossary, architecture"]
     sk["Spec Kitty Host (CLI)"]
 
     hic -->|runs commands, approves decisions| sk
     agent -->|executes prompts, skills, and Ops| sk
-    orch -->|calls orchestrator-api contract| sk
     sk -->|tracker commands: local provider| tracker
     sk <-->|reads and writes canonical project state| repo
 ```
@@ -165,7 +163,7 @@ flowchart LR
 |---|---|---|
 | Human In Charge | Command invocation and approval checkpoints | Final acceptance authority stays human-owned. |
 | Agent Tooling | Prompt-, skill-, and Op-driven workflow execution | Agents execute within host constraints and the resolved profile's governance scope. |
-| External Orchestrator Provider | Orchestrator API calls | Provider is adapter-only; host remains lifecycle authority. |
+| External Orchestrator Provider | **Historical — withdrawn in 4.0.0 (#8569, [ADR 2026-12-25-1](../../../adr/4.x/2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)).** The `orchestrator-api` contract no longer ships; automation drives the same commands agents use. | Recorded for orientation only; no external orchestration interface exists. |
 | External Tracker Systems | Tracker commands through the local provider | Tracker binding is optional and discovered, not user-supplied (`2026-04-04-1`). |
 | Project Repository Artifacts | Filesystem state read/write | Repository artifacts are canonical persistent state. |
 

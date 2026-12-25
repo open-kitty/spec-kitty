@@ -294,9 +294,8 @@ def _enforce_emit_for_review_gate(
     """Reject an in_progress->for_review emit with no lane commit (FR-011).
 
     Thin CLI adapter over the shared, surface-neutral gate leaf
-    (:func:`specify_cli.lanes.for_review_gate.evaluate_for_review_gate`) --
-    mirrors the orchestrator-api ``transition`` surface's
-    ``_enforce_for_review_commit_gate`` so BOTH surfaces enforce identical
+    (:func:`specify_cli.lanes.for_review_gate.evaluate_for_review_gate`), the
+    same gate ``move-task`` applies, so both surfaces enforce identical
     semantics (a WP with zero commits on its lane branch cannot reach
     ``for_review``). No-ops when the alias-resolved target lane is not
     ``for_review``, when bypassed (``--force``), or when the gate does not
@@ -465,9 +464,8 @@ def emit(
                 )
                 raise typer.Exit(1)
 
-        # Parse/validate the structured review verdict through the SAME hoisted
-        # parser the orchestrator-api transition surface uses (FR-010/FR-013),
-        # so both surfaces accept/reject an identical shape.
+        # Parse/validate the structured review verdict through the hoisted
+        # parser (``status.review_result_parse``, FR-010/FR-013).
         review_result = None
         if review_result_json is not None:
             try:
@@ -477,9 +475,8 @@ def emit(
                 raise typer.Exit(1)
 
         # FR-011: the shared, topology-aware for_review commit gate -- no-ops
-        # unless the alias-resolved target lane is for_review, mirroring the
-        # orchestrator-api transition surface's identical gate placement
-        # (immediately before the transition is emitted).
+        # unless the alias-resolved target lane is for_review; it runs
+        # immediately before the transition is emitted.
         _enforce_emit_for_review_gate(json_output, main_repo_root, mission_slug, wp_id, to, force)
 
         # Lazy import to avoid circular imports

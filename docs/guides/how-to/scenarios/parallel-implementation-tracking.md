@@ -36,8 +36,7 @@ Use this recipe when multiple agents implement a roadmap in parallel and leaders
 5. **Monitor task completion** – Review `kitty-specs/<feature>/tasks.md` checklist to ensure all subtasks are checked before merge.
 
 6. **Automate alerts** (Optional) – Poll machine-readable status for monitoring:
-   - `spec-kitty orchestrator-api mission-state --mission <slug>` - Mission state and WP lanes as JSON
-   - `spec-kitty agent tasks status --json` - Lane-based status for the current Mission
+   - `spec-kitty agent tasks status --mission <slug> --json` - Mission state and WP lanes as JSON
    - Build custom alerts when tasks spend >4 hours in `in_progress` lane
 
 ## Reporting

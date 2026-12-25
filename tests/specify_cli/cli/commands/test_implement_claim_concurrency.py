@@ -1,4 +1,4 @@
-"""Concurrent claims through ``spec-kitty implement`` and ``orchestrator-api start-implementation``.
+"""Concurrent claims through ``spec-kitty implement``.
 
 concurrent-mission-writers WP03 (#5468, #5796; plan amendments A6, A7).
 
@@ -34,9 +34,7 @@ import typer.main
 
 import specify_cli.cli.commands.agent.tasks_move_task_executor as move_task_executor
 import specify_cli.lanes.implement_support as implement_support
-import specify_cli.orchestrator_api.wp_lifecycle as wp_lifecycle
 import specify_cli.status.locking as locking
-from specify_cli.status import mission_write_lock
 from specify_cli import app as root_app
 from specify_cli.cli.commands import implement_claim
 from specify_cli.lanes.persistence import write_lanes_json
@@ -56,19 +54,6 @@ pytestmark = [pytest.mark.integration, pytest.mark.git_repo]
 WAIT_SECONDS = 120.0
 EVENTS = "status.events.jsonl"
 NOTE = "descoped"
-_POLICY = json.dumps(
-    {
-        "orchestrator_id": "test-orch",
-        "orchestrator_version": "0.1.0",
-        "agent_family": "claude",
-        "approval_mode": "supervised",
-        "sandbox_mode": "sandbox",
-        "network_mode": "restricted",
-        "dangerous_flags": [],
-    }
-)
-_IMPLEMENT = "implement"
-_ORCHESTRATOR = "orchestrator"
 
 
 def _invoke(*args: str) -> int:
@@ -197,19 +182,13 @@ def _add_second_wp(repo: Path, slug: str, mission_id: str, wp_id: str) -> None:
     _git(repo, "commit", "-q", "-m", f"planning: {slug} {wp_id}")
 
 
-def _claim_via(kind: str, mission: str, wp_id: str, actor: str) -> int:
-    if kind == _IMPLEMENT:
-        return _invoke("implement", wp_id, "--mission", mission, "--json", "--actor", actor)
-    try:
-        wp_lifecycle.start_implementation(mission=mission, wp=wp_id, actor=actor, policy=_POLICY)
-    except typer.Exit as exc:
-        return int(exc.exit_code)
-    return 0
+def _claim(mission: str, wp_id: str, actor: str) -> int:
+    return _invoke("implement", wp_id, "--mission", mission, "--json", "--actor", actor)
 
 
 @contextmanager
 def _paused_after_scan(
-    monkeypatch: pytest.MonkeyPatch, repo: Path, a_kind: str, run_b: Callable[[], None]
+    monkeypatch: pytest.MonkeyPatch, repo: Path, run_b: Callable[[], None]
 ) -> Iterator[tuple[threading.Event, list[threading.Thread], list[bool]]]:
     """Run ``run_b`` on a second thread right after writer A's occupancy scan returns."""
     a_thread = threading.current_thread()
@@ -235,24 +214,14 @@ def _paused_after_scan(
         else:
             assert b_done.wait(WAIT_SECONDS), "writer B did not finish while writer A sat after its scan"
 
-    if a_kind == _IMPLEMENT:
-        original_scan = implement_support.refuse_repo_root_checkout_if_unavailable
+    original_scan = implement_support.refuse_repo_root_checkout_if_unavailable
 
-        def _scan(*args: Any, **kwargs: Any) -> bool:
-            result = original_scan(*args, **kwargs)
-            _after_scan()
-            return result
+    def _scan(*args: Any, **kwargs: Any) -> bool:
+        result = original_scan(*args, **kwargs)
+        _after_scan()
+        return result
 
-        monkeypatch.setattr(implement_support, "refuse_repo_root_checkout_if_unavailable", _scan)
-    else:
-        original_check = wp_lifecycle._ensure_repo_root_checkout_or_fail
-
-        def _check(*args: Any, **kwargs: Any) -> Any:
-            result = original_check(*args, **kwargs)
-            _after_scan()
-            return result
-
-        monkeypatch.setattr(wp_lifecycle, "_ensure_repo_root_checkout_or_fail", _check)
+    monkeypatch.setattr(implement_support, "refuse_repo_root_checkout_if_unavailable", _scan)
 
     original_lock = locking._named_status_lock
 
@@ -268,18 +237,11 @@ def _paused_after_scan(
 
 
 @pytest.mark.parametrize(
-    ("a_kind", "b_kind", "cross_mission"),
-    [
-        (_IMPLEMENT, _IMPLEMENT, False),
-        (_IMPLEMENT, _IMPLEMENT, True),
-        (_IMPLEMENT, _ORCHESTRATOR, True),
-        (_ORCHESTRATOR, _IMPLEMENT, False),
-    ],
-    ids=["implement-implement-same-mission", "implement-implement-cross-mission", "implement-orchestrator-cross-mission", "orchestrator-implement-same-mission"],
+    "cross_mission",
+    [False, True],
+    ids=["implement-implement-same-mission", "implement-implement-cross-mission"],
 )
 def test_overlapping_single_branch_claims_leave_exactly_one_wp_in_progress(
-    a_kind: str,
-    b_kind: str,
     cross_mission: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -301,10 +263,10 @@ def test_overlapping_single_branch_claims_leave_exactly_one_wp_in_progress(
     b_rc: list[int] = []
 
     def _run_b() -> None:
-        b_rc.append(_claim_via(b_kind, mission_b, wp_b, "bob"))
+        b_rc.append(_claim(mission_b, wp_b, "bob"))
 
-    with _paused_after_scan(monkeypatch, repo, a_kind, _run_b) as (_b_done, threads, held):
-        a_rc = _claim_via(a_kind, mission_a, "WP01", "alice")
+    with _paused_after_scan(monkeypatch, repo, _run_b) as (_b_done, threads, held):
+        a_rc = _claim(mission_a, "WP01", "alice")
         assert threads, "writer A never reached its occupancy scan"
         threads[0].join(WAIT_SECONDS)
     out = capsys.readouterr().out
@@ -323,21 +285,8 @@ def test_overlapping_single_branch_claims_leave_exactly_one_wp_in_progress(
     assert held == [True], "writer A did not hold the checkout lock between its scan and its claim (#5796)"
 
 
-def test_start_implementation_lets_a_lock_order_violation_propagate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Taking the checkout lock under a Mission lock is a programming error, not a retryable STATUS_LOCK_HELD."""
-    repo = _single_branch_repo(tmp_path / "repo")
-    monkeypatch.chdir(repo)
-    monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
-    mission, mission_id = "lock-order-alpha", "01LOCKORDERALPHA00000001"
-    _build_mission(repo, mission, mission_id)
-
-    with mission_write_lock(repo / "kitty-specs" / mission, repo_root=repo), pytest.raises(RuntimeError, match="checkout claim lock must be taken before"):
-        _claim_via(_ORCHESTRATOR, mission, "WP01", "alice")
-
-
-@pytest.mark.parametrize("kind", [_ORCHESTRATOR, _IMPLEMENT])
-def test_a_checkout_lock_held_past_its_bound_names_status_lock_held_on_the_envelope_and_implement_paths(
-    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_a_checkout_lock_held_past_its_bound_names_status_lock_held_on_the_implement_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """F5/F7: a checkout claim lock that stays held past its bound is STATUS_LOCK_HELD, never a generic or create failure."""
     import specify_cli.status as status_pkg
@@ -347,7 +296,6 @@ def test_a_checkout_lock_held_past_its_bound_names_status_lock_held_on_the_envel
     monkeypatch.setenv("SPECIFY_REPO_ROOT", str(repo))
     mission, mission_id = "lock-held-alpha", "01LOCKHELDALPHA000000001"
     _build_mission(repo, mission, mission_id)
-    monkeypatch.setattr(wp_lifecycle, "CHECKOUT_CLAIM_LOCK_TIMEOUT_SECONDS", 0.2)
     real_lock = status_pkg.write_checkout_claim_lock
     monkeypatch.setattr(status_pkg, "write_checkout_claim_lock", lambda root, **_kw: real_lock(root, timeout=0.2))
     holding, release = threading.Event(), threading.Event()
@@ -361,7 +309,7 @@ def test_a_checkout_lock_held_past_its_bound_names_status_lock_held_on_the_envel
     holder.start()
     assert holding.wait(WAIT_SECONDS), "the holder never took the checkout claim lock"
     try:
-        rc = _claim_via(kind, mission, "WP01", "alice")
+        rc = _claim(mission, "WP01", "alice")
     finally:
         release.set()
         holder.join(WAIT_SECONDS)
@@ -370,10 +318,4 @@ def test_a_checkout_lock_held_past_its_bound_names_status_lock_held_on_the_envel
     assert rc == 1
     assert "STATUS_LOCK_HELD" in out
     assert "Timed out acquiring status lock" in out
-    if kind == _ORCHESTRATOR:
-        envelope = json.loads(out.strip().splitlines()[-1])
-        assert envelope["success"] is False
-        assert envelope["error_code"] == "STATUS_LOCK_HELD"
-        assert envelope["data"]["wp_id"] == "WP01"
-    else:
-        assert "allocation failed" not in out
+    assert "allocation failed" not in out

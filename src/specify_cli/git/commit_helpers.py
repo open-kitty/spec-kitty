@@ -49,13 +49,6 @@ Priivacy-ai/spec-kitty#588) is DELETED (mission ``fold-4946-stash-gate``,
 default flow before this deletion, since an unscoped whole-index scan is
 incompatible with leaving unrelated staged content in place, and the #470
 dead-symbol gate confirmed it had zero remaining ``src/`` callers.
-``SafeCommitBackstopError`` (and ``UnexpectedStagedPath``) are RETAINED
-despite losing their only raise sites: ``tests/contract/test_orchestrator_api.py``
-still asserts ``SafeCommitBackstopError.error_code`` stays within the
-orchestrator-api ``allowed_error_codes`` contract, and
-``cli/commands/safe_commit_cmd.py`` still imports/catches it. Deleting the
-class would require updating that contract test too; left for an explicit
-operator allowlist-or-delete call rather than silently folded in here.
 
 Protected-branch authorization policy (FR-008)
 ----------------------------------------------
@@ -593,83 +586,6 @@ class SafeCommitUnrequestedPaths(SafeCommitRecoveryFailed):
             commit_sha=commit_sha,
         )
         self.extra_paths = tuple(extra_paths)
-
-
-# ---------------------------------------------------------------------------
-# Legacy / staging-area backstop error (preserved from prior implementation)
-# ---------------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class UnexpectedStagedPath:
-    """A path that appeared in the staging area but was not on the caller's expected list."""
-
-    path: str  # Path as reported by git porcelain (POSIX separators)
-    status_code: str  # First two characters of git status --porcelain (e.g. "D ", "M ", "A ")
-
-
-class SafeCommitBackstopError(RuntimeError):
-    """Raised by safe_commit when staged paths do not match the requested paths.
-
-    The backstop fires BEFORE the commit is created, so the commit does not exist.
-    Callers should treat this as a data-loss-prevention signal and abort.
-    """
-
-    error_code = "SAFE_COMMIT_BACKSTOP"
-
-    def __init__(
-        self,
-        unexpected: tuple[UnexpectedStagedPath, ...],
-        requested: tuple[str, ...],
-        *,
-        worktree_root: Path | None = None,
-        destination_ref: str | None = None,
-        head_sha: str | None = None,
-    ) -> None:
-        self.unexpected = unexpected
-        self.requested = requested
-        self.worktree_root = worktree_root
-        self.destination_ref = destination_ref
-        self.head_sha = head_sha
-        message_lines = [
-            "Commit aborted: staging area contains unexpected paths.",
-            "",
-            "Requested paths (what safe_commit was told to commit):",
-        ]
-        for requested_path in requested:
-            message_lines.append(f"  {requested_path}")
-        message_lines.append("")
-        message_lines.append("Unexpected paths staged (would have been committed):")
-        for unexpected_path in unexpected:
-            message_lines.append(f"  {unexpected_path.status_code} {unexpected_path.path}")
-        message_lines.append("")
-        # FR-012: name the diverged worktree/ref and the behind/ahead state
-        # instead of the bare "working tree is behind HEAD" guess.
-        has_phantom_deletions = any(entry.status_code.startswith("D") for entry in unexpected)
-        where = str(worktree_root) if worktree_root is not None else "this worktree"
-        ref_label = destination_ref if destination_ref is not None else "<unknown ref>"
-        head_label = head_sha[:12] if head_sha else "<unknown>"
-        message_lines.append(f"Diverged worktree: {where} (checked out: {ref_label}, HEAD {head_label}).")
-        if has_phantom_deletions:
-            message_lines.append("The index/working tree is BEHIND its own HEAD (the unexpected staged deletions are files HEAD carries but the checkout lacks).")
-            message_lines.append(
-                f"Most likely cause: the branch ref {ref_label!r} was advanced "
-                "underneath this worktree (e.g. `git update-ref` during a merge "
-                "while the branch was checked out here, #1826)."
-            )
-        else:
-            message_lines.append(
-                "The index/working tree is AHEAD of (or sideways from) HEAD: "
-                "the unexpected entries are local additions/modifications that "
-                "were never requested for this commit."
-            )
-        message_lines.append("Investigate before committing:")
-        message_lines.append("  git diff --cached")
-        message_lines.append("  git status")
-        message_lines.append("  git checkout HEAD -- <unexpected-paths>")
-        message_lines.append("")
-        message_lines.append("The backstop cannot be bypassed by --force.")
-        super().__init__("\n".join(message_lines))
 
 
 class ProtectedBranchCommitError(RuntimeError):

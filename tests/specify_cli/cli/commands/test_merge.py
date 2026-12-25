@@ -41,10 +41,8 @@ import typer
 from typer.testing import CliRunner
 
 from specify_cli.cli.commands.consolidate import (
-    _assert_merged_wps_reached_done,
     _assert_status_path_within_target_surface,
     _assert_status_surface_path_is_trusted,
-    _mark_wp_merged_done,
     _target_bookkeeping_status_paths,
     _validate_mission_slug_path_segment,
 )
@@ -57,6 +55,7 @@ from specify_cli.cli.commands.consolidate import (
 # is the executor's thin adapter that supplies the identical merge trusted-set
 # (3 dirs + merge-state.json) to the owner's containment, so the T017 containment
 # regressions below re-point onto it (same accept/reject semantics).
+from specify_cli.consolidation.done_bookkeeping import _assert_merged_wps_reached_done, _mark_wp_merged_done
 from specify_cli.consolidation.run_state import _capture_merge_snapshots
 from specify_cli.status.models import Lane, StatusEvent
 from tests._support.status_seed import seed_status_event

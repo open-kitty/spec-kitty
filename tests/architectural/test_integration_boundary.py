@@ -10,7 +10,6 @@ CORE set (src/specify_cli/):
   - invocation/
 
 INTEGRATION set (src/specify_cli/):
-  - orchestrator_api/
   - tracker/
 
 Rule: CORE MUST NOT import INTEGRATION (any direction of INTEGRATION → CORE is
@@ -68,7 +67,6 @@ CORE_PACKAGES = [
 ]
 
 INTEGRATION_PREFIXES = [
-    "specify_cli.orchestrator_api",
     "specify_cli.tracker",
 ]
 

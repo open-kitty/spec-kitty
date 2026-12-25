@@ -224,7 +224,7 @@ def _recorded_lifecycle(root: Path, edit: Edit | None = None) -> RecordedLifecyc
 
 
 def test_the_pipeline_refuses_a_removed_edge_and_force_still_bridges_it(tmp_path: Path) -> None:
-    """Doors other than ``move-task`` (``agent status emit``, ``orchestrator-api``) meet the same decision."""
+    """Doors other than ``move-task`` (``agent status emit``) meet the same decision."""
     lifecycle = _recorded_lifecycle(tmp_path, _without_in_review_to_planned)
     review = ReviewResult(reviewer="rita", verdict="changes_requested", reference="review-cycle://WP01/1")
 
@@ -480,7 +480,7 @@ def test_move_task_refuses_a_record_it_cannot_read_by_name_and_writes_nothing(
     ids=["altered", "unreadable"],
 )
 def test_the_status_door_refuses_a_record_it_cannot_read_with_the_definition_code(tmp_path: Path, damage: Callable[[Path], None], code: str) -> None:
-    """``agent status emit``, ``orchestrator-api`` and ``agent action implement`` write through this door."""
+    """``agent status emit`` and ``agent action implement`` write through this door."""
     from specify_cli.status.emit import TransitionError, emit_status_transition
 
     _repo, feature_dir, _sub = _in_review_mission(tmp_path)

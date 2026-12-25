@@ -3454,8 +3454,7 @@ def test_no_status_move_of_a_canceled_work_package_covers_a_commit_made_after_th
     assert attested.startswith(_MOVED) and late[:7] in attested, attested
 
 
-@pytest.mark.parametrize("entry", ["claim-builder", "orchestrator-entry"])
-def test_canceled_work_committed_after_the_approval_refuses_until_the_work_package_is_approved_again(tmp_path: Path, entry: str) -> None:
+def test_canceled_work_committed_after_the_approval_refuses_until_the_work_package_is_approved_again(tmp_path: Path) -> None:
     """A canceled work package's own stamped work window, opened after WP01's approval, exempts none of its commits (#5720).
 
     The canceled-work attribution assigns the commit to WP02 and there is no closed-world
@@ -3463,16 +3462,13 @@ def test_canceled_work_committed_after_the_approval_refuses_until_the_work_packa
     again at the lane tip the bound passes, and the claim reports WP02's content for the
     canceled-content check.
     """
-    from specify_cli.consolidation.reconciliation import _BOTH_NEEDED, approved_bound_refusal
+    from specify_cli.consolidation.reconciliation import _BOTH_NEEDED
 
     repo, feature_dir, manifest, coord_base, lane = _build_mixed_lane_entered_mission(tmp_path, stamp_attribution=True)
     wp02_commit = _rev(repo, lane)
 
     def refusal() -> str | None:
-        if entry == "claim-builder":
-            return build_approved_wp_set(repo, feature_dir, manifest, coord_base_ref=coord_base, excluded_canceled_wp_ids=frozenset({"WP02"})).refusal
-        text: str | None = approved_bound_refusal(repo, feature_dir, manifest, coord_base_ref=coord_base, excluded_canceled_wp_ids=frozenset({"WP02"}))
-        return text
+        return build_approved_wp_set(repo, feature_dir, manifest, coord_base_ref=coord_base, excluded_canceled_wp_ids=frozenset({"WP02"})).refusal
 
     refused = refusal()
     assert refused is not None and refused.startswith(_MOVED), refused

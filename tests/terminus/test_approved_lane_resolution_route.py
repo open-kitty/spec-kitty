@@ -37,12 +37,12 @@ from pathlib import Path
 import pytest
 
 from specify_cli.consolidation.approved_bound import approval_stamp
-from specify_cli.consolidation.approved_bound import refusal_codes
 from specify_cli.consolidation.reconciliation import build_approved_wp_set
 from specify_cli.lanes import auto_rebase_record
 from specify_cli.lanes.persistence import read_lanes_json
 from specify_cli.status import materialize_snapshot
 from specify_cli.status.models import actor_full_identity, actor_identities_independent
+from tests.consolidation import characterization_support as cs
 from tests.terminus.approved_lane_route_support import (
     IMPLEMENTER,
     LANE_A,
@@ -251,7 +251,7 @@ def test_n3_forced_re_approval_keeps_the_claim_refusal(tmp_path: Path, entry: st
     base = git_rev(route.repo, route.mission.target_branch)
     claim = build_approved_wp_set(route.repo, coordination_dir, manifest, coord_base_ref=base, excluded_window_base=base)
 
-    assert claim.refusal is not None and RESOLUTION_MERGE_UNREVIEWED in refusal_codes(claim.refusal), claim.refusal
+    assert claim.refusal is not None and RESOLUTION_MERGE_UNREVIEWED in cs.refusal_codes(claim.refusal), claim.refusal
     assert f"lane {LANE_B} (WP02): merge {merge[:7]} carries its own content" in claim.refusal, claim.refusal
 
 

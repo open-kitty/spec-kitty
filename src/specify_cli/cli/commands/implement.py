@@ -153,8 +153,7 @@ def _print_explicit_base_ref(effective_base: str | None, resolved_workspace: Any
     # was supplied AND actually applies (not on a repository-root
     # planning lane, where --base is a no-op warned about above); it is
     # therefore unreachable on base=None, on the planning-lane branch,
-    # on the orchestrator-api path (a different call site entirely), and
-    # on any fail-loud raise (control never reaches this line).
+    # and on any fail-loud raise (control never reaches this line).
     from specify_cli.lanes.compute import is_planning_lane
 
     if effective_base is not None and not is_planning_lane(resolved_workspace):
@@ -164,7 +163,7 @@ def _print_explicit_base_ref(effective_base: str | None, resolved_workspace: Any
 def _render_create_failure(tracker: StepTracker, exc: Exception, workspace_created: bool) -> None:
     """Render a ``create`` step failure (the caller raises ``typer.Exit(1)``)."""
     if isinstance(exc, FeatureStatusLockTimeoutError):
-        # A claim lock held past its bound is retryable; name the code the orchestrator API uses.
+        # A claim lock held past its bound is retryable; name its own code.
         tracker.error("create", f"{exc.error_code}: status lock held by another writer")
         console.print(tracker.render())
         console.print(f"\n[red]Error:[/red] {exc.error_code}: {escape(str(exc))}. Another writer holds the lock; retry the claim.")
@@ -198,8 +197,7 @@ def _render_create_failure(tracker: StepTracker, exc: Exception, workspace_creat
     # ``lanes.json`` write). The former ``_emit_blocked_on_alloc_failure``
     # manufactured ``planned -> blocked``, an unrecoverable state
     # (``blocked -> planned`` is illegal). Leaving the WP ``planned`` is
-    # recoverable and reentrant — at parity with the orchestrator-api
-    # path, which never emits ``blocked``. When the failure happens AFTER
+    # recoverable and reentrant. When the failure happens AFTER
     # workspace creation (``workspace_created`` above), the WP may
     # instead already be ``claimed``/``in_progress`` with a landed commit
     # — the message above says so instead of implying ``planned``.

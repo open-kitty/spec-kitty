@@ -70,8 +70,6 @@ tracked project files and event logs alone:
   commits fail after you reinstalled Spec Kitty;
 - `spec-kitty agent tasks status`, `spec-kitty agent config list`,
   `spec-kitty agent config status`, `spec-kitty verify-setup` and `spec-kitty service status`;
-- the read-only `spec-kitty orchestrator-api` queries (for example `mission-state`). A verb
-  that changes state is refused with text on stderr and exit code 1, without its JSON envelope;
 - help and version.
 
 Every other command refuses until the project is upgraded through 3.2.7. A command that

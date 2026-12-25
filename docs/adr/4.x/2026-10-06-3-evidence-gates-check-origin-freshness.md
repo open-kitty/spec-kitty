@@ -5,7 +5,7 @@ status: Accepted
 doc_status: active
 kind: ADR
 date: '2026-10-06'
-updated: '2026-10-07T00:00:00Z'
+updated: '2026-12-25T00:00:00Z'
 ---
 
 **Status:** Accepted
@@ -126,3 +126,13 @@ Each is recorded, not fixed here.
 - **`run_git`'s timeout does not reap a grandchild on Windows.** On POSIX the timeout kills the child and returns. On Windows `subprocess.run` keeps reading pipes a grandchild (an `ssh` hung on a prompt) still holds, so a hang can outlive the timeout. Pre-existing, shared with `remote_probes`; a follow-up, not changed here.
 - **`protection_policy`'s default-branch probe still uses `remote show`.** Swapping it for `ls-remote --symref` would drop that argv form from the census, but changes its argv and needs a characterization test; deferred.
 - **Not covered, linked follow-ups:** an origin check at the approval transition itself (`move-task`, `agent status emit`), which the consolidate lane check covers at the terminus; `implement` on an existing lane (reuse, crash recovery, dependency tips); `doctor coordination` staleness against the remote; a `doctor` finding for missing merge-driver settings; renaming the `*Sync*` identifiers in `push_preflight`. Linked only (same family, separate seams): #5460, #5465, #4955, #5644, #5778, #2273.
+
+## Amendment 2026-12-25: the orchestrator-api gates are withdrawn (#8569)
+
+The `spec-kitty orchestrator-api` interface is withdrawn
+([`2026-12-25-1`](2026-12-25-1-the-orchestrator-api-interface-is-withdrawn.md)). Its two gates, `accept-mission` and `consolidate-mission`, no longer
+exist, so the rows and envelope codes this record gives them (`MISSION_NOT_READY`,
+`PREFLIGHT_FAILED` with `data.preflight_error_code(s)`), their `--origin-check` flag and the
+`origin_gated` bypass parameter are withdrawn. The derived entry set of
+`tests/architectural/test_evidence_gates_check_origin.py` no longer reaches `orchestrator_api/`.
+`consolidate`, `accept` and `agent action review` keep every rule this record decides.

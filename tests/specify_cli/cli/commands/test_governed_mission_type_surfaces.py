@@ -2,8 +2,8 @@
 
 Commission Q6 and the Operator's rulings of 24 December 2026: ``mission-type list`` and
 ``show`` present what the Charter activation puts in force, ``add`` refuses,
-``record`` records what Charter supplies (a local path is refused), and ``design-context`` before creation reads the definition create would
-record. When Charter refuses or cannot answer, the operation refuses with its code and
+and ``record`` records what Charter supplies (a local path is refused). When
+Charter refuses or cannot answer, the operation refuses with its code and
 nothing is written. The commands run for real; only the Charter client is the double of
 ``tests/core/test_charter_provider.py`` (it is consumed, not owned).
 """
@@ -19,12 +19,11 @@ import typer
 import yaml
 from typer.testing import CliRunner
 
-from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANCE_FILE, frozen_definition, load_mission_definition
+from runtime.next.mission_definition import FROZEN_DEFINITION_DIRNAME, PROVENANCE_FILE, frozen_definition
 from specify_cli import app as cli_app
 from specify_cli.core import charter_provider as cp
-from specify_cli.core.governance_provider import POINTER_PATH, Established, provider_state
-from specify_cli.design.context import DesignContextError, build_design_context
-from tests._support.mission_definition import PINNED_DEFINITIONS, record_mission_type
+from specify_cli.core.governance_provider import POINTER_PATH
+from tests._support.mission_definition import PINNED_DEFINITIONS
 from tests.core.test_charter_provider import _install, _Service
 from tests.runtime._next_mission_scaffold import commit_all, scaffold_software_dev
 
@@ -250,50 +249,6 @@ def test_record_without_a_path_is_refused_without_a_provider(repo: Path, monkeyp
     _assert_untouched(repo, before, progression, None)
 
 
-# --- design-context ----------------------------------------------------------------------------
-
-
-def test_design_context_before_creation_reads_the_definition_create_would_record(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _local_copy(repo)
-    _govern(repo, monkeypatch)
-
-    context = build_design_context(repo, None, "specify", _TYPE)
-
-    assert context["action_sequence"] == ["specify", "plan"]
-    assert context["mission_types"] == [_TYPE]
-    # The digest equals the one ``agent mission create`` records from the same provider read.
-    state = provider_state(repo)
-    assert isinstance(state, Established)
-    served = cp.obtain_definition(state, _TYPE, repo.parent / "served")
-    assert isinstance(served, cp.RecordedDefinition)
-    assert context["definition_digest"] == load_mission_definition(served.directory).digest
-
-
-def test_design_context_before_creation_refuses_when_charter_cannot_answer(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _local_copy(repo)
-    _govern(repo, monkeypatch, answering=False)
-
-    with pytest.raises(DesignContextError) as refused:
-        build_design_context(repo, None, "specify", _TYPE)
-
-    assert refused.value.code == "CHARTER_NOT_CONFIGURED"
-
-
-def test_design_context_of_a_mission_in_flight_continues_under_its_recorded_definition(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ruling B (#8501): an existing Mission is never refused for want of Charter's definition."""
-    mission_dir = repo / "kitty-specs" / _SLUG
-    record_mission_type(mission_dir, _TYPE)
-    commit_all(repo, "a recorded definition")
-    recorded = frozen_definition(mission_dir)
-    _govern(repo, monkeypatch, answering=False)
-    (repo / POINTER_PATH).write_text(json.dumps({"activation_id": "proj", "revision": "r1", "on_unavailable": "report"}), encoding="utf-8")
-
-    context = build_design_context(repo, _SLUG, "specify")
-
-    assert recorded is not None and context["definition_digest"] == recorded.digest
-    assert context["governance"]["governance_gap"]["code"] == "CHARTER_NOT_CONFIGURED"
-
-
 # --- remediation that names the record command ---------------------------------------------------
 
 
@@ -408,15 +363,6 @@ def test_show_refuses_a_definition_charter_served_under_another_id(repo: Path, m
 
     assert code == 1
     assert _error_code(payload) == "MISSION_DEFINITION_ID_MISMATCH"
-
-
-def test_design_context_refuses_a_definition_charter_served_under_another_id(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _govern(repo, monkeypatch, served_id="research")
-
-    with pytest.raises(DesignContextError) as refused:
-        build_design_context(repo, None, "specify", _TYPE)
-
-    assert refused.value.code == "MISSION_DEFINITION_ID_MISMATCH"
 
 
 def test_record_refuses_a_definition_charter_served_under_another_id_and_records_nothing(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:

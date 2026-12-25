@@ -9,10 +9,8 @@ real clear of the claim triple (unlike a bare blank value, which it ignores). Th
 reducer's ``implementer_of_record`` projection (#4786) is not a release slot and
 survives.
 
-``move-task --to planned`` and ``orchestrator-api transition --to planned`` both
-build their claim release from this module, so the release itself cannot drift between
-them. ``move-task`` additionally resets the subtask roster of a rolled-back work package
-(#2513), which the API rollback does not do.
+``move-task --to planned`` builds its claim release from this module, and additionally
+resets the subtask roster of a rolled-back work package (#2513).
 
 Known residual (#7794): the shared reducer folds every annotation after every transition,
 so this release also clears the slots a LATER claim's sidecar set.
@@ -22,9 +20,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from specify_cli.status.models import ReviewOverride, WPInnerStateDelta
+from specify_cli.status.models import ReviewOverride
 
-__all__ = ["planned_claim_release_delta", "planned_claim_release_fields"]
+__all__ = ["planned_claim_release_fields"]
 
 
 def planned_claim_release_fields() -> dict[str, Any]:
@@ -34,8 +32,3 @@ def planned_claim_release_fields() -> dict[str, Any]:
         # An all-empty override is the reducer's "clear the review slot" sentinel.
         "review": ReviewOverride(at="", actor="", wp_id="", reason=""),
     }
-
-
-def planned_claim_release_delta() -> WPInnerStateDelta:
-    """The release as one annotation delta, ready to ride a ``planned`` transition."""
-    return WPInnerStateDelta(**planned_claim_release_fields())

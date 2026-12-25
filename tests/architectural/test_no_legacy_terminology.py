@@ -584,7 +584,7 @@ def test_command_surface_guard_green_on_legit_uses() -> None:
         "src/specify_cli/consolidation/executor.py:42:    subprocess.run(['git', 'merge', '--no-ff', branch])",
         "docs/guides/accept-and-merge.md:10:    Publish merged work to origin/main via a pull request.",
         'src/specify_cli/cli/commands/merge_driver.py:5:    command="spec-kitty merge-driver-event-log %O %A %B"',
-        "src/specify_cli/orchestrator_api/commands.py:9:    the legacy ``spec-kitty merge-mission`` command was renamed",
+        "src/specify_cli/cli/commands/consolidate.py:9:    the legacy ``spec-kitty merge-mission`` command was renamed",
         "docs/migrations/feature-flag-deprecation.md:3:    the removed ``spec-kitty merge-feature`` alias",
         # Prose where the word runs on is not an invocation (#6570).
         "docs/explanation/lanes.md:7:    spec-kitty merges the approved lanes onto the target",
