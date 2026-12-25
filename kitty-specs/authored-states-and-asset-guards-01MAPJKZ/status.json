@@ -1,7 +1,7 @@
 {
-  "event_count": 25,
-  "last_event_id": "01MAQGMRM038XBMB74F725HXGY",
-  "materialized_at": "2026-12-25T21:10:21.939328+00:00",
+  "event_count": 26,
+  "last_event_id": "01MAQGVE5N77Z54PDCQZW7RQZX",
+  "materialized_at": "2026-12-25T21:14:01.781834+00:00",
   "mission_number": "",
   "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 3,
+    "for_review": 1,
+    "in_progress": 2,
     "in_review": 0,
     "planned": 11
   },
@@ -32,9 +32,9 @@
       "agent_profile_version": "1.0",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAQF78PD8JN8P0ABW86ZQRVD",
-      "last_transition_at": "2026-12-25T20:45:31.209539+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MAQGVE5N77Z54PDCQZW7RQZX",
+      "last_transition_at": "2026-12-25T21:14:01.781834+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-25T21:07:45Z – claude – shell_pid=14632 – Commit 03a5b6c881. Tests (lane .venv): tests/kernel/test_process_tree.py + tests/status/guards: 71 passed, 3 skipped (windows_ci/POSIX-only). Pre-review gate tests (grep -rl pre_review_gate tests/, non-architectural): 576 passed, 6 skipped, unmodified. make test-fast: 3108 passed, 9 skipped. Arch gates: test_no_dead_symbols + dead-symbol allowlist contract/loader 147 passed; test_layer_rules, test_workflow_coherence, test_ci_collection_completeness, test_no_duplicate_suite_execution, test_ci_integrity_oracle_nonvacuous, test_dossier_sha_provenance passed; test_scenario_contract: 2 setup errors SERVICE_BINARY_MISSING (contract-tools not in service cache; environmental, not this diff). ruff check, ruff format --check --force-exclude, mypy clean on the 5 touched py files; no new suppressions. Negative check: removing the post-exit group kill reddens test_a_grandchild_left_holding_stdout_after_exit_neither_blocks_nor_survives. Out-of-map edits: .github/workflows/ci-windows.yml (add the two new test files to the windows_critical filter; windows_ci cases discovered by marker) and tests/architectural/dead_symbol_allowlist.yaml (category_c_authored_states_wp04_held: the runner's 6 public names have no src caller until WP04; WP04 must remove the entries). Specimen matrix (FR-011) not run: tests/_support/specimen_matrix is absent in this lane (WP01 not merged here)."
@@ -150,7 +150,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-25T20:56:04Z – claude – shell_pid=14632 – Applied Operator-approved charter wording verbatim (External Contract Packages; replaces the read-service CI-only sentence and the client-side list; Still open sentence unchanged, still true). ADR 2026-10-29-1 Amendment 2026-12-25 supersedes D-6, cites DMs 01MAQ93ANZXV38N132XNQ5M67K, 01MAQE78YVFPFHC1SV2XDPKB4P, 01MAQE7HSRH8VBEY1CEB12AAJY. Out-of-map edit AGENTS.md: Producer (l.124) and Events services (l.748) bullets aligned, because they stated the read service is CI-only and never launched by the CLI, which the amendment supersedes. Tests: tests/architectural/test_no_legacy_terminology.py 94 passed; charter/AGENTS/CLAUDE-referencing tests in tests/architectural + tests/docs plus tests/docs/test_adr_*.py 378 passed. No code changed (ruff/mypy n/a).",
-        "Ready for review"
+        "Ready for review",
+        "- 2026-12-25T21:13:31Z – claude – shell_pid=27267 – Cycle 2 (88da8b663d): Issue 1 addressed: AGENTS.md Producer and Events services bullets now state current behaviour (read service CI-conformance only, not launched; CLI reads/writes status.events.jsonl directly; write-service pin pending) and the decided target (ADR 2026-10-29-1 Amendment 2026-12-25 + charter; built by this Mission). Issue 2 addressed: mission_id addressing attributed to the Events 13.0.0 follow-up contract (spec C-008); continuity bullet tied to C-008. Optional issue 3: named D-5 'reads keep working with no binary present' (DM 01MAQ93ANZXV38N132XNQ5M67K), D-5 'one per git common dir' (DM 01MAQE7HSRH8VBEY1CEB12AAJY) and D-7 list (charter) as overridden. Charter untouched. Tests: test_no_legacy_terminology.py 94 passed; charter/AGENTS/CLAUDE-referencing tests + tests/docs/test_adr_*.py 378 passed."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
