@@ -1,6 +1,6 @@
 ---
 title: 'Context: Team Kitty and Zeitgeist'
-description: "Glossary context for the retired Team Kitty and Zeitgeist vocabulary: the hosted surfaces were removed from open-core in #6164, what open-core keeps, and why 'sync' is a dead word."
+description: "Glossary context for the retired Team Kitty line (hosted product and 'Multiplayer Mode'), what open-core keeps, and why 'sync' is a dead word."
 doc_status: active
 kind: Explanation
 updated: '2026-12-25T00:00:00Z'
@@ -16,18 +16,21 @@ related:
 ---
 # Context: Team Kitty and Zeitgeist
 
-The hosted **Team Kitty** product and **Zeitgeist** (its per-team relay) are not
-part of Spec Kitty Core. Their clients, the hosted auth, and the drain opt-in were
-removed from open-core in #6164 (the code is preserved in `spec-kitty/event-router`),
-and the hosted product is no longer maintained. Do not build toward, configure or
-point users at hosted surfaces.
+The whole **Team Kitty** line is retired:
+
+- the hosted product and **Zeitgeist**, its per-team relay: their clients, the hosted
+  auth and the drain opt-in were removed from open-core in #6164 (the code is preserved
+  in `spec-kitty/event-router`), and the hosted product is no longer maintained;
+- the "Multiplayer Mode" consumer framing (mission-ui, the pack composer) as a product
+  line (Operator ruling, 25 December 2026).
+
+Do not build toward, configure or point users at either.
 
 ## What stays
 
 - **The Mission Status Read API** (producer): the stable entry point to ledger and
-  event data that the free CLI exposes, read by consumers across its public contract
-  boundary (the consumer side, "Multiplayer Mode", is described in
-  [Product Lines](product-lines.md)). See
+  event data that the free CLI exposes, the stable read entry point for external
+  consumers across its public contract boundary. See
   [ADR 2026-10-01-2](../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md).
   Its Java service is built and released by `spec-kitty-events`; the CLI does not launch it.
 - **The produce seam.** `src/specify_cli/status/adapters.py` is the publish/subscribe

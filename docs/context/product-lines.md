@@ -1,6 +1,6 @@
 ---
 title: 'Context: Spec Kitty Inc. Product Lines'
-description: 'Glossary context for the Spec Kitty Inc. product lines (Build Kitty, Brain Kitty, Team Kitty) and how they differ from the Spec Kitty toolkit and CLI.'
+description: 'Glossary context for the Spec Kitty Inc. product lines (Build Kitty, Brain Kitty) and how they differ from the Spec Kitty toolkit and CLI.'
 doc_status: active
 kind: Reference
 updated: '2026-11-13T00:00:00Z'
@@ -8,11 +8,9 @@ audience:
 - profile: internal/system-architect
   guidance_text: Read this to keep the product-line names apart from the CLI, its packages and its code identifiers.
 - profile: external/architect-evaluator
-  guidance_text: Read this to see which product line produces data and which consumes it, and where the boundary between them sits.
+  guidance_text: Read this to see which open-core product line owns which surface.
 related:
-- context/team-kitty
 - adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction
-- adr/4.x/2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on
 - adr/4.x/2026-10-12-2-charter-extraction-to-its-own-repository
 ---
 ## Context: Spec Kitty Inc. Product Lines
@@ -20,7 +18,8 @@ related:
 Terms naming the product lines of Spec Kitty Inc. They are distinct from
 **Spec Kitty**, the toolkit and CLI this repository ships. The October
 2026 direction frames the open-core line as a **producer** side (Build Kitty and
-Brain Kitty) and Team Kitty as the **consumer** side.
+Brain Kitty). The former consumer line, Team Kitty, is retired; see
+[Team Kitty and Zeitgeist](team-kitty.md).
 
 ### Build Kitty
 
@@ -30,8 +29,8 @@ Brain Kitty) and Team Kitty as the **consumer** side.
 | **Context** | Product lines |
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
-| **Do NOT use when** | Naming the CLI package, an executable or a command (those are `spec-kitty` and its subcommands), or using it as a code identifier; it is a product-line name, not a runtime surface. For the consumer side use [Team Kitty](#team-kitty). |
-| **Related terms** | [Brain Kitty](#brain-kitty), [Team Kitty](#team-kitty), [ADR 2026-10-01-2](../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md) |
+| **Do NOT use when** | Naming the CLI package, an executable or a command (those are `spec-kitty` and its subcommands), or using it as a code identifier; it is a product-line name, not a runtime surface. |
+| **Related terms** | [Brain Kitty](#brain-kitty), [ADR 2026-10-01-2](../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md) |
 
 ---
 
@@ -44,17 +43,5 @@ Brain Kitty) and Team Kitty as the **consumer** side.
 | **Status** | canonical |
 | **Applicable to** | `4.x` |
 | **Do NOT use when** | Naming the charter files, the `charter` command group or a Python package; use the charter terms in [Governance](./governance.md). Do not use it as a code identifier. |
-| **Related terms** | [Build Kitty](#build-kitty), [Team Kitty](#team-kitty), [ADR 2026-10-12-2](../adr/4.x/2026-10-12-2-charter-extraction-to-its-own-repository.md) |
+| **Related terms** | [Build Kitty](#build-kitty), [ADR 2026-10-12-2](../adr/4.x/2026-10-12-2-charter-extraction-to-its-own-repository.md) |
 
----
-
-### Team Kitty
-
-| | |
-|---|---|
-| **Definition** | The consumer line, framed as "Multiplayer Mode": the UI and multiplayer surfaces (mission-ui, the pack composer) that consume the open-core Mission Status Read API across its public contract, never reaching into CLI internals. The hosted surfaces and their clients were removed from open-core in #6164; see [Team Kitty and Zeitgeist](team-kitty.md). |
-| **Context** | Product lines |
-| **Status** | canonical |
-| **Applicable to** | `4.x` |
-| **Do NOT use when** | Describing the open-core producer surfaces ([Build Kitty](#build-kitty), [Brain Kitty](#brain-kitty)), or the old "sync" transport; do not use it as a code identifier. |
-| **Related terms** | [Build Kitty](#build-kitty), [Brain Kitty](#brain-kitty), [Team Kitty and Zeitgeist](team-kitty.md), [ADR 2026-10-06-1](../adr/4.x/2026-10-06-1-team-kitty-surfaces-are-hidden-unless-drain-is-on.md) |

@@ -250,7 +250,7 @@ execution/routing invariants.
 ## Open-core container view: producer ecosystem and the API contract seam (2026-10-12)
 
 This view groups the containers as the **open-core producer ecosystem** and draws the one
-boundary to the opaque Team Kitty consumer. The CLI owns the append-only event ledger and the
+contract boundary external consumers read across. The CLI owns the append-only event ledger and the
 wall-clock status reducer (`(at, event_id)` with the #4941 approved-departure lift; CLI lane
 rows carry no Lamport clock); the **Mission Status Read API** (a Java service that is to start in-repo as a
 modular component and be extracted when its contract freezes — ADR
@@ -261,8 +261,8 @@ reducer. The **charter** stays in core until it is retired; its offering reads c
 [2026-10-03-1](../../../adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md),
 Amendment 2026-10-19, superseding the repository extraction of ADR
 [2026-10-12-2](../../../adr/4.x/2026-10-12-2-charter-extraction-to-its-own-repository.md)); the
-pack source home is `spec-kitty-open-packs`. **Team Kitty ("Multiplayer Mode")** consumes the
-API across its contract boundary and is a single opaque container here.
+pack source home is `spec-kitty-open-packs`. The Read API is the stable read entry point for
+external consumers across its contract boundary.
 
 *Where the pieces live (#6915):* the Mission-Status Read API's Java service and the `mission-status`
 contract live in `spec-kitty-events` (`service/`, `contracts/`, released on the `service-v*` line); core
@@ -272,7 +272,7 @@ reducer.
 Alt-text: an open-core boundary containing the CLI, the event ledger, the wall-clock status
 reducer, the Mission-Status Read API (Java, planned, to start in-repo), the extracting charter and the
 fetched packs; four extracted packages (events, tracker, open-packs, doc-kitty) as separate
-units; and the API contract seam as the one boundary to the opaque Team Kitty consumer.
+units; and the API contract seam as the one boundary for external consumers.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables': {
@@ -299,7 +299,6 @@ flowchart TB
     dockitty["doc-kitty<br/>docs-site toolkit<br/><i>pkg · exists</i>"]
     apiRepoFuture["mission-status-api<br/>own open-core repo<br/><i>planned extraction</i>"]
     seam(["<b>Mission-Status API contract</b><br/>spec-kitty-events contracts/mission-status<br/>+ conformance fixtures (pinned release assets)<br/><i>producer → consumer boundary</i>"])
-    teamkitty["<b>Team Kitty</b> consumer (opaque)<br/>mission-ui · pack composer<br/><i>consumer</i>"]
     cli -->|appends events| ledger
     ledger -->|folded by| reducer
     reducer -->|snapshots| cli
@@ -312,19 +311,16 @@ flowchart TB
     openpacks -->|pinned and fetched| packsrc
     statusapi -->|conforms to| seam
     statusapi -. extract to own open-core repo .-> apiRepoFuture
-    seam -->|consumed across contract| teamkitty
     classDef coreProducer fill:#dceafd,stroke:#1168bd,color:#103a82,stroke-width:2px;
     classDef extracting fill:#fff4d6,stroke:#d9a400,color:#5a4600,stroke-width:2px,stroke-dasharray:5 3;
     classDef planned fill:#eceff3,stroke:#8c9cab,color:#384b5f,stroke-width:1.5px,stroke-dasharray:3 3;
     classDef pkg fill:#e3f3e8,stroke:#2f8f52,color:#1d5a34,stroke-width:1.5px;
     classDef seam fill:#fde8c8,stroke:#d9731a,color:#6e3a05,stroke-width:2.5px;
-    classDef consumer fill:#f7e6ee,stroke:#b5457f,color:#6e2650,stroke-width:1.5px;
     class cli,ledger,reducer,packsrc coreProducer;
     class statusapi,apiRepoFuture planned;
     class charter extracting;
     class events,tracker,openpacks,dockitty pkg;
     class seam seam;
-    class teamkitty consumer;
 ```
 
 ## Traceability

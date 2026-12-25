@@ -98,17 +98,17 @@ cannot define different semantics.
 The Mission Status Read service is a sibling, not a shared process or domain.
 The external Mission UI consumes status and is not implicitly a charter client.
 
-## Open-core producer boundary and Team Kitty = "Multiplayer Mode" (2026-10-12)
+## Open-core producer boundary (2026-10-12)
 
-The October direction update (operator ruling) frames the system as an **open-core producer**
-with Team Kitty as its **consumer**. Spec Kitty Core (the open-core CLI) owns the event ledger
+The October direction update (operator ruling) frames the system as an **open-core producer**.
+Spec Kitty Core (the open-core CLI) owns the event ledger
 and the wall-clock status reducer (`(at, event_id)`, with the #4941 approved-departure lift;
 CLI lane rows carry no Lamport clock, ADR
 [2026-02-09-3](../../../adr/2.x/2026-02-09-3-event-log-merge-semantics.md) Amendment 2026-10-22)
 and *publishes* the **Mission Status Read API** — the open-core
 producer surface (ADR [2026-10-01-2](../../../adr/4.x/2026-10-01-2-mission-status-read-api-and-dashboard-extraction.md),
-Accepted). **Team Kitty — "Multiplayer Mode"** (mission-ui, the pack composer) is the **consumer**: it reads that API across its public contract boundary and is drawn
-here as a single opaque box, its internals not part of this repository's model. The Python
+Accepted), the stable read entry point for external consumers across its public contract
+boundary. The Python
 charter stays in core until it is retired; its offering reads cut over to the
 `spec-kitty-charter` service through `charter.offering.api` (ADR
 [2026-10-03-1](../../../adr/4.x/2026-10-03-1-charter-read-write-service-strangler.md),
@@ -123,8 +123,8 @@ reducer.
 
 Alt-text: the open-core CLI at the centre; actors Maintainer/Operator, AI coding-agent
 harnesses and an external API consumer; the CLI consumes `spec-kitty-events` and
-`spec-kitty-tracker` and publishes the Mission-Status Read API seam; one opaque Team Kitty
-consumer box sits behind the seam.
+`spec-kitty-tracker` and publishes the Mission-Status Read API seam, which the external API
+consumer reads.
 
 ```mermaid
 %%{init: {'theme':'base','themeVariables': {
@@ -143,23 +143,19 @@ flowchart LR
     tracker["spec-kitty-tracker<br/><i>contract package (wheel) · exists</i>"]
     core["<b>Spec Kitty Core</b><br/>open-core CLI (Python)<br/>local-first state machine + governance<br/>owns event ledger + wall-clock status reducer<br/><i>open-core · producer · exists</i>"]
     seam(["<b>Mission-Status Read API</b><br/>contract: spec-kitty-events contracts/mission-status<br/><i>producer → consumer boundary</i>"])
-    teamkitty["<b>Team Kitty</b> — consumer / 'Multiplayer Mode'<br/>mission-ui · pack composer<br/><i>opaque external · consumer</i>"]
     operator -->|runs commands, approves| core
     harness -->|invoke CLI, skills, Ops| core
     apiConsumer -.->|planned: HTTP reads over the contract| seam
     events -->|consumed import| core
     tracker -->|consumed import| core
     core -->|publishes| seam
-    seam -->|consumed across the contract| teamkitty
     classDef coreProducer fill:#dceafd,stroke:#1168bd,color:#103a82,stroke-width:2.5px;
     classDef pkg fill:#e3f3e8,stroke:#2f8f52,color:#1d5a34,stroke-width:1.5px;
     classDef seam fill:#fde8c8,stroke:#d9731a,color:#6e3a05,stroke-width:2.5px;
-    classDef consumer fill:#f7e6ee,stroke:#b5457f,color:#6e2650,stroke-width:1.5px;
     classDef actor fill:#ffffff,stroke:#5a5a5a,color:#2a2a2a,stroke-width:1.5px;
     class core coreProducer;
     class events,tracker pkg;
     class seam seam;
-    class teamkitty consumer;
     class operator,harness,apiConsumer actor;
 ```
 
