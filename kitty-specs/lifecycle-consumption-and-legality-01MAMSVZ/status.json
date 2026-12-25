@@ -1,7 +1,7 @@
 {
-  "event_count": 59,
-  "last_event_id": "01MAP46DYX41ZE7E95NA187675",
-  "materialized_at": "2026-12-25T08:13:36.093867+00:00",
+  "event_count": 60,
+  "last_event_id": "01MAP486CQ7JZD4NT0ST2KBVCJ",
+  "materialized_at": "2026-12-25T08:14:33.879112+00:00",
   "mission_number": "",
   "mission_slug": "lifecycle-consumption-and-legality-01MAMSVZ",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 1,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 0
   },
   "work_packages": {
@@ -51,14 +51,14 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5:implementer-ivan:implementer",
+      "agent": "claude:claude-opus-5-5:reviewer-renata:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan:implementer",
-      "lane": "for_review",
-      "last_event_id": "01MAP46DYX41ZE7E95NA187675",
-      "last_transition_at": "2026-12-25T08:13:36.093867+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAP486CQ7JZD4NT0ST2KBVCJ",
+      "last_transition_at": "2026-12-25T08:14:33.879112+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-24T22:05:20Z – claude:claude-opus-5-5:implementer-ivan:implementer – shell_pid=19374 – Tests: tests/core/ + tests/next/test_mission_definition.py + tests/next/test_lifecycle_definition.py (-n 8 --dist loadfile): 1263 passed, 4 skipped. tests/specify_cli/design/test_design_context.py + tests/specify_cli/cli/commands/test_governed_mission_type_surfaces.py: 54 passed. make test-fast: 3077 passed, 9 skipped. ruff check/format clean on 4 touched files; mypy clean on both src files (the two test files carry pre-existing mypy errors of the client-model kind; additions follow the same pattern). Sequence: code first, then re-pinned tests (ran green first time); a mutation (dropping edge guards) made the round-trip test fail. Out-of-map edit: mission_creation.py provenance gains lifecycle_pack.",
@@ -74,9 +74,9 @@
         "reviewer": "claude:claude-opus-5-5:reviewer-renata:reviewer",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 19883,
-      "shell_pid_created_at": "1798185889.56",
+      "role": "reviewer",
+      "shell_pid": 8927,
+      "shell_pid_created_at": "1798186459.98",
       "subtasks": {
         "WP02-T1": "done"
       }
