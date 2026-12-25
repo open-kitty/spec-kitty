@@ -1,0 +1,254 @@
+# Implementation Plan: Authored states and asset guards (S1b-α)
+
+**Branch**: `kitty/mission-authored-states-and-asset-guards-01MAPJKZ`, landing on `feat/authored-states-and-asset-guards`, then a PR to `main` | **Date**: 2026-12-25 | **Spec**: [spec.md](spec.md)
+**Input**: Mission specification from `kitty-specs/authored-states-and-asset-guards-01MAPJKZ/spec.md`
+
+## Summary
+
+S1b-α lets Core run a work-package lifecycle it did not know in advance, under the state names its author chose, and the pack guard code the project allowed to run:
+- Status rows move to Events 13 (`lane.transitioned.v2`, with `definition`). They are written through the Events write service, via its released client.
+- Missions with Events 12 rows are refused by name, closed and kept.
+- Core's built-in incumbent lifecycle is deleted, because a definition without a lifecycle has none.
+- Any authored step can create Work Packages.
+- `asset:` guards run under Charter's released guard/1 interface, only where the project has granted their pack execution. Each guard outcome is reported as one of four, kept apart.
+
+The demonstration target is research-inquiry (Open Packs `packs/analysis-research`). S1b-β, a second Mission, follows with generic step execution, independent progression and Work Package cancellation (spec, "Moved to S1b-β").
+
+Planning rulings (Operator, 25 Dec 2026), each recorded as a Decision Moment:
+
+| Decision | Ruling | Decision Moment |
+|---|---|---|
+| Asset trust | Granted in the project for every pack, Charter-served included; four outcomes kept apart (Architect ruling 21 Dec §3) | 01MAQ8GM7J4SYNS2RZWYRC04YZ |
+| Work Package creation | Generic `finalize-tasks` from any authored step; the pack's guidance names it (Open Packs #507) | 01MAQ8GQ5DNTMH7QM6CN9CBEGG |
+| Slice shape | Split: this Mission is S1b-α; S1b-β follows; the release candidate waits for both | 01MAQ8GS5EB8686Q97H7MN4SK3 |
+| Write route | Through the Events write service via its released client; Core's direct writes retired | 01MAQ8GV65419AA7GFK3SQ01Q4 |
+
+## Technical Context
+
+**Language/Version**: Python 3.11+ (Core). The Events write service runs as its pinned build: a native binary where one exists for the host, otherwise the jar on Java 25 (CLAUDE.md, "Events services").
+**Primary Dependencies**:
+- `spec-kitty-events>=13,<14`, from core's release index.
+- The Events write-service client (`openkitty-events-mission-write-client`, Events #405), at the release that ships with `service-v*`.
+- The write-service pin `pins/write-service.source.yaml`.
+- `openkitty-charter-client`, moved to the rc.11 line when published.
+- Charter's released guard/1 interface (`contract-packs-v0.1.0-rc.6`), vendored as test fixtures, not as a runtime dependency.
+- typer, rich and ruamel.yaml, as today.
+
+**Storage**:
+- Files.
+- `kitty-specs/<mission>/status.events.jsonl`, written only by the Events write service.
+- The recorded definition `kitty-specs/<mission>/mission-type/`, which gains `assets/` and the execution grant in `provenance.yaml` under its fingerprint.
+
+**Testing**:
+- pytest, with acceptance-first where it gives feedback, at the public entry points (`move-task`, `mission-type add`, `init`, `finalize-tasks`, `next`).
+- Contract tests against the vendored guard/1 schemas and the Events 13 package.
+- The research-inquiry specimen matrix (FR-011) re-run at each work package.
+- Blast radius per CLAUDE.md test policy, never the whole suite.
+
+**Target Platform**: Linux and macOS. Windows only for the guard runner's process-group handling (`ci-windows.yml`, enrolled path-filtered tests).
+**Project Type**: single. The `src/` packages `runtime`, `mission_runtime`, `specify_cli` and `kernel`.
+**Performance Goals**: an asset guard is stopped within `limits.timeout_seconds + 2 s` (NFR-002); the default limit is 30 s.
+**Constraints**:
+- C-001: implementation is gated on the Events 13 release, client and launcher, and on every reader being on 13, SaaS included.
+- C-003: the guard interface is Charter `contract-packs-v0.1.0-rc.6`.
+- C-004: no Mission-Type-specific rule.
+- C-007: no compatibility reader for closed Missions.
+- The layer rule `kernel <- {runtime, mission_runtime} <- specify_cli`.
+- ruff, mypy and `ruff format` must be clean.
+- Complexity ≤ 15.
+
+**Scale/Scope**: the change cuts across status writing and reading.
+- About 50 Events import lines and about 545 `Lane.X` uses (most stay until S4/S1b-β; see IC-03).
+- About 740 test files touch status logs, and about 265 of them write raw rows (IC-01 handles this through one row factory).
+- All 866 status logs in this repository's `kitty-specs/` are Events 12. This Mission is itself driven by the released rc9 instrument, not by the product under test.
+
+## Charter Check
+
+Charter: `.kittify/charter/charter.md`. It is read directly; no Charter provider is established in this repository.
+
+| Gate | Status |
+|---|---|
+| Single canonical authority | Pass. The recorded lifecycle is the only lifecycle (FR-005 deletes the incumbent). Events records; Core decides legality; there is no second writer (the service is the one writer, FR-001). |
+| Architectural alignment / Wayfinder | Pass. ADR-0007, the Architect rulings of 21 Dec (§3 trust) and the 25 Dec direction (§3.2, §3.7) are applied. §3.1, §3.3 and §3.4 are scheduled in S1b-β (spec). |
+| ATDD-first, purpose before proxy (DIRECTIVE_056) | Pass. Acceptance at public entry points; no coverage-only tests; the negative cases listed in NFR-001 are kept. |
+| Terminology (Mission, not feature; name the sense of primary/merge/routing) | Pass. To watch: `feature_slug` fields stay only where the Events schema names them. |
+| Supply-chain (DIRECTIVE_051) | Pending. The dependency changes are `spec-kitty-events` 13, the write-service client, the write-service pin and the Charter client rc.11. Each is resolved from core's release index or a pinned, digest-verified service release. No new third-party package. The checks are recorded in research R-6, and the adversarial pass is deferred to the pin work package, when the artifacts exist. |
+| NO_FULL_HEAVY_SUITES_IN_MISSION | Pass. The targeted architectural gates are named per concern. |
+| Operator merges; draft PR first | Pass. One PR from `feat/authored-states-and-asset-guards` to `main`. |
+
+No violations need justification.
+
+## Project Structure
+
+### Documentation (this mission)
+
+```
+kitty-specs/authored-states-and-asset-guards-01MAPJKZ/
+├── spec.md
+├── plan.md              # this file
+├── research.md          # R-1..R-8, decisions and open items
+├── data-model.md        # row, grant, guard outcome, execution facts
+├── quickstart.md        # the research-inquiry journey on this Core
+├── contracts/           # guard-runner.md, status-row.md, cli.md
+├── decisions/           # Decision Moments (specify and plan)
+└── tasks.md             # /spec-kitty.tasks (not yet)
+```
+
+### Source Code (repository root)
+
+```
+src/runtime/next/
+  lifecycle_definition.py      # remove Events-12 recordability, LegacyLifecycle, legacy_*; asset guard loading
+  mission_definition.py        # carry assets/ and the execution grant under the fingerprint
+  decision.py, runtime_bridge*.py, prompt_builder.py   # callers of the deleted legacy reading: refuse by name
+src/specify_cli/status/
+  models.py, emit.py, transition_pipeline.py, store.py, reducer.py, wire_payload.py
+                                # definition on rows; write through the client; EVENTS_12 refusal
+  guards/ (evaluation.py, context.py, builtins.py, asset_runner.py [new])
+  status_lanes.py, transitions.py  # drop Events vocabulary imports
+src/specify_cli/services/       # write-service launcher binding (#6195) and client
+src/specify_cli/cli/commands/
+  mission_type.py, init.py     # --trust-assets; grant for Charter-served packs; supply notices
+  agent/tasks*.py, mission finalize-tasks   # generic Work Package creation
+src/specify_cli/decisions/index_fold.py      # the reopen pair, local (FR-009)
+src/kernel/ (process helper)   # the process-group timeout helper, hoisted from review/pre_review_gate.py
+pins/write-service.source.yaml, pyproject.toml, uv.lock
+docs/guides/how-to/installation/upgrade-to-4-0.md, docs/architecture/definition-driven-execution.md
+docs/changelog/unreleased/
+tests/_support/mission_definition.py + fixtures/open_packs/<new sha>/   # re-pin
+```
+
+**Structure Decision**: single project. The changes follow the existing packages: no new top-level package, and no new layer edge. The asset runner lives under `status/guards/`, and the process helper in `kernel/`.
+
+## Complexity Tracking
+
+None. The Charter Check has no violations.
+
+## Implementation Concern Map
+
+### IC-01: Fixture re-pin and the row factory
+
+- **Purpose**: give the test suite definitions that author lifecycles, and one way to make Events 13 rows, before anything is deleted.
+- **Relevant requirements**: FR-011, FR-005 (prerequisite), FR-001.
+- **Affected surfaces**:
+  - `tests/_support/mission_definition.py` and `tests/_support/fixtures/open_packs/<sha>`: Open Packs ≥ 0.5.0, whose foundation software-dev authors `work-package`, plus `packs/analysis-research`.
+  - A shared test factory for definition-bearing rows.
+  - Tests that write raw rows move to it.
+- **Sequencing/depends-on**: none. It can start before C-001 lifts, because it is a test-only change against the 12 package.
+- **Risks**:
+  - The size of the raw-row rewrite.
+  - The pinned research-inquiry guards don't speak guard/1 until #507. The matrix then records them as unavailable, not as a pass.
+
+### IC-02: Events 13 rows, written through the service
+
+- **Purpose**: every work-package row carries `definition` and authored names, and is written by the Events write service.
+- **Relevant requirements**: FR-001, FR-002, FR-010.
+- **Affected surfaces**:
+  - `status/models.py` (`StatusEvent.definition`, open state names, `from_lane: null` for a first row).
+  - `emit.build_status_event` and the `definition` mapping `(lifecycle.id, mission type id, sha256 digest)` (R-2).
+  - `transition_pipeline`; `coordination/status_transition.py`.
+  - `store.append_events*`, replaced by the client call.
+  - The launcher binding of the EventBridge (#6195).
+  - `pins/write-service.source.yaml`, `pyproject.toml` and `uv.lock`.
+  - The CLAUDE.md note on the write-service pin.
+- **Sequencing/depends-on**: IC-01; C-001.
+- **Risks**:
+  - The launcher contract is still moving (Events #404: root directory, Events-owned lock, `RequestContext` shrinking to `actor` and `missionDirectory`).
+  - Java 25 or a native build on user machines.
+  - Commit and placement on the coordination branch now happen outside Core's write path (R-4).
+
+### IC-03: Refusal of closed Missions, and Events vocabulary removed
+
+- **Purpose**: a Mission with any row without `definition` is refused by name on every status read and write. Core imports no Events state vocabulary or rule.
+- **Relevant requirements**: FR-003, FR-004, FR-009, C-007, SC-002, SC-004.
+- **Affected surfaces**:
+  - The store's text door and `reducer`: translate `Events12LogError` into one Core code with the route.
+  - The raw readers (`read_events_lenient`, `event_log_merge`, `status/validate.py`, the doctor, `board_status`, `claim_commit`, `bookkeeping_projection`, `status_surface_guard`).
+  - `status_lanes.py`, `transitions.ALLOWED_TRANSITIONS`, `tasks_transition_core` (`_wire_contract_allows_force_free`, `_events_records_unforced`) and `lifecycle_definition` (`_RECORDABLE_*`, `LifecycleNotRecordableError`).
+  - `decisions/index_fold.py`: the local reopen pair.
+  - The status backfill migrations, retired.
+  - An architectural gate for SC-004.
+- **Sequencing/depends-on**: IC-02.
+- **Risks**:
+  - Consolidation and acceptance keep comparing the strings `approved`, `done` and `canceled` until S4. They become Core-local constants, not Events imports.
+  - Tests that read this repository's real `kitty-specs/` logs.
+
+### IC-04: Absence means none
+
+- **Purpose**: delete Core's incumbent lifecycle.
+  - A definition without a `work_package_lifecycle` has no Work Packages.
+  - A definition that declares moves without one is refused at supply.
+  - Every caller that assumed a lifecycle refuses with a named "this Mission has no Work Packages" code.
+- **Relevant requirements**: FR-005, SC-005.
+- **Affected surfaces**:
+  - In `lifecycle_definition.py`: `LegacyLifecycle`, `legacy_interpretation`, `_incumbent_lifecycle`, `legacy_step_work`, `INCUMBENT_STEP_IDS`, `mission_work(None)` and the incumbent fallbacks in `decision.mission_work_for/at`.
+  - The callers that need a lifecycle (research list Q4): `transitions.validate_transition`, `emit._resolve_work_package_lifecycle`, `transition_pipeline`, `tasks_transition_core._decided_by`, `lanes/recovery`, `_refuse_undeclared_withdrawal`, `decision_mapping._legacy_work`, `runtime_bridge_guards._no_definition_work`, `code_producing()`.
+  - `status/wp_state.py`'s incumbent machine.
+- **Sequencing/depends-on**: IC-01 (fixtures author lifecycles); IC-03 (vocabulary).
+- **Risks**:
+  - A Mission that recorded no definition at all loses its reading. It is refused, consistent with FR-004.
+  - Open Packs `cave-dev` and `qa` declare `implement`/`review` steps without a lifecycle or moves. They become Missions without Work Packages; raise this upstream.
+  - The `MissionWork.verb` split stays (S1b-β).
+
+### IC-05: Work Packages from any authored step
+
+- **Purpose**: `tasks/WP##.md` plus `finalize-tasks` work for any Mission whose definition authors a lifecycle, at whatever step it is on. Work Packages start in the lifecycle's initial state.
+- **Relevant requirements**: FR-015.
+- **Affected surfaces**:
+  - `finalize-tasks` and its step or phase checks.
+  - `lanes.json` and topology settlement.
+  - The `next` refusal that holds a moving step with zero Work Packages (#8454), which stays an authored `completes_when`.
+  - Status seeding at the initial state.
+- **Sequencing/depends-on**: IC-02, IC-04.
+- **Risks**:
+  - Hidden `tasks`-step assumptions in finalize and its prompts.
+  - Lanes and topology for non-code work. A Work Package that owns no code files gets a planning lane.
+
+### IC-06: Asset guards under a project grant
+
+- **Purpose**: run `asset:` guards under guard/1 only where the project granted execution, and report passed, failed, unavailable or unauthorised.
+- **Relevant requirements**: FR-006, FR-007, NFR-001, NFR-002, C-003.
+- **Affected surfaces**:
+  - `lifecycle_definition._check_implementation`: the asset reference and sidecar `executable` are checked well-formed.
+  - Staging and freezing copy `assets/` under the fingerprint.
+  - `--trust-assets` on `mission-type add` and `init --mission-type`.
+  - A project-recorded grant for a Charter-served pack and revision, plus fetching its asset payload.
+  - `status/guards/asset_runner.py`: input built to `guard-1.input`, output read against `guard-1.output`, exit 0/1/2, caps, minimal env, `cwd` the recorded `assets/`.
+  - `kernel` process-group timeout helper.
+  - `GuardInputs` gains the generic execution facts.
+- **Sequencing/depends-on**: IC-02 (moves recorded); independent of IC-04 and IC-05.
+- **Risks**:
+  - Running pack code with the user's privileges. There is no read-only or network sandbox; the grant is the barrier, and the fingerprinted assets are the integrity.
+  - A subprocess inside the transition path while the write is pending: evaluate before the write, outside any lock (R-5).
+  - The parameter names have to be agreed with the Lab (#507), R-1.
+
+### IC-07: Notices and release notes
+
+- **Purpose**: say what is recorded but not acted on, and what the upgrade refuses.
+- **Relevant requirements**: FR-008, FR-010, US4.
+- **Affected surfaces**:
+  - The supply output of `mission-type add` and `init` gains a `notices` list (human and JSON): WP-edge events, terminal outcomes, `limits.network`, and read-only repository access not enforced.
+  - The `move-task` forced-rollback output names the skipped guards.
+  - `upgrade-to-4-0.md`, the changelog fragment and `definition-driven-execution.md`.
+- **Sequencing/depends-on**: IC-03, IC-06.
+- **Risks**: none beyond keeping the wording true.
+
+### Sequencing
+
+```mermaid
+flowchart LR
+  IC01[IC-01 fixtures + row factory] --> IC02[IC-02 rows via service]
+  IC02 --> IC03[IC-03 closed Missions, vocabulary]
+  IC01 --> IC04[IC-04 absence means none]
+  IC03 --> IC04
+  IC04 --> IC05[IC-05 WPs from any step]
+  IC02 --> IC06[IC-06 asset guards + grant]
+  IC03 --> IC07[IC-07 notices + release notes]
+  IC06 --> IC07
+```
+
+The specimen matrix (FR-011) is re-run after each concern lands and its first refusal is reported.
+
+Branch contract, restated:
+- **Current branch:** `kitty/mission-authored-states-and-asset-guards-01MAPJKZ`.
+- **Planning base and merge target:** `feat/authored-states-and-asset-guards`, which then goes to `main` by PR (the Operator merges).
