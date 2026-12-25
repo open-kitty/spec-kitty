@@ -1522,6 +1522,7 @@ def test_batch_door_threads_the_second_requests_own_owned_fact(repo: Path, tmp_p
 
     from specify_cli.core.dependency_graph import DependencyReadiness
     from specify_cli.core.subtask_rows import SubtaskRosterResolutionError
+    from runtime.next.lifecycle_definition import work_package_lifecycle
     from specify_cli.coordination.status_transition import _prepare_batch_in_transaction
     from specify_cli.status import transition_pipeline
     from specify_cli.status.emit import TransitionError
@@ -1560,6 +1561,7 @@ def test_batch_door_threads_the_second_requests_own_owned_fact(repo: Path, tmp_p
             mission_slug=MISSION_SLUG,
             mission_id=MISSION_ID,
             from_lane=Lane.CLAIMED,
+            lifecycle=work_package_lifecycle(None),
             readiness=readiness,
         )
 
