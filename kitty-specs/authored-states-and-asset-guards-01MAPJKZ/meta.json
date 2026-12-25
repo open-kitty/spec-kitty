@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/authored-states-and-asset-guards",
+  "created_at": "2026-12-25T12:25:41.045042+00:00",
+  "flattened": false,
+  "friendly_name": "Authored states and asset guards (S1b)",
+  "mid8": "01MAPJKZ",
+  "mission_base_sha": "5b203a2eece1803edf4a657dd0458393d7a746c6",
+  "mission_branch": "kitty/mission-authored-states-and-asset-guards-01MAPJKZ",
+  "mission_id": "01MAPJKZB214Z9QNQND5MAZMGB",
+  "mission_number": null,
+  "mission_slug": "authored-states-and-asset-guards-01MAPJKZ",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice S1b of umbrella #8538. Core records Work Package states under the names the Mission Type authors (Events 13), runs pack-supplied guards from trusted packs, and turns semantics it accepts without acting on into explicit refusals or notices, so an unfamiliar undertaking like research-inquiry can run past supply.",
+  "purpose_tldr": "Core runs Work Package lifecycles whose states and guards it does not know in advance, such as research-inquiry.",
+  "slug": "authored-states-and-asset-guards-01MAPJKZ",
+  "target_branch": "feat/authored-states-and-asset-guards",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
