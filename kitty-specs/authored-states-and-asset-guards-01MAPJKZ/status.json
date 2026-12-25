@@ -141,8 +141,8 @@
     "WP14": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "scribe-sally",
-      "agent_profile_version": "1.0",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude",
       "lane": "for_review",
@@ -152,7 +152,8 @@
       "notes": [
         "- 2026-12-25T20:56:04Z – claude – shell_pid=14632 – Applied Operator-approved charter wording verbatim (External Contract Packages; replaces the read-service CI-only sentence and the client-side list; Still open sentence unchanged, still true). ADR 2026-10-29-1 Amendment 2026-12-25 supersedes D-6, cites DMs 01MAQ93ANZXV38N132XNQ5M67K, 01MAQE78YVFPFHC1SV2XDPKB4P, 01MAQE7HSRH8VBEY1CEB12AAJY. Out-of-map edit AGENTS.md: Producer (l.124) and Events services (l.748) bullets aligned, because they stated the read service is CI-only and never launched by the CLI, which the amendment supersedes. Tests: tests/architectural/test_no_legacy_terminology.py 94 passed; charter/AGENTS/CLAUDE-referencing tests in tests/architectural + tests/docs plus tests/docs/test_adr_*.py 378 passed. No code changed (ruff/mypy n/a).",
         "Ready for review",
-        "- 2026-12-25T21:13:31Z – claude – shell_pid=27267 – Cycle 2 (88da8b663d): Issue 1 addressed: AGENTS.md Producer and Events services bullets now state current behaviour (read service CI-conformance only, not launched; CLI reads/writes status.events.jsonl directly; write-service pin pending) and the decided target (ADR 2026-10-29-1 Amendment 2026-12-25 + charter; built by this Mission). Issue 2 addressed: mission_id addressing attributed to the Events 13.0.0 follow-up contract (spec C-008); continuity bullet tied to C-008. Optional issue 3: named D-5 'reads keep working with no binary present' (DM 01MAQ93ANZXV38N132XNQ5M67K), D-5 'one per git common dir' (DM 01MAQE7HSRH8VBEY1CEB12AAJY) and D-7 list (charter) as overridden. Charter untouched. Tests: test_no_legacy_terminology.py 94 passed; charter/AGENTS/CLAUDE-referencing tests + tests/docs/test_adr_*.py 378 passed."
+        "- 2026-12-25T21:13:31Z – claude – shell_pid=27267 – Cycle 2 (88da8b663d): Issue 1 addressed: AGENTS.md Producer and Events services bullets now state current behaviour (read service CI-conformance only, not launched; CLI reads/writes status.events.jsonl directly; write-service pin pending) and the decided target (ADR 2026-10-29-1 Amendment 2026-12-25 + charter; built by this Mission). Issue 2 addressed: mission_id addressing attributed to the Events 13.0.0 follow-up contract (spec C-008); continuity bullet tied to C-008. Optional issue 3: named D-5 'reads keep working with no binary present' (DM 01MAQ93ANZXV38N132XNQ5M67K), D-5 'one per git common dir' (DM 01MAQE7HSRH8VBEY1CEB12AAJY) and D-7 list (charter) as overridden. Charter untouched. Tests: test_no_legacy_terminology.py 94 passed; charter/AGENTS/CLAUDE-referencing tests + tests/docs/test_adr_*.py 378 passed.",
+        "Cycle 2: feedback addressed"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
