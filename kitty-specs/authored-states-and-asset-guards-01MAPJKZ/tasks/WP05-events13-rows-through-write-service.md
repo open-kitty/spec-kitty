@@ -15,6 +15,7 @@ merge_target_branch: feat/authored-states-and-asset-guards
 branch_strategy: Planning artifacts for this mission were generated on feat/authored-states-and-asset-guards. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/authored-states-and-asset-guards unless the human explicitly redirects the landing branch.
 subtasks:
 - T023
+- T015
 - T024
 - T025
 - T026
@@ -38,6 +39,7 @@ owned_files:
 - .kittify/release/shared-package-compatibility.json
 - scripts/release/build_simple_index.py
 - pins/write-service.source.yaml
+- pins/charter-service.source.yaml
 - src/specify_cli/services/launcher.py
 - src/specify_cli/services/host.py
 - src/specify_cli/services/client.py
@@ -142,6 +144,14 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   4. Run `spec-kitty service vendor --service write-service --tag <service-v… carrying #404>` to create `pins/write-service.source.yaml`.
   5. Run `scripts/release/check_shared_package_drift.py` and `pytest tests/architectural/test_pyproject_shape.py tests/architectural/test_shared_package_boundary.py`.
 - **Notes**: if the client wheels are not on core's index yet, stop and report. Do not use a direct reference or `[tool.uv.sources]`.
+
+### Subtask T015 – Charter service pin (moved from WP03)
+
+- **Steps**:
+  1. Run `spec-kitty service vendor --service charter-service --tag service-v0.1.0-rc.11` in a session with GitHub API access to open-kitty/spec-kitty-charter (the attestation check needs it).
+  2. Confirm the jar sha256 `585c1083a9241dbdbb573db57657072fd520f1e48afaf751bd5f92d43868fb54` against the release's `SHA256SUMS`.
+  3. Never hand-edit the pin.
+  4. Also update `pins/README.md` and `docs/development/how-to/service-pins.md`, which still say the read service is CI-only (review finding on WP14).
 
 ### Subtask T024 – Launch or reach the write service
 
