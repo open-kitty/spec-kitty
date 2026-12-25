@@ -86,7 +86,10 @@ WP02, WP03, WP04 and WP11 need no external gate. They can proceed now against Ev
 | T063 | Negative journeys (NFR-001) | WP13 | [P] |
 | T064 | Software-dev control journey (NFR-003) | WP13 | [P] |
 | T065 | Run the specimen matrix and record the result | WP13 | |
-| T066 | Retire the D-6 wording (charter, AGENTS.md); issue dispositions | WP12 | |
+| T066 | Align remaining D-6 wording in docs; issue dispositions | WP12 | |
+| T067 | Charter amendment (approved wording) | WP14 | |
+| T068 | ADR 2026-10-29-1 amendment superseding D-6 | WP14 | |
+| T069 | AGENTS.md alignment and gates | WP14 | |
 
 ---
 
@@ -204,7 +207,7 @@ T028 Write-path contract and end-to-end tests (WP05)
 
 ### Dependencies
 
-Depends on WP01.
+Depends on WP01, WP04 and WP14.
 
 ---
 
@@ -347,7 +350,7 @@ T058 Upgrade guide: Events 13, close-and-keep, services, grants (WP12)
 T059 Changelog fragments (WP12)
 T060 Architecture doc and CLAUDE.md sections (WP12)
 T061 Terminology and docs gates (WP12)
-T066 Retire the D-6 wording (charter, AGENTS.md); issue dispositions (WP12)
+T066 Align remaining D-6 wording in docs; issue dispositions (WP12)
 
 ### Dependencies
 
@@ -375,10 +378,31 @@ Depends on WP04, WP07, WP10 and WP11.
 
 ---
 
+## Work Package WP14: Charter and ADR amendment, services own status ledgers (Priority: P0)
+
+**Goal**: Amend the charter, with the Operator's approved wording, and ADR 2026-10-29-1, so the Events work packages don't contradict governance (analysis C1 and C2).
+**Independent Test**: The charter text matches the approved wording, and the terminology and docs gates pass.
+**Prompt**: `tasks/WP14-charter-and-adr-amendment.md`
+**Requirement Refs**: FR-001, C-008
+
+### Included Subtasks
+
+T067 Charter amendment (approved wording) (WP14)
+T068 ADR 2026-10-29-1 amendment superseding D-6 (WP14)
+T069 AGENTS.md alignment and gates (WP14)
+
+### Dependencies
+
+None. WP05 depends on it.
+
+---
+
 ## Sequencing
 
 ```mermaid
 flowchart LR
+  WP14 --> WP05
+  WP04 --> WP05
   WP01 --> WP05 --> WP06 --> WP07 --> WP08 --> WP09 --> WP10
   WP02 --> WP04
   WP03 --> WP04 --> WP08

@@ -87,6 +87,7 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 - Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
 - `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
 - Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
+- Before moving this WP to `for_review`, run `python -m tests._support.specimen_matrix --json` (once WP01 has landed), and record its table and first refusal with `add-history` (spec FR-011).
 - If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):

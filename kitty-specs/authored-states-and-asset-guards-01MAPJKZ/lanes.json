@@ -72,6 +72,23 @@
       "parallel_group": 0
     },
     {
+      "lane_id": "lane-n",
+      "wp_ids": [
+        "WP14"
+      ],
+      "write_scope": [
+        ".kittify/charter/charter.md",
+        "docs/adr/4.x/2026-10-29-1-the-events-domain-and-its-java-services-live-in-spec-kitty-events.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
       "lane_id": "lane-d",
       "wp_ids": [
         "WP04"
@@ -111,6 +128,7 @@
         "src/specify_cli/services/client.py",
         "src/specify_cli/services/host.py",
         "src/specify_cli/services/launcher.py",
+        "src/specify_cli/services/policies.py",
         "src/specify_cli/status/emit.py",
         "src/specify_cli/status/models.py",
         "src/specify_cli/status/transition_pipeline.py",
@@ -127,30 +145,9 @@
         "tracker-integration"
       ],
       "depends_on_lanes": [
-        "lane-a"
-      ],
-      "parallel_group": 1
-    },
-    {
-      "lane_id": "lane-f",
-      "wp_ids": [
-        "WP06"
-      ],
-      "write_scope": [
-        "src/specify_cli/status/lane_reader.py",
-        "src/specify_cli/status/read_client.py",
-        "src/specify_cli/status/read_surface.py",
-        "src/specify_cli/status/reducer.py",
-        "src/specify_cli/status/store.py",
-        "tests/status/test_read_service_reads.py"
-      ],
-      "predicted_surfaces": [
-        "api",
-        "legacy-cleanup",
-        "tracker-integration"
-      ],
-      "depends_on_lanes": [
-        "lane-e"
+        "lane-a",
+        "lane-d",
+        "lane-n"
       ],
       "parallel_group": 2
     },
@@ -174,6 +171,29 @@
       "parallel_group": 2
     },
     {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "src/specify_cli/status/lane_reader.py",
+        "src/specify_cli/status/read_client.py",
+        "src/specify_cli/status/read_surface.py",
+        "src/specify_cli/status/reducer.py",
+        "src/specify_cli/status/store.py",
+        "tests/status/test_read_service_reads.py"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-e"
+      ],
+      "parallel_group": 3
+    },
+    {
       "lane_id": "lane-g",
       "wp_ids": [
         "WP07"
@@ -192,12 +212,13 @@
       "predicted_surfaces": [
         "api",
         "artifact-rendering",
+        "legacy-cleanup",
         "tracker-integration"
       ],
       "depends_on_lanes": [
         "lane-f"
       ],
-      "parallel_group": 3
+      "parallel_group": 4
     },
     {
       "lane_id": "lane-h",
@@ -223,7 +244,7 @@
         "lane-d",
         "lane-g"
       ],
-      "parallel_group": 4
+      "parallel_group": 5
     },
     {
       "lane_id": "lane-i",
@@ -252,7 +273,7 @@
         "lane-c",
         "lane-h"
       ],
-      "parallel_group": 5
+      "parallel_group": 6
     },
     {
       "lane_id": "lane-j",
@@ -278,7 +299,7 @@
         "lane-e",
         "lane-i"
       ],
-      "parallel_group": 6
+      "parallel_group": 7
     },
     {
       "lane_id": "lane-l",
@@ -303,7 +324,7 @@
         "lane-j",
         "lane-k"
       ],
-      "parallel_group": 7
+      "parallel_group": 8
     },
     {
       "lane_id": "lane-m",
@@ -325,10 +346,10 @@
         "lane-j",
         "lane-k"
       ],
-      "parallel_group": 7
+      "parallel_group": 8
     }
   ],
-  "computed_at": "2026-12-25T19:35:25.853307+00:00",
+  "computed_at": "2026-12-25T20:44:05.899822+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "5b203a2eece1803edf4a657dd0458393d7a746c6"

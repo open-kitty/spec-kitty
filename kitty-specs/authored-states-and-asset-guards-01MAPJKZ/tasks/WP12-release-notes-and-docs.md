@@ -35,7 +35,6 @@ owned_files:
 - docs/architecture/definition-driven-execution.md
 - docs/changelog/unreleased/8538-s1b-alpha-events-13.changed.md
 - docs/changelog/unreleased/8538-s1b-alpha-asset-guards.added.md
-- .kittify/charter/charter.md
 role: implementer
 tags: []
 task_type: implement
@@ -96,6 +95,7 @@ Read the Mission's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contra
 - Run the tests you write or change, your blast radius, and `make test-fast`. Never run the whole suite (`NO_FULL_HEAVY_SUITES_IN_MISSION`). Record the commands and pass/fail counts in the WP history.
 - `ruff check`, `ruff format --check --force-exclude <files>` and `mypy` must be clean on every file you touch, with no new suppressions. Keep complexity ≤ 15.
 - Run `uv sync --frozen --all-extras` in your lane checkout and test with its own `.venv`.
+- Before moving this WP to `for_review`, run `python -m tests._support.specimen_matrix --json` (once WP01 has landed), and record its table and first refusal with `add-history` (spec FR-011).
 - If you need an Operator decision, permission or guidance, ask with AskUserQuestion, never only in prose. Merge and release authority stays with the Operator.
 
 **Out-of-map edits this WP is expected to make** (record a one-line rationale in the WP history when you make them):
@@ -140,9 +140,7 @@ spec-kitty agent action implement WP12 --agent <name> --mission authored-states-
 ### Subtask T066 – Retire D-6 wording; issue dispositions
 
 - **Steps**:
-  1. Charter `.kittify/charter/charter.md` (about line 427: "The read service is pinned for CI conformance only, and the CLI never launches it") and AGENTS.md repeat ADR 2026-10-29-1 D-6, which the 25 Dec rulings superseded. The services are bounded by a configured root, and reads go through the read service.
-  2. The charter is the binding governance document. Before editing it, ask the Operator with AskUserQuestion to confirm the amendment wording. Edit AGENTS.md's matching text.
-  3. Record an amendment to ADR 2026-10-29-1 superseding D-6, if the Operator wants it in the ADR rather than only the charter.
+  1. WP14 amended the charter, AGENTS.md's External Contract Packages text and ADR 2026-10-29-1. Check the docs this WP touches for any remaining D-6 wording, and align them.
   4. Issue dispositions, for the PR body. Don't close anything by hand before the PR merges:
      - #6195 (lane-transition cut-over) and #6676 (fail-closed launcher): closed by S1b-α (WP05/WP06);
      - #6608 and #3893 (epics): comment on what S1b-α delivered, and retarget what remains;
