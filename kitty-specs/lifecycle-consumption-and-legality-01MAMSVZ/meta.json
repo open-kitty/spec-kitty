@@ -27,5 +27,7 @@
   "topology_settled": true,
   "topology_source": "default",
   "vcs": "git",
-  "vcs_locked_at": "2026-12-24T20:19:34.248875+00:00"
+  "vcs_locked_at": "2026-12-24T20:19:34.248875+00:00",
+  "contracts": "none",
+  "contracts_rationale": "S1 adds no external interface contract: it consumes Charter's served lifecycle and Events 12's existing shapes; its refusal codes are documented in docs/architecture/definition-driven-execution.md"
 }
