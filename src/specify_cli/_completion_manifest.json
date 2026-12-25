@@ -781,7 +781,7 @@
      "deprecated": false
     },
     "add": {
-     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.\n\nRefused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.",
+     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.\n\nA definition that references a work-package lifecycle must carry it and its\nguards (``lifecycles/``, ``guards/``) in its own directory. A pack keeps them\nbeside its ``missions/``: name the pack root and ``--mission-type <id>`` to supply\nthe type with them (``mission-type add <pack-root> --mission-type software-dev``).\n\nRefused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.",
      "hidden": false,
      "deprecated": false
     },
@@ -838,7 +838,7 @@
      "deprecated": false
     },
     "add": {
-     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.\n\nRefused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.",
+     "help": "Supply Mission Type definitions to this project (copied into ``.kittify/mission-types/<id>/``).\n\nValidates every definition before anything is placed; an id already supplied\nis refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is\nfetched and there is no default definition.\n\nA definition that references a work-package lifecycle must carry it and its\nguards (``lifecycles/``, ``guards/``) in its own directory. A pack keeps them\nbeside its ``missions/``: name the pack root and ``--mission-type <id>`` to supply\nthe type with them (``mission-type add <pack-root> --mission-type software-dev``).\n\nRefused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter supplies its definitions.",
      "hidden": false,
      "deprecated": false
     },

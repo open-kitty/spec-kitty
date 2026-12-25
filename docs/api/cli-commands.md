@@ -3615,17 +3615,29 @@ _Inspect mission types for this project._
  is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
  fetched and there is no default definition.
 
+ A definition that references a work-package lifecycle must carry it and its
+ guards (``lifecycles/``, ``guards/``) in its own directory. A pack keeps them
+ beside its ``missions/``: name the pack root and ``--mission-type <id>`` to
+ supply
+ the type with them (``mission-type add <pack-root> --mission-type
+ software-dev``).
+
  Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter
  supplies its definitions.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    source      <path>  A mission-type directory, or a .tar.gz / .zip       │
-│                          archive of mission-type directories.                │
+│ *    source      <path>  A mission-type directory, a .tar.gz / .zip archive  │
+│                          of mission-type directories, or, with               │
+│                          --mission-type, a pack root.                        │
 │                          [required]                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Output as JSON.                                            │
-│ --help  -h        Show this message and exit.                                │
+│ --mission-type          <str>  Take this Mission Type from the pack root     │
+│                                SOURCE, with the lifecycle and guards it      │
+│                                references from the pack's lifecycles/ and    │
+│                                guards/.                                      │
+│ --json                         Output as JSON.                               │
+│ --help          -h             Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
@@ -3943,17 +3955,29 @@ _Inspect mission types for this project._
  is refused (``MISSION_DEFINITION_DUPLICATE``) and left as it is. Nothing is
  fetched and there is no default definition.
 
+ A definition that references a work-package lifecycle must carry it and its
+ guards (``lifecycles/``, ``guards/``) in its own directory. A pack keeps them
+ beside its ``missions/``: name the pack root and ``--mission-type <id>`` to
+ supply
+ the type with them (``mission-type add <pack-root> --mission-type
+ software-dev``).
+
  Refused in a governed project (``MISSION_DEFINITION_GOVERNED``): Charter
  supplies its definitions.
 
 ╭─ Arguments ──────────────────────────────────────────────────────────────────╮
-│ *    source      <path>  A mission-type directory, or a .tar.gz / .zip       │
-│                          archive of mission-type directories.                │
+│ *    source      <path>  A mission-type directory, a .tar.gz / .zip archive  │
+│                          of mission-type directories, or, with               │
+│                          --mission-type, a pack root.                        │
 │                          [required]                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────╮
-│ --json            Output as JSON.                                            │
-│ --help  -h        Show this message and exit.                                │
+│ --mission-type          <str>  Take this Mission Type from the pack root     │
+│                                SOURCE, with the lifecycle and guards it      │
+│                                references from the pack's lifecycles/ and    │
+│                                guards/.                                      │
+│ --json                         Output as JSON.                               │
+│ --help          -h             Show this message and exit.                   │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ```
 
