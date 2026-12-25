@@ -8,15 +8,18 @@ Both wrappers implement the same runtime resolution:
 1. If ``spec-kitty`` is on PATH **and** reports a version inside the bundle's
    supported series, delegate directly (fast path for users who have a
    compatible CLI installed).
-2. Otherwise, if ``uvx`` is on PATH, run the pinned release with
-   ``uvx --from "spec-kitty-cli=={VERSION}" spec-kitty``. ``uvx <requirement>``
-   alone would run an executable named after the distribution, and the
-   distribution ships ``spec-kitty``, not ``spec-kitty-cli`` (#6476).
+2. Otherwise, if ``uvx`` is on PATH, run the pinned release from the release
+   index with ``uvx --index <release index> --index-strategy unsafe-best-match
+   --from "spec-kitty-cli=={VERSION}" spec-kitty``: releases after 4.0.0rc8 are
+   published on the release index only, not PyPI, and the CLI's other
+   dependencies still come from PyPI (#8547; the documented ``uvx`` route).
+   ``uvx <requirement>`` alone would run an executable named after the
+   distribution, and the distribution ships ``spec-kitty``, not
+   ``spec-kitty-cli`` (#6476).
 3. If the pin cannot be resolved (a bundle built from an unpublished version),
    retry with the series range ``spec-kitty-cli>=VERSION,<NEXT_MINOR`` so the
    plugin still runs the newest published release of the line it was built for.
-4. If neither works, print a remedy that matches the project's uv/pipx
-   installation guidance and exit 1.
+4. If neither works, point at the installation guide and exit 1.
 
 ``__SPEC_KITTY_VERSION__`` is substituted with the real version string at build
 time by :func:`write_wrappers`.  The wrapper files are generated artefacts and
@@ -33,6 +36,11 @@ from __future__ import annotations
 import re
 import stat
 from pathlib import Path
+
+from kernel.site_urls import docs_url
+
+# The documented install route; its commands carry the release index.
+_INSTALL_GUIDE_URL = docs_url("guides/how-to/installation/install-spec-kitty")
 
 
 # Placeholder that is substituted at build time with the real package version.
@@ -54,6 +62,8 @@ VERSION="{version}"
 SERIES="{series}"
 PINNED_SPEC="{pinned_requirement}"
 SERIES_SPEC="{range_requirement}"
+RELEASE_INDEX="{release_index}"
+INSTALL_GUIDE="{install_guide}"
 
 # Fast path: a CLI inside the bundle's supported series. The version probe also
 # proves the binary is reachable (#497); an unparseable answer is not a match.
@@ -71,14 +81,15 @@ fi
 if command -v uvx >/dev/null 2>&1; then
     for from_spec in "$PINNED_SPEC" "$SERIES_SPEC"; do
         [ -n "$from_spec" ] || continue
-        if uvx --from "$from_spec" spec-kitty --version >/dev/null 2>&1; then
-            exec uvx --from "$from_spec" spec-kitty "$@"
+        if uvx --index "$RELEASE_INDEX" --index-strategy unsafe-best-match --from "$from_spec" spec-kitty --version >/dev/null 2>&1; then
+            exec uvx --index "$RELEASE_INDEX" --index-strategy unsafe-best-match --from "$from_spec" spec-kitty "$@"
         fi
     done
 fi
 
 echo "Error: no usable spec-kitty found (expected the $SERIES release series)." >&2
-echo "Install it with 'uv tool install spec-kitty-cli' or 'pipx install spec-kitty-cli'," >&2
+echo "Install it from the release index ($RELEASE_INDEX) as the installation guide describes:" >&2
+echo "$INSTALL_GUIDE" >&2
 echo "or install 'uvx' so the plugin can run the pinned version on demand." >&2
 exit 1
 """
@@ -101,6 +112,8 @@ SET "VERSION={version}"
 SET "SERIES={series}"
 SET "PINNED_SPEC={pinned_requirement}"
 SET "SERIES_SPEC={range_requirement}"
+SET "RELEASE_INDEX={release_index}"
+SET "INSTALL_GUIDE={install_guide}"
 
 REM Fast path: a CLI inside the bundle's supported series.
 where spec-kitty >nul 2>&1
@@ -121,21 +134,22 @@ REM Fallback: the pinned requirement, then the supported series.
 :try_pinned
 where uvx >nul 2>&1
 IF ERRORLEVEL 1 GOTO no_runtime
-uvx --from "%PINNED_SPEC%" spec-kitty --version >nul 2>&1
+uvx --index "%RELEASE_INDEX%" --index-strategy unsafe-best-match --from "%PINNED_SPEC%" spec-kitty --version >nul 2>&1
 IF ERRORLEVEL 1 GOTO try_series
-uvx --from "%PINNED_SPEC%" spec-kitty %*
+uvx --index "%RELEASE_INDEX%" --index-strategy unsafe-best-match --from "%PINNED_SPEC%" spec-kitty %*
 EXIT /B %ERRORLEVEL%
 
 :try_series
 IF "%SERIES_SPEC%"=="" GOTO no_runtime
-uvx --from "%SERIES_SPEC%" spec-kitty --version >nul 2>&1
+uvx --index "%RELEASE_INDEX%" --index-strategy unsafe-best-match --from "%SERIES_SPEC%" spec-kitty --version >nul 2>&1
 IF ERRORLEVEL 1 GOTO no_runtime
-uvx --from "%SERIES_SPEC%" spec-kitty %*
+uvx --index "%RELEASE_INDEX%" --index-strategy unsafe-best-match --from "%SERIES_SPEC%" spec-kitty %*
 EXIT /B %ERRORLEVEL%
 
 :no_runtime
 echo Error: no usable spec-kitty found (expected the %SERIES% release series).
-echo Install it with "uv tool install spec-kitty-cli" or "pipx install spec-kitty-cli",
+echo Install it from the release index (%RELEASE_INDEX%) as the installation guide describes:
+echo %INSTALL_GUIDE%
 echo or install "uvx" so the plugin can run the pinned version on demand.
 EXIT /B 1
 """
@@ -178,12 +192,18 @@ def uvx_requirements(version: str) -> tuple[str, str]:
 
 
 def _render(template: str, version: str) -> str:
+    # Deferred: release_index imports the simple-index provider (httpx), which
+    # `spec-kitty --help` must not load (#6638).
+    from specify_cli.distribution.release_index import RELEASE_INDEX_URL
+
     pinned, series_requirement = uvx_requirements(version)
     return template.format(
         version=version,
         series=supported_series(version) or "",
         pinned_requirement=pinned,
         range_requirement=series_requirement,
+        release_index=RELEASE_INDEX_URL,
+        install_guide=_INSTALL_GUIDE_URL,
     )
 
 
