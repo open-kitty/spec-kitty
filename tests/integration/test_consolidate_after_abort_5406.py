@@ -1,4 +1,8 @@
-"""#5406 / #7540 item 3: the ``consolidate`` after ``consolidate --abort`` rematerializes the coordination worktree.
+"""#5406 / #7540 item 3 / #8566: the ``consolidate`` after ``consolidate --abort`` lands the Mission without manual steps.
+
+Since #8566 (Operator ruling 2026-12-25, replacing that of 2026-09-30 below), ``--abort`` keeps the
+coordination worktree while its branch survives, so the Mission stays findable by every command;
+the next ``consolidate`` keeps its on-demand rematerialization for a worktree removed another way.
 
 ``consolidate --abort`` keeps its coordination teardown (operator ruling 2026-09-30): it removes
 the coordination worktree. The next ``consolidate`` must rematerialize that worktree on demand,
@@ -32,14 +36,16 @@ _FAIL_AT_RECONCILE = {"WP20_FAIL_BEFORE": "_phase_reconcile_before_teardown", "W
 
 
 @pytest.mark.timeout(900)
-def test_consolidate_after_abort_rematerializes_coordination_worktree(tmp_path: Path) -> None:
+def test_consolidate_after_abort_lands_without_manual_steps(tmp_path: Path) -> None:
     built = build(tmp_path)
 
     failed = consolidate(built, hooks=_FAIL_AT_RECONCILE)
     assert failed.returncode != 0, failed.stdout[-3000:]
 
     aborted = _ok(consolidate(built, "--abort"))
-    assert not built.coord_worktree.exists(), aborted.stdout[-3000:]
+    assert built.coord_worktree.exists(), aborted.stdout[-3000:]  # #8566: kept with its surviving branch
+    # A coordination worktree removed another way is still rematerialized on demand by the next run (#5406).
+    git(built.root, "worktree", "remove", "--force", str(built.coord_worktree))
 
     proc = consolidate(built)
     assert "git checkout" not in proc.stdout + proc.stderr, proc.stdout[-3000:]

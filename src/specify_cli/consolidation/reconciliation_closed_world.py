@@ -17,6 +17,7 @@ from rich.markup import escape
 
 from specify_cli.consolidation._constants import (
     DEPENDENCY_REF_COVERS_MISSION_WORK,
+    DEPENDENCY_REF_IS_TARGET,
     DEPENDENCY_REF_MOVED,
     DEPENDENCY_REF_UNREACHABLE,
     DEPENDENCY_REF_UNRESOLVED,
@@ -96,6 +97,13 @@ _REFUSE_DEPENDENCY_NO_WINDOW_BASE: str = (
 
 
 _REFUSE_DEPENDENCY_PROBE: str = "a git probe failed while {doing}: {exc}. Nothing was exempted" + error_code_suffix(DEPENDENCY_REF_UNVERIFIABLE)
+
+
+_REFUSE_DEPENDENCY_IS_TARGET: str = (
+    "external dependency ref '{ref}' is the target branch {target}: its history is already the landing's base, so it needs no "
+    "declaration, and the landing itself moves it. Drop --dependency-ref {ref}. If the Mission branch merged commits {target} "
+    "lacks (for example from origin/{target}), bring {target} up to them first. Nothing was exempted" + error_code_suffix(DEPENDENCY_REF_IS_TARGET)
+)
 
 
 _REFUSE_DEPENDENCY_MOVED: str = (
@@ -395,6 +403,11 @@ def resolve_external_dependency_refs(
     declared = tuple(dict.fromkeys(ref for ref in refs if ref.strip()))
     if not declared:
         return ExternalDependencyAttribution()
+    target = lanes_manifest.target_branch
+    # #8566: the target names the base, not merged history; the landing moves it, so its pin can never hold.
+    for ref in declared:
+        if ref.strip() in {target, f"refs/heads/{target}", "HEAD"}:
+            return _refused(declared, _REFUSE_DEPENDENCY_IS_TARGET.format(ref=ref.strip(), target=target))
     if window_base is None:
         return _refused(declared, _REFUSE_DEPENDENCY_NO_WINDOW_BASE.format(refs=", ".join(declared)))
     namespaces = _mission_namespaces(lanes_manifest)

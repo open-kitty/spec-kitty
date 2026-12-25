@@ -114,6 +114,8 @@ DEPENDENCY_REF_COVERS_MISSION_WORK = "DEPENDENCY_REF_COVERS_MISSION_WORK"
 DEPENDENCY_REF_MOVED = "DEPENDENCY_REF_MOVED"
 DEPENDENCY_REF_SET_CHANGED = "DEPENDENCY_REF_SET_CHANGED"
 DEPENDENCY_REF_UNVERIFIABLE = "DEPENDENCY_REF_UNVERIFIABLE"
+#: #8566: the declared ref names the target itself, whose history is the landing's base and which the landing moves.
+DEPENDENCY_REF_IS_TARGET = "DEPENDENCY_REF_IS_TARGET"
 
 # Stable code of the #5867 refusal: under a SQUASH strategy, projected coordination bookkeeping
 # content did not land on the target (the refusal names each path and why). The gate's exit 1 runs

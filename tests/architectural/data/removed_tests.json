@@ -13491,6 +13491,22 @@
       "work_package": "pre-PR review"
     },
     {
+      "file": "tests/consolidation/test_teardown_refusal_resume.py",
+      "test": "test_abort_teardown_with_only_copy_files_refuses_and_names_the_abort_remedy",
+      "kind": "retired",
+      "subject": "consolidate --abort's coordination teardown",
+      "reason": "Operator ruling 2026-12-25 (#8566), replacing that of 2026-09-30: --abort keeps the coordination worktree while its branch survives, which it always does (git keeps a branch checked out in a worktree). Guarantee: consolidate --abort refused its coordination teardown when the worktree held only-copy files, naming --abort as the follow-up. Consumers: none; the abort no longer removes the worktree, so no only-copy file can be lost there. Consequence: retired; test_abort_keeps_the_coordination_worktree_while_its_branch_survives pins the new rule, and consolidate's own teardown keeps the only-copy refusal and its tests in this file.",
+      "work_package": "pre-PR review"
+    },
+    {
+      "file": "tests/consolidation/test_teardown_refusal_resume.py",
+      "test": "test_abort_rerun_after_a_refusal_completes_once_the_only_copy_files_are_moved_out",
+      "kind": "retired",
+      "subject": "consolidate --abort's coordination teardown",
+      "reason": "Operator ruling 2026-12-25 (#8566), replacing that of 2026-09-30: --abort keeps the coordination worktree while its branch survives, which it always does (git keeps a branch checked out in a worktree). Guarantee: a refused consolidate --abort finished the coordination teardown once the only-copy files were moved out. Consumers: none; the abort no longer removes the worktree, so no only-copy file can be lost there. Consequence: retired; test_abort_keeps_the_coordination_worktree_while_its_branch_survives pins the new rule, and consolidate's own teardown keeps the only-copy refusal and its tests in this file.",
+      "work_package": "pre-PR review"
+    },
+    {
       "file": "tests/cross_cutting/misc/test_template_compliance.py",
       "test": "test_agents_md_shows_flat_structure",
       "kind": "subject_deleted",
