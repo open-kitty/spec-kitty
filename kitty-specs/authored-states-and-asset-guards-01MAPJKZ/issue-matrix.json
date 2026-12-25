@@ -73,7 +73,7 @@
       "wp": null
     },
     "#507": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "open-packs #507, another repository: the Lab aligns the research-inquiry specimen; Core consumes the released pack (WP01 gate)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -81,7 +81,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#8538": {
