@@ -187,6 +187,7 @@ spec-kitty agent action implement WP05 --agent <name> --mission authored-states-
   5. Delete the direct append functions in `store.py`; nothing may append to a status log except the service.
   6. Write `mission_id` on every status row from the first. The service's identity check only bites when rows carry it (a row naming another Mission gives 404 `MISSION_NOT_FOUND`).
   7. Address each request by `mission_id`, per the 13.0.0 follow-up contract: write `RequestContext {actor}` with the Mission in the path, and reads with no location parameter. Never use a ledger path Core computes. Launch with `--root` and `--state-dir` only; `--storage-dir` is the service's default. Ledger files and locks are the service's (spec C-008). A first write for a `mission_id` creates its ledger.
+  8. Event ids are minted by the service on every route (#418) and returned in the ack. Core mints no `event_id`, and stores the acked id wherever it needs one. Send an idempotency key with each write, so a retry with the same key and body returns the original ack and appends nothing. A retry is only ever this; never re-send a fresh row.
 - **Notes**: `write_service_protocol.py`'s shapes are replaced by the generated client. Delete what the client supersedes; keep no dual path.
 
 ### Subtask T027 – Switch the row factory and repair tests

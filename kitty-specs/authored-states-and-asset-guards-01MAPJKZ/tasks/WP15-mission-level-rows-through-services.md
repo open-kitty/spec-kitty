@@ -111,6 +111,14 @@ spec-kitty agent action implement WP15 --agent <name> --mission authored-states-
 
 ## Subtasks & Detailed Guidance
 
+**#402 rulings (Operator, 25 Dec, relayed from the #402 session):**
+- The existing `mission_next` rows are extended, not replaced. Each gains `mission_id` (never null), `definition`, and, on the row that moves the step, from-step, to-step and the triggering event.
+- Events checks Mission continuity by state: the last to-step against the row's from-step. A second performer's row from an already-left step is refused; re-read and decide again.
+- An expected-previous-id precondition is optional.
+- Event ids are minted by the service and returned in the ack. The client may send an idempotency key.
+- `definition` carries `definition_ref` plus `revision: "sha256:<digest>"`; `lifecycle_id` isn't required on Mission rows. A Mission with no executable definition carries a declared marker (`ungoverned` or `user-defined`) and an optional label.
+- Field names come from the #402 spec.
+
 ### Subtask T070 – Write Mission-level rows through the write client
 
 - **Steps**:
