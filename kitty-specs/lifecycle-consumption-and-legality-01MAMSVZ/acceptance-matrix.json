@@ -46,13 +46,13 @@
     },
     {
       "criterion_id": "FR-005",
-      "description": "Verify FR-005 is satisfied",
+      "description": "Steps are selected by the definition for WP iteration (binding analysis I2): a WP's activity is the step whose declared moves include an eligible edge from its standing; a step is left only when its completes_when and its transitions' guards pass; a guarded transition is chosen by its guards; no step id selects WP-iteration behaviour.",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "combined tree a4b02b61e8 (Mission branch c362fca472 + lanes a..f merged clean): 38 passed: tests/next/test_definition_driven_steps.py (all 16 incl. test_the_board_names_the_step_whose_moves_leave_the_standing, test_implementation_is_not_left_while_a_work_package_is_in_progress, test_implementation_is_left_once_every_work_package_is_handed_off, test_move_task_decides_from_the_renamed_definitions_lifecycle, test_the_coordination_topology_reads_the_board_from_its_lifecycle); tests/next/test_lifecycle_definition.py::test_a_step_renamed_definition_reads_the_same_lifecycle_and_moves; grep of src/runtime src/kernel src/mission_runtime for step-id comparisons shows only the named residuals.",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-ada:verifier",
+      "verified_at": "2026-12-25T09:00:17.988919+00:00",
+      "notes": "Scoped to WP iteration and step completion per analysis I2. Named residuals of step-id keying outside WP iteration, with code comments: analyze/tasks/accept keying (#8447, runtime_bridge.py, runtime_bridge_cores.py, runtime_bridge_decision_mapping.py); mission_runtime/resolution.py agent action implement/review verbs pick a WP by fixed states and print incumbent commands (#8538 plan D5, layer rule). kernel step_ids_declare_wp_iteration deleted (removed_tests.json entry)."
     },
     {
       "criterion_id": "FR-006",
