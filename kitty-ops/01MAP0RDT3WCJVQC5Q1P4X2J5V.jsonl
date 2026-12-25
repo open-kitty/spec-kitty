@@ -1,0 +1,3 @@
+{"event": "started", "invocation_id": "01MAP0RDT3WCJVQC5Q1P4X2J5V", "profile_id": "python-pedro", "action": "generate", "request_text": "Fix #8557: consolidate's auto-rebase aborts an operator's merge in progress in a lane checkout (follow-up of #8520)", "actor": "claude", "mode_of_work": "task_execution", "governance_context_hash": "7f76bbd2085e02d5", "governance_context_available": true, "started_at": "2026-12-25T07:13:35.605872+00:00"}
+{"event": "completed", "invocation_id": "01MAP0RDT3WCJVQC5Q1P4X2J5V", "completed_at": "2026-12-25T07:19:24.397498+00:00", "outcome": "done", "closed_by": "agent"}
+{"event": "commit_link", "invocation_id": "01MAP0RDT3WCJVQC5Q1P4X2J5V", "at": "2026-12-25T07:19:24.402467+00:00", "sha": "c161a30b88208ca92ba3d885d551445fc54e00c8"}
