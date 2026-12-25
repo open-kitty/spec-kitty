@@ -88,6 +88,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -104,6 +105,7 @@ from typing import IO, TYPE_CHECKING, Any
 import yaml
 
 from kernel.requirement_kind_vocabulary import REQUIREMENT_KIND_COVERAGES as _KIND_COVERAGES
+from kernel.content_digest import sha256_digest
 from kernel.requirement_kind_vocabulary import REQUIREMENT_PREFIX_PATTERN
 from kernel.tree_removal import remove_tool_owned_tree
 
@@ -176,6 +178,16 @@ _REQUIREMENT_PREFIX = re.compile(REQUIREMENT_PREFIX_PATTERN)
 ARTIFACT_FIELDS: frozenset[str] = frozenset({"artifact_key", "path_pattern", "blocking", "artifact_class", "template_path"})
 #: Beside a recorded definition: where it came from (identity, revision, provenance).
 PROVENANCE_FILE = "provenance.yaml"
+#: Where a definition carries the assets its guards run: each asset's sidecar
+#: (``<file>.asset.yaml``, naming the asset's ``id`` and its ``executable``) and the file
+#: its ``executable.entry`` names, relative to this directory (Charter ADR-0054 decision 5).
+ASSETS_DIRNAME = "assets"
+ASSET_SIDECAR_SUFFIX = ".asset.yaml"
+#: The provenance key of the project's execution grant. A recorded definition's
+#: fingerprint covers it (:func:`recorded_digest`), so an edited grant makes the record unreadable.
+EXECUTION_GRANT_KEY = "execution_grant"
+#: An ``asset:`` reference (``asset:<id>`` or ``<pack>::asset:<id>``); group 1 is the asset id.
+_ASSET_REFERENCE = re.compile(r"(?:[a-z0-9]+(?:-[a-z0-9]+)*::)?asset:([A-Za-z0-9_/.-]+)")
 
 
 class MissionDefinitionError(MissionRuntimeError):
@@ -200,6 +212,12 @@ class MissionDefinitionReferenceError(MissionDefinitionError):
     """A file the definition names is absent or lies outside its directory."""
 
     error_code = "MISSION_DEFINITION_REFERENCE_INVALID"
+
+
+class MissionDefinitionAssetMissingError(MissionDefinitionError):
+    """A guard names an asset the definition (or the pack it is taken from) does not carry, or one that cannot run."""
+
+    error_code = "GUARD_ASSET_MISSING"
 
 
 class MissionDefinitionIdMismatchError(MissionDefinitionError):
@@ -321,6 +339,9 @@ class MissionDefinition:
     lifecycle: RecordedLifecycle | None = None
     #: Every guard the lifecycle and the step transitions name, by bare id.
     guards: Mapping[str, GuardDefinition] = field(default_factory=dict)
+    #: The project's execution grant recorded with this copy, as recorded; ``None`` when none is.
+    #: Its meaning is :mod:`specify_cli.core.execution_grants`'; here it is carried and fingerprinted.
+    execution_grant: Mapping[str, Any] | None = None
 
     def step(self, step_id: str) -> DefinitionStep | None:
         for candidate in (*self.steps, *self.on_demand_steps):
@@ -640,6 +661,7 @@ class _Reader:
                 raise self.fail("the definition", f"step id {step.id!r} is declared twice")
             seen.add(step.id)
         self.check_transitions(steps, on_demand)
+        self.assets(resolver.guards)
         conventions = self.mapping(data.get("path_conventions", {}), "path_conventions")
         return MissionDefinition(
             id=mission_id,
@@ -661,6 +683,24 @@ class _Reader:
             guards=dict(sorted(resolver.guards.items())),
         )
 
+    def assets(self, guards: Mapping[str, GuardDefinition]) -> None:
+        """Record the sidecar and entry of every asset a guard names and the directory carries, so the fingerprint covers what may run.
+
+        An asset the directory does not carry is not refused here: a supply refuses it
+        (:func:`uncarried_assets`), while a definition Charter served is recorded without
+        an asset it could not fetch, and its guard is reported unavailable at the move.
+        """
+        for guard_id, guard in sorted(guards.items()):
+            asset_id = asset_reference(guard.implemented_by)
+            if asset_id is None:
+                continue
+            try:
+                sidecar, entry = asset_files(self.root / ASSETS_DIRNAME, asset_id)
+            except MissionDefinitionAssetMissingError:
+                continue
+            for relative in (sidecar, entry):
+                self.file(f"{ASSETS_DIRNAME}/{relative}", f"guard {guard_id!r}")
+
     def _digest(self) -> str:
         hasher = hashlib.sha256()  # noqa: TID251 - content identity of the files the definition names
         for named in sorted(self.named):
@@ -669,15 +709,92 @@ class _Reader:
         return hasher.hexdigest()
 
 
+def asset_reference(implemented_by: str) -> str | None:
+    """The asset id an ``asset:`` reference names (``asset:<id>``, ``<pack>::asset:<id>``); ``None`` for any other."""
+    match = _ASSET_REFERENCE.fullmatch(implemented_by)
+    return match.group(1) if match else None
+
+
+def asset_files(assets_root: Path, asset_id: str) -> tuple[str, str]:
+    """The sidecar and the entry of asset ``asset_id``, relative to ``assets_root`` (a definition's or a pack's ``assets/``).
+
+    The sidecar is the ``*.asset.yaml`` whose ``id`` is ``asset_id`` (one without an ``id``
+    is named by its file name); the entry is the file its ``executable.entry`` names,
+    which must lie inside ``assets_root``. Refuses (``GUARD_ASSET_MISSING``) an asset no
+    sidecar declares, one two sidecars declare, one that declares no entry, and an entry
+    that is absent or lies outside.
+    """
+    where = f"{ASSETS_DIRNAME}/"
+    sidecars = [path for path in sorted(assets_root.glob(f"*{ASSET_SIDECAR_SUFFIX}")) if _sidecar_id(path) == asset_id] if assets_root.is_dir() else []
+    if not sidecars:
+        raise MissionDefinitionAssetMissingError(f"asset {asset_id!r} is not carried: no {where}*{ASSET_SIDECAR_SUFFIX} declares that id")
+    if len(sidecars) > 1:
+        raise MissionDefinitionAssetMissingError(f"asset {asset_id!r} is declared by {len(sidecars)} sidecars ({', '.join(path.name for path in sidecars)})")
+    sidecar = sidecars[0]
+    executable = _lenient_yaml(sidecar).get("executable")
+    entry = executable.get("entry") if isinstance(executable, Mapping) else None
+    if not isinstance(entry, str) or not entry.strip():
+        raise MissionDefinitionAssetMissingError(f"asset {asset_id!r} ({where}{sidecar.name}) declares no executable entry, so it cannot run")
+    root = assets_root.resolve()
+    candidate = (root / entry).resolve()
+    if candidate == root or not candidate.is_relative_to(root):
+        raise MissionDefinitionAssetMissingError(f"asset {asset_id!r}: its entry {entry!r} lies outside {where}")
+    if not candidate.is_file():
+        raise MissionDefinitionAssetMissingError(f"asset {asset_id!r}: its entry {where}{entry} is not carried")
+    return sidecar.name, PurePosixPath(entry).as_posix()
+
+
+def uncarried_assets(definition: MissionDefinition) -> list[str]:
+    """Why each asset a guard of ``definition`` names is not carried in its directory; empty when every one is."""
+    if definition.root is None:
+        return []
+    problems: list[str] = []
+    for guard_id, guard in sorted(definition.guards.items()):
+        asset_id = asset_reference(guard.implemented_by)
+        if asset_id is None:
+            continue
+        try:
+            asset_files(definition.root / ASSETS_DIRNAME, asset_id)
+        except MissionDefinitionAssetMissingError as exc:
+            problems.append(f"guard {guard_id!r}: {exc}")
+    return problems
+
+
+def _sidecar_id(sidecar: Path) -> str:
+    declared = _lenient_yaml(sidecar).get("id")
+    return declared if isinstance(declared, str) else sidecar.name.removesuffix(ASSET_SIDECAR_SUFFIX)
+
+
+def recorded_digest(files_digest: str, grant: object) -> str:
+    """The fingerprint a record carries: its files' digest, extended by its execution grant when one is recorded.
+
+    ``provenance.yaml`` is not one of the definition's files, so the grant enters the
+    digest input explicitly: a grant added, removed or edited after the record was
+    written makes the record unreadable (:func:`frozen_definition`), as an edited file does.
+    """
+    if grant is None:
+        return files_digest
+    canonical = json.dumps(grant, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    payload = files_digest.encode("ascii") + b"\0" + EXECUTION_GRANT_KEY.encode("ascii") + b"\0" + canonical.encode("utf-8")
+    return sha256_digest(payload).removeprefix("sha256:")
+
+
 def supplied_definition(project_root: Path, mission_type: str) -> MissionDefinition | None:
     """The definition the project supplies for ``mission_type``, or ``None`` when it supplies none.
 
     A directory that is present but cannot be run is refused, never treated as absent.
+    The execution grant recorded at supply (:func:`supply_definitions`) comes with it
+    only while the supply record names these exact files (its ``sha256`` is the digest).
     """
     directory = project_root / SUPPLIED_DEFINITIONS_DIR / mission_type
     if not directory.exists():
         return None
-    return _load_named(directory, mission_type)
+    definition = _load_named(directory, mission_type)
+    record = _lenient_yaml(directory / PROVENANCE_FILE)
+    grant = record.get(EXECUTION_GRANT_KEY)
+    if record.get("sha256") == definition.digest and isinstance(grant, Mapping):
+        return dataclasses.replace(definition, execution_grant=grant)
+    return definition
 
 
 def _load_named(directory: Path, expected_id: str) -> MissionDefinition:
@@ -689,7 +806,7 @@ def _load_named(directory: Path, expected_id: str) -> MissionDefinition:
 
 
 def freeze_definition(definition: MissionDefinition, feature_dir: Path, provenance: Mapping[str, object]) -> tuple[Path, ...]:
-    """Record ``definition`` in ``feature_dir``: the files it names, and where it came from."""
+    """Record ``definition`` in ``feature_dir``: the files it names, where it came from, and its execution grant if any."""
     if definition.root is None:
         raise MissionDefinitionError("A definition with no directory cannot be frozen")
     target = feature_dir / FROZEN_DEFINITION_DIRNAME
@@ -699,7 +816,12 @@ def freeze_definition(definition: MissionDefinition, feature_dir: Path, provenan
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes((definition.root / relative).read_bytes())
         written.append(destination)
-    record = {"id": definition.id, "sha256": definition.digest, **provenance}
+    # The grant comes only with the definition (supply record or project grant), never from ``provenance``.
+    grant = definition.execution_grant
+    record: dict[str, object] = {"id": definition.id, "sha256": recorded_digest(definition.digest, grant)}
+    record.update((key, value) for key, value in provenance.items() if key != EXECUTION_GRANT_KEY)
+    if grant is not None:
+        record[EXECUTION_GRANT_KEY] = json.loads(json.dumps(grant))
     (target / PROVENANCE_FILE).write_text(yaml.safe_dump(record, sort_keys=False), encoding="utf-8")
     written.append(target / PROVENANCE_FILE)
     return tuple(written)
@@ -754,7 +876,7 @@ def _line_ending_digests(definition: MissionDefinition) -> set[str]:
             body = named.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", ending)
             hasher.update(named.relative_to(definition.root).as_posix().encode("utf-8") + b"\0")
             hasher.update(body + b"\0")
-        variants.add(hasher.hexdigest())
+        variants.add(recorded_digest(hasher.hexdigest(), definition.execution_grant))
     return variants
 
 
@@ -771,7 +893,8 @@ def recorded_integrity(definition: MissionDefinition) -> RecordedIntegrity:
 def frozen_definition(feature_dir: Path, *, verify: bool = True) -> MissionDefinition | None:
     """The definition a Mission was created with, or ``None`` for a Mission created without one.
 
-    By default a record whose files no longer match its recorded fingerprint is refused
+    The recorded ``digest`` covers the files and the execution grant recorded with them
+    (:func:`recorded_digest`). By default a record that no longer matches its recorded fingerprint is refused
     (:class:`MissionDefinitionAlteredError`, Afterimage Q4). ``verify=False`` is for
     inspection and recovery only: it returns the record as it is, so its state can be
     reported (:func:`recorded_integrity`).
@@ -784,8 +907,14 @@ def frozen_definition(feature_dir: Path, *, verify: bool = True) -> MissionDefin
         recorded = yaml.safe_load((directory / PROVENANCE_FILE).read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         recorded = None
-    provenance = {str(k): str(v) for k, v in recorded.items()} if isinstance(recorded, dict) else {}
-    definition = dataclasses.replace(definition, provenance=provenance)
+    recorded = recorded if isinstance(recorded, dict) else {}
+    grant = recorded.get(EXECUTION_GRANT_KEY)
+    definition = dataclasses.replace(
+        definition,
+        provenance={str(k): str(v) for k, v in recorded.items() if k != EXECUTION_GRANT_KEY},
+        execution_grant=grant if isinstance(grant, Mapping) else None,
+        digest=recorded_digest(definition.digest, grant),
+    )
     if verify:
         integrity = recorded_integrity(definition)
         if not integrity.matches:
@@ -937,7 +1066,11 @@ def _staged_definitions(source: Path, staging: Path) -> tuple[MissionDefinition,
 def _load_staged(source: Path, directory: Path) -> MissionDefinition:
     """Load a staged definition; a refusal names the supply, never the staging copy it will delete."""
     try:
-        return _load_named(directory, directory.name)
+        definition = _load_named(directory, directory.name)
+        missing = uncarried_assets(definition)
+        if missing:
+            raise MissionDefinitionAssetMissingError(f"{directory}: {'; '.join(missing)}; nothing was placed")
+        return definition
     except MissionDefinitionError as exc:
         if not source.is_dir():
             label = f"{source}: {directory.name}/"
@@ -1000,11 +1133,11 @@ PACK_MISSIONS_DIRNAME = "missions"
 
 
 def _stage_pack_mission_type(pack_root: Path, staging: Path, mission_type: str) -> None:
-    """Stage ``<pack_root>/missions/<mission_type>/`` with the lifecycle and guards it references.
+    """Stage ``<pack_root>/missions/<mission_type>/`` with the lifecycle, guards and assets it references.
 
     The pack keeps a type's lifecycle and guards beside its ``missions/``, in
-    ``lifecycles/`` and ``guards/``; they are copied into the staged directory, so
-    the copy carries what it names. A referenced file the pack lacks is left for the
+    ``lifecycles/`` and ``guards/``, and the assets its guards run in ``assets/``; they
+    are copied into the staged directory, so the copy carries what it names. A referenced file the pack lacks is left for the
     loader to refuse by name. A file the type's own directory already carries is
     kept when it is identical to the pack's, and refused when it differs.
     """
@@ -1028,6 +1161,27 @@ def _stage_pack_mission_type(pack_root: Path, staging: Path, mission_type: str) 
     root = pack_root.resolve()
     for relative in wanted:
         _stage_pack_file(pack_root, root, relative, target)
+    _stage_pack_assets(pack_root, root, target / GUARDS_DIRNAME, target, GUARD_SUFFIX)
+
+
+def _stage_pack_assets(pack_root: Path, root: Path, guards: Path, target: Path, guard_suffix: str) -> None:
+    """Stage, from the pack's ``assets/``, the sidecar and entry of every asset a staged guard names, and nothing else.
+
+    A named asset the pack does not carry is left for the supply to refuse by name once
+    the definition has loaded (``GUARD_ASSET_MISSING``, :func:`uncarried_assets`), so a
+    definition this Core cannot record is refused for that first.
+    """
+    for guard_file in sorted(guards.glob(f"*{guard_suffix}")) if guards.is_dir() else []:
+        implemented_by = _lenient_yaml(guard_file).get("implemented_by")
+        asset_id = asset_reference(implemented_by) if isinstance(implemented_by, str) else None
+        if asset_id is None:
+            continue
+        try:
+            files = asset_files(root / ASSETS_DIRNAME, asset_id)
+        except MissionDefinitionAssetMissingError:
+            continue
+        for relative in files:
+            _stage_pack_file(pack_root, root, f"{ASSETS_DIRNAME}/{relative}", target)
 
 
 def _pack_references(definition: Path, pack_root: Path, lifecycles_dirname: str, lifecycle_suffix: str) -> tuple[str | None, set[str]]:
@@ -1193,20 +1347,39 @@ def check_supply(sources: Sequence[Path], *, mission_type: str | None = None) ->
 
 
 def _read_all(sources: Sequence[Path], staging: Path, mission_type: str | None = None) -> tuple[MissionDefinition, ...]:
-    definitions: list[MissionDefinition] = []
+    return tuple(definition for definition, _ in _read_sourced(sources, staging, mission_type))
+
+
+def _read_sourced(sources: Sequence[Path], staging: Path, mission_type: str | None) -> list[tuple[MissionDefinition, str]]:
+    """Every staged definition with the pack it is taken from (:func:`supplied_pack`)."""
+    definitions: list[tuple[MissionDefinition, str]] = []
     for index, source in enumerate(sources):
         area = staging / str(index)
         area.mkdir()
-        definitions.extend(read_supply(source, area, mission_type=mission_type))
+        definitions.extend((definition, supplied_pack(source, mission_type, definition)) for definition in read_supply(source, area, mission_type=mission_type))
     seen: set[str] = set()
-    for definition in definitions:
+    for definition, _ in definitions:
         if definition.id in seen:
             raise MissionDefinitionDuplicateError(f"Mission Type {definition.id!r} is supplied twice in one request; nothing was placed")
         seen.add(definition.id)
-    return tuple(definitions)
+    return definitions
 
 
-def supply_definitions(project_root: Path, sources: Sequence[Path], *, mission_type: str | None = None) -> tuple[MissionDefinition, ...]:
+def supplied_pack(source: Path, mission_type: str | None, definition: MissionDefinition) -> str:
+    """The pack a supplied definition is taken from: a pack root's ``pack.yaml`` ``name`` (else its directory name), else the type's id."""
+    if mission_type is None:
+        return definition.id
+    name = _lenient_yaml(source / "pack.yaml").get("name")
+    return name if isinstance(name, str) and name.strip() else source.resolve().name
+
+
+#: What a supply records beside each definition it places: given the definition and its pack (see :func:`supplied_pack`).
+SupplyRecord = Callable[[MissionDefinition, str], Mapping[str, object]]
+
+
+def supply_definitions(
+    project_root: Path, sources: Sequence[Path], *, mission_type: str | None = None, record: SupplyRecord | None = None
+) -> tuple[MissionDefinition, ...]:
     """Place the definitions in ``sources`` into ``project_root``'s ``.kittify/mission-types/<id>/``.
 
     With ``mission_type``, each source is a pack root and only that type is taken
@@ -1217,19 +1390,38 @@ def supply_definitions(project_root: Path, sources: Sequence[Path], *, mission_t
     (:class:`MissionDefinitionDuplicateError`) and left as it was; only then is
     each definition renamed into place. Any refusal leaves no partial tree.
     Returns the placed definitions, read from their new home.
+
+    ``record`` says what Core records beside each placed definition, in its
+    ``provenance.yaml`` with the digest it was recorded for (the execution grant of
+    ``--trust-assets``, :mod:`specify_cli.core.execution_grants`). A ``provenance.yaml``
+    the supply itself carries is never kept: only Core writes that record.
     """
     destination = project_root / SUPPLIED_DEFINITIONS_DIR
     _refuse_symlinked_destination(project_root, destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=_STAGING_PREFIX, dir=destination.parent))
     try:
-        staged = _read_all(sources, staging, mission_type)
+        sourced = _read_sourced(sources, staging, mission_type)
+        staged = tuple(definition for definition, _ in sourced)
         _refuse_present(staged, destination)
+        for definition, pack in sourced:
+            _write_supply_record(definition, record(definition, pack) if record is not None else {})
         destination.mkdir(exist_ok=True)
         _rename_into_place(staged, destination)
     finally:
         remove_tool_owned_tree(staging, tool_root=destination.parent, reason="Mission Type supply staging")
     return tuple(_load_named(destination / definition.id, definition.id) for definition in staged)
+
+
+def _write_supply_record(definition: MissionDefinition, recorded: Mapping[str, object]) -> None:
+    """Write Core's supply record beside a staged definition, or remove a carried one when there is nothing to record."""
+    assert definition.root is not None  # staged definitions are read from a directory
+    path = definition.root / PROVENANCE_FILE
+    if path.is_symlink() or path.exists():
+        path.unlink()
+    if recorded:
+        document = {"id": definition.id, "sha256": definition.digest, **json.loads(json.dumps(dict(recorded)))}
+        path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
 
 def _refuse_symlinked_destination(project_root: Path, destination: Path) -> None:
